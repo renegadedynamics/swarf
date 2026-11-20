@@ -14,7 +14,7 @@ public static class Examples
     private static NodeReference Ref(Node node) => new(node.Id);
 
     // The edges of a node's solid that a rule selects: what it selects is remembered by Made, below.
-    private static Selector Edges(Node of, SelectorSteps steps) => Selectors.Make(SelectorOf.Edges, steps, Ref(of));
+    private static Selector Edges(Node of, SelectorSteps steps) => Selectors.Make(Selects.Edges, steps, Ref(of));
 
     // Parallel to Z: a plate's upright corners.
     private static SelectorSteps Upright { get; } = SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z"))]);
@@ -34,7 +34,7 @@ public static class Examples
     {
         if (!Remembered.TryGetValue(example, out var expected))
         {
-            var run = Selectors.Remembered(graph, new Evaluator(scheduler: Evaluator.OneThread));
+            var run = Selectors.Filled(graph, new Evaluator(scheduler: Evaluator.OneThread));
             if (!run.IsCompleted && OperatingSystem.IsBrowser())
             {
                 return graph; // never wait on the browser's one thread
@@ -117,7 +117,7 @@ public static class Examples
         var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", Literals.Vector(25, 0, 0))).WithName("hole"); // the right end's centre
         var cut = Node("sketch.cut", ("sketch", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
         var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
-        var top = Node(BuiltIn.SelectFaces, ("select", Selectors.Make(SelectorOf.Faces, Selectors.Top, Ref(link))));
+        var top = Node(BuiltIn.SelectFaces, ("select", Selectors.Make(Selects.Faces, Selectors.Top, Ref(link))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
         // On the link's top face, by its frame (D10): over the model's origin, which is the slot's middle.
         var onTop = Node("sketch.place", ("sketch", Ref(boss)), ("plane", Ref(top)));

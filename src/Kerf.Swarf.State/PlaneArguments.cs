@@ -108,9 +108,9 @@ public static class PlaneArguments
             Literal { Value: PlaneValue { Key: { } key } } => key,
             Literal { Value: AxisValue { Key: { } key } } => key,
             // No rule yet (D7): one face or edge is still to be chosen, and it says so, never "the top face".
-            Selector { Steps: null } c => $"no {(c.Selects == Core.Selection.SelectorOf.Edges ? "edge" : "face")} chosen yet",
+            Selector { Steps: null } c => $"no {(c.Selects == Core.Selection.Selects.Edges ? "edge" : "face")} chosen yet",
             Selector c => One(NodeText.Selector(graph, registry, from, c, nameBefore: true)) is var face
-                ? axis ? c.Selects == Core.Selection.SelectorOf.Edges ? $"along {face}" : $"the axis of {face}" : face
+                ? axis ? c.Selects == Core.Selection.Selects.Edges ? $"along {face}" : $"the axis of {face}" : face
                 : "",
             _ => NodeText.Argument(graph, registry, from, start, parameter, nameBefore: true),
         };
@@ -148,7 +148,7 @@ public static class PlaneArguments
         Value? value = argument switch
         {
             Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var inner) => Derived(s, node, inner) is { } a ? new AxisValue(a) : null,
-            Selector selector => Selectors.SelectionOf(s, node, selector),
+            Selector selector => Selectors.Selection(s, node, selector),
             NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
             _ => null,
         };

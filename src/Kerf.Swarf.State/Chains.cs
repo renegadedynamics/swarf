@@ -226,7 +226,7 @@ public static class Chains
             return node.WithArgument(parameter.Name, reference);
         }
 
-        return node.Arguments.GetValueOrDefault(parameter.Name) is Selector selector ? node.WithArgument(parameter.Name, selector with { Of = reference }) : null;
+        return node.Arguments.GetValueOrDefault(parameter.Name) is Selector selector ? node.WithArgument(parameter.Name, selector.Following(inner => ReferenceEquals(inner, selector.Of) ? reference : inner)) : null;
     }
 
     /// <summary>
@@ -344,8 +344,9 @@ public static class Chains
 
         Argument Replaced(Argument argument)
         {
-            // A reference written inside a call, or a selector's shape, is a reference like any other (Nested).
-            return argument.Equals(@base) ? self : Nested.With(argument, Replaced);
+            // A reference written inside a call or a selector (its shape, a number a step takes) is a reference like any
+            // other (Nested). The one thing left alone is a node a selector's step names for what it made (D2.3, D5).
+            return argument.Equals(@base) ? self : Nested.With(argument, Replaced, takingPlace: true);
         }
     }
 

@@ -274,14 +274,60 @@ public static class Telling
             sentences.Add(order);
         }
 
-        // Kept until another edit says something, so only what is still true is said: a node used since isn't "unused".
-        var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).Select(id => Name(graph, id)).ToList();
-        if (unused.Count > 0)
+        if (Unused(graph, registry, told, id => Name(graph, id)) is { } unused)
         {
-            sentences.Add($"Nothing uses {Listed(unused)}.");
+            sentences.Add(unused);
         }
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
+    }
+
+    /// <summary>
+    /// What an edit left with a result nothing uses (D2, rule 4), said by name: "Nothing uses cylinder1." Where a
+    /// step just added is why, because it works on an earlier version of the same solid, that is said too, since it
+    /// is what the maker or the assistant must look at: "Nothing uses drilled now: rounded works on plate, the step
+    /// before it." Null if there is none. Kept until another edit says something, so only what is still true is said:
+    /// a node used since isn't unused.
+    /// </summary>
+    /// <param name="graph">The graph after the edit.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="told">What the edit changed.</param>
+    /// <param name="name">How a node is named: the app by its name, the tools by its place and name.</param>
+    public static string? Unused(Graph graph, Registry registry, Told told, Func<NodeId, string> name)
+    {
+        var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).ToList();
+        if (unused.Count == 0)
+        {
+            return null;
+        }
+
+        // A step after one of these works on a solid that it is a later version of: that step passed it over, and is
+        // what to look at. Said for each such step, with what it works on; the rest are said plainly.
+        var passed = unused.Select(id => (Id: id, By: Deleting.PassedOverBy(graph, registry, id))).Where(p => p.By is not null).ToList();
+        if (passed.Count > 0)
+        {
+            var sentences = passed.GroupBy(p => p.By!.Value).Select(group =>
+            {
+                var (step, worksOn) = group.Key;
+                var names = Listed([.. group.Select(p => name(p.Id))]).Replace(" or ", " and ", StringComparison.Ordinal);
+                // Inside an if or a loop, the node the step works on may be the block's owner, meaning what the block
+                // works on (D3): said as that, and the step passed over works on it too.
+                if (References.Holds(graph, worksOn, step))
+                {
+                    return $"Nothing uses {names} now: {name(step)} works on {Argument(graph, registry, step, new NodeReference(worksOn))}, " +
+                           $"as {names} {(group.Count() == 1 ? "does" : "do")}.";
+                }
+
+                var directly = group.All(p => graph.Find(p.Id)?.Node is { } node && Chains.BaseOf(graph, registry, node) is var (_, its) &&
+                                              References.Resolve(graph, its) is { Left.Count: 0, Target: var before } && before == worksOn);
+                return $"Nothing uses {names} now: {name(step)} works on {name(worksOn)}, " +
+                       $"{(directly ? $"the step before {(group.Count() == 1 ? "it" : "them")}" : "an earlier step")}.";
+            }).ToList();
+            var others = unused.Except(passed.Select(p => p.Id)).Select(name).ToList();
+            return string.Join(" ", others.Count == 0 ? sentences : [.. sentences, $"Nothing uses {Listed(others)}."]);
+        }
+
+        return $"Nothing uses {Listed([.. unused.Select(name)])}.";
     }
 
     /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
@@ -398,8 +444,15 @@ public static class Telling
             var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
             // What it was, where that says more than the deleted node's name: a path into it, a sum.
             var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            // A selector stays when what it referred to goes (D4): it isn't missing, its shape is (or a number one of its
+            // steps took). Said as it is: "top will have no shape to select of".
+            var selector = change.Now is Selector kept
+                ? (BuiltIn.IsSelectorNode(graph[change.Node].Operation) ? Name(graph, change.Node) : Input(change, parameter),
+                   kept.Of is Missing ? "no shape to select of" : "a step with no number to go by")
+                : ((string Who, string Lacks)?)null;
             sentences.Add(parameter?.Verb is { } verb && parameter.Lead
                 ? done ? $"{Name(graph, change.Node)} now has nothing to {verb}" : $"{Name(graph, change.Node)} will have nothing to {verb}"
+                : selector is var (who, lacks) ? done ? $"{who} now has {lacks}" : $"{who} will have {lacks}"
                 : done ? $"{Input(change, parameter)} is now missing{was}" : $"{Input(change, parameter)} will be missing{was}");
         }
 

@@ -127,7 +127,8 @@ public sealed record AppState
     /// <summary>The graph as last opened or saved.</summary>
     public Graph Saved { get; init; } = Graph.Empty;
 
-    /// <summary>Whether there are changes since the last save.</summary>
+    /// <summary>Whether there are changes since the last save. A fill isn't one: it replaces the saved graph with the
+    /// filled one wherever it replaces the shown one (<see cref="Selectors.Filled(AppState, Func{Owed, Core.Selection.Expectation?})"/>).</summary>
     public bool Dirty => !ReferenceEquals(Graph, Saved);
 
     public bool CanUndo => History.Undo.Count > 0;
@@ -141,17 +142,24 @@ public sealed record AppState
         ReferenceEquals(ResultsOf, Graph) && Results.TryGetValue(id, out var v) ? v : null;
 
     /// <summary>
-    /// The inputs each function's body was previewed with (C8), by the function's id and the input's name, for the same
-    /// graph as <see cref="Results"/>: a call's, or the inputs' defaults. What a node in a function's body that uses an
-    /// input was given, which no node's result says: a selector of an input's solid works out what it selects from it
-    /// (D6 of docs/format-4.md). Empty until an evaluation has finished.
+    /// What each selector gave where it is written (<see cref="Core.Evaluation.SelectorResult"/>), for the same graph
+    /// as <see cref="Results"/>: its selection on the shape it is of, or the error it is. For a selector in a loop's
+    /// body, the last pass's. Filled as the evaluation goes; one not here yet is still being worked out.
     /// </summary>
-    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>> PreviewInputs { get; init; } =
-        new Dictionary<string, IReadOnlyDictionary<string, Value>>();
+    public IReadOnlyDictionary<SelectorPlace, Value> Selections { get; init; } = new Dictionary<SelectorPlace, Value>();
 
-    /// <summary>What a function's input was previewed with, or null where it wasn't, or the results are another graph's.</summary>
-    public Value? InputOf(string function, string input) =>
-        ReferenceEquals(ResultsOf, Graph) && PreviewInputs.TryGetValue(function, out var inputs) && inputs.TryGetValue(input, out var v) ? v : null;
+    /// <summary>What the selector written at a place gave, or null while it isn't worked out, or the results are
+    /// another graph's.</summary>
+    public Value? SelectionAt(SelectorPlace place) =>
+        ReferenceEquals(ResultsOf, Graph) && Selections.TryGetValue(place, out var v) ? v : null;
+
+    /// <summary>
+    /// How many times a command has changed the graph in this session (the store counts). A fill, which gives a
+    /// selector what it was owed, changes the graph's object and not this: so "has the document been edited since?"
+    /// (a drag about to be dropped, a save whose dialogue was open) asks this, never whether the graph is the same
+    /// object.
+    /// </summary>
+    public long Edits { get; init; }
 
     /// <summary>The title for the window: the file's name, marked when there are unsaved changes.</summary>
     public string Title => $"{(Dirty ? "• " : "")}{FileName ?? "Untitled"} – Swarf";

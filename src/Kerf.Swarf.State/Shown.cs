@@ -90,9 +90,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
-                return new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], null);
+                return new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], NoNode(s, source.Node, label));
             case FacesValue f when Source(s, target) is { } source:
-                return new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), null);
+                return new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), NoNode(s, source.Node, label));
         }
 
         // A failure with places (D17): drawn where they are, on what the node had to work with (the failed node has no
@@ -135,7 +135,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         var inputs = target.Arguments.OrderBy(a => a.Key == "shape" ? 0 : 1).ThenBy(a => a.Key, StringComparer.Ordinal)
                                      .Select(a => (a.Key, Solid: SolidOf(s, target.Id, a.Value))).Where(a => a.Solid is not null).ToList();
         var above = Tree.Visible(graph, target.Id).Where(v => !v.Owner).Select(v => v.Node.Id).ToList();
-        IReadOnlyList<Value?> looked = [.. inputs.Select(i => s.ResultOf(i.Solid!.Value.Node)), .. above.Select(s.ResultOf)];
+        IReadOnlyList<object?> looked = [.. inputs.Select(i => (object)i.Solid!.Value.Part), .. above.Select(s.ResultOf)];
         if (s_failed is { } known && ReferenceEquals(known.Graph, graph) && known.Node == target.Id && ReferenceEquals(known.Failure, failed) &&
             known.Looked.Count == looked.Count && known.Looked.Zip(looked).All(p => ReferenceEquals(p.First, p.Second)))
         {
@@ -151,7 +151,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             : Holds(i.Solid!.Value.Part, failed.Where));
         if (input.Solid is { } given)
         {
-            shown = new Shown(given.Node, given.Part, [], [], $"{label} failed; showing {Tree.Label(graph, given.Node)}, the shape it was given.");
+            // The shape it was given may be no one node's result (a function's input, a path): then it is just that.
+            shown = new Shown(given.Node, given.Part, [], [],
+                graph.Find(given.Node) is null ? $"{label} failed; showing the shape it was given." : $"{label} failed; showing {Tree.Label(graph, given.Node)}, the shape it was given.");
         }
         else
         {
@@ -183,7 +185,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         };
 
     // The last failed node's shape, and what it was worked out from.
-    private sealed record FailedShown(Graph Graph, NodeId Node, ErrorValue Failure, IReadOnlyList<Value?> Looked, Shown? Shown);
+    private sealed record FailedShown(Graph Graph, NodeId Node, ErrorValue Failure, IReadOnlyList<object?> Looked, Shown? Shown);
 
     private static FailedShown? s_failed;
 
@@ -194,22 +196,66 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     public bool Renumbered { get; init; }
 
-    /// <summary>The solid or sketch a selector node selects of: its selector's shape's result.</summary>
+    /// <summary>The solid or sketch a selector node selects of, as its own evaluation was given it.</summary>
     private static (NodeId Node, ModelShape Part)? Source(AppState s, Node node) =>
-        Selectors.In(node, null) is { } selector ? SolidOf(s, node.Id, selector.Of) : null;
+        Selectors.In(node, null) is { } selector ? Given(s, node, selector) : null;
 
-    /// <summary>The solid an argument means, seen from a node, and the node that made it; null if it isn't a solid (yet).
-    /// From inside an if or a loop, a reference to it means what it works on (D3 of docs/format-4.md): the node its From
-    /// refers to, which for a loop is the first pass's.</summary>
-    public static (NodeId Node, ModelShape Part)? SolidOf(AppState s, NodeId node, Argument argument)
+    /// <summary>
+    /// The shape a selector written in a node was given when the graph was last worked out, with the node that stands
+    /// for it in the view; null while it isn't worked out, or where its shape failed. It is the shape the evaluation
+    /// really gave it (<see cref="Selectors.Selection(AppState, NodeId, Selector)"/>), so it is right whatever the
+    /// selector selects of: a node, a path into a group or a list (<c>design.plate</c>), a function's input as the
+    /// function was previewed, or, in a loop's body, the running result its last pass worked on.
+    /// <para>
+    /// The node that stands for it is the node the selector's shape refers to, where that node's own result is this
+    /// very shape, so that picking on it picks on that node's solid. Where no node's result is it (an input, the
+    /// running result of a later pass), it is shown under a name of its own that is no node's: it can be looked at,
+    /// and a pick on it is refused, saying the picks aren't on a solid in the graph, never taken for another node's.
+    /// </para>
+    /// </summary>
+    private static (NodeId Node, ModelShape Part)? Given(AppState s, Node node, Selector selector)
     {
-        // A selection is shown on the shape it is of (D4): a selector's, or a selector node's that an input refers to.
-        if (argument is Selector selector)
+        if (Selectors.Selection(s, node.Id, selector) is not SelectionValue { Of: var shape })
         {
-            return SolidOf(s, node, selector.Of);
+            return null;
         }
 
-        if (argument is NodeReference named && s.Graph.Find(named.Node)?.Node is { } selecting && Selectors.In(selecting, null) is not null)
+        NodeId? refers = selector.Of switch
+        {
+            NodeReference r => Tree.Meant(s.Graph, node.Id, r.Node),
+            PathReference path when References.Resolve(s.Graph, path) is { Left.Count: 0 } reached => reached.Target,
+            _ => null,
+        };
+        if (refers is { } id && s.Graph.Find(id) is not null && Same(s.ResultOf(id), shape))
+        {
+            return (id, shape);
+        }
+
+        var at = SelectorPlace.In(node).FirstOrDefault(found => ReferenceEquals(found.Selector, selector)).Path ?? "";
+        return (new NodeId($"{node.Id.Value}:{at}:given"), shape);
+    }
+
+    // What to say of a shape shown that is no one node's result (see Given): whose it is, since no node's name says.
+    private static string? NoNode(AppState s, NodeId shown, string label) =>
+        s.Graph.Find(shown) is null ? $"Showing what {label} selects of, as it was given: no one node's result, so it can't be picked on." : null;
+
+    // Whether a node's result is this very shape (a group stands for its shape, as wherever a shape goes).
+    private static bool Same(Value? value, ModelShape shape) =>
+        ReferenceEquals(ShapeOf(value is GroupValue { Shape: { } made } ? made : value), shape);
+
+    /// <summary>The solid an argument means, seen from a node, and the node that made it; null if it isn't a solid (yet).
+    /// A selection is shown on the shape it is of (D4): a selector's, as it was given it; or a selector node's that an
+    /// input refers to. From inside an if or a loop, a plain reference to it means what it works on (D3 of
+    /// docs/format-4.md): the node its From refers to.</summary>
+    public static (NodeId Node, ModelShape Part)? SolidOf(AppState s, NodeId node, Argument argument)
+    {
+        if (argument is Selector selector)
+        {
+            return s.Graph.Find(node) is { } place ? Given(s, place.Node, selector) : null;
+        }
+
+        if (argument is NodeReference or PathReference && References.Resolve(s.Graph, argument) is { Left.Count: 0 } reached &&
+            s.Graph.Find(reached.Target)?.Node is { } selecting && Selectors.In(selecting, null) is not null)
         {
             return Source(s, selecting);
         }
@@ -217,6 +263,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         NodeId? from = argument switch
         {
             NodeReference r => Tree.Meant(s.Graph, node, r.Node),
+            PathReference path when References.Resolve(s.Graph, path) is { Left.Count: 0 } whole => whole.Target,
             _ => null,
         };
         // A solid or a sketch: what selectors select from (C14, C20). A curve has no faces to select.
@@ -224,25 +271,23 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     }
 
     /// <summary>What a selector written into one of a node's parameters selects (directly, or as a plane moved along
-    /// its normal), on the shape it selects of. Nothing for one with no rule yet: it selects nothing.</summary>
+    /// its normal), on the shape it selects of: what the graph's own evaluation said it gave, never worked out again
+    /// here. Nothing for one with no rule yet (it selects nothing), or while it isn't worked out, or where it failed:
+    /// then the view shows the node as it would otherwise, and the editor's own line says why.</summary>
     private static Shown? Inspected(AppState s, Node node, string parameter)
     {
-        if (Selectors.In(node, parameter) is not { Steps: { } steps, Selects: var of } selector || SolidOf(s, node.Id, selector.Of) is not { } source)
+        if (Selectors.In(node, parameter) is not { } selector || Selectors.Selection(s, node.Id, selector) is not SelectionValue { NoRule: false } selection ||
+            Given(s, node, selector) is not { } source)
         {
             return null;
         }
 
-        try
+        return selection switch
         {
-            var indices = Core.Selection.SelectorSearch.Selected(source.Part, of, steps);
-            return of == Core.Selection.SelectorOf.Edges
-                ? new Shown(source.Node, source.Part, indices, [], null) { Inspecting = parameter }
-                : new Shown(source.Node, source.Part, [], indices, null) { Inspecting = parameter };
-        }
-        catch (Core.Selection.SelectorException)
-        {
-            return null;
-        }
+            EdgesValue e => new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], NoNode(s, source.Node, Tree.Label(s.Graph, node.Id))) { Inspecting = parameter },
+            FacesValue f => new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), NoNode(s, source.Node, Tree.Label(s.Graph, node.Id))) { Inspecting = parameter },
+            _ => null,
+        };
     }
 
     /// <summary>The parameter whose inline selector this shows, if it shows one.</summary>

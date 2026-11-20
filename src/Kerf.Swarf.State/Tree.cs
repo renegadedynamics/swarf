@@ -93,47 +93,6 @@ public static class Tree
          !Flow.TakesFrom(node.Operation) && node.Blocks.Any(block => block.Nodes.Count > 0 && Joined(graph, registry, block.Nodes[0], b)));
 
     /// <summary>
-    /// A node with each plain reference in its joining inputs (<see cref="Leads"/>) put through a function: what it
-    /// gives takes the reference's place, and null takes the input away, so that it shows as missing. A selector's
-    /// shape is never left out, so null for one takes away the input that holds the selector.
-    /// </summary>
-    public static Node WithLeads(Graph graph, Registry registry, Node node, Func<NodeReference, Parameter, Argument?> map)
-    {
-        var arguments = WithLeads(Commands.OperationOf(graph, registry, node.Operation), node.Arguments, registry, map);
-        return ReferenceEquals(arguments, node.Arguments) ? node : node with { Arguments = arguments };
-    }
-
-    private static ISchematiqDictionary<string, Argument> WithLeads(Operation? operation, ISchematiqDictionary<string, Argument> arguments, Registry registry,
-                                                                   Func<NodeReference, Parameter, Argument?> map)
-    {
-        var result = arguments;
-        foreach (var (name, argument) in arguments)
-        {
-            switch (argument)
-            {
-                case NodeReference r when operation?.Parameter(name) is { } p && Joins(p):
-                    var mapped = map(r, p);
-                    result = mapped is null ? result.Remove(name) : Equals(mapped, r) ? result : result.SetItem(name, mapped);
-                    break;
-                case Selector { Of: NodeReference of } selector:
-                    var shape = map(of, Selectors.Shape);
-                    result = shape is null ? result.Remove(name) : Equals(shape, of) ? result : result.SetItem(name, selector with { Of = shape });
-                    break;
-                case Call call:
-                    var inner = WithLeads(registry.Find(call.Operation), call.Arguments, registry, map);
-                    if (!ReferenceEquals(inner, call.Arguments))
-                    {
-                        result = result.SetItem(name, call with { Arguments = inner });
-                    }
-
-                    break;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>
     /// The node whose result a plain reference means, where the app needs one shape to show, pick on or follow back to
     /// a solid. It is the node referred to; but from inside the blocks of an if, a switch or a loop, a reference to that
     /// node means what it works on (D3), so its From is followed, as far as it goes: for a loop, that is the first

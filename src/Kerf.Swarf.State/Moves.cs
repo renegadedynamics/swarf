@@ -660,8 +660,11 @@ public static class Moves
             var selection = place.Node.Arguments.GetValueOrDefault(parameter.Name) is { } selected && References.Resolve(graph, selected) is { } named
                 ? Called(graph, named.Target)
                 : "a selection node";
-            return new MoveOutcome(s, $"{name} can't be spliced: the shape it works on is the one {selection} selects of, which is {selection}'s to say, " +
-                                      "so it has nothing of its own to hand on." + Otherwise(), []);
+            // Said so a newcomer can follow it in one reading: where its edges come from, who says which solid, and the
+            // two things that can be done instead.
+            var what = parameter.DisplayName.ToLowerInvariant();
+            return new MoveOutcome(s, $"{name} can't be spliced: its {what} come from {selection}, and {selection} says which solid they are of. " +
+                                      $"To work on another solid, change {selection}'s Of." + Otherwise(), []);
         }
 
         if (owner is { } o && (o == id || References.Holds(graph, id, o)))

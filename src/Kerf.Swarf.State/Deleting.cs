@@ -104,10 +104,18 @@ public static class Deleting
                     return (null, false, true);
                 case Selector selector:
                 {
-                    // A selector keeps its steps, and what it selected, when its shape goes or is handed on (D4): the
-                    // shape is its one reference, never left out, so one that can't be handed on says what it was.
-                    var (of, wasHanded, lost) = Again(user, Selectors.Shape, selector.Of);
-                    return wasHanded || lost ? (selector with { Of = of ?? Gone(user, Selectors.Shape, selector.Of) }, wasHanded, lost) : (argument, false, false);
+                    // A selector keeps its steps, and what it selected, when something it refers to goes or is handed
+                    // on (D4): its shape, or a number one of its steps takes (D5). Neither is ever left out, so one
+                    // that can't be handed on says what it was. It is the same selector, its references followed.
+                    var (handedAny, lostAny) = (false, false);
+                    var followed = selector.Following(inner =>
+                    {
+                        var takes = ReferenceEquals(inner, selector.Of) ? Selectors.Shape : Core.Selection.SelectorStep.TakeParameter;
+                        var (now, wasHanded, lost) = Again(user, takes, inner);
+                        (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
+                        return wasHanded || lost ? now ?? Gone(user, takes, inner) : inner;
+                    });
+                    return handedAny || lostAny ? (followed, handedAny, lostAny) : (argument, false, false);
                 }
 
                 case Call call when Literals.IsVector(call):
@@ -280,9 +288,11 @@ public static class Deleting
     /// <summary>Whether nothing uses a node, and that is worth saying: it has no users, isn't the last node of its
     /// block (whose result is its owner's, or the graph's), and isn't in a list (every node there is an item), a
     /// sketch (its nodes are its drawing) or a group's shape.</summary>
-    public static bool Unused(Graph graph, Registry registry, NodeId id)
+    public static bool Unused(Graph graph, Registry registry, NodeId id) => Unused(graph, registry, new Dependencies(graph), id);
+
+    private static bool Unused(Graph graph, Registry registry, Dependencies uses, NodeId id)
     {
-        if (graph.Find(id) is not { } place || place.Index == place.Nodes.Count - 1 || new Dependencies(graph).UsedBy(id).Count > 0)
+        if (graph.Find(id) is not { } place || place.Index == place.Nodes.Count - 1 || uses.UsedBy(id).Count > 0)
         {
             return false;
         }
@@ -293,6 +303,72 @@ public static class Deleting
             Flow.Group => Flow.ShapeOf(place.Owners[^1].Owner, registry.Find)?.Id != id,
             _ => true,
         };
+    }
+
+    /// <summary>
+    /// The nodes an edit left with a result nothing uses (D2, rule 4, for every edit): each was used, or was the last
+    /// of its block, before the edit, and now is neither. It is said at the edit, by name; it is not a standing
+    /// warning, since a branch left on purpose is legitimate. Two ways a node comes to it:
+    /// <list type="bullet">
+    /// <item>It <b>lost what used it</b>: an input set to something else, a delete, a step put back. Always said.</item>
+    /// <item>It was the last of its block, and a step now after it <b>passed it over</b>: that step carries on an
+    /// earlier version of the same shape. A fillet of plate added after the hole was drilled gives the plate rounded,
+    /// with no hole, and nothing else would say so.</item>
+    /// </list>
+    /// What isn't said: a node that was last, with nothing using it, when what now follows it begins something else (a
+    /// Cylinder added after the plate, about to be cut from it; a sketch drawn before the fillet of another solid).
+    /// That is how a model is built, a step at a time; nothing was taken from the node, and "nothing uses plate" at
+    /// every new solid would teach a newcomer to ignore the message.
+    /// </summary>
+    public static IReadOnlyList<NodeId> LeftUnused(Graph before, Graph after, Registry registry)
+    {
+        var (was, now) = (new Dependencies(before), new Dependencies(after));
+        var left = new List<NodeId>();
+        foreach (var node in Tree.AllNodes(after))
+        {
+            if (before.Find(node.Id) is not { } old || !Unused(after, registry, now, node.Id) || Unused(before, registry, was, node.Id))
+            {
+                continue;
+            }
+
+            // What used it before, but for its block's owner taking it as the block's last node: that is being last,
+            // not being used.
+            var owner = old.Owners.Count > 0 && old.Index == old.Nodes.Count - 1 ? old.Owners[^1].Owner.Id : (NodeId?)null;
+            if (was.UsedBy(node.Id).Any(user => user != owner) || PassedOver(after, registry, node.Id))
+            {
+                left.Add(node.Id);
+            }
+        }
+
+        return left;
+    }
+
+    // Whether a step after a node in its block carries on an earlier version of the node's own shape.
+    private static bool PassedOver(Graph graph, Registry registry, NodeId id) => PassedOverBy(graph, registry, id) is not null;
+
+    /// <summary>
+    /// The step after a node, in its block, that passes it over, with what that step works on: the first whose base is
+    /// an earlier version of the node's own shape (what the node was made from), so that the node, and every step
+    /// between, is left out of its result. Null if there is none.
+    /// </summary>
+    public static (NodeId Step, NodeId WorksOn)? PassedOverBy(Graph graph, Registry registry, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return null;
+        }
+
+        var chain = Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes;
+        foreach (var next in place.Nodes.Skip(place.Index + 1))
+        {
+            if (Chains.BaseOf(graph, registry, next) is var (_, reference) && References.Resolve(graph, reference) is { Left.Count: 0, Target: var worksOn } &&
+                worksOn != id && chain.Contains(worksOn))
+            {
+                return (next.Id, worksOn);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>A node and every node in its blocks.</summary>

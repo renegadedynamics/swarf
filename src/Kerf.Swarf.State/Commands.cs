@@ -54,6 +54,13 @@ public static class Commands
             told = (told ?? new Told()) with { Parameters = order };
         }
 
+        // Whatever the edit, a node it left with a result nothing uses is said, by name (D2, rule 4: the review of F5,
+        // where a fillet of plate added after the hole was drilled gave the plate with no hole, and said nothing).
+        if (Deleting.LeftUnused(s.Graph, graph, Registry.Default) is { Count: > 0 } left && left.Except(told?.Unused ?? []).ToList() is { Count: > 0 } news)
+        {
+            told = (told ?? new Told()) with { Unused = [.. told?.Unused ?? [], .. news] };
+        }
+
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         return s with
         {
@@ -130,11 +137,11 @@ public static class Commands
         switch (p.Kind)
         {
             // Edges or faces: a selection the lead gives, or a selector of the solid it gives: its top ones (or the
-            // parameter's own start, a draft's sides); for a selector node, all of them, to narrow. What it selects is
-            // remembered when the node is added, from the solid's result (Added).
+            // parameter's own start, a draft's sides); for a selector node, all of them, to narrow. It remembers nothing
+            // yet: the graph it is added to pays it what it selects (Selectors).
             case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
                 var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
-                return Selectors.Make(Selectors.Of(p.Kind), steps, lead.Reference);
+                return Selectors.Make(Selectors.Selecting(p.Kind), steps, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -170,10 +177,8 @@ public static class Commands
     // place for everything below (rule 3); and any node named that now needs a name (D1).
     private static AppState Added(AppState s, Registry registry, Graph graph, Node node, bool settle, string? stem)
     {
-        // A selector the new node holds remembers what it selects now (D6), from the results of the nodes above it,
-        // which adding it didn't change. Where they aren't in yet, or its solid failed, it says it remembers nothing,
-        // and the first good result fills it (Selectors.Remembered).
-        graph = Selectors.Remembered(graph, s.ResultOf, s.InputOf, only: node.Id);
+        // A selector the new node holds remembers nothing yet: it is owed what it selects by this graph, whose own
+        // evaluation pays it (Selectors, D6). Nothing is worked out here.
         graph = WithTarget(graph, registry, node.Id, keepResult: false);
         // A node put into a list moves the items after it down one: a reference to one of them by its place is written
         // again to reach the item it reached, as a move writes it.
@@ -267,7 +272,7 @@ public static class Commands
     /// <summary>Whether a change an account names is still as the account left it, so putting it back undoes just that
     /// change: false once the input has been given something else since.</summary>
     public static bool Applies(Graph graph, InputChange change) =>
-        graph.Find(change.Node) is { } place && Equals(place.Node.Arguments.GetValueOrDefault(change.Parameter), change.Now);
+        graph.Find(change.Node) is { } place && Selectors.SameButFilled(place.Node.Arguments.GetValueOrDefault(change.Parameter), change.Now);
 
     /// <summary>
     /// Swaps a Join's, a Cut's or an Intersect's target and tool (D2, rule 2; D13): for when the new node's guess, the
@@ -599,13 +604,22 @@ public static class Commands
                 var parameter = operation?.Parameter(name);
                 var original = FindIn(clip.Node, back[id]);
                 var was = original.Arguments.GetValueOrDefault(name) ?? argument;
-                // A selector keeps its steps and what it selected (D4), as at a delete: its shape, the one thing it
-                // referred to, becomes the missing input that says why.
+                // A selector keeps its steps and what it selected (D4), as at a delete: whatever it referred to that
+                // can't be seen here (its shape, a number a step takes) becomes the missing input that says why.
                 Argument? now = argument is Selector selector
-                    ? selector with
+                    ? selector.Following(inner =>
                     {
-                        Of = new Missing(NodeText.Argument(clip.From, registry, original.Id, was is Selector { Of: var of } ? of : was), What(was), Missing.NotWherePasted),
-                    }
+                        if (Seen(inner))
+                        {
+                            return inner;
+                        }
+
+                        // What it was, as the graph it was copied from wrote it: the copy's contents are in the
+                        // original's order.
+                        var at = selector.Arguments.Select((content, i) => ReferenceEquals(content, inner) ? i : -1).Max();
+                        var before = was is Selector source && at >= 0 && source.Arguments.ElementAtOrDefault(at) is { } content ? content : inner;
+                        return new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
+                    })
                     : Deleting.Keeps(node, parameter)
                         ? new Missing(NodeText.Argument(clip.From, registry, original.Id, was, parameter), What(was), Missing.NotWherePasted)
                         : null;
@@ -625,7 +639,7 @@ public static class Commands
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
-                Call or Selector => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape
+                Call or Selector => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape and what its steps take
                 _ => true,
             };
 
@@ -785,6 +799,10 @@ public static class Commands
 
         var node = place.Node;
         var current = node.Arguments.TryGetValue(parameter, out var a) ? a : null;
+        // A selector given again with the shape and the steps it has is the selector it was: it keeps what it remembers
+        // (and what it is owed). So setting an input as it reads, to change something else beside it, never accepts a
+        // changed selection by accident; remembering anew is its own act (Remember).
+        argument = argument is null ? null : Selectors.Keeping(current, argument);
         if (Equals(current, argument))
         {
             return s;
@@ -794,15 +812,6 @@ public static class Commands
             ? node with { Arguments = node.Arguments.Remove(parameter) }
             : node.WithArgument(parameter, argument);
         var graph = s.Graph.Replace(changed);
-        // A selector given without what it selects (the tools' text holds none) remembers what it selects now (D6), from
-        // the results of the nodes above, which this edit doesn't change; unset where they aren't in, until they are.
-        graph = argument is not null && Nested.All([argument]).Any(a => a is Selector { Steps: not null, Expect: null })
-            ? Selectors.Remembered(graph, s.ResultOf, s.InputOf, only: id)
-            : graph;
-        if (Equals(graph[id].Arguments.GetValueOrDefault(parameter), current))
-        {
-            return s; // the same selector, selecting what it selected: nothing changed
-        }
         // A node the new input refers to is named if the row must name it (D1 of docs/format-4.md), in this step.
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
@@ -1125,8 +1134,8 @@ public static class Commands
     // A function's body with every use of an input it no longer has taken away, as a delete takes a use away (D2): an
     // input with no default is left out, and its node says what it needs; one a default would stand in for unseen, or
     // a sketch's dimension that would measure where it drove (Deleting.Keeps), becomes a missing input, saying what it
-    // was. An expression goes whole, a vector's number alone, and a selector keeps its steps and what it selected, its
-    // shape becoming a missing input. Each
+    // was. An expression goes whole, a vector's number alone, and a selector keeps its steps and what it selected, what
+    // it took from the input (its shape, a number a step takes) becoming a missing input. Each
     // input taken away is added to <paramref name="changes"/>.
     private static ISchematiqList<Node> WithoutInputs(Graph graph, ISchematiqList<Node> nodes, HashSet<string> kept, List<InputChange> changes)
     {
@@ -1159,8 +1168,10 @@ public static class Commands
                 Argument? now;
                 if (a is Selector selector)
                 {
-                    // Its shape is never left out (D4): it says what it was, and that the input went.
-                    now = selector with { Of = new Missing(NodeText.Argument(graph, Registry.Default, null, selector.Of), $"the input {Removed(selector.Of)}") };
+                    // What it took from the input (its shape, a number a step takes) is never left out (D4, D5): it
+                    // says what it was, and that the input went. Anything else it refers to stays.
+                    now = selector.Following(inner =>
+                        Uses(inner) ? new Missing(NodeText.Argument(graph, Registry.Default, null, inner), $"the input {Removed(inner)}") : inner);
                 }
                 else if (a is Call call && Literals.IsVector(call))
                 {
@@ -1434,7 +1445,7 @@ public static class Commands
     /// <param name="expect">What the rule selects now, where the caller has worked it out on the picks' solid; null to
     /// have it worked out from the solid's result (D6: a selector always holds what it selected when made).</param>
     /// <param name="source">The node whose solid the picks were made on.</param>
-    public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, Expectation? expect, NodeId source)
+    public static AppState AddForSelection(AppState s, Registry registry, string operation, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
         var op = registry.Find(operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.Graph.Find(source) is null)
@@ -1455,7 +1466,7 @@ public static class Commands
             {
                 // Its own kind or one it also takes: a sweep's path is a curve or edges. Not a plane or an axis a face or an
                 // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts.
-                if (p.Kind != ValueKind.Any && (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
+                if (p.Kind != ValueKind.Any && (of == Selects.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, selector));
                 }
@@ -1474,7 +1485,7 @@ public static class Commands
     /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
     /// what it selects now (<paramref name="expect"/>, or worked out from the solid's result where the caller gives
     /// none).</summary>
-    public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, SelectorOf of, SelectorSteps steps, Expectation? expect, NodeId source)
+    public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
         if (s.Graph.Find(node) is null || !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == source && !v.Owner))
         {
@@ -1482,61 +1493,92 @@ public static class Commands
         }
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = expect is null ? Selectors.Make(s, node, of, steps, new NodeReference(source)) : Selectors.Make(of, steps, new NodeReference(source), expect);
+        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
         var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }
 
     /// <summary>
     /// Gives a selector (a selector node's own, with <paramref name="parameter"/> null, or one written into an input,
-    /// directly or as a plane moved along its normal) another rule, and with it what that rule selects now
-    /// (<paramref name="expect"/>, or worked out from its shape's result where the caller gives none; unset where that
-    /// can't be, until the first good result). No rule (null steps) is a selector that selects nothing yet and says so
-    /// (D7), and remembers nothing.
+    /// directly or as a plane moved along its normal) another rule. It is then another selector: it remembers what
+    /// the caller says the rule selects (<paramref name="expect"/>: picks know), or nothing, and is owed it by the
+    /// graph this makes (D6). The rule it already has changes nothing, and keeps what it remembers. No rule (null
+    /// steps) is a selector that selects nothing yet and says so (D7), and remembers nothing.
     /// </summary>
     public static AppState SetSteps(AppState s, NodeId node, string? parameter, SelectorSteps? steps, Expectation? expect = null)
     {
-        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector)
+        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector || Equals(steps, selector.Steps))
         {
             return s;
         }
 
-        var updated = selector with { Steps = steps, Expect = steps is null ? null : expect };
-        updated = updated.Expect is null ? Selectors.Remembering(s, node, updated) : updated;
-        return Equals(updated, selector) ? s : Edit(s, s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!));
+        var updated = Selectors.Make(selector.Selects, steps, selector.Of, expect);
+        return Edit(s, s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!));
     }
 
     /// <summary>
     /// "Remember this selection": a selector (see <see cref="SetSteps"/> for which) is given what it selects now as what
-    /// it selected when made, so it warns only if that changes again. Nothing changes where what it selects can't be
-    /// worked out (its shape failed, its rule fails or selects nothing, it has no rule): the node's own message says why.
+    /// it selected when made, so it warns only if that changes again. A deliberate act, the maker's or an assistant's,
+    /// and an edit like any other; nothing else ever replaces what a selector remembers. What it selects now is what
+    /// the graph's own evaluation said it gave (<see cref="Selectors.Selection"/>): in a loop's body, the last pass's.
+    /// Nothing changes where that isn't known or isn't a selection (<see cref="CanRemember"/> says which, and why).
     /// </summary>
-    public static AppState Remember(AppState s, NodeId node, string? parameter)
+    public static AppState Remember(AppState s, NodeId node, string? parameter) =>
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remember(s, at) : s;
+
+    /// <summary>The same, for the selector written at a place: any selector a node holds, however deep in its
+    /// arguments.</summary>
+    public static AppState Remember(AppState s, SelectorPlace at)
     {
-        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector ||
-            Selectors.ExpectOf(s, node, selector) is not { } expect || Equals(expect, selector.Expect))
+        if (s.Graph.Find(at.Node) is not { } place || SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector is not { } selector ||
+            s.SelectionAt(at) is not SelectionValue { NoRule: false, Now: { } now } || Equals(now, selector.Expect))
         {
             return s;
         }
 
-        return Edit(s, s.Graph.Replace(Selectors.With(place.Node, parameter, selector with { Expect = expect })!));
+        return Edit(s, s.Graph.Replace(SelectorPlace.With(place.Node, at.Path, remembered => remembered with { Expect = now })));
+    }
+
+    /// <summary>
+    /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can
+    /// (or when it already remembers exactly what it selects, and there is nothing to do).
+    /// </summary>
+    public static string? CanRemember(AppState s, NodeId node, string? parameter)
+    {
+        if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector)
+        {
+            return "There is no selector here.";
+        }
+
+        if (selector.Steps is null)
+        {
+            return "Nothing is chosen yet, so there is nothing to remember.";
+        }
+
+        return Selectors.Selection(s, node, parameter) switch
+        {
+            null => "Wait for the model to be worked out.",
+            SelectionValue { NoRule: false, Now: not null } => null,
+            _ => "It selects nothing that can be remembered: see the node's message.",
+        };
     }
 
     /// <summary>
     /// Gives a selector (see <see cref="SetSteps"/> for which) another shape to select of: a node the selector's own
-    /// node can see, by reference, named first if the row must name it. The maker chose the shape, so what the rule
-    /// selects of it now is what it remembers. A node it can't see changes nothing (C7).
+    /// node can see, by reference, named first if the row must name it. It is then another selector, owed what its
+    /// rule selects of the new shape by the graph this makes. The shape it already has changes nothing. A node it
+    /// can't see changes nothing (C7).
     /// </summary>
     public static AppState SelectOf(AppState s, Registry registry, NodeId node, string? parameter, NodeId shape)
     {
         if (s.Graph.Find(node) is not { } place || Selectors.In(place.Node, parameter) is not { } selector ||
-            !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == shape))
+            !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == shape) || Equals(selector.Of, new NodeReference(shape)))
         {
             return s;
         }
 
-        var updated = Selectors.Remembering(s, node, selector with { Of = new NodeReference(shape), Expect = null });
-        return Equals(updated, selector) ? s : Edit(s, Names.OnDemand(s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!), registry));
+        var updated = Selectors.Make(selector.Selects, selector.Steps, new NodeReference(shape));
+        return Edit(s, Names.OnDemand(s.Graph.Replace(Selectors.With(place.Node, parameter, updated)!), registry));
     }
 
     // ----- How the model is shown (not undone)
@@ -1594,15 +1636,15 @@ public static class Commands
     /// <param name="graph">The graph the results are of.</param>
     /// <param name="results">Each node's result so far.</param>
     /// <param name="evaluating">Whether more are still to come.</param>
-    /// <param name="inputs">What each function's body was previewed with (<see cref="AppState.PreviewInputs"/>), once
-    /// known; null keeps what there was for this graph.</param>
+    /// <param name="selections">What each selector gave so far (<see cref="AppState.Selections"/>); null keeps what
+    /// there was for this graph.</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
-                                       IReadOnlyDictionary<string, IReadOnlyDictionary<string, Value>>? inputs = null) =>
+                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
         ReferenceEquals(graph, s.Graph)
             ? s with
             {
                 Results = results, ResultsOf = graph, Evaluating = evaluating,
-                PreviewInputs = inputs ?? (ReferenceEquals(s.ResultsOf, graph) ? s.PreviewInputs : new Dictionary<string, IReadOnlyDictionary<string, Value>>()),
+                Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
             }
             : s;
 
