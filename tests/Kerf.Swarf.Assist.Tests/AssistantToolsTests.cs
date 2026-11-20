@@ -140,7 +140,7 @@ public sealed class AssistantToolsTests
         // D17: in a form an assistant can act on. The fillet's error, its code, what to try, the edges by number and
         // place, Kerf's words marked as Kerf's, and the node that waits on it.
         var (_, tools) = Empty();
-        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20"), ("origin", "centre")), cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20"), ("align", "centre")), cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges()"), ("radius", "20 mm")), name: "round", cancellationToken: Token);
         await tools.Add("op.move", Args(("by", "(1, 0, 0)")), name: "moved", cancellationToken: Token);
         var check = (await tools.Check(Token)).Split('\n');
@@ -414,7 +414,7 @@ public sealed class AssistantToolsTests
     {
         // D10, D19: a standard plane, one moved along its normal, a flat face; a standard axis, a round face's.
         var (w, tools) = Empty();
-        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "20 mm"), ("origin", "centre")), name: "block", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "20 mm"), ("width", "20 mm"), ("height", "20 mm"), ("align", "centre")), name: "block", cancellationToken: Token);
         await tools.Add("op.split", Args(("plane", "XY + 5 mm"), ("keep", "Top")), name: "lid", cancellationToken: Token);
         Assert.Equal(20 * 20 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         Assert.Contains("plane = XY + 5 mm", await tools.Describe("lid", Token));

@@ -22,7 +22,7 @@ public sealed class ExportTests
     public static TheoryData<string> Graphs => new()
     {
         "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number", "planes and axes", "a sketch on a tilted face",
-        "a chamfer's face and a hole drilled down",
+        "a chamfer's face and a hole drilled down", "a sketch drawn on a face, held to its origin", "an empty sketch and text on planes",
     };
 
     private static Graph Build(string name)
@@ -31,7 +31,7 @@ public sealed class ExportTests
         {
             case "primitives and Booleans":
             {
-                var tool = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(40)), ("origin", Choice("centre")));
+                var tool = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(40)), ("align", Choice("centre")));
                 var ball = Node("part.sphere", ("diameter", Mm(18)));
                 return Linked(tool, ball, Box(30, 20, 10), Node("op.cut", ("target", Up), ("tool", Ref(tool))),
                                 Node("op.join", ("target", Up), ("tool", Ref(ball))), Node("op.intersect", ("target", Up), ("tool", Ref(ball))));
@@ -66,7 +66,7 @@ public sealed class ExportTests
                 // D10: mirrored about its own side face, turned about a hole's axis, split by a work plane at a face's
                 // centre moved along its normal, and turned about an axis moved through a point: each a helper in the C#.
                 var plate = Box(30, 20, 10).Named("plate");
-                var hole = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)), ("origin", Choice("centre")));
+                var hole = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)), ("align", Choice("centre")));
                 var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
                 var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up)).Named("bored");
                 var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
@@ -104,12 +104,45 @@ public sealed class ExportTests
                 var slot = Rect(6, 2);
                 var placed = Node("sketch.place", ("sketch", Up), ("plane", slope));
                 var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(chamfered))).Named("raised");
-                var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
+                var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", Choice("centre")));
                 var down = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(180)));
                 var off = Node("op.move", ("shape", Up), ("by", Vector(-6, 3, 0)));
                 var bored = Node("op.cut", ("target", Ref(raised)), ("tool", Up)).Named("bored");
                 var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
                 return Linked(block, chamfered, slot, placed, raised, drill, down, off, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(30))));
+            }
+
+            case "a sketch drawn on a face, held to its origin":
+            {
+                // D11: the sketch's plane is the wedge's ramp, by the face's frame, and its circle is held to the sketch's own
+                // origin by name; the C# draws it in its XY with the origin as Kerf's reference point, and puts it on the
+                // face's frame.
+                var wedge = Node("part.wedge", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(30)));
+                var ramp = Select("select.faces", Up, ".Where(GeomType.Plane).GroupBy(ShapeKey.Area).Last()");
+                var disc = Sketch("circle c (1, 2) 3\ncoincident c.center origin\nradius c = 3 mm").WithArgument("plane", ramp with { Of = Ref(wedge) });
+                return Linked(wedge, disc,
+                              Node("op.extrude", ("profile", Up), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(wedge))));
+            }
+
+            case "an empty sketch and text on planes":
+            {
+                // An empty sketch on XZ moved along its normal (nothing drawn: an empty sketch), and Text on a box's top face.
+                var box = Box(40, 20, 10).Named("box");
+                var empty = Node(Operations.Flow.Sketch, ("plane", PlaneOf("XZ", 5))).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
+                var text = Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)), ("plane", TopOf("select.faces", Ref(box))));
+                return Linked(box, empty, text,
+                              Node("op.extrude", ("profile", Up), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(box))));
+            }
+
+            case "a sketch's point used outside it":
+            {
+                // D11, decision a of F11's review: a sketch's point read from outside it is where it is in the model. A pin
+                // moved by the centre of a circle drawn on the box's front face lands on that face, and cuts a hole there.
+                var box = Box(40, 20, 30).Named("box");
+                var marks = Sketch("circle c (6, 9) 2\nfix c.center\nradius c = 2 mm").WithArgument("plane", Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()")).Named("marks");
+                var pin = Node("part.sphere", ("diameter", Mm(8)), ("align", Choice("centre")));
+                var placed = Node("op.move", ("shape", Up), ("by", new PathReference(Ref(marks), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep("c"), new NameStep("center")))));
+                return Linked(box, marks, pin, placed, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
             default:
@@ -136,6 +169,15 @@ public sealed class ExportTests
             default:
                 throw new Xunit.Sdk.XunitException($"{name}: the graph's result is {expected}, which this test doesn't compare.\n{code}");
         }
+    }
+
+    [Fact]
+    public void A_sketchs_named_value_used_outside_it_is_refused_saying_so()
+    {
+        // The graph gives it, put on the sketch's plane (D11); the C# has no way to yet, and says so rather than writing code
+        // that fails where it runs.
+        var refused = Assert.Throws<ExportException>(() => CSharpExport.Export(Build("a sketch's point used outside it")));
+        Assert.Contains("one of a sketch's named values (.c.center)", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

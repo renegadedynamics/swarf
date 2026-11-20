@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 10,
+  "draft": 11,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,7 +12,7 @@
       "id": "ea4h2vg3pe",
       "operation": "part.sphere",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

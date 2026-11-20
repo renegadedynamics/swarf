@@ -16,7 +16,7 @@ namespace Kerf.Swarf.App.Tests;
 /// </summary>
 public sealed class SketchSizeTests
 {
-    private static async Task<PumpedStore> Drawing(SketchTool tool, string drawing = "point origin (0, 0)\nfix origin")
+    private static async Task<PumpedStore> Drawing(SketchTool tool, string drawing = "point o (0, 0)\nfix o")
     {
         var store = new PumpedStore();
         var node = SketchNodes.Create(drawing);
@@ -183,7 +183,7 @@ public sealed class SketchSizeTests
     {
         var store = new PumpedStore();
         var width = Node.Create("value.number", 1, ("value", Literal.Number(30, NumberUnit.Millimetre))).WithName("width");
-        var node = SketchNodes.Create("point origin (0, 0)\nfix origin");
+        var node = SketchNodes.Create("point o (0, 0)\nfix o");
         store.Dispatch(_ => Commands.Opened(Graph.Of(width, node), "sketch.swarf"));
         store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));

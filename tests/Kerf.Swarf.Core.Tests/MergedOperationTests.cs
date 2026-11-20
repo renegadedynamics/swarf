@@ -66,7 +66,7 @@ public sealed class MergedOperationTests
     {
         // Two pins, cut from a plate one at a time: what Cut all did.
         var plate = Box(40, 20, 10);
-        var first = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
+        var first = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", Choice("centre")));
         var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(first)), ("by", Vector(-10, 0, 0))),
             Node("op.move", ("shape", Ref(first)), ("by", Vector(10, 0, 0)))));
         var cut = PartOf(await Last(plate, first, list, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(list)))));
@@ -105,7 +105,7 @@ public sealed class MergedOperationTests
         // Three pins: the first and the last through the plate, the middle one far off. Before, "cut nothing" was said
         // only if every one missed.
         var plate = Box(40, 20, 10);
-        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", Choice("centre")));
         Node At(double x) => Node("op.move", ("shape", Ref(pin)), ("by", Vector(x, 0, 0)));
         var pins = Node("value.list").WithBlocks(Block.Of("items", At(-10), At(100), At(10)));
 
@@ -229,7 +229,7 @@ public sealed class MergedOperationTests
 
         // A list of tools, folded into the target as the graph does.
         var plate = Box(40, 20, 10);
-        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre")));
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", Choice("centre")));
         var pins = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(pin)), ("by", Vector(-10, 0, 0))),
             Node("op.move", ("shape", Ref(pin)), ("by", Vector(10, 0, 0)))));
         var (listed, cutFromList) = await Both(plate, pin, pins, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))));
@@ -257,12 +257,14 @@ public sealed class MergedOperationTests
     [InlineData("part.cone", "top", "top is now tip: the diameter at the top, twice the radius top once was; 0 comes to a point.")]
     [InlineData("part.torus", "ring", "ring is now diameter: the outside diameter, as callipers measure it: the ring diameter through the tube's middle plus the tube's diameter.")]
     [InlineData("part.cylinder", "radius", "radius is now diameter: the diameter, twice the radius.")]
+    [InlineData("part.box", "origin", "origin is now align: how it sits against the origin: base, standing on the XY plane centred over the origin, or centre, centred on it.")]
+    [InlineData("part.wedge", "origin", "origin is now align: how it sits against the origin")]
     public void A_file_holding_a_parameter_renamed_is_refused_saying_what_it_is_now(string operation, string old, string said)
     {
         // A size that changed its meaning changed its name (F10's review), so a file or text holding the old one is
         // refused, never read as half the size.
         var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
-        Assert.EndsWith($"has no parameter \"{old}\". {said}", e.Message, StringComparison.Ordinal);
+        Assert.Contains($"has no parameter \"{old}\". {said}", e.Message, StringComparison.Ordinal);
     }
 }

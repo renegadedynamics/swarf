@@ -30,6 +30,13 @@ public static class ConstrainedSketches
 
     private static Solving Solved(SketchInput input, IReadOnlyDictionary<string, Value> values)
     {
+        // Nothing drawn yet (D11): an empty sketch is a value, with no error and no warning, as a new sketch starts. What
+        // needs faces says it has none, where it is given one.
+        if (input.Items.Count == 0)
+        {
+            return new(Empty);
+        }
+
         if (input.Profile.Count == 0 && input.Points.Count == 0)
         {
             return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points " +
@@ -88,6 +95,9 @@ public static class ConstrainedSketches
         var points = input.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
         return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
     }
+
+    /// <summary>An empty sketch: what a sketch with nothing drawn in it gives (D11).</summary>
+    public static SketchValue Empty => new(new Sketch(Enumerable.Empty<Shape>()));
 
     // The warning on a solve with freedom left: how much, and what's free.
     private static Notice Free(SketchSolution solution)

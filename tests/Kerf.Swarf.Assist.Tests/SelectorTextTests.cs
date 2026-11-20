@@ -404,7 +404,7 @@ public sealed class SelectorTextTests
         await tools.Add("op.draft", Args(("faces", "faces(@plate: .GroupBy(Axis.Z)[1])"), ("plane", "faces(@plate: .GroupBy(Axis.Z).First())")), name: "drafted", cancellationToken: Token);
         // A post joined under the plate, put in before the draft, takes the plate's place (D2, rule 3): the middle group
         // along Z is now the plate's underside alone, and the bottom face is the post's, far smaller than the plate's.
-        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm"), ("origin", "centre")), after: "plate", name: "post", cancellationToken: Token);
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "30 mm"), ("align", "centre")), after: "plate", name: "post", cancellationToken: Token);
         await tools.Add("op.join", Args(("target", "@plate"), ("tool", "@post")), after: "post", name: "joined", cancellationToken: Token);
         Selector Held(string parameter) => Selectors.In(Named(w, "drafted"), parameter)!;
         var before = (Faces: Held("faces").Expect, Plane: Held("plane").Expect);

@@ -9,7 +9,7 @@ using static Kerf.Swarf.Core.Tests.S;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>The primitives (D13 of docs/format-4.md): each stands on the XY plane, centred over the origin, unless its
-/// Origin says centre; round ones are sized by diameter. Volumes against their formulas, the wedge as a ramp with Z up,
+/// Align says centre; round ones are sized by diameter. Volumes against their formulas, the wedge as a ramp with Z up,
 /// the loud cases, and the export.</summary>
 public sealed class PrimitiveTests
 {
@@ -28,9 +28,9 @@ public sealed class PrimitiveTests
 
     private static Node Wedge(double top) => Node("part.wedge", ("length", Mm(40)), ("width", Mm(10)), ("height", Mm(20)), ("top", Mm(top)));
 
-    private static Node Centred(Node node) => node.WithArgument("origin", Choice("centre"));
+    private static Node Centred(Node node) => node.WithArgument("align", Choice("centre"));
 
-    // Every primitive as a new node makes it, and as its Origin can say.
+    // Every primitive as a new node makes it, and as its Align can say.
     public static TheoryData<string> Primitives => new() { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" };
 
     [Theory]
@@ -47,7 +47,7 @@ public sealed class PrimitiveTests
 
     [Theory]
     [MemberData(nameof(Primitives))]
-    public async Task With_origin_centre_it_is_centred_on_the_origin(string operation)
+    public async Task With_align_centre_it_is_centred_on_the_origin(string operation)
     {
         var standing = PartOf(await Last(Node(operation)));
         var centred = PartOf(await Last(Centred(Node(operation))));
@@ -61,7 +61,7 @@ public sealed class PrimitiveTests
     [Fact]
     public async Task Round_primitives_are_sized_by_diameter()
     {
-        var cylinder = PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(4)), ("origin", Choice("centre")))));
+        var cylinder = PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(4)), ("align", Choice("centre")))));
         Assert.Equal(Math.PI * 25 * 4, cylinder.Volume, 6);
         Assert.Equal(10, cylinder.Shape.Bounds().Max.X - cylinder.Shape.Bounds().Min.X, 6); // across it, as callipers read it
         Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("diameter", Mm(10))))).Volume, 3);

@@ -65,6 +65,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | A selector's solid, its `shape`; Fillet's, Chamfer's, Shell's and Draft's Shape | the selector's **of** (`"of"`, `Selector.Of`, **Of** in the inspector): the shape it selects of, which is the shape those four work on | C7, C11, C14 (F5) |
 | `SelectorOf` (edges or faces), beside `Selector.Of` (the shape) | **`Selects`**: what a selector selects, edges or faces. `Of` is only ever the shape | C14 (F5) |
 | `SelectionValue.Selected` (what a selection is now), beside the selected node | **`SelectionValue.Now`** | C14 (F5) |
+| A primitive's Origin (`origin`: Base, Centre) | **Align** (`align`). **Origin** is a point: a sketch's own (0, 0) on its plane (`origin` in its constraints), and the point Plane of a face's Origin chooses | C20 (F11) |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -1102,6 +1103,31 @@ each older format version is kept, with tests.
   `tube`), with the same solids; and `bracket`, whose boss stands 18 mm tall on the bed where it was 14 mm lifted 4 by
   a Move, so it has one node fewer and every other node's volume, area and counts as they were. Every other result is
   identical. Thicken's `each-side` is in no kept file: a new Thicken goes Out.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **draft
+  11** (F11 first took 10 on its branch; F7, merged first, took 10 in `main`). **What a Sketch takes.** A Sketch (`sketch.drawn`) and a Text (`sketch.text`) may hold `plane`, a plane argument as
+  any other (XY when it isn't written); a sketch's geometry, constraints and dimensions may name its origin,
+  `{"sketch": "origin"}` (C20; the review of F11 gave it this form of its own, where the draft first wrote a reference
+  to the sketch from inside it, now refused, saying so); a primitive's `origin` is `align`, and `origin` there is
+  refused, naming it. The kept files were written again
+  at F11's draft: 100 results where there were 96, `forms/sketch-on-a-face`, `forms/sketch-with-its-origin-moved`,
+  `forms/sketch-empty` and `forms/text-on-a-face` new. Every file changed in its draft, a primitive's `align` and a new
+  Sketch's and Text's written `plane`; of the 96 results, 94 are the same to the byte, and two changed as F11 means:
+  `operations/sketch.drawn`, a new Sketch, is now empty (it was the 40 × 20 rectangle); and `sketched-link`, whose boss
+  is drawn on the link's top face where a Place put it, has one node fewer: the boss is the placed sketch it was (its
+  bounds 8 mm up) and the part is exactly what it was (10,414.05 mm³, the same faces, edges and bounds). The graphs a
+  new node of an operation that works on a sketch is added after still hold that rectangle, given by hand, so they are
+  unchanged. *The review of F11* wrote them again in the same draft: eight files changed (the origin's own form in
+  `forms/cut-two-sketches`, `forms/intersect-two-sketches`, `forms/join-two-sketches`,
+  `forms/sketch-with-its-origin-moved`, `problems/tool-of-the-other-kind` and `sketched-link`; and the Rectangle,
+  Slot and Rounded rectangle starters' `centre` point back, held coincident with the origin, in `forms/sketch-on-a-face`
+  and `sketched-link`), and one result: `forms/sketch-on-a-face`, a Rectangle starter on a face, whose bounds' least y
+  is -5.999999999999999 where it was -6, the solver landing a corner a unit in the last place away. Against `main`'s,
+  still 94 results the same to the byte, `operations/sketch.drawn` and `sketched-link` changed as above, and four new.
+  The starters' recorded solves (`SketchSolves.recorded.txt`) differ from `main`'s only in how each is held, their
+  geometry the same to the bit, but for the polygons, whose corners move a few units in the last place (the triangle's
+  area 519.6152422706632 where it was 519.6152422706633). *Merged with F7 at draft 11,* they were written again: against
+  `main`'s then (111 results where `main` had 107), 105 the same to the byte, `operations/sketch.drawn` and
+  `sketched-link` changed as above, and the four new; every file's draft is 11.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -1367,10 +1393,15 @@ written inline in an argument.
     had in another order and a quarter turn about its centre carries the vertices' mean too, the part was turned as a
     whole, and the turns that fit are the only frames. In a frame, an element's best match is, of all the shape's
     elements **like** it (its type, facing the same ways within 10° once turned with the frame), the one nearest the
-    place it maps to; of several at one place, the nearest in measure. Size is no veto: a feature resized is still that
-    feature. A frame **explains** the change where each remembered element's best match is a different element, exactly
-    at its place (the exact frames) or **clear** (the other two: along the line between it and any other like it, the
-    place is less than half as far from it, so what both moved by together, a radius changed, say, doesn't count). If
+    place it maps to; of several at one place, the nearest in measure. In millimetres as they are size is no veto: a
+    feature resized is still that feature. **An exact frame gives an element back only with its extent** (F11's third
+    round): its `size` carried as the frame carries it (unchanged along a kept end or centre, scaled along a kept
+    fraction, turned with a quarter turn), and a `measure` that agrees, so a 12 mm boss's top where a 60 × 40 plate's top
+    is carried to is another face. **The fractions' frame holds extent along the axes it doesn't stretch** (along a
+    stretched one a hole still keeps its size). A frame **explains** the change where each remembered element's best
+    match is a different element, exactly at its place (the exact frames) or **clear** (the other two: along the line
+    between it and any other like it, the place is less than half as far from it, so what both moved by together, a
+    radius changed, say, doesn't count). If
     no frame explains it, it differs. If those that do all name the same elements, it is the same exactly when those are
     what is selected; otherwise it says what is selected in place of what. **If frames that each explain it name
     different elements, it warns that this may not be what was chosen** ("the part changed in a way that fits more than
@@ -2024,8 +2055,9 @@ takes.
   be read, or nothing or less, is said beside the pointer, and a size bigger than the printer's bed (when it's shown),
   else a hundred times what's drawn (or a metre), is warned of there, the maker free to go on.
 - **Inference while drawing and dragging.** A click snaps, in this order, to a point within 8 pixels (joined:
-  coincident), a line's or an arc's middle (`midpoint`), the origin with no point there (`fix … at (0, 0)`), or the
-  nearest point along a line, circle or arc (`on`); a line drawn is made horizontal or vertical within 4° as before, else
+  coincident), a line's or an arc's middle (`midpoint`), the sketch's own origin with no point there
+  (`coincident … origin`, C20; `fix … at (0, 0)` before F11's review), or the nearest point along a line, circle or arc
+  (`on`); a line drawn is made horizontal or vertical within 4° as before, else
   perpendicular, parallel or tangent (within 4°) to the line or arc whose end it starts from, else perpendicular or
   parallel to the nearest line within 40 pixels of its end. Each inferred constraint is judged before it's offered, in
   that order (the joins, then the direction), as inferred (`SketchCommands.Judge`, below): **what Swarf infers is only
@@ -2292,6 +2324,83 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 `swarf.join-apart` does; so does a Mirror whose copy is the solid itself (`swarf.mirror-same`) and a Split whose plane
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **what a
+Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is replaced again for sketches themselves:
+
+- **A Sketch takes a `plane`** (Plane, XY by default): a standard plane, moved along its normal or not, a plane node, or
+  one flat face by a selector, with the face's frame (`Planes.FrameOf`, F9's rule). It is drawn in its own XY, solved
+  there, then put on the plane (`BuiltIn.OnPlane`): left exactly as it is on XY itself, so a sketch on XY is the very
+  sketch it was. **Read from outside it, its named points are points of the model** (decision a of F11's review): a
+  line's `start` and `end`, a circle's or an arc's `center`, a point's `at` (`base.bottom.end`, `sk.c.center`) are where
+  they really are, the plane applied (`BuiltIn.OnPlane`), so a pin moved by `@sk.c.center` of a sketch on a side face
+  lands on that face; sizes (`base.width`, a length, a radius, an angle) are what they are; inside the sketch its
+  geometry's own results, and so its constraints and dimensions, are in its own coordinates. On XY nothing changes. The
+  path, the inspector's value beside a box and the tools all read them so; the C# export never could write a path into
+  a sketch (Kerf's sketch has no named members) and refuses one, saying so. The plane's warnings (a face's selection
+  changed, its frame turned) are the sketch's too; a Text's, written into its plane, are its own once, as any
+  operation's are. A plane that isn't one flat face is the sketch's error, and its nodes don't run. A Sketch is a source (no lead, no base: D2 rule 5); its plane is a
+  reference like any other, so a step that takes the face's solid's place re-points it (D2 rule 3), and a new
+  Extrude's target is followed back through it to the solid (`PlaneArguments.Through`). **Place stays,** for a finished
+  sketch put on another plane. **Text takes a plane** too (D12's last row), by the same rule.
+- **Every sketch has an origin** (`SketchNodes.Origin`, the name `origin`): the point (0, 0) on its plane, which no node
+  is. A constraint holds something to it by naming it (`coincident c.center origin`, `symmetric a b about origin`). **In
+  the file it has a form of its own,** `{"sketch": "origin"}` (`SketchFrame`; settled by the review of F11, as it is
+  frozen with the format), read strictly; the form leaves room for the sketch's own X and Y axes as `{"sketch": "x"}`
+  and `{"sketch": "y"}`, which aren't built and are refused. It is no reference to a node, so nothing that walks
+  references (what uses what, a delete, D2 rule 3, a copy) counts it: a sketch holding a circle to its origin isn't
+  used by itself, and a copy or a paste carries it as it is. F11's first round wrote it as a reference to the sketch from inside
+  it, which every walk counted as a use (a starter was used by itself, and deleting its Extrude no longer said nothing
+  used it); that form is refused, saying what it is now. In the solve it is Kerf's reference geometry, a point the
+  solve never moves (`ConstrainedSketch.Point(…).Reference("origin")`), given only to a sketch that holds something to
+  it, so every other sketch reaches the solver exactly as before. **Nothing in a sketch may be called `origin`:** the
+  text form, a rename in the graph or the tools (`Commands.CheckName`) and the reader refuse it, saying it is the
+  sketch's own origin, and `SketchNodes.Add` refuses a sketch that has one anyway, or two of one name, as data. No
+  constraint is ever given it as Kerf's id. **The starters hold themselves to it,** where each had a point fixed at
+  (0, 0): Circle and Polygon by their centre, coincident with it; Rectangle, Slot and Rounded rectangle by their
+  construction point `centre`, now coincident with it rather than fixed, so `rectangle1.centre` is still there. Sketch
+  mode's click on the origin, and a point let go on it, add `coincident … origin`, where they added
+  `fix … at (0, 0)`: one form for one idea.
+- **A new Sketch starts empty** (D13), where it held a 40 × 20 rectangle; from the palette it opens in sketch mode,
+  which says what to do first, and with one flat face of a solid picked (or **Sketch on it**, offered beside the picks
+  only for one flat face) its plane is that face. **An empty sketch is a value**, "an empty sketch", with no error and
+  no warning: a sketch with no geometry, constraint or dimension in it (Numbers alone count as nothing drawn). One with
+  only construction is still the error it was. What needs faces says it has none; an Extrude of an empty one says it is
+  empty and to draw a closed shape in it first.
+- **A starter goes where the maker is drawing** (the review of F11): chosen from the palette **while a sketch is open**
+  in sketch mode, its shape is drawn into that sketch, on its plane, centred on its origin and sized by its named
+  dimensions, exactly as a starter sketch holds it, one undo step (`SketchCommands.Starter`); where the sketch already
+  has something of a name the starter uses (`bottom`, `width`), its drawing tool is chosen instead, with the sides
+  chosen for a polygon, and that is said. **With one flat face picked**, its sketch is made on that face
+  (`Commands.AddStarterOn`). Otherwise it is a sketch of its own on XY, as before. The empty sketch's hint and the
+  palette's descriptions say which.
+- **Sketch mode on the sketch's plane:** the drawing plane is the sketch's, and entering it, or the plane moving, turns
+  the camera to look square at it, against its normal (on XY, straight down, as before; the turntable never rolls, so
+  on a face facing down X runs as the frame has it, seen from below). Its marks, notes, the size and dimension boxes,
+  the toolbar and the arrows of what's free are worked out in the sketch's own XY and put on the plane at the view's
+  edge (`ModelView.World`, `Local`); clicks and drags are read back into it. **It keeps the plane it knows**
+  (`SketchMode.Frame`, kept on entering and as results come in, `SketchCommands.Frame`) while the results are of an
+  older graph, which is so after every edit until they come back, and while the sketch's own solve is in conflict; it
+  never guesses XY, and the camera turns only when the plane really changes. **While the plane isn't known at all**
+  (sketch mode entered before the model was first worked out), there is no drawing plane, no marks are drawn, a click,
+  a typed size's Enter or a grab is held back, and the bar says the model is being worked out. **The sketch's own
+  origin is shown** in sketch mode, on its plane: a cross along the sketch's X and Y with the word origin beside it, in
+  the viewer's text colour for the theme (the model's origin mark and the grid stay where they are; on a top face that
+  mark is under the part). **Leaving sketch mode gives the maker back the view they had** before it turned the camera.
+  *Not done here, as D11 leaves it to the roadmap's "Drawing in context":* the rest of the model ghosted behind the
+  sketch, or sliced at its plane. Sketch mode still shows the sketch alone.
+- **Not built (F11 left it):** references to the model's edges (`geometry.reference`), D11's second bullet, a piece of
+  work of its own in format-4.md's table: it adds a node kind and changes nothing stored now. Kerf 0.9.0 projects them
+  (`ConstrainedSketch.Project`); what F11 did leaves room for them: the plane is known at the solve, and the reading of
+  a sketch's nodes is the one place to add a kind. Until it exists, a sketch on a face is placed from the model's
+  origin dropped onto the face, so "a hole 10 mm from the corner" doesn't stay at the corner when the part grows;
+  `plane.of-face` with its origin at the face's centre is the remedy meanwhile.
+
+*Changed* (`docs/format-4.md`, D14, pull request F11, 20 November 2026): **the primitives' Origin is Align** (`align`,
+keys `base` and `centre` as before), since a sketch's origin is a point and one word names one idea. `origin` given to a
+Box, Cylinder, Sphere, Cone, Torus or Wedge is refused by the reader and the tools, naming `align`
+(`BuiltIn.RenamedParameter`). Plane of a face keeps its **Origin** (`model` or `centre`): where the plane's origin is,
+which is where a sketch drawn on it has its origin, the same idea.
 
 ## Assistants
 

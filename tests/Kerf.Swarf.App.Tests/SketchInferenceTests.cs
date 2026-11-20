@@ -60,7 +60,7 @@ public sealed class SketchInferenceTests
         Assert.Contains("+ Origin", Words(store, 0.3, -0.2));
         await Click(store, 0.3, -0.2);
         await Click(store, 10, 30);
-        Assert.Contains("fix line1.start at (0, 0)", Text(store.State));
+        Assert.Contains("coincident line1.start origin", Text(store.State));
     }
 
     [Fact]

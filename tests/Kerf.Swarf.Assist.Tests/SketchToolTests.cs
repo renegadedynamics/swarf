@@ -45,6 +45,36 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_sketch_is_empty_and_one_on_a_face_is_drawn_there_held_to_its_origin()
+    {
+        // D11: a Sketch added with nothing drawn is an empty sketch, not a rectangle; given a face as its plane, what is
+        // drawn in it lands on the face, and its origin is a point to hold things to.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        var added = await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "boss", cancellationToken: Token);
+        Assert.Contains("an empty sketch", added);
+        Assert.Contains("No errors or warnings", added);
+
+        var drawn = await tools.SketchAdd("boss", "circle c (2, 3) 4\ncoincident c.center origin\ndiameter c = 8 mm", Token);
+        Assert.Contains("Sketch: Fully constrained.", drawn);
+        var boss = w.State.Graph.Nodes[1];
+        var placed = Assert.IsType<SketchValue>(w.ResultOf(boss.Id)).Sketch.Bounds();
+        Assert.Equal(10, placed.Min.Z, 9);
+        Assert.Equal(0, (placed.Min.X + placed.Max.X) / 2, 9);
+        Assert.Contains("coincident c.center origin", await tools.Sketch("boss", Token));
+
+        // Extruded, it joins the plate it stands on: the face is followed back to its solid.
+        var raised = await tools.Add("Extrude", Args(("distance", "5 mm")), cancellationToken: Token);
+        Assert.Equal(new NodeReference(w.State.Graph.Nodes[0].Id), w.State.Graph.Nodes[^1].Arguments["target"]);
+        Assert.Contains("No errors or warnings", raised);
+        Assert.Equal(40 * 20 * 10 + Math.PI * 16 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        // An entity can't take the origin's name.
+        await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("boss", "point origin (0, 0)", Token));
+    }
+
+    [Fact]
     public async Task A_slot_is_built_to_fully_constrained_and_the_state_says_so_at_each_step()
     {
         var (w, tools) = await Started();

@@ -50,8 +50,9 @@ public sealed class ConstrainedSketchUiTests
     private static void Near(double expected, double actual) => Assert.InRange(actual, expected * (1 - 1e-9), expected * (1 + 1e-9));
 
     [AvaloniaFact]
-    public async Task From_the_palette_a_sketch_starts_collapsed_as_a_finished_40_by_20_rectangle_of_nodes()
+    public async Task From_the_palette_a_sketch_starts_empty_collapsed_and_in_sketch_mode_saying_where_to_start()
     {
+        // D11 of docs/format-4.md: nothing is drawn for the maker (it was a 40 × 20 rectangle, to delete).
         var (window, view) = Open();
         window.KeyPress(Key.K, RawInputModifiers.Control, PhysicalKey.K, null);
         Find<TextBox>(view, "PaletteSearch").Text = "sketch";
@@ -59,12 +60,12 @@ public sealed class ConstrainedSketchUiTests
         await Settle(view);
         var node = Assert.Single(view.Store.State.Graph.Nodes);
         var value = Assert.IsType<SketchValue>(view.Store.State.ResultOf(node.Id));
-        Assert.Equal(800, value.Sketch.Area, 9);
+        Assert.Equal("an empty sketch", value.Summary);
         Assert.Empty(value.Warnings);
-        Assert.Equal("Sketch: 4 lines; 9 constraints, 2 dimensions", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, node));
+        Assert.Empty(Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(node));
         Assert.DoesNotContain(node.Id, view.Store.State.Expanded); // filled by drawing, not in the graph
-        Assert.Equal(4, Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(node).Count(Kerf.Swarf.Core.Sketching.SketchNodes.IsGeometry));
-        Assert.Equal(11, Kerf.Swarf.Core.Sketching.SketchNodes.NodesOf(node).Count(Kerf.Swarf.Core.Sketching.SketchNodes.IsConstraint));
+        Assert.Equal(node.Id, view.Store.State.Sketching?.Node);
+        Assert.Equal(SketchCommands.EmptyHint, view.Store.State.Sketching!.Said?.Text);
     }
 
     [AvaloniaFact]

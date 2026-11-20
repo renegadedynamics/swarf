@@ -41,7 +41,7 @@ public sealed class SelectorFillTests
 
     private static Node Box(string name) => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName(name);
 
-    private static Node Bore(string name) => N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName(name);
+    private static Node Bore(string name) => N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre")))).WithName(name);
 
     private static Node Named(AppState s, string name) => s.Graph.EveryNode().Single(n => n.Name == name);
 

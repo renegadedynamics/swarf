@@ -28,7 +28,7 @@ public sealed class NewStepTests
     private static (Node Plate, Node Bore, Node Drilled) Drilled()
     {
         var plate = Plate();
-        var bore = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).Named("bore");
+        var bore = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre")))).Named("bore");
         var drilled = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).Named("drilled");
         return (plate, bore, drilled);
     }

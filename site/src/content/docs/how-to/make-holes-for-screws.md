@@ -13,8 +13,8 @@ the top. The holes go at the points of a sketch placed on the plate's top face.
 1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 60 × 30 × 8 mm, and name it `plate`.
 2. With the box's node selected, click its top face in the view. In the panel that appears, choose **Selector node**.
    Swarf adds a Faces node after the box that selects that face.
-3. Add a **Sketch** for the hole positions. A new one starts as a 40 × 20 rectangle; you want points instead.
-   Click **Draw in the view**, delete the rectangle, and put four points down with the **Point** tool (P), at
+3. Add a **Sketch** for the hole positions. A new one starts empty and opens in the view to draw in: put four points
+   down with the **Point** tool (P), at
    (-20, -7), (20, -7), (-20, 7) and (20, 7). Hold each one with a dimension or **Fix** until the inspector says
    "Fully constrained". On the face, the sketch's origin is the model's origin dropped onto it, the middle of the face
    for a box centred there, so these points are 40 mm apart along the plate and 14 mm across it.

@@ -272,7 +272,7 @@ public sealed class NumberUiTests
     {
         // Review of #158, item 8: 30° in a point's x was stored as 30 mm.
         var (window, view) = Open();
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, Flow.Sketch));
+        view.Store.Dispatch(s => Drawings.Rectangle(Commands.AddNode(s, view.Store.Registry, Flow.Sketch)));
         await Settle(view);
         var sketch = view.Store.State.Graph.Nodes[0];
         var line = Core.Sketching.SketchNodes.NodesOf(sketch).First(n => n.Operation == "geometry.line");
