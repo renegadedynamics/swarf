@@ -140,6 +140,8 @@ public static class Flow
         Id = id, DisplayName = name, Category = StructureCategory, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
         Parameters = parameters,
         Output = output,
+        // A group or a list works on nothing it is given: its nodes refer to the nodes outside directly (D3).
+        Chain = Chain.None,
         Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
         Export = _ => throw new InvalidOperationException($"{name} is exported as statements, not an expression."),
     };
@@ -156,7 +158,7 @@ public static class Flow
     // one is given the node before it. It comes after the node's own parameter, which the evaluator reads first.
     private static Parameter FromParameter(string id) => new(From, "From", ValueKind.Any)
     {
-        Lead = true, Optional = true, AcceptsErrors = true,
+        Optional = true, AcceptsErrors = true,
         Documentation = id is If or Switch
             ? "What it works on: an empty branch gives this, and inside its branches a reference to this node means it."
             : "What the first pass works on; each later pass works on the result of the pass before. Inside the loop, a reference to this node means that running result.",
@@ -167,6 +169,8 @@ public static class Flow
         Id = id, DisplayName = name, Category = Category, Icon = icon, NameStem = name.ToLowerInvariant(), Documentation = documentation,
         Parameters = [parameter, FromParameter(id)],
         Output = ValueKind.Any,
+        // From is what it works on and what its result carries on (D1, D3): a step added above it takes From's place.
+        Chain = Chain.Leads(From, carriesOn: From),
         Evaluate = _ => throw new InvalidOperationException($"{name} is run by the evaluator, as a block."),
         Export = _ => throw new InvalidOperationException($"{name} is exported as a C# statement, not an expression."),
     };
@@ -183,9 +187,12 @@ public static class Functions
         Id = function.Id, DisplayName = function.Name, Category = Category, Icon = "square-function",
         NameStem = Stem(function.Name),
         Documentation = $"The graph's function \"{function.Name}\".",
-        // The first input is the lead, as a built-in's solid is: a new call is given the node before it, and fits into a chain.
-        Parameters = [.. function.Inputs.Select((i, n) => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.DefaultValue, Lead = n == 0 })],
+        Parameters = [.. function.Inputs.Select(i => new Parameter(i.Name, i.Name, i.Kind) { Dimension = i.Dimension, Default = i.DefaultValue })],
         Output = ValueKind.Any,
+        // The first input is the lead, as a built-in's solid is: a new call is given the node before it, and fits into a
+        // chain. Where it is a shape, the call carries it on (D1); a number or a vector is a value, never carried on.
+        Chain = function.Inputs.Count == 0 ? Chain.None
+            : Chain.Leads(function.Inputs[0].Name, carriesOn: Chain.IsShape(function.Inputs[0].Kind) ? function.Inputs[0].Name : null),
         Evaluate = _ => throw new InvalidOperationException($"{function.Name} is run by the evaluator."),
         Export = _ => throw new InvalidOperationException($"{function.Name} is exported as a C# method."),
     };

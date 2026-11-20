@@ -50,7 +50,7 @@ public sealed class OperationTests
         var op = new Kerf.Swarf.Core.Operations.Operation
         {
             Id = "test.choice", DisplayName = "Test", Category = "Test", NameStem = "test", Parameters = [choice], Output = ValueKind.Number,
-            Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
+            Chain = Kerf.Swarf.Core.Operations.Chain.None, Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
         };
         var e = Assert.Throws<ArgumentException>(() => new Kerf.Swarf.Core.Operations.Registry([op]));
         Assert.Contains(expected, e.Message);
@@ -67,7 +67,7 @@ public sealed class OperationTests
         var op = new Kerf.Swarf.Core.Operations.Operation
         {
             Id = "test.choice", DisplayName = "Test", Category = "Test", NameStem = "test", Parameters = [choice], Output = ValueKind.Number,
-            Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
+            Chain = Kerf.Swarf.Core.Operations.Chain.None, Evaluate = _ => new NumberValue(1, Dimension.None), Export = _ => "1.0",
         };
         var e = Assert.Throws<ArgumentException>(() => new Kerf.Swarf.Core.Operations.Registry([op]));
         Assert.Contains("the name \"In\" is another option's key", e.Message);

@@ -25,8 +25,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public double? Maximum { get; init; }
 
     /// <summary>Whether this is the operation's lead: the input a new node fills from the node before it (C7, C11;
-    /// D1 of docs/format-4.md). At most one per operation.</summary>
+    /// D1 of docs/format-4.md). At most one per operation. Said once, by the operation's <see cref="Chain"/>, which sets
+    /// this on its parameters: nothing else sets it.</summary>
     public bool Lead { get; init; }
+
+    /// <summary>What the operation does to this input, for a message about a node that is handed another: "round", so
+    /// that "fillet1 will round plate instead" (D2 of docs/format-4.md). Null where no one word says it, and the
+    /// message names the input: "cut1's tool will be plate instead".</summary>
+    public string? Verb { get; init; }
 
     /// <summary>Whether this yes-or-no is worked out (an if's condition, a Yes or no node's value), so the inspector
     /// gives it an expression's box, rather than a setting's tick box (docs/expressions.md, part 2).</summary>
@@ -159,6 +165,48 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     };
 }
 
+/// <summary>
+/// The two inputs an operation names (D1 of docs/format-4.md), said once for each operation so that a new one cannot
+/// forget either: its <b>lead</b>, the input a new node fills from the node before it, and its <b>base</b>, the input
+/// whose shape its result carries on, that is, the shape the result is a new version of. Continuing a chain, handing on
+/// at a delete and (later) splicing all go by the base, never the lead: a Cut's tool comes from the node before, and
+/// the chain runs through its target.
+/// <para>
+/// A node has a base only as it is set: a feature (an extrusion, a mirror) carries its target on only when it joins,
+/// cuts or intersects, which <see cref="OrCarriesOn"/> says. An operation with neither says so, with <see cref="None"/>.
+/// </para>
+/// </summary>
+public sealed record Chain
+{
+    private Chain(string? lead, string? @base, string? combining) => (Lead, Base, Combining) = (lead, @base, combining);
+
+    /// <summary>The lead's parameter name, or null: a source (a Box, a Sketch, a Number) works on nothing before it.</summary>
+    public string? Lead { get; }
+
+    /// <summary>The base's parameter name, or null where the result is a new shape, or no shape.</summary>
+    public string? Base { get; }
+
+    /// <summary>A parameter used only for some of a choice's options (a feature's target), which is the base while it
+    /// is used, in place of <see cref="Base"/>.</summary>
+    public string? Combining { get; }
+
+    /// <summary>Neither a lead nor a base: a primitive, a sketch, a number, a group.</summary>
+    public static Chain None { get; } = new(null, null, null);
+
+    /// <summary>An operation whose new node is given the node before it as <paramref name="lead"/>, and whose result
+    /// carries on the shape in <paramref name="carriesOn"/> (often the same input), or nothing (null).</summary>
+    public static Chain Leads(string lead, string? carriesOn) => new(lead, carriesOn, null);
+
+    /// <summary>The same, but carrying on <paramref name="target"/> while that parameter is used (its
+    /// <see cref="Parameter.OnlyWhen"/>): a feature that joins, cuts or intersects is a new version of its target.</summary>
+    public Chain OrCarriesOn(string target) => new(Lead, Base, target);
+
+    /// <summary>Whether a kind of value is a shape, which a result can carry on: a solid, a sketch, a curve, a list
+    /// (which a loop builds), or what an if or a loop is given. A number, a vector, a yes or no and a selection are
+    /// values: a step that takes one is never put "in its place" for the nodes below.</summary>
+    public static bool IsShape(ValueKind kind) => kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Any;
+}
+
 /// <summary>One of a choice's options (D15 of docs/format-4.md): a stable key, lower case and hyphenated, which the file
 /// and the code compare, and the name shown. Shown by its name wherever a list shows it.</summary>
 public sealed record ChoiceOption(string Key, string Name)
@@ -194,9 +242,34 @@ public sealed class Operation
     /// <summary>The start of names made for its nodes, as in <c>box1</c> (C7), and of C# identifiers (C9).</summary>
     public required string NameStem { get; init; }
 
-    public required IReadOnlyList<Parameter> Parameters { get; init; }
+    // The parameters as given, and with the lead marked from the chain, worked out once both are set (an object's
+    // properties are set in the order written, and either may come first).
+    private readonly IReadOnlyList<Parameter> _given = [];
+    private IReadOnlyList<Parameter>? _parameters;
+
+    public required IReadOnlyList<Parameter> Parameters
+    {
+        get => _parameters ??= [.. _given.Select(p => p.Lead == (p.Name == Chain.Lead) ? p : p with { Lead = p.Name == Chain.Lead })];
+        init => _given = value;
+    }
 
     public required ValueKind Output { get; init; }
+
+    /// <summary>Its lead and its base (D1 of docs/format-4.md), or that it has none: required, so an operation can't be
+    /// written without saying. The registry checks that the names are its parameters'.</summary>
+    public required Chain Chain { get; init; }
+
+    /// <summary>The lead: the input a new node fills from the node before it, if it has one.</summary>
+    public Parameter? Lead => Chain.Lead is { } name ? Parameter(name) : null;
+
+    /// <summary>
+    /// The base of a node with these arguments: the input whose shape its result carries on, if it has one as it is
+    /// set. A feature has one only while it joins, cuts or intersects (its target); a mirror or a pattern that makes a
+    /// new solid carries on its shape.
+    /// </summary>
+    public Parameter? Base(IReadOnlyDictionary<string, Argument> arguments) =>
+        Chain.Combining is { } combining && Parameter(combining) is { OnlyWhen: not null } target && Uses(target, arguments) ? target
+        : Chain.Base is { } name ? Parameter(name) : null;
 
     /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures

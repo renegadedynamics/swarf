@@ -36,6 +36,7 @@ public static partial class BuiltIn
             Length("radius", "Radius", 8) with { Documentation = "How far it is from the Z axis." },
         ],
         Output = ValueKind.Curve,
+        Chain = Chain.None,
         Evaluate = i => new CurveValue(ImmutableList.Create<Curve>(new Kerf.Modeling.Helix(i.Number("pitch"), i.Number("height"), i.Number("radius")))),
         Export = e => $"ImmutableList.Create<Curve>(new Helix({e["pitch"]}, {e["height"]}, {e["radius"]}))",
     };
@@ -55,11 +56,10 @@ public static partial class BuiltIn
         [
             new Parameter("path", "Path", ValueKind.Curve)
             {
-                Lead = true,
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the sketch follows.",
             },
-            SketchInput("sketch", "Sketch", above: false) with { Documentation = "The profile to sweep." },
+            SketchInput("sketch", "Sketch") with { Documentation = "The profile to sweep." },
             ChoiceOf("profile", "Profile", Profiles, "at-start") with
             {
                 Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",
@@ -77,6 +77,7 @@ public static partial class BuiltIn
             .. Combining("sweep"),
         ],
         Output = ValueKind.Part,
+        Chain = Chain.Leads("path", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i =>
         {
             if (i["path"] is SketchValue { Sketch: var drawn } && Paths.LooseOf(drawn).Count == 0)

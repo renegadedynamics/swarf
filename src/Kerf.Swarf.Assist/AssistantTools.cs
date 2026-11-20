@@ -672,6 +672,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 Documentation = size.Item1 == "sides" ? "How many sides, 3 or more." : "In millimetres.",
             })],
             Output = ValueKind.Sketch,
+            Chain = Chain.None,
             Evaluate = _ => new ErrorValue("swarf.internal", "A starter is added as a sketch."),
             Export = _ => throw new InvalidOperationException("A starter is added as a sketch."),
         }),
