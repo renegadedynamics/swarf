@@ -121,6 +121,11 @@ public sealed record AppState
 
     public History History { get; init; } = History.Empty;
 
+    /// <summary>Which document this is: made afresh when one is opened or a new one started, and kept by every edit,
+    /// undo and redo within it. What the view keeps for one document (pinned measurements) is let go when it changes,
+    /// so it's never shown against another, or against the same file opened again and numbered afresh.</summary>
+    public object Document { get; init; } = new();
+
     /// <summary>The open file's name, or null for a new graph.</summary>
     public string? FileName { get; init; }
 
