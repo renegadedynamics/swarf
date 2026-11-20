@@ -57,7 +57,7 @@ public sealed partial class MainView : UserControl
         var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
-            HoverPlace = Model.HoverPlace,
+            HoverPlace = Model.HoverPlace, KeepRow = KeepRow,
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
@@ -342,6 +342,43 @@ public sealed partial class MainView : UserControl
 
     private const string WelcomeSeen = "welcome-seen";
 
+    /// <summary>Where the maker's own table rows are kept (D18 of docs/format-4.md): the tables, as a document writes them.</summary>
+    private const string MyRows = "tables";
+
+    /// <summary>
+    /// The maker's own rows, from the preferences, added to Swarf's for every document (D18): what a size chosen copies
+    /// in. Rows that can't be read are said, and Swarf's alone are used: never some of them quietly.
+    /// </summary>
+    private void RestoreRows()
+    {
+        if (Preferences?.Get(MyRows) is not { Length: > 0 } json)
+        {
+            return;
+        }
+
+        try
+        {
+            var mine = Core.Files.GraphFile.ReadTables(json);
+            Store.Dispatch(s => s with { Library = s.Library.WithMakers(mine) });
+        }
+        catch (Core.Files.GraphFileException e)
+        {
+            ShowMessage($"Your own table rows couldn't be read, so Swarf's alone are offered: {e.Message}", error: false, warning: true);
+        }
+    }
+
+    /// <summary>Keeps a row of the document's as one of the maker's own (the inspector's "Keep as my own row"): in the
+    /// preferences, and offered from now on. The document is unchanged.</summary>
+    private void KeepRow(Core.Graphs.TableKind kind, Core.Graphs.TableRow row)
+    {
+        var library = Store.State.Library;
+        var tables = library.Makers.Where(t => t.Kind != kind).Append((library.Makers.FirstOrDefault(t => t.Kind == kind) ??
+                                                                       new Core.Graphs.Table(kind, Schematiq.Collections.SchematiqList.Empty<Core.Graphs.TableRow>())).With(row)).ToList();
+        Preferences?.Set(MyRows, Core.Files.GraphFile.WriteTables(tables));
+        Store.Dispatch(s => s with { Library = s.Library.WithMakers(tables) });
+        ShowMessage($"{row.Key} is kept as your own row: a new hole of that size in another document takes it in place of Swarf's.", error: false);
+    }
+
     /// <summary>Keeps preferences, puts back the theme and the panels' sizes as the maker left them, and shows the
     /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
@@ -351,6 +388,7 @@ public sealed partial class MainView : UserControl
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();
         RestorePanels();
+        RestoreRows();
         Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {

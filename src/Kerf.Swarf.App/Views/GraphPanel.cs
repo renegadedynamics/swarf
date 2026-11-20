@@ -319,6 +319,27 @@ public sealed partial class GraphPanel : UserControl
         _parameters.Children.Add(title);
         foreach (var node in parameters)
         {
+            // A choice (D15): its options in a list, which a customiser offers as the exported method's argument.
+            if (node.Operation == BuiltIn.ChoiceNode && node.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } held })
+            {
+                var choice = new ComboBox { ItemsSource = of, SelectedItem = held.Choice, MinWidth = 64, Name = $"Parameter.{node.Name}" };
+                ToolTip.SetTip(choice, node.Name);
+                var chosenBy = node.Id;
+                choice.SelectionChanged += (_, _) =>
+                {
+                    if (choice.SelectedItem is string picked && picked != held.Choice)
+                    {
+                        _store.Dispatch(st => Commands.SetArgument(st, chosenBy, "value", new Literal(held with { Choice = picked })));
+                    }
+                };
+                _parameters.Children.Add(new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Thickness(0, 0, Tokens.SpaceS, Tokens.SpaceXs),
+                    Children = { Ui.Text(node.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.VerticalAlignment = VerticalAlignment.Center), choice },
+                });
+                continue;
+            }
+
             if (!node.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue n } literal)
             {
                 continue; // a parameter worked out from other nodes has no value to type here
