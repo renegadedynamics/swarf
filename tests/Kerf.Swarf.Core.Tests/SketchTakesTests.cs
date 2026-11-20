@@ -300,6 +300,24 @@ public sealed class SketchTakesTests
     }
 
     [Fact]
+    public async Task A_texts_plane_given_as_a_plane_node_carries_that_nodes_warnings_as_a_sketchs_does()
+    {
+        // A plane node on a face that remembers nothing it selected warns; a Sketch on that node says so too, since what
+        // it stands on may not be what it was made on. A Text on it says so as well, once.
+        var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+        var work = Node("plane.of-face", ("face", TopOf("select.faces", Ref(box))));
+        var text = Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)));
+        var said = Assert.Single((await Last(box, work)).Warnings);
+        var flat = (await Last(box, text)).Warnings;
+
+        var onSketch = (await Last(box, work, Square(Ref(work)))).Warnings;
+        Assert.Single(onSketch, w => w.Message.Contains(said.Message, StringComparison.Ordinal));
+        var onText = (await Last(box, work, text.WithArgument("plane", Ref(work)))).Warnings;
+        Assert.Single(onText, w => w.Message.Contains(said.Message, StringComparison.Ordinal));
+        Assert.Equal(flat.Count + 1, onText.Count);
+    }
+
+    [Fact]
     public void The_primitives_choice_is_align_and_the_old_name_is_refused_naming_it()
     {
         // One word, one meaning (D14, F11): a sketch's origin is a point, so how a solid sits against the origin is Align.

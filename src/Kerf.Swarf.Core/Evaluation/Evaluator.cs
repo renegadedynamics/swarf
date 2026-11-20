@@ -638,13 +638,14 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
-            // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
+            // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
+            // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
             var inline = new List<Notice>();
             for (var p = 0; p < values.Length; p++)
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
+                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
                 }
             }
 

@@ -117,10 +117,9 @@ public static partial class BuiltIn
                 return ErrorValue.From(result);
             }
 
-            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong). The plane's own warnings
-            // (a face whose selection changed) aren't added here: the evaluator gives a node the warnings of what is
-            // written into its arguments, and twice would be once too many.
-            return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"], warnings: false);
+            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong). The plane's warnings (a
+            // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
+            return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
         Export = e => OnPlane(e, $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
                                  $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
@@ -131,14 +130,13 @@ public static partial class BuiltIn
     /// A sketch drawn in its own XY put on its plane (D11): a Sketch's and a Text's result. On XY itself it is left as it
     /// is, not moved by nothing, so a sketch on XY is the very sketch it was before sketches took a plane. The plane's
     /// warnings (a face's selection that changed, its frame turned) are the sketch's too: what it stands on may not be
-    /// what it was made on, and that is said where the sketch is. A Text leaves them out (<paramref name="warnings"/>): it
-    /// runs as an operation, and the evaluator already gives an operation the warnings of what is written into it.
+    /// what it was made on, and that is said where the sketch is, whether the plane is written in or a plane node.
     /// </summary>
-    public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane, bool warnings = true)
+    public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane)
     {
         var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
             with { Frame = plane.Plane };
-        return !warnings || plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
+        return plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
     }
 
     /// <summary>
