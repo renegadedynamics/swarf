@@ -171,7 +171,8 @@ public sealed class NumberUiTests
 
         // An angle already there (a call's input whose kind changed, a file made by hand) is shown as it is, never with a
         // length's unit beside it; leaving its box changes nothing.
-        view.Store.Dispatch(s => Commands.SetArgument(s, box, "length", Literal.Number(30, NumberUnit.Degree)));
+        // Put in whole, not as an edit: no edit may leave a length holding an angle, as the file would be refused.
+        view.Store.Dispatch(s => s with { Graph = s.Graph.Replace(s.Graph[box].WithArgument("length", Literal.Number(30, NumberUnit.Degree))) });
         await Settle(view);
         Assert.Equal("30°", Find<TextBox>(view, "Edit.length").Text);
         var kept = view.Store.State.Graph;

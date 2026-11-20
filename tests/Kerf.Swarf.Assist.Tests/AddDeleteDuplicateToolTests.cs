@@ -104,6 +104,36 @@ public sealed class AddDeleteDuplicateToolTests
     }
 
     [Fact]
+    public async Task A_cut_given_a_tool_from_further_up_is_never_cut_from_a_later_version_of_that_tool()
+    {
+        // plate, pin, moved (a Move of pin); add a Cut of the pin: it cuts the pin from the plate, never from a moved
+        // copy of the pin itself (the review of F3b).
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
+        await tools.Add("op.move", Args(("shape", "@pin"), ("by", "(5 mm, 0 mm, 0 mm)")), name: "moved", cancellationToken: Token);
+        var said = await tools.Add("op.cut", Args(("tool", "@pin")), name: "bored", cancellationToken: Token);
+        Assert.Equal(Ref(w, "plate"), Named(w, "bored").Arguments["target"]);
+        Assert.Contains("Cut: target plate, tool pin", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_functions_input_that_isnt_there_is_refused_and_the_graph_still_saves()
+    {
+        var (w, tools) = Empty();
+        await tools.Add("Box", name: "plate", cancellationToken: Token);
+        var before = w.State.Graph;
+        var outside = await Assert.ThrowsAsync<AssistException>(() => tools.Set("plate", Args(("width", "input(nope)")), Token));
+        Assert.Contains("isn't in one", outside.Message, StringComparison.Ordinal);
+        Assert.Same(before, w.State.Graph);
+
+        tools.NewFunction("hole", ["shape:solid", "radius:length=3 mm"]);
+        var wrong = await Assert.ThrowsAsync<AssistException>(() => tools.Add("part.cylinder", Args(("radius", "input(depth)")), into: "hole:", cancellationToken: Token));
+        Assert.Equal("input(depth): hole has no input called depth; its inputs are shape, radius.", wrong.Message);
+        GraphFile.Read(GraphFile.Write(w.State.Graph));
+    }
+
+    [Fact]
     public async Task Add_into_a_block_says_what_its_owner_now_gives()
     {
         var (w, tools) = await PlateAndFillet();
