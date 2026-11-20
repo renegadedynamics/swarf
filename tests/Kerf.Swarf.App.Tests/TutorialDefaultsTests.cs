@@ -12,7 +12,9 @@ namespace Kerf.Swarf.App.Tests;
 /// <summary>
 /// The guide's tutorials no longer correct a Cut's or a Join's operands by hand (D2 of docs/format-4.md, rule 2; D13;
 /// pull request F3b): "a bracket" did so in steps 10, 12 and 16, which were the evidence for the rule. Each is built
-/// here as its tutorial now says, with no Target or Tool chosen, and comes out as the example it follows.
+/// here as its tutorial now says, with no Target or Tool chosen, and comes out as the example it follows. (Since F10's
+/// review the bracket's boss stands on the bed, 18 mm tall, with no Move to lift it into the plate: Kerf joins solids
+/// that share a face as cleanly.)
 /// </summary>
 public sealed class TutorialDefaultsTests
 {
@@ -42,29 +44,28 @@ public sealed class TutorialDefaultsTests
         s = Commands.AddForSelection(s, Registry, "op.fillet", Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, s.Graph.Nodes[0].Id);
         s = Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(6));
 
-        // Steps 8 to 10: the boss, moved up, and a Join with nothing chosen.
-        s = Add(s, "part.cylinder", "boss", ("diameter", Mm(26)), ("height", Mm(14)));
-        s = Add(s, "op.move", null, ("by", Literals.Vector(0, 0, 4)));
+        // Steps 8 and 9: the boss, and a Join with nothing chosen.
+        s = Add(s, "part.cylinder", "boss", ("diameter", Mm(26)), ("height", Mm(18)));
         s = Add(s, "op.join");
         var nodes = s.Graph.Nodes;
-        Assert.Equal(Ref(nodes[3]), nodes[4].Arguments["tool"]);    // the moved boss, the node before
-        Assert.Equal(Ref(nodes[1]), nodes[4].Arguments["target"]);  // the rounded plate: not the boss or its move
+        Assert.Equal(Ref(nodes[2]), nodes[3].Arguments["tool"]);    // the boss, the node before
+        Assert.Equal(Ref(nodes[1]), nodes[3].Arguments["target"]);  // the rounded plate: not the boss
 
-        // Steps 11 and 12: the bore, and a Cut.
+        // Steps 10 and 11: the bore, and a Cut.
         s = Add(s, "part.cylinder", "bore", ("diameter", Mm(14)), ("height", Mm(60)), ("origin", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.cut");
         nodes = s.Graph.Nodes;
-        Assert.Equal(Ref(nodes[5]), nodes[6].Arguments["tool"]);
-        Assert.Equal(Ref(nodes[4]), nodes[6].Arguments["target"]);  // the join
+        Assert.Equal(Ref(nodes[4]), nodes[5].Arguments["tool"]);
+        Assert.Equal(Ref(nodes[3]), nodes[5].Arguments["target"]);  // the join
 
-        // Step 13: the top edges; 14 to 16: the slot, moved, and a Cut.
+        // Step 12: the top edges; 13 to 15: the slot, moved, and a Cut.
         s = Add(s, "op.fillet", null, ("radius", Mm(1.5)));
         s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.move", null, ("by", Literals.Vector(0, -18, 0)));
         s = Add(s, "op.cut", "bracket");
         nodes = s.Graph.Nodes;
-        Assert.Equal(Ref(nodes[9]), nodes[10].Arguments["tool"]);
-        Assert.Equal(Ref(nodes[7]), nodes[10].Arguments["target"]); // the rounded bracket: not the slot or its move
+        Assert.Equal(Ref(nodes[8]), nodes[9].Arguments["tool"]);
+        Assert.Equal(Ref(nodes[6]), nodes[9].Arguments["target"]); // the rounded bracket: not the slot or its move
         Assert.Null(s.Told); // built at the end, in order: nothing took anything's place, and nothing is said
 
         // The example it follows, node for node, and to the cubic millimetre.

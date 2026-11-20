@@ -18,7 +18,7 @@ operation and its output:
 | --- | --- | --- |
 | `plate` | Box: 80 × 50 × 8 mm | solid, 32,000 mm³ |
 | | Fillet: edges › parallel to Z, 6 mm | solid, 31,753 mm³ |
-| `boss` | Cylinder: 13 mm, 14 mm | solid, 7,433 mm³ |
+| `boss` | Cylinder: 26 mm, 18 mm | solid, 9,557 mm³ |
 
 That is the start of the bracket you can open from the palette (**Example: a bracket**).
 
@@ -271,8 +271,8 @@ reference is refused on opening.
 Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, wherever
 above it the node is. In the inspector, each input has a list of where it can come from: a value typed in, or any node
 above it that gives the right kind of thing, with the node before marked by an arrow (↑). Inside an If or a loop, the
-list also has what that node works on. In the bracket, a Join joins `plate`'s rounded version to the raised boss, two
-nodes that aren't next to each other.
+list also has what that node works on. In the bracket, a Join joins the boss, the node before it, to `plate`'s rounded
+version, two nodes up.
 
 The graph shows references by name, so renaming a node is safe: everything that uses it follows. If you refer to a node
 further up that has no name, Swarf gives it one (`box1`), which you can change. The node directly before needs none:

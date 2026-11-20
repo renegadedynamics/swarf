@@ -160,42 +160,39 @@ internal static class Tutorials
         at["7"] = s;
         page.Figure(await Volume(s.Graph), "mm³");
 
-        // Steps 8 to 10: the boss, moved up, and a Join: its tool the node before it, its target the rounded plate.
-        s = Add(s, "part.cylinder", "boss", ("diameter", "26"), ("height", "14"));
+        // Steps 8 and 9: the boss, and a Join: its tool the node before it, its target the rounded plate.
+        s = Add(s, "part.cylinder", "boss", ("diameter", "26"), ("height", "18"));
         at["8"] = s;
-        s = Add(s, "op.move");
-        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 4));
-        at["9"] = s;
         s = Add(s, "op.join");
-        at["10"] = s;
+        at["9"] = s;
         var join = s.Graph.Nodes[^1];
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, join.Arguments["tool"]));
         page.Node(Place(s.Graph, join.Arguments["target"]));
         page.Figure(await Volume(s.Graph), "mm³");
 
-        // Steps 11 and 12: the bore, and a Cut from the join.
+        // Steps 10 and 11: the bore, and a Cut from the join.
         s = Add(s, "part.cylinder", "bore", ("diameter", "14"), ("height", "60"));
         s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre"))); // "set its Origin to Centre"
-        at["11"] = s;
+        at["10"] = s;
         s = Add(s, "op.cut");
-        at["12"] = s;
+        at["11"] = s;
         var cut = s.Graph.Nodes[^1];
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
         page.Node(Place(s.Graph, cut.Arguments["target"]));
 
-        // Step 13: a Fillet after the cut, which starts with the top edges of the node before it.
+        // Step 12: a Fillet after the cut, which starts with the top edges of the node before it.
         s = Add(s, "op.fillet", null, ("radius", "1.5"));
-        at["13"] = s;
+        at["12"] = s;
 
-        // Steps 14 to 16: the slot, moved, and a Cut from the rounded bracket, named bracket.
+        // Steps 13 to 15: the slot, moved, and a Cut from the rounded bracket, named bracket.
         s = Add(s, "part.box", "slot", ("length", "40"), ("width", "6"), ("height", "20"));
         s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
-        at["14"] = s;
+        at["13"] = s;
         s = Add(s, "op.move");
         s = Commands.SetArgument(s, s.Graph.Nodes[^1].Id, "by", Literals.Vector(0, -18, 0));
-        at["15"] = s;
+        at["14"] = s;
         s = Add(s, "op.cut", "bracket");
-        at["16"] = s;
+        at["15"] = s;
         page.Node(Place(s.Graph, s.Graph.Nodes[^1].Arguments["target"]));
         page.Figure(await Volume(s.Graph), "mm³");
 

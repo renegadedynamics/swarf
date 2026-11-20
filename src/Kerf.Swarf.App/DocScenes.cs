@@ -40,10 +40,10 @@ public static class DocScenes
             Pick(v, 1, Selects.Edges, ".ParallelTo(Axis.Z)");
         },
         ["bracket-corners"] = v => Example(v, Examples.Bracket(), nodes: 2, select: 2),
-        ["bracket-boss"] = v => Example(v, Examples.Bracket(), nodes: 5, select: 5),
-        ["bracket-bore"] = v => Example(v, Examples.Bracket(), nodes: 7, select: 7),
-        ["bracket-rounded"] = v => Example(v, Examples.Bracket(), nodes: 8, select: 8),
-        ["bracket-finished"] = v => Example(v, Examples.Bracket(), nodes: 11, select: 11),
+        ["bracket-boss"] = v => Example(v, Examples.Bracket(), nodes: 4, select: 4),
+        ["bracket-bore"] = v => Example(v, Examples.Bracket(), nodes: 6, select: 6),
+        ["bracket-rounded"] = v => Example(v, Examples.Bracket(), nodes: 7, select: 7),
+        ["bracket-finished"] = v => Example(v, Examples.Bracket(), nodes: 10, select: 10),
 
         // Tutorial 2, a link from a sketch (Examples.SketchedLink).
         ["link-outline"] = v => Example(v, Examples.SketchedLink(), nodes: 1, select: 1),
