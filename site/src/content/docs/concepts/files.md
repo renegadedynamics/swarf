@@ -28,17 +28,11 @@ missing, and a missing input is written as what it was (`"length": { "missing": 
 that isn't there (one edited by hand, say) is refused on opening, naming the node and the input. A file that starts
 with a byte-order mark, which some Windows editors add, opens as it should; Swarf never writes one.
 
-**A graph saved by Swarf 0.1 opens in every 0.1 release, and gives the same results.** Swarf's tests keep graphs
-saved by 0.1 (every example, and every operation as a new node makes it), and every 0.1 build must open them and get
-the same solids, sketches and numbers.
-
-**Swarf 0.2 changes the file format, and won't open 0.1's files.** In 0.2, graphs become graphs and nodes become
-nodes, in the file as well as on screen, and a 0.1 file is refused with a message saying so, never opened wrongly.
-Swarf is young enough that a clean break now is better than carrying the old names for good.
-
-**0.2's file is format 4.** It's being settled so that it can hold steady to 1.0, and files saved by earlier 0.2
-builds (format 3) don't open in it either. Until it's settled, a file also records which development build's version
-of format 4 it is, and another build refuses it rather than read it wrongly.
+**The file is format 4, and Swarf won't open earlier files.** A file saved by Swarf 0.1 (whose sheets of rows are now
+graphs of nodes) or by an earlier 0.2 build (format 3) is refused with a message saying which format it is, never
+opened wrongly; nothing converts it. Format 4 is being settled so that it can hold steady to 1.0. Until it's settled, a
+file also records which development build's draft of format 4 it is, and another build refuses it rather than read it
+wrongly.
 
 **Swarf reads a file strictly.** Anything in it Swarf doesn't know, such as an operation or a setting from a newer
 Swarf, or a misspelt field in a file edited by hand, is refused with a message naming it and where it is. Nothing is
@@ -53,11 +47,12 @@ read as two different sizes. The document's length unit is in its `"settings"`. 
 a number is, so any of them can be an expression; a sketch's points, where you drew them, are two numbers in
 millimetres on its plane.
 
-A file saved by a newer Swarf than yours says so, and asks you to update, rather than opening wrongly.
+A file in a newer format than your Swarf reads says so, and asks you to update, rather than opening wrongly.
 
 ## Saving
 
-**Save** (Ctrl+S, Cmd+S on a Mac) writes to the file you opened or last saved; **Save as…** (Ctrl+Shift+S) asks where.
+**Save** (Ctrl+S, Cmd+S on a Mac) writes to the file you opened or last saved; **Save as…** (Ctrl+Shift+S) asks where
+([every key](/swarf/reference/shortcuts/)).
 Before **New graph** or **Open…** throws away unsaved changes, Swarf asks first. Closing Swarf with unsaved changes
 asks whether to **Save** them, **Don't save**, or **Cancel** and keep working.
 
@@ -126,8 +121,9 @@ graph.
 
 ## Exporting for printing and other CAD
 
-The palette has three more exports. Each writes the **graph's result**: its last top-level node, as the C# export
-returns, whichever node is selected.
+The palette has three more exports. Each writes the **selected node's** solid (or, for STEP, its sketch), and a
+selected group or list writes what the view shows for it; with no such node selected, it writes the **graph's
+result**, its last top-level node, as the C# export returns. The banner says which node it wrote.
 
 | Export | For | What it holds |
 | --- | --- | --- |
@@ -135,11 +131,11 @@ returns, whichever node is selected.
 | **Export as 3MF…** | 3D printing | A mesh with its units recorded, so a slicer can't mistake its size. Needs a solid. |
 | **Export as STEP…** | Other CAD programs | Exact geometry, curves and all. A solid or a sketch. |
 
-If the last node failed, or is still being worked out, or isn't a shape the format takes (a number, say), the export
+If the node failed, or is still being worked out, or isn't a shape the format takes (a number, say), the export
 says so in the banner and writes nothing. If Kerf warns while meshing, the banner says so in amber with the file's
-name. To export one part of a graph, end the graph with that part.
+name. To export one part of a graph, select it first.
 
-Importing STEP or STL files isn't possible yet.
+Swarf can't import STEP or STL files.
 
 ## Assistants' marks
 

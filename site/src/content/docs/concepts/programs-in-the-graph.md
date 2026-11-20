@@ -100,8 +100,8 @@ call's first input is given the node before it, as a built-in operation's solid 
 
 A node with blocks of nodes (an If, a Switch, a loop, a group or a list) has an arrow beside its number. Click it to
 collapse the node and hide its blocks, or to expand it again, so a large graph stays easy to find your way round. With
-a node selected, **Right** expands it, and **Left** collapses it, or goes up to the node holding it. The palette has
-**Expand every node** and **Collapse every node**.
+a node selected, **Right** expands it, and **Left** collapses it, or goes up to the node holding it
+([every key](/swarf/reference/shortcuts/)). The palette has **Expand every node** and **Collapse every node**.
 
 A graph you open starts as you left it: the nodes you had expanded are expanded again, and the rest collapsed (a graph
 you've never opened here starts with every node collapsed). A node you add with blocks starts expanded, ready to fill. Selecting

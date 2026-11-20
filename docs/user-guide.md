@@ -115,6 +115,9 @@ from the code (every operation with a picture drawn by Kerf, the shortcuts, the 
   neither), so those pages are text.
 - **Checks:** `DocumentationTests` (every operation and parameter described), `ExampleTests` (every example evaluates
   cleanly), and the site build's link check (`tools/web/check-guide-links.mjs`). CI builds the whole guide.
+- **The keys page** (*20 November 2026*) lists every key by where it works. No one place in the code knows them all,
+  so `tools/Kerf.Swarf.Docs/Keys.cs` writes it by hand, taking the palette's commands' keys from the palette, and fails
+  the guide's build if a palette shortcut, or a key any handler under `src/` acts on, isn't on the page.
 - **In the app:** descriptions in the palette and the inspector, F1 and the help button, the guide carried by the
   desktop app and served on this machine (`GuideServer`), the welcome on first run.
 - **Published:** GitHub Pages is on (from Actions); `guide.yml` publishes on a release tag or by hand.

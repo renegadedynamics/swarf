@@ -28,7 +28,10 @@ say it: "Extrude sketch: 4 mm, joined to link".
 
 For combining any two solids you already have, the separate
 [Join](/swarf/reference/operations/booleans/op-join/), [Cut](/swarf/reference/operations/booleans/op-cut/) and
-[Intersect](/swarf/reference/operations/booleans/op-intersect/) nodes are still there.
+[Intersect](/swarf/reference/operations/booleans/op-intersect/) nodes are still there. Each takes a **Target** and a
+**Tool**: a new one takes the node before it as its tool, and as its target the nearest solid above that the tool
+wasn't made from, which is the order parts are usually built in (the body, then the tool, then Cut). If that's the
+wrong way round, **Swap target and tool** in the inspector exchanges them.
 
 ## How a new node picks Join
 
@@ -61,4 +64,4 @@ Each of these is a **warning** on the node, not a quiet result:
 If the combining itself fails, the error says that the feature worked and the joining (or cutting) didn't, so you know
 where to look.
 
-![A sketch placed on a plate's top face and extruded, the inspector showing Result set to Join and Target set to the plate.](../../../assets/generated/screens/link-finished.png)
+![A rounded rectangle placed on the link's top face and extruded, the inspector showing Result set to Join and Target set to the link.](../../../assets/generated/screens/link-finished.png)

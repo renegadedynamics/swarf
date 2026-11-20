@@ -26,6 +26,10 @@ check it for malicious software". If you downloaded Swarf from its releases page
 On older versions of macOS, Control-click (or right-click) the app, choose **Open**, then **Open** again. Either way,
 macOS remembers your choice.
 
+Swarf for macOS is built for Apple silicon (an M-series Mac), and won't run on an Intel Mac; use the web app there.
+Nor is there a desktop package for Linux: use the web app, or build Swarf from its source (see
+[which computers it runs on](/swarf/help/faq/#which-computers-does-it-run-on)).
+
 ## The web app won't start, or runs slowly
 
 The web app needs a recent version of **Chrome, Edge, Firefox or Safari**, with **WebGL 2**, which draws the view.
@@ -60,7 +64,8 @@ and the rest comes back as you use Swarf.
 ## A fillet or chamfer refuses
 
 A fillet or chamfer that's too large for its edges fails, naming the edges, and Kerf's words beneath its error say **the
-most that fits**, such as "the most that fits is 10". The other nodes after it then say "Not run". To fix it:
+most that fits**, such as "the most that fits is 10". The nodes after it that need it then say "Not run: waits on"
+and its name. To fix it:
 
 - **Make the radius or length smaller** than the most that fits. A rounding can't be wider than the faces either side
   of the edge.
@@ -74,17 +79,19 @@ most that fits**, such as "the most that fits is 10". The other nodes after it t
 
 The line at the foot of the view says what it's showing, or why it's showing nothing. Some common reasons:
 
-- **There are no nodes yet**: "Add a node to make a solid". Open the palette with Ctrl+K (Cmd+K on a Mac), or try an
-  example from the palette.
+- **There are no nodes yet**: "Add a node to make a solid: Ctrl+K." Open the palette with Ctrl+K (Cmd+K on a Mac),
+  or try an example from the palette.
 - **Swarf is still working**: "Working it out…". Wait a moment; in the web app, longer.
 - **No solid yet**: "No solid at or above the selected node yet". The selected node and those above it give numbers,
   not shapes. Select a node that makes a solid or a sketch.
-- **The node failed.** Its output is red in the graph: see [errors and warnings](/swarf/concepts/errors-and-warnings/).
+- **The node failed.** Its output is red in the graph, and the view shows the shape it was given, with the places that
+  failed marked: see [errors and warnings](/swarf/concepts/errors-and-warnings/). The count at the left of the status
+  line lists every problem.
 - **The model is out of sight.** Press **F** to fit it in the view.
 - **Something is hidden.** A section plane may be cutting it away (choose **No section** in the palette), or faces may
-  be peeled away (press **A** to show all faces).
-- **The solid couldn't be drawn.** The line at the foot of the view says so in red. Please
-  [report it](/swarf/help/reporting-a-problem/), with the file.
+  be peeled away (press **A** to show all faces). [Every key](/swarf/reference/shortcuts/) lists the view's others.
+- **The solid couldn't be drawn.** The line at the foot of the view says so in red ("The solid couldn't be meshed for
+  the view", or "The viewer can't draw"). Please [report it](/swarf/help/reporting-a-problem/), with the file.
 
 If the view stays empty even for the examples, it's likely to be graphics: on the desktop, update your graphics
 drivers; in the web app, see the WebGL 2 advice above.

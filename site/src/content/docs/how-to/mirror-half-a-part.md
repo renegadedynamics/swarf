@@ -10,7 +10,7 @@ mirror a block that sits on the +X side of the origin to make a block twice as l
 
 ## Steps
 
-1. Model the half so that the mirror plane is its flat side. To try it: add a **Box** from the palette (**Ctrl+K**),
+1. Model the half so that the mirror plane is its flat side. To try it: add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac),
    10 × 20 × 8 mm, then a **Move** with By (5, 0, 0), so the half runs from X 0 to 10.
 2. With the last node of the half selected, add a **Mirror**. A new Mirror node takes the node before it as its Shape, sets
    Result to **Join**, and sets the Target to the same solid, so the half and its mirror image become one solid.

@@ -1,18 +1,18 @@
 ---
 title: Importing
-description: Swarf 0.1 can't import STEP, STL or other CAD files yet; what you can open instead.
+description: Swarf can't import STEP, STL or other CAD files; what you can open instead.
 sidebar:
   order: 13
 ---
 
-**Swarf 0.1 can't import STEP or STL files yet**, nor 3MF, DXF, SVG or files from other CAD programs. There's no
-import command in the palette, and no operation that reads a file. Every part in Swarf is made from its nodes.
+**Swarf can't import STEP or STL files**, nor 3MF, DXF, SVG or files from other CAD programs. No operation reads a
+file, and typing "import" in the palette says so. Every part in Swarf is made from its nodes.
 
 ## What you can open
 
-- **Swarf graphs** (`.swarf` files): **Open…** in the palette, or **Ctrl+O**. A graph is plain text, so you can keep
-  it in Git, compare versions, and share it.
-- **The example:** run **Example: a bracket** in the palette for a graph to try.
+- **Swarf graphs** (`.swarf` files): **Open…** in the palette, or **Ctrl+O** (**Cmd+O** on a Mac), or **Open recent: …**
+  for one you've used lately. A graph is plain text, so you can keep it in Git, compare versions, and share it.
+- **The examples:** run **Example: a bracket**, or one of the other examples, in the palette for a graph to try.
 
 ## If you have a STEP or STL file
 

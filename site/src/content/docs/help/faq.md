@@ -23,17 +23,18 @@ don't need it to use Swarf.
 [Kerf](https://github.com/renegadedynamics/kerf) is the CAD engine underneath Swarf: the part that actually makes the
 solids, works out fillets and cuts, and writes STL, 3MF and STEP files. It's a C# library, a port of build123d and of
 the Open CASCADE kernel. Swarf's graph is a friendly way to drive it, and the
-[C# export](/swarf/concepts/files/#exporting-as-c) gives you the same model as Kerf code. Error messages in Swarf
-often come from Kerf, in its words.
+[C# export](/swarf/concepts/files/#exporting-as-c) gives you the same model as Kerf code. When an operation fails,
+Swarf says why in its own words, with Kerf's own beneath, marked "Kerf:".
 
 ## Can I import STEP or STL files?
 
-Not yet. Swarf exports STL, 3MF and STEP, but it can't open them. For now, a part has to be made in Swarf.
+No. Swarf exports STL, 3MF and STEP, but it can't open them: a part has to be made in Swarf. See
+[importing](/swarf/how-to/importing/).
 
 ## Where are my files?
 
 Wherever you save them. Swarf doesn't keep a library of its own: a graph is a `.swarf` file you save with **Save**
-(Ctrl+S) and open with **Open…** (Ctrl+O), like a document in any other program. Exports go wherever you choose.
+(Ctrl+S, or Cmd+S on a Mac) and open with **Open…** (Ctrl+O; [every key](/swarf/reference/shortcuts/)), like a document in any other program. Exports go wherever you choose.
 
 In the web app, your files stay on your computer: they're opened and saved through your browser, and nothing is sent
 to Swarf. See [files](/swarf/concepts/files/).
@@ -46,8 +47,19 @@ connection to load.
 
 ## Which computers does it run on?
 
-The desktop app runs on Windows, macOS and Linux. The web app runs in a recent Chrome, Edge, Firefox or Safari with
-WebGL 2; see [troubleshooting](/swarf/help/troubleshooting/#the-web-app-wont-start-or-runs-slowly).
+- **The desktop app:** Windows (x64), with an installer, and macOS on Apple silicon, with an installer package, from
+  the [releases page](https://github.com/renegadedynamics/swarf/releases). There's no Linux package, and none for an
+  Intel Mac.
+- **The web app** runs in a recent Chrome, Edge, Firefox or Safari with WebGL 2, on any system, by invitation while
+  it's in beta. It's compiled ahead of time, so it works out shapes three to five times slower than the desktop app
+  rather than twenty; see [troubleshooting](/swarf/help/troubleshooting/#the-web-app-wont-start-or-runs-slowly).
+- **The `swarf` command line** comes with the desktop app, and each release has it on its own for Windows (x64),
+  macOS (Apple silicon) and Linux (x64).
+- **The VS Code extension,** which shows models made by your own C# programs beside the code, isn't published yet.
+
+**On Linux,** use the web app, and the command line for Claude Code. Or build the desktop app from its source: the
+[README](https://github.com/renegadedynamics/swarf#building) says how (the .NET SDK, then `dotnet run` on the desktop
+project). It isn't packaged or released for Linux, so it has had less use there than on Windows and a Mac.
 
 ## Can Claude help me design?
 

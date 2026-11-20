@@ -10,7 +10,7 @@ Draft tilts faces by a small angle, so a part comes out of a mould, or a mould o
 
 ## Steps
 
-1. Add a **Box** from the palette (**Ctrl+K**), 20 × 20 × 10 mm.
+1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 20 × 20 × 10 mm.
 2. Add a **Draft** after it. A new draft starts with the faces halfway up the solid: a box's four sides. For other
    faces, click one in the view, **Shift**+click the rest (orbit to reach the back ones), and choose **Draft** in the
    panel instead.
@@ -34,11 +34,11 @@ the solid that way.
 
 ## If it goes wrong
 
-- **"The draft can't be added to the face at (0, 0, 5)":** one of the faces is parallel to the neutral plane, such as
-  the top of the box with plane XY. It has nothing to turn about: pick the sides instead.
+- **"The draft can't tilt … by 3°":** one of the faces is parallel to the neutral plane, such as the top of the box
+  with plane XY. It has nothing to turn about: pick the sides instead.
 - **"The angle can't be zero: nothing would be drafted":** set an angle; up to 89° either way.
-- **"Those faces can't be drafted: Draft not supported on face(s) with geometry: SPHERE":** draft works on flat,
-  cylindrical and conical faces only.
+- **"Those faces can't be drafted."**, with Kerf's words beneath naming the kind of face (a sphere's, say): draft works
+  on flat, cylindrical and conical faces only.
 - **A "picked by number" warning:** no selector picks exactly those faces. After a change above, the numbers can mean
   other faces, so check the draft after changing the box.
 
