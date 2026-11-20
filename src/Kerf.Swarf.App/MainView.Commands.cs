@@ -256,28 +256,15 @@ public sealed partial class MainView
     internal bool BackspaceDeletesNode { get; init; } = Ui.CommandIsCmd;
 
     /// <summary>
-    /// Whether the editing keys belong to something other than the node list: cut, copy and paste (the review of F4), and
-    /// Delete and Backspace. The control with the focus does its own (a text box; selectable text, such as an error,
-    /// which people copy into bug reports, the problems' details and About), or the focus is in the palette, the chat
-    /// panel or a field of the inspector, whose fields are the maker's to type in, copy from and paste into. The keys are
-    /// handled before the control sees them, so the node list must stand aside, or Ctrl+C would copy the node and leave
-    /// the system clipboard empty, and Backspace in a field would delete the node. A button in the inspector is no field:
-    /// it keeps the focus after a click (Draw in the view, Go to), and has nothing to type or copy, so the keys stay the
-    /// graph's there.
+    /// Which keys the focused control keeps for itself (<see cref="Ui.KeysOf"/>, the one rule): the keys that act on the
+    /// selected node (Delete; Backspace on a Mac; cut, copy, paste and duplicate) are the node's only where the focus is
+    /// about the node (the graph, the view, the problems list), nowhere, or on a plain push button just clicked, which
+    /// has nothing to delete or copy. Anywhere else in the window, on a text box, selectable text (people copy errors
+    /// into bug reports), a checkbox, a toggle, a combo box, a slider or anything like them, they are that control's,
+    /// and the node is left alone: a Mac's delete key on a checkbox just ticked must not delete the node. Enter and
+    /// Space press a focused button, so they are the node's only where the focus is about the node.
     /// </summary>
-    private bool KeysElsewhere()
-    {
-        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-        if (Ui.CopiesItself(focused))
-        {
-            return true;
-        }
-
-        // Logical ancestors, not visual ones: the palette's list and a field's drop-down live in popups of their own.
-        return focused is Avalonia.LogicalTree.ILogical logical &&
-               Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalAncestors(logical)
-                   .Any(a => a == _palette || (a == _inspector && focused is not Button) || (Chat is not null && a == Chat));
-    }
+    private FocusKeys FocusKeeps() => Ui.KeysOf(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement());
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
@@ -298,12 +285,16 @@ public sealed partial class MainView
 
         var selected = Store.State.Selected;
         var sketching = Store.State.Sketching is not null;
+        var keeps = FocusKeeps();
+        var nodeKeys = keeps != FocusKeys.All;
+        var pressKeys = keeps == FocusKeys.None;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
         {
             // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
-            // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs.
+            // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs. Neither key is ever
+            // the node's in sketch mode, and neither is the sketch's where the focused control keeps it (FocusKeeps).
             (Key.Escape, false, _, _, false) when sketching => () => Store.Dispatch(SketchCommands.Escape),
-            (Key.Delete or Key.Back, false, _, _, false) when sketching && !KeysElsewhere() => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
+            (Key.Delete or Key.Back, false, _, _, false) when sketching && nodeKeys => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
             (Key.S, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select)),
             (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
             (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
@@ -315,7 +306,9 @@ public sealed partial class MainView
             (Key.T, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.TangentArc)),
             (Key.P, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Point)),
             (Key.K, true, _, _, _) => () => _palette.Show(),
-            (Key.Space, false, false, false, false) => () => _palette.Show(),
+            // Space and Enter press a focused button or tick a checkbox, so they are the graph's only where the focus is
+            // about the node (FocusKeeps).
+            (Key.Space, false, false, false, false) when pressKeys => () => _palette.Show(),
             (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
             // The next and the previous problem, as F8 and Shift+F8 step through problems in VS Code and Visual Studio; and
             // Ctrl+' (Cmd+' on a Mac, Xcode's key for the next issue), as F8 is a media key on a Mac's keyboard unless fn
@@ -324,28 +317,29 @@ public sealed partial class MainView
             (Key.OemQuotes, true, var back, false, false) => () => NextProblem(back ? -1 : 1),
             (Key.Escape, _, _, _, _) when _graph.Dragging => _graph.CancelDrag,
             // Naming the selected node in place, in the graph (owner, 18 November 2026).
-            (Key.F2 or Key.Enter, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),
+            (Key.F2, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),
+            (Key.Enter, false, false, false, false) when selected is { } named && !sketching && pressKeys => () => _graph.EditName(named),
             (Key.N, true, _, _, _) => () => _ = NewAsync(),
             (Key.O, true, _, _, _) => () => _ = OpenAsync(),
             (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
-            // Deleting the node, wherever the focus isn't the maker's typing or a field's (KeysElsewhere): the graph,
-            // the view, the problems list. Backspace on a Mac, whose delete key it is (BackspaceDeletesNode).
-            (Key.Delete, false, _, _, false) when selected is not null && !sketching && !KeysElsewhere() => () => _ = DeleteAsync(),
-            (Key.Back, false, _, _, false) when BackspaceDeletesNode && selected is not null && !sketching && !KeysElsewhere() => () => _ = DeleteAsync(),
+            // Deleting the node, where the focused control doesn't keep the key (FocusKeeps). Backspace on a Mac, whose
+            // delete key it is (BackspaceDeletesNode).
+            (Key.Delete, false, _, _, false) when selected is not null && !sketching && nodeKeys => () => _ = DeleteAsync(),
+            (Key.Back, false, _, _, false) when BackspaceDeletesNode && selected is not null && !sketching && nodeKeys => () => _ = DeleteAsync(),
             // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
-            (Key.D, true, false, false, false) when selected is { } id && !sketching => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
+            (Key.D, true, false, false, false) when selected is { } id && !sketching && nodeKeys => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
             // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt carries what must come too; Shift splices.
             (Key.Up or Key.Down, false, var sh, true, false) when selected is not null =>
                 () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Carry),
             (Key.Right or Key.Left, false, var sh, true, false) when selected is not null =>
                 () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Carry),
             // Cut, copy and paste (F4): the platform's keys, Cmd on a Mac; free in the graph, and never taken from a
-            // control that cuts, copies and pastes itself (KeysElsewhere).
-            (Key.C, true, false, false, false) when selected is { } copied && !sketching && !KeysElsewhere() => () => Copy(copied),
-            (Key.X, true, false, false, false) when selected is { } cut && !sketching && !KeysElsewhere() => () => _ = CutAsync(cut),
-            (Key.V, true, false, false, false) when !sketching && !KeysElsewhere() => Paste,
+            // control that keeps them (FocusKeeps).
+            (Key.C, true, false, false, false) when selected is { } copied && !sketching && nodeKeys => () => Copy(copied),
+            (Key.X, true, false, false, false) when selected is { } cut && !sketching && nodeKeys => () => _ = CutAsync(cut),
+            (Key.V, true, false, false, false) when !sketching && nodeKeys => Paste,
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).

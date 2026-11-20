@@ -135,7 +135,7 @@ public sealed class ClipboardUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_palettes_box_the_chat_panels_box_and_an_inspector_field_keep_their_own_copying()
+    public async Task The_palettes_box_and_the_chat_panels_box_keep_their_own_copying()
     {
         var (window, view) = await Failing();
 
@@ -163,13 +163,6 @@ public sealed class ClipboardUiTests
         await Press(window, Key.C, PhysicalKey.C);
         Assert.Null(view.CopiedNode);
 
-        // A field of the inspector that isn't a text box: the keys aren't the node's while it has the focus.
-        var inspector = view.GetVisualDescendants().OfType<Inspector>().Single();
-        var field = inspector.GetVisualDescendants().OfType<InputElement>()
-            .First(c => c.Focusable && c.IsEffectivelyVisible && c is not TextBox and not SelectableTextBlock && c is not Button);
-        field.Focus();
-        Layout(window);
-        await CopiesTheText(window, view, "before");
         window.Close();
     }
 

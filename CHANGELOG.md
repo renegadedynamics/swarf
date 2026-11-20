@@ -18,9 +18,13 @@ how to use it all.
   is refused there, saying why. The inspector no longer has a name box, leaving room for the settings that matter.
 - **On a Mac, the delete key deletes the node.** It used to take fn+delete, as the Mac's delete key reaches the app as
   Backspace. In the graph, the view and the problems list it now deletes the selected node, asking first as before if
-  others use it. On Windows and Linux Backspace still doesn't delete a node, as in their own apps; Delete does. Neither
-  deletes a node while you're typing in a box, have text selected, or are in the palette, the chat panel or a field of
-  the inspector.
+  others use it. On Windows and Linux Backspace still doesn't delete a node, as in their own apps; Delete does.
+- **The node's keys are the node's only where you're working on the node.** Delete, Backspace, cut, copy, paste and
+  duplicate act on the selected node in the graph, the view and the problems list, or just after clicking a button. If
+  you've clicked into anything that holds a value of its own (a box you type in, text you can select, a checkbox, a
+  choice, a slider), wherever it is, they are its keys and the node is left alone. Ticking a checkbox in the inspector
+  and pressing delete used to delete the node, and so did Delete after choosing in one of the view's drop-downs.
+  Enter and Space now press a button you've just clicked, rather than naming the node or opening the palette.
 - **A group's block is called "nodes",** not "properties", which suited them better when groups were objects.
 
 - **Sheets are now graphs, and rows are nodes:** on screen, in the guide, on the command line, for the assistants and

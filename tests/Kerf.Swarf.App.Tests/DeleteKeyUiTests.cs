@@ -16,9 +16,9 @@ namespace Kerf.Swarf.App.Tests;
 /// <summary>
 /// The keys that delete the selected node. A Mac's delete key arrives as Backspace, so on a Mac Backspace deletes the
 /// node as Delete does (fn+delete); on other platforms Backspace never deletes a node, as in their own apps. Neither key
-/// is the node's while the maker is typing: in a text box, with text selected, or with the focus in the palette, the
-/// chat panel or an inspector field. Through the app's controls, on Avalonia's headless platform, which has a PC's keys,
-/// so the Mac's are asked for.
+/// is the node's while the focus is on a control with a value of its own (FocusKeysUiTests has every kind): here, a
+/// text box (the palette's and the chat panel's) and selectable text. Through the app's controls, on Avalonia's
+/// headless platform, which has a PC's keys, so the Mac's are asked for.
 /// </summary>
 public sealed class DeleteKeyUiTests
 {
@@ -118,11 +118,12 @@ public sealed class DeleteKeyUiTests
         window.Close();
     }
 
-    /// <summary>Neither key deletes the node while the focus is where the maker types or selects text.</summary>
+    /// <summary>Neither key deletes the node while the focus is where the maker types or selects text. Every other kind of
+    /// control, in the inspector and outside it, is FocusKeysUiTests'.</summary>
     [AvaloniaTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Neither_key_deletes_the_node_while_typing_selecting_text_or_in_a_field(bool mac)
+    public async Task Neither_key_deletes_the_node_while_typing_or_selecting_text(bool mac)
     {
         var (window, view) = await Open(mac);
         var count = Count(view);
@@ -155,13 +156,6 @@ public sealed class DeleteKeyUiTests
         chat.GetVisualDescendants().OfType<TextBox>().First(t => t.IsEffectivelyVisible).Focus();
         await Neither("in the chat panel");
         chat.IsVisible = false;
-
-        // An inspector field that isn't a text box, such as a drop-down: its keys are its own.
-        var inspector = view.GetVisualDescendants().OfType<Inspector>().Single();
-        inspector.GetVisualDescendants().OfType<InputElement>()
-            .First(c => c.Focusable && c.IsEffectivelyVisible && c is not TextBox and not SelectableTextBlock and not Button)
-            .Focus();
-        await Neither("in an inspector field");
         window.Close();
     }
 

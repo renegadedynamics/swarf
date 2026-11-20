@@ -824,6 +824,16 @@ written inline in an argument.
   something else (`MainView.ApplyMoveAsync`). A paste sets it as a duplicate does, with the inputs it took away
   (`Told.Pasted`). What was copied (`Clip`) is the view's, not the state's: it isn't an edit, and outlives the
   document.
+- *Added* (pull request #175, 20 November 2026, as the session directing it asked): **whose keys are whose.** The
+  app's shortcuts are handled at the window, before the focused control sees a key, so one rule (`Ui.KeysOf`) says
+  which keys the focused control keeps. The keys that act on the selected node (Delete, a Mac's Backspace, cut, copy,
+  paste, duplicate) are the node's only where the focus is about the node (the graph, the view, a row of the problems
+  list, each marked `Ui.AboutTheNode`), nowhere, or on a plain push button (exactly a `Button`), which holds nothing to
+  delete or copy. On any other control, anywhere in the window, they are that control's and the node is left alone:
+  a text box, selectable text, a checkbox, a radio button, a toggle, a combo box and its open list, a slider, and any
+  kind added later, as the rule is by kind and fails safe (an unknown kind keeps its keys). Enter and Space press a
+  focused button, so they rename the node and open the palette only where the focus is about the node. Sketch mode's
+  Delete and Backspace go to the sketch under the same rule, never to the node.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).

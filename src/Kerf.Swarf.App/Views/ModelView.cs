@@ -141,7 +141,8 @@ public sealed class ModelView : UserControl
     {
         _store = store;
         Session = ViewerControls.NewSession();
-        var viewer = ViewerControls.Create(Session);
+        // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
+        var viewer = ViewerControls.Create(Session).AboutTheNode();
         _status = Ui.Text("");
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
