@@ -346,7 +346,15 @@ inline `axis.through`, a function's input), and an edge or a round face given th
 written straight into a step's axis is refused: a selection within a selection's axis.
 
 *As built in F7* (where the table above left it open): an `of` step's `loop` is one of three keys, `all`, `outer` and
-`holes`, written in the text as `.EdgesOf(…)`, `.OuterEdgesOf(…)` and `.HoleEdgesOf(…)`. Its `faces` is a selector of
+`holes`, written in the text as `.EdgesOf(…)`, `.OuterEdgesOf(…)` and `.HoleEdgesOf(…)`. For several faces they are
+defined by **the region the faces make together**, not face by face (with the review of F7): `all` is every edge of
+every selected face, each once; `outer` is the edges on the outside boundary of the region (an edge between two
+selected faces, or a face's own seam, is inside the region, so in neither `outer` nor `holes`); `holes` is the edges
+round the openings inside it. The region's boundary is the edges of just one selected face, in loops that meet end to
+end; a loop with no edge of a face's own outer boundary is an opening, and so is one, among those that have one, whose
+box lies inside a larger one's of the same region (a ring of faces round a gap). So a box's top and one side taken
+together have six outer edges, not eight, and their shared edge only in `all`; and a cylinder's side has both rims
+outer and no opening. Its `faces` is a selector of
 its own, with its own `expect`, owed, paid and remembered at its own place within the outer selector's
 (`edges/steps/0/faces`); what it warns is said on the outer one, and remembering the outer one remembers it too. Of
 and chain are for a selector of edges only. A near step's `count` is required in the file, a plain whole number, 1 or

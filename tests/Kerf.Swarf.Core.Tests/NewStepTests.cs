@@ -1,4 +1,5 @@
 using Kerf.Modeling;
+using Kerf.Topology;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
@@ -47,6 +48,59 @@ public sealed class NewStepTests
         var edges = Assert.IsType<EdgesValue>(await Last(Linked(plate, bore, drilled, Node("select.edges", ("select", EdgesOf(Ref(drilled), loop))))));
         Assert.Equal(count, edges.Count);
         Assert.Equal(types, string.Join("+", edges.Now!.Types));
+    }
+
+    [Theory]
+    [InlineData(false, EdgeLoop.All, 7, 0)]
+    [InlineData(false, EdgeLoop.Outer, 6, 0)]
+    [InlineData(false, EdgeLoop.Holes, 0, 0)]
+    [InlineData(true, EdgeLoop.All, 8, 1)]
+    [InlineData(true, EdgeLoop.Outer, 6, 0)]
+    [InlineData(true, EdgeLoop.Holes, 1, 1)]
+    public void Several_faces_are_taken_together_as_the_region_they_make(bool drilled, EdgeLoop loop, int count, int circles)
+    {
+        // A 40 × 30 × 10 box's top face and its side face at +X, which share the top's edge at x = 20: that edge is inside
+        // the region the two make, so in neither its outside nor its openings, and in "all" once. The outside is the
+        // top's other three edges and the side's other three. With a hole r3 through the middle, the top's rim is the
+        // region's one opening.
+        Part part = new Kerf.Modeling.Box(40, 30, 10);
+        if (drilled)
+        {
+            part = part.Subtract(new Kerf.Modeling.Cylinder(3, 20)).Value;
+        }
+
+        var top = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        var side = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().X - 20) < 1e-6);
+        var faces = new FacesValue(new ShapeList<Kerf.Topology.Face>([top, side]), part);
+        var edges = SwarfSteps.EdgesRound(part, new ShapeList<Kerf.Topology.Shape>(part.Edges().Select(e => e.AsShape())), new OfStep(new Literal(faces), loop));
+        Assert.Equal(count, edges.Count);
+        Assert.Equal(circles, edges.Count(e => e.GeomType == GeomType.Circle));
+        var shared = part.Edges().Single(e => e.GeomType == GeomType.Line && Math.Abs(e.Center().X - 20) < 1e-6 && Math.Abs(e.Center().Z - 5) < 1e-6);
+        Assert.Equal(loop == EdgeLoop.All, edges.Any(e => e.IsSame(shared)));
+    }
+
+    [Fact]
+    public void A_ring_of_faces_round_a_gap_has_the_gap_as_its_opening_and_a_cylinders_side_both_rims_outside()
+    {
+        // A square frame of four bars, 40 mm across with a 20 mm gap, joined: its top is a ring of faces round the gap
+        // (or one face with the gap as a hole, if Kerf merges them). Either way the gap's four edges are the region's
+        // opening and every edge of its outside is on the frame's outer square. And a cylinder's side, whose two rims
+        // are both its outer boundary (its seam inside it), has both outside and no opening.
+        Part frame = new Location(new Kerf.Geometry.Point3D(0, 15, 0)) * new Kerf.Modeling.Box(40, 10, 4);
+        frame = frame.Add(new Location(new Kerf.Geometry.Point3D(0, -15, 0)) * new Kerf.Modeling.Box(40, 10, 4)).Value
+            .Add(new Location(new Kerf.Geometry.Point3D(15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value
+            .Add(new Location(new Kerf.Geometry.Point3D(-15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value;
+        var tops = frame.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 2) < 1e-6).ToList();
+        var opening = SwarfSteps.Region(tops, EdgeLoop.Holes);
+        Assert.Equal(4, opening.Count);
+        Assert.All(opening, e => Assert.True(Math.Abs(e.Center().X) <= 10 + 1e-6 && Math.Abs(e.Center().Y) <= 10 + 1e-6));
+        Assert.All(SwarfSteps.Region(tops, EdgeLoop.Outer), e => Assert.True(Math.Abs(Math.Abs(e.Center().X) - 20) < 1e-6 || Math.Abs(Math.Abs(e.Center().Y) - 20) < 1e-6));
+
+        Part cylinder = new Kerf.Modeling.Cylinder(5, 10);
+        var round = cylinder.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        Assert.Equal(2, SwarfSteps.Region([round], EdgeLoop.Outer).Count);
+        Assert.Empty(SwarfSteps.Region([round], EdgeLoop.Holes));
+        Assert.Equal(3, SwarfSteps.Region([round], EdgeLoop.All).Count); // its seam too
     }
 
     [Fact]

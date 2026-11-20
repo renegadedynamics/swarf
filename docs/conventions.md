@@ -1206,8 +1206,10 @@ written inline in an argument.
     | chain (`ChainStep`) | `{"step": "chain"}` | `.Chain()` | `Chain(plate, plate.Edges()…)` |
     | near (`NearStep`) | `{"step": "near", "point": {…a vector…}, "count": {"number": 1}}` | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(…, 2)` | `Near(plate.Edges(), new Vector3D(…), 1)` |
 
-    **Of** keeps the edges so far that are round its faces: each face's outer boundary, its holes', or all its edges
-    ("the top edges but not the hole's rim" is the top face's outer loop). Its faces are **a selector of their own**,
+    **Of** keeps the edges so far that are round its faces, taken together as the region they make (with the review
+    of F7): all their edges, each once; the region's outside boundary; or the edges round its openings. An edge between
+    two of the faces, or a face's seam, is inside the region, in neither of the last two ("the top edges but not the
+    hole's rim" is the top face's outer loop; a box's top and side together have six outer edges, not eight). Its faces are **a selector of their own**,
     an argument like any other, of the same solid (faces of another are the selector's error, not an empty
     selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
     owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
