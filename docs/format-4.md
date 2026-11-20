@@ -452,7 +452,8 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    Nothing else replaces what a selector remembers. Setting a selector whose `of` and steps are unchanged changes
    nothing and keeps what it remembers, so an assistant sending a row's arguments again to change a radius cannot
    accept a changed selection by accident. Setting one with another `of` or other steps makes another selector,
-   owed what it selects by the graph that makes it (and the tools' reply says what it selects). Picks know what they
+   owed what it selects by the graph that makes it (and the tools' reply says what it selects, and what the one it
+   replaced remembered where that differs: "…, and remembers them, where it remembered 4"). Picks know what they
    select, having been made on the solid in the view, and are remembered at once.
 6. **In a loop's body, the last pass** (below): filled and remembered from the selector's own last-pass selection,
    which the evaluation reports for every selector by where it is written, never by working the selector out again

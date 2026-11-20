@@ -1746,7 +1746,9 @@ Claude comes to them through an app the maker already has:
     couldn't. **Setting a selector again as it is printed changes nothing** and keeps what it remembers, so an
     assistant sending a row's arguments again to change a radius can't accept a changed selection by accident (the
     first build did exactly that, silently). Setting one with another shape or other steps makes another selector,
-    and the reply says what it selects ("edges selects 4 edges, and remembers them.").
+    and the reply says what it selects ("edges selects 4 edges, and remembers them."), and, where the selector it
+    replaced remembered something else, what that was ("…, and remembers them, where it remembered 4."): a rule that
+    differs only in how it is written can't accept a changed selection unsaid (the third review of F5).
   - **The tools settle the graph as it stands before an edit,** so a selector that remembers nothing is paid what
     it selected before the edit, and a selection the edit changes warns in the reply (C14's first rule: a Cut
     added above an unremembered fillet replies "5 edges instead of 4", where it once said "No errors or warnings"

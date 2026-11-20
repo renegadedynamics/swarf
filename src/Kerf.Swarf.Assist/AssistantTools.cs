@@ -1002,7 +1002,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     // What each selector the call gave a node selects now (D6): one that is new, or has another shape or other steps
-    // than it had. One the call left as it was isn't said again.
+    // than it had. One the call left as it was isn't said again. Where the selector it replaced remembered something
+    // else, that is said too ("where it remembered 4"): else an assistant giving a rule that differs only in how it
+    // is written would accept a changed selection without being told.
     private string Selecting(NodeId id)
     {
         if (Graph.Find(id)?.Node is not { } node)
@@ -1014,14 +1016,19 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var lines = new StringBuilder();
         foreach (var (path, selector) in SelectorPlace.In(node))
         {
-            if (was.TryGetValue(path, out var before) && before.Selects == selector.Selects && Equals(before.Of, selector.Of) && Equals(before.Steps, selector.Steps))
+            var before = was.GetValueOrDefault(path);
+            if (before is not null && before.Selects == selector.Selects && Equals(before.Of, selector.Of) && Equals(before.Steps, selector.Steps))
             {
                 continue;
             }
 
             if (workspace.State.SelectionAt(new SelectorPlace(id, path)) is SelectionValue { NoRule: false } selection)
             {
-                lines.AppendLine(CultureInfo.InvariantCulture, $"{path} selects {selection.Summary}{(selector.Expect is null ? "" : ", and remembers them")}.");
+                var what = selector.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+                var replaced = before?.Expect is { } remembered && (selector.Expect ?? selection.Now) is { } now && !Equals(remembered, now)
+                    ? $", where it remembered {Remembered(remembered, now, what)}"
+                    : "";
+                lines.AppendLine(CultureInfo.InvariantCulture, $"{path} selects {selection.Summary}{(selector.Expect is null ? "" : ", and remembers them")}{replaced}.");
             }
         }
 

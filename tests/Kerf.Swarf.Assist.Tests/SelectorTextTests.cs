@@ -357,6 +357,29 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
+    public async Task A_set_that_replaces_a_selector_which_remembered_something_else_says_what_it_remembered()
+    {
+        // A fillet remembering the block's four top edges, then a Cut put under it: it selects five, and warns. Given a
+        // rule that differs only in how it is written (a second group along Z, which changes nothing), it is another
+        // selector, which remembers the five: the reply said "selects 5 edges, and remembers them", and nothing of the
+        // four, so an assistant could accept a changed selection without being told.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")), name: "rounded", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
+        await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
+        Assert.Equal(4, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
+
+        var said = await tools.Set("rounded", Args(("edges", "edges(@drilled: .GroupBy(Axis.Z).Last().GroupBy(Axis.Z).Last())")), Token);
+        Assert.Contains("edges selects 5 edges, and remembers them, where it remembered 4.", said, StringComparison.Ordinal);
+
+        // A selector given where none was, or one that remembered what it now does, says nothing of the kind.
+        said = await tools.Set("rounded", Args(("edges", "edges(@drilled: .GroupBy(Axis.Z).Last())")), Token);
+        Assert.Contains("edges selects 5 edges, and remembers them.", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Remember_on_a_node_with_two_changed_selectors_remembers_both_in_one_step_and_says_what_it_did()
     {
         // Confirmed by running (the third review of F5): a Draft whose faces and plane both warn once the plate is made

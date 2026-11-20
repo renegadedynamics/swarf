@@ -131,7 +131,8 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
 - **A selector is printed exactly as it is read,** in `show`, `describe` and every reply (`Fillet: edges(@plate:
   .ParallelTo(Axis.Z)), 6 mm`), so you can copy what a reply shows into `set`. Setting it back as printed changes
   nothing. Setting one with another shape or other steps makes another selector, and the reply says what it selects
-  (`edges selects 4 edges, and remembers them.`).
+  (`edges selects 4 edges, and remembers them.`), and what the one it replaced remembered where that differs
+  (`…, and remembers them, where it remembered 4.`): if you didn't mean to accept that change, undo.
 - **It remembers what it selected when it was made,** in the graph as it stood then. If a change above makes it
   select something quite different (a different count or kind, or somewhere else), its node warns
   (`swarf.selection-changed`: "5 edges instead of 4"). Look at it (`swarf render`, `swarf describe`); if the new
