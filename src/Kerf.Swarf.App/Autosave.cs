@@ -27,7 +27,7 @@ internal sealed class Autosave
     private readonly Func<byte[]?> _original;
     private readonly Func<Graph, string> _write;
     private readonly Action<string, bool> _say;
-    private readonly DispatcherTimer _timer;
+    private readonly IAutosaveTimer _timer;
     private string? _key, _base;
     private DateTimeOffset? _lastWritten;
 
@@ -39,12 +39,13 @@ internal sealed class Autosave
     /// <param name="original">The file's bytes as Swarf last read or wrote them, to tell later whether it changed.</param>
     /// <param name="write">The graph as its file would be (<see cref="GraphFile.Write(Graph, Core.Operations.Registry?)"/>).</param>
     /// <param name="say">Tells the maker something: the message, and whether it's a warning.</param>
+    /// <param name="timer">The wait after a change: <see cref="DispatcherAutosaveTimer"/> of <see cref="Delay"/>, except in
+    /// tests, which move a clock of their own instead of waiting.</param>
     public Autosave(IRecoveryStore store, AppStore app, Func<string?> path, Func<byte[]?> original, Func<Graph, string> write,
-        Action<string, bool> say, TimeSpan delay)
+        Action<string, bool> say, IAutosaveTimer timer)
     {
-        (_store, _app, _path, _original, _write, _say) = (store, app, path, original, write, say);
-        _timer = new DispatcherTimer { Interval = delay };
-        _timer.Tick += (_, _) =>
+        (_store, _app, _path, _original, _write, _say, _timer) = (store, app, path, original, write, say, timer);
+        _timer.Tick += () =>
         {
             _timer.Stop();
             Keep();
@@ -212,4 +213,42 @@ internal sealed class Autosave
             _say($"The recovery copy {key} couldn't be removed {_store.Where} ({e.Message}), so Swarf may offer it back next time; discard it then.", true);
         }
     }
+}
+
+/// <summary>The wait after a change, as a timer of the UI thread: in real use <see cref="DispatcherAutosaveTimer"/>.
+/// A seam so that tests say "the delay hasn't passed" and "it has" by moving a clock, never by waiting on a real one
+/// (which a slow machine overruns).</summary>
+internal interface IAutosaveTimer
+{
+    /// <summary>Waiting: started, and not yet stopped.</summary>
+    bool IsEnabled { get; }
+
+    /// <summary>Starts the wait from now, again if it was already waiting (as <see cref="DispatcherTimer.Start"/>).</summary>
+    void Start();
+
+    void Stop();
+
+    /// <summary>Raised on the UI thread each time the delay passes while it's waiting.</summary>
+    event Action? Tick;
+}
+
+/// <summary>The wait in real use: a <see cref="DispatcherTimer"/>, so the copy is written on the UI thread, between
+/// the UI's other work, exactly as before the seam.</summary>
+internal sealed class DispatcherAutosaveTimer : IAutosaveTimer
+{
+    private readonly DispatcherTimer _timer;
+
+    public DispatcherAutosaveTimer(TimeSpan delay)
+    {
+        _timer = new DispatcherTimer { Interval = delay };
+        _timer.Tick += (_, _) => Tick?.Invoke();
+    }
+
+    public bool IsEnabled => _timer.IsEnabled;
+
+    public void Start() => _timer.Start();
+
+    public void Stop() => _timer.Stop();
+
+    public event Action? Tick;
 }

@@ -104,7 +104,6 @@ internal sealed class FakeBrowser
 /// <summary>The browser's recovery store (WebRecoveryStore) through fakes of local storage and Web Locks.</summary>
 public sealed class WebRecoveryTests
 {
-    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(150);
     private readonly FakeStorage _storage = new();
     private readonly FakeBrowser _browser = new();
 
@@ -125,18 +124,6 @@ public sealed class WebRecoveryTests
 
     private static string Banner(MainView view) => Find<Border>(view, "Banner").IsVisible ? Find<TextBlock>(view, "BannerText").Text ?? "" : "";
 
-    private static async Task Pump(TimeSpan time)
-    {
-        var until = DateTime.UtcNow + time;
-        while (DateTime.UtcNow < until)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-    }
-
     private string[] Copies() => [.. _storage.Keys.Where(k => k.StartsWith("swarf.recovery.", StringComparison.Ordinal))];
 
     private Task<WebRecoveryStore> Tab(string id, IWebLocks? locks) => WebRecoveryStore.CreateAsync(_storage, locks, id);
@@ -152,13 +139,13 @@ public sealed class WebRecoveryTests
     {
         KeepTheOldWay();
         var view = Open();
-        view.UseRecovery(await Tab("aaaa", _browser.Open()), Delay);
+        view.UseRecovery(await Tab("aaaa", _browser.Open()), new ManualTimer());
         Assert.DoesNotContain("swarf.autosave", _storage.Keys);
         Assert.Equal(["swarf.recovery.from-before.aaaa"], Copies());
         Assert.Contains("bracket.swarf wasn't saved", Find<TextBlock>(view, "RecoveryText").Text);
 
         Click(Find<Button>(view, "RecoveryRestore"));
-        await Pump(Delay);
+        Dispatcher.UIThread.RunJobs(); // the restore's work, all queued on the UI thread
         AddBox(view);
         view.FlushRecovery();
         Assert.Equal(["swarf.recovery.from-before.aaaa"], Copies());
@@ -167,7 +154,7 @@ public sealed class WebRecoveryTests
 
         // Nothing is offered again.
         var next = Open();
-        next.UseRecovery(await Tab("bbbb", _browser.Open()), Delay);
+        next.UseRecovery(await Tab("bbbb", _browser.Open()), new ManualTimer());
         Assert.False(Find<Border>(next, "Recovery").IsVisible);
     }
 
@@ -176,7 +163,7 @@ public sealed class WebRecoveryTests
     {
         KeepTheOldWay();
         var view = Open();
-        view.UseRecovery(await Tab("aaaa", _browser.Open()), Delay);
+        view.UseRecovery(await Tab("aaaa", _browser.Open()), new ManualTimer());
         Click(Find<Button>(view, "RecoveryDiscard"));
         Assert.Empty(Copies());
         Assert.DoesNotContain("swarf.autosave", _storage.Keys);
@@ -184,7 +171,7 @@ public sealed class WebRecoveryTests
         Assert.Contains("for 30 days", Banner(view));
 
         var next = Open();
-        next.UseRecovery(await Tab("bbbb", _browser.Open()), Delay);
+        next.UseRecovery(await Tab("bbbb", _browser.Open()), new ManualTimer());
         Assert.False(Find<Border>(next, "Recovery").IsVisible);
     }
 
@@ -193,14 +180,14 @@ public sealed class WebRecoveryTests
     {
         var first = _browser.Open();
         var a = Open();
-        a.UseRecovery(await Tab("aaaa", first), Delay);
+        a.UseRecovery(await Tab("aaaa", first), new ManualTimer());
         AddBox(a);
         a.FlushRecovery();
         Assert.Equal(["swarf.recovery.untitled.aaaa"], Copies());
 
         // A second tab: the first's copy is in use, said and not offered; its own goes under its own key.
         var b = Open();
-        b.UseRecovery(await Tab("bbbb", _browser.Open()), Delay);
+        b.UseRecovery(await Tab("bbbb", _browser.Open()), new ManualTimer());
         Assert.False(Find<Border>(b, "Recovery").IsVisible);
         Assert.Contains("1 kept copy is in use by another Swarf", Banner(b));
         AddBox(b);
@@ -210,7 +197,7 @@ public sealed class WebRecoveryTests
         // The first tab crashes: the next tab offers its copy, and a tab after that doesn't offer it too.
         first.Close();
         var c = Open();
-        c.UseRecovery(await Tab("cccc", _browser.Open()), Delay);
+        c.UseRecovery(await Tab("cccc", _browser.Open()), new ManualTimer());
         Assert.True(Find<Button>(c, "RecoveryRestore").IsVisible);
         var d = await Tab("dddd", _browser.Open());
         var scan = await d.TakeLeftAsync();
@@ -222,7 +209,7 @@ public sealed class WebRecoveryTests
     public async Task Without_web_locks_the_tab_says_copies_are_shared()
     {
         var view = Open();
-        view.UseRecovery(await Tab("aaaa", null), Delay);
+        view.UseRecovery(await Tab("aaaa", null), new ManualTimer());
         Assert.Contains("can't tell Swarf whether another tab is using a kept copy", Banner(view));
     }
 
@@ -230,7 +217,7 @@ public sealed class WebRecoveryTests
     public async Task A_full_storage_keeps_the_last_copy_and_is_said_once()
     {
         var view = Open();
-        view.UseRecovery(await Tab("aaaa", _browser.Open()), Delay);
+        view.UseRecovery(await Tab("aaaa", _browser.Open()), new ManualTimer());
         AddBox(view);
         view.FlushRecovery();
         var good = _storage.Get(Assert.Single(Copies()));
@@ -252,7 +239,7 @@ public sealed class WebRecoveryTests
     {
         _storage.Refuse = true;
         var view = Open();
-        view.UseRecovery(await Tab("aaaa", _browser.Open()), Delay);
+        view.UseRecovery(await Tab("aaaa", _browser.Open()), new ManualTimer());
         Assert.Contains("couldn't look for work kept from an earlier run in this browser", Banner(view));
         Assert.Contains("SecurityError", Banner(view));
 
