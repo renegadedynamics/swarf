@@ -112,3 +112,11 @@ says so.
 None of these is part of your model: they're never picked, the view never fits round them, and they're never
 exported. Swarf remembers whether each is shown, and your printer, for next time; they're not saved in your file. The
 palette has each too: type **grid**, **origin** or **printer bed**.
+
+## What Swarf remembers
+
+Swarf keeps your choices between runs: the theme you chose in the palette (**Light theme**, **Dark theme**, or **Theme
+as the system's**), how wide the sidebar is and how it's shared between the graph and the inspector (drag the lines
+between them), which nodes you had open in each graph, and the questions you chose not to be asked again. On the
+desktop it also keeps the window's size and place, and whether it was maximised; if that place is on a screen that's
+no longer connected, the window opens where the system puts it instead.

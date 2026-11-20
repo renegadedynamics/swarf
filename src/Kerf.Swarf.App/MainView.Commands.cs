@@ -125,6 +125,7 @@ public sealed partial class MainView
                 Description: "Out of its block, alone, even where what nodes use changes. Asked first if anything changes."),
             new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
+            .. RecentCommands(),
             new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
             // The document's length unit (D8 of docs/format-4.md): a setting of the document, saved in it and undone as any edit.
@@ -211,14 +212,6 @@ public sealed partial class MainView
         if (Model.Focus() is { } problem)
         {
             ShowMessage(problem);
-        }
-    }
-
-    internal static void SetTheme(ThemeVariant variant)
-    {
-        if (Application.Current is { } app)
-        {
-            app.RequestedThemeVariant = variant;
         }
     }
 

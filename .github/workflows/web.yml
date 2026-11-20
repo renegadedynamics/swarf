@@ -8,7 +8,8 @@
 #     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
 #     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
 #     Pull requests from forks get no secrets, so they don't deploy: right for an open-source repository.
-# The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json).
+# The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json), compiled ahead of
+# time (C2), as is the single-threaded one under /basic/: a deploy takes about 13 minutes.
 name: Web app
 
 on:
@@ -23,34 +24,64 @@ permissions:
   pull-requests: write # the deploy action comments the preview's address on the pull request
 
 jobs:
-  deploy:
-    name: Build and deploy
+  build:
+    name: Build (${{ matrix.build }})
     if: >-
       github.event_name == 'push' ||
       (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository &&
        contains(github.event.pull_request.labels.*.name, 'web-preview'))
+    # Compiled ahead of time (C2, docs/spikes/browser-aot.md): four to five times quicker at Kerf's work than
+    # interpreted, for twice the download. About 11 minutes a build, so the two build at once, each in its own job and
+    # clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
+    # The multithreaded build is the web app; the single-threaded one is for pages that can't be cross-origin isolated.
+    strategy:
+      matrix:
+        include:
+          - { build: web, threads: true }
+          - { build: basic, threads: false }
+    concurrency:
+      group: web-build-${{ matrix.build }}-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Install the wasm-tools workload
+        run: dotnet workload install wasm-tools
+      - name: Publish
+        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/${{ matrix.build }} -p:WasmEnableThreads=${{ matrix.threads }} -p:RunAOTCompilation=true
+      # What's deployed must start and model (CI's check, ci.yml): two guide scenes, in headless Chrome.
+      - name: Start it and evaluate the examples
+        run: tools/web/check-start.sh artifacts/${{ matrix.build }}/wwwroot ${{ matrix.threads }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-${{ matrix.build }}
+          path: artifacts/${{ matrix.build }}/wwwroot
+          retention-days: 7
+
+  deploy:
+    name: Deploy
+    needs: build
     # A newer push replaces a deploy in progress.
     concurrency:
       group: web-deploy-${{ github.ref }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
-      # A clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
       - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/download-artifact@v8
         with:
-          global-json-file: global.json
-      - name: Install the wasm-tools workload
-        run: dotnet workload install wasm-tools
-      - name: Publish the multithreaded build
-        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/web -p:WasmEnableThreads=true
-      # The single-threaded build, for pages that can't be cross-origin isolated, from a checkout of its own (a clean
-      # obj/, as above).
-      - uses: actions/checkout@v7
+          name: web-web
+          path: artifacts/web/wwwroot
+      - uses: actions/download-artifact@v8
         with:
-          path: basic-source
-      - name: Publish the single-threaded build
-        run: dotnet publish basic-source/src/Kerf.Swarf.Browser -c Release -o artifacts/basic
+          name: web-basic
+          path: artifacts/basic/wwwroot
       # The site: the single-threaded build under /basic/, the sign-in, privacy and licence pages, and the configuration
       # with its Content Security Policy (tools/web/site.mjs).
       - name: Put the site together
