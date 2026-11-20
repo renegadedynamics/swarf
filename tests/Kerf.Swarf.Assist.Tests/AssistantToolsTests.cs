@@ -108,6 +108,42 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public void Places_only_given_to_a_node_are_never_shown_as_what_failed()
+    {
+        // D17: where Kerf named nothing, the edges listed are what the fillet was given, and every output says so.
+        var given = new Place("edge 4, a 12 mm line at (20, 9, -4)") { Kind = "edge", Number = 4, Source = PlaceSource.Given };
+        var error = new ErrorValue("modeling.fillet-failed", "The fillet couldn't be made.") { Where = [given], Detail = " " };
+        var text = State.NodeText.Explained(error);
+        Assert.Contains("Given (Kerf named none): edge 4, a 12 mm line at (20, 9, -4).", text);
+        Assert.DoesNotContain("Where:", text);
+        Assert.DoesNotContain("Kerf:", text); // Kerf said nothing: no empty line
+        var named = error with { Where = [given with { Source = PlaceSource.Named }] };
+        Assert.Contains("Where: edge 4", State.NodeText.Explained(named));
+    }
+
+    [Fact]
+    public async Task Check_and_describe_give_the_code_what_to_try_where_and_what_waits()
+    {
+        // D17: in a form an assistant can act on. The fillet's error, its code, what to try, the edges by number and
+        // place, Kerf's words marked as Kerf's, and the node that waits on it.
+        var (_, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges()"), ("radius", "20 mm")), name: "round", cancellationToken: Token);
+        await tools.Add("op.move", Args(("by", "(1, 0, 0)")), name: "moved", cancellationToken: Token);
+        var check = (await tools.Check(Token)).Split('\n');
+        Assert.StartsWith("ERROR at 2 (round): A fillet of radius 20 mm is too large for all 12 of its edges", check[0]);
+        Assert.EndsWith("(modeling.fillet-failed)", check[0].TrimEnd());
+        Assert.StartsWith("  Try: Make the radius smaller", check[1]);
+        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0);", check[2]);
+        Assert.StartsWith("  Kerf (numbering the edges among those given): The fillet with a radius of 20 is too large", check[3]);
+        Assert.Equal("  Not run until it's fixed: 3 (moved).", check[4].TrimEnd());
+
+        var described = await tools.Describe("round", Token);
+        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10).", described);
+        Assert.Contains("  Kerf (numbering the edges among those given): The fillet with a radius of 20", described);
+    }
+
+    [Fact]
     public async Task Nodes_are_found_by_name_or_by_place_in_blocks_and_functions()
     {
         var w = new FileWorkspace(Examples.HolePlate());
@@ -163,18 +199,22 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
-    public async Task A_bare_number_where_a_unit_is_usual_and_a_node_named_by_reference_are_noted()
+    public async Task A_numbers_bare_value_is_of_its_kind_and_a_node_named_by_reference_is_noted()
     {
-        var (_, tools) = Empty();
+        // A Number says its kind (owner's ruling on #158): a length unless said, so a bare 100 is 100 mm here.
+        var (w, tools) = Empty();
         var number = await tools.Add("value.number", Args(("value", "100")), name: "length", cancellationToken: Token);
-        Assert.Contains("Note: value=100 is a plain number. For a length or an angle, write the unit, as 100 mm.", number);
-        var mm = await tools.Set("length", Args(("value", "100 mm")), Token);
-        Assert.DoesNotContain("Note:", mm);
+        Assert.Contains("Number: 100 mm -> 100 mm", number);
+        await tools.Add("value.number", Args(("kind", "number"), ("value", "4")), name: "count", cancellationToken: Token);
+        Assert.Equal(new NumberValue(4, Dimension.None), w.ResultOf(w.State.Graph.Nodes[1].Id));
+        // A unit says the kind where none is given: 30° makes an angle.
+        await tools.Add("value.number", Args(("value", "30°")), name: "tilt", cancellationToken: Token);
+        Assert.Equal(new NumberValue(30, Dimension.Angle), w.ResultOf(w.State.Graph.Nodes[2].Id));
 
         await tools.Add("Box", cancellationToken: Token);
         await tools.Add("Sphere", cancellationToken: Token);
-        var cut = await tools.Add("Cut", Args(("target", "@2"), ("tool", "above")), cancellationToken: Token);
-        Assert.Contains("Note: node 2 was named box1, so 4 can refer to it.", cut);
+        var cut = await tools.Add("Cut", Args(("target", "@4"), ("tool", "above")), cancellationToken: Token);
+        Assert.Contains("Note: node 4 was named box1, so 6 can refer to it.", cut);
     }
 
     [Fact]
@@ -246,7 +286,7 @@ public sealed class AssistantToolsTests
         var inner = await tools.Add("value.number", Args(("value", "length - 2 * wall")), name: "inner", cancellationToken: Token);
         Assert.Contains("Number: length − 2 × wall -> 56 mm", inner);
         var box = await tools.Add("Box", Args(("length", "inner"), ("width", "@inner / 2"), ("height", "wall + 2")), cancellationToken: Token);
-        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2)", box); // as the graph reads it, a sum bracketed
+        Assert.Contains("Box: inner × (inner ÷ 2) × (wall + 2 mm)", box); // as the graph reads it, a sum bracketed, the bare 2 given the document's unit
         Assert.Equal(56 * 28 * 4, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
         await Assert.ThrowsAsync<AssistException>(() => tools.Add("Box", Args(("length", "inner +")), cancellationToken: Token));
 
@@ -261,7 +301,7 @@ public sealed class AssistantToolsTests
     public async Task A_yes_or_no_is_an_expression_too()
     {
         var (w, tools) = Empty();
-        await tools.Add("value.number", Args(("value", "4")), name: "count", cancellationToken: Token);
+        await tools.Add("value.number", Args(("kind", "number"), ("value", "4")), name: "count", cancellationToken: Token);
         var test = await tools.Add("Yes or no", Args(("value", "count >= 3 and not (count = 5)")), name: "enough", cancellationToken: Token);
         Assert.Contains("count ≥ 3 and not (count = 5) -> true", test);
         Assert.Equal(new BooleanValue(true), w.ResultOf(w.State.Graph.Nodes[^1].Id));

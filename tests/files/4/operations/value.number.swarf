@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
-  "settings": {},
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "z5vjs9fxww",
@@ -11,6 +15,9 @@
         "value": {
           "number": 10,
           "unit": "mm"
+        },
+        "kind": {
+          "choice": "length"
         }
       }
     }

@@ -23,13 +23,13 @@ public static class Examples
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(8))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Mm(6)));
         var boss = Node("part.cylinder", ("radius", Mm(13)), ("height", Mm(14))).WithName("boss");
-        var raised = Node("op.move", ("shape", Ref(boss)), ("by", new Literal(new VectorValue(0, 0, 7))));
+        var raised = Node("op.move", ("shape", Ref(boss)), ("by", Literals.Vector(0, 0, 7)));
         var body = Node("op.join", ("target", Ref(corners)), ("tool", Ref(raised)));
         var bore = Node("part.cylinder", ("radius", Mm(7)), ("height", Mm(60))).WithName("bore");
         var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
         var rounded = Node("op.fillet", ("shape", Ref(bored)), ("edges", Edges(bored, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1.5)));
         var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20))).WithName("slot");
-        var placed = Node("op.move", ("shape", Ref(slot)), ("by", new Literal(new VectorValue(0, -18, 0))));
+        var placed = Node("op.move", ("shape", Ref(slot)), ("by", Literals.Vector(0, -18, 0)));
         var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");
         return Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket);
     }
@@ -45,7 +45,7 @@ public static class Examples
 
         var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(50, 10)).WithName("outline");
         var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("circle");
-        var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", new Literal(new VectorValue(25, 0, 0)))).WithName("hole"); // the right end's centre
+        var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", Literals.Vector(25, 0, 0))).WithName("hole"); // the right end's centre
         var cut = Node("sketch.cut", ("sketch", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
         var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
         var top = Core.Graphs.Node.Create("select.faces", 1, ("shape", Ref(link)), ("steps", new Literal(new TextValue(".GroupBy(Axis.Z).Last()"))), ("fingerprint", new Literal(new TextValue(""))));
@@ -109,7 +109,7 @@ public static class Examples
         var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
         var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
-            Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2), "b"))));
+            Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2)))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("shape", Ref(plate)), ("edges", Edges(plate, ".ParallelTo(Axis.Z)")), ("radius", Of(inputs, "corner")));
         var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
@@ -135,21 +135,21 @@ public static class Examples
         var hole = new Function("fn.hole", "Hole",
         [
             new FunctionInput("shape", ValueKind.Part),
-            new FunctionInput("at", ValueKind.Vector, null, new VectorValue(0, 0, 0)),
-            new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(3, Dimension.Length)),
+            new FunctionInput("at", ValueKind.Vector, null, Literals.Vector(0, 0, 0)),
+            new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(3)),
         ], [cylinder, moved, cut]);
 
         var length = Node("value.number", ("value", Mm(90))).WithName("length") with { IsParameter = true };
-        var holes = Node("value.number", ("value", Plain(5))).WithName("holes") with { IsParameter = true };
+        var holes = Node("value.number", ("value", Plain(5)), ("kind", new Literal(new ChoiceValue("number")))).WithName("holes") with { IsParameter = true };
         var pitch = Number("pitch", Expression("math.divide", new NodeReference(length.Id), new NodeReference(holes.Id)));
-        var half = Number("half", Expression("math.divide", new NodeReference(length.Id), Plain(2), "b"));
+        var half = Number("half", Expression("math.divide", new NodeReference(length.Id), Plain(2)));
         var plate = Node("part.box", ("length", new NodeReference(length.Id)), ("width", Mm(24)), ("height", Mm(6))).WithName("plate");
 
         // Each pass: the hole's x, (pass + 0.5) × pitch − half, so the holes are spread evenly about the plate's
         // centre; then the hole cut from the running result, which starts as the plate: the loop's From.
         var loop = Node("flow.repeat", ("count", Ref(holes)), ("from", Ref(plate))).WithName("drilled");
         var x = Number("x", Expression("math.subtract",
-            Expression("math.multiply", Expression("math.add", new LoopVariable(loop.Id), Plain(0.5), "b"), new NodeReference(pitch.Id)),
+            Expression("math.multiply", Expression("math.add", new LoopVariable(loop.Id), Plain(0.5)), new NodeReference(pitch.Id)),
             new NodeReference(half.Id)));
         var vector = Node("value.vector", ("x", Ref(x)));
         var call = Node("fn.hole", ("shape", Ref(loop)), ("at", Ref(vector)));
@@ -157,8 +157,7 @@ public static class Examples
         return Graph.Of(length, holes, pitch, half, plate, loop) with { Functions = [hole] };
     }
 
-    // An expression's call (docs/expressions.md), as the parser builds it: bare says which operands were written
-    // without a unit.
-    private static Call Expression(string operation, Argument a, Argument b, string bare = "") =>
-        new(operation, 1, Node.Args(("a", a), ("b", b), ("bare", new Literal(new TextValue(bare)))));
+    // An expression's call (docs/expressions.md), as the parser builds it: every number in it with its unit, or plain.
+    private static Call Expression(string operation, Argument a, Argument b) =>
+        new(operation, 1, Node.Args(("a", a), ("b", b)));
 }

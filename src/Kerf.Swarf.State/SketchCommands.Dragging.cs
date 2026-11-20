@@ -98,7 +98,7 @@ public static partial class SketchCommands
         }
 
         var selected = s.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
-        return SketchView.OfDrag(drawing, view.Solution, selected);
+        return SketchView.OfDrag(drawing, view.Solution, selected, s.Graph.Settings.Length);
     }
 
     /// <summary>Lets a dragged label go: its place written into the dimension's line of the drawing, one undo step.</summary>

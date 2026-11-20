@@ -272,9 +272,9 @@ public sealed class UiTests
 
         Type(window, Find<TextBox>(view, "Edit.length"), "wall * 3 + 2");
         await Settle(view);
-        Assert.Equal("= 32 mm", Find<TextBlock>(view, "Comes.length").Text); // wall is 10 mm; the bare 2 is millimetres
-        Assert.Equal("wall × 3 + 2", Find<TextBox>(view, "Edit.length").Text);
-        Assert.StartsWith("Box: (wall × 3 + 2) × 10 mm × 10 mm", Kerf.Swarf.State.NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[box]));
+        Assert.Equal("= 32 mm", Find<TextBlock>(view, "Comes.length").Text); // wall is 10 mm; the bare 2 is given the document's unit, mm
+        Assert.Equal("wall × 3 + 2 mm", Find<TextBox>(view, "Edit.length").Text);
+        Assert.StartsWith("Box: (wall × 3 + 2 mm) × 10 mm × 10 mm", Kerf.Swarf.State.NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[box]));
 
         // A mistake is said under the box, and nothing changes.
         var before = view.Store.State.Graph;
@@ -298,7 +298,7 @@ public sealed class UiTests
         Type(window, Find<TextBox>(view, "Edit.condition"), "wall > 5 and wall < 20");
         await Settle(view);
         Assert.Equal("= true", Find<TextBlock>(view, "Comes.condition").Text); // wall is 10 mm
-        Assert.Equal("wall > 5 and wall < 20", Expressions.Write(view.Store.State.Graph, branch, view.Store.State.Graph[branch].Arguments["condition"]));
+        Assert.Equal("wall > 5 mm and wall < 20 mm", Expressions.Write(view.Store.State.Graph, branch, view.Store.State.Graph[branch].Arguments["condition"]));
 
         // A setting (an extrusion's Both ways) stays a tick box.
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.extrude-sketch"));
@@ -349,6 +349,13 @@ public sealed class UiTests
         Assert.Contains(node.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == error.Message);
         Assert.Equal(error.Message, Find<TextBlock>(view, "Result.error").Text);
         Assert.Contains("Node 2 failed; showing node 1.", Find<TextBlock>(view, "ViewStatus").Text);
+
+        // Under the message (D17): what to try, the edges, and Kerf's own words, marked as Kerf's, never in its place.
+        Assert.StartsWith("A fillet of radius 50 mm is too large", error.Message, StringComparison.Ordinal);
+        Assert.Equal($"Try: {error.Try}", Find<TextBlock>(view, "Result.error.try").Text);
+        Assert.StartsWith("Where: edge ", Find<TextBlock>(view, "Result.error.where").Text, StringComparison.Ordinal);
+        Assert.Equal($"Kerf (numbering the edges among those given): {error.Detail}", Find<TextBlock>(view, "Result.error.detail").Text);
+        Assert.DoesNotContain(error.Detail!, error.Message, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -425,7 +432,7 @@ public sealed class UiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.pattern-line"));
         view.Store.Dispatch(s =>
         {
-            var pattern = s.Graph.Nodes[1].WithArgument("step", new Core.Graphs.Literal(new VectorValue(100, 0, 0)));
+            var pattern = s.Graph.Nodes[1].WithArgument("step", Core.Operations.Literals.Vector(100, 0, 0));
             return Commands.Edit(s, s.Graph.Replace(pattern));
         });
         await Settle(view);

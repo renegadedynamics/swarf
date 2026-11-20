@@ -120,6 +120,8 @@ public sealed partial class Inspector
     private Source? Current(List<Source> sources, Argument? argument) => argument switch
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
+        // A vector written in is a value, three numbers (D9); any other call here is a selector.
+        Call c when Literals.IsVector(c) => sources.FirstOrDefault(x => x.Label == "A value"),
         Call => sources.FirstOrDefault(x => x.Label == "A selector"),
         NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
         PathReference { Root: NodeReference r } p => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } path && path.SequenceEqual(p.Steps)),
@@ -135,7 +137,7 @@ public sealed partial class Inspector
         var selector = p.Kind is ValueKind.Edges or ValueKind.Faces;
         if (literal)
         {
-            sources.Add(new Source("A value", () => new Literal(p.Default ?? p.Kind switch
+            sources.Add(new Source("A value", () => Literals.Of(p.Default ?? p.Kind switch
             {
                 ValueKind.Vector => new VectorValue(0, 0, 0),
                 ValueKind.Boolean => new BooleanValue(true),
@@ -174,13 +176,15 @@ public sealed partial class Inspector
         }
 
         void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
+        void SetTo(Argument a) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
         switch (argument)
         {
-            case Literal { Value: NumberValue n }:
-                panel.Children.Add(NumberEditor(p, n, v => Set(v), $"Edit.{p.Name}"));
+            case Literal { Value: NumberValue } n:
+                panel.Children.Add(NumberEditor(S.Graph, node.Id, p, n, SetTo, $"Edit.{p.Name}"));
                 break;
-            case Literal { Value: VectorValue v }:
-                panel.Children.Add(VectorEditor(v, value => Set(value), p.Name));
+            case Literal { Value: VectorValue }:
+            case Call vector when Literals.IsVector(vector):
+                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, SetTo, p.Name));
                 break;
             case Literal { Value: BooleanValue b }:
             {
@@ -215,7 +219,7 @@ public sealed partial class Inspector
                 panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
                 break;
             case null:
-                panel.Children.Add(Ui.Text($"Not given: its default, {p.Default.Summary}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text($"Not given: its default, {S.Graph.Settings.Show(p.Default)}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
                 break;
         }
 

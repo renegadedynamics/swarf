@@ -12,8 +12,12 @@ the same way.
 
 ## Values and sums
 
-A **[Number](/swarf/reference/operations/values/value-number/)** node holds a number with its unit: a length (mm), an
-angle (°) or a plain number, such as a count. Units matter: a box given a plain number where it wants a length says so.
+A **[Number](/swarf/reference/operations/values/value-number/)** node says what it holds, its **Kind**, beside its
+box: a **Length** (the default), an **Angle**, or a plain **Number**, such as a count. Its value keeps the unit it was
+typed in (`mm`, `cm`, `m`, `in`, `ft`, `°`), and a number typed without one is of the Number's kind: a length in the
+document's unit, an angle in degrees, a count plain ([units](/swarf/concepts/the-graph/#units)). A value of another kind
+than the Number says is refused as you type it, and a Number whose kind is changed under its value is its error until
+they agree.
 
 A Number node can also hold a sum, as an **expression**: `inputs.length - 2 * wall`, `(pass + 0.5) * pitch - half`. Its
 units are kept: a length plus a length is a length, a length times a plain number is a length, a length divided by a
@@ -23,13 +27,19 @@ several nodes to use or for the graph to read better. [The graph](/swarf/concept
 can use.
 
 A **[Vector](/swarf/reference/operations/values/value-vector/)** node makes three lengths into one vector, for moving
-things to a place that's worked out.
+things to a place that's worked out. A vector typed into a node, such as a Move's **By**, is the same three numbers:
+its **x**, **y** and **z** boxes each take whatever a number's box takes, `wall * 2` or `1 in`.
+
+A function's input can have a default, used where a call leaves it out: a number, an expression of numbers, or for a
+vector input, three of them, such as `(0, 0, 5 mm)` or `(min(1 mm, 2 mm), 0, 5 mm)`. A default can't use a node, since
+it's worked out where the function is. Changing an input's kind removes a default that no longer fits it, and says so.
 
 ## Comparing and choosing
 
 A condition is written as an expression too, straight into an If's **Condition** box: `width > 30 and holes < 5`,
 `not (count = 4)`. Comparisons are `<`, `<=`, `=`, `!=`, `>=` and `>` (shown as `≤`, `≠`, `≥`), of numbers of the same
-unit (a bare number beside a length is millimetres, as in a sum); `=` allows for a sum's last digits, so
+kind (a number typed without a unit beside a length is given the document's unit, as in a sum); `=` allows for a sum's
+last digits, so
 `0.1 + 0.2 = 0.3` is true. Join them with `and`, `or` and `not`, and use brackets; `yes` and `no` are the two values. A
 **[Yes or no](/swarf/reference/operations/values/value-boolean/)** node holds a condition by name, for several Ifs to use,
 or as the last node of a While's or an Until's condition block.

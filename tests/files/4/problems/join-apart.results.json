@@ -1,0 +1,72 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      -10,
+      20,
+      15,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 15.70796326794897,
+    "area": 37.6991118430775,
+    "bounds": [
+      -1,
+      -1,
+      -2.5,
+      1,
+      1,
+      2.5
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 15.707963267948976,
+    "area": 37.6991118430775,
+    "bounds": [
+      99,
+      -1,
+      -2.5,
+      101,
+      1,
+      2.5
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 2,
+    "faces": 9,
+    "edges": 15,
+    "volume": 24015.70796326795,
+    "area": 5237.699111843078,
+    "bounds": [
+      -20,
+      -15,
+      -10,
+      101,
+      15,
+      10
+    ],
+    "warnings": [
+      "swarf.join-apart"
+    ]
+  }
+}

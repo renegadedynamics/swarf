@@ -65,7 +65,7 @@ public sealed class BlockInputTests
         var test = Node("flow.if", ("condition", Ref(any)), ("from", fromTheInput ? new Input("shape") : Ref(start)));
         test = test.WithBlocks(Block.Of("then", Drilling(new Input("count"), 10, Ref(test))), Block.Of("else"));
         var drill = new Function("fn.drill", "Drill",
-            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("count", ValueKind.Number, Dimension.None, new NumberValue(2, Dimension.None))),
+            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("count", ValueKind.Number, Dimension.None, new Literal(new NumberValue(2, Dimension.None)))),
             fromTheInput ? SchematiqList.Create(any, test) : SchematiqList.Create(any, start, test));
         var plate = Box(60, 20, 5);
         var three = Graphs.Node.Create("fn.drill", 1, ("shape", Ref(plate)), ("count", Plain(3)));

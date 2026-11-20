@@ -24,7 +24,9 @@ public static class McpTools
 
         Habit: `show` the graph; `operations` for what there is and each parameter (don't guess names); add or change a
         few nodes; `picture` to look at the result, and `describe` to check sizes; `check` at the end. An ERROR or
-        WARNING is never noise: fix its cause.
+        WARNING is never noise: fix its cause. Each has its code in brackets, then Try: (what to do), Where: (the edges
+        or faces, by number as .Numbered(…) counts them, and place) and Kerf: (Kerf's own words, which may say more,
+        such as the most a fillet can be).
 
         Nodes run top to bottom. Every input that is another node's result is a reference to that node, kept by the
         node itself, not its place: adding a node between two others changes what neither uses, and deleting a node
@@ -33,16 +35,24 @@ public static class McpTools
         node before, read once, when you give it. An if, a switch and a loop work on their From: an empty branch gives
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:
-        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 90°, (10, 0, 5), yes, a choice by its name
+        3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 1.5 in, 4 cm, 90°, (10, 0, 5) (a vector:
+        three numbers or expressions), yes, a choice by its name
         or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
-        a number's expression (inputs.length - 2 * wall, floor(inner / 15), wall + 2: names bare or with @; + - * /,
-        min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi; a bare number beside a
-        length in + or - is mm), and a condition's (width > 30 and not (holes = 4): < <= = != >= >, and, or, not; an
+        a number's expression (inputs.length - 2 * wall, floor(inner / 15 mm), wall + 2 mm: names bare or with @; + - * /,
+        min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi), and a condition's
+        (width > 30 mm and not (holes = 4): < <= = != >= >, and, or, not; an
         If's condition, or a value.boolean, Yes or no, node),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Write the unit for Number nodes
-        (value=100 mm). Selectors use Kerf's steps (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
+        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Always write the unit of a
+        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
+        unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
+        any other a bare length is refused, in arguments, starters, sketch text and points alike. An angle's bare
+        number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
+        angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
+        width * width, 1/2 in, rounding a length) are refused, saying what to write. Never write a decimal comma:
+        (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
+        (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
         edges); `selection` gives selectors for what the maker has picked in Swarf's view.
 
         Real objects: find their true sizes before modelling. A maker's datasheet or dimensioned drawing (often a PDF,
@@ -55,7 +65,7 @@ public static class McpTools
         rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
         geometry and constraints blocks, written and read as its drawing: text, one item a line,
-        in millimetres on XY. Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
+        on XY, bare numbers in millimetres (in a document not in millimetres, every length with its unit: (40 mm, 0 mm), 0.5 in). Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
         counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
@@ -97,16 +107,16 @@ public static class McpTools
         Add("operations", "The operations there are, by category, with each parameter's kind, unit, default and choices. Give words to search.",
             ([Description("Words to search for in names, ids and categories; leave out for all.")] string? words = null) =>
                 Text(new AssistantTools(new FileWorkspace(Core.Graphs.Graph.Empty)).Operations(words)));
-        Add("describe", "One node in full: its parameters and what each is given, its result in detail, and the nodes it can refer to.",
+        Add("describe", "One node in full: its parameters and what each is given, its result in detail (an error's or warning's code, what to try, every edge or face it concerns, and Kerf's words), and the nodes it can refer to.",
             ([Description("The node: its name, or its place (3, 6.body.2, hole:1).")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Describe(node)));
-        Add("check", "Every error and warning, with each node's place, and the graph's result.",
+        Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words, and under each failure the nodes not run until it's fixed; and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
-             [Description("Arguments by parameter name, as text: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
+             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
              [Description("Add it after this node (name or place).")] string? after = null,
              [Description("Add it at the end of this block (6.body) or function body (hole:).")] string? into = null,
              [Description("A name for the node, for other nodes to refer to.")] string? name = null,
@@ -114,7 +124,7 @@ public static class McpTools
                 Run(live, file, t => t.Add(operation, arguments, after, into, name)));
         Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default.",
             ([Description("The node: its name, or its place.")] string node,
-             [Description("Arguments by parameter name, as text.")] Dictionary<string, string> arguments,
+             [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Set(node, arguments)));
         Add("name", "Names a node, or clears its name.",
@@ -126,7 +136,7 @@ public static class McpTools
             ([Description("The sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Sketch(node)));
-        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Points and radii are millimetres where bare, in a document in millimetres; in any other, write their units ((0 mm, 8 mm)). Checked before they're kept.",
             ([Description("The sketch node.")] string node,
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
@@ -162,9 +172,9 @@ public static class McpTools
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.AddCase(node, key)));
-        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group). Add its nodes with into \"name:\".",
+        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group); a default is a number, an expression of numbers or a vector that names no node. Add its nodes with into \"name:\".",
             ([Description("The function's name.")] string name,
-             [Description("Its inputs, as [\"shape:solid\", \"radius:length=3\"].")] string[]? inputs = null,
+             [Description("Its inputs, as [\"shape:solid\", \"radius:length=3 mm\", \"at:vector=(0, 0, 5 mm)\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => Task.FromResult(t.NewFunction(name, inputs ?? []))));
         Add("new_graph", "Makes an empty .swarf file.",

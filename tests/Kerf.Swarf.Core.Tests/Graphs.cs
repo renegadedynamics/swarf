@@ -12,7 +12,8 @@ internal static class S
     public static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
     public static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
     public static Literal Choice(string c) => new(new ChoiceValue(c));
-    public static Literal Vector(double x, double y, double z) => new(new VectorValue(x, y, z));
+    // A vector written in, as the file holds one (D9 of docs/format-4.md): three numbers in millimetres, inline.
+    public static Call Vector(double x, double y, double z) => Operations.Literals.Vector(x, y, z);
     public static NodeReference Ref(Node node) => new(node.Id);
 
     /// <summary>
@@ -95,7 +96,10 @@ internal static class S
 
     public static Call Expression(Argument a, string op, Argument b) => Call(OperationOf(op), ("a", a), ("b", b));
 
-    public static Node Calc(Argument a, string op, Argument b) => Node("value.number", ("value", Expression(a, op, b)));
+    // A Number node of a kind (owner's ruling on #158): a sum of numbers written in is of the kind it comes to; else a length unless given.
+    public static Node Calc(Argument a, string op, Argument b, string? kind = null) =>
+        Node("value.number", ("value", Expression(a, op, b)),
+            ("kind", Choice(kind ?? (Operations.Literals.Value(Expression(a, op, b)) is NumberValue v ? Operations.BuiltIn.NumberKindOf(v.Dimension) : "length"))));
 
     public static Node Compare(Argument a, string op, Argument b) => Node("value.boolean", ("value", Expression(a, op, b)));
 

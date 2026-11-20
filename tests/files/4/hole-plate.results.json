@@ -3,25 +3,25 @@
     "kind": "number",
     "number": 90,
     "dimension": "length",
-    "warnings": 0
+    "warnings": []
   },
   "2": {
     "kind": "number",
     "number": 5,
     "dimension": "none",
-    "warnings": 0
+    "warnings": []
   },
   "3": {
     "kind": "number",
     "number": 18,
     "dimension": "length",
-    "warnings": 0
+    "warnings": []
   },
   "4": {
     "kind": "number",
     "number": 45,
     "dimension": "length",
-    "warnings": 0
+    "warnings": []
   },
   "5": {
     "kind": "part",
@@ -38,7 +38,7 @@
       12,
       3
     ],
-    "warnings": 0
+    "warnings": []
   },
   "6": {
     "kind": "part",
@@ -55,6 +55,6 @@
       12,
       3
     ],
-    "warnings": 0
+    "warnings": []
   }
 }

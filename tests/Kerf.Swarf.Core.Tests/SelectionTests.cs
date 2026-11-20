@@ -122,7 +122,7 @@ public sealed class SelectionTests
         var results = await new Evaluator().Evaluate(Linked(box, round, top), TestContext.Current.CancellationToken);
         var edges = Assert.IsType<EdgesValue>(results[top.Id]);
         Assert.Equal(8, edges.Edges.Count);
-        Assert.Contains("unlike when it was made", Assert.Single(edges.Warnings));
+        Assert.Contains("unlike when it was made", Assert.Single(edges.Warnings).Message);
         Assert.Empty(Assert.IsType<PartValue>(results[round.Id]).Warnings); // warnings aren't passed on
     }
 
@@ -132,6 +132,6 @@ public sealed class SelectionTests
         var box = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
         var chamfer = Node("op.chamfer", ("shape", Up), ("edges", Call("select.edges", ("shape", Up), ("steps", Steps(".Numbered(0)")))), ("length", Mm(1)));
         var results = await new Evaluator().Evaluate(Linked(box, chamfer), TestContext.Current.CancellationToken);
-        Assert.StartsWith("Edges: Picked by number", Assert.Single(Assert.IsType<PartValue>(results[chamfer.Id]).Warnings));
+        Assert.StartsWith("Edges: Picked by number", Assert.Single(Assert.IsType<PartValue>(results[chamfer.Id]).Warnings).Message);
     }
 }

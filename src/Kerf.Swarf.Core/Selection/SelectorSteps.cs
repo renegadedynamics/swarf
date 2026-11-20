@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
@@ -14,7 +15,14 @@ public enum SelectorOf
 }
 
 /// <summary>A selection error: steps that can't be read, or a number past the solid's last edge or face.</summary>
-public sealed class SelectorException(string message) : Exception(message);
+public sealed class SelectorException(string message) : Exception(message)
+{
+    /// <summary>What to do about it, in Swarf's words (D17).</summary>
+    public string? Try { get; init; }
+
+    /// <summary>Kerf's own words, where Kerf refused the steps: kept as the error's detail, never its message.</summary>
+    public string? Detail { get; init; }
+}
 
 /// <summary>
 /// A selector's steps (C14), written as Kerf.Modeling writes them after <c>Edges()</c> or <c>Faces()</c>:
@@ -152,16 +160,52 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             return new ShapeList<Shape>(numbers.Select(n => all[n].AsShape()));
         }
 
+        var type = of == SelectorOf.Edges ? ShapeType.Edge : ShapeType.Face;
         try
         {
-            return new Selector(of == SelectorOf.Edges ? ShapeType.Edge : ShapeType.Face, Steps).Apply(part.AsShape());
+            return new Selector(type, Steps).Apply(part.AsShape());
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
         {
-            // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error saying so.
-            throw new SelectorException($"Kerf can't apply these steps to the {(part is Sketch ? "sketch" : "solid")}'s {of.ToString().ToLowerInvariant()}: {e.Message}.");
+            // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the
+            // step, found by applying the steps one more at a time (Swarf's own knowledge, not Kerf's sentence), with
+            // Kerf's words as the detail.
+            var at = Steps.Count - 1;
+            for (var n = 1; n < Steps.Count; n++)
+            {
+                if (!Applies(part, type, Steps.Take(n)))
+                {
+                    at = n - 1;
+                    break;
+                }
+            }
+
+            var step = Steps[at];
+            var what = of.ToString().ToLowerInvariant();
+            throw new SelectorException($"The step .{step} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
+                                        (at > 0 ? $" left by the steps before it." : "."))
+            {
+                Detail = e.Message,
+                Try = step is Selector.GroupByKey { Key: ShapeKey.Radius }
+                    ? $"Only round {what} have a radius: put .Where(GeomType.{(of == SelectorOf.Edges ? "Circle" : "Cylinder")}) before it."
+                    : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == SelectorOf.Edges ? "Line" : "Plane")}) first.",
+            };
         }
     }
+
+    // A probe: its selection is thrown away, so anything Kerf warns in it isn't the node's (KerfWarnings.Probe).
+    private static bool Applies(ModelShape part, ShapeType type, IEnumerable<Selector.Step> steps) => KerfWarnings.Probe(() =>
+    {
+        try
+        {
+            new Selector(type, [.. steps]).Apply(part.AsShape());
+            return true;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        {
+            return false;
+        }
+    });
 
     // ----- C#
 

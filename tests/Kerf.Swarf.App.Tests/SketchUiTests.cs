@@ -116,7 +116,7 @@ public sealed class SketchUiTests
         var nodes = view.Store.State.Graph.Nodes;
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", new NodeReference(nodes[2].Id))); // the moved rectangle
-        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "by", new Literal(new VectorValue(40, 0, 0))));
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "by", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0)));
         await Settle(view);
         var union = view.Store.State.Graph.Nodes[3];
         var sketch = Assert.IsType<SketchValue>(view.Store.State.ResultOf(union.Id)).Sketch;

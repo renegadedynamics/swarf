@@ -136,7 +136,7 @@ public static partial class BuiltIn
         };
         if (!made.TryGetValue(out var hole))
         {
-            return ErrorValue.From(made.Error!);
+            return ErrorValue.From(made);
         }
 
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();

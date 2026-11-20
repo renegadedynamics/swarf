@@ -23,7 +23,8 @@ public static class Program
           swarf show FILE                      every node, with its place, name, operation and result
           swarf describe FILE NODE              one node in full: parameters, result, what it can refer to
           swarf ops [WORDS...]                 the operations there are, with their parameters
-          swarf check FILE                     every error and warning, and the graph's result
+          swarf check FILE                     every error and warning (code, what to try, where, Kerf's
+                                               words, what waits on it), and the graph's result
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph
@@ -50,8 +51,9 @@ public static class Program
           swarf export FILE csharp|stl|3mf|step --out PATH
 
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
-        Values: 40 mm, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
+        Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default.
+        A number keeps the unit written (mm, cm, m, in, ft, °); a bare length is in the document's unit. No decimal commas.
         """;
 
     public static async Task<int> Main(string[] args)
@@ -71,7 +73,8 @@ public static class Program
         }
         catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
         {
-            await Console.Error.WriteLineAsync(e.Message).ConfigureAwait(false);
+            // Kerf's words, where Kerf couldn't write a file, after Swarf's (D17).
+            await Console.Error.WriteLineAsync(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message).ConfigureAwait(false);
             return 1;
         }
     }
@@ -217,7 +220,7 @@ public static class Program
         var file = ShapeExport.Write(s.Graph, s.Results, shape);
         await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
         return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
-               (file.Warnings.Count > 0 ? $"\nWARNING {string.Join(" ", file.Warnings)}" : "");
+               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
     }
 
     private static string Need(List<string> args, int index, string what) =>

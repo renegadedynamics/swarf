@@ -55,18 +55,51 @@ public static partial class BuiltIn
     private static Operation Number() => new()
     {
         Id = "value.number", DisplayName = "Number", Category = "Values", Icon = "hash", NameStem = "number",
-        Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other nodes.",
+        Documentation = "A number of a kind it says: a length, an angle, or a plain number. Name it to use it in other nodes.",
         Parameters =
         [
             new Parameter("value", "Value", ValueKind.Number)
             {
-                Documentation = "The number and its unit: 10 mm, 30°, or a plain 3.",
+                Documentation = "The number, of its kind: 10 mm, 30°, or a plain 3; or a sum. A number typed without a unit is of this kind.",
                 Default = new NumberValue(10, Dimension.Length),
+            },
+            // What it holds, said rather than guessed from its value (owner's ruling on #158): what a bare number typed
+            // into it means, and what its value must come to.
+            ChoiceOf("kind", "Kind", NumberKinds, "length") with
+            {
+                Documentation = "What it holds: a length, an angle, or a plain number such as a count. A value of another kind is its error.",
             },
         ],
         Output = ValueKind.Number,
-        Evaluate = i => i["value"],
+        Evaluate = i =>
+        {
+            var value = (NumberValue)i["value"];
+            var kind = KindOfNumber(i.Choice("kind"));
+            return value.Dimension == kind
+                ? value
+                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Summary}): " +
+                                                $"change its kind, or give {Parameter.Describe(kind)}.");
+        },
         Export = e => e["value"],
+    };
+
+    /// <summary>The kinds a Number node holds, by key (D15): a length, an angle, a plain number.</summary>
+    public static ChoiceOption[] NumberKinds => [new("length", "Length"), new("angle", "Angle"), new("number", "Number")];
+
+    /// <summary>What a Number node of a kind (its key) holds.</summary>
+    public static Dimension KindOfNumber(string? key) => key switch
+    {
+        "angle" => Dimension.Angle,
+        "number" => Dimension.None,
+        _ => Dimension.Length,
+    };
+
+    /// <summary>The key of the Number kind that holds a dimension.</summary>
+    public static string NumberKindOf(Dimension dimension) => dimension switch
+    {
+        Dimension.Angle => "angle",
+        Dimension.None => "number",
+        _ => "length",
     };
 
     /// <summary>A yes or no, named to be used by name (docs/expressions.md, part 2): a condition worked out once and used
@@ -269,20 +302,20 @@ public static partial class BuiltIn
         // pages found it, 16 November 2026).
         if (id == "op.cut" && part.Solids().Count == 0 || id == "op.cut" && Same(part.Volume, 0))
         {
-            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {targetName} leaves nothing. {hint}");
+            return new ErrorValue("swarf.empty-cut", $"Cutting the {toolName} from the {targetName} leaves nothing.") { Try = hint };
         }
 
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
-                $"The {toolName} doesn't touch the {targetName}: nothing was cut. {hint}",
+                new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
             "op.intersect" when Same(part.Volume, 0) =>
-                $"The {targetName} and the {toolName} have nothing in common: the result is empty. {hint}",
+                new Notice("swarf.intersect-empty", $"The {targetName} and the {toolName} have nothing in common: the result is empty."),
             "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, tool.Solids().Count) && part.Solids().Count > 1 =>
-                $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids. {hint}",
+                new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
             _ => null,
         };
-        return warning is null ? result : result with { Warnings = [warning] };
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = hint }] };
     }
 
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
@@ -318,10 +351,12 @@ public static partial class BuiltIn
     {
         if (!feature.TryGetValue(out var part))
         {
-            return ErrorValue.From(feature.Error!);
+            return ErrorValue.From(feature);
         }
 
-        return Combined(i, made, part);
+        return Combined(i, made, part) is var combined && feature.Diagnostics.Any(d => !d.IsError)
+            ? combined with { Warnings = [.. Notice.Of(feature.Diagnostics), .. combined.Warnings] }
+            : combined;
     }
 
     /// <summary>What a feature made (a part, for operations of Kerf's that give one rather than a Result), combined as the
@@ -343,7 +378,14 @@ public static partial class BuiltIn
         };
         if (!combined.TryGetValue(out var result))
         {
-            return new ErrorValue(combined.Error!.Code.Value, $"The {made} worked; {doing} failed: {combined.Error.Message}");
+            // Said here, not by Explain: which half failed is the news, and Kerf's words follow as the detail.
+            return ErrorValue.From(combined) with
+            {
+                Message = $"The {made} worked; {doing} failed.",
+                Try = "Booleans fail most where faces only just touch or lie exactly on each other: move the " + made +
+                      " a little (0.01 mm will do), so the faces clearly cross or clearly part.",
+                Unexplained = false,
+            };
         }
 
         var hint = made is "pattern" or "mirror"
@@ -509,7 +551,7 @@ public static partial class BuiltIn
         }
         catch (SelectorException e)
         {
-            return new ErrorValue("swarf.bad-selector", e.Message);
+            return Refused(e);
         }
 
         try
@@ -529,25 +571,42 @@ public static partial class BuiltIn
 
             if (now.Count == 0)
             {
-                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.");
+                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.")
+                {
+                    Try = $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.",
+                };
             }
 
-            var warnings = new List<string>();
+            var warnings = new List<Notice>();
             if (steps.Numbers is { } numbers)
             {
-                warnings.Add($"Picked by number ({what[..^1]} {string.Join(", ", numbers)}): after a change above, the numbers can mean other {what}. A selector is safer.");
+                warnings.Add(new Notice(PickedByNumber, $"Picked by number ({what[..^1]} {string.Join(", ", numbers)}): after a change above, the numbers can mean other {what}.")
+                {
+                    Try = "A selector is safer: pick them in the view and choose one of the selectors offered.",
+                });
             }
 
             if (Fingerprint.Parse(fingerprint) is { } then && then.Differences(now, what) is { } difference)
             {
-                warnings.Add(difference);
+                warnings.Add(new Notice(SelectionChanged, difference)
+                {
+                    Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
+                });
             }
 
             return value with { Warnings = warnings };
         }
         catch (SelectorException e)
         {
-            return new ErrorValue("swarf.bad-selector", e.Message);
+            return Refused(e);
         }
     }
+
+    /// <summary>The warning on a selection picked by number (C14).</summary>
+    public const string PickedByNumber = "swarf.picked-by-number";
+
+    /// <summary>The warning on a selection unlike what it selected when made (C14): the inspector offers to remember it.</summary>
+    public const string SelectionChanged = "swarf.selection-changed";
+
+    private static ErrorValue Refused(SelectorException e) => new("swarf.bad-selector", e.Message) { Try = e.Try, Detail = e.Detail };
 }

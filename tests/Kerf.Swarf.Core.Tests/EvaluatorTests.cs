@@ -24,8 +24,13 @@ public sealed class EvaluatorTests
 
         var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
         Assert.Equal("modeling.fillet-failed", error.Code);
-        Assert.Contains("the most that fits is 10", error.Message);
-        Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[moved.Id]).Code);
+        // Swarf's words name the fillet and its edges; Kerf's, saying the most that fits, are the detail (D17).
+        Assert.StartsWith("A fillet of radius 50 mm is too large for", error.Message);
+        Assert.Contains("the most that fits is 10", error.Detail);
+        Assert.DoesNotContain("the most that fits", error.Message);
+        var notRun = Assert.IsType<ErrorValue>(results[moved.Id]);
+        Assert.Equal("swarf.not-run", notRun.Code);
+        Assert.Equal(fillet.Id, notRun.Cause);
         Assert.IsType<PartValue>(results[box.Id]);
     }
 
@@ -43,7 +48,7 @@ public sealed class EvaluatorTests
     [Fact]
     public async Task A_wrong_type_or_unit_is_an_error_saying_why()
     {
-        var number = Node("value.number", ("value", Plain(3))).Named("count");
+        var number = Node("value.number", ("kind", Choice("number")), ("value", Plain(3))).Named("count");
         var box = Node("part.box", ("length", Ref(number)));
         var results = await new Evaluator().Evaluate(Linked(number, box), TestContext.Current.CancellationToken);
         Assert.Contains("needs a length, not a plain number", Assert.IsType<ErrorValue>(results[box.Id]).Message);

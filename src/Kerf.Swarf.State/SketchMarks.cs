@@ -95,7 +95,7 @@ public sealed record SketchView(
         }
 
         var dimensions = SketchText.Values(s, node);
-        if (drawing.Build(dimensions) is not ({ } sketch, _))
+        if (drawing.Build(dimensions) is not ({ } sketch, _, _))
         {
             return null;
         }
@@ -112,15 +112,22 @@ public sealed record SketchView(
         var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
             : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
             : [];
-        return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected) with { Solution = solution!, Drawing = drawing };
+        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
-    public static SketchView OfDrag(SketchDrawing drawing, SketchSolution solution, IReadOnlySet<string> selected) =>
-        Make(drawing, solution.Sketch, solution, false, null, selected) with { Solution = solution, Drawing = drawing };
+    public static SketchView OfDrag(SketchDrawing drawing, SketchSolution solution, IReadOnlySet<string> selected, NumberUnit? length = null) =>
+        Make(drawing, solution.Sketch, solution, false, null, selected, length ?? NumberUnit.Millimetre) with { Solution = solution, Drawing = drawing };
+
+    // A failed solve in Swarf's words, Kerf's after them as the detail (D17), for the line under the sketch.
+    private static string Said(Kerf.Result<SketchSolution> solved)
+    {
+        var e = Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(solved));
+        return e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message;
+    }
 
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
-                                   IReadOnlySet<string> selected)
+                                   IReadOnlySet<string> selected, NumberUnit length)
     {
         var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
@@ -280,7 +287,8 @@ public sealed record SketchView(
             var written = line?.Value;
             var measured = solution.Measure(c.Id);
             var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
-            var number = (angle ? $"{Round(measured)}°" : Round(measured)) ;
+            // A length in the document's unit (D8 of docs/format-4.md), as every length is shown.
+            var number = angle ? $"{Round(measured)}°" : Round(length.FromValue(measured));
             var named = written is not null && !char.IsDigit(written.TrimStart('-')[0]) ? written : null;
             var text = c.IsDriven ? $"({number})" : named is not null ? $"{named} {number}" : number;
             if (c.Kind == SketchConstraintKind.Diameter)

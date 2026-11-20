@@ -39,10 +39,10 @@ public sealed class MissingReferenceTests
         var cut = Node.Create("op.cut", 1, ("target", Ref(plate.Id)), ("tool", Ref(Gone)));
         var test = Node.Create(Flow.If, 1, (Flow.From, Ref(Gone))).WithBlocks(Block.Of("then"), Block.Of("else"));
         var loop = Node.Create(Flow.Repeat, 1, (Flow.From, Ref(Gone))).WithBlocks(
-            Block.Of("body", Node.Create("op.move", 1, ("shape", Ref(Gone)), ("by", new Literal(new VectorValue(1, 0, 0))))));
+            Block.Of("body", Node.Create("op.move", 1, ("shape", Ref(Gone)), ("by", Literals.Vector(1, 0, 0)))));
         var edges = Node.Create("select.edges", 1, ("shape", Ref(Gone)), ("steps", new Literal(new TextValue(".ParallelTo(Axis.Z)"))));
         var sized = Node.Create("part.box", 1, ("length", new PathReference(Ref(Gone), [new NameStep("width")])), ("width", Mm(20)), ("height", Mm(10)));
-        var passed = Node.Create("value.number", 1, ("value", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(Gone)), ("b", Mm(10)), ("bare", new Literal(new TextValue("")))))));
+        var passed = Node.Create("value.number", 1, ("kind", new Literal(new ChoiceValue("length"))), ("value", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(Gone)), ("b", Mm(10))))));
         return Graph.Of(plate, fillet, extrusion, cut, test, loop, edges, sized, passed);
     }
 

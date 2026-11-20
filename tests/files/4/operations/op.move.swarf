@@ -1,8 +1,12 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
-  "settings": {},
+  "draft": 4,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
   "nodes": [
     {
       "id": "km52nuwiew",
@@ -30,12 +34,21 @@
           "node": "km52nuwiew"
         },
         "by": {
-          "vector": [
-            10,
-            0,
-            0
-          ],
-          "unit": "mm"
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
         }
       }
     }

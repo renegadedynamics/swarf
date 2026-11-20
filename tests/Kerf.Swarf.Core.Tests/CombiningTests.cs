@@ -47,7 +47,7 @@ public sealed class CombiningTests
     {
         var value = await Last(TopExtruded("cut", -4));
         Assert.Equal(6000, PartOf(value).Volume, 6);
-        Assert.Contains("The extrusion doesn't touch the target: nothing was cut", Assert.Single(value.Warnings));
+        Assert.Contains("The extrusion doesn't touch the target: nothing was cut", Assert.Single(value.Warnings).Message);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public sealed class CombiningTests
         var box = Box(30, 20, 10);
         var value = await Last(small, far, box,
             Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(far))));
-        Assert.Contains("The extrusion doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings));
+        Assert.Contains("The extrusion doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings).Message);
     }
 
     [Fact]

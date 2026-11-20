@@ -161,7 +161,7 @@ public sealed class ProgramStateTests
     {
         var s = Commands.NewFunction(AppState.Empty, "Plate");
         var f = s.Graph.Function(s.Editing!)!;
-        s = Commands.SetFunction(s, f with { Inputs = [new FunctionInput("size", ValueKind.Number, Dimension.Length, new NumberValue(20, Dimension.Length))] });
+        s = Commands.SetFunction(s, f with { Inputs = [new FunctionInput("size", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(20, Dimension.Length)))] });
         s = Commands.EditFunction(s, null);
         s = Commands.AddNode(s, Registry, f.Id);
         var call = Assert.Single(s.Graph.Nodes);
@@ -176,8 +176,8 @@ public sealed class ProgramStateTests
         // A call giving an input its function hasn't got is refused on opening (review of #149): calls follow.
         var s = Commands.NewFunction(AppState.Empty, "Plate");
         var f = s.Graph.Function(s.Editing!)!;
-        var size = new FunctionInput("size", ValueKind.Number, Dimension.Length, new NumberValue(20, Dimension.Length));
-        var depth = new FunctionInput("depth", ValueKind.Number, Dimension.Length, new NumberValue(2, Dimension.Length));
+        var size = new FunctionInput("size", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(20, Dimension.Length)));
+        var depth = new FunctionInput("depth", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(2, Dimension.Length)));
         s = Commands.SetFunction(s, f with { Inputs = [size, depth] });
         s = Commands.AddNode(s, Registry, "part.box"); // into the body, being edited
         f = s.Graph.Function(f.Id)!;
@@ -266,7 +266,7 @@ public sealed class ProgramStateTests
         var f = pumped.State.Graph.Function(pumped.State.Editing!)!;
         pumped.Dispatch(s => Commands.SetFunction(s, f with
         {
-            Inputs = [new FunctionInput("radius", ValueKind.Number, Dimension.Length, new NumberValue(2, Dimension.Length))],
+            Inputs = [new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(2, Dimension.Length)))],
         }));
         pumped.Dispatch(s => Commands.AddNode(s, Registry, "part.cylinder"));
         var cylinder = pumped.State.Selected!.Value;
