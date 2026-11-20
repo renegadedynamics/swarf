@@ -109,7 +109,17 @@ public sealed record Input(string Name) : Argument;
 /// </summary>
 /// <param name="Was">What the input was, as its row wrote it: <c>plate.length</c>, <c>width + 0.5 mm</c>.</param>
 /// <param name="Deleted">What was deleted, as a message names it: <c>plate</c>, <c>the input radius</c>.</param>
-public sealed record Missing(string Was, string Deleted) : Argument;
+/// <param name="Gone">What became of it, as the message says: "was deleted"; or, for a node pasted where what its input
+/// used can't be seen (F4 of docs/format-4.md), "can't be seen where this was pasted". Written to the file only when it
+/// isn't "was deleted".</param>
+public sealed record Missing(string Was, string Deleted, string Gone = Missing.WasDeleted) : Argument
+{
+    /// <summary>What became of an input's source when a delete took it.</summary>
+    public const string WasDeleted = "was deleted";
+
+    /// <summary>What became of it when a paste couldn't bring it (F4).</summary>
+    public const string NotWherePasted = "can't be seen where this was pasted";
+}
 
 /// <summary>A step into a group or a list (C8): a name, or an item by index from 0.</summary>
 public abstract record PathStep;

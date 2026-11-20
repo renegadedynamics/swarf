@@ -120,7 +120,7 @@ public sealed partial class GraphPanel : UserControl
             ? [(Tokens.Uses, "used by this node"), (Tokens.UsedBy, "uses this node"), (Tokens.Joined, "joined: works on the node before")]
             : [
                 (Tokens.Joined, "joined: works on the node before"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"),
-                .. _push.Mode == MoveMode.Relink ? [(Tokens.Warning, "will take a different input")] : Array.Empty<(string, string)>(),
+                (Tokens.Warning, _push.Mode == MoveMode.Splice ? "will take a different input: asked" : "will give something else: asked"),
                 (Tokens.Error, "in the way"),
             ];
         foreach (var (colour, text) in items)
@@ -198,9 +198,9 @@ public sealed partial class GraphPanel : UserControl
         }
 
         _dependencies = new Dependencies(s.Graph);
-        // What's held: the node's run, which moves with it; on its own (Shift), just the node, and a node that would
-        // now work on it, as the node before, shows as changed, not carried.
-        _dragRun = _push is { } dragging ? dragging.Mode == MoveMode.Relink ? [dragging.Node] : [.. Moves.Run(s.Graph, dragging.Node)] : [];
+        // What's held: the node. Its run is a picture (F4 of docs/format-4.md): what comes with it is what it uses, going
+        // up, and what uses it, going down, and those slide with the rest as the steps carry them.
+        _dragRun = _push is { } dragging ? [dragging.Node] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
         _rails.Clear();

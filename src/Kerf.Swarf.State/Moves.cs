@@ -133,6 +133,45 @@ public static class Moves
         return stopped is null || !outcome.Moved ? outcome : outcome with { Note = $"Carried as far as it could go: {stopped}" };
     }
 
+    /// <summary>
+    /// A drag let go (the graph panel's pushing): the move from where it started to where the preview has the node, as
+    /// one move with one account. Carried, the preview's graph is the move itself, checked again and its owners' changes
+    /// found against the start; spliced, the splice is worked out from the start to the node's place in the preview, so
+    /// the steps a drag passed through are never spliced one on another.
+    /// </summary>
+    public static MoveOutcome Dropped(AppState start, NodeId id, Graph preview, MoveMode mode)
+    {
+        if (preview.Find(id) is not { } place)
+        {
+            return new MoveOutcome(start, "There's no such node to move.", []);
+        }
+
+        return mode == MoveMode.Splice ? Into(start, id, SlotOf(start.Graph, id, preview), mode) : Finish(start, preview, id, "there");
+    }
+
+    /// <summary>Where a node is in a graph shaped as another but for where the node is (a drag's preview), as a slot in
+    /// the other: the block it is in, before the node that follows it there (or at the block's end).</summary>
+    public static Slot SlotOf(Graph start, NodeId id, Graph at)
+    {
+        var place = at.Find(id)!;
+        NodeId? owner = place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : null;
+        var block = place.Owners.Count > 0 ? place.Owners[^1].Block : null;
+        IReadOnlyList<Node> there = owner is { } o ? start.Find(o)?.Node.Block(block!)?.Nodes ?? []
+            : place.Function is { } f ? start.Function(f.Id)?.Body ?? [] : start.Nodes;
+        var next = place.Index + 1 < place.Nodes.Count ? place.Nodes[place.Index + 1].Id : (NodeId?)null;
+        var index = there.Count;
+        for (var i = 0; i < there.Count; i++)
+        {
+            if (there[i].Id == next)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        return new Slot(owner, block, index);
+    }
+
     // ----- Into and out of blocks, and to any place
 
     /// <summary>Moves a node into the last block of the node above it, at its end (Alt+Right). References to it, and

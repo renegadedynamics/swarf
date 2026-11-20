@@ -402,9 +402,8 @@ public static class Commands
             return s;
         }
 
-        var ids = Deleting.Inside(place.Node).ToDictionary(old => old, _ => NodeId.New());
         var taken = s.Graph.NameNeighbours(id).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var copy = Copy(place.Node, scoped: false);
+        var (copy, _) = CopyOf(place.Node, name => NextFree(name, taken), taken);
         var graph = s.Graph.InsertAfter(id, copy);
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
@@ -413,15 +412,27 @@ public static class Commands
 
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
         return ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy);
+    }
 
-        // A node's copy: a new id, its references into the original pointed into the copy, and a name of its own where
-        // its name lives among those round the original (not inside a group or a sketch of the copy, whose names are its own).
+    /// <summary>
+    /// A node's copy, with its blocks (duplicate and paste, D2 of docs/format-4.md): every node a new id; whatever referred
+    /// to a node inside the original refers, in the copy, to that node's copy (references and paths, a block's references
+    /// to its owner, a loop's variable, a sketch's constraints and dimensions, a selector's solid); whatever referred
+    /// outside still does. A name that lives among those round the copy is given by <paramref name="rename"/>; inside a
+    /// group or a sketch of the copy, names are their own and kept. The assistant's marks aren't copied.
+    /// </summary>
+    /// <returns>The copy, and each old id with its new one.</returns>
+    private static (Node Copy, IReadOnlyDictionary<NodeId, NodeId> Ids) CopyOf(Node original, Func<string, string> rename, HashSet<string> taken)
+    {
+        var ids = Deleting.Inside(original).ToDictionary(old => old, _ => NodeId.New());
+        return (Copy(original, scoped: false), ids);
+
         Node Copy(Node node, bool scoped)
         {
             var name = node.Name;
             if (name is not null && !scoped)
             {
-                name = NextFree(name, taken);
+                name = rename(name);
                 taken.Add(name);
             }
 
@@ -443,6 +454,117 @@ public static class Commands
             _ => argument,
         };
     }
+
+    /// <summary>
+    /// Pastes a node copied or cut (<see cref="Clip"/>; F4 of docs/format-4.md): as duplicate makes a copy, after the
+    /// selected node in its block (or at the end of what is being edited), selected. Nothing takes it: it's a branch
+    /// until the maker uses it. A name free where it lands is kept (a cut node pasted keeps its name); one taken there
+    /// takes its next free number. A reference out of the pasted nodes that can't be seen where they land (a node below,
+    /// inside another's block, or in another document; a loop's count outside that loop; a function's input outside that
+    /// function) is taken away, and that is said: where a default would stand in unseen, or the input may be left out, as a
+    /// missing input saying why. Refused, saying why, where it can't go: a sketch's geometry outside a sketch, anything
+    /// but those and numbers into one, or a call of a function this graph doesn't have.
+    /// </summary>
+    /// <returns>The state, and why it was refused (the state unchanged), or null.</returns>
+    public static (AppState State, string? Refused) Paste(AppState s, Registry registry, Clip clip)
+    {
+        var unknown = Deleting.Inside(clip.Node).Select(id => FindIn(clip.Node, id)).FirstOrDefault(x => OperationOf(s.Graph, registry, x.Operation) is null);
+        if (unknown is not null)
+        {
+            var called = clip.From.Function(unknown.Operation)?.Name ?? unknown.Operation;
+            return (s, $"It can't be pasted here: it calls the function {called}, which this graph doesn't have.");
+        }
+
+        // Where it goes: after the selected node, or at the end of the graph or the function being edited.
+        var nodes = Tree.Nodes(s);
+        var after = s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place ? place : null;
+        var neighbour = after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
+        var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var (copy, ids) = CopyOf(clip.Node, name => taken.Contains(name) ? NextFree(name, taken) : name, taken);
+        var graph = after is not null ? s.Graph.InsertAfter(after.Node.Id, copy)
+            : s.Editing is { } f ? s.Graph.InsertIntoFunction(f, nodes.Count, copy) : s.Graph.Append(copy);
+        if (Moves.SketchProblem(graph) is { } sketch)
+        {
+            return (s, $"It can't be pasted here: {sketch}.");
+        }
+
+        if (after is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.List)
+        {
+            graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
+        }
+
+        // What the pasted nodes use from outside them, where it can't be seen from where they are now: taken away.
+        var inside = ids.Values.ToHashSet();
+        var back = ids.ToDictionary(e => e.Value, e => e.Key);
+        var missing = new List<InputChange>();
+        foreach (var id in inside)
+        {
+            var node = graph[id];
+            var visible = Tree.Visible(graph, id).Select(v => v.Node.Id).ToHashSet();
+            var function = Tree.FunctionOf(graph, id);
+            var operation = OperationOf(graph, registry, node.Operation);
+            var arguments = node.Arguments;
+            foreach (var (name, argument) in node.Arguments)
+            {
+                if (Seen(argument))
+                {
+                    continue;
+                }
+
+                var parameter = operation?.Parameter(name);
+                var original = FindIn(clip.Node, back[id]);
+                var was = original.Arguments.GetValueOrDefault(name) ?? argument;
+                var now = Deleting.Keeps(node, parameter)
+                    ? new Missing(NodeText.Argument(clip.From, registry, original.Id, was, parameter), What(was), Missing.NotWherePasted)
+                    : null;
+                arguments = now is null ? arguments.Remove(name) : arguments.SetItem(name, now);
+                missing.Add(new InputChange(id, name, argument, now));
+            }
+
+            if (!ReferenceEquals(arguments, node.Arguments))
+            {
+                graph = graph.Replace(node with { Arguments = arguments });
+            }
+
+            // Whether everything an argument refers to outside the pasted nodes can be seen from this one.
+            bool Seen(Argument argument) => argument switch
+            {
+                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node),
+                PathReference p => Seen(p.Root),
+                LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
+                Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
+                Call c => c.Arguments.Values.All(Seen),
+                _ => true,
+            };
+        }
+
+        var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
+        if (missing.Count > 0)
+        {
+            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing };
+        }
+
+        return (ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy), null);
+
+        // What a reference that was taken away named, as the clip's graph called it.
+        string What(Argument argument)
+        {
+            var target = argument switch
+            {
+                NodeReference r => r.Node,
+                PathReference { Root: NodeReference r } => r.Node,
+                LoopVariable v => v.Loop,
+                _ => (NodeId?)null,
+            };
+            return target is { } t ? clip.From.Find(t)?.Node.Name ?? Tree.Label(clip.From, t)
+                : argument is Input i ? $"the input {i.Name}" : "what it used";
+        }
+    }
+
+    // A node, or one inside it, by id.
+    private static Node FindIn(Node node, NodeId id) =>
+        node.Id == id ? node : node.Blocks.SelectMany(b => b.Nodes).Select(n => Deleting.Inside(n).Contains(id) ? FindIn(n, id) : null).First(n => n is not null)!;
 
     // A name's next free number: plate, plate2, plate3; fillet1, fillet2.
     private static string NextFree(string name, HashSet<string> taken)
@@ -1280,4 +1402,15 @@ public static class Commands
         var nodes = editing is { } f && graph.Function(f) is { } fn ? fn.Body : graph.Nodes;
         return nodes.Count > 0 ? nodes[^1].Id : null;
     }
+}
+
+/// <summary>
+/// A node copied or cut, for pasting (F4 of docs/format-4.md): the node with its blocks as it was, and the graph it came
+/// from, which names what its references reached. It is kept by the app, not the document, so it can be pasted into
+/// another graph opened since.
+/// </summary>
+public sealed record Clip(Node Node, Graph From)
+{
+    /// <summary>A node of a graph, copied; null if it isn't there.</summary>
+    public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
 }

@@ -732,7 +732,7 @@ public static class CSharpExport
 
                 case Missing m:
                     // What it used was deleted (D2): there is nothing to write, and a default would be a guess.
-                    throw new ExportException($"{where}: {m.Deleted} was deleted, and nothing was given in its place (it was {m.Was}).");
+                    throw new ExportException($"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {m.Was}).");
                 default:
                     throw new ExportException($"{where}: an argument of an unknown kind.");
             }

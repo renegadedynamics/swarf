@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 5;
+    public const int Draft = 6;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -268,6 +268,12 @@ public static class GraphFile
                 w.WriteStartObject("missing");
                 w.WriteString("was", m.Was);
                 w.WriteString("deleted", m.Deleted);
+                if (m.Gone != Missing.WasDeleted)
+                {
+                    // What became of it, where it wasn't a delete: "can't be seen where this was pasted" (F4).
+                    w.WriteString("gone", m.Gone);
+                }
+
                 w.WriteEndObject();
                 w.WriteEndObject();
                 break;
@@ -650,8 +656,9 @@ public static class GraphFile
                 throw new GraphFileException($"{where}: \"missing\" must be an object, saying what the input was and what was deleted.");
             }
 
-            Fields(missing, $"{where}, its missing input", "was", "deleted");
-            return new Missing(String(missing, "was", $"{where}, its missing input"), String(missing, "deleted", $"{where}, its missing input"));
+            Fields(missing, $"{where}, its missing input", "was", "deleted", "gone");
+            return new Missing(String(missing, "was", $"{where}, its missing input"), String(missing, "deleted", $"{where}, its missing input"),
+                missing.TryGetProperty("gone", out _) ? String(missing, "gone", $"{where}, its missing input") : Missing.WasDeleted);
         }
 
         if (e.TryGetProperty("call", out _))

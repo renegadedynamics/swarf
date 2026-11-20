@@ -6,10 +6,10 @@ namespace Kerf.Swarf.State;
 public enum Relation
 {
     /// <summary>Joined to it, next to it: one works on the other as the node before it (<see cref="Tree.Joined"/>).</summary>
-    AboveDirect,
+    JoinedDirect,
 
     /// <summary>Joined to it, further along the run.</summary>
-    AboveIndirect,
+    JoinedIndirect,
 
     /// <summary>What it uses by name.</summary>
     UsesDirect,
@@ -26,8 +26,9 @@ public enum Relation
 
 /// <summary>
 /// The nodes related to one being dragged, for highlighting while it's pushed through the graph. Being joined in its run
-/// (each node working on the one before) wins over any other link, as the run moves with the node, and direct wins over
-/// indirect. Other links are counted for the whole run, since the run moves together.
+/// (each node working on the one before) is shown first, as the list's rail shows it, and direct wins over indirect. A
+/// run is a picture, not something that moves together (F4 of docs/format-4.md): what the node uses and what uses it are
+/// counted for the node alone, as a plain move carries by them.
 /// </summary>
 public static class Relations
 {
@@ -44,13 +45,13 @@ public static class Relations
         var run = new HashSet<NodeId> { id };
         for (var j = place.Index; j > 0 && Moves.Joined(graph, nodes, j); j--)
         {
-            result[nodes[j - 1].Id] = j == place.Index ? Relation.AboveDirect : Relation.AboveIndirect;
+            result[nodes[j - 1].Id] = j == place.Index ? Relation.JoinedDirect : Relation.JoinedIndirect;
             run.Add(nodes[j - 1].Id);
         }
 
         for (var j = place.Index + 1; j < nodes.Count && Moves.Joined(graph, nodes, j); j++)
         {
-            result[nodes[j].Id] = j == place.Index + 1 ? Relation.AboveDirect : Relation.AboveIndirect;
+            result[nodes[j].Id] = j == place.Index + 1 ? Relation.JoinedDirect : Relation.JoinedIndirect;
             run.Add(nodes[j].Id);
         }
 
@@ -76,9 +77,9 @@ public static class Relations
         }
 
         var dependencies = new Dependencies(graph);
-        Spread(run.SelectMany(r => names.GetValueOrDefault(r) ?? []), n => [.. dependencies.Uses(n), .. names.GetValueOrDefault(n) ?? []],
+        Spread(names.GetValueOrDefault(id) ?? [], n => [.. dependencies.Uses(n), .. names.GetValueOrDefault(n) ?? []],
             Relation.UsesDirect, Relation.UsesIndirect);
-        Spread(run.SelectMany(r => namedBy.GetValueOrDefault(r) ?? []), n => [.. dependencies.UsedBy(n), .. namedBy.GetValueOrDefault(n) ?? []],
+        Spread(namedBy.GetValueOrDefault(id) ?? [], n => [.. dependencies.UsedBy(n), .. namedBy.GetValueOrDefault(n) ?? []],
             Relation.UsedByDirect, Relation.UsedByIndirect);
         return result;
 
