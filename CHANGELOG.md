@@ -194,6 +194,30 @@ how to use it all.
   left pointing at nothing), and a dimension sized from outside the sketch keeps its place. A point, line, circle or
   arc whose name has a space, `#`, `=`, `:` or a bracket in it still can't be solved, and now says why.
 
+### Holes, screw tables and choices a parameter drives
+
+- **A Choice node:** a named choice, as a Number is a named number: "M3 or M4", "plain or countersunk". Give it to a
+  node's choice from the list ("From screw"), make it a parameter of the graph, and one change sets every node that
+  uses it; the exported C# takes it as an argument and switches on it. A Choice can drive only a choice that has every
+  one of its options, and one that arrives as something else is the node's error.
+- **The screw sizes are in your document.** A Hole's size is a row of the document's own screw table, copied in from
+  Swarf's when you first choose it, so a file makes the same holes on every machine whatever a later Swarf ships. Swarf's
+  table has M2 to M12 and #4-40 to 3/8-16, each figure citing its standard; a Hole's inspector shows its size's figures,
+  and changing one changes every hole of that size (open every M3 by a tenth for a printer that prints tight). **Keep
+  as my own row** offers your figures in later documents too. A size the document has no row for is the Hole's error,
+  with **Add M5 from Swarf's table** beside it.
+- **A Hole's inputs are At and Target:** where the holes go (a sketch's points, a point, or a list of points) and the
+  solid it drills. **Fit** gives a tapping hole, the drill for a thread, as well as a clearance hole.
+- **A hole that cuts behind where it starts says so.** The Kerf Swarf is built on cuts a hole as far behind its start
+  as in front: a through hole into the inside of one arm of a U goes through the other arm too. The Hole warns
+  (`swarf.hole-cuts-behind`), saying how much it cut there; the next Kerf cuts one way, and your file won't need to
+  change.
+- **Exports are made to the document's own settings:** an STL's or a 3MF's facets stand no further than 0.02 mm off the
+  true surface, and turn no more than 15° from one to the next along a curve, where Swarf used Kerf's coarser
+  defaults. Both are in the document, set with nothing selected in the inspector, so the same file exports the same
+  mesh from the app, the command line and Claude.
+- **For assistants:** `settings` and `table` tools (and `swarf settings`, `swarf table`); `parameter` takes a Choice.
+
 ### Planes and axes
 
 - **Planes and axes are values.** Where an operation takes a plane, it takes XY, XZ or YZ, moved along its normal

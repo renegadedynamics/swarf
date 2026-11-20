@@ -857,6 +857,24 @@ M4, or between a plain and a countersunk hole: a customiser would be stuck with 
 - Parameters used only for some options (`OnlyWhen`) are decided once the choice's value is known, not from the
   literal. The export writes a driven choice as a `switch` over its value.
 
+*As built (F12, 20 November 2026), where the code differs or this left a particular open:*
+
+- **Only a Number or a Choice node can be a parameter**, not every top-level value node: a Yes or no and a Text have no
+  form in the exported method's signature chosen yet, and making them parameters is an addition that changes no file.
+- **A key is lower case and hyphenated only where Swarf names the options.** A Choice node's options are its own, and a
+  screw size's are the rows of the document's table, named as the standards name them (`M3`, `#8-32`, `1/4-20`): a
+  Hole's `size` holds the row's key as it is (it held `m3` before). The tools read a size in any case (`m4` is `M4`).
+  An option of a Choice node can't hold a comma or " of ", which the tools' text, `M3 of M3, M4`, needs to read back.
+- **What the file refuses, and what it leaves to the node.** The file refuses a written-in choice the parameter
+  hasn't, a reference to anything but a Choice node, a Choice node offering an option the parameter hasn't, a call or a
+  loop's variable where a choice goes, and `of` anywhere but a Choice node's value. A choice that can only be known as
+  it runs (a function's input, a group's node by path) is checked where it arrives; one not among the options, or not a
+  choice at all, is that node's error, `swarf.wrong-argument`. A screw size isn't checked against the table by the file:
+  a row the document hasn't is the Hole's error, `swarf.no-row` (D18).
+- **Until a driven choice's value is known, a parameter it decides may be used** (`Operation.Uses` with what is
+  chosen): the inspector shows it, the file keeps it, the export writes each case, and an extrusion whose Result is
+  driven has its target as its base, so D2's rule 3 treats it as carrying the target on.
+
 **Conventions:** C11, C8 (parameters).
 
 ## D16. Versions, and the file
@@ -992,6 +1010,33 @@ The problems list, the failing edge drawn on the model, and `check` in the app a
 angle of 15°. They are in the document's `settings` from the moment it is made, written out, so a later Swarf with
 other defaults exports the same mesh. Changing them, in the export dialogue or anywhere, is an ordinary edit to the
 document, undoable, and never a side effect of exporting.
+
+*As built (F12, 20 November 2026), where the code differs from the above or the example in D16:*
+
+- **A row's figures keep their units** (D8), and its columns are named as the Hole's own words are, lower case and
+  hyphenated: `{"clearance": {"number": 3.4, "unit": "mm"}, "tap": …, "counterbore": …, "counterbore-depth": …,
+  "countersink": …, "countersink-angle": {"number": 90, "unit": "deg"}, "source": "…"}`. Every column is required. Two
+  are new: **`tap`**, the tapping drill, which a Hole's new **Fit** (Clearance or Tapping) reads, as a hole for a thread
+  is the other hole a screw size needs; and **`countersink-angle`**, since imperial flat heads are 82°, not 90°.
+- **Swarf's table** is `src/Kerf.Swarf.Core/Tables/tables.json`, embedded, read as a document's tables are: M2, M2.5,
+  M3 to M6, M8, M10 and M12, and #4-40, #6-32, #8-32, #10-24, 1/4-20, 5/16-18 and 3/8-16, in their own units. M3 to M8
+  keep the figures `Holes.Screws` had.
+- **A row is copied in by the edit that first names it** (`Rows.CopiedIn`, in `Commands.Edit`): a Hole given a size,
+  or added with its default, M3; a Choice node offering sizes, once a Hole takes it. Never by opening a file, so a file
+  with a size missing keeps its error until the maker adds the row (the inspector's "Add M5 from Swarf's table") or
+  chooses again. A row the document has is never replaced but by an edit to it. The assistants' tools take out a row
+  copied in on the way through a call that nothing names at its end.
+- **The export of a driven size** is a switch whose cases hold each row's numbers, which is the "small table".
+- **The tolerance is met by Kerf 0.9.0's exporters as they are**, whose deflection is relative to each edge's size, not
+  a distance: Swarf gives them the tolerance over the shape's largest size, so every facet is within it, and smaller
+  edges are meshed finer still. A request to Kerf for a deflection in millimetres is in the pull request's report. The
+  export settings are in the inspector when no node is selected, and in the tools' `settings`; there is no dialogue
+  before an export, which writes the file at once, as before.
+- **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
+  Swarf's defaults.
+- **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:
+  a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
+  F7's "near" step; a point typed or worked out serves meanwhile.
 
 **Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
 `ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.

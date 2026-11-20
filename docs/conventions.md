@@ -66,6 +66,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | `SelectorOf` (edges or faces), beside `Selector.Of` (the shape) | **`Selects`**: what a selector selects, edges or faces. `Of` is only ever the shape | C14 (F5) |
 | `SelectionValue.Selected` (what a selection is now), beside the selected node | **`SelectionValue.Now`** | C14 (F5) |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
+| A Hole's Points (`sketch`) and Shape (`shape`) | **At** (`at`), where its holes go, and **Target** (`target`), the solid it drills, as a feature's is | C11, C22 (F12) |
+| (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -604,6 +606,12 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
   only a literal, so a Vector input can have one, `(0, 0, 5 mm)`. A default that names a node, an input or a loop's
   pass is refused in the file, and can't be typed: it is worked out where the function is (C10).
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **a Choice node can be a
+parameter of the graph**, as a Number can (`value.choice`; the inspector's "A parameter of the graph", the tools'
+`parameter`). It shows in the strip above the graph as a list of its options, and is exported as a `string` argument of
+the build method, its key the default. Only a Number or a Choice node can be one: a Yes or no and a Text aren't yet,
+though D15's text says any top-level value node can be (the export has no form for them chosen).
+
 **C9. Export to C# is one-way and readable.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*).
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
 identifiers. It must compile, and must give the same result as the sheet; tests check both. Importing C# into a sheet
@@ -646,6 +654,13 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   did, before selectors became arguments or since; it is recorded here so that nobody takes the export's silence
   for the graph's. Closing it means writing what each selector remembers into the code, with the comparison,
   which is for after F7 settles the form of what is remembered.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **a driven choice is exported as a switch** over the choice's
+value: each case is the node with that option written in, and anything else throws, as the node's error would be
+(`CSharpExport.Switch`). The cases are the Choice node's own options where it comes from one, else every option of the
+parameter (and every row of the document's table, for a screw size). **A screw size's figures are written as numbers**,
+read from the document's row, with its key in a comment (`MakeHole(1.7 /* M3 */, …)`); a driven size is a switch whose
+cases are those numbers, the "small table" of D18. `HoleLocations` takes a sketch's points, a point or a list of points.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -798,7 +813,7 @@ lists operations of its own. A function defined in a sheet registers like any ot
   changing any file, and Text's "Center" is now shown "Centre". `OnlyWhen` names options by key. The registry refuses
   a key that isn't lower case and hyphenated, a key or name used twice, and a default or an `OnlyWhen` that isn't one
   of the keys, so a wrong key fails when Swarf starts, not in a maker's file. (A choice still can't be driven by
-  another node: that half of D15 comes later.) The one stated exception is a plane's and an axis's literal (`XY`,
+  another node: that half of D15 comes later, with F12, below.) The one stated exception is a plane's and an axis's literal (`XY`,
   `Z`): upper case, as Kerf names them, since they are values of their own kind, not choices (C10).
 - **Every operation is at version 1** again, the selectors' version 2 included, and the code for older versions has
   gone. A version rises only from 1.0, when an operation's meaning changes, with a migration (C13).
@@ -827,7 +842,7 @@ lists operations of its own. A function defined in a sheet registers like any ot
   | Sketch union, Sketch cut, Sketch intersection | `tool` (it was `sketch`) | `sketch` |
   | Union all, Cut all | `target` | `target` (unchanged: they merge into Join and Cut with F10) |
   | Extrude, Extrude sketch, Revolve, Loft, Sweep, Thicken | the faces, sketch, sections or path | `target` when Result isn't a new solid; else none |
-  | Hole | `sketch` (the points) | `shape` |
+  | Hole | `sketch` (the points; `at` since F12) | `shape` (`target` since F12) |
   | If, Switch, the loops | `from` | `from` |
   | Push | `list` | `list` |
   | A call of a function | its first input | its first input, if a shape |
@@ -895,6 +910,22 @@ lists operations of its own. A function defined in a sheet registers like any ot
   item by item**, an item that missed named, and an empty list said (an error for Intersect). **A new node may start
   from the shape it works on** (`Parameter.StartsThroughMiddle`, read in `Commands.NewNode` from the lead's result as
   shown): a Split's plane through the middle of its solid.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **a choice can be driven.** A parameter that takes a choice
+takes a reference to a **Choice** node (`value.choice`: a named choice, as a Number node is a named number), whose value
+says the option it holds and the options it offers (`{"choice": "M3", "of": ["M3", "M4"]}`, `ChoiceValue.Of`). The
+file refuses a reference to anything but a Choice node, and a Choice node that offers an option the parameter hasn't; a
+choice that can only be known as it runs (a function's input, a group's node) is checked where it arrives, and one not
+among the parameter's options is that node's error (`swarf.wrong-argument`). The evaluator's "must be chosen, not taken
+from another node" (`swarf.choice-not-literal`) is gone. **What a driven choice decides is used is decided from its
+value**: the evaluator works the deciding choice out first (`Operation.Uses(parameter, arguments, chosen)`); where it
+can't yet be told (the inspector, the file, the export, `Operation.Base`) a parameter it decides may be used, so it is
+kept, shown and checked, and an extrusion whose Result is driven has its target as its base. `UsedWhen.Unless` says a
+parameter is used for every option but these (a Hole's Fit, for any size but Custom). **A choice may read a table**
+(`Parameter.Table`): a Hole's Size is a row of the document's screw table, by its key (`M3`, `#8-32`, as the row is
+named, not lower case), or one of its own options (`custom`); the row goes to the operation with the key
+(`ChoiceValue.Row`), so a changed row is a changed input. The Hole's lead is `at` and its base `target` (D1's table):
+`sketch` and `shape` are refused, naming what they are now.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -1065,6 +1096,19 @@ each older format version is kept, with tests.
   their codes once warnings have them, D17). Until format 4 is released, `SWARF_REWRITE_CORPUS=1` on that test writes
   the current format's files again from the build; they are never merged by hand (`tests/files/README.md`). The
   promise from 1.0, that every later Swarf opens them all, is written here when format 4 is released.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the document's settings and tables.** `settings` is
+required, and holds the length unit and **`export`**: a `tolerance` (a length, 0.02 mm from the start) and an `angle`
+(15°), each a number with its unit, written out from the moment a document is made, so a later Swarf with other
+defaults exports the same mesh. **`tables`**, written only when the document has rows, holds the rows it uses by kind
+(`screws`), each row by its key with every column of its kind as a number with its unit (`clearance`, `tap`,
+`counterbore`, `counterbore-depth`, `countersink`, `countersink-angle`) and its `source`. Swarf's own rows are a data file,
+`src/Kerf.Swarf.Core/Tables/tables.json`, read as a document's tables are; a document reads only its own. A row is
+copied in by the edit that first names it (`Rows.CopiedIn`, in `Commands.Edit`: a Hole given a size, a Choice node
+offering one), never by opening a file, and a row the document has is never replaced but by an edit to it. A size with
+no row is the Hole's error, `swarf.no-row`, naming it. The reader refuses an unknown table, an unknown or missing
+column, a figure of the wrong kind or no more than nothing, a key a maker couldn't choose by, and a choice's `of`
+anywhere but a Choice node's value. Draft 10.
 
 ## Selectors
 
@@ -1451,6 +1495,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   (`RunningAppImage`, comparing real paths, symbolic links followed), never on `$APPIMAGE` alone, which another
   AppImage's programs pass on; where it looks like one (Velopack's updater beside it) but the test fails, it says so,
   with the paths, on standard error and in the window.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the preferences keep the maker's own table
+rows** (`tables`, written as a document's tables are), offered beside Swarf's in every document, theirs in place of
+Swarf's of the same key; a row is kept there by the inspector's "Keep as my own row", and rows that can't be read are
+said, and Swarf's alone offered.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -2087,6 +2136,19 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **holes.** A Hole takes **At** (`at`: a sketch's points, a point,
+or a list of points; its lead) and **Target** (`target`: the solid to drill, filled from the face its sketch is placed
+on; its base), where it took `sketch` and `shape`. These are what Kerf's next hole operations take (the part, and where
+each hole starts with its Z out of the part), so the switch to them changes no file. **Its Size is a row of the
+document's screw table** (D18), not a table in code (`Holes.Screws` is gone): Swarf's rows are M2 to M12 and #4-40 to
+3/8-16, each citing its source; with Custom its numbers are typed. **Fit** chooses a clearance hole or a tapping hole
+(the row's tapping drill). **Kerf 0.9.0's hole cuts both ways from its start**, so it can take material away behind
+the face it starts on (a through hole into the inside of one arm of a U goes through the other arm; a hole to a depth
+also cuts that depth into whatever stands above its face): the node warns, `swarf.hole-cuts-behind`, saying how much it
+took and that the next Kerf cuts one way. On a flat start face anything behind is counted; on a curved one only what
+stands clear of the start plane by a hundredth of the hole's radius, so a boss rising from the very rim of a hole's
+mouth on a curved face isn't said (the guide's page on holes says so).
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed
@@ -2236,3 +2298,12 @@ Claude comes to them through an app the maker already has:
     giving a good selection, which is rare (C14).
   - The descriptions, the instructions shared by MCP and the chat panel, and the skill say all this. No tool is
     renamed; `remember` is added.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **choices, tables and settings in the tools.** A choice is given by name or key, or by a Choice node,
+`@screw`; a Choice node's value is written `M3 of M3, M4` (the option it holds, and the options it offers), or the option
+alone where it offers it. A screw size is a row's key in any case (`m4` reads as `M4`); one copied in on the way through a
+call and named by nothing at its end is taken out again (`Rows.Unnamed`). `parameter` takes a Choice node. Two tools are
+added: **`settings`**, the document's unit and what its exports are made to, which it changes given a tolerance or an
+angle; and **`table`**, the document's screw table, and one row of it set (Swarf's copied in, then changed, or a new size
+with every figure and its source). The command line has `swarf settings` and `swarf table`. A point is written where a
+Hole's At takes one: `at=(0 mm, 0 mm, 8 mm)`.
