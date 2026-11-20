@@ -19,9 +19,12 @@ naming the operation and what it was given. Hover over it, or select the node an
 
 - **Try:** what to do about it, where Swarf knows.
 - **Where:** the edges or faces involved, by their number in the solid and where they are: "edge 9, a 40 mm line at
-  (0, -15, 10)". The number is the one a numbered selector uses.
+  (0, -15, 10)". The number is the one a numbered selector uses; in a node with two solids, such as a join, it says
+  whose ("the tool's edge 7"). Where Kerf doesn't say which edges failed, the line reads **Given (Kerf named none)**
+  instead: those are the edges the node was given, not ones known to be at fault.
 - **Kerf:** the words of Kerf, the geometry library Swarf works on, kept as it said them. They're last, and smaller,
-  because Swarf's message comes first; but they can say more, such as the largest fillet that fits.
+  because Swarf's message comes first; but they can say more, such as the largest fillet that fits. For a fillet, Kerf
+  counts the edges among those the node was given ("[2]"), not in the solid, and the line says so.
 - **Code:** a short name for the kind of error, such as `modeling.fillet-failed`, the same every time. Assistants
   read it.
 

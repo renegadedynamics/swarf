@@ -278,8 +278,12 @@ line at (0, -15, 10)"), the **detail** (Kerf's own words, shown under the messag
 **cause** (the node whose failure is the root: the node itself, or for a "not run", the failure it waits on). A
 warning is a `Notice` with the same, not a string. One table in Core, `Explain`, says Kerf's codes for the operation
 that failed; a code it doesn't know reads "Kerf couldn't build this fillet". Swarf's own errors keep the two-argument
-form. Kerf's warnings on a result, and those raised in a capture scope, are kept as the node's warnings rather than
-dropped.
+form. Kerf's warnings on a result, those raised in a capture scope (around each operation, and a sketch's solve), and
+those before a failure (kept on the error) are the node's warnings rather than dropped; one Kerf repeats is one notice
+with a count, and a probe Swarf makes and throws away (`KerfWarnings.Probe`) adds none. A place says whether Kerf
+**named** it or it is only what the node was **given** (where Kerf named none), and is shown so; in a node with two
+shapes it names its input. Errors and notices are equal over what the maker sees (code, words, try, detail, cause and
+places by kind, number, source and description), not Kerf's shape objects.
 
 **C11. One registry describes every operation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was
 *proposed*). Each operation has:
