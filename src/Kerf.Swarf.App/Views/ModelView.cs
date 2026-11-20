@@ -54,6 +54,9 @@ public sealed partial class ModelView : UserControl
     private readonly ToggleButton _construction;
     private readonly TextBlock _sketchHint;
     private readonly Control _sketchSaidIcon;
+    private readonly Button _free;
+    private readonly TextBlock _freeText;
+    private Control _freeIcon;
     private System.Numerics.Vector3? _pointer;
     private Core.Graphs.NodeId? _sketchNode;
     private IReadOnlyList<Mark> _sketchMarks = [];
@@ -267,12 +270,25 @@ public sealed partial class ModelView : UserControl
         _sketchSaidIcon.Margin = new Thickness(Tokens.SpaceM, 0, 0, 0);
         _sketchSaidIcon.IsVisible = false;
         _sketchSaidIcon.Name = "SketchSaidIcon";
+        // How the sketch stands ("2 free"), a button: clicked, it selects what's still free to move and shows which ways.
+        _freeText = Ui.Text("", Tokens.TextSmall);
+        _freeText.VerticalAlignment = VerticalAlignment.Center;
+        _freeIcon = Icons.Create(Icons.Move, 14, Tokens.Text);
+        _freeIcon.VerticalAlignment = VerticalAlignment.Center;
+        _free = new Button
+        {
+            Name = "SketchFree", Padding = new Thickness(8, 3), Margin = new Thickness(Tokens.SpaceS, 0), VerticalAlignment = VerticalAlignment.Center,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { _freeIcon, _freeText } },
+        };
+        _free.Click += (_, _) => _store.Dispatch(SketchCommands.ShowFree);
         var sketchContent = new DockPanel();
         DockPanel.SetDock(tools, Dock.Left);
         DockPanel.SetDock(finish, Dock.Right);
+        DockPanel.SetDock(_free, Dock.Right);
         DockPanel.SetDock(_sketchSaidIcon, Dock.Left);
         sketchContent.Children.Add(tools);
         sketchContent.Children.Add(finish);
+        sketchContent.Children.Add(_free);
         sketchContent.Children.Add(_sketchSaidIcon);
         sketchContent.Children.Add(_sketchHint);
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
@@ -1186,6 +1202,7 @@ public sealed partial class ModelView : UserControl
 
         _sketchKey = key;
         var view = target is { } id ? SketchView.Of(s, id) : null;
+        ShowFreedom(s.Sketching is not null ? view : null);
         if (view is null)
         {
             Session.Marks = [];
@@ -1215,11 +1232,63 @@ public sealed partial class ModelView : UserControl
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
             _ => c.CubeText,
         };
-        _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind)))];
+        _sketchMarks = [.. view.Lines.Select(l => new Mark(l.From, l.To, Colour(l.Kind))), .. FreeArrows(view, Colour(SketchMark.Selected))];
         _sketchNotes = [.. view.Notes.Select(n => new Note(n.At, n.Text, Colour(n.Kind)))];
         _sketchNoteSources = view.Notes;
         ShowPreview();
         ShowEntry();
+    }
+
+    /// <summary>The count of what's free in sketch mode's bar: how the sketch stands, said in words, with its icon where it's
+    /// a problem; hidden outside sketch mode.</summary>
+    private void ShowFreedom(SketchView? view)
+    {
+        _free.IsVisible = view is not null;
+        if (view is null)
+        {
+            return;
+        }
+
+        var freedom = SketchCommands.Freedom(view);
+        _freeText.Text = freedom.Label;
+        _freeText.Token(TextBlock.ForegroundProperty, freedom.Problem ? Tokens.Error : Tokens.Text);
+        if (_free.Content is StackPanel panel)
+        {
+            panel.Children.Remove(_freeIcon);
+            _freeIcon = Icons.Create(freedom.Problem ? Icons.CircleAlert : Icons.Move, 14, freedom.Problem ? Tokens.Error : Tokens.Text);
+            _freeIcon.VerticalAlignment = VerticalAlignment.Center;
+            _freeIcon.IsVisible = freedom.Problem || freedom.Free > 0;
+            panel.Children.Insert(0, _freeIcon);
+        }
+
+        ToolTip.SetTip(_free, freedom.Tip);
+    }
+
+    /// <summary>
+    /// While what's free is shown (the bar's count clicked), a double-headed arrow at each point along each way Kerf says
+    /// it can move, a fixed size on screen: its form says "free to move this way", not its colour.
+    /// </summary>
+    private IEnumerable<Mark> FreeArrows(SketchView view, System.Numerics.Vector3 colour)
+    {
+        if (_store.State.Sketching is not { ShowingFree: true })
+        {
+            yield break;
+        }
+
+        foreach (var way in SketchCommands.FreeWays(view))
+        {
+            var at = new System.Numerics.Vector3((float)way.At.X, (float)way.At.Y, 0);
+            var d = new System.Numerics.Vector3((float)way.Direction.X, (float)way.Direction.Y, 0);
+            var across = new System.Numerics.Vector3(-d.Y, d.X, 0);
+            var size = Session.WorldPerPixel(at) * 16;
+            var (a, b) = (at - d * size, at + d * size);
+            yield return new Mark(a, b, colour);
+            foreach (var (tip, back) in new[] { (a, d), (b, -d) })
+            {
+                yield return new Mark(tip, tip + (back + across * 0.6f) * size * 0.45f, colour);
+                yield return new Mark(tip, tip + (back - across * 0.6f) * size * 0.45f, colour);
+            }
+        }
     }
 
     /// <summary>The sketch's marks, with sketch mode's preview of what the next click will make (in the hover colour).</summary>

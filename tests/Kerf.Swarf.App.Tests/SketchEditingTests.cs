@@ -153,4 +153,59 @@ public sealed class SketchEditingTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
         Assert.Equal("40", store.State.Sketching!.Editing!.Text);
     }
+
+    // ----- "N free" is a button
+
+    [Fact]
+    public async Task The_count_of_what_is_free_selects_it_and_shows_which_ways_it_can_move()
+    {
+        // The rectangle's width freed: the right side can move across, and the top and bottom stretch with it.
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal));
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        Assert.Equal(new SketchFreedom("1 free", SketchCommands.Freedom(view).Tip, false, 1), SketchCommands.Freedom(view));
+        Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", SketchCommands.Freedom(view).Tip);
+
+        store.Dispatch(SketchCommands.ShowFree);
+        var m = store.State.Sketching!;
+        Assert.True(m.ShowingFree);
+        // What Kerf says is free, and nothing else: the right side, and the top and bottom that stretch with it.
+        var free = view.Solution.FreeEntities.Select(f => f.Id).ToList();
+        Assert.Equal(free, m.Selected);
+        Assert.Contains("right", free);
+        Assert.DoesNotContain("left", free);
+        Assert.False(m.Said!.Problem);
+        Assert.StartsWith("1 degree of freedom left:", m.Said.Text);
+        // Each free coordinate a way to move, at its point: here only across (x), never up and down.
+        var ways = SketchCommands.FreeWays(view);
+        Assert.NotEmpty(ways);
+        Assert.All(ways, w => Assert.Equal(new Kerf.Geometry.Point2D(1, 0), w.Direction));
+        Assert.Contains(ways, w => w.Coordinate == "right.start.x" && Math.Abs(w.At.X - 40) < 1e-6);
+
+        // Another selection lets go of it.
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["left"]));
+        Assert.False(store.State.Sketching!.ShowingFree);
+    }
+
+    [Fact]
+    public async Task With_nothing_free_the_count_says_the_sketch_is_fully_constrained()
+    {
+        var store = await Sketching();
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        Assert.Equal("Fully constrained", SketchCommands.Freedom(view).Label);
+        store.Dispatch(SketchCommands.ShowFree);
+        Assert.Equal("Nothing is free: the sketch is fully constrained.", store.State.Sketching!.Said!.Text);
+        Assert.Empty(store.State.Sketching.Selected);
+    }
+
+    [Fact]
+    public async Task A_sketch_that_isnt_solved_says_so_and_the_count_selects_what_is_in_conflict()
+    {
+        var store = await Sketching(Core.Sketching.Drawing.Rectangle + "\nlength top = 30 mm");
+        var view = SketchView.Of(store.State, store.State.Sketching!.Node)!;
+        var freedom = SketchCommands.Freedom(view);
+        Assert.Equal(("Not solved", true), (freedom.Label, freedom.Problem));
+        store.Dispatch(SketchCommands.ShowFree);
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        Assert.NotEmpty(store.State.Sketching.Selected);
+    }
 }

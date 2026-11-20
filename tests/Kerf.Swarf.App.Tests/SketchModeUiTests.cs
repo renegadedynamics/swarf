@@ -210,4 +210,26 @@ public sealed class SketchModeUiTests
         Assert.True(Find<Control>(view, "SketchSaidIcon").IsVisible);
         window.Close();
     }
+
+    [AvaloniaFact]
+    public async Task The_bars_count_of_what_is_free_is_a_button_that_selects_it()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create(Kerf.Swarf.Core.Sketching.Drawing.Rectangle.Replace("length bottom = 40 mm\n", "", StringComparison.Ordinal));
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        var free = Find<Button>(view, "SketchFree");
+        Assert.True(free.IsVisible);
+        Assert.Contains(free.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "1 free");
+        Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", ToolTip.GetTip(free) as string);
+
+        var marks = view.Model.Session.Marks.Count;
+        Click(free);
+        await Settle(view);
+        Assert.Contains("right", view.Store.State.Sketching!.Selected);
+        Assert.StartsWith("1 degree of freedom left:", Find<TextBlock>(view, "SketchHint").Text);
+        Assert.True(view.Model.Session.Marks.Count > marks); // the arrows
+        window.Close();
+    }
 }
