@@ -145,7 +145,7 @@ public static class DocScenes
         // Faces node; and a Hole, whose Shape Swarf fills in from the face.
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
-            "select.faces | steps=.GroupBy(Axis.Z).Last()",
+            "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
             "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
             "sketch.place | plane=@2",
             "op.hole | kind=Counterbored; size=M5"),
