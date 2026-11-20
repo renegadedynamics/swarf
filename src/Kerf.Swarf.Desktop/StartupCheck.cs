@@ -11,16 +11,19 @@ namespace Kerf.Swarf.Desktop;
 /// <summary>
 /// The release workflow's proof that a packaged Swarf starts (release.yml): with SWARF_STARTUP_CHECK set to a file's
 /// path, Swarf starts as it always does, and then watches until its window is shown and the 3D view has drawn with a
-/// real OpenGL context (and, given a graph to open, until that graph is open, worked out and drawn), writes what it saw
-/// to the file, and quits: 0 if all of it happened, 1 if not, within the time allowed. It's a check, not a feature: an
+/// real OpenGL context (and, given a graph to open, until that graph is open, worked out, its result meshed into the
+/// view's scene and drawn), writes what it saw to the file, with the node shown and its face count, and quits: 0 if all
+/// of it happened, 1 if not, within the time allowed. The release workflow requires the same node and face count from
+/// every platform for the same graph, so a platform that shows something else fails. It's a check, not a feature: an
 /// environment variable, never on the command line or in the palette, and it doesn't look for updates.
 ///
 /// It fails honestly: a view that never got an OpenGL context (Avalonia fell back to drawing in software, which can't host
 /// the view: a maker would see a blank view), a view whose drawing failed (it says "The viewer can't draw"), or a graph
-/// that didn't open or didn't evaluate, all fail it.
+/// that didn't open, didn't evaluate or couldn't be meshed, all fail it.
 ///
 /// A weaker check, for a machine with no OpenGL to give (GitHub's Macs): with SWARF_STARTUP_CHECK_WITHOUT_VIEW set too,
-/// it passes once the window is shown and the graph is open and worked out, asking nothing of the view, and its report
+/// it passes once the window is shown and the graph is open, worked out and meshed into the view's scene (no OpenGL is
+/// needed for that), asking nothing of the view's drawing, and its report
 /// says so in its first words ("started; the view was not checked: this runner has no OpenGL"), so it can't be taken for
 /// the full one. It still proves the packed app starts on that machine, as that kind of Mac's program.
 /// </summary>
@@ -50,10 +53,13 @@ internal static class StartupCheck
         {
             var window = TopLevel.GetTopLevel(view) as Window;
             var viewer = view.GetVisualDescendants().OfType<DesktopViewer>().FirstOrDefault();
-            var session = view.Model.Session;
+            var model = view.Model;
+            var session = model.Session;
             var state = view.Store.State;
+            var loaded = model.InScene;
             var seen = $"window shown: {window?.IsVisible == true}; view made: {viewer is not null}; OpenGL context: {viewer?.Context ?? "none"}; " +
                        $"frames drawn: {session.FramesDrawn}; graph open: {state.FileName ?? "none"}; items in the view: {session.Scene.Items.Count}; " +
+                       $"shown: {(loaded is null ? "nothing" : $"{loaded.Label}, {loaded.Faces} faces")}; meshing: {(model.LoadPending ? "under way" : "done")}; " +
                        $"Avalonia's OpenGL report: {Program.OpenGlLog?.Failure ?? "none"}" +
                        (OperatingSystem.IsLinux() ? $"; AppImage: {LinuxDesktop.AppImage() ?? "none"}" : "");
 
@@ -63,9 +69,19 @@ internal static class StartupCheck
                 return;
             }
 
-            // Ready to be drawn: the window up, a context, and the graph (if one was given) open and worked out.
-            var worked = graph is null || (state.FileName == Path.GetFileName(graph) && !state.Evaluating &&
-                                           ReferenceEquals(state.ResultsOf, state.Graph) && session.Scene.Items.Count > 0);
+            // Ready to be drawn: the window up, a context, and the graph (if one was given) open, worked out, and its
+            // result meshed and in the view's scene. The view meshes after the results come (ModelView.Load, off the UI
+            // thread), so until nothing is pending the scene may still be an older one: on the Intel Mac under Rosetta
+            // the check once passed showing node 10, before the document's own node 11 was meshed, so a failure to mesh
+            // it would have passed too.
+            var evaluated = graph is null || (state.FileName == Path.GetFileName(graph) && !state.Evaluating && ReferenceEquals(state.ResultsOf, state.Graph));
+            if (graph is not null && evaluated && !model.LoadPending && model.LoadFailure is { } meshing)
+            {
+                Finish(timer, report, 1, $"FAILED: {meshing} ({seen})");
+                return;
+            }
+
+            var worked = graph is null || (evaluated && !model.LoadPending && loaded is not null && session.Scene.Items.Count > 0);
             if (withoutView)
             {
                 // The weaker check: started, shown and worked out, and said for what it is.
@@ -75,7 +91,7 @@ internal static class StartupCheck
                 }
                 else if (DateTime.UtcNow - started > Allowed)
                 {
-                    Finish(timer, report, 1, $"FAILED: the window wasn't shown with the graph worked out in {Allowed.TotalSeconds} s; the view was not checked ({seen})");
+                    Finish(timer, report, 1, $"FAILED: the window wasn't shown with the graph worked out and its result meshed into the view's scene in {Allowed.TotalSeconds} s; the view was not checked ({seen})");
                 }
 
                 return;
@@ -103,7 +119,7 @@ internal static class StartupCheck
             {
                 Finish(timer, report, 1, viewer?.Context is null
                     ? $"FAILED: the view never had an OpenGL context in {Allowed.TotalSeconds} s, so a maker would see a blank view ({seen})"
-                    : $"FAILED: not drawn, with the graph worked out, in {Allowed.TotalSeconds} s (ready: {framesWhenReady is not null}; evaluating: {state.Evaluating}; " +
+                    : $"FAILED: not drawn, with the graph worked out and meshed, in {Allowed.TotalSeconds} s (ready: {framesWhenReady is not null}; evaluating: {state.Evaluating}; " +
                       $"results of this graph: {ReferenceEquals(state.ResultsOf, state.Graph)}; {seen})");
             }
         };

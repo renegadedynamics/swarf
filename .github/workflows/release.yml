@@ -33,6 +33,10 @@ env:
   # VERSION: MSBuild reads environment variables as properties, ignoring case, so VERSION became every project's Version,
   # and v0.1.0-rc.1 isn't one NuGet accepts. The guide's dotnet run then failed to restore (v0.1.0-rc.1, 17 November).
   RELEASE_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('0.1.0-check.{0}', github.run_number) }}
+  # What every platform's start-up check must have in its view's scene for tests/files/4/bracket.swarf: the document's
+  # final node, meshed, and its face count (StartupCheck reports "shown: <node>, <n> faces"). The same on all four, so a
+  # platform that shows an older node, or meshes the shape differently, fails. Changed only with that file.
+  STARTUP_SHOWN: 'node 11, 19 faces'
 
 jobs:
   guide:
@@ -144,7 +148,8 @@ jobs:
           ! find publish -name '*.pdb' | grep -q .
           ./publish/cli/swarf.exe ops box
       # The FULL start-up check: the program the installer packs, started with a graph to open, proving it makes its
-      # window and draws the view (StartupCheck in the desktop head: it quits by itself, 0 if it drew, 1 if not).
+      # window, meshes the graph's result (STARTUP_SHOWN) and draws the view (StartupCheck in the desktop head: it quits
+      # by itself, 0 if it drew, 1 if not).
       - name: Check it starts and draws
         shell: pwsh
         timeout-minutes: 5
@@ -154,7 +159,8 @@ jobs:
           $p = Start-Process -FilePath publish\Swarf.exe -ArgumentList "`"$PWD\tests\files\4\bracket.swarf`"" -PassThru -Wait
           Get-Content $env:SWARF_STARTUP_CHECK -ErrorAction SilentlyContinue
           if (-not (Test-Path $env:SWARF_STARTUP_CHECK)) { Write-Error "Swarf left no report: it didn't get as far as its window (exit $($p.ExitCode))." }
-          exit $p.ExitCode
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          if (-not (Select-String -Path $env:SWARF_STARTUP_CHECK -SimpleMatch "; shown: $env:STARTUP_SHOWN;" -Quiet)) { Write-Error "The view didn't show $env:STARTUP_SHOWN."; exit 1 }
       - name: Pack
         shell: bash
         run: |
@@ -261,8 +267,9 @@ jobs:
       # can't get a context there on any build (run 44719486709, on both kinds of Mac). So this asks nothing of the view
       # (SWARF_STARTUP_CHECK_WITHOUT_VIEW): the packed app (the portable zip's, which the installer holds) is started
       # with a graph, as this kind of Mac's program (the Intel one under Rosetta 2), and passes if it starts, shows its
-      # window and works the graph out. Its report begins "STARTED; the view was not checked: this runner has no
-      # OpenGL", and the step fails unless it does. The Mac's view is proved only on a real Mac (release-0.1.0.md,
+      # window, works the graph out and meshes its result into the view's scene (no OpenGL needed), the same node and
+      # face count as every other platform (STARTUP_SHOWN). Its report begins "STARTED; the view was not checked: this
+      # runner has no OpenGL", and the step fails unless it does. The Mac's view is proved only on a real Mac (release-0.1.0.md,
       # "The platforms").
       - name: Check it starts (the view not checked; this runner has no OpenGL)
         timeout-minutes: 5
@@ -315,6 +322,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends squashfs-tools xvfb xauth libgl1-mesa-dri libglx-mesa0 libegl1 libice6 libsm6 libfontconfig1
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view's scene didn't hold $STARTUP_SHOWN."; exit 1; }
       - name: Pack
         run: |
           dotnet tool install vpk --version 1.2.161 --tool-path .tools
@@ -386,6 +394,7 @@ jobs:
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           if draft=$(gh release view "$TAG" --repo "$REPO" --json isDraft -q .isDraft 2>/dev/null); then
+          grep -qF "; shown: $STARTUP_SHOWN;" "$SWARF_STARTUP_CHECK" || { echo "The view didn't show $STARTUP_SHOWN."; exit 1; }
             if [ "$draft" != "true" ]; then
               echo "::error::The release $TAG is already published, and published releases are immutable: its files can't be added. Release under a new tag."
               exit 1
