@@ -94,6 +94,12 @@ public sealed partial class GraphPanel : UserControl
             {
                 Rebuild();
             }
+
+            // A node selected from elsewhere (a problem chosen, "Go to" its cause, the view) is scrolled into sight.
+            if (before.Selected != after.Selected && after.Selected is { } selected && _views.TryGetValue(selected, out var row))
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => row.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
+            }
         };
         _nodes.PointerMoved += (_, e) => DragMoved(e);
         _nodes.PointerReleased += (_, e) => DragReleased(e);
@@ -478,7 +484,7 @@ public sealed partial class GraphPanel : UserControl
         operation.Children.Add(Ui.Text(text));
         ToolTip.SetTip(operation, text);
         AddCell(grid, 2, operation);
-        AddCell(grid, 3, Output(s.ResultOf(node.Id), node.Operation, s.Graph.Settings));
+        AddCell(grid, 3, Output(s, node.Id, s.ResultOf(node.Id), node.Operation, s.Graph.Settings));
 
         var bar = new Border
         {
@@ -625,20 +631,25 @@ public sealed partial class GraphPanel : UserControl
         }
     }
 
-    private static Control Output(Value? value, string? operation, Settings settings)
+    /// <summary>A tooltip's text that wraps at a readable width, however long the message is.</summary>
+    private static TextBlock Tip(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 };
+
+    private static Control Output(AppState s, NodeId id, Value? value, string? operation, Settings settings)
     {
         switch (value)
         {
             case null:
                 return Ui.Text("…", colour: Tokens.Muted);
             case ErrorValue e:
-                // A branch not taken, or a node after a failure, isn't wrong: muted, not red (C8).
+                // A branch not taken, or a node after a failure, isn't wrong: muted, not red (C8). A node after a failure
+                // says by name what it waits on, so one failure reads as one, and the node to fix can be found.
                 var quiet = e.Code is "swarf.not-run" or "swarf.not-taken";
                 var icon = Icons.Create(Icons.CircleAlert, 14, quiet ? Tokens.Muted : Tokens.Error);
                 icon.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(icon, Dock.Left);
-                var panel = new DockPanel { Children = { icon, Ui.Text(e.Message, Tokens.TextSmall, quiet ? Tokens.Muted : Tokens.Error) } };
-                ToolTip.SetTip(panel, $"{NodeText.Explained(e)}\n({e.Code})");
+                var said = ProblemText.WaitingOn(s, id) is { } cause ? $"Not run: waits on {cause}" : e.Message;
+                var panel = new DockPanel { Children = { icon, Ui.Text(said, Tokens.TextSmall, quiet ? Tokens.Muted : Tokens.Error) } };
+                ToolTip.SetTip(panel, Tip(ProblemText.Of(s, id, e)));
                 return panel;
             case { Warnings.Count: > 0 }:
                 // Loud, not wrong: the result, marked, with the warnings on hover and in the inspector.
@@ -646,7 +657,7 @@ public sealed partial class GraphPanel : UserControl
                 mark.Margin = new Thickness(0, 0, Tokens.SpaceXs, 0);
                 DockPanel.SetDock(mark, Dock.Left);
                 var warned = new DockPanel { Children = { mark, Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Warning) }, Name = "Warned" };
-                ToolTip.SetTip(warned, string.Join("\n\n", value.Warnings.Select(NodeText.Explained)));
+                ToolTip.SetTip(warned, Tip(string.Join("\n\n", value.Warnings.Select(ProblemText.Of))));
                 return warned;
             default:
                 var text = Ui.Text(NodeText.Output(value, operation, settings), Tokens.TextSmall, Tokens.Muted);
