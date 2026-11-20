@@ -48,7 +48,7 @@
           "number": 40,
           "unit": "mm"
         },
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

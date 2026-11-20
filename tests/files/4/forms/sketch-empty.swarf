@@ -1,0 +1,46 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 12,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "64e2a4z2s4",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XZ"
+            },
+            "distance": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": []
+        }
+      ]
+    }
+  ]
+}

@@ -303,7 +303,7 @@ public sealed class SketchEditingTests
     /// done to a newcomer who hasn't begun.</summary>
     [Theory]
     [InlineData("")]
-    [InlineData("point origin (0, 0)\nfix origin")]
+    [InlineData("point o (0, 0)\nfix o")]
     public async Task A_sketch_with_nothing_drawn_says_so_not_fully_constrained(string drawing)
     {
         var store = await Sketching(drawing);

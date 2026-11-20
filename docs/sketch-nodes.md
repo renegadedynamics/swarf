@@ -285,3 +285,14 @@ entity's name) is the error of its node, as it was, now saying why. Every sketch
 kept file's, was solved both ways and agreed to the last bit; those solves are kept as the expected values
 (`SketchSolveTests`). On the way, reading text back gave a constraint its old id too late, so a dimension taking its
 value from a named dimension referred to an id no node had; it's given as each line is read.
+
+*What a Sketch takes (format 4's F11, [format-4.md](format-4.md) D11, 20 November 2026, with its review):* a sketch has
+a `plane` and an **origin**, the point (0, 0) on that plane, which no node is. Its constraints name it `origin` in the
+text form (`coincident c.center origin`); in the file it is an argument of its own, `{"sketch": "origin"}`, not a
+reference to any node, so nothing that walks references counts it, and a copy carries it as it is (its form leaves
+room for the sketch's own X and Y axes, `{"sketch": "x"}` and `{"sketch": "y"}`, not built). Nothing in a sketch may
+be called `origin`. The starters hold themselves to it with `coincident`, Rectangle, Slot and Rounded rectangle by
+their construction point `centre`; a click on the origin in sketch mode does the same. A sketch's named points read
+from outside it (`base.bottom.end`) are where they are in the model, its plane applied; its sizes are what they are;
+inside it, everything is in its own XY, as above. A new sketch starts empty, and a starter chosen while a sketch is open
+is drawn into it.

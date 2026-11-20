@@ -49,13 +49,13 @@ public static class DocScenes
         ["link-outline"] = v => Example(v, Examples.SketchedLink(), nodes: 1, select: 1),
         ["link-profile"] = v => Example(v, Examples.SketchedLink(), nodes: 4, select: 4),
         ["link-extruded"] = v => Example(v, Examples.SketchedLink(), nodes: 5, select: 5),
-        ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 9, select: 9),
+        ["link-finished"] = v => Example(v, Examples.SketchedLink(), nodes: 8, select: 8),
 
-        // Tutorial 3, a constrained sketch, as its steps build it: a Number and a new Sketch's rectangle, in sketch mode
-        // (step 3); then with the rectangle's bottom length deleted (step 4), one degree of freedom left.
+        // Tutorial 3, a constrained sketch, as its steps build it: a Number and a Rectangle starter, in sketch mode (step
+        // 3); then with the rectangle's width deleted (step 4), one degree of freedom left.
         ["sketch-rectangle"] = async v =>
         {
-            await Script(v, "value.number | value=50 | length", "sketch.drawn");
+            await Script(v, "value.number | value=50 | length", "Rectangle | | rectangle1"); // named as the palette names it
             v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[1].Id));
         },
         ["sketch-rectangle-free"] = async v =>
@@ -65,14 +65,14 @@ public static class DocScenes
             var registry = v.Store.Registry;
             var s = Commands.AddNode(AppState.Empty, registry, "value.number");
             s = Commands.Rename(Commands.SetArgument(s, s.Selected!.Value, "value", new Literal(new NumberValue(50, Dimension.Length))), s.Selected!.Value, "length");
-            s = Commands.AddNode(s, registry, "sketch.drawn");
+            s = Commands.AddStarter(s, registry, "Rectangle");
             var graph = s.Graph;
             var sketch = graph.Nodes[1];
             var drawing = Core.Sketching.SketchNodes.Text(sketch).Text;
-            var free = string.Join('\n', drawing.Split('\n').Where(line => !line.Trim().StartsWith("length bottom", StringComparison.Ordinal)));
+            var free = string.Join('\n', drawing.Split('\n').Where(line => !line.Trim().StartsWith("width: length bottom", StringComparison.Ordinal)));
             if (free == drawing)
             {
-                throw new InvalidOperationException("A new sketch's rectangle has no bottom length to delete.");
+                throw new InvalidOperationException("The Rectangle starter has no width to delete.");
             }
 
             graph = graph with { Nodes = graph.Nodes.SetItem(1, Core.Sketching.SketchNodes.WithText(sketch, free).Sketch!) };
@@ -91,7 +91,7 @@ public static class DocScenes
         // line is drawn; what a click will infer; what's still free, selected, with the legend.
         ["sketch-dimension"] = async v =>
         {
-            await Script(v, "sketch.drawn");
+            await Script(v, Rectangle);
             v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[0].Id));
             await Settled(v);
             var bottom = SketchView.Of(v.Store.State, v.Store.State.Graph.Nodes[0].Id)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
@@ -99,7 +99,7 @@ public static class DocScenes
         },
         ["sketch-size"] = async v =>
         {
-            await Script(v, "sketch.drawn");
+            await Script(v, Rectangle);
             v.Store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, s.Graph.Nodes[0].Id), SketchTool.Line));
             await Settled(v);
             v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(40, 20), 0.5, snapping: true, adding: false));
@@ -120,7 +120,7 @@ public static class DocScenes
         },
         ["sketch-free"] = async v =>
         {
-            await Script(v, "sketch.drawn");
+            await Script(v, Rectangle);
             var sketch = v.Store.State.Graph.Nodes[0];
             var free = string.Join('\n', Core.Sketching.SketchNodes.Text(sketch).Text.Split('\n').Where(line => !line.Trim().StartsWith("length bottom", StringComparison.Ordinal)));
             v.Store.Dispatch(s => SketchCommands.Enter(Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.WithText(sketch, free).Sketch!), s.Selected), sketch.Id));
@@ -165,8 +165,7 @@ public static class DocScenes
         ["engraved-plate"] = v => Script(v,
             "part.box | length=60 mm; width=20 mm; height=5 mm | plate",
             "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
-            "sketch.text | text=\"Swarf\"; size=10 mm",
-            "sketch.place | plane=@2",
+            "sketch.text | text=\"Swarf\"; size=10 mm; plane=@2",
             "op.extrude | distance=1 mm; result=Cut; target=@plate"),
         ["swept-pipe"] = v => Script(v,
             "Circle | diameter=6 mm | rod",
@@ -194,12 +193,12 @@ public static class DocScenes
             "op.mirror | plane=YZ"),
         ["plate-row-of-holes"] = v => Script(v,
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
-            "part.cylinder | diameter=4 mm; height=10 mm; origin=Centre",
+            "part.cylinder | diameter=4 mm; height=10 mm; align=Centre",
             "op.move | by=(-30, 0, 0)",
             "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
             "part.cylinder | diameter=60 mm; height=4 mm | disc",
-            "part.cylinder | diameter=5 mm; height=10 mm; origin=Centre",
+            "part.cylinder | diameter=5 mm; height=10 mm; align=Centre",
             "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
         // As the page's steps: the box; a Faces node for its top (picked, Selector node); the points' sketch; Place on the
@@ -380,7 +379,7 @@ public static class DocScenes
     private static readonly string[] PlateSteps =
     [
         "part.box | length=60 mm; width=30 mm; height=10 mm | plate",
-        "part.cylinder | diameter=6 mm; height=30 mm; origin=Centre | pin",
+        "part.cylinder | diameter=6 mm; height=30 mm; align=Centre | pin",
         "op.move | by=(-12.5, 0, 0)",
         "op.pattern-line | step=(25, 0, 0); count=2; result=Cut; target=@plate | drilled",
     ];
@@ -616,7 +615,7 @@ public static class DocScenes
     private static async Task ToolScene(MainView v, string? drawing, SketchTool tool, Kerf.Geometry.Point2D[] clicks, Kerf.Geometry.Point2D pointer,
         Kerf.Geometry.Point2D from, Kerf.Geometry.Point2D to, int sides = 6)
     {
-        await Script(v, drawing is null ? "sketch.drawn | | sketch" : $"sketch.drawn | drawing=\"{drawing}\" | sketch");
+        await Script(v, $"sketch.drawn | drawing=\"{drawing ?? Core.Sketching.Drawing.Rectangle}\" | sketch");
         v.Store.Dispatch(s => SketchCommands.Sides(SketchCommands.Tool(SketchCommands.Enter(s, s.Graph.Nodes[0].Id), tool), sides));
         await Settled(v);
         foreach (var click in clicks)
@@ -628,6 +627,10 @@ public static class DocScenes
         v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3((float)from.X, (float)from.Y, 0), new System.Numerics.Vector3((float)to.X, (float)to.Y, 0)), animate: false);
         v.Model.Point(new System.Numerics.Vector3((float)pointer.X, (float)pointer.Y, 0));
     }
+
+    // A sketch holding the 40 × 20 rectangle a new sketch held until it started empty (D11 of docs/format-4.md), as the
+    // tools add one: what the pictures of editing a sketch draw on.
+    private static string Rectangle => $"sketch.drawn | drawing=\"{Core.Sketching.Drawing.Rectangle}\"";
 
     /// <summary>A new graph built by a recipe, as a page gives it, the last node selected, accepted as the maker's own.</summary>
     private static async Task Script(MainView view, params string[] steps)

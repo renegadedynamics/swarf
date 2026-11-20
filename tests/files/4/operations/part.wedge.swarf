@@ -38,7 +38,7 @@
           "number": 0,
           "unit": "mm"
         },
-        "origin": {
+        "align": {
           "choice": "base"
         }
       }

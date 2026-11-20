@@ -21,7 +21,11 @@
     {
       "id": "fc3f522umt",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        }
+      },
       "blocks": [
         {
           "name": "nodes",

@@ -63,9 +63,9 @@
             },
             {
               "id": "8m9zwdqda4",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "u85hyecbxi"
@@ -74,6 +74,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },

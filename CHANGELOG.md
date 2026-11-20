@@ -113,11 +113,21 @@ how to use it all.
   freedom.
 - **A move never changes what a node uses.** Alt+Up, Alt+Down, Alt+Right, Alt+Left and dragging keep every input as it
   was: what a node uses comes up with it and what uses it goes down with it, worked out from what each node really
-  uses. Nodes joined by the rail no longer move as one; the rail is a picture of the references, and a node put
-  between two of them leaves the lower one's input as it was, now named in its row. A first node that works on what its
+  uses. The rail is a picture of the references, and a node put between two of them leaves the lower one's input as it
+  was, now named in its row. A first node that works on what its
   block starts from is no longer held first. A move that changes what a block gives (an if's branch, a loop's body, a
   function, a group's shape, a list's items) is asked first: "Move box2? test's then branch will give eased instead."
   (Until now such moves were refused without Shift, and a group's shape changed with no word.)
+- **A run moves whole.** Grab a run of joined steps (a plate, its fillet, its chamfer) by any of its rows, or move one
+  of them with Alt and the arrows, and the whole run goes, head and tail, in its order, still changing no input; before,
+  a run dragged by its middle left its head behind. A step that meets another run passes the whole of it, so no run is
+  left split on the way. While dragging, every row of the run lifts, and the legend says "holding the whole run of 3:
+  Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced". Afterwards Swarf says how many moved, and
+  how to move one alone: "Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased without its
+  run: Ctrl+Shift with the arrows or as you drag moves it as it is; Shift splices it." The run is what the rail joins,
+  inside its own block. The assistants' `move` still moves the one node it names.
+- **Ctrl+Shift moves one node as it is** (Cmd+Shift on a Mac): with the arrows, or held while dragging, the node goes
+  alone, nothing re-linked, every input as it was, even where that leaves its run split.
 - **Shift splices.** In place of moving a node on its own, re-linking whatever worked on the node before, Shift takes
   the node out of its chain as deleting it would (what used it is handed what it worked on) and puts it in where it
   lands as adding it there would (it works on the node before its new place and takes that node's place below). It is
@@ -270,8 +280,9 @@ how to use it all.
 ### One operation per idea, and defaults that don't surprise
 
 - **A new Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the XY plane,** centred over the origin, as a part
-  stands on a printer's bed, where half of it was below. Set its **Origin** to **Centre** to centre it on the origin, as
-  for a tool that should go right through a part.
+  stands on a printer's bed, where half of it was below. Set its **Align** to **Centre** to centre it on the origin, as
+  for a tool that should go right through a part. (It was called Origin in the first builds of format 4; a sketch's
+  origin is a point, so the word now means only that, and `origin` given to a primitive is refused, naming `align`.)
 - **Round things are sized by diameter,** the size callipers measure and screws are named by: a Cylinder's and a
   Sphere's **Diameter**, a Cone's **Diameter** at the bottom and **Tip diameter** at the top, a Torus's outside
   **Diameter** and **Tube diameter**, a Helix's **Diameter**. Fillets and rounded corners keep their radius. A size
@@ -300,6 +311,35 @@ how to use it all.
   extrusion's Intersect alike, where it was an empty shape passed on with a warning.
 - **Files from an earlier development build aren't opened** (draft 9 of format 4); one naming an operation that has
   gone says which does its work now.
+
+### What a sketch takes
+
+- **A sketch is drawn on a plane:** its **Plane** is XY, XZ or YZ, moved along its normal if you like (XZ + 10 mm), a
+  plane node, or a flat face of the model. On a face it is drawn by the face's frame, the same rule Place and Mirror
+  use: its origin is the model's origin dropped onto the face, and on a face nearer flat than upright its X is the
+  model's X, else its Y is up the model's Z. With one flat face picked, **Sketch on it** (or Sketch from the palette)
+  makes a sketch on that face. Extruding it onto the solid joins that solid, as a sketch placed on a face did. Place stays,
+  for a finished sketch put on another plane.
+- **Sketch mode looks square at the sketch's plane,** wherever it is, and draws and reads your clicks on it: on a side
+  face you draw standing up. It keeps that plane while each change is worked out, so a click straight after another is
+  read on the face too; if the plane isn't known yet (the model is still being worked out), a click is held back and
+  the bar says why. It shows the sketch's own origin where it is, and **Finish** gives you back the view you had. The
+  rest of the model isn't shown behind it yet; that comes with drawing in context.
+- **A sketch's points, used after it, are points of the model:** a circle's centre on a side face is a point on that
+  face. Its sizes are the same on any plane.
+- **Every sketch has an origin,** the point (0, 0) on its plane, which a constraint can hold things to by its name:
+  `coincident hole.center origin`, `symmetric a.start b.end about origin`. The starters hold themselves to it, where
+  they had a point fixed at the origin (a rectangle, slot or rounded rectangle still has its `centre`), and a click on
+  it in sketch mode holds the point there the same way. Nothing in a sketch may be called `origin`.
+- **A starter goes where you're drawing:** chosen while a sketch is open, it's drawn into that sketch; with one flat
+  face picked, it's a sketch on that face; otherwise a sketch on XY, as before.
+- **A new sketch starts empty,** where it started as a 40 × 20 rectangle you usually deleted. It opens in sketch mode,
+  which says where to start; an empty sketch is "an empty sketch", with no error or warning, and an Extrude of it says
+  it's empty and to draw something in it first.
+- **Text takes a plane** as a sketch does.
+- **Files from an earlier development build aren't opened** (draft 11 of format 4): a primitive's `origin` is refused,
+  naming `align`, and a sketch's origin written as a reference to the sketch is refused, saying it is
+  `{"sketch": "origin"}` now.
 
 ### Selectors
 
@@ -523,8 +563,8 @@ how to use it all.
 
 ### Exploring a large graph
 
-- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
-  going up it collects what it uses, going down it pushes along what uses it. Add Shift to splice it instead (see
+- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node, with the run it is in, without changing
+  what any node uses: going up it collects what it uses, going down it pushes along what uses it. Add Shift to splice it instead (see
   "Shift splices" above), after a question naming what changes. No move can put a node below one that uses it. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
   Nodes can be **dragged** too, into and out of blocks, with the same keys held.
 - **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,

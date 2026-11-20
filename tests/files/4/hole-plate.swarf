@@ -226,7 +226,7 @@
               "number": 30,
               "unit": "mm"
             },
-            "origin": {
+            "align": {
               "choice": "centre"
             }
           }

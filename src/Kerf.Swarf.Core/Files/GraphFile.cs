@@ -309,6 +309,12 @@ public static class GraphFile
                 w.WriteString("input", input.Name);
                 w.WriteEndObject();
                 break;
+            case SketchFrame frame:
+                // A sketch's own origin (D11), named from inside it: no node's id, so no walk of references meets it.
+                w.WriteStartObject();
+                w.WriteString("sketch", frame.Part);
+                w.WriteEndObject();
+                break;
             case PathReference path:
                 // {"path": {"root": …, "steps": ["holes", 4, "radius"]}}: names are named nodes, numbers indices.
                 w.WriteStartObject();
@@ -1002,6 +1008,17 @@ public static class GraphFile
         {
             Fields(e, where, "input");
             return new Input(String(e, "input", where));
+        }
+
+        if (e.TryGetProperty("sketch", out _))
+        {
+            // A part of the sketch's own frame (D11): only its origin so far. Its X and Y axes would be "x" and "y", and
+            // aren't in this version's files, so they are refused as anything unknown is.
+            Fields(e, where, "sketch");
+            var part = String(e, "sketch", where);
+            return part == SketchFrame.OriginName
+                ? SketchFrame.Origin
+                : throw new GraphFileException($"{where}: \"sketch\" names a part of the sketch's own frame, and the only one is \"{SketchFrame.OriginName}\", not \"{part}\".");
         }
 
         if (e.TryGetProperty("node", out _))

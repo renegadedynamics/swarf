@@ -21,7 +21,11 @@
     {
       "id": "b3af2s75sb",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        }
+      },
       "blocks": [
         {
           "name": "nodes",

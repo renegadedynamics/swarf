@@ -30,7 +30,7 @@
           "number": 10,
           "unit": "mm"
         },
-        "origin": {
+        "align": {
           "choice": "base"
         }
       }

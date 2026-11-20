@@ -265,7 +265,8 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// whole, only the turns that fit. In a frame, each remembered element's best match is the element of the shape now
     /// like it (its type, facing the same ways once turned with the frame) nearest the place it maps to; of several at
     /// that one place, the nearest in measure. A frame explains the change where every remembered element's best match
-    /// is a different element, each exactly at its place (an exact frame) or plainly the nearest (the other two). If no
+    /// is a different element, each exactly at its place and with its extent carried (an exact frame) or plainly the
+    /// nearest (the other two; the fractions' frame holding extent along the axes it doesn't stretch). If no
     /// frame explains it, it differs; if those that do name the same elements, it is the same exactly when those are
     /// what is selected; if they name different elements, which was meant can't be told, and that is said.
     /// </summary>
@@ -737,7 +738,8 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// A remembered element's best match in a frame (D6): of the elements of the shape now like it (its type, and facing
     /// the same ways once turned with the frame), the one nearest the place it maps to; of several at that one place, the
     /// nearest in measure, then in size, then a selected one. -1 where nothing now is like it. Size is no veto: a feature
-    /// resized is still that feature. It is <see cref="Exact"/> where it is at the place, and <see cref="Clear"/> where no
+    /// resized is still that feature, except in an exact frame, where only one whose extent is carried counts
+    /// (<see cref="Frame.Carries"/>). It is <see cref="Exact"/> where it is at the place, and <see cref="Clear"/> where no
     /// other like it could be meant: along the line between the two, the place is less than half as far from the best
     /// as from the other (so what both moved by together, a change of radius, say, doesn't count), and, of two at one
     /// place, its measure is plainly the nearer.
@@ -795,6 +797,20 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
             var first = now.At(like[0].j);
             var size = frame.Size(was.Size);
+            if (frame.Exact)
+            {
+                // An exact frame says how the whole part changed, so an element is given back exactly only where its extent
+                // is carried too (D6, as changed with the third round of F11): a 12 mm boss's top found where a 60 × 40
+                // plate's top is carried to is another face, not that one moved.
+                like.RemoveAll(c => !frame.Carries(was, now.Element(c.j), tolerance));
+                if (like.Count == 0)
+                {
+                    return new Match(place, -1, false, false);
+                }
+
+                first = now.At(like[0].j);
+            }
+
             var best = like.Where(c => Distance(now.At(c.j), first) <= tolerance)
                 .OrderBy(c => Math.Abs(now.Element(c.j).Measure - was.Measure)).ThenBy(c => Distance(now.Element(c.j).Size, size)).ThenBy(c => selected.Contains(c.j) ? 0 : 1)
                 .First().j;
@@ -815,6 +831,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 // How far along the line from the best to the other the place lies, from the best.
                 var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
                 clear &= 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
+            }
+
+            // The fractions' frame reads the part as stretched only where its box was: an element whose extent changed
+            // along an axis it wasn't stretched along is no part of that reading (a 12 mm boss's top where a 60 × 40
+            // plate's top was, on a plate made taller), so it isn't plainly that one. Along a stretched axis, size is no
+            // veto: a hole keeps its size on a plate made longer. (A feature resized in place is the millimetres' frame's.)
+            if (frame.Held is { } held && Enumerable.Range(0, 3).Any(i => held[i] && Math.Abs(now.Element(best).Size[i] - size[i]) > tolerance))
+            {
+                clear = false;
             }
 
             return new Match(place, best, Distance(at, place) <= tolerance, clear);
@@ -863,6 +888,53 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public double[] Size(double[] s) =>
             [.. Enumerable.Range(0, 3).Select(i => Math.Abs(A[i, 0]) * s[0] + Math.Abs(A[i, 1]) * s[1] + Math.Abs(A[i, 2]) * s[2])];
 
+        /// <summary>
+        /// Whether an element now has the extent a remembered one has once carried by this frame: its size along each axis
+        /// as the frame carries it (unchanged along a kept end or centre, scaled by the box's ratio along a kept fraction,
+        /// turned with a quarter turn), to the tolerance a place is held to; and its length or area as that extent gives it
+        /// (<see cref="Measure"/>), to a band of that tolerance round its box. What an exact frame asks of a match.
+        /// </summary>
+        public bool Carries(Element was, Element now, double tolerance)
+        {
+            var size = Size(was.Size);
+            if (Enumerable.Range(0, 3).Any(i => Math.Abs(now.Size[i] - size[i]) > tolerance))
+            {
+                return false;
+            }
+
+            return Measure(was, tolerance) is not { } measure || Math.Abs(now.Measure - measure) <= tolerance * (1 + 2 * size.Sum());
+        }
+
+        /// <summary>
+        /// A remembered element's length or area once carried by this frame: as it was, where no axis it spans is scaled;
+        /// a straight line's by how its box's diagonal scales; a flat face's by how the frame scales an area in its plane.
+        /// Null for a curve or a curved face scaled, whose measure its box doesn't give: its extent alone is held.
+        /// </summary>
+        private double? Measure(Element was, double tolerance)
+        {
+            // How much the frame stretches each of the old axes.
+            var k = Enumerable.Range(0, 3).Select(j => Math.Abs(A[0, j]) + Math.Abs(A[1, j]) + Math.Abs(A[2, j])).ToArray();
+            if (Enumerable.Range(0, 3).All(j => was.Size[j] <= tolerance || Math.Abs(k[j] - 1) < 1e-9))
+            {
+                return was.Measure;
+            }
+
+            var length = Math.Sqrt(was.Size.Sum(s => s * s));
+            if (was.Type == SelectorKeys.Of(GeomType.Line) && length > tolerance)
+            {
+                return was.Measure * Math.Sqrt(Size(was.Size).Sum(s => s * s)) / length;
+            }
+
+            if (was.Type == SelectorKeys.Of(GeomType.Plane) && was.Facing.Count == 1 && k.All(x => x > 1e-9))
+            {
+                // A flat face of normal n under a stretch K: its area times det K and the length of n divided by K.
+                var n = was.Facing[0];
+                return was.Measure * k[0] * k[1] * k[2] * Math.Sqrt(Enumerable.Range(0, 3).Sum(j => n[j] / k[j] * (n[j] / k[j])));
+            }
+
+            return null;
+        }
+
         public IReadOnlyList<double[]> Turn(IReadOnlyList<double[]> facing) =>
             [.. facing.Select(n => Enumerable.Range(0, 3).Select(i => Math.Sign(A[i, 0]) * n[0] + Math.Sign(A[i, 1]) * n[1] + Math.Sign(A[i, 2]) * n[2]).ToArray())];
 
@@ -875,6 +947,11 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         }
 
         public double[] Slack { get; init; } = [Frames.Fine, Frames.Fine, Frames.Fine];
+
+        /// <summary>For the frame of the shape's fractions, the axes it doesn't stretch (the box the same size that way):
+        /// along those it reads the part as unchanged, so an element whose extent changed along one isn't plainly given
+        /// back by it. Null for every other frame.</summary>
+        public bool[]? Held { get; init; }
     }
 
     private static class Frames
@@ -918,7 +995,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             var options = Enumerable.Range(0, 3).Select(i => Along(then, now, i, tolerance)).ToArray();
             var frames = new List<Frame> { Kept(tolerance) with { Slack = slack } };
             var scaled = options.Select(o => o[^1]).ToArray();
-            frames.Add(Diagonal(scaled, false, tolerance) with { Slack = slack });
+            frames.Add(Diagonal(scaled, false, tolerance) with { Slack = slack, Held = [.. scaled.Select(a => Math.Abs(a.K - 1) < 1e-9)] });
             foreach (var x in options[0])
             {
                 foreach (var y in options[1])

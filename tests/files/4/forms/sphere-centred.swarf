@@ -22,7 +22,7 @@
       "id": "ea4h2vg3pe",
       "operation": "part.sphere",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

@@ -98,6 +98,12 @@ public static partial class SketchCommands
             return s;
         }
 
+        // The pointer is a point on the sketch's plane: with the plane not known yet, it can't be read (Click).
+        if (Frame(s, m.Node) is null)
+        {
+            return s with { Sketching = m with { Said = new SketchSaid(Working, false) } };
+        }
+
         if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 })
         {
             // A number of sides, a whole number, before the centre is placed: nothing is drawn yet.

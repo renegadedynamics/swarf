@@ -11,7 +11,7 @@ the plate in the same node.
 ## A row of holes
 
 1. Add a **Box** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac), 80 × 20 × 4 mm, and name it `plate`.
-2. Add a **Cylinder** for the hole: Diameter 4 mm, Height 10 mm, and set its Origin to **Centre**. Taller than the
+2. Add a **Cylinder** for the hole: Diameter 4 mm, Height 10 mm, and set its Align to **Centre**. Taller than the
    plate and centred on the origin, it goes right through: the plate stands on the XY plane.
 3. Add a **Move** with By (−30, 0, 0) to put the first hole where it belongs.
 4. Add **Pattern in a line**. Set Step to (20, 0, 0), the distance from one copy to the next, and Count to 4. The count
@@ -27,7 +27,7 @@ of the first pattern, with a step along Y, before cutting: leave the first on Jo
 ## A ring of holes
 
 1. Add a **Cylinder** for the disc, Diameter 60 mm and Height 4 mm, and name it `disc`.
-2. Add a **Cylinder** for the hole, Diameter 5 mm, Height 10 mm and Origin **Centre**, and a **Move** with By
+2. Add a **Cylinder** for the hole, Diameter 5 mm, Height 10 mm and Align **Centre**, and a **Move** with By
    (20, 0, 0): the bolt circle's radius.
 3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
    Z axis through the origin. For a ring round a boss that isn't on Z, pick the boss's round face in the view and choose

@@ -1,0 +1,111 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 12,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "bgtrs47xqc",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 60,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "6fy3n8dma2",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "F11"
+        },
+        "size": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "bgtrs47xqc"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 4], "size": [60, 30, 8], "mean": [0, 0, 4]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 8], "size": [60, 30, 0], "measure": 1800, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ukqdvjcunc",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "6fy3n8dma2"
+        },
+        "distance": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "bgtrs47xqc"
+        }
+      }
+    }
+  ]
+}

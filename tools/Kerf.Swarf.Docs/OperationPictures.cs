@@ -94,7 +94,7 @@ public static class OperationPictures
     {
         var s = Add(AppState.Empty, r, "part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
         // Centred, so it goes through the box, which stands on the XY plane (D13).
-        s = Add(s, r, "part.cylinder", ("diameter", Mm(14)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
+        s = Add(s, r, "part.cylinder", ("diameter", Mm(14)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
         return Add(s, r, op);
     }
 
@@ -132,7 +132,8 @@ public static class OperationPictures
         }
         else if (Base(op) is { } first)
         {
-            s = Commands.AddNode(s, registry, first);
+            // A sketch to work on holds a rectangle: a new one starts empty (D11 of docs/format-4.md).
+            s = first == Core.Operations.Flow.Sketch ? Sketch(s, registry, Core.Sketching.Drawing.Rectangle) : Commands.AddNode(s, registry, first);
             if (first == "part.box")
             {
                 var box = s.Graph.Nodes[^1].Id;

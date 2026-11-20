@@ -52,7 +52,11 @@
     {
       "id": "ixvhsxm66r",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        }
+      },
       "blocks": [
         {
           "name": "nodes",

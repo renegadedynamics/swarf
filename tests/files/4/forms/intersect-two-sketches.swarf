@@ -315,9 +315,9 @@
             },
             {
               "id": "g62rcdvwwz",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "dcab3mnbbm"
@@ -326,6 +326,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },

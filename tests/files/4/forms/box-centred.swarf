@@ -22,7 +22,7 @@
       "id": "qd8769w5xt",
       "operation": "part.box",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

@@ -22,7 +22,7 @@
       "id": "9igy63ypbd",
       "operation": "part.cylinder",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

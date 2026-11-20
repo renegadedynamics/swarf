@@ -1108,6 +1108,10 @@ public sealed class ViewerSession
     // Where the camera is going: the end of a move under way, or where it is.
     private CameraPose Target => _move is { } m ? m.To : Camera.Pose;
 
+    /// <summary>Where the camera is going: the end of a move under way, or where it is. The view a maker has chosen, even
+    /// while the camera is still on its way there.</summary>
+    public CameraPose Destination => Target;
+
     // Keeps the view as it stands before a change, unless it's the one kept last; a new change forgets the views gone
     // back from, as a browser does.
     private void Remember()

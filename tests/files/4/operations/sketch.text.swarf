@@ -40,6 +40,9 @@
         },
         "down": {
           "choice": "centre"
+        },
+        "plane": {
+          "plane": "XY"
         }
       }
     }

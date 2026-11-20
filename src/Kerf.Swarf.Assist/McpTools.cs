@@ -37,7 +37,8 @@ public static class McpTools
         target) where it has that and the kind fits, and leaves every other input that used it missing, saying what
         it was, never a default. And adding, deleting or duplicating the last node of a block changes what its if,
         loop, group or function gives. `duplicate` copies a node with its blocks; nothing uses the copy until you set
-        an input to it. `move` never changes an input: what the node uses comes up with it and what uses it goes down
+        an input to it. `move` moves the one node named (the app's own moves take its whole run of joined steps; yours
+        don't) and never changes an input: what the node uses comes up with it and what uses it goes down
         with it, the reply lists them, and a move that can't keep every input is refused saying why; to change an input,
         `set` it. A move that changes what a block gives (its last node, a list's items, a group's shape) says so. A new node is given, as its lead (its shape, its sketch, a fillet's edges, a loop's From), the nearest node above
         it that gives what the lead takes, unless you give that input. A Number between is stepped over, and so is a
@@ -50,7 +51,7 @@ public static class McpTools
         loop's holes); an intersection that leaves nothing is an error, not an empty shape. Move and Rotate take a
         solid or a sketch, and give what they were given. Extrude takes a profile: a sketch, or faces of a solid;
         extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
-        XY plane, centred over the origin; origin=centre centres it on the origin, as for a tool that goes right
+        XY plane, centred over the origin; align=centre centres it on the origin, as for a tool that goes right
         through a part. Round ones are sized by diameter, as callipers measure them: a Cylinder's diameter, a Cone's
         diameter (at the bottom) and tip, a Torus's diameter (outside) and tube. A new Split's plane goes through the
         middle of the solid. An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
@@ -142,22 +143,30 @@ public static class McpTools
 
         Sketches (sketch.drawn): every sketch is one. For a plain shape, add a starter by name, its sizes as
         arguments: Rectangle (width, height), Circle (diameter), Polygon (sides, radius), Slot (centres, radius), Rounded
-        rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
+        rectangle (width, height, radius); each is centred on the sketch's origin and fully constrained, its sizes named
+        dimensions in it. A sketch is drawn on its plane: plane=XY (the default), XZ + 10 mm, @plane1, or one flat face,
+        plane=faces(@plate: .GroupBy(Axis.Z).Last()), whose frame is Swarf's (origin the model's dropped onto it). For a
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
         geometry and constraints blocks, written and read as its drawing: text, one item a line,
-        on XY, bare numbers in millimetres (in a document not in millimetres, every length with its unit: (40 mm, 0 mm), 0.5 in). Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
+        in the sketch's own XY on its plane, bare numbers in millimetres (in a document not in millimetres, every length with its unit: (40 mm, 0 mm), 0.5 in). Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
         counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
-        LINE; symmetric A B about L; fix POINT. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
+        LINE; symmetric A B about L; fix POINT. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
+        has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); nothing in a sketch may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
         C, diameter C, angle L1 L2, arc-angle ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
-        lines as sketch.bottom.length). Add the node with its drawing given whole (arguments drawing = the lines; a new node
-        otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined by coincident; then
-        constrain and dimension until `sketch` says "Fully constrained", fixing one point. A conflict names the constraints
-        that can't all hold: remove one with `sketch_remove`. Its result is the regions its curves enclose: extrude it, or
-        place it first: sketch.place, on a plane or a flat face (plane=XZ + 10 mm, or plane=faces(@plate: .GroupBy(Axis.Z).Last())).
+        lines as sketch.bottom.length); read from after the sketch, its points (sketch.bottom.end) are where they are in
+        the model, its plane applied, and its sizes are the same on any plane. Add the node with its drawing given whole (arguments drawing = the lines; a new node
+        otherwise starts empty, "an empty sketch", with nothing drawn), drawn roughly at the right sizes with ends joined by
+        coincident; then constrain and dimension until `sketch` says "Fully constrained", holding one point to origin or
+        fixing it. A conflict names the constraints that can't all hold: remove one with `sketch_remove`. Its result is the
+        regions its curves enclose, on its plane: extrude it (a sketch on a solid's face is followed back to that solid as
+        an Extrude's target). Text takes a plane too. sketch.place still puts a finished sketch on another plane. On a
+        face, the sketch's origin is the model's dropped onto it, not a corner, so what is drawn from it doesn't follow a
+        corner when the part grows (references to the model's edges aren't built yet): use a plane.of-face with
+        origin=centre as the plane where that matters.
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.group, a
@@ -248,7 +257,7 @@ public static class McpTools
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Duplicate(node)));
-        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
+        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It moves the one node named, not the whole run of joined steps the app's own moves take. It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

@@ -217,6 +217,42 @@ copy: it's a branch until the maker uses it.
   one constraint is C7's: a node can't sit above what it uses. So what a node uses is carried up with it and what
   uses it is pushed down, as `MoveMode.Carry` does now, but from real dependencies alone. "Runs joined by the node
   above" stop being a rule and remain a picture: a run is adjacent nodes each leading from the last.
+- **A run moves whole** (owner, 20 November 2026). Grabbed by a row in its middle, a run left its head behind: what
+  the maker sees as one thing didn't move as one thing. So the app's plain move (`MoveMode.Run`: a drag, Alt+arrows)
+  of a node in a run takes **the whole run**, head and tail, as one block in its order, and carries up what the run
+  uses and pushes down what uses it as the order requires, exactly as for one node. It is still the plain move: no
+  reference changes. The particulars, *proposed* for the directing session to settle:
+  - **The run** is what the rail draws (`Moves.Run`): the longest stretch of adjacent nodes through the node, each
+    working on the one before, within the node's block. A node that doesn't work on the one before ends it, so a
+    Number between two steps breaks it, as does a second node working on the same one (a fork: `plate`, `eased` of
+    the plate, `cut` of the plate is the run `plate`, `eased`, and `cut` is pushed along as what uses the plate). An
+    Edges node selecting of the step before, with a Fillet of those edges after it, is joined, so in the run. A run
+    never crosses its block's edge: inside a group, a loop or an if it is that block's own, and the node holding the
+    block isn't in it, though the block's first node is anchored to what the block starts from. A run that is the
+    whole of a block moves out of it whole, and what the block then gives is asked about as any such move's is.
+  - **One node without its run** can be moved two ways. **As it is** (Ctrl+Shift, Cmd+Shift on a Mac, with a drag
+    or the arrows: `MoveMode.Carry`, the plain move of the one node, as the assistants' `move` is): nothing is
+    re-linked, what it uses is carried up and what uses it pushed down, so the run may be left split, its rail broken
+    where it is, with every input as it was. **Spliced** (Shift with a drag, Alt+Shift with the arrows): taken out of
+    its chain and put in where it lands, asked first. A maker may want either, so both stay; the whole run is only
+    the plain move's default. While dragging, the rows lifted show which is about to move (the whole run, or the one
+    row), and the legend names all three ("holding the whole run of 3: Ctrl+Shift for this node alone, as it is;
+    Shift for it alone, spliced"). The modifier is *proposed* (C15).
+  - **A step passes a whole run** (the review of #186): a plain step of a run, or of a node in none, passes the whole
+    of the next run in its way rather than one node of it, so no step leaves another run split; only where part of
+    that run is what the nodes moved need above them, or needs them below, does it pass the one node, as a node alone
+    would. A run dropped in the middle of another lands past the whole of it.
+  - **Alt+Up and Alt+Down** do what a drag does, the whole run a step; **Alt+Right** and **Alt+Left** take the run
+    into the block above its head, or out of its block.
+  - **What is said:** where more than the node held moved, how many and which: "Moved 3 nodes, the whole run eased is
+    in: plate, eased, softened. To move eased without its run: Ctrl+Shift with the arrows or as you drag moves it as
+    it is; Shift splices it." (the splice only where it can be spliced), and "Moved 3 nodes: the run eased is in
+    (plate, eased) and, with it, size." where something was carried too, a drop saying the same as the steps it took.
+    The question asked first, where what a block gives changes, names the run: "Move 2 nodes, the whole run eased is
+    in (plate, eased)? parts's shape will be eased instead."
+  - **The assistants' `move`** stays a move of the one node it names, carrying only what the order requires, and its
+    reply says what came with it. An assistant names nodes, not what the list draws, and nothing moves for it that it
+    didn't ask for or isn't told of.
 - **Splice** (Shift; replaces `MoveMode.Relink`, `Moves.cs:16`): the node is taken out as a delete would (its users
   take its base) and put in as an add would (its base becomes the node before its new place, by rule 1, and it takes
   that node's place for everything below, by rule 3). Asked first, naming every input that changes, as re-linking is
@@ -224,7 +260,8 @@ copy: it's a branch until the maker uses it.
   Shell or Draft whose selection is a named one (rule 1), which says so: "fillet1 can't be spliced: its edges come
   from edges1, and edges1 says which solid they are of. To work on another solid, change edges1's Of."
 - Into and out of groups, lists, ifs and loops: `References.Rewrite` as now.
-- The assistants' `move` is the plain move and never changes an input. To change one they `set` it.
+- The assistants' `move` is the plain move of the node it names and never changes an input. To change one they `set`
+  it.
 
 **Why.** The audit's first quiet failure, and anti-patterns 1, 6 and 12, close by construction. The moves the owner
 shaped on 17 and 18 November keep their gestures and their feel; what's underneath them gets smaller.
@@ -550,6 +587,28 @@ facing and place now, not size; the identical hole added 12 mm away; the neighbo
 the post joined under the Draft's plate, whose own bottom face is still there and is the best match). Every other
 case kept its result.
 
+*As changed with the third round of F11 (20 November 2026).* A sketch on a 60 × 40 × 10 plate's top, a boss 12 mm
+across and 18 tall joined in before it: its plane now selected the boss's top, and nothing was said. The frame that
+keeps the box's high end in Z carried the remembered point exactly onto the boss's top, and nothing asked whether that
+face had the remembered extent; the frame of the box's fractions, stretched only in Z, did the same. So:
+
+- **An exact frame gives an element back only with its extent.** It says how the whole part changed: along a kept end
+  or centre things moved without changing size, along a kept fraction they were scaled by the box's ratio, and a quarter
+  turn turns the axes. So the match must have the remembered `size` carried that way (to the tolerance a place is held
+  to), and a `measure` that agrees: unchanged where no axis it spans is scaled; a line's by how its box's diagonal
+  scales; a flat face's by how the frame scales an area in its plane; a curve or curved face scaled is held by its
+  extent alone.
+- **The fractions' frame holds extent along the axes it doesn't stretch.** Where the box is the same size along an
+  axis, that frame reads the part as unchanged that way, so a match whose extent changed along such an axis isn't
+  clear in it. Along a stretched axis size is still no veto (a hole keeps its size on a plate made longer), and in
+  millimetres as they are size is no veto at all (a boss resized in place is still that boss). The boss's top now
+  warns: "the plane of 12 × 12 × 0 mm through (0, 0, 18) mm in place of the one of 60 × 40 × 0 mm through (0, 0, 10)
+  mm". A block as large as the plate joined on top stays quiet: its top has the plate's extent, and the solid is the
+  plate made thicker in all but its history.
+
+Every `ElementTests` case kept its result; the jump, a plate made thicker or longer, a pocket's floor under a deeper,
+narrower pocket inside it, and the block as large as the plate are tested beside the sketch (`SketchTakesStateTests`).
+
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
 `"expect": "unset"`. The file reader refuses a selector with no `expect`.
 
@@ -870,6 +929,47 @@ from nodes to the text form to Kerf (`Evaluator.cs:313`, `SketchNodes.cs:790`).
 Drawing with the model in view, snapping, and editing dimensions in place are the roadmap's next phase; they need
 nothing more of the format than this.
 
+*As built (F11, 20 November 2026), where the code says more than this, or other:*
+
+- **The plane** is the parameter `plane`, a Plane with XY as its default, written as any plane argument is (`{"plane":
+  "XY"}`, an inline `plane.offset`, a selector of faces, a reference to a plane node). The sketch is solved in its own
+  XY and its result put on the plane after (`BuiltIn.OnPlane`, and the export the same way), left exactly as it is on
+  XY, so a sketch on XY is bit for bit what it was. A plane that isn't one flat face is the sketch's error, naming what
+  it was given, and its nodes don't run. The plane's warnings are the sketch's. Sketch mode draws on it and looks
+  square at it.
+- **"Its named values stay in the sketch's own coordinates" was changed by the owner** (the review of F11, before the
+  format is frozen): **a point-valued named value of a sketch, read from outside it, is where that point is in the
+  model**, the plane applied (`sk.c.center` of a sketch on a side face is on that face, not at z = 0 looking like a
+  model point); sizes (lengths, radii, angles) are unchanged; inside the sketch, its geometry's results, constraints
+  and dimensions stay in its own coordinates. On XY nothing changes. The C# export doesn't write a path into a sketch,
+  and refuses one, saying so.
+- **The origin has a form of its own in the file:** `{"sketch": "origin"}` (`SketchFrame`), read strictly. F11's first
+  round wrote it as a reference to the sketch itself from inside it, the reference a block's owner gets from inside it; but
+  for an if, a switch or a loop that reference means "what the block works on", and every walk of the graph counted
+  it as a use, so a starter sketch nothing used was used by itself (the review of F11). It is no reference to a node
+  now, so nothing that walks references counts it, D2 rule 3 leaves it alone, and a copy or a paste carries it as it
+  is. That form is refused, saying what it is now. **The form allows the sketch's own X and Y axes** to be added
+  later as `{"sketch": "x"}` and `{"sketch": "y"}`, without breaking a file; they aren't built, and are refused. In the
+  text form and the tools it is the name `origin`, which nothing in a sketch may be called (the text form, a rename
+  in the graph or the tools, and the reader refuse it). The solve is given it as Kerf's reference geometry, a fixed
+  point, only where something holds to it. The starters, a click on the origin in sketch mode and a point let go on
+  it hold to it with `coincident`, one form for one idea; Rectangle, Slot and Rounded rectangle by a construction
+  point `centre`, so their named value `centre` is still there.
+- **Empty** means no geometry, constraint or dimension: a sketch of Numbers alone is empty too; one of construction
+  alone stays the error it was ("no lines, circles or arcs that aren't construction").
+- **"Its id becomes `sketch.drawn`"** was done by F2. **"The solve is built from the nodes"** was S1's.
+- **References to model edges are not built** (F11 stopped short of them, reported): the second bullet above is still
+  to do, as a piece of work of its own (F11b in the table) that adds a node kind and changes nothing stored now.
+  Nothing F11 did needs to change for them. Until it exists, a sketch on a face is placed from the model's origin
+  dropped onto the face, so "a hole 10 mm from the corner" does not stay at the corner when the part grows;
+  `plane.of-face` with its origin at the face's centre is the remedy meanwhile.
+- **Sketch mode** looks square at the sketch's plane, and keeps the plane it last knew while an edit is worked out (it
+  never guesses XY; while the plane isn't known at all, clicks are held back and the bar says why). It shows the
+  sketch's own origin on its plane, and leaving it gives the maker back the view they had. A starter chosen while a
+  sketch is open is drawn into it; one chosen with one flat face picked makes its sketch on that face; **Sketch on
+  it** is offered for one flat face only. The model behind it, ghosted or sliced at the plane, is the roadmap's
+  "Drawing in context", as this section says, and isn't done.
+
 **Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
 `Commands.SolidBehind`, the export, the sketches page and tutorials 2 and 3. **Conventions:** C20.
@@ -916,7 +1016,8 @@ typing read `OutputFollows`.
   that ran no passes or a list that made nothing, is said: Join warns (`swarf.join-nothing`), Cut warns
   (`swarf.cut-nothing`), and Intersect is an error (`swarf.intersect-nothing`), never the target passed through.
 - **Text's `plane`** is not part of F10 and is not built: it waits for F11, which owns what a sketch-making operation
-  takes.
+  takes. *Built by F11:* Text's `plane`, XY by default, puts its letters on the plane by the same rule as a Sketch's
+  (`BuiltIn.OnPlane`).
 
 **Conventions:** C11, C22.
 
@@ -926,7 +1027,7 @@ Every operation in `BuiltIn*.cs` was read for a default or a parameter that a ma
 
 | Operation | Today | Format 4 |
 |---|---|---|
-| Box, Cylinder, Cone, Wedge, Sphere, Torus | Centred on the origin, so half of every part is below the bed (`BuiltIn.cs:84`) | A choice, **Origin**: `base` (the default: standing on the XY plane, centred over the origin) or `centre`. Kerf's alignment does both |
+| Box, Cylinder, Cone, Wedge, Sphere, Torus | Centred on the origin, so half of every part is below the bed (`BuiltIn.cs:84`) | A choice, **Align** (called Origin until F11): `base` (the default: standing on the XY plane, centred over the origin) or `centre`. Kerf's alignment does both |
 | Cylinder, Sphere, Cone, Torus, Helix | Sized by radius (`BuiltIn.cs:103`) | By **diameter**, as callipers measure and screws are named. A torus has an outside diameter and a tube diameter (F10's review). Fillets and rounded corners stay radii |
 | Join, Cut, Intersect | A new one takes the node above as Shape and has no Tool (`BuiltIn.cs:221`; run) | D2: the tool is the node above, the target the solid before it; Swap |
 | Intersect | Solids that don't touch give an empty solid passed on with a warning (`BuiltIn.cs:272`; run) | An error, as a cut that leaves nothing already is. The same for sketches and for a feature's Intersect |
@@ -986,6 +1087,11 @@ changes, and found results silent and wrong or empty. Each is now loud, with a c
   (`each-side`), as Extrude's Symmetric, which a newcomer meets beside it, puts half on each side. No other operation
   has a "both ways": Split's Both keeps both pieces.
 - **The primitives' Origin keeps its name** (decision d), though F11 gives a sketch an origin point: settled there.
+  *Settled by F11 (the session directing the work, 20 November 2026):* the primitives' choice is **Align** (`align`,
+  shown "Align", its keys `base` and `centre` kept), and `origin` given to a primitive is refused naming it
+  (`BuiltIn.RenamedParameter`), so Origin names one idea, a point: a sketch's origin, and Plane of a face's `origin`
+  (`model` or `centre`), which says where a plane's origin is and so where a sketch drawn on it has its own. That one
+  keeps its name.
 
 Kerf 0.9.0 already has what the roadmap's feature depth needs: extrude to a face, through all and tapered; chamfers
 of two distances or a distance and an angle; scaling; STEP and STL import; DXF export. Each arrives as a new
@@ -1402,7 +1508,8 @@ rebases; anything not named there waits.
 | F5 | **Selectors**: the argument; selections carry their shape; Fillet, Chamfer, Shell and Draft lose `shape`; steps as data (the four there are, with axes from F9), each field a maker might drive an argument (`take` is; an axis is in the file, and for now only X, Y or Z written in is accepted); `expect` required, `unset`, and a selector with no rule; what a selector is owed, and filling it (D6's rules 1 to 8), in a loop from its last pass; the tool `remember`; what any edit leaves unused is said (D2.4) | D2 (rule 4, for every edit), D4, D5 (form), D6 (never absent; remembering), D7 (no rule) | Core | `Selection/*.cs`, `Selectors.cs`, `Value.cs` (selections), `Evaluator.cs` (`Arguments`, `Resolve`), `BuiltIn.cs` (features, selectors), `Inspector.Selectors`, `AssistantTools` (selector text) | F9, F8, F3b | F4, if still open | L |
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
-| F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
+| F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
+| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

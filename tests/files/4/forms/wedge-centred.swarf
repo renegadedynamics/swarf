@@ -22,7 +22,7 @@
       "id": "qf2punyini",
       "operation": "part.wedge",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

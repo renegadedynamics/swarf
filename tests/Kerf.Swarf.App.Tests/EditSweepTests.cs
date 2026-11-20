@@ -77,13 +77,24 @@ public sealed class EditSweepTests
         "op.hole", "value.choice",
     ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged",
+    /// <summary>The graphs whose runs can't move, and why: the sweep says so of them rather than pass by counting moves
+    /// that were refused (the review of #186). <c>Middle</c> is where only the runs long enough to have a middle can't.</summary>
+    private static readonly Dictionary<string, (bool Middle, string Why)> RunsStayPut = new()
+    {
+        ["constrained-link"] = (false, "its one run, the outline and its extrusion, needs the length above it and is last"),
+        ["hole-plate"] = (false, "the plate and its loop need every number above them and are last, and the hole's body is one run filling its function"),
+        ["sketched-link"] = (false, "the profile's run, from the circle to the link's top face, needs the outline above it and the boss drawn on that face below it; the boss and its extrusion need the face above them and are last"),
+        ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
+    };
+
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
                                                 "holed"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
         "planed" => Planed(),
+        "sketched" => Sketched(),
         "merged" => Merged(),
         "selected" => Selected(),
         "driven" => Driven(),
@@ -197,7 +208,7 @@ public sealed class EditSweepTests
         var grown = N("op.offset", ("shape", Ref(profile)), ("distance", Mm(1))).WithName("grown");
         var slab = N("op.extrude", ("profile", Ref(grown)), ("distance", Mm(30)), ("extent", Choice("symmetric"))).WithName("slab");
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
-        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("origin", Choice("centre"))).WithName("pin");
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", Choice("centre"))).WithName("pin");
         var pins = N(Flow.List).WithName("pins").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(pin)), ("by", Literals.Vector(-20, 0, 0))),
                                                                          N("op.move", ("shape", Ref(pin)), ("by", Literals.Vector(20, 0, 0)))));
         var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))).WithName("drilled");
@@ -209,8 +220,8 @@ public sealed class EditSweepTests
         // the plate kept inside a block and a disc, both at once; two circles cut from the outline at once.
         var studded = N("op.join", ("target", Ref(plate)), ("tool", Ref(pins))).WithName("studded");
         var bounds = N(Flow.List).WithName("bounds").WithBlocks(Block.Of("items",
-            N("part.box", ("length", Mm(50)), ("width", Mm(40)), ("height", Mm(40)), ("origin", Choice("centre"))),
-            N("part.cylinder", ("diameter", Mm(50)), ("height", Mm(40)), ("origin", Choice("centre")))));
+            N("part.box", ("length", Mm(50)), ("width", Mm(40)), ("height", Mm(40)), ("align", Choice("centre"))),
+            N("part.cylinder", ("diameter", Mm(50)), ("height", Mm(40)), ("align", Choice("centre")))));
         var trimmed = N("op.intersect", ("target", Ref(studded)), ("tool", Ref(bounds))).WithName("trimmed");
         var holes = N(Flow.List).WithName("holes").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(-6, 0, 0))),
                                                                            N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(6, 0, 0)))));
@@ -283,6 +294,36 @@ public sealed class EditSweepTests
         var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
         var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
         return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
+    }
+
+    /// <summary>
+    /// What a Sketch takes (D11; pull request F11): a sketch drawn on the plate's top face by a selector of it, held to its
+    /// own origin, extruded and joined; and a sketch on a plane of the plate's end face with its origin at the face's
+    /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
+    /// 3), and deleting, duplicating and moving a sketch whose constraints hold things to its origin are swept; and Text on
+    /// the plate's front face, engraved. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
+    /// The hole's depth is a number at the top, so the plate, the boss drawn on it and its extrusion, a run of three, can
+    /// be moved above it, by its head, its middle and its tail: a run with a sketch on a face in its middle.
+    /// </summary>
+    public static Graph Sketched()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var depth = N("value.number", ("value", Mm(10))).WithName("depth");
+        var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
+        var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(20, 4))
+            .WithArgument("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()")).WithName("boss");
+        var raised = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(3)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(plate))).WithName("raised");
+        var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
+        var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");
+        var cut = N("op.extrude", ("profile", Ref(hole)), ("distance", Ref(depth)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(raised)));
+        // Text on the plate's front face by a selector of it, engraved: a Text's plane is followed as a Sketch's is.
+        var label = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(4)),
+            ("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Y).First()"))).WithName("label");
+        var engraved = N("op.extrude", ("profile", Ref(label)), ("distance", Mm(0.5)), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(cut)));
+        return Graph.Of(depth, plate, boss, raised, side, hole, cut, label, engraved);
     }
 
     /// <summary>
@@ -369,7 +410,7 @@ public sealed class EditSweepTests
         static Core.Selection.SelectorSteps Steps(params Core.Selection.SelectorStep[] steps) => Core.Selection.SelectorSteps.Of(steps);
 
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
-        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName("bore");
+        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre")))).WithName("bore");
         var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
         var outer = new Selector(Core.Selection.Selects.Edges, Ref(drilled),
             Steps(new Core.Selection.OfStep(Sel.Faces(Ref(drilled), ".GroupBy(Axis.Z).Last()"), Core.Selection.EdgeLoop.Outer)), null);
@@ -530,6 +571,7 @@ public sealed class EditSweepTests
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
         var (moved, spliced, pasted, refused, reasoned) = (0, 0, 0, 0, 0);
+        var (heads, middles, tails) = (0, 0, 0); // runs moved whole, by the node held
         var failures = new List<string>();
 
         // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
@@ -619,6 +661,24 @@ public sealed class EditSweepTests
             $"{compared} node results compared, {undos} undone and redone, {putBacks} put back.");
         // The constrained link has nothing to splice: its sketch and its extrusion each make something of their own.
         Assert.True(moved > 0 && pasted > 0 && (spliced > 0 || name == "constrained-link"), $"{name}: {moved} moves, {spliced} splices, {pasted} pastes.");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: runs moved whole by their head {heads}, middle {middles} and tail {tails} times.");
+        // Every graph with a run of two or more has it moved, not just tried, by its head and its tail, and one of three or
+        // more by its middle: a move counts once it has happened. A graph whose runs have nowhere to go is named, with
+        // why, and held to that: none of them moves, so the list can't outlive its reason.
+        var runs = Tree.AllNodes(graph).Where(n => Tree.SketchOf(graph, n.Id) is null).Select(n => Moves.Run(graph, n.Id).Count).DefaultIfEmpty(1).Max();
+        if (RunsStayPut.TryGetValue(name, out var stay) && !stay.Middle)
+        {
+            Assert.True(heads + middles + tails == 0, $"{name} is said to have no run that can move ({stay.Why}), but runs moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
+        else if (stay.Middle)
+        {
+            Assert.True(heads > 0 && tails > 0 && middles == 0, $"{name} is said to have no run with a middle that can move ({stay.Why}), but runs moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
+        else
+        {
+            Assert.True(runs < 2 || (heads > 0 && tails > 0 && (runs < 3 || middles > 0)),
+                        $"{name}: runs of up to {runs}, moved by their head {heads}, middle {middles}, tail {tails} times.");
+        }
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
                          IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null,
@@ -706,7 +766,11 @@ public sealed class EditSweepTests
         async Task Moving(string label, Node node, AppState at)
         {
             var place = graph.Find(node.Id)!;
-            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
+            // A run moves whole (owner, 20 November 2026): each node of one moved with its run, by its head, its middle
+            // or its tail, as well as alone, as the assistants' move takes it. A node in no run is moved both ways too:
+            // the app's step takes it past the whole of a run in its way, the assistants' past one node.
+            var run = Moves.Run(graph, node.Id);
+            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Run, MoveMode.Splice })
             {
                 // Each with where the node alone would go (null where there is nowhere: first already, no block above).
                 var outcomes = new List<(string What, MoveOutcome Outcome, Slot? Alone)>();
@@ -725,7 +789,7 @@ public sealed class EditSweepTests
                     outer is null ? null : new Slot(outer.Owners.Count > 0 ? outer.Owners[^1].Owner.Id : null, outer.Owners.Count > 0 ? outer.Owners[^1].Block : null, outer.Index + 1)));
                 foreach (var (what, outcome, alone) in outcomes)
                 {
-                    var edit = $"{(mode == MoveMode.Carry ? "move" : "splice")} {label} {what}";
+                    var edit = $"{mode switch { MoveMode.Carry => "move", MoveMode.Run => "move the run of", _ => "splice" }} {label} {what}";
                     if (!outcome.Moved || ReferenceEquals(outcome.State.Graph, at.Graph))
                     {
                         refused++;
@@ -750,10 +814,32 @@ public sealed class EditSweepTests
                         continue;
                     }
 
-                    // A plain move changes no input, ever; what any move changes is asked first.
-                    if (mode == MoveMode.Carry && References.InputsChanged(graph, outcome.State.Graph) is { Count: > 0 } inputs)
+                    // A plain move changes no input, ever, whether of the node or of its run; what any move changes is
+                    // asked first.
+                    if (mode != MoveMode.Splice && References.InputsChanged(graph, outcome.State.Graph) is { Count: > 0 } inputs)
                     {
                         failures.Add($"{edit}: a plain move changed what {Called(outcome.State.Graph, inputs[0])} uses.");
+                    }
+
+                    // A run moved stays whole and in its order, and every node of it is said to have moved with it.
+                    if (mode == MoveMode.Run)
+                    {
+                        var landed = outcome.State.Graph.Find(run[0]) is { } head
+                            ? head.Nodes.Skip(head.Index).Take(run.Count).Select(n => n.Id).ToList() : [];
+                        if (!landed.SequenceEqual(run))
+                        {
+                            failures.Add($"{edit}: its run didn't move whole, in its order.");
+                        }
+
+                        if (run.Any(r => r != node.Id && !outcome.Carried.Contains(r)))
+                        {
+                            failures.Add($"{edit}: not every node of its run is said to have moved.");
+                        }
+
+                        if (run.Count > 1)
+                        {
+                            _ = run[0] == node.Id ? heads++ : run[^1] == node.Id ? tails++ : middles++;
+                        }
                     }
 
                     if (References.Changed(graph, outcome.State.Graph).Count > 0 && outcome.Question is null)
@@ -762,7 +848,7 @@ public sealed class EditSweepTests
                     }
 
                     await Check(edit, outcome.State, words: outcome.Question ?? "", from: at, moved: [node.Id, .. outcome.Carried]);
-                    _ = mode == MoveMode.Carry ? moved++ : spliced++;
+                    _ = mode != MoveMode.Splice ? moved++ : spliced++;
                 }
             }
         }

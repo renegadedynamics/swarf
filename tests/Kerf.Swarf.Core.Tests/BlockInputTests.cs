@@ -33,7 +33,7 @@ public sealed class BlockInputTests
         var loop = Node("flow.repeat", ("count", count), ("from", from));
         var x = Calc(new LoopVariable(loop.Id), "×", Mm(pitch));
         var vector = Node("value.vector", ("x", Ref(x)));
-        var hole = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("origin", Choice("centre")));
+        var hole = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre")));
         var placed = Node("op.move", ("shape", Ref(hole)), ("by", Ref(vector)));
         var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Ref(placed)));
         return loop.WithBlocks(Block.Of("body", x, vector, hole, placed, cut));

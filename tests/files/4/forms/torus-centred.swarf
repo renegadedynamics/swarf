@@ -22,7 +22,7 @@
       "id": "jfja6swbdx",
       "operation": "part.torus",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

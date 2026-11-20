@@ -375,7 +375,8 @@ public sealed class Evaluator
                     }
 
                     await Task.WhenAll(block.Tasks).ConfigureAwait(false);
-                    return solved.Result;
+                    // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
+                    return solved.Result is SketchValue drawn && values[0] is PlaneValue plane ? BuiltIn.OnPlane(drawn, plane) : solved.Result;
                 }
 
                 case Flow.List:
@@ -637,13 +638,14 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
-            // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14).
+            // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
+            // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
             var inline = new List<Notice>();
             for (var p = 0; p < values.Length; p++)
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
+                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
                 }
             }
 
@@ -850,6 +852,9 @@ public sealed class Evaluator
                     return (Select(selector, scope, index, path), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
+                case SketchFrame:
+                    // A sketch's origin is held to by its constraints in the solve, never worked out as a value (D11).
+                    return (Fail("swarf.sketch-origin", $"{parameter.DisplayName} takes a value, and the sketch's origin is a point its constraints hold things to, not a value."), "");
                 case PathReference reached:
                 {
                     // The walk says why a step fails; a failed root says it didn't run, as any failed input does.

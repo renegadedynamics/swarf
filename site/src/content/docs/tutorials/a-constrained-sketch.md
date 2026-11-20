@@ -13,8 +13,9 @@ twenty minutes.
 ## A rectangle to start
 
 1. Start a new graph and add a **Number**, **Value** `50`, named `length`. You'll use it to drive the sketch.
-2. Add a **Sketch** from the palette. It starts as a 40 × 20 mm rectangle, already finished: each line
-   horizontal or vertical, the corners joined, one corner fixed, and two dimensions.
+2. Add a **Rectangle** from the palette: a sketch of a 40 × 20 mm rectangle, already finished: each line horizontal
+   or vertical, the corners joined, held symmetric about the sketch's origin, and two dimensions, `width` and
+   `height`. (A plain **Sketch** starts empty, for drawing your own from the start.)
 3. In the inspector, click **Draw in the view**. The view turns to look straight down on the sketch, and a bar above
    it has the tools: **Select** (S), **Line** (L), **Rectangle** (R), **Circle** (C), **Arc** (A), **Tangent arc**
    (T), **Point** (P), **Polygon** (G), **Slot** (O), **Rounded rectangle** (U), **Construction**, and **Finish**.
@@ -30,12 +31,12 @@ and each dimension as a line with its value.
 ## What's free
 
 4. Expand the sketch in the graph (the arrow beside it): each line, constraint and dimension is a node. Select the
-   one that reads **Length: bottom = 40 mm**, and press **Delete**.
+   one that reads **Length: bottom = 40 mm** (the dimension named `width`), and press **Delete**.
 
 The sketch is no longer finished: the node warns **Not fully constrained: 1 degree of freedom left**, and the lines
 that can still move turn **blue**, drawn lighter than the rest. The bar above the view says **1 free**: click it, and
 what can still move is selected, with arrows showing it can only move across. With **Select**, drag the right-hand side:
-the rectangle stretches, and nothing else moves, because the constraints hold it.
+the rectangle stretches both ways about its middle, and nothing else moves, because the constraints hold it.
 
 ![A sketch with something free: the free geometry drawn blue, and the node's warning in the graph.](../../../assets/generated/screens/sketch-rectangle-free.png)
 

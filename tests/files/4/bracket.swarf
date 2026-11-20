@@ -114,7 +114,7 @@
           "number": 60,
           "unit": "mm"
         },
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }
@@ -219,7 +219,7 @@
           "number": 20,
           "unit": "mm"
         },
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }

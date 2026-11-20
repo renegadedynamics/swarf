@@ -18,6 +18,42 @@ namespace Kerf.Swarf.App.Views;
 /// </summary>
 public sealed partial class ModelView
 {
+    // ----- The sketch's plane (D11 of docs/format-4.md): its own XY, where its marks are worked out and its clicks read,
+    // put in the model where the sketch is drawn. The viewer has only the model's coordinates, so every point goes through
+    // here on its way in or out.
+
+    private Kerf.Modeling.Plane _frame = Kerf.Modeling.Plane.XY;
+    private System.Numerics.Vector3 _frameOrigin, _frameX = System.Numerics.Vector3.UnitX, _frameY = System.Numerics.Vector3.UnitY, _frameZ = System.Numerics.Vector3.UnitZ;
+
+    /// <summary>Draws the sketch shown, and reads what's clicked, on this plane.</summary>
+    private void OnFrame(Kerf.Modeling.Plane frame)
+    {
+        _frame = frame;
+        static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
+        (_frameOrigin, _frameX, _frameY, _frameZ) = (V(frame.Origin.X, frame.Origin.Y, frame.Origin.Z), V(frame.XDir.X, frame.XDir.Y, frame.XDir.Z),
+                                                      V(frame.YDir.X, frame.YDir.Y, frame.YDir.Z), V(frame.ZDir.X, frame.ZDir.Y, frame.ZDir.Z));
+    }
+
+    /// <summary>A point of the sketch's own XY in the model.</summary>
+    private System.Numerics.Vector3 World(double x, double y) => _frameOrigin + _frameX * (float)x + _frameY * (float)y;
+
+    private System.Numerics.Vector3 World(System.Numerics.Vector3 local) => World(local.X, local.Y);
+
+    private System.Numerics.Vector3 World(Kerf.Geometry.Point2D local) => World(local.X, local.Y);
+
+    /// <summary>A direction in the sketch's own XY, in the model.</summary>
+    private System.Numerics.Vector3 Along(double x, double y) => _frameX * (float)x + _frameY * (float)y;
+
+    /// <summary>A point of the model, on the drawing plane, in the sketch's own XY.</summary>
+    private Kerf.Geometry.Point2D Local(System.Numerics.Vector3 world)
+    {
+        var d = world - _frameOrigin;
+        return new Kerf.Geometry.Point2D(System.Numerics.Vector3.Dot(d, _frameX), System.Numerics.Vector3.Dot(d, _frameY));
+    }
+
+    /// <summary>The plane to draw on, as the viewer takes it: the points p with n · p + d = 0.</summary>
+    private System.Numerics.Plane DrawingPlane() => new(_frameZ, -System.Numerics.Vector3.Dot(_frameZ, _frameOrigin));
+
     /// <summary>The dimension whose value is drawn at a point of the sketch (its label's pill), or null.</summary>
     private string? DimensionAt(System.Numerics.Vector3 point) =>
         Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count ? _sketchNoteSources[note].Dimension : null;
@@ -306,7 +342,7 @@ public sealed partial class ModelView
         {
             (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
             (not null, Key.Escape) => SketchCommands.EditCancel,
-            (null, Key.Enter) when _pointer is { } p => st => SketchCommands.SizeApply(st, new Kerf.Geometry.Point2D(p.X, p.Y), Session.WorldPerPixel(p) * 8, !AltHeld),
+            (null, Key.Enter) when _pointer is { } p => st => SketchCommands.SizeApply(st, Local(p), Session.WorldPerPixel(p) * 8, !AltHeld),
             (null, Key.Enter) => st => SketchCommands.SizeApply(st, m.Clicks.Count > 0 ? m.Clicks[^1].At : new Kerf.Geometry.Point2D(0, 0), 0, !AltHeld),
             (null, Key.Escape) => SketchCommands.Escape,
             (null, Key.Tab) => SketchCommands.SizeTab,
@@ -449,7 +485,7 @@ public sealed partial class ModelView
         var caret = _entry is { } box && _entryFor is not null ? box.CaretIndex : (int?)null;
         var selection = _entry is { } b && _entryFor is not null && b.SelectionStart != b.SelectionEnd ? (b.SelectionStart, b.SelectionEnd) : ((int, int)?)null;
         if (s.Sketching is { Size: { } size } sizing && SketchCommands.SizeField(sizing) is not null &&
-            (_pointer ?? (sizing.Clicks.Count > 0 ? new System.Numerics.Vector3((float)sizing.Clicks[^1].At.X, (float)sizing.Clicks[^1].At.Y, 0) : System.Numerics.Vector3.Zero)) is var pointer)
+            (_pointer ?? (sizing.Clicks.Count > 0 ? World(sizing.Clicks[^1].At) : World(0, 0))) is var pointer)
         {
             // A size typed while drawing: beside the pointer (or the last click, with the pointer out of the view), clear
             // of the shape it draws.
@@ -472,7 +508,7 @@ public sealed partial class ModelView
         // All of it selected as the text box has it, or (with no box following it: a scene drawn for the guide) as the
         // state has it.
         var whole = _entryFor is not null ? IsAll(selection, edit.Text) : edit.Whole && edit.Text.Length > 0;
-        Session.Entry = new EntryBox(note.At, edit.Text, whole)
+        Session.Entry = new EntryBox(World(note.At), edit.Text, whole)
         {
             Suffix = SketchCommands.EditUnit(s, edit.Text),
             Problem = edit.Problem,
@@ -508,7 +544,7 @@ public sealed partial class ModelView
 
     /// <summary>The sketch's strokes as the viewer's marks, each kind at its weight and dash; a curve's dashes run on from
     /// one of its short segments to the next.</summary>
-    private static IEnumerable<Mark> Styled(IEnumerable<SketchStroke> strokes, Func<SketchMark, System.Numerics.Vector3> colour)
+    private IEnumerable<Mark> Styled(IEnumerable<SketchStroke> strokes, Func<SketchMark, System.Numerics.Vector3> colour)
     {
         SketchStroke? last = null;
         var along = 0f;
@@ -518,7 +554,7 @@ public sealed partial class ModelView
                 ? along + System.Numerics.Vector3.Distance(l.From, l.To)
                 : 0;
             var (width, dash) = Style(stroke.Kind);
-            yield return new Mark(stroke.From, stroke.To, colour(stroke.Kind)) { Width = width, Dash = dash, Along = along };
+            yield return new Mark(World(stroke.From), World(stroke.To), colour(stroke.Kind)) { Width = width, Dash = dash, Along = along };
             last = stroke;
         }
     }

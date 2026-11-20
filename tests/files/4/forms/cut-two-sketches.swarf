@@ -315,9 +315,9 @@
             },
             {
               "id": "fh5qp9h3rz",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "iaj22mktzb"
@@ -326,6 +326,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },

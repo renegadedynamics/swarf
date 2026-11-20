@@ -90,7 +90,16 @@ public static partial class BuiltIn
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
         [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
         [("op.hole", "shape")] = ("target", "the solid to drill"),
+        // F11: a sketch's origin is a point, so how a primitive sits against the origin is its Align.
+        [("part.box", "origin")] = ("align", AlignSaid),
+        [("part.cylinder", "origin")] = ("align", AlignSaid),
+        [("part.sphere", "origin")] = ("align", AlignSaid),
+        [("part.cone", "origin")] = ("align", AlignSaid),
+        [("part.torus", "origin")] = ("align", AlignSaid),
+        [("part.wedge", "origin")] = ("align", AlignSaid),
     };
+
+    private const string AlignSaid = "how it sits against the origin: base, standing on the XY plane centred over the origin, or centre, centred on it";
 
     /// <summary>What to say of a parameter an operation hasn't got because it was renamed in format 4's drafts: "radius is
     /// now diameter: the diameter, twice the radius." Null for any other name.</summary>

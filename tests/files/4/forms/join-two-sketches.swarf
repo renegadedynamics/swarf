@@ -315,9 +315,9 @@
             },
             {
               "id": "gy2qip3acd",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "icnw5dke2s"
@@ -326,6 +326,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },

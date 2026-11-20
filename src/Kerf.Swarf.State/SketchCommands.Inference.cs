@@ -190,7 +190,7 @@ public static partial class SketchCommands
     // Whether a join of the drawing is the one a click infers.
     private static bool Joins(string line, SketchClick c) => c.Relation switch
     {
-        "origin" => line.StartsWith("fix ", StringComparison.Ordinal),
+        "origin" => line.StartsWith("coincident ", StringComparison.Ordinal) && line.EndsWith(" " + Core.Sketching.SketchNodes.Origin, StringComparison.Ordinal),
         "midpoint" => line.StartsWith("midpoint ", StringComparison.Ordinal) && line.EndsWith(" " + c.Reference, StringComparison.Ordinal),
         "on" => line.StartsWith("on ", StringComparison.Ordinal) && line.EndsWith(" " + c.Reference, StringComparison.Ordinal),
         _ => line.StartsWith($"coincident {c.Reference} ", StringComparison.Ordinal),

@@ -13,11 +13,67 @@ public static partial class SketchCommands
     // How near a line must be to horizontal or vertical to be made so, as it's drawn.
     private const double SquareWithin = 4;
 
-    /// <summary>Starts sketch mode on a sketch node, selecting it.</summary>
-    public static AppState Enter(AppState s, NodeId node) =>
-        s.Graph.Find(node) is { Node.Operation: Flow.Sketch }
-            ? s with { Selected = node, Sketching = new SketchMode(node, SketchTool.Select, [], [], false), Picked = new HashSet<ElementRef>(), Inspecting = null }
-            : s;
+    /// <summary>Starts sketch mode on a sketch node, selecting it. A sketch with nothing drawn in it yet (a new one, D11 of
+    /// docs/format-4.md) says what to do first, as nothing is there to select.</summary>
+    public static AppState Enter(AppState s, NodeId node)
+    {
+        if (s.Graph.Find(node) is not { Node: { Operation: Flow.Sketch } sketch })
+        {
+            return s;
+        }
+
+        // With the frame known now kept, so an edit made before the next results come in is still drawn where it is.
+        return KeepingFrame(s with
+        {
+            Selected = node,
+            Sketching = new SketchMode(node, SketchTool.Select, [], [], false)
+            {
+                Said = Core.Sketching.SketchNodes.NodesOf(sketch).Any(n => Core.Sketching.SketchNodes.InSketchOnly(n.Operation)) ? null : new SketchSaid(EmptyHint, false),
+            },
+            Picked = new HashSet<ElementRef>(), Inspecting = null,
+        });
+    }
+
+    /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start, and what a starter chosen
+    /// now does (<see cref="Starter"/>).</summary>
+    public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line (L), Rectangle (R), Circle (C), Arc (A), Point (P) or another " +
+                                    "on the bar; click the origin to start from it. Or choose a starter shape (Rectangle, Circle, Polygon, Slot, " +
+                                    "Rounded rectangle) from the palette: it is drawn in this sketch, centred on its origin and sized by its dimensions.";
+
+    /// <summary>
+    /// A starter chosen from the palette while a sketch is open: its shape drawn into that sketch, on its plane, centred on
+    /// its origin and sized by its named dimensions, exactly as a new starter sketch holds it, one undo step. Where the
+    /// sketch already has something of a name the starter uses (bottom, width), its shape can't go in as it is, and the
+    /// matching drawing tool is chosen instead, to draw one with clicks, and that is said.
+    /// </summary>
+    public static AppState Starter(AppState s, string kind, int sides = 6)
+    {
+        if (s.Sketching is not { } m || s.Graph.Find(m.Node)?.Node is not { } sketch)
+        {
+            return s;
+        }
+
+        var name = sketch.Name ?? Tree.Label(s.Graph, m.Node);
+        var (drawn, refused) = Core.Sketching.SketchNodes.Add(sketch, Core.Sketching.Starters.Of(kind, sides).Split('\n'));
+        if (drawn is not null)
+        {
+            var edited = Commands.Edit(s, s.Graph.Replace(drawn), m.Node);
+            var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
+            return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
+        }
+
+        var tool = kind switch
+        {
+            "Circle" => SketchTool.Circle,
+            "Polygon" => SketchTool.Polygon,
+            "Slot" => SketchTool.Slot,
+            "Rounded rectangle" => SketchTool.RoundedRectangle,
+            _ => SketchTool.Rectangle,
+        };
+        var chosen = Sides(Tool(s, tool), sides);
+        var why = $"The {kind} starter couldn't go into {name} as it is ({refused?.TrimEnd('.')}), so its tool is chosen: draw one with clicks.";
+        return chosen with { Sketching = chosen.Sketching! with { Said = new SketchSaid(why, false) } };
+    }
 
     /// <summary>
     /// The sketch to draw for the selected node: the node itself if it's a sketch, the sketch a node
@@ -44,6 +100,71 @@ public static partial class SketchCommands
     }
 
     public static AppState Exit(AppState s) => s.Sketching is null ? s : s with { Sketching = null };
+
+    /// <summary>
+    /// The plane a sketch is drawn on (D11 of docs/format-4.md), where its own XY is in the model: what sketch mode draws
+    /// on and looks square at, and where the view draws the sketch's marks; null while it isn't known. As its result puts
+    /// it, where that is in; else from its plane argument as it stands (a standard plane, moved or not; a face, by its
+    /// frame; a plane node), where that can be worked out now; else the frame sketch mode last knew, which it keeps while
+    /// the results are of an older graph (after every edit, until they come back), or while the sketch's own result is no
+    /// sketch (a solve in conflict); else as the sketch's last result put it. It never guesses: a plane taken to be XY
+    /// that isn't would put every mark and every click in the wrong place without a word.
+    /// </summary>
+    public static Kerf.Modeling.Plane? Frame(AppState s, NodeId sketch) =>
+        Known(s, sketch)
+        ?? (s.Sketching is { Frame: { } kept } m && m.Node == sketch ? kept : null)
+        ?? (s.Results.GetValueOrDefault(sketch) is Core.Values.SketchValue { Frame: { } last } ? last : null);
+
+    /// <summary>What sketch mode says, and does, while its sketch's plane isn't known yet: entered before the model was
+    /// first worked out. A click would be read on a plane that may not be the sketch's, so it is held back.</summary>
+    public const string Working = "The model is being worked out: this sketch's plane isn't known yet. Click again in a moment.";
+
+    // The plane as the state shows it now: the sketch's own result, or its plane argument worked out from what is in; null
+    // if neither can be yet.
+    private static Kerf.Modeling.Plane? Known(AppState s, NodeId sketch)
+    {
+        if (s.ResultOf(sketch) is Core.Values.SketchValue { Frame: { } frame })
+        {
+            return frame;
+        }
+
+        return s.Graph.Find(sketch)?.Node is { } node ? FrameOf(node.Arguments.GetValueOrDefault("plane")) : null;
+
+        Kerf.Modeling.Plane? FrameOf(Core.Graphs.Argument? argument)
+        {
+            Core.Values.Value? value = argument switch
+            {
+                null => Core.Values.PlaneValue.Named("XY"),
+                Core.Graphs.Literal { Value: var v } => v,
+                Core.Graphs.Selector selector => Selectors.Selection(s, sketch, selector),
+                Core.Graphs.NodeReference r => s.ResultOf(r.Node),
+                Core.Graphs.Call { Operation: PlaneArguments.Offset } c when c.Arguments.GetValueOrDefault("plane") is var inner &&
+                    FrameOf(inner) is { } start && c.Arguments.GetValueOrDefault("distance") is { } distance &&
+                    Literals.Value(distance, Registry.Default) is Core.Values.NumberValue d =>
+                    new Core.Values.PlaneValue(start.Offset(d.Number)),
+                _ => null,
+            };
+            return value switch
+            {
+                Core.Values.PlaneValue p => p.Plane,
+                Core.Values.FacesValue f => (Planes.PlaneOf(f.Faces, "Plane") as Core.Values.PlaneValue)?.Plane,
+                _ => null,
+            };
+        }
+    }
+
+    /// <summary>Sketch mode with the frame it knows now kept (<see cref="Frame"/>), so it has it while the next results
+    /// are worked out: called as results come in, and on entering.</summary>
+    public static AppState KeepingFrame(AppState s) =>
+        s.Sketching is { } m && Known(s, m.Node) is { } known && (m.Frame is not { } was || !SamePlane(was, known))
+            ? s with { Sketching = m with { Frame = known } }
+            : s;
+
+    /// <summary>Whether two planes are the same, as far as drawing on them goes: their origins, X and normals.</summary>
+    public static bool SamePlane(Kerf.Modeling.Plane a, Kerf.Modeling.Plane b) =>
+        Math.Abs(a.Origin.X - b.Origin.X) + Math.Abs(a.Origin.Y - b.Origin.Y) + Math.Abs(a.Origin.Z - b.Origin.Z) < 1e-6 &&
+        Math.Abs(a.XDir.X - b.XDir.X) + Math.Abs(a.XDir.Y - b.XDir.Y) + Math.Abs(a.XDir.Z - b.XDir.Z) < 1e-9 &&
+        Math.Abs(a.ZDir.X - b.ZDir.X) + Math.Abs(a.ZDir.Y - b.ZDir.Y) + Math.Abs(a.ZDir.Z - b.ZDir.Z) < 1e-9;
 
     /// <summary>
     /// What's selected in the view, and so in the graph (docs/sketch-nodes.md: two ways into the same thing): the node of
@@ -296,6 +417,12 @@ public static partial class SketchCommands
             return s;
         }
 
+        // A click is a point on the sketch's plane: with the plane not known yet, it can't be read, and is held back.
+        if (Frame(s, sketching.Node) is null)
+        {
+            return s with { Sketching = sketching with { Said = new SketchSaid(Working, false) } };
+        }
+
         // A click anywhere leaves a dimension being typed over as it was, what the bar said, and a size being typed: the
         // click is where the shape goes. What the press it began with said (closing the dimension's box) is kept, once.
         var said = sketching.Said is { OutlastsClick: true } kept ? kept with { OutlastsClick = false } : null;
@@ -418,7 +545,9 @@ public static partial class SketchCommands
                     Infer($"on {point} {curve}");
                     break;
                 case { Relation: "origin" }:
-                    Infer($"fix {point} at (0, 0)");
+                    // Held to the sketch's own origin (D11), as the starters are: one form for one idea, and it stays
+                    // there whatever the origin is.
+                    Infer($"coincident {point} {Core.Sketching.SketchNodes.Origin}");
                     break;
                 case { Reference: { } joined }:
                     Infer($"coincident {joined} {point}");

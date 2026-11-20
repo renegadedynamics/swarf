@@ -22,7 +22,7 @@
       "id": "wnvw62ai2k",
       "operation": "part.cone",
       "arguments": {
-        "origin": {
+        "align": {
           "choice": "centre"
         }
       }
