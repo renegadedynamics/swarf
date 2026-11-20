@@ -192,7 +192,7 @@ public static class NodeText
 
             // A selector's solid is left out only where it is the node before and so is what the row's lead works on
             // ("Fillet: top edges"); otherwise "top edges" could be read as edges of the lead's solid.
-            var text = a is Call call && Selectors.OfOperation(call.Operation) is not null
+            var text = a is Call call && Selectors.OfOperation(call.Operation) is not null && !(nameBefore && p.Kind is ValueKind.Plane or ValueKind.Axis)
                 ? Selector(graph, registry, node.Id, call, nameBefore, quiet: p.Lead || leadOnBefore)
                 : BeforeText(graph, before, a, nameBefore) ?? Argument(graph, registry, node.Id, a, p, nameBefore);
             if (text.Length > 0)
@@ -374,7 +374,9 @@ public static class NodeText
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
         // A plane moved along its normal, as the tools write it (D19): XY + 5 mm.
-        Call { Operation: PlaneArguments.Offset } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
+        Call { Operation: PlaneArguments.Offset or PlaneArguments.AxisThrough } c when PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } plane => plane,
+        // A plane's or an axis's face or edge, in the tools' text, as they read it back (D19).
+        Call c when nameBefore && parameter?.Kind is ValueKind.Plane or ValueKind.Axis && PlaneArguments.Text(graph, registry, from, c, nameBefore) is { } picked => picked,
         Call c when Selectors.OfOperation(c.Operation) is null => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
         Call c => Selector(graph, registry, from, c, nameBefore),

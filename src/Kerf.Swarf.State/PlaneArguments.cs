@@ -48,27 +48,61 @@ public static class PlaneArguments
             ? Join(selector, distance)
             : selector;
 
+    /// <summary>The operation that moves an axis, keeping its direction, to pass through a point.</summary>
+    public const string AxisThrough = "axis.through";
+
     /// <summary>
     /// A plane or an axis as the assistants' text and the graph's row write it (D19): <c>XY</c>, <c>XY + 5 mm</c>,
-    /// <c>Z</c>, a node's name, or a selector in words; null for an argument that isn't one of these.
+    /// <c>Z</c>, <c>Z through (10 mm, 0 mm, 0 mm)</c>, a node's name, or a selector; null for an argument that isn't
+    /// one of these. In the tools' text (<paramref name="nameBefore"/>) a selector is written as the tools read it,
+    /// <c>faces(@plate: .GroupBy(Axis.Z).Last())</c>, so whatever the tools print of a plane or an axis they read back
+    /// to the same argument; the graph's row says it in words.
     /// </summary>
     public static string? Text(Graph graph, Registry registry, NodeId? from, Argument argument, bool nameBefore)
     {
-        if (Split(argument) is not ({ } start, { } distance) || argument is not Call)
+        switch (argument)
         {
-            return argument is Literal { Value: PlaneValue { Key: { } plane } } ? plane
-                : argument is Literal { Value: AxisValue { Key: { } axis } } ? axis
-                : null;
+            case Literal { Value: PlaneValue { Key: { } plane } }:
+                return plane;
+            case Literal { Value: AxisValue { Key: { } axis } }:
+                return axis;
+            case Call c when nameBefore && Selectors.OfOperation(c.Operation) is not null:
+                return SelectorText(graph, from, c);
+            case Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var axis) && c.Arguments.TryGetValue("point", out var point):
+                return $"{Part(axis)} through {Expressions.Write(graph, from, point)}";
+            case Call { Operation: Offset } c when Split(c) is ({ } start, { } distance):
+            {
+                var written = Expressions.Write(graph, from, distance);
+                var (sign, size) = written.StartsWith('-') && distance is Literal ? ("-", written[1..].TrimStart()) : ("+", written);
+                if (size.Contains(' ', StringComparison.Ordinal) && distance is not Literal)
+                {
+                    size = $"({size})"; // a sum is bracketed, so XY + (width / 2) can't be read otherwise
+                }
+
+                return $"{Part(start)} {sign} {size}";
+            }
+
+            default:
+                return null;
         }
 
-        var written = Expressions.Write(graph, from, distance);
-        var (sign, size) = written.StartsWith('-') && distance is Literal ? ("-", written[1..].TrimStart()) : ("+", written);
-        if (size.Contains(' ', StringComparison.Ordinal) && distance is not Literal)
+        string Part(Argument a) => Text(graph, registry, from, a, nameBefore) ?? NodeText.Argument(graph, registry, from, a, nameBefore: nameBefore);
+    }
+
+    // A selector as the tools read it: faces(.GroupBy(Axis.Z).Last()) of the node before, faces(@plate: …) of another by
+    // name. Null where its solid has no name the node can use (it is then said in words, as the row says it).
+    private static string? SelectorText(Graph graph, NodeId? from, Call selector)
+    {
+        var word = Selectors.OfOperation(selector.Operation) == Core.Selection.SelectorOf.Edges ? "edges" : "faces";
+        var steps = (selector.Arguments.GetValueOrDefault("steps") as Literal)?.Value is TextValue t ? t.Text : "";
+        if (from is not { } at || !selector.Arguments.TryGetValue("shape", out var shape) || shape is not NodeReference r)
         {
-            size = $"({size})"; // a sum is bracketed, so XY + (width / 2) can't be read otherwise
+            return null;
         }
 
-        return $"{NodeText.Argument(graph, registry, from, start, nameBefore: nameBefore)} {sign} {size}";
+        return r.Node == Tree.Before(graph, at) ? $"{word}({steps})"
+            : Scopes.Write(graph, at, r.Node) is { } name ? $"{word}(@{name}: {steps})"
+            : null;
     }
 
     /// <summary>
@@ -76,7 +110,10 @@ public static class PlaneArguments
     /// "the top face of plate, 2 mm out", "the axis of the cylinder face of bore", "along the straight edge of plate",
     /// or a node's name.
     /// </summary>
-    public static string Words(Graph graph, Registry registry, NodeId from, Argument? argument, Parameter parameter)
+    /// <param name="derived">For an axis taken from an edge, a round face or a node, the axis as it is now, so the words
+    /// say which way it points ("the axis of the cylinder face of bore, pointing up (+Z)"): a turn about it goes by that
+    /// way, and the maker should see it. Null where it isn't known.</param>
+    public static string Words(Graph graph, Registry registry, NodeId from, Argument? argument, Parameter parameter, Kerf.Modeling.Axis? derived = null)
     {
         var (start, distance) = Split(argument ?? (parameter.Default is { } d ? new Literal(d) : null));
         if (start is null)
@@ -94,6 +131,11 @@ public static class PlaneArguments
                 : "",
             _ => NodeText.Argument(graph, registry, from, start, parameter, nameBefore: true),
         };
+        if (axis && derived is { } pointed && start is not Literal)
+        {
+            said += ", " + Planes.Pointing(pointed);
+        }
+
         if (distance is null)
         {
             return said;
@@ -111,6 +153,42 @@ public static class PlaneArguments
             _ => forward ? "along its normal" : "against its normal",
         };
         return value is null ? $"{said}, moved {amount} along its normal" : $"{said}, {amount} {way}";
+    }
+
+    /// <summary>
+    /// The axis an axis argument stands for now, where it is taken from geometry (an edge's or a round face's selector, a
+    /// node, an axis moved through a point), for the words to say which way it points; null for a standard axis, or where
+    /// it can't be worked out yet (the node's own error then says why).
+    /// </summary>
+    public static Kerf.Modeling.Axis? Derived(AppState s, NodeId node, Argument? argument)
+    {
+        Value? value = argument switch
+        {
+            Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var inner) => Derived(s, node, inner) is { } a ? new AxisValue(a) : null,
+            Call c when Selectors.OfOperation(c.Operation) is { } of && c.Arguments.TryGetValue("shape", out var shape) &&
+                        Shown.SolidOf(s, node, shape) is { } solid && Selectors.StepsOf(c.Arguments) is { } steps => Selected(solid.Part, of, steps),
+            NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
+            _ => null,
+        };
+        return value switch
+        {
+            AxisValue a => a.Axis,
+            EdgesValue e => (Planes.AxisOfEdges(e.Edges, "Axis") as AxisValue)?.Axis,
+            FacesValue f => (Planes.AxisOfFaces(f.Faces, "Axis") as AxisValue)?.Axis,
+            _ => null,
+        };
+
+        static Value? Selected(Kerf.Modeling.ModelShape part, Core.Selection.SelectorOf of, Core.Selection.SelectorSteps steps)
+        {
+            try
+            {
+                return of == Core.Selection.SelectorOf.Edges ? new EdgesValue(steps.Edges(part)) : new FacesValue(steps.Faces(part));
+            }
+            catch (Core.Selection.SelectorException)
+            {
+                return null;
+            }
+        }
     }
 
     // A selector's words as one face or edge, since a plane or an axis is one: "top faces of plate" is "the top face of
