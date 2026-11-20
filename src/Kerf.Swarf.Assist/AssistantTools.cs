@@ -950,6 +950,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // A mistake in the request is the tools' answer, not a fault in Swarf: taken out of the command before the store
         // sees it (which would say it to the maker as a fault), and thrown here once nothing has changed.
         AssistException? refused = null;
+        // The graph the call found its nodes in. In the app the maker edits too, and the command runs later, on the UI
+        // thread: a node they deleted meanwhile is the plain answer that it's gone, not a fault in Swarf.
+        var found = Graph;
         workspace.Apply(s =>
         {
             AppState a;
@@ -960,6 +963,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             catch (AssistException e)
             {
                 refused = e;
+                return s;
+            }
+            catch (KeyNotFoundException) when (!ReferenceEquals(found, s.Graph) && Gone(found, s.Graph))
+            {
+                refused = new AssistException("Nothing was changed: a node this call works on is no longer there. It was deleted in Swarf while the " +
+                                              "call was being made. Look at the graph again (show), and make the change to what is there now.");
                 return s;
             }
 
@@ -1010,6 +1019,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException(mustChange);
         }
     }
+
+    // Whether a node of one graph is missing from another: one deleted since.
+    private static bool Gone(Graph was, Graph now) => was.EveryNode().Any(n => now.Find(n.Id) is null);
 
     // What the last call said (Commands' Told), or null if it said nothing; and the graph before that call.
     private Told? _said;
