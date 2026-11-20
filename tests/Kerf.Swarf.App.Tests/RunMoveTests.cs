@@ -578,6 +578,32 @@ public sealed class RunMoveUiTests
         window.Close();
     }
 
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Held_by_its_tail_and_refused_what_turns_red_is_what_is_in_the_way_not_the_runs_own_head()
+    {
+        // The plate's length is size: the run plate, eased can't go above it. Dragged up by eased, size is in the way.
+        var size = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(10, Dimension.Length)))).WithName("size");
+        var plate = Node.Create("part.box", 1, ("length", new NodeReference(size.Id))).WithName("plate");
+        var eased = Fillet("eased", plate);
+        var (view, window) = Open(size, plate, eased);
+        await Settle(view);
+
+        var row = Named(view, "Node3");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        var none = Avalonia.Input.RawInputModifiers.None;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+        await Move(view, window, from, from - new Avalonia.Point(0, 20));
+
+        Assert.Equal(["Node2", "Node3"], Lifted(view));
+        Assert.Equal(Tokens.Tint(Tokens.Error), Named(view, "Node1").Tag);
+        Assert.True(Named(view, "PushHint").IsVisible);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from - new Avalonia.Point(0, 20), Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+        Assert.Equal("size plate eased", Order(view));
+        window.Close();
+    }
+
     private static string Order(Graph graph) => string.Join(" ", graph.Nodes.Select(n => n.Name));
 
     [Avalonia.Headless.XUnit.AvaloniaFact]

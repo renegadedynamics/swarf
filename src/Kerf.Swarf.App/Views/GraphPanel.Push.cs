@@ -482,10 +482,10 @@ public sealed partial class GraphPanel
                 return Make(s, exit.State, id);
             }
 
-            return new Candidate(null, 0, 0, edge ? exit.Refused : step.Refused, Neighbour(s, id, by), null);
+            return new Candidate(null, 0, 0, edge ? exit.Refused : step.Refused, Beyond(s, mode == MoveMode.Run ? p.Held : [id], by), null);
         }
 
-        return edge ? new Candidate(null, 0, 0, null, null, null) : new Candidate(null, 0, 0, step.Refused, Neighbour(s, id, by), null);
+        return edge ? new Candidate(null, 0, 0, null, null, null) : new Candidate(null, 0, 0, step.Refused, Beyond(s, mode == MoveMode.Run ? p.Held : [id], by), null);
     }
 
     /// <summary>
@@ -546,6 +546,24 @@ public sealed partial class GraphPanel
         var passed = was.Where((n, k) => n != id && now.IndexOf(n) is var m && m >= 0 && (k < i) != (m < j)).ToList();
         var run = passed.Sum(n => _views.TryGetValue(n, out var v) ? v.Bounds.Height + 1 : 0);
         return new Candidate(to, run, passed.Count, null, null, null);
+    }
+
+    /// <summary>The row in the way of what is held, as the list shows it: the row just above the first held, or just
+    /// below the last and anything shown inside it. Taken beside the row grabbed, a run held by its middle or tail would
+    /// mark its own head as in the way, and leave what is really in the way unmarked (the review of #186).</summary>
+    private static NodeId? Beyond(AppState s, IReadOnlyCollection<NodeId> held, int by)
+    {
+        var shown = Tree.Showing(s).Select(n => n.Id).ToList();
+        var mine = shown.Select((n, i) => (n, i))
+            .Where(e => held.Contains(e.n) || s.Graph.Find(e.n)?.Owners.Any(o => held.Contains(o.Owner.Id)) == true)
+            .Select(e => e.i).ToList();
+        if (mine.Count == 0)
+        {
+            return null;
+        }
+
+        var k = by < 0 ? mine.Min() - 1 : mine.Max() + 1;
+        return k >= 0 && k < shown.Count ? shown[k] : null;
     }
 
     private static NodeId? Neighbour(AppState s, NodeId id, int by)
