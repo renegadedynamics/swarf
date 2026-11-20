@@ -19,7 +19,7 @@ public static partial class SketchCommands
     /// <summary>
     /// Opens a dimension's value to type over, in the view where it is: selected, its value as the inspector shows it, all
     /// of it selected so the first key typed replaces it. A driven dimension (one that only measures) opens with what it
-    /// measures now. Anything but a dimension leaves the state as it was.
+    /// measures now, as the app shows a computed value. Anything but a dimension leaves the state as it was.
     /// </summary>
     public static AppState EditDimension(AppState s, Registry registry, string dimension)
     {
@@ -50,11 +50,18 @@ public static partial class SketchCommands
             case { } argument:
                 return (Expressions.Write(s.Graph, node.Id, argument), null);
             default:
-                // Driven: what it measures now, in the document's unit (an angle in degrees), to type over; every figure,
-                // as the inspector shows a number, so a value typed from it is never a rounded copy (0.03125 in, not 0.031).
+            {
+                // Driven: what it measures now, in the document's unit (an angle in degrees), to type over, as the app shows
+                // a computed value elsewhere (the measure tool, Measuring.Places): millimetres and degrees to four places,
+                // inches to six (1/64 in reads back exactly), so the solver's noise (29.999999999999996) isn't shown as a
+                // size. Enter with it as it opened changes nothing (EditApply), so the rounding is never written unless
+                // it's typed.
                 var measured = SketchView.Of(s, m.Node)?.Solution.Measure(dimension) ?? 0;
-                var shown = kind == Core.Values.Dimension.Angle ? measured : s.Graph.Settings.Length.FromValue(measured);
-                return (Expressions.Exact(shown), bare?.Written.Trim());
+                var angle = kind == Core.Values.Dimension.Angle;
+                var places = angle || s.Graph.Settings.Length == NumberUnit.Millimetre ? 4 : 6;
+                var shown = Math.Round(angle ? measured : s.Graph.Settings.Length.FromValue(measured), places) + 0.0; // never "-0"
+                return (shown.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture), bare?.Written.Trim());
+            }
         }
     }
 

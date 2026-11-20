@@ -97,9 +97,14 @@ that fits what you've selected, each with the symbol the view marks it with: hor
 symmetric, midpoint and the rest, a length, a distance across or up, a radius, an angle, an arc's angle. They're all in
 the palette too (**Constrain: Parallel**, **Dimension: Radius**), so the keyboard reaches each. One that can't be added
 says why in the bar above the view: what it needs selected, or that it would clash with what's there, or that it
-already holds. One that only partly holds already still takes something away, so it's added: **Collinear** on two
-lines joined end to end is added as **Parallel**, which with the join puts them in line, and a **Fix** on a point
-held on a fixed line takes the place of the **On** it makes unneeded; the bar says what was done. A **Distance**
+already holds. One you choose that only partly holds already still takes something away, so it's added: **Collinear**
+on two lines joined end to end (or with an end of one on the other) is added as **Parallel**, which with that end
+puts them in line, and a **Fix** on a point held on a fixed line takes the place of the **On** it makes unneeded. What
+was taken away is named by what it held (**On: p on l**) in a message above the graph that stays until you dismiss
+it, with a button to put it back. Where the part that already holds is held by a join or a dimension, which Swarf never
+takes away, it's added as you chose it, and the sketch warns that it's partly redundant, as the bar says. Where curves
+only just touch, Kerf can't count the sketch's freedoms for certain: then what you choose is added as you chose it, its
+warnings standing, and the bar's count says **not certain**. A **Distance**
 between two lines is the gap between parallel lines: it's offered only for lines that are parallel, and if nothing holds
 them so, **Parallel** is added with it and the bar says so. For lines that aren't parallel, make them so first, or
 select an end of one and the other line for the distance from that end. **On, within its ends** keeps a point between
@@ -113,7 +118,8 @@ clearer: the dimension line follows it, and the place is saved with the graph.
 **Change value** beside it: a box opens on it, its value selected. Type a number (in the document's unit unless you type
 one), a number's name or a sum, just as in the inspector, and press **Enter**; **Esc**, or a click anywhere else, leaves
 it as it was, and the bar says nothing was changed if you'd typed something. Pressing **Enter** without changing what
-it shows changes nothing, so a driven dimension stays driven. Type a value into a driven dimension and it drives, and
+it shows changes nothing, so a driven dimension stays driven; it shows what it measures as numbers are shown elsewhere
+(millimetres to four places, inches to six). Type a value into a driven dimension and it drives, and
 the bar says so. If the sketch can't be solved with the new value, or the value would only repeat a size the sketch
 already holds, the box says why, and nothing changes. The box takes the keys a text box does (the arrows, **Home**,
 **End**, **Shift** to select, **Delete**, paste), and your keyboard's own way of typing; **Ctrl+S** (**Cmd+S**) still

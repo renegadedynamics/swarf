@@ -141,6 +141,13 @@ public sealed class SketchConstraintTests
         var said = store.State.Sketching!.Said;
         Assert.True(said is null or { Problem: false }, $"{r.Name} on {selection} wasn't added: {said?.Text}");
         Assert.NotEqual(before, Text(store.State));
+        // What's written is what was chosen ("on p a within" for On, within its ends), so a regression that writes another
+        // constraint fails; the one substitution allowed is Collinear as Parallel, and only where it's said.
+        var last = Text(store.State).Split('\n')[^1];
+        var word = relation == "on-within" ? "on" : relation;
+        Assert.True(last.StartsWith(word + " ", StringComparison.Ordinal) ||
+                    relation == "collinear" && last.StartsWith("parallel ", StringComparison.Ordinal) && said?.Text.StartsWith("Collinear added as Parallel", StringComparison.Ordinal) == true,
+                    $"{r.Name} on {selection} wrote \"{last}\"");
         Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
 
@@ -241,11 +248,25 @@ public sealed class SketchConstraintTests
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Collinear added as Parallel", said.Text);
+        Assert.Equal("Collinear added as Parallel: the lines are joined, so Parallel puts them in line, and Collinear would repeat the join.", said.Text);
         Assert.EndsWith("\nparallel a b", Text(store.State));
         var b = Assert.IsType<SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("b"));
         Assert.Equal(0, b.End.Y, 6);
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>Collinear where one line's end is only On the other, not joined to it: the substitution applies as well, and
+    /// says what is so, the On, not a join that isn't there.</summary>
+    [Fact]
+    public async Task Collinear_where_an_end_is_on_the_other_line_says_so_not_that_they_are_joined()
+    {
+        var store = await Sketching("line a (0, 0) (10, 0)\nline b (5, 0) (20, 5)\non b.start a\nfix a");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "b"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear"));
+        await store.Settle();
+        Assert.Equal("Collinear added as Parallel: b.start is already on a, so Parallel puts the lines in line, and Collinear would repeat that On.",
+                     store.State.Sketching!.Said!.Text);
+        Assert.EndsWith("\nparallel a b", Text(store.State));
     }
 
     /// <summary>Fix on a point that's held on a fixed line: the line already holds it across, so part of the fix is

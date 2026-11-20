@@ -1262,7 +1262,10 @@ written inline in an argument.
   palette, F1). The window's handler takes only the few the box doesn't (`ModelView.EntryKey`): **Enter** keeps what's
   typed, **Esc** leaves it, **Tab** keeps a rectangle's width for its height, Backspace in an empty height goes back to
   the width, and the platform's **undo** and **redo** close the box first, then undo or redo. The focus going anywhere
-  else closes the box, applying nothing, and the bar says nothing was changed if anything was typed. Where the view has
+  else closes the box, applying nothing, and the bar says nothing was changed if anything was typed; where a press on
+  the view took the focus, that notice outlasts the click the press begins (`SketchSaid.OutlastsClick`), the commonest
+  way out of the box. A press on the box as it's drawn is the box's: it stays open, its caret put where it was pressed
+  (`ViewerSession.EntryPressed`). Where the view has
   the keys, a figure or a decimal point starts a size (`ModelView.SketchKey`), so the tools' letters still choose tools
   until one is typed; its text, if it follows into the box, isn't typed twice. **Enter** with one dimension selected
   opens it (only where the focus is about the node, as Enter's other uses are). **Esc** steps back through the box, a
@@ -1270,6 +1273,12 @@ written inline in an argument.
   with whichever step comes next, never costing a press of its own. **Alt** held infers nothing; the preview reads it
   from the pointer's own events, as the click does (`ViewerSession.PointerKeys`), a key's press or release changing it
   until the pointer next moves, and the window losing the focus lets go of it (Alt+Tab's release is never seen).
+- *Proposed* (the second fix round of editing a sketch in the view, 20 November 2026): **what sketch mode takes away
+  waits in the banner.** A constraint taken away because one the maker chose holds what it held is said in the bar,
+  which a click clears, and also handed to the banner (`SketchSaid.Taken`, which `MainView` reads as the state changes),
+  where it waits, as a failure does, until the maker dismisses it, named by what it held, with a button that puts it back
+  (`SketchCommands.PutBack`, pure, one undo step; what it did said in its place). The banner, not the bar, as it's the
+  app's one means of making a message wait (main's queue), and it outlasts sketch mode.
 - *Proposed* (the same): **a press on the view takes the keyboard's focus** to the view, away from any text box, in both
   heads: the session tells the host of every press (`ViewerSession.Pressed`), as the browser's press reaches only the
   viewer's canvas, and the browser's viewer is focusable as the desktop's is. This mends the known fault that a click on
@@ -1505,8 +1514,10 @@ reported to him; proposed by Claude).
   it, a unit after it, a caret where the next key goes and what's selected on the accent's tint (each placed by the
   typeface's own measure, `EntryLayout.Measure`), and under it why it can't be taken in the error colour, or what's worth
   a look in the warning colour (a colour each the viewer takes from the tokens). The viewer only draws it; the host
-  has the keys and the text (Swarf, in a real text box of its own out of sight, C15), so a mouse can't select within
-  it. It's drawn by the viewer as an Avalonia box over the view would be under the browser's canvas. **A mark's weight
+  has the keys and the text (Swarf, in a real text box of its own out of sight, C15). A press in the box as it's drawn
+  (`EntryLayout.Placed`, the rectangle the drawing uses) is the box's alone: the session says where in the text, as the
+  nearest place between characters (`EntryPressed`, `EntryAt`), and tells it as no other press (`Pressed`, a pick, an
+  orbit), so the host can put its caret there and keep the box open; a mouse can't drag a selection within it. It's drawn by the viewer as an Avalonia box over the view would be under the browser's canvas. **A mark's weight
   and dashes** are the host's (`Mark.Width`, `Dash`, `Along`), drawn in a run for each, so a host never has to tell its
   marks apart by colour alone; **a legend line's swatch** can be drawn as such a line (`LegendLine.Width`, `Dash`,
   `Ends` for grips). **A double-click on the drawing plane** is said after its second click (`PlaneDoubleClicked`),
@@ -1710,11 +1721,13 @@ takes.
   selects it) and press Enter, or choose **Change value** on the toolbar beside it (or the palette, which says why where
   no one dimension is selected): a box opens on the value, all of it selected, showing it as the inspector does (a number
   in the unit a bare number typed there gets, that unit beside it; anything else in full; a driven dimension what it
-  measures, every figure, never a rounded copy that could be written back). It's typed into a real text box (C15). What's typed is read by the
+  measures as the app shows a computed value elsewhere, as the measure tool does: millimetres and degrees to four
+  places, inches to six, so the solver's noise never shows as a size, and Enter with it unchanged writes nothing). It's typed into a real text box (C15). What's typed is read by the
   inspector's own path (`Typing`, which the inspector now calls too: `Expressions.ParseField` from the dimension, of its
   kind), so a number keeps its unit as typed, a bare length is in the document's unit, and a name or a sum is taken
   where the inspector takes one. Enter keeps it, one undo step; Enter with the text as it opened changes nothing, so a
-  driven dimension opened and closed stays driven. Esc, or the focus anywhere else, leaves it as it was. What can't be
+  driven dimension opened and closed stays driven. Esc, or the focus anywhere else, leaves it as it was (a click on the
+  view, which closes it, keeps the bar's "Nothing was changed"; a click on the box itself keeps it open, the caret there). What can't be
   read, or a value the sketch with it would fail with or would hold twice (judged as a constraint is, below: solved
   with it first, the other results standing in as they are), is said in the box, and the sketch is left as it was. A
   value typed into a driven dimension makes it drive, and the bar says so.
@@ -1732,13 +1745,19 @@ takes.
   nearest point along a line, circle or arc (`on`); a line drawn is made horizontal or vertical within 4° as before, else
   perpendicular, parallel or tangent (within 4°) to the line or arc whose end it starts from, else perpendicular or
   parallel to the nearest line within 40 pixels of its end. Each inferred constraint is judged before it's offered, in
-  that order (the joins, then the direction), as one chosen from the toolbar is (below): one that would make a solved
-  sketch fail, or that is wholly redundant, is neither shown nor added (`SketchCommands.Admitted`, asked once a graph
-  and shape, as where the pointer is doesn't change the answer). The preview shows what the click will add as a note
-  each, a symbol and a word ("● End", "M Midpoint", "On", "+ Origin", "⊥ Perpendicular"), and the click adds exactly
-  those. A single point dragged and let go where a click would snap is held there the same way, in the move's undo
-  step, never snapping to the points joined to it (always where it is), so a polyline's end or a rectangle's corner
-  joins what it's dropped on. **Alt** held infers nothing.
+  that order (the joins, then the direction), as inferred (`SketchCommands.Judge`, below): **what Swarf infers is only
+  ever added as it is, and only where it leaves no warning behind.** One that would make a solved sketch fail, that is
+  wholly or partly redundant, that would leave any other warning Kerf didn't give before, or where Kerf can't count the
+  freedoms for certain (below), is neither shown nor added (`SketchCommands.Admitted`, asked once a graph and shape, as
+  where the pointer is doesn't change the answer); nothing is ever substituted for it, and nothing the maker has is
+  taken away for it. The preview shows what the click will add as a note each, a symbol and a word ("● End", "M
+  Midpoint", "On", "+ Origin", "⊥ Perpendicular"), and the click adds exactly those. A single point dragged and let go
+  where a click would snap is held there the same way, in the move's undo step, never snapping to the points joined to it
+  (always where it is), so a polyline's end or a rectangle's corner joins what it's dropped on; where that join isn't
+  clean, the point is only moved, and the preview says so before the drop, a few words where the join would be with why
+  and what to do ("Moved, not joined: part of it holds already. Choose Coincident to add it"; it would clash; it would
+  leave a warning; Kerf can't be sure here), nothing where the join already holds. So a click or a drop adds exactly what
+  its preview showed. **Alt** held infers nothing.
 - **Every constraint from the canvas.** One table (`SketchCommands.Relations`) holds every constraint and dimension
   Kerf's solver supports that a drawing can say (all but the ellipse's radii, as a drawing has no ellipses), each with
   every selection Kerf's equations.md gives it (a test lists them itself, kind by kind and selection by selection), its
@@ -1749,17 +1768,34 @@ takes.
   is drawn ("Constrain: Parallel", "Dimension: Arc angle"), by name, which is their keyboard route. Added by this:
   symmetric (two points about a line or a point), the horizontal and vertical distances, the distance between two lines,
   On within its ends, the arc angle, a midpoint on an arc. One that doesn't fit what's selected says what it needs.
+  **Distance between two lines** is offered only between lines parallel within the solver's tolerance (each one's far
+  end within `ConstrainedSketch.Tolerance` of the other's line, measured from its start), as Kerf's Distance(L₁, L₂) is
+  L₁'s start from L₂'s infinite line, which between lines that aren't parallel depends on which was picked first and is
+  no gap a maker would know; for lines that aren't, it says they must be and how (choose Parallel, or dimension from an
+  end). Where nothing holds the lines parallel, Parallel is added with it in the same step, and said: a newcomer who
+  asks for the gap between parallel lines expects it to stay a gap.
   **How one is judged** (`SketchCommands.Judge`): the sketch is solved with it first; one that would make a solved sketch
   fail, or that is wholly redundant (it takes away no degree of freedom: it already holds), isn't added and says why, in
-  the bar above the view with its icon. One that takes away a freedom is added even where Kerf calls part of it
-  redundant (Kerf's "partly redundant", told only in its message's words, so Swarf tells the two apart by the degrees of
-  freedom). As Kerf would warn of that for as long as the sketch has it, a standing warning for doing the natural thing,
-  what isn't redundant of it is added instead where it can be said (Collinear on lines already joined is Parallel, which
-  with the join is in line), else a constraint (never a join or a dimension) that it makes wholly redundant is taken away
-  in the same step (the On that a Fix on a point on a fixed line now holds; a Horizontal on a line whose free end is
-  dropped on a fixed point level with its start), and only failing both is it added as it is, the bar saying Kerf will
-  warn; what was done is said in the bar. A dimension of a size already held is added driven, and said, rather than as
-  a redundant second hold.
+  the bar above the view with its icon. **What the maker chooses** (a constraint from the toolbar or the palette) that
+  takes away a freedom is added even where Kerf calls part of it redundant (Kerf's "partly redundant", told only in its
+  message's words, so Swarf tells the two apart by the degrees of freedom). As Kerf would warn of that for as long as the
+  sketch has it, a standing warning for doing the natural thing, what isn't redundant of it is added instead where it can
+  be said (Collinear on lines that share a point is Parallel, which with that point is in line; the bar says what's so,
+  "the lines are joined" or "b.start is already on a"), else a constraint (never a join or a dimension) that it makes
+  wholly redundant is taken away in the same step (the On that a Fix on a point on a fixed line now holds), and only
+  failing both is it added as it is, Kerf's warning standing, the bar saying so and why (what it repeats is a join or a
+  dimension, which is never taken away). **A constraint taken away is named by what it held** ("On: p on l",
+  "Horizontal: a"), never by Kerf's id, which is its kind and a count, so the next of its kind takes the id once it's
+  gone; and it **waits in the banner** until dismissed (C15), with **Put back**, which writes its line back as it was,
+  one undo step, saying whether the sketch then warns of what's held twice, or why it can't (its sketch gone, what it
+  held changed) or needn't (it's there again). No message in sketch mode names a constraint by an id a change has made
+  untrue: refusals quote Kerf of the sketch as it still is, and a partly redundant constraint added quotes Kerf of the
+  sketch it's in. **Under uncertainty, nothing clever:** where the solve before, after or on trial carries Kerf's
+  `sketching.ambiguous` (curves that only just touch, whose freedoms it counts but can't be sure of), Swarf neither
+  substitutes, nor takes away, nor refuses as already holding (nor refuses a dimension's typed value as repeating a size):
+  what was chosen is added as chosen, Kerf's warnings standing, said; for inference, nothing is offered; and the bar's
+  count says "not certain", with Kerf's words. A clash, which fails the solve outright, is refused whatever Kerf can
+  count. A dimension of a size already held is added driven, and said, rather than as a redundant second hold.
 - **"N free" is a button.** The bar says how the sketch stands: "2 free" (its tip: "Not fully constrained: 2 degrees of
   freedom left"), "Fully constrained", "Nothing drawn yet" (nothing but points held where they are), or "Not solved"
   with its icon. Clicked, it selects what Kerf says can still move (`SketchSolution.FreeEntities`), drawn still in the

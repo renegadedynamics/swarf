@@ -100,7 +100,7 @@ public static class Keys
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
                 H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),
                 H("Enter", "In a dimension's box: keep what you typed, read as the inspector reads a value (a number, with its unit or in the document's, a name, a sum)."),
-                H("Esc", "In a dimension's box: leave it as it was. A click anywhere else does the same."),
+                H("Esc", "In a dimension's box: leave it as it was. A click anywhere but the box does the same; a click in the box puts the caret there."),
                 H("Left or Right or Home or End or Shift or Delete or Backspace or Ctrl+A or Ctrl+V", "In a dimension's box, or a size being typed: as in any text box, move along it, select with Shift, delete either way, select all, paste.", mac: "Left or Right or Home or End or Shift or Delete or fn+Delete or Cmd+A or Cmd+V"),
                 H("Ctrl+Z or Ctrl+Y", "In a dimension's box, or a size being typed: close it, keeping nothing, then undo or redo.", mac: "Cmd+Z or Cmd+Shift+Z"),
                 H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius), beside the pointer. Once you've started, letters are part of it (25 mm, 1 in), not tools."),

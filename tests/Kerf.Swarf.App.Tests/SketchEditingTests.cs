@@ -265,10 +265,30 @@ public sealed class SketchEditingTests
         Assert.Contains("now drives the sketch", said.Text, StringComparison.Ordinal);
     }
 
-    /// <summary>A driven dimension's box opens on what it measures to every figure, as the inspector shows a number, never a
-    /// rounded copy that could be written back: 0.79375 mm is 0.03125 in, not 0.031.</summary>
+    /// <summary>
+    /// A driven dimension's box opens on what it measures as the app shows a computed value elsewhere (the measure tool):
+    /// millimetres to four places, so the solver's noise never shows as a size; and Enter with it as it opened changes
+    /// nothing, so no rounded value can be written by accident.
+    /// </summary>
     [Fact]
-    public async Task A_driven_dimension_opens_at_full_precision()
+    public async Task A_driven_dimension_opens_as_the_app_shows_a_computed_value_and_enter_writes_nothing()
+    {
+        var store = await Sketching("line a (0, 0) (0.1, 0.2)\nfix a\nlength a"); // √0.05 = 0.2236067977…
+        var before = SketchNodes.Text(Sketch(store.State)).Text;
+        var history = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length a")));
+        Assert.Equal("0.2236", store.State.Sketching!.Editing!.Text);
+        store.Dispatch(s => SketchCommands.EditApply(s, Registry));
+        await store.Settle();
+        Assert.Null(store.State.Sketching!.Editing);
+        Assert.Equal(before, SketchNodes.Text(Sketch(store.State)).Text);
+        Assert.Equal(history, store.State.History.Undo.Count);
+    }
+
+    /// <summary>In inches, to six places, so a binary fraction down to 1/64 in reads back exactly: 0.79375 mm is 0.03125 in,
+    /// never a rounded copy such as 0.031.</summary>
+    [Fact]
+    public async Task A_driven_dimension_in_inches_opens_to_six_places()
     {
         var store = new PumpedStore();
         var node = SketchNodes.Create("line a (0, 0) (0.79375, 0)\nfix a\nlength a");
@@ -276,9 +296,7 @@ public sealed class SketchEditingTests
         store.Dispatch(s => SketchCommands.Enter(s, node.Id));
         await store.Settle();
         store.Dispatch(s => SketchCommands.EditDimension(s, Registry, Id(s, "length a")));
-        var text = store.State.Sketching!.Editing!.Text;
-        Assert.NotEqual("0.031", text);
-        Assert.Equal(0.03125, double.Parse(text, System.Globalization.CultureInfo.InvariantCulture), 12);
+        Assert.Equal("0.03125", store.State.Sketching!.Editing!.Text);
     }
 
     /// <summary>A sketch with nothing drawn, or only a point held where it is, says so: "Fully constrained" would read as

@@ -336,9 +336,10 @@ how to use it all.
   box opens on it with its value selected. What you type is read just as the inspector reads it (a number, with its
   unit or in the document's, a number's name, a sum) and kept with its unit. A value the sketch can't be solved with,
   or one that would only repeat a size already held, is said in the box, and nothing changes; Enter with nothing
-  changed changes nothing. The box takes the keys a text box does (the arrows, Home, End, Shift to select, Delete,
-  paste, your keyboard's own way of typing), Save still saves, undo closes it and undoes, and a click anywhere else
-  closes it, keeping nothing.
+  changed changes nothing. A driven dimension's box opens on what it measures as the app shows it elsewhere (millimetres
+  to four places, inches to six). The box takes the keys a text box does (the arrows, Home, End, Shift to select,
+  Delete, paste, your keyboard's own way of typing), Save still saves, undo closes it and undoes, a click in it puts the
+  caret there, and a click anywhere else closes it, keeping nothing, the bar saying so.
 - **Type a size while drawing.** After a line's, rectangle's, circle's or arc's first click, type its length, width
   (Tab, then height), diameter or radius; it shows beside the pointer, and Enter places the shape at that size with the
   dimension that holds it. While a size is typed, letters are part of it, never a tool's key. A size far bigger than
@@ -346,16 +347,21 @@ how to use it all.
 - **Clicks snap to more, and say so first.** As well as ends and centres, a click snaps to a line's or an arc's middle,
   the origin, and any point along a line or a curve, and a line is held perpendicular, parallel or tangent to what it
   starts from or a line nearby, as well as level or upright. A mark and a word beside the pointer say what the click
-  will add, and it adds exactly that. Nothing that would clash, or that already holds, is offered. A point dragged
-  onto another is joined to it when let go, a line's end or a rectangle's corner too. Alt still draws exactly where
+  will add, and it adds exactly that. Only what can be added leaving no warning behind is offered, and nothing you have is
+  taken away for it. A point dragged onto another is joined to it when let go, a line's end or a rectangle's corner too;
+  where the join wouldn't be clean, the view says so before you let go, and the point is only moved. Alt still draws exactly where
   you click, and the preview now agrees, even after Alt+Tab.
 - **Every constraint from the drawing.** The toolbar beside the selection offers every constraint and dimension the
   solver has, each with its symbol: symmetric, a horizontal or vertical distance, an arc's angle and a midpoint on an
-  arc, the distance between two lines and On within its ends were only reachable by typing the drawing. The palette
-  lists them all while you draw. One that can't be added says why in the bar above the view, and a dimension of a size
-  already held is added driven, rather than warned of. One that only partly holds already is still added, without a
-  warning left behind: Collinear on joined lines as Parallel, and a Fix in the place of the On it makes unneeded. The
-  view draws perpendicular and parallel as ⊥ and ∥ in the browser too.
+  arc, the distance between two parallel lines and On within its ends were only reachable by typing the drawing. The
+  palette lists them all while you draw. One that can't be added says why in the bar above the view, and a dimension of
+  a size already held is added driven, rather than warned of. One you choose that only partly holds already is still
+  added: Collinear on lines that share a point as Parallel, and a Fix in the place of an On it makes unneeded, which
+  the message above the graph names (On: p on l) and keeps until you dismiss it, with a button to put it back. Where
+  what it repeats is a join or a dimension, which Swarf never takes away, it's added as you chose it, Kerf's warning
+  that it's partly redundant stands, and the bar says so. Where Kerf says it can't count the sketch's freedoms for
+  certain (curves that only just touch), what you choose is added as chosen and nothing is inferred. The view draws
+  perpendicular and parallel as ⊥ and ∥ in the browser too.
 - **"2 free" is a button.** Sketch mode's bar says how many degrees of freedom are left, that the sketch is fully
   constrained, or that nothing is drawn yet; click it to select what can still move, still drawn as free, with arrows
   showing which ways.

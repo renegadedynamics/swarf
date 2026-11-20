@@ -438,7 +438,7 @@ public static partial class SketchCommands
         // what's wanted of a constraint added in its place, or of the sketch with one taken away.
         bool Clean(SketchView? v) => v is not null && !v.State.StartsWith(NotSolved, StringComparison.Ordinal) && Ambiguous(v) is null &&
                                      Redundant(v) <= Redundant(before) && v.Solution.DegreesOfFreedom == after.Solution.DegreesOfFreedom;
-        if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, [], [.. with, weaker])))
+        if (Weaker(line, before) is var (weaker, why) && Clean(Trial(s, node, [], [.. with, weaker])))
         {
             return new Judged(null, [weaker], [], why, []);
         }
@@ -546,12 +546,26 @@ public static partial class SketchCommands
     private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == Redundancy);
 
     // The part of a constraint that isn't redundant where part of it is, as a constraint of its own, and why: Collinear on
-    // lines that already share a point (joined) is Parallel, as a line through that point parallel to the other is in line
-    // with it.
-    private static (string Line, string Why)? Weaker(string line) =>
-        line.Split(' ') is ["collinear", var a, var b]
-            ? ($"parallel {a} {b}", " as Parallel: the lines are joined, so parallel puts them in line, and Collinear would repeat the join.")
-            : null;
+    // lines that already share a point is Parallel, as a line through that point parallel to the other is in line with
+    // it. Said as it is in the sketch: the lines joined, or an end of one held on the other.
+    private static (string Line, string Why)? Weaker(string line, SketchView before)
+    {
+        if (line.Split(' ') is not ["collinear", var a, var b])
+        {
+            return null;
+        }
+
+        bool Of(string point, string entity) => point.StartsWith(entity + ".", StringComparison.Ordinal);
+        var constraints = before.Solution.Sketch.Constraints;
+        var joined = constraints.Any(c => c.Kind == SketchConstraintKind.Coincident && c.References is [var p, var q] &&
+                                          (Of(p, a) && Of(q, b) || Of(p, b) && Of(q, a)));
+        var on = constraints.FirstOrDefault(c => c.Kind == SketchConstraintKind.On && c.References is [var p, var l] &&
+                                                 (Of(p, a) && l == b || Of(p, b) && l == a));
+        var why = joined ? "the lines are joined, so Parallel puts them in line, and Collinear would repeat the join."
+            : on is not null ? $"{on.References[0]} is already on {on.References[1]}, so Parallel puts the lines in line, and Collinear would repeat that On."
+            : "part of Collinear already holds, so Parallel puts the lines in line without repeating it.";
+        return ($"parallel {a} {b}", $" as Parallel: {why}");
+    }
 
     // A constraint's name, as the toolbar gives it.
     private static string Named(SketchConstraint c)
