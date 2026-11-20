@@ -162,7 +162,7 @@ public sealed class ProgramUiTests
         await Settle(view);
         var call = view.Store.State.Graph.Nodes[1];
         Assert.Equal(id, call.Operation);
-        Assert.IsType<Above>(call.Arguments["shape"]); // the first input takes the node above
+        Assert.Equal(new NodeReference(view.Store.State.Graph.Nodes[0].Id), call.Arguments["shape"]); // its first input, its lead: the node before
         Assert.Equal(Math.PI * 16 * 10, Assert.IsType<PartValue>(view.Store.State.ResultOf(call.Id)).Part.Volume, 3);
         Assert.True(Has(view, "EditFunction"));
     }

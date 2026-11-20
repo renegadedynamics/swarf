@@ -14,9 +14,10 @@ namespace Kerf.Swarf.App.Views;
 
 public sealed partial class Inspector
 {
-    /// <summary>Where an input comes from: a value typed here, an inline selector, the node above, a node it can see by
-    /// name (C7), a named node or item of a group or list it can see, a loop's variable, or a function's input (C8).
-    /// Nodes are offered only if their operation gives the right kind of result.</summary>
+    /// <summary>Where an input comes from: a value typed here, an inline selector, a node it can see (C7), a named node
+    /// or item of a group or list it can see, what the if or loop it is in works on, a loop's variable, or a function's
+    /// input (C8). Nodes are offered only if their operation gives the right kind of result. The input is always named
+    /// (D1 of docs/format-4.md): the node before is one of the nodes, marked with an arrow, not a source of its own.</summary>
     private sealed record Source(string Label, Func<Argument?>? Make, NodeId? Node, IReadOnlyList<PathStep>? Path = null, Argument? Is = null)
     {
         public override string ToString() => Label;
@@ -33,24 +34,22 @@ public sealed partial class Inspector
     private List<Source> Sources(Node node, ValueKind kind, IReadOnlyList<ValueKind>? also = null)
     {
         var sources = new List<Source>();
-        if (Tree.Above(S.Graph, node.Id) is not null)
-        {
-            sources.Add(new Source("The node above", () => Above.Instance, null));
-        }
-
+        var before = Tree.Before(S.Graph, node.Id);
         foreach (var (r, owner) in Tree.Visible(S.Graph, node.Id))
         {
             // Named nodes as a reference from here writes them (parent.body where the group's own body hides it), with
-            // their place, so two bodies can't be mistaken.
+            // their place, so two bodies can't be mistaken. The node before has an arrow: it is what a new node works on.
             var written = Scopes.Write(S.Graph, node.Id, r.Id);
-            var name = written ?? NodeText.Describe(S.Graph, Registry, r);
+            var name = (r.Id == before ? BeforeMark : "") + (written ?? NodeText.Describe(S.Graph, Registry, r));
             var where = Tree.Label(S.Graph, r.Id);
             if (owner)
             {
-                // Inside a block, its owner means what the block works on: a loop's running result (C8).
-                if (r.Operation is Flow.Repeat or Flow.While or Flow.Until && Gives(r, kind, also))
+                // Inside a block, its owner means what the block works on (D3): a loop's running result, or what an if
+                // or a switch is given, its From. A group or a list gives its nodes nothing.
+                if (Flow.TakesFrom(r.Operation) && Gives(r, kind, also))
                 {
-                    sources.Add(new Source($"{name}: its running result ({where})", null, r.Id));
+                    var means = r.Operation is Flow.If or Flow.Switch ? "what it works on" : "its running result";
+                    sources.Add(new Source($"{name}: {means} ({where})", null, r.Id));
                 }
 
                 continue;
@@ -115,6 +114,9 @@ public sealed partial class Inspector
         }
     }
 
+    /// <summary>What marks the node before in the lists of what an input can use.</summary>
+    public const string BeforeMark = "↑ ";
+
     private Source? Current(List<Source> sources, Argument? argument) => argument switch
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
@@ -129,7 +131,8 @@ public sealed partial class Inspector
     private Control SourcedEditor(Node node, Parameter p, Argument? argument)
     {
         var sources = new List<Source>();
-        var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any;
+        // What an if or a loop works on is another node's result, never a value typed in.
+        var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any && !p.Optional;
         var selector = p.Kind is ValueKind.Edges or ValueKind.Faces;
         if (literal)
         {
@@ -150,7 +153,9 @@ public sealed partial class Inspector
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
-        if (sources.Count > 1 || current is null)
+        // An input that is another node's result is always named here (D1 of docs/format-4.md), even where there is
+        // nothing else to choose; a value typed in needs no list when a value is all it can be.
+        if (sources.Count > 1 || current is null || current.Node is not null)
         {
             var combo = new ComboBox
             {
@@ -203,6 +208,9 @@ public sealed partial class Inspector
 
             case Call call:
                 panel.Children.Add(SelectorEditor(node, p, call));
+                break;
+            case null when p.Optional:
+                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
                 break;
             case null when p.Default is null:
                 panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));

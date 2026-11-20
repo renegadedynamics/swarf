@@ -41,7 +41,8 @@ public sealed class AssistantToolsTests
         Assert.Equal("fillet1", w.State.Graph.Nodes[1].Name); // named when referred to by place (C7)
 
         var shown = await tools.Show(Token);
-        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: shape: the node above, edges › parallel to Z, 6 mm", shown);
+        // Every input is named, the node before too: it is stored as a reference to plate, not as "the node above".
+        Assert.Contains("2 fillet1 [yours, not yet looked over]: Fillet: plate, edges › parallel to Z of plate, 6 mm", shown);
         Assert.Contains("4 nodes are marked as yours", shown);
     }
 

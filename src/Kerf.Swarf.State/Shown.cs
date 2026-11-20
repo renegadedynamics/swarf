@@ -124,7 +124,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         NodeId? from = argument switch
         {
             Above => Tree.Above(s.Graph, node),
-            NodeReference r => r.Node,
+            // From inside an if or a loop, a reference to it means what it works on (D3): its From, the first pass's.
+            NodeReference r => Tree.Meant(s.Graph, node, r.Node),
             _ => null,
         };
         // A solid or a sketch: what selectors select from (C14, C20). A curve has no faces to select.

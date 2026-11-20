@@ -69,7 +69,7 @@ public sealed class SketchUiTests
         Choose(window, view, "extrude sketch");
         await Settle(view);
         var solid = view.Store.State.Graph.Nodes[1];
-        Assert.IsType<Above>(solid.Arguments["sketch"]); // takes the sketch above
+        Assert.Equal(new NodeReference(rectangle.Id), solid.Arguments["sketch"]); // works on the sketch before it
         Assert.Equal(8000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
     }
 
@@ -115,7 +115,7 @@ public sealed class SketchUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.union"));
         var nodes = view.Store.State.Graph.Nodes;
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
-        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", Above.Instance)); // the moved rectangle
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", new NodeReference(nodes[2].Id))); // the moved rectangle
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "by", new Literal(new VectorValue(40, 0, 0))));
         await Settle(view);
         var union = view.Store.State.Graph.Nodes[3];

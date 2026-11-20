@@ -116,9 +116,9 @@ public sealed partial class GraphPanel : UserControl
     {
         _legend.Children.Clear();
         (string Colour, string Text)[] items = _push is null
-            ? [(Tokens.Uses, "used by this node"), (Tokens.UsedBy, "uses this node"), (Tokens.Joined, "joined as the node above")]
+            ? [(Tokens.Uses, "used by this node"), (Tokens.UsedBy, "uses this node"), (Tokens.Joined, "joined: works on the node before")]
             : [
-                (Tokens.Joined, "joined as the node above"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"),
+                (Tokens.Joined, "joined: works on the node before"), (Tokens.Uses, "it uses"), (Tokens.UsedBy, "uses it"),
                 .. _push.Mode == MoveMode.Relink ? [(Tokens.Warning, "will take a different input")] : Array.Empty<(string, string)>(),
                 (Tokens.Error, "in the way"),
             ];
@@ -197,8 +197,8 @@ public sealed partial class GraphPanel : UserControl
         }
 
         _dependencies = new Dependencies(s.Graph);
-        // What's held: the node's run, which moves with it; on its own (Shift), just the node, and a node that now takes
-        // it as the node above shows as changed, not carried.
+        // What's held: the node's run, which moves with it; on its own (Shift), just the node, and a node that would
+        // now work on it, as the node before, shows as changed, not carried.
         _dragRun = _push is { } dragging ? dragging.Mode == MoveMode.Relink ? [dragging.Node] : [.. Moves.Run(s.Graph, dragging.Node)] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
@@ -229,8 +229,8 @@ public sealed partial class GraphPanel : UserControl
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
-            var joinsAbove = i > 0 && Moves.TakesAbove(node);
-            var joinsBelow = i + 1 < nodes.Count && Moves.TakesAbove(nodes[i + 1]);
+            var joinsAbove = i > 0 && Moves.Joined(s.Graph, nodes, i, _store.Registry);
+            var joinsBelow = i + 1 < nodes.Count && Moves.Joined(s.Graph, nodes, i + 1, _store.Registry);
             if (folded.Contains(i))
             {
                 // A long run folded while dragging: one row for the hidden stretch, so what's being pushed stays in view.
@@ -245,7 +245,7 @@ public sealed partial class GraphPanel : UserControl
 
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
             var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
-            Join((Border)view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.TakesAbove(node));
+            Join((Border)view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.Joined(s.Graph, nodes, 0, _store.Registry));
             _nodes.Children.Add(view);
             _views[node.Id] = (Border)view;
             if (!s.Expanded.Contains(node.Id))
@@ -277,8 +277,12 @@ public sealed partial class GraphPanel : UserControl
         panel.Children.Add(title);
         if (block.Nodes.Count == 0)
         {
-            // An empty branch or loop passes what it starts from through (C8); an empty object or list is just empty.
-            var hint = Ui.Text(owner.Operation is Flow.Group or Flow.List ? "empty" : "empty: passes the node above through", Tokens.TextSmall, Tokens.Muted);
+            // An empty branch gives what its if or switch works on, its From (D3 of docs/format-4.md), and with none
+            // it is an error, said here too; a loop's empty block, a group's or a list's is just empty.
+            var hint = Ui.Text(
+                owner.Operation is not (Flow.If or Flow.Switch) ? "empty"
+                : owner.Arguments.ContainsKey(Flow.From) ? "empty: gives what it works on" : "empty, with no From to give",
+                Tokens.TextSmall, Tokens.Muted);
             hint.VerticalAlignment = VerticalAlignment.Center;
             panel.Children.Add(hint);
         }

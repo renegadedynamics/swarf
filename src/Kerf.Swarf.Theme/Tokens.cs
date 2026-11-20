@@ -30,7 +30,7 @@ public static class Tokens
     public const string Warning = "Swarf.Warning";           // might be wrong, though not an error
     public const string Uses = "Swarf.Uses";                 // nodes the highlighted node uses
     public const string UsedBy = "Swarf.UsedBy";             // nodes that use it
-    public const string Joined = "Swarf.Joined";             // nodes joined as "the node above"
+    public const string Joined = "Swarf.Joined";             // nodes joined: each working on the node before
     public const string AxisX = "Swarf.AxisX";               // the X axis in the view: red
     public const string AxisY = "Swarf.AxisY";               // the Y axis: green
     public const string AxisZ = "Swarf.AxisZ";               // the Z axis: blue
