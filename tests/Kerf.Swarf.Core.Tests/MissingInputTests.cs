@@ -169,16 +169,47 @@ public sealed class MissingInputTests
         Assert.Contains("node \"moved\", argument \"shape\": it refers to a node, \"gone\", that isn't in the file.", e.Message);
     }
 
+    // Rewritten for F4 (was A_reference_to_a_node_that_is_there_but_cant_be_seen_still_opens): no edit leaves a reference
+    // its node can't see, so a file holding one, or a loop's count used outside the loop, is refused, naming where.
     [Fact]
-    public void A_reference_to_a_node_that_is_there_but_cant_be_seen_still_opens()
+    public void A_reference_to_a_node_that_is_there_but_cant_be_seen_is_refused()
     {
-        // Whether a node can be seen from where it is used (C7) is the node's own error, as before: a move can leave a
-        // reference it couldn't keep, and a save is never refused for what the app can make.
-        var json = File("""
-            { "id": "a", "operation": "op.move", "arguments": { "shape": { "node": "b" } } },
-            { "id": "b", "operation": "part.box", "arguments": {} }
+        var below = File("""
+            { "id": "a", "name": "moved", "operation": "op.move", "arguments": { "shape": { "node": "b" } } },
+            { "id": "b", "name": "plate", "operation": "part.box", "arguments": {} }
             """);
-        Assert.Equal(2, GraphFile.Read(json).Nodes.Count);
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(below));
+        Assert.Contains("node \"moved\", argument \"shape\": it refers to \"plate\", which it can't see", e.Message);
+
+        // Inside another node's block, out of sight; and a loop's count outside it.
+        var inside = File("""
+            { "id": "g", "name": "parts", "operation": "value.group", "arguments": {}, "blocks": [ { "name": "nodes", "nodes": [
+              { "id": "b", "name": "plate", "operation": "part.box", "arguments": {} } ] } ] },
+            { "id": "a", "name": "moved", "operation": "op.move", "arguments": { "shape": { "node": "b" } } }
+            """);
+        Assert.Contains("which it can't see", Assert.Throws<GraphFileException>(() => GraphFile.Read(inside)).Message);
+
+        // Seen: above it, its own owner, and above the owner.
+        var seen = File("""
+            { "id": "b", "name": "plate", "operation": "part.box", "arguments": {} },
+            { "id": "l", "name": "loop", "operation": "flow.repeat", "arguments": { "from": { "node": "b" } }, "blocks": [ { "name": "body", "nodes": [
+              { "id": "a", "operation": "op.move", "arguments": { "shape": { "node": "l" } } },
+              { "id": "c", "operation": "op.move", "arguments": { "shape": { "node": "b" } } } ] } ] }
+            """);
+        Assert.Equal(2, GraphFile.Read(seen).Nodes.Count);
+    }
+
+    [Fact]
+    public async Task A_missing_input_left_by_a_paste_says_so_not_that_it_was_deleted_and_keeps_it_in_the_file()
+    {
+        // F4 of docs/format-4.md: a pasted node whose input used what can't be seen where it landed.
+        var box = Node("part.box", ("length", new Missing("size", "size", Missing.NotWherePasted)), ("width", Mm(20)), ("height", Mm(10)));
+        var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(Graph.Of(box), Token))[box.Id]);
+        Assert.Equal("Length needs a length: size can't be seen where this was pasted.", error.Message);
+        Assert.Contains("undo the paste", error.Try);
+        var again = GraphFile.Read(GraphFile.Write(Graph.Of(box)));
+        Assert.Equal(new Missing("size", "size", Missing.NotWherePasted), again.Nodes[0].Arguments["length"]);
+        Assert.DoesNotContain("\"gone\"", GraphFile.Write(Graph.Of(Node("part.box", ("length", new Missing("size", "size"))))));
     }
 
     // ----- A byte-order mark
