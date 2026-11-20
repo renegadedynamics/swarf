@@ -970,7 +970,8 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
 - **The store's work on the UI thread passes the store's fault boundary** (*proposed*, 20 November 2026; C23): a fault
   in Swarf's code while results arrive or a fill is given is said, not left to end the app, and once the run that
-  shows results has finished, `Idle` finishes even so, what was owed given up on as when patience runs out.
+  shows results has finished, `Idle` finishes even so, what was owed given up on as when patience runs out. The fault
+  is raised before `Idle` finishes, so whatever waits on it (an assistant's call) finds the fault when it wakes.
 
 The text as first proposed:
 
@@ -1663,9 +1664,17 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     raised (`AppStore.Faulted`, a `SwarfFault`: the exception, when, and where in the store's work) and returned, never
     thrown. What throws just after a change (showing it) leaves the change made, and says so. The store's own work on
     the UI thread (results arriving, what selectors remember being filled, patience running out) passes the same
-    boundary, and a fault in it never leaves `Idle` waiting for ever. Cancellation and out of memory are never caught.
-    Every way a change is made goes through here once: the interface's commands, an edit applied after its question,
-    undo and redo, results, fills, the assistants' tools (C21).
+    boundary, and a fault in it never leaves `Idle` waiting for ever. A fault is worded by what was being done: the
+    store's putting results in the state as results, and every other dispatch as the change it is, even one made by a
+    handler of that work. Cancellation and out of memory are never caught. Every way a change is made goes through
+    here once: the interface's commands, an edit applied after its question, undo and redo, results, fills, the
+    assistants' tools (C21).
+  - **A net that tells no one is a fault of its own.** A store that catches faults (any but the tests') must have a
+    listener on `Faulted`; with none, the fault is thrown (an `InvalidOperationException` holding it), never swallowed,
+    so forgetting to listen is loud. Two such stores are made outside the tests: the app's (`MainView` says each fault
+    in the banner and the log) and a workspace on a file (`FileWorkspace`, for the command line and `swarf mcp` without
+    the app), which keeps each fault and throws it to the tool, from opening the graph, from each command and from
+    settling, and once it has met one is never saved (C21).
   - **What the maker sees:** in the banner, in the error colour, waiting until dismissed (above): what they were doing
     didn't happen (or was made, but what's shown may be out of date), that it's a fault in Swarf and not something they
     did, what became of their model, and how to report it. The exception's type, message and stack are under
@@ -1678,8 +1687,14 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   - **The last line, outside the store** (`FaultNet`, installed by both heads, never by the tests): work posted to the
     UI thread (Avalonia's `Dispatcher.UnhandledException`, which otherwise throws it on out of the main loop), the
     app's buttons (`Ui.Button`, `Ui.IconButton`), text boxes' commits (`Ui.OnCommit`), the window's keys and the
-    palette's commands (`Ui.Run`), and tasks whose exceptions nobody looked at (which .NET otherwise drops in
-    silence). Each is said, the recovery copy made current, and the app carries on. Avalonia passes an exception from
+    palette's commands (`Ui.Run`), and Swarf's own work that nothing awaits (a save, an open, a move begun from a key:
+    `Ui.Observe`, which throws a fault in it on the UI thread). Each is said, the recovery copy made current, and the
+    app carries on. `Ui.Run` only asks, in its exception filter, whether to catch (no side effects there), and says the
+    fault in the catch block, once the code that threw has run its `finally` blocks (a view's guard put back); a net
+    that fails while saying a fault throws both on. A `SwarfFaultException` that reaches the net was said by the store
+    already, and isn't said again. A task's exception that nothing looked at is met only when the collector finalises
+    the task (minutes later, or never) and may be any library's, so it is written to the log and not shown: it isn't
+    known to be Swarf's, nor what it interrupted. Avalonia passes an exception from
     an input handler past the dispatcher's event (on a Mac it ends the main loop with it) and has no public way to wrap
     a window's input, so only those ways in are guarded: a view's own pointer handlers (dragging in the graph and the
     view) are covered only for what they dispatch. A process that ends anyway (out of memory, a thread of its own)
@@ -1687,7 +1702,8 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     because of one, where the log is, and offers the copy as any.
   - **In the tests the fault isn't hidden:** their stores are strict (`AppStore.StrictByDefault`, set for each test
     assembly), so a command that throws throws out of `Dispatch` and fails the test that ran it, as before; the net
-    isn't installed, so a throw in a handler does too. The net's own tests make stores that aren't strict.
+    isn't installed, so a throw in a handler, or in a task given to `Ui.Observe`, does too. The net's own tests make
+    single stores and file workspaces that aren't strict (`Strict = false`), leaving every other test's strict.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
@@ -2394,11 +2410,16 @@ Claude comes to them through an app the maker already has:
 - **A fault in Swarf during a tool call is the call's failure, saying what it left changed.** *Proposed* (20 November
   2026; C23). A tool's command passes the store's boundary like any other: the store says the fault to the maker and
   logs it, and the workspace throws it on the assistant's own thread (`SwarfFaultException`), so the call neither dies
-  nor hangs. The reply, in the panel and over MCP, says it's a fault in Swarf and not in the request, that nothing was
-  changed (or, after a change, that the change was made but may not be shown up to date), and gives the exception's
-  type, message and where it was thrown. A mistake in the request (`AssistException`) is taken out of the command
-  before the store sees it, so it is still the tools' answer and not said to the maker as a fault. On files (`swarf`
-  and `swarf mcp` without the app) there is no maker to tell, and the reply is all.
+  nor hangs. So does a fault in the store's own work while the call waits for results (`StoreWorkspace.Settle`): the
+  call fails, rather than replying with results still being worked out. The reply, in the panel and over MCP, says it's
+  a fault in Swarf and not in the request, what it left (nothing changed; or the change made, but perhaps not shown up
+  to date; or the results perhaps not up to date), and gives the exception's type, message and where it was thrown. A
+  fault thrown to the panel's own call is said to the maker once, by the store, and the panel always comes back to
+  rest. A mistake in the request (`AssistException`) is taken out of the command before the store sees it, so it is
+  still the tools' answer and not said to the maker as a fault; so is a node the maker deleted while the call was being
+  made, which is the plain answer that it's no longer there. On files (`swarf` and `swarf mcp` without the app) there is
+  no maker to tell, and the reply is all: every fault the store raises, opening the file included, is the reply, which
+  says the file was not written and is as it was, and nothing is saved after one (`GraphFiles.Work`).
 - *Constrained sketches (C20, part 5):* four tools, in the panel, over MCP and on the command line. `sketch` gives a
   sketch's state (fully constrained, or the degrees of freedom left and what's free, or what conflicts), every entity
   where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing.

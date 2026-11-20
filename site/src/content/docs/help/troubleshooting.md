@@ -127,8 +127,9 @@ This means something went wrong inside Swarf, not something you did. Swarf caugh
   and redo the change to check it.
 - **"While working out what to show"**: your model is as you left it, but some results may be out of date. Undo and
   redo your last change to work them out again.
-- **"What you were doing may not have finished"**: something in the window went wrong outside an edit. Your model is
-  as shown, and Swarf keeps a recovery copy of any unsaved changes at once.
+- **"What you were doing may not have finished"**: something in the window went wrong outside an edit, or in
+  something Swarf was doing for you in the background, such as saving or opening a file. Your model is as shown, and
+  Swarf keeps a recovery copy of any unsaved changes at once.
 
 Please report it: click **Report a problem** under the message (it's in **About Swarf** in the palette too). Open **Details** under the message and
 click **Copy the details** to paste into the report, or attach Swarf's log, which the message names:
@@ -142,6 +143,13 @@ click **Copy the details** to paste into the report, or attach Swarf's log, whic
 The log holds when each fault happened, Swarf's and Kerf's versions, your system's name and version, and the
 technical details of the fault. Nothing else about you or your files is in it, beyond what the details themselves
 say (such as a node's id). It's moved to `faults.old.log` once it grows past a megabyte.
+
+The log can also hold faults Swarf didn't show you: ones in background work that may not be Swarf's own (a library's,
+say), which it couldn't tie to anything you were doing. They're there for a report, and need nothing from you.
+
+If an assistant's change meets a fault, the assistant is told too, in its reply. Working on a file without Swarf open
+(the `swarf` command, or Claude using Swarf's tools on a file), the reply says the file wasn't written: it's exactly as
+it was.
 
 If Swarf closes because of a fault anyway, it writes the fault to the log first, keeps your unsaved changes as a
 recovery copy, and says so the next time it starts, offering the copy back.

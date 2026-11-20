@@ -494,7 +494,9 @@ how to use it all.
   Swarf's fault, not yours, and how to report it, with the technical details folded away to copy. Before, the app
   closed (or the web page stopped), losing what wasn't saved. Faults are written to `faults.log` in Swarf's folder, to
   attach to a report; if Swarf closes because of one anyway, it keeps your unsaved changes as a recovery copy and says
-  so the next time it starts. An assistant whose change meets such a fault is told that nothing was changed.
+  so the next time it starts. An assistant whose change meets such a fault is told what it left, and on a file
+  without Swarf open (the `swarf` command, or `swarf mcp`), that the file wasn't written: a fault never leaves your
+  file overwritten.
 - **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
   the welcome panel; a file that's gone is marked missing and can be taken off the list.
 - **Swarf remembers** the theme, the window's size and place (if it still fits a screen), and the sidebar's width and
