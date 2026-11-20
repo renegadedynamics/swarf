@@ -1,3 +1,5 @@
+using Kerf.Modeling;
+
 namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
@@ -83,6 +85,8 @@ public sealed record Settings(NumberUnit Length)
     public string Show(Value value) => value switch
     {
         NumberValue n => Show(n),
+        PartValue p when Length != NumberUnit.Millimetre => $"solid, {Volume(p.Part.Volume)}",
+        SketchValue k when Length != NumberUnit.Millimetre => k.Summary.Replace($"{NumberValue.Format(k.Sketch.Area)} mm²", Area(k.Sketch.Area), StringComparison.Ordinal),
         VectorValue v when Length != NumberUnit.Millimetre =>
             $"({NumberValue.Format(Length.FromValue(v.X))}, {NumberValue.Format(Length.FromValue(v.Y))}, {NumberValue.Format(Length.FromValue(v.Z))}){Length.Written}",
         _ => value.Summary,

@@ -28,6 +28,9 @@
       "arguments": {
         "value": {
           "number": 5
+        },
+        "kind": {
+          "choice": "number"
         }
       }
     },

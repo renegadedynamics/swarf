@@ -37,6 +37,12 @@ public static partial class ArgumentText
     public static Given Parse(Graph graph, Parameter p, string text, NodeId? from = null)
     {
         var t = text.Trim();
+        // A Number node's value is of the kind the node says (owner's ruling on #158): a bare number there is of it.
+        if (p.Name == "value" && from is { } numbered && graph.Find(numbered)?.Node is { Operation: "value.number" } number)
+        {
+            p = p with { Dimension = BuiltIn.KindOfNumber((number.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null) };
+        }
+
         if (t.Length == 0 || t.Equals("default", StringComparison.OrdinalIgnoreCase))
         {
             return Given.Default;
@@ -60,7 +66,7 @@ public static partial class ArgumentText
                 throw new AssistException($"{p.DisplayName}: an expression is read from the node it's for, which isn't in the graph yet.");
             }
 
-            var parsed = Expressions.Parse(graph, from, t, p.Kind == ValueKind.Number ? p.Dimension : null);
+            var parsed = Expressions.Parse(graph, from, t, p.Kind == ValueKind.Number ? p.Dimension : null, BareLengths(graph));
             return parsed.Argument is { } expression
                 ? new Given(expression)
                 : throw new AssistException($"{p.DisplayName} takes {(p.Kind == ValueKind.Boolean ? "yes, no" : Wanted(p))}, a name it can see (@width), or an expression of them " +
@@ -240,11 +246,23 @@ public static partial class ArgumentText
 
         return Literal.Number(x, typed ?? (p?.Dimension switch
         {
-            Dimension.Length => graph.Settings.Length,
+            Dimension.Length => BareLength(graph, m.Groups[1].Value),
             Dimension.Angle => NumberUnit.Degree,
             _ => null,
         }));
     }
+
+    /// <summary>Whether the tools read a bare length (owner's ruling on #158): in a document in millimetres, as
+    /// millimetres; in any other, never, since an assistant reading 25.4 mm and writing 25.4 back would get 645 mm.</summary>
+    public static bool BareLengths(Graph graph) => graph.Settings.Length == NumberUnit.Millimetre;
+
+    // The unit of a bare length in the tools' text: millimetres, in a document in millimetres; else refused, saying so.
+    private static NumberUnit BareLength(Graph graph, string number) =>
+        BareLengths(graph) ? NumberUnit.Millimetre : throw new AssistException(BareLengthRefused(graph, number));
+
+    /// <summary>What the tools say of a bare length in a document not in millimetres.</summary>
+    public static string BareLengthRefused(Graph graph, string number) =>
+        $"This document is in {graph.Settings.Length.Name}: write {number} mm or {number} in, whichever you mean; a length without its unit isn't read here.";
 
     /// <summary>
     /// A vector (D9): three numbers or expressions, <c>(10, 0, 5)</c> or <c>(width, 0, 5 mm)</c>, as an inline
@@ -254,14 +272,20 @@ public static partial class ArgumentText
     private static Argument Vector(Graph graph, string text, Parameter p, NodeId? from)
     {
         var t = text.Trim();
-        var parts = t.Length >= 2 && t[0] == '(' && t[^1] == ')' ? Split(t[1..^1]) : [];
+        var parts = Expressions.Items(t)?.ToList() ?? [];
         var sketch = from is { } at && graph.Find(at) is { } place && Core.Sketching.SketchNodes.InSketchOnly(place.Node.Operation);
         if (sketch)
         {
-            var xy = parts.Select(s => double.TryParse(s.Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && double.IsFinite(v) ? v : (double?)null).ToList();
+            // Lengths where the maker drew, kept in millimetres; a bare one is millimetres only in a document in them.
+            var xy = parts.Select(s => Core.Sketching.Drawing.Typed(s) switch
+            {
+                ({ } n, null) => BareLengths(graph) ? n : throw new AssistException(BareLengthRefused(graph, s.Trim())),
+                ({ } n, { Dimension: Dimension.Length } u) => u.ToValue(n),
+                _ => (double?)null,
+            }).ToList();
             return xy is [{ } px, { } py]
                 ? new Literal(new VectorValue(px, py, 0))
-                : throw new AssistException($"{p.DisplayName} takes a point on the sketch's plane, two numbers in millimetres, such as (10, 0); not \"{text}\".");
+                : throw new AssistException($"{p.DisplayName} takes a point on the sketch's plane, two lengths, such as (10 mm, 0 mm); not \"{text}\".");
         }
 
         if (parts.Count is not (2 or 3))
@@ -282,36 +306,10 @@ public static partial class ArgumentText
                 throw new AssistException($"{p.DisplayName}: an expression is read from the node it's for, which isn't in the graph yet; give numbers, as (10, 0, 5).");
             }
 
-            var parsed = Expressions.Parse(graph, from, s, Dimension.Length);
+            var parsed = Expressions.Parse(graph, from, s, Dimension.Length, BareLengths(graph));
             return parsed.Argument ?? throw new AssistException($"{p.DisplayName}'s {"xyz"[i]} isn't a length: \"{s}\": {parsed.Problem}");
         }).ToList();
         return Literals.Vector(xyz[0], xyz[1], xyz[2]);
-    }
-
-    // A list's items, split at the commas outside brackets: "min(a, b), 0, 5" is three.
-    private static List<string> Split(string text)
-    {
-        var parts = new List<string>();
-        var (depth, start) = (0, 0);
-        for (var i = 0; i < text.Length; i++)
-        {
-            switch (text[i])
-            {
-                case '(' or '[':
-                    depth++;
-                    break;
-                case ')' or ']':
-                    depth--;
-                    break;
-                case ',' when depth == 0:
-                    parts.Add(text[start..i].Trim());
-                    start = i + 1;
-                    break;
-            }
-        }
-
-        parts.Add(text[start..].Trim());
-        return parts;
     }
 
     private static BooleanValue Boolean(string text, Parameter p) => text.ToLowerInvariant() switch

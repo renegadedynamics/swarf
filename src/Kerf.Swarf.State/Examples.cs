@@ -138,7 +138,7 @@ public static class Examples
         ], [cylinder, moved, cut]);
 
         var length = Node("value.number", ("value", Mm(90))).WithName("length") with { IsParameter = true };
-        var holes = Node("value.number", ("value", Plain(5))).WithName("holes") with { IsParameter = true };
+        var holes = Node("value.number", ("value", Plain(5)), ("kind", new Literal(new ChoiceValue("number")))).WithName("holes") with { IsParameter = true };
         var pitch = Number("pitch", Expression("math.divide", new NodeReference(length.Id), new NodeReference(holes.Id)));
         var half = Number("half", Expression("math.divide", new NodeReference(length.Id), Plain(2)));
         var plate = Node("part.box", ("length", new NodeReference(length.Id)), ("width", Mm(24)), ("height", Mm(6))).WithName("plate");

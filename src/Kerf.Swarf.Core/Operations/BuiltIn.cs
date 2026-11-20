@@ -55,18 +55,51 @@ public static partial class BuiltIn
     private static Operation Number() => new()
     {
         Id = "value.number", DisplayName = "Number", Category = "Values", Icon = "hash", NameStem = "number",
-        Documentation = "A number, with its unit: a length, an angle, or a plain number. Name it to use it in other nodes.",
+        Documentation = "A number of a kind it says: a length, an angle, or a plain number. Name it to use it in other nodes.",
         Parameters =
         [
             new Parameter("value", "Value", ValueKind.Number)
             {
-                Documentation = "The number and its unit: 10 mm, 30°, or a plain 3.",
+                Documentation = "The number, of its kind: 10 mm, 30°, or a plain 3; or a sum. A number typed without a unit is of this kind.",
                 Default = new NumberValue(10, Dimension.Length),
+            },
+            // What it holds, said rather than guessed from its value (owner's ruling on #158): what a bare number typed
+            // into it means, and what its value must come to.
+            ChoiceOf("kind", "Kind", NumberKinds, "length") with
+            {
+                Documentation = "What it holds: a length, an angle, or a plain number such as a count. A value of another kind is its error.",
             },
         ],
         Output = ValueKind.Number,
-        Evaluate = i => i["value"],
+        Evaluate = i =>
+        {
+            var value = (NumberValue)i["value"];
+            var kind = KindOfNumber(i.Choice("kind"));
+            return value.Dimension == kind
+                ? value
+                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Summary}): " +
+                                                $"change its kind, or give {Parameter.Describe(kind)}.");
+        },
         Export = e => e["value"],
+    };
+
+    /// <summary>The kinds a Number node holds, by key (D15): a length, an angle, a plain number.</summary>
+    public static ChoiceOption[] NumberKinds => [new("length", "Length"), new("angle", "Angle"), new("number", "Number")];
+
+    /// <summary>What a Number node of a kind (its key) holds.</summary>
+    public static Dimension KindOfNumber(string? key) => key switch
+    {
+        "angle" => Dimension.Angle,
+        "number" => Dimension.None,
+        _ => Dimension.Length,
+    };
+
+    /// <summary>The key of the Number kind that holds a dimension.</summary>
+    public static string NumberKindOf(Dimension dimension) => dimension switch
+    {
+        Dimension.Angle => "angle",
+        Dimension.None => "number",
+        _ => "length",
     };
 
     /// <summary>A yes or no, named to be used by name (docs/expressions.md, part 2): a condition worked out once and used

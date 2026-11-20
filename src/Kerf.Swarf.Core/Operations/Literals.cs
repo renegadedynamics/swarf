@@ -27,6 +27,20 @@ public static class Literals
     /// <summary>Whether an argument is a vector written in: an inline <c>value.vector</c>.</summary>
     public static bool IsVector(Argument argument) => argument is Call { Operation: "value.vector" };
 
+    /// <summary>
+    /// Whether two arguments are the same, by value: numbers with their typed units, calls by their operation and
+    /// arguments. A box compares what was typed with what is there this way, never as text, which rounds.
+    /// </summary>
+    public static bool Same(Argument? a, Argument? b) => (a, b) switch
+    {
+        (null, null) => true,
+        (Call x, Call y) => x.Operation == y.Operation && x.Version == y.Version && x.Arguments.Count == y.Arguments.Count &&
+                            x.Arguments.All(p => y.Arguments.TryGetValue(p.Key, out var other) && Same(p.Value, other)),
+        (Literal x, Literal y) => x == y, // a number with its typed unit and number (Literal.Unit, Literal.Typed)
+        ({ } x, { } y) => x.Equals(y),
+        _ => false,
+    };
+
     /// <summary>Whether an argument refers to nothing outside itself: no node, input, loop's pass or path.</summary>
     public static bool RefersToNothing(Argument argument) => argument switch
     {

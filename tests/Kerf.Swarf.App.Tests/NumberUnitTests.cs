@@ -19,7 +19,7 @@ namespace Kerf.Swarf.App.Tests;
 public sealed class NumberUnitTests
 {
     private static Node Number(string name, double value, Dimension unit = Dimension.Length) =>
-        Node.Create("value.number", 1, ("value", new Literal(new NumberValue(value, unit)))).WithName(name);
+        Node.Create("value.number", 1, ("value", new Literal(new NumberValue(value, unit))), ("kind", new Literal(new ChoiceValue(BuiltIn.NumberKindOf(unit))))).WithName(name);
 
     // inputs (length 60, width 30), wall 2 mm, count 4, tilt 30°, made (a call of a function: what it gives can't be told
     // before it runs), sizes (a list), then the node the expression is for; in a document of the given unit.
@@ -66,7 +66,7 @@ public sealed class NumberUnitTests
     [InlineData("wall + 1 cm", 12, "wall + 1 cm")]
     [InlineData("max(1 in, 20 mm)", 25.4, "max(1 in, 20 mm)")]
     [InlineData("2 * 1 in", 50.8, "2 × 1 in")]
-    [InlineData("inputs.length / 1 in", 60 / 25.4, "inputs.length ÷ 1 in")]
+    [InlineData("inputs.length / 1 in * 1 mm", 60 / 25.4, "inputs.length ÷ 1 in × 1 mm")]
     public async Task Units_mix_in_one_expression_and_each_keeps_its_own(string typed, double value, string written)
     {
         var (graph, at) = Graph();
@@ -108,6 +108,18 @@ public sealed class NumberUnitTests
     [InlineData("count * 2 > 7", "condition", "in", "count × 2 > 7")]
     [InlineData("atan2(1, 1)", "angle", "in", "atan2(1, 1)")]
     [InlineData("sqrt(2) * wall", "length", "in", "sqrt(2) × wall")]
+    // Arithmetic on bare numbers alone, where a length or an angle is wanted (owner's ruling on #158): the result in the
+    // document's unit, the unit on the first factor or dividend, or as × 1 in where none can carry it.
+    [InlineData("10 / 2", "length", "in", "10 in ÷ 2")]
+    [InlineData("25.4 / 2", "length", "mm", "25.4 mm ÷ 2")]
+    [InlineData("100 / 3", "length", "in", "100 in ÷ 3")]
+    [InlineData("2 * 7.5", "length", "in", "2 in × 7.5")]
+    [InlineData("2 * pi", "length", "in", "2 in × pi")]
+    [InlineData("pi * 2", "length", "mm", "pi × 2 mm")]
+    [InlineData("round(10 / 3)", "length", "in", "round(10 ÷ 3) × 1 in")]
+    [InlineData("90 / 4", "angle", "in", "90° ÷ 4")]
+    [InlineData("wall + 2 * 3", "length", "in", "wall + 2 in × 3")]
+    [InlineData("(2 + 3) * 4", "length", "in", "(2 in + 3 in) × 4")]
     public void A_bare_number_is_given_its_unit_as_its_read(string typed, string field, string document, string written)
     {
         var (graph, at) = Graph(Unit(document));
@@ -184,8 +196,17 @@ public sealed class NumberUnitTests
     [InlineData("0.5 + made", "0.5 of what? Swarf can't tell from the graph whether made is a length, an angle or a plain number")]
     [InlineData("sizes[0] > 2", "2 of what? Swarf can't tell from the graph whether sizes[0] is a length")]
     [InlineData("min(made, 1)", "1 of what?")]
-    [InlineData("10 / 2", "This comes to a plain number, and a length is wanted: give a number its unit, as 10 in.")]
-    [InlineData("2 * pi", "This comes to a plain number, and a length is wanted: give a number its unit, as 2 in.")]
+    [InlineData("made + 2 * 3", "2 of what?")]
+    // What can only fail when worked out (owner's ruling on #158), each with what to write.
+    [InlineData("1/2 in", "1 ÷ 2 in is a number divided by a length, which is no length: write 1 in / 2, or 0.5 in.")]
+    [InlineData("wall + count", "wall + count mixes a length and a plain number, which can't go together: give them one kind.")]
+    [InlineData("wall * wall", "wall × wall is an area, and Swarf has no areas: one of them should be a plain number.")]
+    [InlineData("30°", "30° is an angle, and a length is wanted here.")]
+    [InlineData("45 deg", "45° is an angle, and a length is wanted here.")]
+    [InlineData("count", "count is a plain number, and a length is wanted here.")]
+    [InlineData("round(1.3 in)", "round of a length would depend on its unit: write round(x / 1 in) × 1 in to work in inches, or the same with 1 mm.")]
+    [InlineData("5'", "Write 5 ft for feet: \"'\" isn't read as a unit.")]
+    [InlineData("5\"", "Write 5 in for inches: '\"' isn't read as a unit.")]
     public void A_bare_number_that_cant_be_read_one_way_is_refused_saying_why(string typed, string said)
     {
         var (graph, at) = Graph(NumberUnit.Inch);
@@ -297,5 +318,86 @@ public sealed class NumberUnitTests
         Assert.Contains("30.0 /* 3 cm */", code);
         Assert.Contains("10.0)", code); // where what was typed is millimetres, the number says it all
         Assert.DoesNotContain("/* 10 mm */", code);
+    }
+
+    // ----- A sketch's text form (review of #158, item 2)
+
+    private static (Graph Graph, NodeId Sketch) Circled(NumberUnit unit)
+    {
+        var sketch = Core.Sketching.SketchNodes.Create("circle c (0, 0) 5");
+        return (Core.Graphs.Graph.Of(sketch) with { Settings = new Settings(unit) }, sketch.Id);
+    }
+
+    [Theory]
+    [InlineData("diameter c = 20", "in", "20 in")]
+    [InlineData("diameter c = 20", "mm", "20 mm")]
+    [InlineData("diameter c = 1 in", "mm", "1 in")]
+    [InlineData("diameter c = 2 cm", "in", "2 cm")]
+    [InlineData("diameter c = 2 + 3", "in", "2 in + 3 in")]
+    [InlineData("diameter c = 10 / 2", "mm", "10 mm ÷ 2")]
+    public void A_sketchs_value_is_read_as_its_dimensions_kind_in_every_unit(string line, string document, string written)
+    {
+        // A bare value in a sketch's text was stored plain and read as millimetres.
+        var (graph, id) = Circled(Unit(document));
+        var (sketch, problem) = Core.Sketching.SketchNodes.Add(graph[id], [line], SketchText.Reader(graph, id), graph.Settings.Length);
+        Assert.True(problem is null, problem);
+        var dimension = Core.Sketching.SketchNodes.NodesOf(sketch!).Single(n => n.Operation == "dimension.diameter");
+        graph = graph.Replace(sketch!);
+        Assert.Equal(written, Expressions.Write(graph, dimension.Id, dimension.Arguments["value"]));
+        // The text form writes the unit as stored, so it reads back the same.
+        Assert.Contains($"diameter c = {written}", SketchText.Of(graph, sketch!).Text);
+        var json = GraphFile.Write(graph);
+        Assert.Equal(json, GraphFile.Write(GraphFile.Read(json)));
+    }
+
+    [Fact]
+    public void A_sketchs_value_of_the_wrong_kind_is_refused_and_a_plain_one_is_never_written()
+    {
+        var (graph, id) = Circled(NumberUnit.Millimetre);
+        Assert.Equal("Line 1: diameter needs a length, and 30° is an angle.",
+            Core.Sketching.SketchNodes.Add(graph[id], ["diameter c = 30°"], SketchText.Reader(graph, id)).Problem);
+        // A file holding a plain number where a sketch's length goes is refused: it would be read as another quantity.
+        var plain = Core.Sketching.SketchNodes.Add(graph[id], ["diameter c = 20 mm"]).Sketch!;
+        var dimension = Core.Sketching.SketchNodes.NodesOf(plain).Single(n => n.Operation == "dimension.diameter");
+        var wrong = Core.Sketching.SketchNodes.With(plain, dimension.Id, n => n.WithArgument("value", Literal.Number(20, null)));
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Core.Graphs.Graph.Of(wrong)));
+        Assert.Contains("Value takes a length, not a plain number (20).", e.Message);
+    }
+
+    [Theory]
+    [InlineData("mm")]
+    [InlineData("in")]
+    [InlineData("M")]
+    [InlineData("ft")]
+    [InlineData("deg")]
+    [InlineData("cm")]
+    public void A_node_cant_be_named_a_unit(string name)
+    {
+        var box = Node.Create("part.box", 1);
+        Assert.Equal($"\"{name}\" can't be a name: it's a unit, and 2 {name} is read as a number in it.", Commands.CheckName(Core.Graphs.Graph.Of(box), box.Id, name));
+        // No example or starter names a node so.
+        foreach (var example in new[] { Examples.Bracket(), Examples.SketchedLink(), Examples.ConstrainedLink(), Examples.Spacer(), Examples.HolePlate() })
+        {
+            Assert.DoesNotContain(example.EveryNode(), n => n.Name is { } named && NumberUnit.Typed(named) is not null);
+        }
+    }
+
+    [Fact]
+    public void Rounding_a_length_is_refused_when_worked_out_too()
+    {
+        // Rounding in whole millimetres, whatever the document's unit, would round 1.3 in to 33 mm.
+        var round = new Call("math.round", 1, Node.Args(("a", Literal.Number(1.3, NumberUnit.Inch))));
+        Assert.Equal(BuiltIn.RoundingALength("round"), Assert.IsType<ErrorValue>(Literals.Value(round)).Message);
+        Assert.Equal(new NumberValue(3, Dimension.None),
+            Literals.Value(new Call("math.round", 1, Node.Args(("a", new Call("math.divide", 1, Node.Args(("a", Literal.Number(3.3, NumberUnit.Inch)), ("b", Literal.Number(1, NumberUnit.Inch)))))))));
+    }
+
+    [Theory]
+    [InlineData("(1, 2, 3)", new[] { "1", "2", "3" })]
+    [InlineData("(min(1 mm, 2 mm), 0, 5 mm)", new[] { "min(1 mm, 2 mm)", "0", "5 mm" })]
+    [InlineData("(atan2(1, 2), max(a, b), (1 + 2))", new[] { "atan2(1, 2)", "max(a, b)", "(1 + 2)" })]
+    public void A_list_is_split_where_the_expression_reader_finds_its_commas(string text, string[] items)
+    {
+        Assert.Equal(items, Expressions.Items(text));
     }
 }

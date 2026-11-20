@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Files;
 /// <para>
 /// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a reference to a node,
 /// a loop or a function's input that isn't there (deleting a node that others use leaves one, until docs/format-4.md's
-/// D2 hands its users on); a number of the wrong dimension (a plain number given for a length); a call's argument of
+/// D2 hands its users on); a number worked out to the wrong dimension (a name of a plain number given for a length); a call's argument of
 /// a kind its function's input no longer takes (an input's kind can be changed after calls are made).
 /// </para>
 /// </summary>
@@ -175,6 +175,15 @@ internal static class GraphCheck
                     {
                         throw new GraphFileException(
                             $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                    }
+
+                    // A number written in of another kind than the parameter's (a plain 20 for a sketch's length) would be
+                    // read as a different quantity: a number is stored with the unit it was typed in (D8), so this is never
+                    // what Swarf writes.
+                    if (builtIn && value is NumberValue n && parameter.Dimension is { } wanted && n.Dimension != wanted)
+                    {
+                        throw new GraphFileException(
+                            $"{where}: {parameter.DisplayName} takes {Parameter.Describe(wanted)}, not {Parameter.Describe(n.Dimension)} ({NumberValue.Format(n.Number)}).");
                     }
 
                     // A literal is given to the operation as it is, so one of a kind the parameter can't take is plainly wrong.

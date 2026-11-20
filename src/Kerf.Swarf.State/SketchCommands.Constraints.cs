@@ -195,5 +195,5 @@ public static partial class SketchCommands
 
     // New geometry, constraints or dimensions, in the text form, added at the end of the sketch.
     private static AppState Add(AppState s, NodeId node, IReadOnlyList<string> lines) =>
-        Edit(s, node, (sketch, _) => SketchNodes.Add(sketch, lines, SketchText.Reader(s.Graph, node)).Sketch ?? sketch);
+        Edit(s, node, (sketch, _) => SketchNodes.Add(sketch, lines, SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Sketch ?? sketch);
 }

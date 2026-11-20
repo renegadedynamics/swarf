@@ -37,10 +37,13 @@ public static class McpTools
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
         edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Always write the unit of a
-        length or an angle (mm, cm, m, in, ft, °): a number keeps it. A bare number is given one as it's read: a
-        length's is the document's unit, an angle's degrees, beside a length in + - or a comparison the document's
-        unit, beside * / none, in a Number node none (so write value=100 mm); beside a function's result or a list's
-        item it is refused. Never write a decimal comma: (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
+        length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
+        unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
+        any other a bare length is refused, in arguments, starters, sketch text and points alike. An angle's bare
+        number is degrees; beside * / a bare number is plain. A Number says its kind: kind=length (the default),
+        angle or number (a count); value=30° makes an angle. Mixes that can only fail (a length plus a plain number,
+        width * width, 1/2 in, rounding a length) are refused, saying what to write. Never write a decimal comma:
+        (2,5, 0, 1) is four numbers. Selectors use Kerf's steps
         (.GroupBy(Axis.Z).Last() for the top, .ParallelTo(Axis.Z) for vertical
         edges); `selection` gives selectors for what the maker has picked in Swarf's view.
 
@@ -54,7 +57,7 @@ public static class McpTools
         rectangle (width, height, radius); each is centred and fully constrained, its sizes named dimensions in it. For a
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
         geometry and constraints blocks, written and read as its drawing: text, one item a line,
-        in millimetres on XY. Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
+        on XY, bare numbers in millimetres (in a document not in millimetres, every length with its unit: (40 mm, 0 mm), 0.5 in). Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
         counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An
         entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
@@ -105,7 +108,7 @@ public static class McpTools
                 Run(live, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
-             [Description("Arguments by parameter name, as text: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
+             [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(.GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
              [Description("Add it after this node (name or place).")] string? after = null,
              [Description("Add it at the end of this block (6.body) or function body (hole:).")] string? into = null,
              [Description("A name for the node, for other nodes to refer to.")] string? name = null,
@@ -113,7 +116,7 @@ public static class McpTools
                 Run(live, file, t => t.Add(operation, arguments, after, into, name)));
         Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default.",
             ([Description("The node: its name, or its place.")] string node,
-             [Description("Arguments by parameter name, as text.")] Dictionary<string, string> arguments,
+             [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Set(node, arguments)));
         Add("name", "Names a node, or clears its name.",
@@ -125,7 +128,7 @@ public static class McpTools
             ([Description("The sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Sketch(node)));
-        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
+        Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Points and radii are millimetres where bare, in a document in millimetres; in any other, write their units ((0 mm, 8 mm)). Checked before they're kept.",
             ([Description("The sketch node.")] string node,
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

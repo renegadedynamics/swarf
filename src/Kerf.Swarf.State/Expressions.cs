@@ -60,24 +60,37 @@ public static partial class Expressions
     /// document's unit (<see cref="Graph.Settings"/>), an angle in degrees, a plain number in a count.</item>
     /// <item>Beside a number of a kind that can be told from the graph as it stands, in a sum, a comparison, min, max or
     /// atan2, it is of that kind: typed <c>width + 0.5</c> in an inch document, it is stored and shown as
-    /// <c>width + 0.5 in</c>. The kind is told from a literal's unit, a Number node's own value, a sketch's dimension, a
+    /// <c>width + 0.5 in</c>. The kind is told from a literal's unit, the kind a Number node says, a sketch's dimension, a
     /// function input's declared unit, a loop's pass (plain), followed through names, paths and the operators.</item>
     /// <item>Beside something whose kind can't be told (a call's result, an item no node stands behind), it is refused,
     /// saying so: a unit is wanted.</item>
     /// <item>Beside a multiplication or a division it is plain: <c>3 * width</c>, <c>length / 2</c>. Under sin, cos and tan
     /// it is an angle in degrees; under sqrt, asin, acos and atan, plain.</item>
-    /// <item>An expression of bare numbers alone that comes to a plain number, typed for a length or an angle
-    /// (<c>10 / 2</c>), is refused, saying which number wants a unit.</item>
+    /// <item>Bare numbers alone, worked out, where a length or an angle is wanted (<c>10 / 2</c>, <c>2 * pi</c>), come to
+    /// one of it: the unit goes on the first factor or dividend (<c>10 in ÷ 2</c>), or as <c>× 1 in</c> where none can carry
+    /// it (<c>round(10 ÷ 3) × 1 in</c>); so <c>width + 2 * 3</c> is <c>width + 2 in × 3</c>.</item>
+    /// <item>What can only fail when worked out is refused as it is typed, with what to write: kinds that can't go
+    /// together (a length plus a plain number, a length times a length, a number over a length: <c>1/2 in</c>), a result
+    /// of another kind than the field takes (<c>30°</c> for a length), a length rounded. Where the tools read a document
+    /// not in millimetres, <paramref name="bareLengths"/> is false and a bare length is refused, saying to write its unit.</item>
     /// </list>
     /// </summary>
-    public static Parsed Parse(Graph graph, NodeId? from, string text, Dimension? unit = null)
+    public static Parsed Parse(Graph graph, NodeId? from, string text, Dimension? unit = null, bool bareLengths = true)
     {
         var tokens = Tokens(text, out var bad);
         if (bad is { } at)
         {
-            return new Parsed(null, text[at] == ','
-                ? "A comma separates what a function takes, as in min(2, 5); a decimal is written with a point: 2.5."
-                : $"\"{text[at]}\" isn't part of an expression.", at);
+            var before = text[..at].TrimEnd();
+            var digits = before.Reverse().TakeWhile(ch => char.IsDigit(ch) || ch == '.').Count();
+            var number = digits > 0 ? before[^digits..] : null;
+            return new Parsed(null, text[at] switch
+            {
+                ',' => "A comma separates what a function takes, as in min(2, 5); a decimal is written with a point: 2.5.",
+                // Feet and inches as marks: said as the words to write, which can't be taken for a quote.
+                '\'' when number is not null => $"Write {number} ft for feet: \"'\" isn't read as a unit.",
+                '"' when number is not null => $"Write {number} in for inches: '\"' isn't read as a unit.",
+                _ => $"\"{text[at]}\" isn't part of an expression.",
+            }, at);
         }
 
         var reader = new Reader(graph, from, tokens);
@@ -91,17 +104,19 @@ public static partial class Expressions
                     : $"\"{reader.Next.Text}\" doesn't follow on: an operator (+ - * /, a comparison, and, or) or the end was expected.", reader.Next.At);
             }
 
-            var units = new Units(graph, from);
+            var units = new Units(graph, from, bareLengths);
             var argument = units.Resolve(read, unit ?? Dimension.None);
-            // Bare numbers alone that come to a plain number, where a length or an angle is wanted: 10 / 2 is no length,
-            // and guessing which number was meant to carry the unit would be a guess.
-            if (unit is Dimension.Length or Dimension.Angle && argument is Call && Units.AllBare(read) &&
-                units.Of(argument) is { Is: Told.Known, Dimension: Dimension.None })
+            // What can only fail when worked out is refused as it's typed (owner's ruling on #158): a mix of kinds that
+            // can't go together, or a result of another kind than the field takes, a length typed as 30°.
+            var measure = units.Of(argument);
+            if (measure.Is == Told.Wrong)
             {
-                var first = Units.FirstBare(read)!;
-                var example = unit == Dimension.Length ? $"{first.Text}{graph.Settings.Length.Written}" : $"{first.Text}°";
-                return new Parsed(null,
-                    $"This comes to a plain number, and {Parameter.Describe(unit.Value)} is wanted: give a number its unit, as {example}.", first.At);
+                return new Parsed(null, measure.What, 0);
+            }
+
+            if (unit is { } wanted && measure is { Is: Told.Known } known && known.Dimension != wanted)
+            {
+                return new Parsed(null, $"{Write(graph, from, argument)} is {Parameter.Describe(known.Dimension)}, and {Parameter.Describe(wanted)} is wanted here.", 0);
             }
 
             return new Parsed(argument);
@@ -113,16 +128,40 @@ public static partial class Expressions
     }
 
     /// <summary>
+    /// What an expression's text measures, told from the graph as it stands and without giving any bare number a unit:
+    /// a length, an angle or a plain number; null if it can't be told, or is bare numbers alone (which say nothing).
+    /// </summary>
+    public static Dimension? KindOf(Graph graph, NodeId? from, string text)
+    {
+        var tokens = Tokens(text, out var bad);
+        if (bad is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var reader = new Reader(graph, from, tokens);
+            var read = reader.Or();
+            return reader.Done && new Units(graph, from, true).Of(read) is { Is: Told.Known } known ? known.Dimension : null;
+        }
+        catch (ExpressionException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// What a maker types into one of the app's number fields (D8): as <see cref="Parse"/>, but a number on its own,
     /// with or without its unit, may have a decimal comma (<c>2,5</c>, <c>2,5 mm</c>). Anywhere else a comma separates
     /// (<c>min(2, 5)</c>), so a comma in a sum is refused, as is <c>1,234</c>, which could be either; the assistants'
     /// text never reads one (<c>(2,5, 0, 1)</c> must stay three numbers).
     /// </summary>
-    public static Parsed ParseField(Graph graph, NodeId? from, string text, Dimension? unit = null)
+    public static Parsed ParseField(Graph graph, NodeId? from, string text, Dimension? unit = null, bool bareLengths = true)
     {
         if (!text.Contains(',', StringComparison.Ordinal))
         {
-            return Parse(graph, from, text, unit);
+            return Parse(graph, from, text, unit, bareLengths);
         }
 
         var m = CommaNumber().Match(text);
@@ -138,14 +177,14 @@ public static partial class Expressions
                     m.Groups[2].Index);
             }
 
-            return Parse(graph, from, text[..m.Groups[2].Index] + whole + "." + fraction + text[(m.Groups[3].Index + fraction.Length)..], unit);
+            return Parse(graph, from, text[..m.Groups[2].Index] + whole + "." + fraction + text[(m.Groups[3].Index + fraction.Length)..], unit, bareLengths);
         }
 
         // A comma between brackets is a function's, as min(2, 5); anywhere else it is neither.
         var comma = text.IndexOf(',', StringComparison.Ordinal);
         return text.LastIndexOf('(', comma) < 0
             ? new Parsed(null, "A decimal comma is read only in a number on its own (2,5 or 2,5 mm); in an expression, write the decimal with a point: 2.5.", comma)
-            : Parse(graph, from, text, unit);
+            : Parse(graph, from, text, unit, bareLengths);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*([-+]?)(\d+),(\d+)\s*(?:mm|cm|m|in|ft|deg|degrees|°)?\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
@@ -600,15 +639,20 @@ public static partial class Expressions
     /// or refuses it).</summary>
     private sealed record Bare(double Number, int At, string Text) : Argument;
 
-    private enum Told { Known, Bare, Unknown }
+    private enum Told { Known, Bare, Unknown, Wrong }
 
-    /// <summary>What an argument measures, as far as the graph tells: a known kind; bare numbers alone; or unknown, with
-    /// what can't be told (written as the maker would read it).</summary>
+    /// <summary>
+    /// What an argument measures, as far as the graph tells: a known kind; bare (bare numbers and constants alone, whose
+    /// unit is what is around them); unknown, with what can't be told (written as the maker would read it); or wrong, a
+    /// mix that can only fail when worked out, with what to write instead.
+    /// </summary>
     private readonly record struct Measure(Told Is, Dimension Dimension = Dimension.None, string? What = null)
     {
         public static Measure Known(Dimension d) => new(Told.Known, d);
 
         public static Measure Bare { get; } = new(Told.Bare);
+
+        public static Measure Wrong(string why) => new(Told.Wrong, What: why);
     }
 
     // The operations whose operands are of one kind, so a bare number takes the other's (D8): sums, comparisons, min, max.
@@ -618,27 +662,27 @@ public static partial class Expressions
         "math.less", "math.at-most", "math.equal", "math.not-equal", "math.at-least", "math.greater",
     };
 
+    private static readonly HashSet<string> Comparing = new(StringComparer.Ordinal)
+    {
+        "math.less", "math.at-most", "math.equal", "math.not-equal", "math.at-least", "math.greater",
+    };
+
     /// <summary>
     /// Gives each bare number in an expression just read its unit, by the rule in <see cref="Parse"/>, or refuses it. What
     /// a name measures is told from the graph as it stands, never from a result, so the same text reads the same way in
     /// the app and the tools, and before the graph has run.
     /// </summary>
-    private sealed class Units(Graph graph, NodeId? from)
+    private sealed class Units(Graph graph, NodeId? from, bool bareLengths)
     {
         /// <summary>The argument with every bare number given a unit; <paramref name="context"/> is what a bare number with
-        /// nothing beside it to go by is (the field's kind, or what an operator around it wants).</summary>
+        /// nothing beside it to go by is (the field's kind, or what an operator around it wants; null where it can't be
+        /// told).</summary>
         public Argument Resolve(Argument argument, Dimension? context)
         {
             switch (argument)
             {
                 case Bare b:
-                    return context switch
-                    {
-                        Dimension.Length => Literal.Number(b.Number, graph.Settings.Length),
-                        Dimension.Angle => Literal.Number(b.Number, NumberUnit.Degree),
-                        Dimension.None => Literal.Number(b.Number, null),
-                        _ => throw new ExpressionException(OfWhat(b, null), b.At),
-                    };
+                    return Literal.Number(b.Number, UnitFor(context, b));
                 case Call c when Siblings.Contains(c.Operation) && c.Arguments.TryGetValue("a", out var a) && c.Arguments.TryGetValue("b", out var b2):
                 {
                     var (ma, mb) = (Of(a), Of(b2));
@@ -649,10 +693,23 @@ public static partial class Expressions
                         self.Is == Told.Known ? self.Dimension
                         : other.Is == Told.Known ? other.Dimension
                         : self.Is == Told.Bare && other.Is == Told.Bare ? outer
-                        : null;
-                    var ra = Resolve(a, Beside(ma, mb), mb, b2);
-                    var rb = Resolve(b2, Beside(mb, ma), ma, a);
+                        : self.Is == Told.Bare ? null
+                        : Dimension.None;
+                    var ra = Side(a, Beside(ma, mb), mb, b2);
+                    var rb = Side(b2, Beside(mb, ma), ma, a);
                     return c with { Arguments = c.Arguments.SetItem("a", ra).SetItem("b", rb) };
+                }
+
+                case Call c when Of(c).Is == Told.Bare && context is null && FirstBare(c) is { } first:
+                    throw new ExpressionException(OfWhat(first, null), first.At);
+                case Call c when Of(c).Is == Told.Bare && context is Dimension.Length or Dimension.Angle:
+                {
+                    // Bare numbers alone, worked out, where a length or an angle is wanted (owner's ruling on #158): one
+                    // sensible reading, the result in the document's unit, stored with that unit on the first factor or
+                    // dividend (10 in ÷ 2), or where there's none to carry it (round(10 ÷ 3), pi), as × 1 in.
+                    var given = false;
+                    var carried = Carry(c, context.Value, ref given);
+                    return given ? carried : CallOf("math.multiply", ("a", carried), ("b", Literal.Number(1, UnitFor(context, null))));
                 }
 
                 case Call c:
@@ -680,8 +737,51 @@ public static partial class Expressions
             }
         }
 
+        // The unit a bare number is given where it's of a kind: a length's the document's, unless the tools are reading a
+        // document in another unit than millimetres (owner's ruling on #158), where it must be written.
+        private NumberUnit? UnitFor(Dimension? context, Bare? b) => context switch
+        {
+            Dimension.Length when !bareLengths => throw new ExpressionException(
+                $"This document is in {graph.Settings.Length.Name}, so a length needs its unit: write {b?.Text ?? "1"} mm or {b?.Text ?? "1"} in, whichever you mean.", b?.At ?? 0),
+            Dimension.Length => graph.Settings.Length,
+            Dimension.Angle => NumberUnit.Degree,
+            Dimension.None => null,
+            _ => b is not null ? throw new ExpressionException(OfWhat(b, null), b.At) : null,
+        };
+
+        // Bare numbers alone where a length or an angle is wanted: the unit goes on the first number that can carry it,
+        // along the factors and dividends; everything else stays plain.
+        private Argument Carry(Argument argument, Dimension context, ref bool given)
+        {
+            switch (argument)
+            {
+                case Bare b when !given:
+                    given = true;
+                    return Literal.Number(b.Number, UnitFor(context, b));
+                case Call { Operation: "math.multiply" or "math.divide" } c when c.Arguments.TryGetValue("a", out var a) && c.Arguments.TryGetValue("b", out var b2):
+                {
+                    var ra = Carry(a, context, ref given);
+                    var rb = !given && c.Operation == "math.multiply" ? Carry(b2, context, ref given) : Resolve(b2, Dimension.None);
+                    return c with { Arguments = c.Arguments.SetItem("a", ra).SetItem("b", rb) };
+                }
+
+                case Call { Operation: "math.negate" or "math.abs" } c when !given && c.Arguments.TryGetValue("a", out var inner):
+                    // Minus and abs keep the unit of what they hold: abs(-2 in).
+                    return c with { Arguments = c.Arguments.SetItem("a", Carry(inner, context, ref given)) };
+                case Call { Operation: "math.add" or "math.subtract" or "math.min" or "math.max" } c when !given:
+                {
+                    // A sum of bare numbers takes the unit throughout, as a sum does.
+                    given = true;
+                    return Resolve(c, context);
+                }
+
+                default:
+                    return Resolve(argument, Dimension.None);
+            }
+        }
+
         // A side of a sum or a comparison: refused if it is a bare number beside something whose kind can't be told.
-        private Argument Resolve(Argument side, Dimension? context, Measure other, Argument otherSide) =>
+        private Argument Side(Argument side, Dimension? context, Measure other, Argument otherSide) =>
             context is null && side is Bare b ? throw new ExpressionException(OfWhat(b, other.What ?? Write(graph, from, otherSide)), b.At)
             : Resolve(side, context);
 
@@ -691,6 +791,10 @@ public static partial class Expressions
 
         /// <summary>What an argument measures, told from the graph as it stands.</summary>
         public Measure Of(Argument argument) => Of(argument, []);
+
+        private string W(Argument argument) => argument is Bare b ? b.Text : Write(graph, from, argument);
+
+        private static string Kind(Dimension d) => Parameter.Describe(d);
 
         private Measure Of(Argument argument, HashSet<NodeId> seen)
         {
@@ -703,73 +807,146 @@ public static partial class Expressions
                 case LoopVariable:
                     return Measure.Known(Dimension.None);
                 case Input input:
-                    return (from is { } inside ? Tree.FunctionOf(graph, inside) : null)?.Inputs.FirstOrDefault(i => i.Name == input.Name) is { Kind: ValueKind.Number } i
-                        ? Measure.Known(i.Dimension ?? Dimension.None)
+                    return (from is { } inside ? Tree.FunctionOf(graph, inside) : null)?.Inputs.FirstOrDefault(i => i.Name == input.Name) is { Kind: ValueKind.Number, Dimension: { } d }
+                        ? Measure.Known(d)
                         : Unknown(argument);
                 case NodeReference r:
                     return OfNode(r.Node, argument, seen);
                 case PathReference { Root: NodeReference root } p:
                     return OfPath(root.Node, [.. p.Steps], argument, seen);
                 case Call c:
-                {
-                    Measure A(string name) => c.Arguments.TryGetValue(name, out var x) ? Of(x, seen) : Unknown(argument);
-                    switch (c.Operation)
-                    {
-                        case "math.add" or "math.subtract" or "math.min" or "math.max":
-                        {
-                            var (a, b) = (A("a"), A("b"));
-                            return a.Is == Told.Known ? a : b.Is == Told.Known ? b : a.Is == Told.Bare && b.Is == Told.Bare ? Measure.Bare : a.Is == Told.Unknown ? a : b;
-                        }
-
-                        case "math.multiply" or "math.divide":
-                        {
-                            var (a, b) = (A("a"), A("b"));
-                            if (a.Is == Told.Unknown || b.Is == Told.Unknown)
-                            {
-                                return a.Is == Told.Unknown ? a : b;
-                            }
-
-                            // Bare numbers beside × and ÷ are plain; what a product measures follows from its operands'.
-                            var (x, y) = (a.Is == Told.Bare ? Dimension.None : a.Dimension, b.Is == Told.Bare ? Dimension.None : b.Dimension);
-                            Dimension? made = (c.Operation, x, y) switch
-                            {
-                                (_, var d, Dimension.None) => d,
-                                ("math.multiply", Dimension.None, var d) => d,
-                                ("math.divide", var d, var e) when d == e => Dimension.None,
-                                _ => null,
-                            };
-                            return made is { } m ? Measure.Known(m) : Unknown(argument);
-                        }
-
-                        case "math.negate" or "math.abs" or "math.round" or "math.floor" or "math.ceil":
-                            return A("a");
-                        case "math.sqrt" or "math.sin" or "math.cos" or "math.tan" or "math.pi":
-                            return Measure.Known(Dimension.None);
-                        case "math.asin" or "math.acos" or "math.atan" or "math.atan2":
-                            return Measure.Known(Dimension.Angle);
-                        default:
-                            return Unknown(argument);
-                    }
-                }
-
+                    return OfCall(c, seen);
                 default:
                     return Unknown(argument);
             }
         }
 
+        private Measure OfCall(Call c, HashSet<NodeId> seen)
+        {
+            var a = c.Arguments.GetValueOrDefault("a");
+            var b = c.Arguments.GetValueOrDefault("b");
+            var (ma, mb) = (a is null ? Measure.Bare : Of(a, seen), b is null ? Measure.Bare : Of(b, seen));
+            if (ma.Is == Told.Wrong)
+            {
+                return ma;
+            }
+
+            if (mb.Is == Told.Wrong)
+            {
+                return mb;
+            }
+
+            var symbol = Operators.TryGetValue(c.Operation, out var o) ? o.Symbol : null;
+            switch (c.Operation)
+            {
+                case var op when op is "math.add" or "math.subtract" or "math.min" or "math.max" or "math.atan2" || Comparing.Contains(op):
+                {
+                    // Two of one kind: a length and a plain number can only fail, so they're refused as they're typed.
+                    if (ma.Is == Told.Known && mb.Is == Told.Known && ma.Dimension != mb.Dimension)
+                    {
+                        var what = symbol is null ? $"{c.Operation[5..]}({W(a!)}, {W(b!)})" : $"{W(a!)} {symbol} {W(b!)}";
+                        return Measure.Wrong($"{what} mixes {Kind(ma.Dimension)} and {Kind(mb.Dimension)}, which can't go together: give them one kind.");
+                    }
+
+                    if (Comparing.Contains(c.Operation))
+                    {
+                        return new Measure(Told.Unknown, What: "a yes or no");
+                    }
+
+                    if (c.Operation == "math.atan2")
+                    {
+                        return Measure.Known(Dimension.Angle);
+                    }
+
+                    return ma.Is == Told.Known ? ma : mb.Is == Told.Known ? mb : ma.Is == Told.Bare && mb.Is == Told.Bare ? Measure.Bare : ma.Is == Told.Unknown ? ma : mb;
+                }
+
+                case "math.multiply" or "math.divide":
+                {
+                    if (ma.Is == Told.Unknown || mb.Is == Told.Unknown)
+                    {
+                        return ma.Is == Told.Unknown ? ma : mb;
+                    }
+
+                    if (ma.Is == Told.Bare && mb.Is == Told.Bare)
+                    {
+                        return Measure.Bare;
+                    }
+
+                    // Bare numbers beside × and ÷ are plain; what a product measures follows from its operands'.
+                    var (x, y) = (ma.Is == Told.Bare ? Dimension.None : ma.Dimension, mb.Is == Told.Bare ? Dimension.None : mb.Dimension);
+                    Dimension? made = (c.Operation, x, y) switch
+                    {
+                        (_, var d, Dimension.None) => d,
+                        ("math.multiply", Dimension.None, var d) => d,
+                        ("math.divide", var d, var e) when d == e => Dimension.None,
+                        _ => null,
+                    };
+                    if (made is { } m)
+                    {
+                        return Measure.Known(m);
+                    }
+
+                    var written = $"{W(a!)} {symbol} {W(b!)}";
+                    return (c.Operation, x, y) switch
+                    {
+                        ("math.multiply", Dimension.Length, Dimension.Length) => Measure.Wrong($"{written} is an area, and Swarf has no areas: one of them should be a plain number."),
+                        ("math.divide", Dimension.None, var d) when b is Literal { Value: NumberValue } l && l.Written is (var n, { } unit) =>
+                            Measure.Wrong($"{written} is a number divided by {Kind(d)}, which is no {(d == Dimension.Angle ? "angle" : "length")}: write {W(a!)}{unit.Written} / {NumberValue.Format(n)}" +
+                                          (a is Bare or Literal { Value: NumberValue } && double.TryParse(W(a!), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var top)
+                                              ? $", or {unit.Show(top / n)}." : ".")),
+                        _ => Measure.Wrong($"{written} gives neither a length, an angle nor a plain number: {Kind(x)} {(c.Operation == "math.multiply" ? "times" : "over")} {Kind(y)}."),
+                    };
+                }
+
+                case "math.negate" or "math.abs":
+                    return ma;
+                case "math.round" or "math.floor" or "math.ceil":
+                    return ma is { Is: Told.Known, Dimension: Dimension.Length } ? Measure.Wrong(BuiltIn.RoundingALength(c.Operation[5..])) : ma;
+                case "math.sqrt" or "math.asin" or "math.acos" or "math.atan" or "math.sin" or "math.cos" or "math.tan":
+                {
+                    var takes = c.Operation is "math.sin" or "math.cos" or "math.tan" ? Dimension.Angle : Dimension.None;
+                    if (ma is { Is: Told.Known } && ma.Dimension != takes)
+                    {
+                        return Measure.Wrong($"{c.Operation[5..]} takes {Kind(takes)}, and {W(a!)} is {Kind(ma.Dimension)}.");
+                    }
+
+                    // Of bare numbers alone, sqrt and the trigonometry are bare too, to be given a unit as a whole.
+                    return c.Operation is "math.asin" or "math.acos" or "math.atan" ? Measure.Known(Dimension.Angle)
+                        : ma.Is == Told.Bare ? Measure.Bare : Measure.Known(Dimension.None);
+                }
+
+                case "math.pi":
+                    return Measure.Bare;
+                case "math.and" or "math.or" or "math.not":
+                    return new Measure(Told.Unknown, What: "a yes or no");
+                default:
+                    return Unknown(c);
+            }
+        }
+
+        private static Bare? FirstBare(Argument argument) => argument switch
+        {
+            Bare b => b,
+            Call c => c.Arguments.Values.Select(FirstBare).Where(b => b is not null).OrderBy(b => b!.At).FirstOrDefault(),
+            _ => null,
+        };
+
         private Measure Unknown(Argument argument) => new(Told.Unknown, What: Write(graph, from, argument));
 
-        // A node's kind: a Number's own value, a sketch's dimension, a count; anything else can't be told before it runs.
+        // A node's kind: a Number's own kind, which it says (owner's ruling on #158), a sketch's dimension, a count;
+        // anything else can't be told before it runs.
         private Measure OfNode(NodeId id, Argument argument, HashSet<NodeId> seen)
         {
-            if (graph.Find(id)?.Node is not { } node || !seen.Add(id))
+            // No recursion: a Number says its own kind, so the same name used twice is told twice.
+            if (graph.Find(id)?.Node is not { } node)
             {
                 return Unknown(argument);
             }
 
             if (node.Operation == "value.number")
             {
-                return node.Arguments.TryGetValue("value", out var value) ? Of(value, seen) : Measure.Known(Dimension.Length); // its default, 10 mm
+                return Measure.Known(BuiltIn.KindOfNumber((node.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null));
             }
 
             if (node.Operation == "list.count")
@@ -821,21 +998,6 @@ public static partial class Expressions
 
             return Unknown(argument);
         }
-
-        /// <summary>Whether an expression just read holds no unit and no name: bare numbers and operators alone.</summary>
-        public static bool AllBare(Argument argument) => argument switch
-        {
-            Bare => true,
-            Call c => c.Arguments.Values.All(AllBare),
-            _ => false,
-        };
-
-        public static Bare? FirstBare(Argument argument) => argument switch
-        {
-            Bare b => b,
-            Call c => c.Arguments.Values.Select(FirstBare).Where(b => b is not null).OrderBy(b => b!.At).FirstOrDefault(),
-            _ => null,
-        };
     }
 
     // ----- What it comes to
@@ -904,7 +1066,53 @@ public static partial class Expressions
 
     /// <summary>A number as typed, with its unit, and a point for its decimals: <c>2 in</c>, <c>0.5</c>, <c>30°</c>.</summary>
     public static string Number(Literal literal) =>
-        literal.Written is var (x, unit) ? unit is null ? NumberValue.Format(x) : unit.Show(x) : "";
+        literal.Written is var (x, unit) ? Exact(x) + (unit?.Written ?? "") : "";
+
+    /// <summary>A number as typed, every figure kept (the shortest text that reads back to the same number), with a point:
+    /// a box shows 0.015625 in, never 0.0156, so committing it unchanged changes nothing.</summary>
+    public static string Exact(double x) => (x + 0.0).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A list written in brackets, <c>(min(1 mm, 2 mm), 0, 5 mm)</c>, as its items' texts: split at the commas the
+    /// expression reader finds between items, not those inside a function's brackets. Null if it isn't in brackets, or
+    /// can't be read as a list.
+    /// </summary>
+    public static IReadOnlyList<string>? Items(string text)
+    {
+        var t = text.Trim();
+        if (t.Length < 2 || t[0] != '(' || t[^1] != ')')
+        {
+            return null;
+        }
+
+        var inside = t[1..^1];
+        var tokens = Tokens(inside, out var bad);
+        if (bad is not null)
+        {
+            return null;
+        }
+
+        var (items, depth, start) = (new List<string>(), 0, 0);
+        foreach (var token in tokens.Where(k => k.Kind == Kind.Symbol))
+        {
+            switch (token.Text)
+            {
+                case "(" or "[":
+                    depth++;
+                    break;
+                case ")" or "]":
+                    depth--;
+                    break;
+                case "," when depth == 0:
+                    items.Add(inside[start..token.At].Trim());
+                    start = token.At + 1;
+                    break;
+            }
+        }
+
+        items.Add(inside[start..].Trim());
+        return depth == 0 ? items : null;
+    }
 
     private static string Write(Graph graph, NodeId? from, Argument argument, int outer)
     {

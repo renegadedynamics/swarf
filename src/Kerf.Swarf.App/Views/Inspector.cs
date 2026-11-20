@@ -159,6 +159,25 @@ public sealed partial class Inspector : UserControl
             {
                 continue; // not needed for this node's choice: a new solid has no target
             }
+            else if (op.Id == "value.number" && p.Name == "kind")
+            {
+                continue; // beside the value's box, below
+            }
+            else if (op.Id == "value.number" && p.Name == "value" && op.Parameter("kind") is { } kindParameter)
+            {
+                // What a Number holds, beside its box (owner's ruling on #158): what a number typed there without a unit is.
+                var kind = ChoiceEditor(kindParameter, node.Arguments.GetValueOrDefault("kind"),
+                    choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, "kind", choice, _store.Registry)), "Edit.kind");
+                kind.HorizontalAlignment = HorizontalAlignment.Left;
+                kind.MinWidth = 96;
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = Tokens.SpaceXs };
+                var value = ParameterEditor(node, p);
+                row.Children.Add(value);
+                Grid.SetColumn(kind, 1);
+                kind.VerticalAlignment = VerticalAlignment.Top;
+                row.Children.Add(kind);
+                _parameters.Children.Add(Field(p.DisplayName, row, p.Documentation + " " + kindParameter.Documentation));
+            }
             else
             {
                 _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
@@ -299,19 +318,23 @@ public sealed partial class Inspector : UserControl
     {
         var current = argument ?? (p.Default is { } d ? new Literal(d) : null);
         var plain = current is Literal { Value: NumberValue } literal ? literal : null;
-        // What a bare number typed here is: the parameter's kind, or for a Number node, the kind it holds now.
-        var unit = p.Dimension ?? (plain?.Value as NumberValue)?.Dimension ?? Dimension.None;
-        // A number in the unit the document types lengths in, or an angle or a plain number, shows bare with its unit
-        // beside it; one typed in another unit shows it in the box, so typing over it can't change its unit unseen.
-        var beside = plain is not null && plain.Written.Unit is var u && (u is null || u == NumberUnit.Degree || u == S.Graph.Settings.Length);
+        // What a bare number typed here is: the parameter's kind, or for a Number node, the kind it says it holds; for
+        // a parameter of any kind, a plain number.
+        var unit = FieldKind(node, p);
+        // A number shows bare with its unit beside the box only when that unit is the one a bare number typed here would
+        // get: of the field's kind, in the document's unit for a length. Anything else shows in full ("30°", "1.5 in"), so
+        // typing over it, or leaving the box, can't change what it is unseen. Every figure is shown, so it reads back
+        // the same.
+        var bareUnit = unit switch { Dimension.Length => S.Graph.Settings.Length, Dimension.Angle => NumberUnit.Degree, _ => null };
+        var beside = plain is not null && unit is { } field && ((NumberValue)plain.Value).Dimension == field && plain.Written.Unit == bareUnit;
+        var shown = beside ? Expressions.Exact(plain!.Written.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current);
         var box = new TextBox
         {
-            Text = beside ? NumberValue.Format(plain!.Written.Number) : current is null ? "" : Expressions.Write(S.Graph, node.Id, current),
-            Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
+            Text = shown, Name = $"Edit.{p.Name}", MinWidth = 80, PlaceholderText = "a number, a name, or a sum: width / 2",
         };
         if (beside)
         {
-            var suffix = plain!.Written.Unit is { } shown ? shown.Written.Trim() : "";
+            var suffix = plain!.Written.Unit is { } its ? its.Written.Trim() : "";
             box.InnerRightContent = Ui.Text(suffix, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0));
         }
 
@@ -341,21 +364,34 @@ public sealed partial class Inspector : UserControl
 
         Ui.OnCommit(box, () =>
         {
-            var parsed = Expressions.ParseField(S.Graph, node.Id, box.Text ?? "", unit);
-            if (parsed.Argument is not { } typed)
+            // A box left as it was shown changes nothing: leaving it mustn't make an undo step, or read what's there anew.
+            if ((box.Text ?? "") == shown)
             {
-                Show($"\"{box.Text}\" can't be read: {parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.");
                 return;
             }
 
-            // Changed only if it reads differently: calls don't compare by value, and leaving the box mustn't make an undo step.
-            if (current is null || argument is null || Expressions.Write(S.Graph, node.Id, typed) != Expressions.Write(S.Graph, node.Id, current))
+            var parsed = Expressions.ParseField(S.Graph, node.Id, box.Text ?? "", unit);
+            if (parsed.Argument is not { } typed)
+            {
+                var hint = node.Operation == "value.number" ? " Or change the Number's kind." : "";
+                Show($"\"{box.Text}\" can't be read: {parsed.Problem} {p.DisplayName} is still {(current is null ? "unset" : Expressions.Write(S.Graph, node.Id, current))}.{hint}");
+                return;
+            }
+
+            // Compared as a value, with its typed unit, never as text, which rounds: 0.0313 in isn't 0.03125 in.
+            if (current is null || argument is null || !Literals.Same(typed, current))
             {
                 _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, typed, _store.Registry));
             }
         });
         return new StackPanel { Spacing = 2, Children = { box, comes, message } };
     }
+
+    /// <summary>The kind of number a box takes: the parameter's, or a Number node's own kind; null for any.</summary>
+    private static Dimension? FieldKind(Node node, Parameter p) =>
+        p.Dimension ?? (node.Operation == "value.number" && p.Name == "value"
+            ? BuiltIn.KindOfNumber((node.Arguments.GetValueOrDefault("kind") as Literal)?.Value is ChoiceValue k ? k.Choice : null)
+            : null);
 
     // ----- Properties of the result
 

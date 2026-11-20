@@ -38,7 +38,12 @@ how to use it all.
   dimensions are shown in it. Changing it never changes the model. In a sum, a number without a unit is given the unit
   of what it's beside (`wall + 0.5` is kept as `wall + 0.5 in` in an inch document), and beside `×` or `÷` none; where
   Swarf can't tell what it's beside, it asks for the unit rather than guess. **A decimal comma** is read in a box of one
-  number (`2,5`, `2,5 mm`); `1,234`, which could be either, is refused, saying so.
+  number (`2,5`, `2,5 mm`); `1,234`, which could be either, is refused, saying so. **A Number says its kind,** Length,
+  Angle or Number, beside its box, and a number typed into it is of that kind. A sum of numbers alone where a length
+  goes is in the document's unit (`10 / 2` is `10 in ÷ 2`). What can only fail is refused as you type it, saying what
+  to write: `30°` in a length, a length plus a plain number, `1/2 in`, rounding a length. A box shows every figure, so
+  `0.015625 in` stays exactly that. In a document in inches the assistants must write every length's unit, and they're
+  told every length in inches.
 - **A vector is three numbers, each an expression.** A Move's **By** and every other vector takes `wall * 2`, `1 in` or
   `2,5` in each of its x, y and z boxes, and says plainly what it can't read, where it used to ignore it; the "Unknown
   selector" a vector written as a sum showed is gone. A function's vector input can have a default, `(0, 0, 5 mm)`, and

@@ -36,7 +36,10 @@ internal static class S
 
     public static Call Expression(Argument a, string op, Argument b) => Call(OperationOf(op), ("a", a), ("b", b));
 
-    public static Node Calc(Argument a, string op, Argument b) => Node("value.number", ("value", Expression(a, op, b)));
+    // A Number node of a kind (owner's ruling on #158): a sum of numbers written in is of the kind it comes to; else a length unless given.
+    public static Node Calc(Argument a, string op, Argument b, string? kind = null) =>
+        Node("value.number", ("value", Expression(a, op, b)),
+            ("kind", Choice(kind ?? (Operations.Literals.Value(Expression(a, op, b)) is NumberValue v ? Operations.BuiltIn.NumberKindOf(v.Dimension) : "length"))));
 
     public static Node Compare(Argument a, string op, Argument b) => Node("value.boolean", ("value", Expression(a, op, b)));
 

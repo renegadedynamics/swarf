@@ -15,6 +15,9 @@
         "value": {
           "number": 10,
           "unit": "mm"
+        },
+        "kind": {
+          "choice": "length"
         }
       }
     }

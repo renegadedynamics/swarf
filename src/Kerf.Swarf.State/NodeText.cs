@@ -141,6 +141,11 @@ public static class NodeText
                 continue; // a new solid says nothing; joining and the rest read with their target, below
             }
 
+            if (op.Id == "value.number" && p.Name == "kind")
+            {
+                continue; // a Number's value says its kind, with its unit
+            }
+
             if (p.OnlyWhen is { } when)
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";

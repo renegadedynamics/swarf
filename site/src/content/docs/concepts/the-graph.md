@@ -56,11 +56,21 @@ model: every number already typed keeps its own unit.
 - beside a length in a sum, a comparison, `min` or `max`, the document's unit: in an inch document, `wall + 0.5` is
   stored and shown as `wall + 0.5 in`; beside an angle, degrees; beside a count, none;
 - beside `×` or `÷`, none: `3 * wall` is three times the wall, and `length / 2` half the length;
-- inside `sin`, `cos` and `tan`, degrees: `sin(30)` is `sin(30°)`.
+- inside `sin`, `cos` and `tan`, degrees: `sin(30)` is `sin(30°)`;
+- in a sum worked out of numbers alone, where a length is wanted, the result is in the document's unit, kept on the
+  first number: in an inch document `10 / 2` is `10 in ÷ 2`, and `wall + 2 * 3` is `wall + 2 in × 3`.
 
 Where Swarf can't tell what the other side is, such as a function's result or a list's item, a number without a unit
-is refused, saying so: write its unit. So is an expression of plain numbers alone where a length is wanted, such as
-`10 / 2`: write `10 mm / 2`.
+is refused, saying so: write its unit.
+
+**What can only go wrong is refused as you type it,** saying what to write: an angle typed into a length (`30°`), a
+length plus a plain number, a length times a length (an area), a number over a length (`1/2 in`: write `1 in / 2`, or
+`0.5 in`). Rounding a length (`round`, `floor`, `ceil`) is refused too, as it would depend on its unit: write
+`round(x / 1 in) × 1 in`, or the same with `1 mm`. Feet and inches are written `ft` and `in`, not `'` and `"`.
+
+A box shows every figure of a number, so `0.015625 in` reads `0.015625`, and leaving a box as it is changes nothing.
+A unit shows beside the box only when it's the one a number typed there without a unit would get; anything else, such
+as `30°` in a length's box or `1 in` in a millimetre document, shows in the box.
 
 **A decimal comma** is read in a box that holds one number, with its unit or without: `2,5` is 2.5, and `2,5 in` is
 2.5 inches. In an expression a comma separates what a function takes (`min(2, 5)`), so write the decimal with a point
