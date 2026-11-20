@@ -44,17 +44,17 @@ public sealed class SketchNodeRulesTests
     {
         var (s, sketch) = Make();
         var bottom = SketchNodes.NodesOf(sketch)[1];
-        var outside = Moves.Into(s, bottom.Id, new Slot(null, null, 0), MoveMode.Relink);
+        var outside = Moves.Into(s, bottom.Id, new Slot(null, null, 0), MoveMode.Carry);
         Assert.False(outside.Moved);
         Assert.Contains("part of a sketch", outside.Refused);
 
         var box = s.Graph.Nodes[2].Id;
-        var into = Moves.Into(s, box, new Slot(sketch.Id, SketchNodes.Nodes, 0), MoveMode.Relink);
+        var into = Moves.Into(s, box, new Slot(sketch.Id, SketchNodes.Nodes, 0), MoveMode.Carry);
         Assert.False(into.Moved);
         Assert.Contains("only a sketch's own geometry", into.Refused);
 
         var size = s.Graph.Nodes[0].Id;
-        var number = Moves.Into(s, size, new Slot(sketch.Id, SketchNodes.Nodes, 1), MoveMode.Relink);
+        var number = Moves.Into(s, size, new Slot(sketch.Id, SketchNodes.Nodes, 1), MoveMode.Carry);
         Assert.True(number.Moved, number.Refused);
     }
 

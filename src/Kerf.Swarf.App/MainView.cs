@@ -20,6 +20,7 @@ public sealed partial class MainView : UserControl
 {
     private readonly Palette _palette;
     private readonly GraphPanel _graph;
+    private readonly Inspector _inspector;
 
     /// <summary>The graph panel (for tests).</summary>
     public GraphPanel Graph => _graph;
@@ -51,7 +52,7 @@ public sealed partial class MainView : UserControl
         }) { Focusable = true };
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
-        var inspector = new Inspector(store)
+        var inspector = _inspector = new Inspector(store)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace,

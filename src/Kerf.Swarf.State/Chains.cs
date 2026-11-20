@@ -138,13 +138,15 @@ public static class Chains
     /// <summary>
     /// Whether what a node gives is something an operation's lead takes. Edges and faces are taken from a selection or
     /// selected from a solid or a sketch (a fillet's lead is its edges: D4), but a selector node, which holds its own
-    /// selector, selects only of a solid or a sketch: never a name for another node's selection. What an if or a loop
-    /// works on is a shape, never a number that happens to be above it; a kind that can't be told is taken, and says
-    /// so on the node if it doesn't suit.
+    /// selector, selects only of a solid or a sketch: never a name for another node's selection. An operation that
+    /// carries the selection's shape on (a fillet, a shell) reshapes a solid, so a sketch above it is stepped over, as
+    /// it was when such an operation took the solid itself. What an if or a loop works on is a shape, never a number
+    /// that happens to be above it; a kind that can't be told is taken, and says so on the node if it doesn't suit.
     /// </summary>
     public static bool Fits(Operation operation, Parameter lead, ValueKind gives) =>
         lead.Kind is ValueKind.Edges or ValueKind.Faces
-            ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Any
+            ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Any ||
+              gives == ValueKind.Sketch && operation.Chain.Base != lead.Name
         : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Any
         : gives == ValueKind.Any || lead.Accepts(gives);
 
@@ -155,6 +157,14 @@ public static class Chains
     /// </summary>
     public static Candidate? Lead(Graph graph, Registry registry, Operation operation, Spot spot) =>
         operation.Lead is { } lead ? Above(graph, registry, spot).FirstOrDefault(c => Fits(operation, lead, c.Gives)) : null;
+
+    /// <summary>
+    /// Whether what a node gives can be an operation's base where the node is spliced in (rule 1, read for the base):
+    /// what the base input takes; or, for a base that is a selection (D4), a solid for the selection to be of. Never
+    /// another node's selection: a spliced fillet keeps its own selector, and its shape is the one thing that changes.
+    /// </summary>
+    public static bool CarriesOn(Operation operation, Parameter @base, ValueKind gives) =>
+        Chain.IsSelection(@base.Kind) ? gives is ValueKind.Part or ValueKind.Any : Fits(operation, @base, gives);
 
     // ----- The base, and the chain of bases
 

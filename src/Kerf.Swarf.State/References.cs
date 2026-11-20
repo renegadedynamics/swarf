@@ -57,9 +57,8 @@ public static class References
     /// How a node writes a reference to a target from where it is: plainly if it can see the target, else as a path
     /// from the nearest group or list holding it that it can see. Null if there's no way: the target is inside an if, a
     /// switch, a loop or a sketch it isn't in, or a group's unnamed node, or the node's own owner.
-    /// <paramref name="through"/>, re-linking, lets an if or a loop stand for the node inside it: its output instead.
     /// </summary>
-    public static Argument? Express(Graph graph, NodeId from, NodeId target, IReadOnlyList<PathStep> rest, bool through = false)
+    public static Argument? Express(Graph graph, NodeId from, NodeId target, IReadOnlyList<PathStep> rest)
     {
         var visible = Tree.Visible(graph, from).Where(v => !v.Owner).Select(v => v.Node.Id).ToHashSet();
         var steps = new List<PathStep>();
@@ -86,19 +85,10 @@ public static class References
             };
             if (step is null)
             {
-                if (!through)
-                {
-                    return null;
-                }
+                return null;
+            }
 
-                // Re-linking: the if or loop (or whatever holds it) stands for it, as its output.
-                steps.Clear();
-                rest = [];
-            }
-            else
-            {
-                steps.Insert(0, step);
-            }
+            steps.Insert(0, step);
 
             current = owner.Id;
         }
@@ -113,7 +103,7 @@ public static class References
     /// node to one of its own owners (a block's running result, C8) is left as it is. Returns the nodes whose reference
     /// couldn't be kept, with what they reached.
     /// </summary>
-    public static (Graph Graph, IReadOnlyList<(NodeId Node, NodeId Target)> Lost) Rewrite(Graph before, Graph after, bool through = false)
+    public static (Graph Graph, IReadOnlyList<(NodeId Node, NodeId Target)> Lost) Rewrite(Graph before, Graph after)
     {
         var lost = new List<(NodeId, NodeId)>();
         var graph = after;
@@ -149,7 +139,7 @@ public static class References
                         return argument; // its own owner: the running result, which moving doesn't rewrite
                     }
 
-                    if (Express(after, from, reached.Target, reached.Left, through) is { } written)
+                    if (Express(after, from, reached.Target, reached.Left) is { } written)
                     {
                         return written;
                     }
@@ -169,7 +159,7 @@ public static class References
     /// What each node really uses, references resolved through paths: the nodes it reaches (with any steps left
     /// over), what its own owners work on (a loop's running result), its loops' variables, and, for a node with blocks, what makes
     /// its result: a list's items in order, or another's last node of each block. A group's value is its named nodes,
-    /// reached by name, so what's in it isn't counted. Two graphs with the same uses for every node work the same.
+    /// reached by name, and a sketch is solved as one, so what's in them isn't counted. Two graphs with the same uses for every node work the same.
     /// </summary>
     public static IReadOnlyDictionary<NodeId, IReadOnlySet<string>> Uses(Graph graph)
     {
@@ -195,7 +185,9 @@ public static class References
                         // A list's value is its items in order.
                         set.Add("items:" + string.Join(",", block.Nodes.Select(n => n.Id.Value)));
                     }
-                    else if (node.Operation != Flow.Group && block.Nodes.Count > 0)
+                    // A group's value is its named nodes, and a sketch is solved as one, whatever its order: neither
+                    // gives its last node.
+                    else if (node.Operation is not (Flow.Group or Flow.Sketch) && block.Nodes.Count > 0)
                     {
                         set.Add("last:" + block.Name + ":" + block.Nodes[^1].Id.Value);
                     }
@@ -234,5 +226,17 @@ public static class References
         var before = Uses(from);
         var after = Uses(to);
         return [.. before.Where(b => after.TryGetValue(b.Key, out var a) && !a.SetEquals(b.Value)).Select(b => b.Key)];
+    }
+
+    /// <summary>The nodes whose inputs differ between two graphs (nodes in both), leaving aside what makes a node's
+    /// result from its blocks: a plain move may change that, and asks first, but never an input (F4 of
+    /// docs/format-4.md).</summary>
+    public static IReadOnlyList<NodeId> InputsChanged(Graph from, Graph to)
+    {
+        static HashSet<string> Inputs(IReadOnlySet<string> uses) =>
+            [.. uses.Where(u => !u.StartsWith("last:", StringComparison.Ordinal) && !u.StartsWith("items:", StringComparison.Ordinal))];
+        var before = Uses(from);
+        var after = Uses(to);
+        return [.. before.Where(b => after.TryGetValue(b.Key, out var a) && !Inputs(a).SetEquals(Inputs(b.Value))).Select(b => b.Key)];
     }
 }

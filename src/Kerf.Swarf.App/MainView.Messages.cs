@@ -73,21 +73,27 @@ public sealed partial class MainView
 
     // ----- Moving nodes, and asking first
 
-    /// <summary>The questions a maker can choose not to be asked again (C: what a maker mightn't expect is asked first).</summary>
-    private const string AskRelink = "ask.relink";
+    /// <summary>The questions a maker can choose not to be asked again (C: what a maker mightn't expect is asked first):
+    /// before a splice that changes what nodes use (F4 of docs/format-4.md).</summary>
+    private const string AskSplice = "ask.splice";
+
+    /// <summary>Asked before a plain move that changes what a block's owner gives: a branch's last node, a list's items, a
+    /// group's shape (F4).</summary>
+    private const string AskMove = "ask.move";
 
     /// <summary>Asked before deleting a node that something uses, or that decides what its block's owner gives (D2 of
     /// docs/format-4.md).</summary>
     private const string AskDelete = "ask.delete";
 
-    private static readonly string[] Questions = [AskRelink, AskDelete];
+    private static readonly string[] Questions = [AskSplice, AskMove, AskDelete];
 
     // ----- What an edit changed: said, not asked (D2, rule 4)
 
     private Told? _shownTold;
     private Graph? _toldOf;
     private bool _toldDismissed;
-    // Whether the delete about to be told was asked about first: what the question said isn't said again.
+    // Whether the edit about to be told (a delete, a splice, a move) was asked about first: what the question said isn't
+    // said again.
     private bool _askedDelete;
 
     /// <summary>
@@ -208,7 +214,8 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Moves the selected node one place, as the mode allows: a refusal says why; re-linking asks first.</summary>
+    /// <summary>Moves the selected node one place, as the mode says: a refusal says why; a splice that changes inputs, or
+    /// a move that changes what a block's owner gives, asks first.</summary>
     public Task MoveAsync(int by, MoveMode mode) =>
         Store.State.Selected is { } id ? ApplyMoveAsync(s => Moves.Step(s, id, by, mode)) : Task.CompletedTask;
 
@@ -216,33 +223,110 @@ public sealed partial class MainView
     public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, MoveOutcome> move, MoveMode mode) =>
         Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode)) : Task.CompletedTask;
 
+    /// <summary>
+    /// Makes a move, asking first where it says to (F4 of docs/format-4.md): "Splice fillet1? fillet1 will round plate;
+    /// cut1 will cut from fillet1." The answer is to the question asked: when it comes, the move is worked out again on
+    /// the state as it is then, and asked again if it would now do something else. Unasked ("Don't ask again"), what it
+    /// changed is said afterwards.
+    /// </summary>
     private async Task ApplyMoveAsync(Func<AppState, MoveOutcome> move)
     {
-        var outcome = move(Store.State);
-        if (outcome.Refused is { } refused)
+        string? agreed = null;
+        while (true)
         {
-            ShowMessage(refused, error: false, warning: true);
+            var at = Store.State;
+            var outcome = move(at);
+            if (outcome.Refused is { } refused)
+            {
+                ShowMessage(refused, error: false, warning: true);
+                return;
+            }
+
+            var key = outcome.Spliced ? AskSplice : AskMove;
+            var asked = outcome.Question is not null && Preferences?.Get(key) != "no";
+            if (asked && outcome.Question != agreed)
+            {
+                if (!await AskOnceAsync(key, outcome.Question!, outcome.Spliced ? "Splice" : "Move"))
+                {
+                    return;
+                }
+
+                agreed = outcome.Question;
+                continue; // worked out again on the state the answer came to
+            }
+
+            _askedDelete = asked;
+            Store.Dispatch(s => ReferenceEquals(s, at) ? outcome.State : move(s).State);
+            _askedDelete = false;
+            if (outcome.Note is { } note)
+            {
+                // What came with it is news; a carry that stopped short is a warning.
+                ShowMessage(note, error: false, warning: outcome.Carried.Count == 0);
+            }
+
+            return;
+        }
+    }
+
+    // ----- Cut, copy and paste (F4 of docs/format-4.md)
+
+    // What was copied or cut: kept by the view, not the document, so it can be pasted into a graph opened since.
+    private State.Clip? _clip;
+
+    private PaletteItem[] ClipboardCommands() =>
+    [
+        new("Copy the node", "Edit", Icons.Layers2, () => { if (Store.State.Selected is { } id) Copy(id); }, "Ctrl+C",
+            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph."),
+        new("Cut the node", "Edit", Icons.Scissors, () => { if (Store.State.Selected is { } id) _ = CutAsync(id); }, "Ctrl+X",
+            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it."),
+        new("Paste", "Edit", Icons.Layers, Paste, "Ctrl+V",
+            Description: "A copy of what was copied, after the selected node, which nothing uses yet. What it used that can't be seen there is taken away, and said."),
+    ];
+
+    /// <summary>Copies a node, with its blocks, to paste (Ctrl+C).</summary>
+    /// <summary>The node copied or cut, if any: the view's, not the document's.</summary>
+    internal State.Clip? CopiedNode => _clip;
+
+    public void Copy(NodeId id)
+    {
+        if (State.Clip.Of(Store.State.Graph, id) is { } clip)
+        {
+            _clip = clip;
+            ShowMessage($"Copied {Telling.Name(clip.From, id)}.", error: false);
+        }
+    }
+
+    /// <summary>Copies a node, then deletes it as Delete does, asking first where others use it (Ctrl+X).</summary>
+    public Task CutAsync(NodeId id)
+    {
+        if (State.Clip.Of(Store.State.Graph, id) is not { } clip)
+        {
+            return Task.CompletedTask;
+        }
+
+        _clip = clip;
+        return AskThenApplyAsync(s => Deleting.Plan(s.Graph, Store.Registry, id), s => Commands.DeleteNode(s, id, Store.Registry));
+    }
+
+    /// <summary>Pastes what was copied or cut after the selected node (Ctrl+V), or says why it can't.</summary>
+    public void Paste()
+    {
+        if (_clip is not { } clip)
+        {
+            ShowMessage("Nothing has been copied to paste: select a node and copy it first.", error: false, warning: true);
             return;
         }
 
-        if (outcome.Relinked.Count > 0)
+        string? refused = null;
+        Store.Dispatch(s =>
         {
-            var graph = Store.State.Graph;
-            var names = string.Join(", ", outcome.Relinked.Select(n => graph.Find(n)?.Node.Name ?? Tree.Label(graph, n)));
-            var question = $"Re-link? Moving it changes what {(outcome.Relinked.Count == 1 ? "this node uses" : "these nodes use")}: {names}. " +
-                           "A node that works on the node before it works on whichever is before it now, and one that used a node now inside an if or a loop uses its output; results may change. Undo puts it back.";
-            if (!await AskOnceAsync(AskRelink, question, "Move and re-link"))
-            {
-                return;
-            }
-        }
-
-        // Worked out again on the state when it's applied: the graph may have changed while asking.
-        Store.Dispatch(s => move(s).State);
-        if (outcome.Note is { } note)
+            var (state, why) = Commands.Paste(s, Store.Registry, clip);
+            refused = why;
+            return state;
+        });
+        if (refused is not null)
         {
-            // What came with it is news; a carry that stopped short is a warning.
-            ShowMessage(note, error: false, warning: outcome.Carried.Count == 0);
+            ShowMessage(refused, error: false, warning: true);
         }
     }
 

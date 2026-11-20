@@ -16,7 +16,7 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
     /// <summary>Whether the maker is asked first: something uses the node, or the node decides what its block's owner
     /// gives, or what is removed changes what a switch gives. A node nothing uses is deleted at once. A function's
     /// input is asked about only where a call gives it (<see cref="Deleting.PlanInputs"/>).</summary>
-    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owner is not null || Told.Case is not null;
+    public bool Asks { get; init; } = Told.Changes.Count > 0 || Told.Missing.Count > 0 || Told.Owners.Count > 0 || Told.Case is not null;
 
     /// <summary>The question's first word: "Delete" a node, "Remove" a case or a function's input.</summary>
     public string Verb { get; init; } = "Delete";
@@ -274,46 +274,8 @@ public static class Deleting
     /// owner will give: "Delete cut1? fillet1 will round plate instead." Or before a case or a function's input is
     /// removed: "Remove switch1's case a? fillet1 will round plate instead; for a, switch1 will give its default instead."
     /// </summary>
-    public static string Question(Graph graph, Registry registry, Deletion plan)
-    {
-        var told = plan.Told;
-        var sentences = new List<string>();
-        // One sentence for each input a message would name: by what the operation does to it where a word says that
-        // ("fillet1 will round plate instead"), else by the input ("cut1's tool will be cylinder1 instead").
-        foreach (var (_, changes) in Telling.Labels(graph, registry, told.Changes))
-        {
-            var change = changes[0];
-            var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
-            // What this input will use: as the delete writes it for this node (a case's nodes may hand on different bases).
-            var given = change.Now is { } now ? Telling.Given(graph, registry, change.Node, now)
-                : told.Base is null ? "something else" : NodeText.Argument(graph, registry, change.Node, told.Base);
-            sentences.Add(parameter?.Verb is { } verb ? $"{Telling.Name(graph, change.Node)} will {verb} {given} instead" : $"{Input(change, parameter)} will be {given} instead");
-        }
-
-        foreach (var (_, changes) in Telling.Labels(graph, registry, told.Missing))
-        {
-            var change = changes[0];
-            var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
-            // What it was, where that says more than the deleted node's name: a path into it, a sum.
-            var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
-            sentences.Add(parameter?.Verb is { } verb && parameter.Lead ? $"{Telling.Name(graph, change.Node)} will have nothing to {verb}" : $"{Input(change, parameter)} will be missing{was}");
-        }
-
-        string Input(InputChange change, Parameter? parameter) =>
-            $"{Telling.Name(graph, change.Node)}'s {parameter?.DisplayName.ToLowerInvariant() ?? change.Parameter}";
-
-        if (told.Case is { } @case && Telling.Case(graph, @case, now: false) is { } changed)
-        {
-            sentences.Add(changed);
-        }
-
-        if (told.Owner is { } owner && Telling.Owner(graph, owner, now: false) is { } said)
-        {
-            sentences.Add(said);
-        }
-
-        return $"{plan.Verb} {plan.Name}? {string.Join("; ", sentences)}.";
-    }
+    public static string Question(Graph graph, Registry registry, Deletion plan) =>
+        $"{plan.Verb} {plan.Name}? {string.Join("; ", Telling.Will(graph, registry, plan.Told, instead: true))}.";
 
     /// <summary>Whether nothing uses a node, and that is worth saying: it has no users, isn't the last node of its
     /// block (whose result is its owner's, or the graph's), and isn't in a list (every node there is an item), a

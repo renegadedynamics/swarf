@@ -29,6 +29,15 @@ it is said, by name, with each change able to be put back. Deleting what others 
 node of a block, whose owner then gives something else. Either way no node comes to use something different without
 the maker having been told or asked (C7, C15). Splicing (F4) will be asked too.*
 
+*Changed (owner's terms of 19 November 2026; [format-4.md](format-4.md), D2, pull request F4, 20 November 2026): the
+rule gains **a plain move is never asked about what it uses, since it changes no input; splicing a node, or a move that
+changes what a block gives, is asked.** Each has its own "Don't ask again" (`ask.splice`, `ask.move`); unasked, what
+it changed is said afterwards instead, in the question's own sentences ("Spliced fillet1: fillet1 now rounds plate;
+cut1 now cuts from fillet1."; `Telling.Will` with `done`), so the two can't disagree. In both, and wherever a message
+or a tool's reply puts a reference to an if, a switch or a loop from inside its blocks into words, it says what that
+means there (`Telling.Argument`: "what test works on (plate)", "drilled's running result"), as the name alone means the
+owner's output outside it. The question to re-link (`ask.relink`) is gone with re-linking.*
+
 *19 November 2026, format 4 (owner's terms; [format-4.md](format-4.md), D14, pull request F2): **one word per idea,**
 in the code, the file, the guide, the assistant tools and here. The text below keeps the words it was written with,
 under its dates; read them through this glossary. New text uses the new words.*
@@ -49,6 +58,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | What a block "starts from" | **From** (`from`), the input of an if, a switch and the loops | C8 (F3a) |
 | (new) | **Lead**: the input a new node fills from the node before. **Base**: the input whose shape a node's result carries on (`Operation.Chain`). A Cut's lead is its tool, its base its target | C7, C11 (F3b) |
 | A reference to a node that has gone | **A missing input** (`Missing`, `"missing"` in the file): what the input was, and what was deleted | C7, C13 (F3b) |
+| Moving a node on its own, re-linking (`MoveMode.Relink`) | **Splicing** (`MoveMode.Splice`, Shift): out as a delete takes it, in as an add puts it | C7 (F4) |
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
 
 *Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
@@ -314,7 +324,57 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - *Until later pull requests:* a Sketch has no plane until F11, so "boss's plane" is today a Place's plane (a face); Fillet, Chamfer, Shell and Draft still take a Shape, their lead and base, with their selector kept on the
     same solid, until a selection carries its shape (F5); a new Fillet still selects the top edges (D7, F5); and no
     selector step names a node until the made-by step (F14), so nothing of a selector but its solid can change here.
-    Move, Shift-move and paste are unchanged (F4).
+    Move, Shift-move and paste are unchanged (F4). *(F4 has since changed them: the bullet below.)*
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F4, 20 November 2026): **a plain
+  move never changes what a node uses, Shift splices, and paste follows duplicate.** This replaces, under the first
+  bullet above, "Moving a node on its own", and the rest of "the row above" as a rule for moves: a run is a picture.
+  The standing rule now covers moves and paste: after any move, splice or paste, no node uses something different, or
+  gives a different result, without the maker having been told or asked. `EditSweepTests` keeps it: every node moved
+  to every place it can reach, plainly and spliced, and by the keys' steps; the assistants' move; and every node
+  pasted after every node.
+  - **A plain move** (`MoveMode.Carry`: drag, Alt+arrows, the assistants' `move`): every reference stays. A node can't
+    sit above what it uses, so going up it collects what it uses as it passes it, and going down it pushes along what
+    uses it, from the real dependencies alone (`Dependencies`, references followed through paths); nodes joined by the
+    rail no longer move as one (`Moves.Run` is for the rail only), and nothing pins a block's first node. Into and out
+    of groups, lists, ifs and loops, references are written again (`References.Rewrite`); a move that would leave a
+    node unable to reach what it used (into an if or a loop, a node used from outside it; a node below what it uses;
+    a node out of the loop whose count it takes; a node referring to its loop's running result out of it) is refused,
+    saying why and, where the node can be spliced, offering Shift. A move that changes **what a block gives** (an if's
+    branch, a switch's case, a loop's body or condition and a function, their last node; a group, its shape; a list,
+    its items in number or order: `Moves.Owners`) is **asked first** ("Move box2? test's then branch will give eased
+    instead."), as the change is to a result the maker didn't touch. Until F4 such moves were refused without Shift,
+    and a group's shape changed with no word.
+  - **A splice** (`MoveMode.Splice`, `Moves.Splice`: Shift with a drag or Alt+arrows) is a delete followed by an add,
+    by the same code: taken out as `Deleting.Plan` takes a node out (its users handed its base, or left missing where
+    it doesn't fit), and put in where it lands with its base given by the add's rule 1 (`Chains.Above`, `Chains.Fits`;
+    for a Join, a Cut or an Intersect, the target by rule 2, `Chains.Target`), then taking that node's place for
+    everything below by rule 3 (`Chains.TakePlace`). One account (`Told`, `Moved`), an input handed on and given the
+    node again being no change. **Asked first**, naming every input that changes, in worked case 10's words: "Splice
+    fillet1? fillet1 will round plate; cut1 will cut from fillet1." (`Telling.Will`, shared with a delete's question).
+    Only a node with a base can be spliced; one with none, or where nothing above its new place gives what its base
+    takes, is refused, saying why, and no input is taken away in silence (an If's From at the top of a block was).
+    A drag works the splice out from where it began to where the node is, never one splice on another.
+  - **Paste** (`Commands.Paste`, `Clip`; Ctrl+C, Ctrl+X, Ctrl+V, Cmd on a Mac) follows duplicate, sharing its copying
+    (`CopyOf`): new ids, references inside pointing inside, references out kept where they can be seen from where it
+    lands; after the selected node, which nothing uses. A name free there is kept (a cut node pasted keeps its name);
+    one taken takes its next free number. A reference out of it that can't be seen there (below, inside another's
+    block, in another graph; a loop's count or a function's input outside them) is taken away and said ("1 input is
+    missing, as what it used can't be seen where it was pasted: box2's height"); where a default would stand in, as a
+    missing input whose words say why (`Missing.Gone`, "can't be seen where this was pasted", C13). The clip is kept by
+    the view, not the document, so it can be pasted into a graph opened since; the app has one graph to a window, so
+    there are no two open at once. Cut is copy, then delete as Delete does. A paste is said, not asked, as a duplicate
+    is. A reference to a node that held the original but doesn't hold the copy, or the other way round, is taken away
+    too, as it would mean something else (an If's or a loop's block's start inside it, its result outside). A pasted
+    call means the function it called (`Commands.SameFunction`: the same inputs, and the same body but for ids): where
+    the graph has none of that name, the function comes with it; where it has another, the copied one comes under a
+    free name ("Hole2"), and that is said (`Told.Functions`). Bringing it was chosen over refusing, as a refusal would
+    leave no way to bring the call across at all, and the copy is said by name, so the maker can delete it or point
+    the call at the graph's own.
+  - **No reference a node can't see** (C13): the file's check refuses one, so the store refuses any edit that would
+    make one.
+  - **The parameters' order is said.** The C# export's method takes the graph's parameters in the graph's order (C8),
+    so any edit that puts them in another order, a move above all, says so in its account (`Told.Parameters`): "The
+    exported method's arguments are now holes, length."
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
 November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:
@@ -677,6 +737,14 @@ each older format version is kept, with tests.
   or an axis goes is refused, as anything of the wrong kind is. The kept files were written again: 76 results, 70
   unchanged; one changed, the sketched link's placed boss, as intended (C20); `sketch.on-face`'s went, and the five new
   operations' came.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F4, 20 November 2026): **draft
+  7. A reference its node can't see is refused,** closing the parenthesis above: no move, splice or paste leaves one
+  (C7), so `GraphCheck`, on reading, on saving and on every edit, refuses a reference to a node that isn't above its
+  user in its block, above a block it is in or one of those blocks' owners (a path's root likewise), and a loop's
+  variable used outside that loop, naming the place: `node "moved", argument "shape": it refers to "plate", which it
+  can't see: …`. **A missing input may say what became of its source** (`"gone"`), written only when it isn't "was
+  deleted": a paste writes "can't be seen where this was pasted", and the node's error says that, not that something
+  was deleted. The kept files were written again at draft 7 (F9 had taken 6); only the draft changed.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -748,6 +816,14 @@ written inline in an argument.
   words: `Telling` writes them from the graph as it stands. A delete's question is the same record worked out
   beforehand (`Deleting.Plan`), so what is asked and what is done can't differ. New commands: `Duplicate`, `Swap`,
   `PutBack`, `TakePlace` (for the tools, which set a new node's inputs before it takes its place).
+- *Changed* (pull request F4, 20 November 2026): **a move's account is part of the state too.** A splice sets
+  `AppState.Told` (`Told.Moved`) with every input it changes and what blocks' owners now give (`Told.Owners`, as a move
+  can change two: the block it leaves and the one it enters); a plain move sets it only when a block's owner gives
+  something else. A move is worked out as a whole before it is made (`MoveOutcome`, with its question), so what is
+  asked is what is done, and it is worked out again when the answer comes, and asked again if it would now do
+  something else (`MainView.ApplyMoveAsync`). A paste sets it as a duplicate does, with the inputs it took away
+  (`Told.Pasted`). What was copied (`Clip`) is the view's, not the state's: it isn't an edit, and outlives the
+  document.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).

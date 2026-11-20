@@ -33,6 +33,32 @@ namespace Kerf.Swarf.App.Tests;
 /// assistants' add, delete, duplicate and set on every node; and every edit undone and redone, the graph returning
 /// exactly, with what was said of it.
 /// </para>
+/// <para>
+/// Since F4 it covers moves and paste too: every node moved to every place it can reach (every index of every block of
+/// the graph or the function it is in, up, down, into and out of each block, to the top and to the bottom), plainly and
+/// spliced, and by the keys' one step up, down, in and out; the assistants' move up, down, in and out; and every node
+/// pasted after every node and at the end. A plain move must change no input at all; what any move changes (a splice's
+/// inputs, what a block's owner gives) must be asked first, and named in the question; a paste must say each input it
+/// took away. And a refused move must be refused saying why.
+/// </para>
+/// <para>
+/// Since the review of F4: a duplicate's and a paste's own nodes are compared too, each with its original, as the
+/// results above are only of nodes there before the edit; and a refused plain move must have had a reason, found apart
+/// from the move's code: the node moved there alone would lose a reference, leave one its node can't see, change an
+/// input or what a block gives, or break a sketch's rules.
+/// </para>
+/// <para>
+/// What this can't prove, said plainly. What excuses a changed result (<see cref="Follows"/>) is built from the product's
+/// own account: a node is excused for following from one the edit reported, so an account that reported too much would
+/// excuse too much; the checks that what is said is true (<see cref="Untrue"/>) narrow this, but don't close it. And a
+/// refusal is checked for having a reason, not for being the only answer: where moving the node alone would do harm but
+/// carrying something with it wouldn't, a refusal is not caught.
+/// </para>
+/// <para>
+/// Its time: each result is measured once (the evaluator's cache gives a result it already worked out as the same
+/// object), and the assistants' tools share the sweep's evaluator. About 55 seconds for the eight graphs on the owner's
+/// machine, where it took about four minutes before.
+/// </para>
 /// </summary>
 public sealed class EditSweepTests
 {
@@ -192,13 +218,14 @@ public sealed class EditSweepTests
 
     [Theory]
     [MemberData(nameof(Graphs))]
-    public async Task After_any_add_delete_or_duplicate_no_node_uses_something_different_unsaid(string name)
+    public async Task After_any_add_delete_duplicate_move_or_paste_no_node_uses_something_different_unsaid(string name)
     {
         var graph = GraphOf(name);
         var evaluator = new Evaluator();
         var before = await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var start = AppState.Empty with { Graph = graph };
         var (edits, compared, undos, putBacks, tooled) = (0, 0, 0, 0, 0);
+        var (moved, spliced, pasted, refused, reasoned) = (0, 0, 0, 0, 0);
         var failures = new List<string>();
 
         // Every node, in the graph and its functions' bodies. What is inside a sketch is its drawing, edited in sketch
@@ -225,7 +252,7 @@ public sealed class EditSweepTests
                 continue;
             }
 
-            await Check($"duplicate {label}", Commands.Duplicate(at, Registry, node.Id));
+            await Check($"duplicate {label}", Commands.Duplicate(at, Registry, node.Id), copied: node.Id);
             foreach (var kind in Kinds)
             {
                 var added = Commands.AddNode(at, Registry, kind);
@@ -262,6 +289,10 @@ public sealed class EditSweepTests
 
             // The assistants' tools, on a workspace of their own: what they reply is what is said.
             await Tools(label, node);
+
+            // Moved everywhere it can go, both ways; and pasted after every node.
+            await Moving(label, node, at);
+            await Pasting(label, node);
         }
 
         // Each function's inputs, removed one at a time: asked where a call gives it, said always.
@@ -280,14 +311,18 @@ public sealed class EditSweepTests
         Assert.True(edits > 30 && compared > edits, $"{name}: only {edits} edits, {compared} nodes compared.");
         // How much was covered, in the test's output (dotnet test --logger "console;verbosity=detailed").
         TestContext.Current.TestOutputHelper?.WriteLine(
-            $"{name}: {edits} edits ({tooled} by the assistants' tools), {compared} node results compared, {undos} undone and redone, {putBacks} put back.");
+            $"{name}: {edits} edits ({tooled} by the assistants' tools; {moved} plain moves, {spliced} splices, {pasted} pastes, {refused} moves refused, {reasoned} plain ones checked for a reason), " +
+            $"{compared} node results compared, {undos} undone and redone, {putBacks} put back.");
+        // The constrained link has nothing to splice: its sketch and its extrusion each make something of their own.
+        Assert.True(moved > 0 && pasted > 0 && (spliced > 0 || name == "constrained-link"), $"{name}: {moved} moves, {spliced} splices, {pasted} pastes.");
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null, string? words = null,
-                         IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null)
+                         IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null, AppState? from = null,
+                         IReadOnlyCollection<NodeId>? moved = null, NodeId? copied = null)
         {
             edits++;
             Assert.NotSame(graph, after.Graph);
-            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone);
+            var (problems, nodes) = await Problems(graph, before, evaluator, after, deleted, question, words, about, gone, moved, copied);
             compared += nodes;
             failures.AddRange(problems.Select(p => $"{edit}: {p}"));
 
@@ -343,6 +378,95 @@ public sealed class EditSweepTests
             }
         }
 
+        // Every place a node can be moved to, plainly and spliced, and the keys' steps (F4).
+        async Task Moving(string label, Node node, AppState at)
+        {
+            var place = graph.Find(node.Id)!;
+            foreach (var mode in new[] { MoveMode.Carry, MoveMode.Splice })
+            {
+                // Each with where the node alone would go (null where there is nowhere: first already, no block above).
+                var outcomes = new List<(string What, MoveOutcome Outcome, Slot? Alone)>();
+                foreach (var slot in Slots(graph, node.Id))
+                {
+                    outcomes.Add(($"to {Where(slot)}", Moves.Into(at, node.Id, slot, mode), slot));
+                }
+
+                var (owner, block) = place.Owners.Count > 0 ? ((NodeId?)place.Owners[^1].Owner.Id, place.Owners[^1].Block) : (null, null);
+                var above = place.Index > 0 && place.Nodes[place.Index - 1].Blocks.Count > 0 ? place.Nodes[place.Index - 1] : null;
+                var outer = owner is { } o ? graph.Find(o) : null;
+                outcomes.Add(("one up", Moves.Step(at, node.Id, -1, mode), place.Index > 0 ? new Slot(owner, block, place.Index - 1) : null));
+                outcomes.Add(("one down", Moves.Step(at, node.Id, 1, mode), place.Index + 1 < place.Nodes.Count ? new Slot(owner, block, place.Index + 2) : null));
+                outcomes.Add(("in", Moves.In(at, node.Id, mode), above is null ? null : new Slot(above.Id, above.Blocks[^1].Name, above.Blocks[^1].Nodes.Count)));
+                outcomes.Add(("out", Moves.Out(at, node.Id, mode),
+                    outer is null ? null : new Slot(outer.Owners.Count > 0 ? outer.Owners[^1].Owner.Id : null, outer.Owners.Count > 0 ? outer.Owners[^1].Block : null, outer.Index + 1)));
+                foreach (var (what, outcome, alone) in outcomes)
+                {
+                    var edit = $"{(mode == MoveMode.Carry ? "move" : "splice")} {label} {what}";
+                    if (!outcome.Moved || ReferenceEquals(outcome.State.Graph, at.Graph))
+                    {
+                        refused++;
+                        if (!outcome.Moved && string.IsNullOrWhiteSpace(outcome.Refused))
+                        {
+                            failures.Add($"{edit}: refused without saying why.");
+                        }
+
+                        // A refused plain move must have had a reason: the node moved there alone, every reference kept
+                        // meaning what it meant where a path can say it, would lose a reference, leave one its node can't
+                        // see (above all, a node above what it uses), change an input or what a block gives, or break a
+                        // sketch's rules. Moved alone and harmless, nothing needed carrying and the refusal was wrong.
+                        if (mode == MoveMode.Carry && !outcome.Moved && alone is { } to)
+                        {
+                            reasoned++;
+                            if (Harmless(graph, node.Id, to) is { } why)
+                            {
+                                failures.Add($"{edit}: refused (\"{outcome.Refused}\"), though {why}.");
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    // A plain move changes no input, ever; what any move changes is asked first.
+                    if (mode == MoveMode.Carry && References.InputsChanged(graph, outcome.State.Graph) is { Count: > 0 } inputs)
+                    {
+                        failures.Add($"{edit}: a plain move changed what {Called(outcome.State.Graph, inputs[0])} uses.");
+                    }
+
+                    if (References.Changed(graph, outcome.State.Graph).Count > 0 && outcome.Question is null)
+                    {
+                        failures.Add($"{edit}: it changes what a node uses, or what a block gives, and isn't asked.");
+                    }
+
+                    await Check(edit, outcome.State, words: outcome.Question ?? "", from: at, moved: [node.Id, .. outcome.Carried]);
+                    _ = mode == MoveMode.Carry ? moved++ : spliced++;
+                }
+            }
+        }
+
+        // The node copied, and pasted after every node, and at the end of the graph (F4).
+        async Task Pasting(string label, Node node)
+        {
+            if (Clip.Of(graph, node.Id) is not { } clip)
+            {
+                return;
+            }
+
+            var targets = Tree.AllNodes(graph).Where(t => Tree.SketchOf(graph, t.Id) is null).Select(t => (NodeId?)t.Id).Append(null);
+            foreach (var target in targets)
+            {
+                var at = start with { Selected = target, Editing = target is { } t ? graph.Find(t)!.Function?.Id : null };
+                var (after, why) = Commands.Paste(at, Registry, clip);
+                if (why is not null)
+                {
+                    refused++;
+                    continue;
+                }
+
+                await Check($"paste {label} after {(target is { } x ? Called(graph, x) : "the end")}", after, from: at, copied: node.Id);
+                pasted++;
+            }
+        }
+
         // The assistants' add, delete, duplicate and set on a node, each on its own copy of the graph: no question is
         // asked, and the reply is where what changed is said.
         async Task Tools(string label, Node node)
@@ -353,9 +477,12 @@ public sealed class EditSweepTests
             }
 
             var address = Assist.Addresses.Of(graph, node.Id);
-            async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null)
+            async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null,
+                            NodeId? copied = null)
             {
-                var w = new Assist.FileWorkspace(graph);
+                // The sweep's evaluator, shared: a workspace of its own would work the whole graph out again from nothing, twice
+                // for every call, which was most of the tools' time.
+                var w = new Assist.FileWorkspace(graph, evaluator: evaluator);
                 var tools = new Assist.AssistantTools(w);
                 var at = w.State;
                 string reply;
@@ -371,13 +498,19 @@ public sealed class EditSweepTests
 
                 if (!ReferenceEquals(graph, w.State.Graph))
                 {
-                    await Check($"the tools' {what} {label}", w.State, deleted, question: "", words: reply, about: about, from: at);
+                    await Check($"the tools' {what} {label}", w.State, deleted, question: "", words: reply, about: about, from: at, copied: copied);
                     tooled++;
                 }
             }
 
             await Call("delete", t => t.Delete(address, TestContext.Current.CancellationToken), deleted: node.Id);
-            await Call("duplicate", t => t.Duplicate(address, TestContext.Current.CancellationToken));
+            foreach (var how in new[] { "up", "down", "in", "out" })
+            {
+                // The assistants' move is the plain move: it never changes an input, and its reply says what moved with it.
+                await Call($"move {how}", t => t.Move(address, how, TestContext.Current.CancellationToken));
+            }
+
+            await Call("duplicate", t => t.Duplicate(address, TestContext.Current.CancellationToken), copied: node.Id);
             foreach (var kind in new[] { "op.fillet", "op.cut", "part.cylinder" })
             {
                 await Call($"add {kind} after", t => t.Add(kind, after: address, cancellationToken: TestContext.Current.CancellationToken));
@@ -392,6 +525,62 @@ public sealed class EditSweepTests
             }
         }
     }
+
+    /// <summary>Every place a node could be moved to among the nodes it is with (the graph's, or its function's): every
+    /// index of the top block and of every block in it, but its own blocks.</summary>
+    private static IEnumerable<Slot> Slots(Graph graph, NodeId id)
+    {
+        var place = graph.Find(id)!;
+        var top = place.Function?.Body ?? graph.Nodes;
+        var own = Deleting.Inside(place.Node);
+        for (var i = 0; i <= top.Count; i++)
+        {
+            yield return new Slot(null, null, i);
+        }
+
+        foreach (var owner in new Graph(top).AllNodes().Where(n => !own.Contains(n.Id)))
+        {
+            foreach (var block in owner.Blocks)
+            {
+                for (var i = 0; i <= block.Nodes.Count; i++)
+                {
+                    yield return new Slot(owner.Id, block.Name, i);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Null if moving a node alone to a slot (its index as among the nodes there now) would do harm a plain move must
+    /// refuse; else what shows it wouldn't. Harm: a reference that can't be written to reach what it reached, one its
+    /// node couldn't see (one below it among them), an input that would mean something else, a block giving something
+    /// else, or a sketch's rules broken. Worked out here, apart from the move's own code, by the graph's plainest edits.
+    /// </summary>
+    private static string? Harmless(Graph graph, NodeId id, Slot slot)
+    {
+        var place = graph.Find(id)!;
+        var node = place.Node;
+        var owner = place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : (NodeId?)null;
+        var block = place.Owners.Count > 0 ? place.Owners[^1].Block : null;
+        var index = slot.Owner == owner && slot.Block == block && slot.Index > place.Index ? slot.Index - 1 : slot.Index;
+        if (slot.Owner == owner && slot.Block == block && index == place.Index)
+        {
+            return null; // where it is already
+        }
+
+        var without = graph.Remove(id);
+        var alone = slot.Owner is { } o ? without.InsertInto(o, slot.Block!, index, node)
+            : place.Function is { } f ? without.InsertIntoFunction(f.Id, index, node) : without.Insert(index, node);
+        var (moved, lost) = References.Rewrite(graph, alone);
+        if (lost.Count > 0 || Moves.Invalid(moved) is not null || References.InputsChanged(graph, moved).Count > 0 || Moves.Owners(graph, moved, Registry).Count > 0)
+        {
+            return null;
+        }
+
+        return "moved there alone it keeps every input, every block's result, and every node below what it uses";
+    }
+
+    private static string Where(Slot slot) => slot.Owner is null ? $"the top, at {slot.Index}" : $"{slot.Block} of {slot.Owner.Value.Value}, at {slot.Index}";
 
     [Fact]
     public async Task The_checks_catch_an_edit_that_changes_something_and_says_nothing()
@@ -441,6 +630,12 @@ public sealed class EditSweepTests
         var untrue = added with { Graph = added.Graph.Replace(added.Graph[corners.Id].WithArgument("shape", new NodeReference(plate.Id))) };
         Assert.Contains(await Of(untrue), p => p.StartsWith("it says corners's shape is now", StringComparison.Ordinal) || p.Contains("and it isn't.", StringComparison.Ordinal));
 
+        // A plain move refused for no reason: moved alone, a node nothing uses and that uses nothing harms nothing, and the
+        // check says so; one moved below what uses it is harm, and the check finds the reason.
+        var (a, b) = (Node.Create("part.box", 1), Node.Create("part.box", 1));
+        Assert.NotNull(Harmless(Graph.Of(a, b), b.Id, new Slot(null, null, 0)));
+        Assert.Null(Harmless(graph, plate.Id, new Slot(null, null, 2)));
+
         // A switch's case removed in silence: the review of F3b's find.
         var switched = Switched();
         var switchedBefore = await evaluator.Evaluate(switched, TestContext.Current.CancellationToken);
@@ -465,9 +660,12 @@ public sealed class EditSweepTests
     /// <param name="about">Nodes the edit was about, which may use something else unsaid (the node set, swapped or put
     /// back).</param>
     /// <param name="gone">Every node the edit removed (a case's nodes), as well as <paramref name="deleted"/>.</param>
+    /// <param name="moved">The nodes a move moved.</param>
+    /// <param name="copied">For a duplicate or a paste: the node copied, whose copy is the edit's new node.</param>
     private static async Task<(List<string> Problems, int Compared)> Problems(Graph graph, IReadOnlyDictionary<NodeId, Value> before, Evaluator evaluator, AppState after,
                                                                               NodeId? deleted, string? question, string? words = null,
-                                                                              IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null)
+                                                                              IReadOnlyCollection<NodeId>? about = null, IReadOnlySet<NodeId>? gone = null,
+                                                                              IReadOnlyCollection<NodeId>? moved = null, NodeId? copied = null)
     {
         var failures = new List<string>();
 
@@ -490,7 +688,7 @@ public sealed class EditSweepTests
             reported.Add(change.Node);
         }
 
-        if (told?.Owner?.Owner is { } owner)
+        foreach (var owner in told?.Owners.Select(o => o.Owner).OfType<NodeId>() ?? [])
         {
             reported.Add(owner);
         }
@@ -516,12 +714,15 @@ public sealed class EditSweepTests
         }
 
         // A function isn't a node: one whose result changed is reported by its name.
-        if (told?.Owner?.Function is { } function && !said.Contains(graph.Function(function)!.Name, StringComparison.Ordinal))
+        foreach (var function in told?.Owners.Select(o => o.Function).OfType<string>() ?? [])
         {
-            failures.Add($"the function {function} gives something else, and \"{said}\" doesn't name it.");
+            if (!said.Contains(graph.Function(function)!.Name, StringComparison.Ordinal))
+            {
+                failures.Add($"the function {function} gives something else, and \"{said}\" doesn't name it.");
+            }
         }
 
-        if (question is not null && words is null && (question.Length > 0) != (reported.Count > 0 || told?.Owner is not null))
+        if (question is not null && words is null && (question.Length > 0) != (reported.Count > 0 || told?.Owners.Count > 0))
         {
             failures.Add($"{(question.Length > 0 ? "asked, with nothing to ask about" : "not asked, though it changes something")}: \"{question}\".");
         }
@@ -539,7 +740,9 @@ public sealed class EditSweepTests
         }
 
         // 3. Every node whose result changed is one of those, or follows from one.
-        var follows = Follows(after.Graph, [.. reported, .. about ?? []], told?.Node, told?.Owner?.Function);
+        // A node moved, and what is in it, gives what it gives where it now is (in a branch not taken, nothing): that is
+        // the move itself, which the maker made, not a change to another node.
+        var follows = Follows(after.Graph, [.. reported, .. about ?? [], .. (moved ?? []).SelectMany(m => after.Graph.Find(m) is { } p ? Deleting.Inside(p.Node) : [])], told?.Node, told?.Owners.Select(o => o.Function).OfType<string>().ToList() ?? []);
         var results = await evaluator.Evaluate(after.Graph, TestContext.Current.CancellationToken);
         var compared = 0;
         foreach (var (id, was) in before)
@@ -553,6 +756,37 @@ public sealed class EditSweepTests
             if (Measure(was) != Measure(now) && !follows.Contains(id))
             {
                 failures.Add($"{Called(after.Graph, id)} changed from {Measure(was)} to {Measure(now)}, and nothing said so.");
+            }
+        }
+
+        // 4. A copy (a duplicate or a paste) gives what its original gave, node for node, unless what makes the difference
+        // was said: an input of the copy taken away (a missing input, which says why) and what follows from it. The nodes
+        // above compare only what was there before the edit, so without this a copy whose reference was kept but came to
+        // mean something else where it landed (the review of F4's find: a node pasted out of the if it worked inside)
+        // would give another result in silence.
+        if (copied is { } source && told?.Node is { } made && graph.Find(source) is { } original && after.Graph.Find(made) is { } copy)
+        {
+            var pairs = Deleting.Inside(original.Node).Zip(Deleting.Inside(copy.Node)).ToList();
+            var explained = Follows(after.Graph, [.. told.Missing.Select(c => c.Node).Where(n => pairs.Any(p => p.Second == n))], null, []);
+            // A block whose owner fails for what was taken away doesn't run what is in it.
+            explained.UnionWith([.. explained.SelectMany(n => after.Graph.Find(n) is { } p ? Deleting.Inside(p.Node) : [])]);
+            foreach (var (from, to) in pairs)
+            {
+                // In a branch not taken a node gives nothing, as a node moved there does: where the maker put it (or the
+                // original), not a change, and nothing to compare.
+                if (!before.TryGetValue(from, out var was) || !results.TryGetValue(to, out var now) || explained.Contains(to) ||
+                    now is ErrorValue { Code: "swarf.not-taken" } || was is ErrorValue { Code: "swarf.not-taken" })
+                {
+                    continue;
+                }
+
+                compared++;
+                // An error's cause is a node inside the copy where it was one inside the original: the same cause.
+                var gives = pairs.Aggregate(Measure(now), (text, p) => text.Replace(p.Second.Value, p.First.Value, StringComparison.Ordinal));
+                if (gives != Measure(was))
+                {
+                    failures.Add($"the copy {Called(after.Graph, to)} gives {gives} where {Called(graph, from)} gives {Measure(was)}, and nothing said why.");
+                }
             }
         }
 
@@ -592,15 +826,20 @@ public sealed class EditSweepTests
             }
         }
 
-        if (told.Owner is { Owner: { } owner, Now: var now, Gives: var gives, Block: var block } && s.Graph.Find(owner)?.Node.Block(block) is { } inside)
+        foreach (var change in told.Owners)
         {
+            if (change is not { Owner: { } owner, Now: var now, Gives: var gives, Block: var block } || s.Graph.Find(owner)?.Node.Block(block) is not { } inside)
+            {
+                continue;
+            }
+
             var gave = gives switch
             {
                 OwnerGives.Items => (NodeId?)null,
                 OwnerGives.Shape => Flow.ShapeOf(s.Graph[owner], Registry.Find)?.Id,
                 _ => inside.Nodes.Count > 0 ? inside.Nodes[^1].Id : null,
             };
-            if (gives == OwnerGives.Items ? inside.Nodes.Count != told.Owner.Items : gave != now)
+            if (gives == OwnerGives.Items ? inside.Nodes.Count != change.Items : gave != now)
             {
                 yield return $"it says what {Called(s.Graph, owner)} gives, and it doesn't.";
             }
@@ -614,7 +853,7 @@ public sealed class EditSweepTests
     /// that uses one of those (so on down the chain), every node that holds one in its blocks, every node of a sketch
     /// that does (a sketch is solved as one), and every call of a function the edit reported or whose body holds one.
     /// </summary>
-    private static HashSet<NodeId> Follows(Graph graph, HashSet<NodeId> reported, NodeId? made, string? function)
+    private static HashSet<NodeId> Follows(Graph graph, HashSet<NodeId> reported, NodeId? made, IReadOnlyList<string> reportedFunctions)
     {
         var follows = new HashSet<NodeId>(reported);
         if (made is { } node && graph.Find(node) is { } place)
@@ -623,11 +862,7 @@ public sealed class EditSweepTests
         }
 
         var uses = new Dependencies(graph);
-        var functions = new HashSet<string>(StringComparer.Ordinal);
-        if (function is not null)
-        {
-            functions.Add(function);
-        }
+        var functions = new HashSet<string>(reportedFunctions, StringComparer.Ordinal);
 
         var all = Tree.AllNodes(graph);
         for (var grew = true; grew;)
@@ -657,12 +892,25 @@ public sealed class EditSweepTests
     /// bounds; a number; a list's items; a group's shape (its named nodes are reached by name, which is a use); an
     /// error's code and the node that is its cause (its words name nodes by their places, which an edit moves); and
     /// every warning's code.</summary>
-    private static string Measure(Value value)
+    /// <remarks>Measured once for each result: the evaluator serves a result its cache holds as the same object, so most
+    /// of the thousands of comparisons are of results already measured. Measuring them again, with a shape's bounds
+    /// worked out six times over, was three quarters of the sweep's time.</remarks>
+    private static string Measure(Value value) => Measured.GetValue(value, MeasureOf);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, string> Measured = new();
+
+    private static string MeasureOf(Value value)
     {
         static string F(double x) => Math.Round(x, 4).ToString("0.####", CultureInfo.InvariantCulture);
-        static string Shape(ModelShape shape) => shape.Faces().Count == 0 && shape.Edges().Count == 0 ? "empty"
-            : $"{shape.Faces().Count}f {shape.Edges().Count}e area {F(shape.Area)} from {F(shape.Bounds().Min.X)},{F(shape.Bounds().Min.Y)},{F(shape.Bounds().Min.Z)} " +
-              $"to {F(shape.Bounds().Max.X)},{F(shape.Bounds().Max.Y)},{F(shape.Bounds().Max.Z)}";
+        static string Shape(ModelShape shape)
+        {
+            var (faces, edges) = (shape.Faces().Count, shape.Edges().Count);
+            var bounds = shape.Bounds();
+            return faces == 0 && edges == 0 ? "empty"
+                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Min.X)},{F(bounds.Min.Y)},{F(bounds.Min.Z)} " +
+                  $"to {F(bounds.Max.X)},{F(bounds.Max.Y)},{F(bounds.Max.Z)}";
+        }
+
         var said = value switch
         {
             PartValue p => $"solid {p.Part.Solids().Count}s volume {F(p.Part.Volume)} {Shape(p.Part)}",

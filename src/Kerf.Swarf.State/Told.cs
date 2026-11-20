@@ -30,7 +30,13 @@ public enum OwnerGives
 /// and what it gives now: a node, or nothing (an empty branch gives what its if is given; an empty function, nothing);
 /// for a list, how many items.
 /// </summary>
-public sealed record OwnerChange(NodeId? Owner, string? Function, string Block, OwnerGives Gives, NodeId? Now, int Items = 0);
+/// <param name="Reordered">For a list whose items are the same in number: that they are in another order (a move).</param>
+public sealed record OwnerChange(NodeId? Owner, string? Function, string Block, OwnerGives Gives, NodeId? Now, int Items = 0, bool Reordered = false);
+
+/// <summary>A function brought into the graph with a pasted call of it (F4, as the review found): a call means the
+/// function it called, so where this graph had none of that name it comes with the call, and where this graph's of that
+/// name is another function (<paramref name="Instead"/>, its name), the copy's comes under a free name.</summary>
+public sealed record BroughtFunction(string Id, string? Instead);
 
 /// <summary>A switch's case added or removed (D2 of docs/format-4.md, as the review of F3b found): either changes what
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
@@ -45,8 +51,16 @@ public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 /// </summary>
 public sealed record Told
 {
-    /// <summary>The node added or duplicated; null after a delete.</summary>
+    /// <summary>The node added or duplicated; null after a delete or a move.</summary>
     public NodeId? Node { get; init; }
+
+    /// <summary>The node moved (F4 of docs/format-4.md): spliced, so that the inputs below say what each now uses; or
+    /// moved plainly, changing only what a block's owner gives.</summary>
+    public NodeId? Moved { get; init; }
+
+    /// <summary>After a paste: the inputs of the pasted nodes that referred to what can't be seen where they landed, and
+    /// were taken away (<see cref="Missing"/>), are said as such, not as "deleted".</summary>
+    public bool Pasted { get; init; }
 
     /// <summary>Whether <see cref="Node"/> is a copy (Duplicate), not a new node.</summary>
     public bool Copy { get; init; }
@@ -69,18 +83,34 @@ public sealed record Told
     /// <summary>After Swap: the inputs that went back to what they used before the node took the old base's place.</summary>
     public IReadOnlyList<InputChange> Restored { get; init; } = [];
 
-    /// <summary>What a block's owner now gives, if the edit changed it.</summary>
-    public OwnerChange? Owner { get; init; }
+    /// <summary>What blocks' owners now give, where the edit changed it: one for an add or a delete; for a move, the
+    /// block it left and the block it went into may both change.</summary>
+    public IReadOnlyList<OwnerChange> Owners { get; init; } = [];
+
+    /// <summary>What a block's owner now gives, if the edit changed it: the first of <see cref="Owners"/>.</summary>
+    public OwnerChange? Owner
+    {
+        get => Owners.Count > 0 ? Owners[0] : null;
+        init => Owners = value is null ? [] : [value];
+    }
 
     /// <summary>A switch's case added or removed.</summary>
     public CaseChange? Case { get; init; }
+
+    /// <summary>The graph's parameters, where the edit put them in another order: the arguments of the method the C#
+    /// export makes, in their new order.</summary>
+    public IReadOnlyList<NodeId> Parameters { get; init; } = [];
+
+    /// <summary>After a paste: the functions brought with it.</summary>
+    public IReadOnlyList<BroughtFunction> Functions { get; init; } = [];
 
     /// <summary>The nodes nothing uses now, and that aren't the last of their block: the new node, or what only a
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
 
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owner is not null || Case is not null || Unused.Count > 0;
+    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+                       Functions.Count > 0 || Parameters.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -97,9 +127,35 @@ public static class Telling
     public static string Name(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
 
     /// <summary>What an input is given, as a message about a changed input names it: the node it refers to; for a
-    /// selector, the shape it selects of, which is what changed (D4): "fillet1 will round plate instead", not its edges.</summary>
+    /// selector, the shape it selects of, which is what changed (D4): "fillet1 will round plate instead", not its edges.
+    /// A reference to a block's owner from inside it is worded as anywhere (<see cref="Argument"/>): "what test works on
+    /// (plate)".</summary>
     public static string Given(Graph graph, Registry registry, NodeId node, Argument argument) =>
-        NodeText.Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
+        Argument(graph, registry, node, argument is Selector selector ? selector.Of : argument);
+
+    /// <summary>
+    /// What an input is given, in a message, from the node that has it: as its row writes it, but for a reference to an
+    /// if, a switch or a loop from inside its blocks, what that means there (D3), as the inspector names it: "what test
+    /// works on (plate)", "drilled's running result". The same name means the owner's output from outside, so a
+    /// message that names both (a splice out of a branch) would otherwise name one thing for two (the review of F4).
+    /// </summary>
+    public static string Argument(Graph graph, Registry registry, NodeId node, Argument argument, Parameter? parameter = null, bool nameBefore = false)
+    {
+        if (argument is NodeReference r && graph.Find(r.Node)?.Node is { } owner && Flow.TakesFrom(owner.Operation) && References.Holds(graph, r.Node, node))
+        {
+            var name = Name(graph, r.Node);
+            if (owner.Operation is not (Flow.If or Flow.Switch))
+            {
+                return $"{name}'s running result";
+            }
+
+            return owner.Arguments.GetValueOrDefault(Flow.From) is { } from and (NodeReference or PathReference)
+                ? $"what {name} works on ({Argument(graph, registry, r.Node, from)})"
+                : $"what {name} works on";
+        }
+
+        return NodeText.Argument(graph, registry, node, argument, parameter, nameBefore);
+    }
 
     /// <summary>
     /// The inputs changed, as a message names them, with the changes each stands for: a node by its name alone where its
@@ -154,14 +210,24 @@ public static class Telling
     public static string? Text(Graph graph, Registry registry, Told told, bool asked = false)
     {
         var sentences = new List<string>();
-        if (!asked)
+        // A splice, said afterwards where it wasn't asked ("Don't ask again"): in the question's own sentences, made
+        // by the same code, so what is said can't differ from what would have been asked.
+        if (!asked && told.Moved is { } moved && (told.Changes.Count > 0 || told.Missing.Count > 0))
+        {
+            sentences.Add($"Spliced {Name(graph, moved)}: {string.Join("; ", Will(graph, registry, told, instead: false, done: true))}.");
+        }
+        else if (!asked)
         {
             if (told.Changes.Count > 0)
             {
-                var labels = Labels(graph, registry, told.Changes);
-                var uses = told.Node is { } node ? Name(graph, node)
-                    : told.Base is { } given ? NodeText.Argument(graph, registry, told.Changes[0].Node, given) : "something else";
-                sentences.Add($"{Count(labels.Count, "input")} now {(labels.Count == 1 ? "uses" : "use")} {uses}: {string.Join(", ", labels.Select(l => l.Label))}.");
+                // What each input now uses, as written from that input's own node: a delete's base, handed to nodes
+                // inside an if's branch and outside it, means two things, and is said as two.
+                foreach (var group in told.Changes.GroupBy(c => told.Node is { } node ? Name(graph, node)
+                             : (told.Base ?? c.Now) is { } given ? Given(graph, registry, c.Node, given) : "something else"))
+                {
+                    var labels = Labels(graph, registry, [.. group]);
+                    sentences.Add($"{Count(labels.Count, "input")} now {(labels.Count == 1 ? "uses" : "use")} {group.Key}: {string.Join(", ", labels.Select(l => l.Label))}.");
+                }
             }
 
             if (told.Restored.Count > 0)
@@ -175,8 +241,9 @@ public static class Telling
             if (told.Missing.Count > 0)
             {
                 var labels = Labels(graph, registry, told.Missing);
-                sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, as {told.Deleted ?? "a node"} was {told.Gone}: " +
-                              $"{string.Join(", ", labels.Select(l => l.Label))}.");
+                var why = told.Pasted ? $"as what {(labels.Count == 1 ? "it" : "they")} used can't be seen where {(labels.Count == 1 ? "it was" : "they were")} pasted"
+                    : $"as {told.Deleted ?? "a node"} was {told.Gone}";
+                sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, {why}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 
             if (told.Case is { } @case && Case(graph, @case, now: true) is { } changed)
@@ -184,10 +251,27 @@ public static class Telling
                 sentences.Add(changed + ".");
             }
 
-            if (told.Owner is { } owner && Owner(graph, owner, now: true) is { } said)
+            foreach (var function in told.Functions)
             {
-                sentences.Add(said + ".");
+                var name = graph.Function(function.Id)?.Name ?? function.Id;
+                sentences.Add(function.Instead is { } other
+                    ? $"This graph's {other} is another function, so the one it calls was brought with it as {name}."
+                    : $"The function {name} was brought with it.");
             }
+
+            foreach (var owner in told.Owners)
+            {
+                if (Owner(graph, owner, now: true) is { } said)
+                {
+                    sentences.Add(said + ".");
+                }
+            }
+        }
+
+        // Never in a question, so said whether or not the edit was asked about.
+        if (Parameters(graph, told) is { } order)
+        {
+            sentences.Add(order);
         }
 
         // Kept until another edit says something, so only what is still true is said: a node used since isn't "unused".
@@ -199,6 +283,11 @@ public static class Telling
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
     }
+
+    /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
+    /// holes, length."; null if the edit left their order alone.</summary>
+    public static string? Parameters(Graph graph, Told told) =>
+        told.Parameters.Count == 0 ? null : $"The exported method's arguments are now {string.Join(", ", told.Parameters.Select(p => Name(graph, p)))}.";
 
     /// <summary>
     /// What a block's owner gives, in words: "if1's then branch now gives fillet1" after an edit
@@ -217,7 +306,8 @@ public static class Telling
         switch (change.Gives)
         {
             case OwnerGives.Items:
-                return $"{name} {(now ? "now has" : "will have")} {Count(change.Items, "item")}";
+                return change.Reordered ? $"{name}'s items {(now ? "are now" : "will be")} in another order"
+                    : $"{name} {(now ? "now has" : "will have")} {Count(change.Items, "item")}";
             case OwnerGives.Shape:
                 return gives is null ? $"{name} {(now ? "now has" : "will have")} no shape"
                     : now ? $"{name}'s shape is now {gives}" : $"{name}'s shape will be {gives} instead";
@@ -266,6 +356,77 @@ public static class Telling
         }
 
         return now ? $"For {change.Key}, {name} now gives its default" : $"for {change.Key}, {name} will give its default instead";
+    }
+
+    /// <summary>
+    /// What an edit about to be made would change, a sentence for each input a message would name, as a question puts
+    /// it: by what the operation does to it where a word says that ("fillet1 will round plate"), else by the input
+    /// ("cut1's tool will be cylinder1"); each input left missing; what a switch and each block's owner would give. A
+    /// delete's question says "instead" (<see cref="Deleting.Question"/>); a splice's names the new thing alone, as
+    /// worked case 10 of docs/format-4.md has it.
+    /// </summary>
+    /// <param name="graph">The graph the names are read from.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="told">What the edit would change.</param>
+    /// <param name="instead">Whether each change is said as "… instead".</param>
+    /// <param name="done">Whether the edit has been made: each said as now so ("fillet1 now rounds plate"), as a splice
+    /// that wasn't asked is said afterwards in the question's words.</param>
+    public static List<string> Will(Graph graph, Registry registry, Told told, bool instead, bool done = false)
+    {
+        var sentences = new List<string>();
+        var tail = instead ? " instead" : "";
+        foreach (var (_, changes) in Labels(graph, registry, told.Changes))
+        {
+            var change = changes[0];
+            var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
+            // What this input will use: as the edit writes it for this node (a case's nodes may hand on different bases).
+            var given = change.Now is { } now ? Given(graph, registry, change.Node, now)
+                : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
+            var name = Name(graph, change.Node);
+            sentences.Add(parameter?.Verb is { } verb
+                ? done ? $"{name} now {Does(verb)} {given}" : $"{name} will {verb} {given}{tail}"
+                : done ? $"{Input(change, parameter)} is now {given}" : $"{Input(change, parameter)} will be {given}{tail}");
+        }
+
+        foreach (var (_, changes) in Labels(graph, registry, told.Missing))
+        {
+            var change = changes[0];
+            var parameter = Commands.OperationOf(graph, registry, graph[change.Node].Operation)?.Parameter(change.Parameter);
+            // What it was, where that says more than the deleted node's name: a path into it, a sum.
+            var was = change.Was is null or NodeReference or Call or Selector or Core.Graphs.Input ? "" : $" (it was {NodeText.Argument(graph, registry, change.Node, change.Was, parameter)})";
+            sentences.Add(parameter?.Verb is { } verb && parameter.Lead
+                ? done ? $"{Name(graph, change.Node)} now has nothing to {verb}" : $"{Name(graph, change.Node)} will have nothing to {verb}"
+                : done ? $"{Input(change, parameter)} is now missing{was}" : $"{Input(change, parameter)} will be missing{was}");
+        }
+
+        if (told.Case is { } @case && Case(graph, @case, now: done) is { } changed)
+        {
+            sentences.Add(changed);
+        }
+
+        foreach (var owner in told.Owners)
+        {
+            if (Owner(graph, owner, now: done) is { } said)
+            {
+                sentences.Add(said);
+            }
+        }
+
+        return sentences;
+
+        string Input(InputChange change, Parameter? parameter) =>
+            $"{Name(graph, change.Node)}'s {parameter?.DisplayName.ToLowerInvariant() ?? change.Parameter}";
+    }
+
+    /// <summary>A verb as a node does it: "rounds", "copies", "cuts from".</summary>
+    private static string Does(string verb)
+    {
+        var space = verb.IndexOf(' ', StringComparison.Ordinal);
+        var (word, rest) = space < 0 ? (verb, "") : (verb[..space], verb[space..]);
+        word = word.EndsWith('y') && word.Length > 1 && !"aeiou".Contains(word[^2], StringComparison.Ordinal) ? word[..^1] + "ies"
+            : word.EndsWith('s') || word.EndsWith('x') || word.EndsWith('z') || word.EndsWith("sh", StringComparison.Ordinal) || word.EndsWith("ch", StringComparison.Ordinal) ? word + "es"
+            : word + "s";
+        return word + rest;
     }
 
     /// <summary>"1 input", "3 inputs".</summary>
