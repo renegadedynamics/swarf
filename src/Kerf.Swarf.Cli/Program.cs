@@ -30,6 +30,7 @@ public static class Program
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
+          swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
@@ -155,6 +156,7 @@ public static class Program
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),

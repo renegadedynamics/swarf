@@ -103,7 +103,7 @@ public static partial class ArgumentText
                 case "input":
                     return new Given(new Input(FunctionInput(graph, inside, from)));
                 case "edges" or "faces":
-                    return Selector(graph, what == "edges" ? SelectorOf.Edges : SelectorOf.Faces, inside, p, from);
+                    return Selector(graph, what == "edges" ? Selects.Edges : Selects.Faces, inside, p, from);
             }
         }
 
@@ -223,9 +223,9 @@ public static partial class ArgumentText
     /// yet, which selects nothing and says so. What the selector selected when made isn't in the text: it is worked out
     /// from the result when the selector is set.
     /// </summary>
-    private static Given Selector(Graph graph, SelectorOf of, string inside, Parameter p, NodeId? from)
+    private static Given Selector(Graph graph, Selects of, string inside, Parameter p, NodeId? from)
     {
-        var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
+        var wanted = of == Selects.Edges ? ValueKind.Edges : ValueKind.Faces;
         if (!p.Accepts(wanted) || p.Kind == ValueKind.Any)
         {
             throw new AssistException($"{p.DisplayName} takes {Describe(p)}, not {of.ToString().ToLowerInvariant()}.");
@@ -266,24 +266,43 @@ public static partial class ArgumentText
                                       $"starting with a dot, as {word}(@plate: .GroupBy(Axis.Z).Last()).");
         }
 
+        // By the one rule the inspector's steps box reads by too (Selectors.Read): unset, in any case, is no rule chosen
+        // yet (D7), which selects nothing, and the node says so.
         SelectorSteps? steps;
-        if (stepsText.Equals(Selectors.Unset, StringComparison.OrdinalIgnoreCase))
+        try
         {
-            steps = null; // no rule chosen yet (D7): nothing is selected, and the node says so
+            steps = Selectors.Read(stepsText, written => GroupPlace(graph, written, from, from is { } at ? graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) : null));
         }
-        else
+        catch (SelectorException e)
         {
-            try
-            {
-                steps = SelectorSteps.Parse(stepsText);
-            }
-            catch (SelectorException e)
-            {
-                throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
-            }
+            throw new AssistException($"These steps can't be read: {e.Message} Write them as Kerf does, such as .GroupBy(Axis.Z).Last().");
         }
 
         return new Given(Selectors.Make(of, steps, shape));
+    }
+
+    /// <summary>
+    /// Which group a step takes, where that isn't a number written in (D5 of docs/format-4.md): read as a plain number
+    /// is read anywhere, so it can be a number node (<c>@count</c>), a loop's pass (<c>pass(@holes)</c>), a function's
+    /// input or an expression of them. A number that was deleted is read back only as the missing one the selector
+    /// already has, as a missing shape is. For the tools' text, and the inspector's steps box, which shows the same.
+    /// </summary>
+    /// <param name="graph">The graph.</param>
+    /// <param name="text">What is written between the square brackets.</param>
+    /// <param name="from">The node the selector is written in.</param>
+    /// <param name="current">What the input holds now, where a missing number may be found.</param>
+    public static Argument GroupPlace(Graph graph, string text, NodeId? from, Argument? current)
+    {
+        if (text.StartsWith("(missing:", StringComparison.OrdinalIgnoreCase))
+        {
+            return (current is null ? null : Nested.All([current]).OfType<Missing>().FirstOrDefault(m => $"(missing: was {m.Was})" == text))
+                   ?? throw new AssistException($"{text} says a number that was deleted, which can't be given: write which group, as [2] or [@count].");
+        }
+
+        var given = Parse(graph, SelectorStep.TakeParameter, text, from);
+        return given.Target is { } target
+            ? given.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
+            : given.Argument ?? throw new AssistException($"A group's place is a whole number, or what gives one ([2], [^1], [@count], [pass(@holes)]); not \"{text}\".");
     }
 
     // What is inside a selector's brackets, as its shape and its steps: "@plate: .Where(…)" is plate and the steps;
@@ -364,7 +383,7 @@ public static partial class ArgumentText
 
         if (Call().Match(text) is { Success: true } call && call.Groups[1].Value.ToLowerInvariant() is "edges" or "faces")
         {
-            return Selector(graph, call.Groups[1].Value.ToLowerInvariant() == "edges" ? SelectorOf.Edges : SelectorOf.Faces, call.Groups[2].Value.Trim(), p, from);
+            return Selector(graph, call.Groups[1].Value.ToLowerInvariant() == "edges" ? Selects.Edges : Selects.Faces, call.Groups[2].Value.Trim(), p, from);
         }
 
         // A node by its bare name, as the tools print one (work + 3 mm, pivot through …), as well as by @work.
