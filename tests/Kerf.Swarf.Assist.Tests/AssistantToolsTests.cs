@@ -498,6 +498,7 @@ public sealed class AssistantToolsTests
         var said = tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "3.5 mm" });
         Assert.Contains("M3: clearance 3.5 mm", said);
         Assert.Equal(3.5, w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Number("clearance"));
+        Assert.StartsWith("edited; was ISO 273 medium clearance;", w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Source);
         var unknown = Assert.Throws<AssistException>(() => tools.Table("M7", new Dictionary<string, string> { ["clearance"] = "7.6 mm" }));
         Assert.Contains("every figure is needed", unknown.Message);
 

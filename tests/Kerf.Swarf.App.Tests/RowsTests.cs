@@ -74,4 +74,23 @@ public sealed class RowsTests
         Assert.Null(renamed.Graph.Row(TableKind.Screws, "M3"));
         Assert.Equal(Swarfs("M3"), Commands.AddRow(renamed, TableKind.Screws, "M3").Graph.Row(TableKind.Screws, "M3"));
     }
+
+    [Fact]
+    public void An_edited_rows_source_says_it_was_edited_and_from_what_in_the_same_step()
+    {
+        var s = Commands.AddNode(Commands.AddNode(AppState.Empty, Registry, "part.box"), Registry, "op.hole");
+        var swarfs = Swarfs("M3");
+        s = Commands.SetRow(s, TableKind.Screws, swarfs.With("clearance", new Literal(new NumberValue(3.6, Dimension.Length))));
+        Assert.Equal("edited; was " + swarfs.Source, s.Graph.Row(TableKind.Screws, "M3")!.Source);
+
+        // Edited again, it still says what it was first: never "edited; was edited; was …".
+        s = Commands.SetRow(s, TableKind.Screws, s.Graph.Row(TableKind.Screws, "M3")!.With("tap", new Literal(new NumberValue(2.6, Dimension.Length))));
+        Assert.Equal("edited; was " + swarfs.Source, s.Graph.Row(TableKind.Screws, "M3")!.Source);
+
+        // A source given anew is the maker's words, kept; and one undo takes back a figure and its source together.
+        Assert.Equal("my printer", Commands.SetRow(s, TableKind.Screws, s.Graph.Row(TableKind.Screws, "M3")! with { Source = "my printer" })
+                                           .Graph.Row(TableKind.Screws, "M3")!.Source);
+        s = Commands.Undo(Commands.Undo(s));
+        Assert.Equal(swarfs, s.Graph.Row(TableKind.Screws, "M3"));
+    }
 }

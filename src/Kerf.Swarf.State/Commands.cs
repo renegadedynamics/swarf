@@ -48,8 +48,17 @@ public static class Commands
     /// edit, undoable, and it changes every node that reads the row: one place to open every M3 hole by a tenth for a
     /// printer that prints tight.
     /// </summary>
-    public static AppState SetRow(AppState s, TableKind kind, TableRow row) =>
-        Equals(s.Graph.Row(kind, row.Key), row) ? s : Edit(s, s.Graph.WithRow(kind, row), s.Selected);
+    /// <remarks>A figure changed and the source left as it was makes the source say the row was edited, and from what
+    /// (<see cref="Rows.Marked"/>), in the same step.</remarks>
+    public static AppState SetRow(AppState s, TableKind kind, TableRow row)
+    {
+        if ((s.Graph.Row(kind, row.Key) ?? s.Library.Row(kind, row.Key)) is { } was)
+        {
+            row = Rows.Marked(was, row);
+        }
+
+        return Equals(s.Graph.Row(kind, row.Key), row) ? s : Edit(s, s.Graph.WithRow(kind, row), s.Selected);
+    }
 
     /// <summary>Copies the app's row of this key into the document's table, where the document hasn't one (a file that
     /// names a size it has no row for: D18's "Add M5 from Swarf's table"). Nothing if the app hasn't it either.</summary>

@@ -111,7 +111,7 @@ public sealed partial class Inspector
             return panel;
         }
 
-        var note = Ui.Text($"This document's {key}, from {row.Source}. A change here changes every hole of this size.", Tokens.TextSmall, Tokens.Muted);
+        var note = Ui.Text($"This document's {key}. Its source: {row.Source}. A change here changes every hole of this size.", Tokens.TextSmall, Tokens.Muted);
         note.TextWrapping = Avalonia.Media.TextWrapping.Wrap;
         panel.Children.Add(note);
         foreach (var column in table.Columns)

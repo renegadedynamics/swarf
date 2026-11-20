@@ -371,6 +371,12 @@ public sealed partial class MainView : UserControl
     /// preferences, and offered from now on. The document is unchanged.</summary>
     private void KeepRow(Core.Graphs.TableKind kind, Core.Graphs.TableRow row)
     {
+        // Kept as the maker's own, its source is true of it: a row whose figures aren't Swarf's says it was edited.
+        if (Core.Graphs.TableLibrary.Swarf.Row(kind, row.Key) is { } swarfs)
+        {
+            row = Rows.Marked(swarfs, row);
+        }
+
         var library = Store.State.Library;
         var tables = library.Makers.Where(t => t.Kind != kind).Append((library.Makers.FirstOrDefault(t => t.Kind == kind) ??
                                                                        new Core.Graphs.Table(kind, Schematiq.Collections.SchematiqList.Empty<Core.Graphs.TableRow>())).With(row)).ToList();

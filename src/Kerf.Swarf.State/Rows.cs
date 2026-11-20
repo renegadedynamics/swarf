@@ -51,6 +51,23 @@ public static class Rows
         return named;
     }
 
+    /// <summary>What an edited row's source starts with (D18): "edited; was ISO 273 medium clearance; …".</summary>
+    public const string Edited = "edited; was ";
+
+    /// <summary>Whether two rows hold the same figures, whatever their sources say.</summary>
+    public static bool SameFigures(TableRow a, TableRow b) =>
+        a.Values.Count == b.Values.Count && a.Values.All(v => b.Values.TryGetValue(v.Key, out var o) && Literals.Same(v.Value, o));
+
+    /// <summary>
+    /// <paramref name="now"/>, a row edited from <paramref name="was"/>, with a source that is true of it (D18): where a
+    /// figure changed and the source didn't, it says the row was edited and from what ("edited; was ISO 273 medium
+    /// clearance; …"), so a standard is never claimed beside a figure that isn't the standard's. Said once: a row
+    /// edited again keeps the first account. A source the edit gave anew is the maker's own words, and kept.
+    /// </summary>
+    public static TableRow Marked(TableRow was, TableRow now) =>
+        now.Source != was.Source || SameFigures(was, now) ? now
+        : now with { Source = was.Source.StartsWith(Edited, StringComparison.Ordinal) ? was.Source : Edited + was.Source };
+
     /// <summary>
     /// <paramref name="after"/> without the rows it has that <paramref name="before"/> hadn't and that nothing in it names:
     /// a row copied in on the way through several commands (a Hole made with its default size and then given another),
