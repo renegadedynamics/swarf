@@ -60,11 +60,15 @@ under its dates; read them through this glossary. New text uses the new words.*
 | A reference to a node that has gone | **A missing input** (`Missing`, `"missing"` in the file): what the input was, and what was deleted | C7, C13 (F3b) |
 | Moving a node on its own, re-linking (`MoveMode.Relink`) | **Splicing** (`MoveMode.Splice`, Shift): out as a delete takes it, in as an add puts it | C7 (F4) |
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
+| Selector, used for the rule and for what it gives | **Selector**: the rule with the shape it selects of, as stored (the `Selector` argument). **Selection**: the edges or faces it gives (`SelectionValue`: `EdgesValue`, `FacesValue`) | C14 (F5) |
+| `fingerprint`, in the file and the code (`Fingerprint`) | `expect` in the file; `Expectation`, `Selector.Expect` in the code | C13, C14 (F5) |
+| A selector's solid, its `shape`; Fillet's, Chamfer's, Shell's and Draft's Shape | the selector's **of** (`"of"`, `Selector.Of`, **Of** in the inspector): the shape it selects of, which is the shape those four work on | C7, C11, C14 (F5) |
 
 *Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
-cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch: D12, F10) and selector and selection (D4, F5).
+cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch: D12, F10).
 Place on a plane and Place on a face are one **Place**, and a plane's offset is the **Distance** of `plane.offset`
-(D10, D12, F9).*
+(D10, D12, F9). Selector and selection are told apart, and the fingerprint is `expect`, since F5 (D4, D6; the rows
+above).*
 
 ## The project
 
@@ -375,6 +379,51 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - **The parameters' order is said.** The C# export's method takes the graph's parameters in the graph's order (C8),
     so any edit that puts them in another order, a move above all, says so in its account (`Told.Parameters`): "The
     exported method's arguments are now holes, length."
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4, pull request F5, 20 November 2026): **a
+  selector's shape is the one reference.** The argument kinds gain a **selector** (`Selector`, C14), in place of the
+  inline call that wrote one. Fillet, Chamfer, Shell and Draft take no Shape (C11): they lead from their selector, and
+  the shape they work on and carry on is the one the selection is of, the selector's `of`. So where the bullets above
+  speak of a selector's solid kept beside a Shape, there is now one reference to read and to change, and nothing keeps
+  two in step. This replaces, in the F3a bullet, "a selector whose solid was taken away reads `top edges of (no solid)`"
+  and the rail's "a selector's solid"; in the F3b bullet, rule 1's "Edges or faces that aren't the lead (a fillet's)
+  are selected from the lead's solid", rule 4's "a selector of the same solid as a changed lead is the same change",
+  the delete's "a selector keeps its steps and what it selected, without its solid", and the first two clauses of
+  "Until later pull requests" about the four operations. The rest stands.
+  - **The lead of the four** (rule 1, `Chains.Fits`): the node before, if it gives edges or faces of the kind wanted
+    (an Edges node: the Fillet then takes that selection by reference) or a solid; else the nearest above that does. A
+    sketch is stepped over, as a Number is, since these four reshape solids; an Extrude or a Thicken, which carries
+    nothing on by its faces, still takes a sketch's. Given a solid, the input is a selector of it, with the default
+    rule (the top edges or faces; a Draft's sides) and what that selects now (C14). F5 doesn't change that a rule is
+    chosen for a new node: D7's "no selection is chosen for the maker" is F7's.
+  - **A new Edges or Faces node** holds a selector of the nearest solid or sketch above it, never a reference to
+    another selection, with no steps (all of them), as before.
+  - **The base** (`Chains.BaseOf`, `Chains.ShapeOf`): for these four, the reference in the selector's `of`; where the
+    input is a reference to an Edges or a Faces node, that node's selector's `of`. `Chains.WithBase` sets it, and
+    gives nothing where the selection is a named node's, whose shape is that node's to say.
+  - **Rule 3, duplicate, paste, renaming and removing a function's input** read and write a selector's `of` as they
+    do any reference, through one traversal (`Nested`): an added step takes its base's place in every selector of
+    that base below it; a copy's selector of a node inside the original selects of that node's copy, and keeps what
+    it selected when made.
+  - **Delete, and a paste out of sight:** a selector whose shape goes, with nothing to hand on, keeps its steps and
+    what it selected, and its `of` becomes a missing input (`Missing`; a paste's says "can't be seen where this was
+    pasted"). Its node fails with `swarf.missing-input`: "The selector's shape needs a solid or a sketch: plate was
+    deleted." Before, the selector lost its solid and the node said it needed a Shape. A selector inside a call (a
+    plane moved off a face) still goes with its whole input, as an expression does.
+  - **Said in one input:** an add, a delete, a splice or a Swap that changes which solid a Fillet works on is one
+    changed input, its `edges`, said by what the node does ("fillet1 will round plate instead"; "eased will have
+    nothing to round") or, where no verb says it, by the selector whole ("raised's faces will be top faces of
+    plate instead").
+  - **Rows:** a selector joined by the rail to the node before reads without its shape (`Fillet: top edges, 1 mm`);
+    any other names it (`Fillet: top edges of plate, 1 mm`); a missing one says what it was (`Fillet: top edges of
+    (missing: was plate), 1 mm`); one with no rule says so (`Fillet: no edges chosen yet, 1 mm`).
+  - **A splice** changes the one input (`Chains.WithBase`), and the node keeps its own steps and what it selected
+    when made, so a spliced Fillet whose edges are now others warns as any changed selection does. A node whose
+    edges or faces are an Edges or a Faces node's can't be spliced, and says so: "… can't be spliced: the shape it
+    works on is the one edges1 selects of, which is edges1's to say, so it has nothing of its own to hand on."
+  - `EditSweepTests` holds all of this: Chamfer, Shell and Draft are among its kinds of node beside Fillet, and a
+    ninth graph has an Edges node a Fillet takes by name, a Chamfer, a Shell, a Draft and a Faces node an Extrude
+    takes. Its graphs are given what their selectors selected first, as the store does (C14), so a warning that goes
+    isn't read as a change nobody said.
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
 November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:
@@ -460,6 +509,26 @@ the node it refers to**; nothing is taken from the statement before by its place
 its From, and an empty branch is assigned its owner's From. A loop with no From isn't exported (as one with nothing
 above it wasn't), nor is an empty branch with none. The rule stands, checked over every kept file and the programs in
 the tests: it compiles and gives the graph's result.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4 and D5, pull request F5, 20 November 2026): **a
+selection is written with its shape wherever the exporter can follow it, and carried with it wherever it can't.**
+Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; the graph's take the selection alone
+(C11), which knows its solid.
+
+- **Followed:** a selector written into an input, a selector node, and a reference to one by name, which is nearly
+  every graph. The selector is Kerf's own call after its shape's name, from its steps (C14), and the operation that
+  takes it writes that shape as the solid: `Part rounded = Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 2.0).Value;`,
+  or, of a named selection, `ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();` and then
+  `Fillet(basePlate, topEdges, 2.0).Value`. This is the C# it always was.
+- **Carried:** a selection that passes through a function's input or its result, a list, a group, a branch of an if or
+  a switch, or a loop's running result is the tuple `(ModelShape Of, ShapeList<Edge> Items)` (`ShapeList<Face>` for
+  faces): its shape and its edges, as the graph's selection carries them. What uses one reads `.Items`, and an
+  operation that reshapes the solid reads `(Part)….Of`. A function that takes or gives edges or faces is declared
+  with the tuple.
+- **No rule yet** (C14): a Fillet, a Chamfer, a Shell or a Draft whose selector has none is written as its shape,
+  unchanged, as the graph gives it; a selector with no rule anywhere else can't be exported, saying so. A selector
+  whose shape was deleted can't be either, as any missing input can't.
+- A selector step's axis is written as Kerf names it (`Axis.Z`); numbers stay LINQ over the solid's edges or faces.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -650,6 +719,32 @@ lists operations of its own. A function defined in a sheet registers like any ot
 
   A parameter may say what its operation does to it (`Parameter.Verb`: "round", "cut from"), for the question a
   delete asks (C7).
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D4, pull request F5, 20 November 2026):
+  **Fillet, Chamfer, Shell and Draft have no `shape`, and a base may be a selection.** Their one shape input is their
+  selector (`edges`, `edges`, `openings`, `faces`), which is their lead and their base: the shape the result carries
+  on is the one the selection is of, the selector's `of` (C14), so a fillet needs one input fewer and its edges and
+  its solid can't part. This replaces two rows of the table above, and "a number or a selection is a value, never
+  carried on" for the base: a base must take a shape, or a selection of one (`Chain.IsSelection`), and the registry
+  refuses any other. `ChainTests` holds the rows.
+
+  | Operation | Lead | Base |
+  |---|---|---|
+  | Fillet, Chamfer | `edges` (the selector) | `edges`: the selector's `of` |
+  | Shell | `openings` | `openings`: the selector's `of` |
+  | Draft | `faces` | `faces`: the selector's `of` |
+  | Edges, Faces (the selector nodes) | `select` | none: a selection isn't a new version of its shape |
+
+  - **`Parameter.NothingChosen`** is what such a node says while its selector has no rule (C14), after "No edges chosen
+    yet:" ("nothing is rounded", "nothing is bevelled", "nothing is hollowed", "nothing is drafted"). The registry
+    requires it of a base that is a selection, so an operation of that shape can't be added without it.
+    `Parameter.Verb` moved to the selector's parameter with the base.
+  - **The selector nodes** keep their ids (`select.edges`, `select.faces`) and have one parameter, `select` (shown as
+    Selector), which holds a selector: a named selection, as a Number node is a named number. Their `shape`, `steps`
+    and `fingerprint` parameters are gone. Their result is their selector's, given as it is.
+  - **`Parameter.DefaultSteps`** is a rule as data (`SelectorSteps`), where it was Kerf's text; it stays until F7
+    replaces the defaults with suggestions (D7).
+  - A selection of a sketch's edges or faces given to one of the four is that node's error ("A fillet rounds a solid's
+    edges, and these are a sketch's."): they reshape solids.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -745,6 +840,28 @@ each older format version is kept, with tests.
   can't see: …`. **A missing input may say what became of its source** (`"gone"`), written only when it isn't "was
   deleted": a paste writes "can't be seen where this was pasted", and the node's error says that, not that something
   was deleted. The kept files were written again at draft 7 (F9 had taken 6); only the draft changed.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4 to D7, pull request F5, 20 November 2026):
+  **draft 8. A selector is written as a selector,** an argument of its own kind with four fields, all required (C14):
+
+  ```json
+  "edges": { "select": "edges", "of": { "node": "mcqe73p2a6" },
+             "steps": [ { "step": "parallel", "to": { "axis": "Z" } } ],
+             "expect": { "count": 4, "types": ["line"],
+                         "box": { "centre": [0, 0, 0], "size": [80, 50, 8] } } }
+  ```
+
+  It was an inline call of `select.edges` whose steps and fingerprint were text; such a call is now refused, saying a
+  selector is written as a selector. A Fillet, a Chamfer, a Shell and a Draft have no `"shape"` (C11), and an Edges or
+  a Faces node has the one argument `"select"`, which must be a selector. `"steps"` is a list of step objects, or
+  `"unset"` where no rule is chosen yet; `"expect"` is an object, or `"unset"` where nothing is remembered: neither is
+  ever left out, and a selector with no `"expect"`, no `"steps"` or no `"of"` is refused, as is an unknown step, a
+  field a step doesn't have, a `numbered` step that isn't alone, a step's axis that isn't a standard axis written in,
+  an `"of"` that isn't a reference (or a missing input), a selector where edges or faces can't go, and one with no
+  rule that remembers something. `GraphCheck` holds these for reading, saving and every edit alike, so the app and the
+  tools can make nothing the reader refuses. The kept files were written again at draft 8: 78 results, the 76 there
+  were unchanged byte for byte, and two new, `problems/selector-with-no-rule` and `problems/selector-shape-deleted`.
+  The writer fills what each selector selected before it saves, as the store does, so only `selector-by-radius` (whose
+  rule can't be applied) and the no-rule file hold `"expect": "unset"`.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -783,6 +900,94 @@ written inline in an argument.
 - *Since Kerf 0.7.0:* suggestions from picks are Kerf's own `Selector.For` for a set of picks, ranked by Kerf's cost
   (end groups and filters before groups further in, distance from the origin last). Swarf's interim search is gone;
   "select similar" stays Swarf's.
+
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4, D5's form, D6's "never absent" and D7's "no
+  rule", pull request F5, 20 November 2026): **a selector is an argument that knows its shape.** This replaces "As
+  built in step 7" above but for the warnings, the numbered step and the thresholds, which stand.
+  - **Two words, two things.** A **selector** is what the maker writes and the file stores (`Selector`, an argument
+    of its own kind, C7): what it selects (edges or faces), the shape it selects **of** (`Of`: a reference to a node,
+    to what a block works on, a path or a function's input; never a value written in), its steps, and what it
+    selected when made. A **selection** is what it gives when worked out (`SelectionValue`: `EdgesValue`,
+    `FacesValue`): the edges or faces, and the shape they are of. There is one constructor and one form, in the app,
+    the tools and the file, so a selector can't be made in an older one: the inline call of `select.edges` is refused
+    (C13), and the inspector's "A selector" source, which once built a call the evaluator rejected, goes through
+    `Selectors.Make` like everything else.
+  - **A selection knows its shape,** so an operation that works on one takes no shape besides. Fillet, Chamfer, Shell
+    and Draft have lost theirs (C11); Extrude, Thicken, Place and the planes and axes taken from a face or an edge
+    mean what they did. A group given as the shape stands for its shape, as anywhere.
+  - **The Edges and Faces nodes** hold one selector, in `select`: a named selection, used by reference.
+  - **Steps are Swarf's own, stored as data** (`SelectorSteps`, D5), four kinds, as the file writes them:
+
+    | Step | In the file | In the tools' text and the C# |
+    |---|---|---|
+    | type (`TypeStep`) | `{"step": "type", "is": "line"}` | `.Where(GeomType.Line)` |
+    | parallel (`ParallelStep`) | `{"step": "parallel", "to": {"axis": "Z"}}` | `.ParallelTo(Axis.Z)` |
+    | group (`GroupStep`) | `{"step": "group", "along": {"axis": "Z"}, "take": -1}` or `{"step": "group", "by": "length", "take": 0}` | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).First()`, `[2]`, `[^2]` |
+    | numbered | `{"step": "numbered", "numbers": [3, 7]}`, alone | `.Numbered(3, 7)` |
+
+    A geometry type and a measure are keys, lower case (`SelectorKeys`: `line`, `circle`, `plane`, `cylinder`, …;
+    `length`, `radius`, `area`, …). `take` counts groups from 0, or from the end when negative (−1 the last). No
+    steps selects them all. **A step's axis is an argument** in the file and the model, written as arguments are, so
+    that a step can come to take an axis node without the format changing; for now it must be a standard axis written
+    in (`{"axis": "Z"}`, C10), and `GraphCheck` refuses any other. The other fields are plain keys and numbers, as
+    D5's table has them. The first three kinds are still applied by Kerf's own `Selector` and exported as Kerf's text
+    (C9); suggestions from picks are still Kerf's `Selector.For`, turned into Swarf's steps.
+  - **The text keeps Kerf's spelling** (D20) and is only the tools' and the export's: the graph and the file never hold
+    it, and the regular expression that read it out of a text parameter is gone. `SelectorSteps.Parse` reads it by
+    hand, a step at a time, where an assistant or the inspector's steps box gives it, and `ToString` writes it; what
+    the tools print of a selector they read back to the same selector (C21).
+  - **`expect` is required** (D6: "never absent"). A selector always holds what it selected when made (`Expectation`,
+    which was `Fingerprint`), or says that it holds none:
+
+    ```json
+    "expect": { "count": 1, "types": ["plane"],
+                "box": { "centre": [0, 0, 5], "size": [30, 20, 0] },
+                "frame": { "x": [1, 0, 0], "normal": [0, 0, 1] } }
+    ```
+
+    `count`; `types`, the geometry types' keys, each once, in order; `box`, the box round the whole selection, by its
+    `centre` and `size` in millimetres; and, for a selection of one flat face, `frame`, its frame's `x` and `normal`
+    (C20: the two directions F9 kept as `fx` and `fn`; the plan's example has only an x). It is an object with each
+    part under its own name so that F7 can add what it remembers of each element (`elements`, with their margins)
+    beside these, and the frame anything more, without changing what is here. The content and the thresholds are
+    still those of the fingerprint: a different count or type, a centre or a size moved by more than the selection's
+    own size (and a millimetre), or a frame turned by more than 30°, warns (`swarf.selection-changed`).
+  - **Who fills it.** The command or tool that sets a selector works out what it selects from the results there are:
+    a new node, a pick used (`Commands.AddForSelection`, `UseSelection`), changed steps (`SetSteps`), a changed shape
+    (`SelectOf`), an argument set (`SetArgument`). Where it can't (the shape failed, or the results aren't in), it
+    stores `"expect": "unset"`, which is itself a warning on the node, `swarf.selection-not-remembered` ("What these
+    edges were when the selector was made isn't recorded, so it can't warn if they change."), until **the first good
+    result fills it**: when a run's results are all in, the store gives every selector that has a rule and remembers
+    nothing what it selects now (`Selectors.Remembered`, `AppStore.Remember`). That is not an edit: no undo step, what
+    was said stays said, and the document counts as changed, since its file would now differ. It can't go round: a
+    selector filled has something, and one that can't be worked out is left as it is. The selection itself is cached
+    by its shape and its rule, not by what it remembers (C12), so filling or remembering works nothing out again. The
+    tools go through the same store; the examples are filled when first made; a command that only reads a file never
+    writes it for this (C21).
+  - **"Remember this selection"** (`Commands.Remember`) stores what the selector selects now. The inspector offers it
+    when that differs from what is remembered, or nothing is.
+  - **No rule yet** (D7): `"steps": "unset"` (`Steps` null), with `"expect": "unset"`. Not the same as no steps, and
+    not a rule that selects nothing, which stays the error `swarf.selects-nothing`. On Fillet, Chamfer, Shell and
+    Draft, whose base is the selector's shape, the node gives that shape unchanged with the warning
+    `swarf.nothing-chosen` ("No edges chosen yet: nothing is rounded.", `Parameter.NothingChosen`), so it has its
+    place in the chain at once and what follows shows what it showed (worked case 8). Anywhere else it is the missing
+    input it would be with no selector, `swarf.missing-argument` ("Extrude needs Faces: no faces are chosen yet."),
+    an Edges or a Faces node included.
+  - **A shape that has gone:** deleting what a selector selects of, with nothing to hand on, leaves its `of` a missing
+    input, its steps and what it selected kept (C7); the node's error is `swarf.missing-input`. A shape that failed
+    means the node didn't run, as for any input. A shape that isn't a solid or a sketch is the node's error.
+  - **The inspector** edits a selector as what it is: **Of** (any solid or sketch the node can see, the node before
+    marked), what it selects with the count ("Selects 4 edges."), the steps as rows to remove and a list to add
+    from, each showing what it would leave, **Show what it selects**, and what it selected when made where that
+    differs or is unset. The steps can also be typed in the text's form, which is read into steps, never stored.
+  - **Not yet so, and F7's:** a rule is still chosen for a new Fillet, Chamfer, Shell and Draft (the top edges or
+    faces, a Draft's sides): D7's "no selection is chosen for the maker", and suggestions in place of defaults, come
+    with F7, so today only a file, the tools' `unset` or the inspector's steps box makes a selector with no rule.
+    `expect` is still the whole selection's box, with the thresholds above, which D6 shows are too loose (a
+    look-alike nearby is accepted): element by element, with margins, is F7's. So are which evaluation fills it in a
+    loop or a function (today an inline selector goes by its shape's result as the app shows it, a function's body
+    by the call being previewed, not D6's reference case), the old selection's marks in the view, and the steps of,
+    chain and near. The made-by step is F14's.
 
 ## The app
 
@@ -1165,6 +1370,8 @@ that the face now faces another way; otherwise, if after the old frame is carrie
 turn X has turned by more than 30°, it warns that the frame has turned in its plane; either as any changed selection
 does. So **sketches placed on faces land differently** from
 before: over the model's origin, not the face's centre, which Plane of a face's `centre` origin gives where wanted.
+*(F5, 20 November 2026: the frame's two directions are now `expect`'s `frame`, `{"x": […], "normal": […]}`, with the
+same test, C14.)*
 
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
@@ -1311,3 +1518,31 @@ Claude comes to them through an app the maker already has:
   failure, `check` names the nodes not run until it's fixed; a warning is one line each, not run together. The
   command line's export warnings and errors carry Kerf's words the same way.
 
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4, D19 and D20, pull request F5, 20 November
+  2026): **what the tools print of a selector, they read back to the same selector,** for every input that takes one:
+  a Fillet's and a Chamfer's `edges`, a Shell's `openings`, a Draft's `faces`, an Extrude's and a Thicken's `faces`, a
+  sweep's path, the planes and axes taken from a face or an edge (C10), and an Edges or a Faces node's `select`. One
+  writer (`Selectors.Written`) and one reader (`ArgumentText`), held to each other by a table of round trips
+  (`SelectorTextTests`). The form is D20's, unchanged, with the shape always written first, since it is what the node
+  works on: `edges(@plate: .ParallelTo(Axis.Z))`; the node before, where it has no name, `edges(above: …)` (and a
+  selector given with no shape is still read as of the node before); a path, `edges(@parts[0]: …)`; from inside a
+  block, its owner, meaning what the block works on, `edges(@stepped: …)`; a function's input, `edges(input(shape):
+  …)`; an unnamed node elsewhere by its place, `@3`. No steps, which is all of them, is the shape alone,
+  `edges(@plate)`; **no rule yet is `edges(@plate: unset)`**; a shape that was deleted prints `edges((missing: was
+  spare): …)` and is read only as the missing shape that selector already has. What it selected when made is never in
+  the text: it is worked out when the selector is set (C14), and **setting a selector again as it is printed
+  remembers it anew**, which is how an assistant accepts a changed selection; no tool was added for it. The tools' rows
+  print selectors in this text (`Fillet: edges(@plate: .ParallelTo(Axis.Z)), 6 mm`); the app's rows keep their words.
+  - **`shape=` on a Fillet, a Chamfer, a Shell or a Draft is refused,** changing nothing: "Fillet has no shape of its
+    own: it works on the solid its edges are selected of. Name that solid in the selector, as edges=edges(@plate:
+    .GroupBy(Axis.Z).Last()); …". `add` and `delete` report one changed input for these, in the selector's text.
+  - **A read never writes.** Working a file out fills, in memory, what its selectors selected where the file held
+    `"expect": "unset"`; a command that only reads (`check`, `show`, `describe`) leaves the file byte for byte and
+    says so ("NOTE 1 selector in this file holds nothing of what it selected when made …"), and any edit saves it,
+    filled (`GraphFiles.SaveIfEdited`).
+  - `check` shows `swarf.nothing-chosen`, `swarf.selection-changed` and `swarf.missing-argument` as any warning or
+    error. `swarf.selection-not-remembered` isn't seen through them: with a good shape the selector is filled before
+    the reply, and with a failed one its node didn't run. It is the evaluator's, for a graph worked out with nothing
+    to fill it (a file read by other code, the moment between an edit and its results).
+  - The descriptions, the instructions shared by MCP and the chat panel, and the skill say all this. No tool is
+    renamed.
