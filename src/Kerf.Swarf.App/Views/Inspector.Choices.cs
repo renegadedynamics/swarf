@@ -22,6 +22,10 @@ public sealed partial class Inspector
     /// later document. Without it (a view made alone) the button isn't shown.</summary>
     public Action<TableKind, TableRow>? KeepRow { get; set; }
 
+    /// <summary>Forgets one of the maker's own rows, in the preferences (MainView): the way back from
+    /// <see cref="KeepRow"/>. Documents holding the row keep it.</summary>
+    public Action<TableKind, string>? ForgetRow { get; set; }
+
     /// <summary>One entry of a choice's list: an option, by its key; or a Choice node that can drive it.</summary>
     private sealed record ChoiceItem(string Text, Argument Argument)
     {
@@ -167,6 +171,15 @@ public sealed partial class Inspector
             mine.HorizontalAlignment = HorizontalAlignment.Left;
             ToolTip.SetTip(mine, $"Offer this {key} to every new hole in later documents, in place of Swarf's. This document is unchanged.");
             panel.Children.Add(mine);
+        }
+
+        if (ForgetRow is { } forget && S.Library.IsMakers(table, key))
+        {
+            var back = Ui.Button("Forget my own row", () => forget(table, key));
+            back.Name = "ForgetRow";
+            back.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetTip(back, $"Later documents are offered Swarf's {key} again. Documents that hold your {key} already, this one too, keep it.");
+            panel.Children.Add(back);
         }
 
         return panel;

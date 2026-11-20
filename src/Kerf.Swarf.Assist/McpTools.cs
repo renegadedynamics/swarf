@@ -257,8 +257,9 @@ public static class McpTools
             ([Description("A size, the row's key (M3, 1/4-20); leave out to list the table.")] string? size = null,
              [Description("Figures by column, each with its unit: {\"clearance\": \"3.5 mm\"}.")] Dictionary<string, string>? figures = null,
              [Description("Where the figures come from, for a new size or to say so anew.")] string? source = null,
+             [Description("keep: keep the document's row of the size as the maker's own, offered to later documents in place of Swarf's; forget: forget one of the maker's own (documents that hold it keep it).")] string? mine = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => Task.FromResult(t.Table(size, figures, source))));
+                Run(live, file, t => Task.FromResult(t.Table(size, figures, source, mine))));
         Add("parameter", "Makes a top-level Number or Choice node one of the graph's parameters, or not.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("true to make it a parameter, false to stop.")] bool on,
@@ -302,12 +303,13 @@ public static class McpTools
                 return Text(await work(new AssistantTools(workspace)).ConfigureAwait(false));
             }
 
-            var files = new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
+            var (files, rows) = FileWorkspace.ForFile(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
             var before = files.State.Graph;
             var said = await work(new AssistantTools(files)).ConfigureAwait(false);
             // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6).
             var note = await GraphFiles.SaveIfEdited(file, files, before).ConfigureAwait(false);
-            return Text(note is null ? said : $"{said.TrimEnd()}\n{note}");
+            said = note is null ? said : $"{said.TrimEnd()}\n{note}";
+            return Text(rows is null ? said : $"{said.TrimEnd()}\nWarning: {rows}");
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
         {

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace Kerf.Swarf.App;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// The maker's preferences in a small JSON file of their own: preferences.json in Swarf's folder of the user's

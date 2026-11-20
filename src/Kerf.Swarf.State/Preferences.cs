@@ -1,4 +1,4 @@
-namespace Kerf.Swarf.App;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// The maker's preferences, kept between runs where the head can keep them: a file on the desktop, the page's local

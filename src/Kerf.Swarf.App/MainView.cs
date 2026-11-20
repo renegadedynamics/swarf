@@ -57,7 +57,7 @@ public sealed partial class MainView : UserControl
         var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
-            HoverPlace = Model.HoverPlace, KeepRow = KeepRow,
+            HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow,
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
@@ -342,28 +342,18 @@ public sealed partial class MainView : UserControl
 
     private const string WelcomeSeen = "welcome-seen";
 
-    /// <summary>Where the maker's own table rows are kept (D18 of docs/format-4.md): the tables, as a document writes them.</summary>
-    private const string MyRows = "tables";
-
     /// <summary>
     /// The maker's own rows, from the preferences, added to Swarf's for every document (D18): what a size chosen copies
-    /// in. Rows that can't be read are said, and Swarf's alone are used: never some of them quietly.
+    /// in, read as the command line and the tools read them (<see cref="MakersRows"/>). Rows that can't be read are said,
+    /// and Swarf's alone are used: never some of them quietly.
     /// </summary>
     private void RestoreRows()
     {
-        if (Preferences?.Get(MyRows) is not { Length: > 0 } json)
+        var (library, problem) = MakersRows.Read(Preferences);
+        Store.Dispatch(s => s with { Library = library });
+        if (problem is not null)
         {
-            return;
-        }
-
-        try
-        {
-            var mine = Core.Files.GraphFile.ReadTables(json);
-            Store.Dispatch(s => s with { Library = s.Library.WithMakers(mine) });
-        }
-        catch (Core.Files.GraphFileException e)
-        {
-            ShowMessage($"Your own table rows couldn't be read, so Swarf's alone are offered: {e.Message}", error: false, warning: true);
+            ShowMessage(problem, error: false, warning: true);
         }
     }
 
@@ -371,18 +361,29 @@ public sealed partial class MainView : UserControl
     /// preferences, and offered from now on. The document is unchanged.</summary>
     private void KeepRow(Core.Graphs.TableKind kind, Core.Graphs.TableRow row)
     {
-        // Kept as the maker's own, its source is true of it: a row whose figures aren't Swarf's says it was edited.
-        if (Core.Graphs.TableLibrary.Swarf.Row(kind, row.Key) is { } swarfs)
+        if (Preferences is not { } preferences)
         {
-            row = Rows.Marked(swarfs, row);
+            return;
         }
 
-        var library = Store.State.Library;
-        var tables = library.Makers.Where(t => t.Kind != kind).Append((library.Makers.FirstOrDefault(t => t.Kind == kind) ??
-                                                                       new Core.Graphs.Table(kind, Schematiq.Collections.SchematiqList.Empty<Core.Graphs.TableRow>())).With(row)).ToList();
-        Preferences?.Set(MyRows, Core.Files.GraphFile.WriteTables(tables));
-        Store.Dispatch(s => s with { Library = s.Library.WithMakers(tables) });
+        var library = MakersRows.Keep(preferences, Store.State.Library, kind, row);
+        Store.Dispatch(s => s with { Library = library });
         ShowMessage($"{row.Key} is kept as your own row: a new hole of that size in another document takes it in place of Swarf's.", error: false);
+    }
+
+    /// <summary>Forgets one of the maker's own rows (the inspector's "Forget my own row"): later documents are offered
+    /// Swarf's again. Documents that hold the row already keep it, this one too.</summary>
+    private void ForgetRow(Core.Graphs.TableKind kind, string key)
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var library = MakersRows.Forget(preferences, Store.State.Library, kind, key);
+        Store.Dispatch(s => s with { Library = library });
+        ShowMessage($"Your own {key} is forgotten: a new hole of that size in another document takes " +
+                    $"{(library.Row(kind, key) is null ? "no row, until you add one" : "Swarf's")}. Documents that hold your {key} already, this one too, keep it.", error: false);
     }
 
     /// <summary>Keeps preferences, puts back the theme and the panels' sizes as the maker left them, and shows the

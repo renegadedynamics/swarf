@@ -719,10 +719,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// Swarf's (or the maker's) copied in first where the document hasn't one, and changed by the figures given; a new
     /// size needs every figure and where they come from. One edit, undoable; every hole of the size changes.
     /// </summary>
-    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null)
+    /// <param name="size">A size, the row's key; null to list the table.</param>
+    /// <param name="figures">Figures to set, by column.</param>
+    /// <param name="source">Where the figures come from, for a new size or anew.</param>
+    /// <param name="mine">"keep" to keep the document's row of the size as one of the maker's own, offered to later
+    /// documents in place of Swarf's; "forget" to forget one of the maker's own (documents holding it keep it).</param>
+    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null, string? mine = null)
     {
         var kind = TableKind.Screws;
-        if (size is not null)
+        string? kept = null;
+        var notes = new List<string>();
+        if (mine is not null && size is null)
+        {
+            throw new AssistException("Give the size to keep as your own, or to forget.");
+        }
+
+        if (size is not null && (figures is { Count: > 0 } || source is not null || mine is null || Graph.Row(kind, size) is null && mine == "keep"))
         {
             if (TableKind.KeyProblem(size) is { } bad)
             {
@@ -750,6 +762,36 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             var made = new TableRow(size, values, source ?? row?.Source ?? throw new AssistException($"Say where {size}'s figures come from, as source."));
             Edit(s => Commands.SetRow(s, kind, made), rows: true);
+            notes.AddRange(_notes);
+        }
+
+        // The maker's own rows are the app's, kept in Swarf's preferences on this machine, never in a document.
+        if (mine is not null)
+        {
+            if (OperatingSystem.IsBrowser())
+            {
+                throw new AssistException("Your own rows are kept by Swarf on a computer; in the browser, keep or forget them in the inspector.");
+            }
+
+            var library = workspace.State.Library;
+            switch (mine.ToLowerInvariant())
+            {
+                case "keep":
+                    library = MakersRows.Keep(MakersRows.ForThisUser(), library, kind, Graph.Row(kind, size!)!);
+                    kept = $"Kept {size} as your own row: a new hole of that size in a later document takes it in place of Swarf's.";
+                    break;
+                case "forget" when library.IsMakers(kind, size!):
+                    library = MakersRows.Forget(MakersRows.ForThisUser(), library, kind, size!);
+                    kept = $"Forgot your own {size}: a later document is offered {(library.Row(kind, size!) is null ? "no row of that size" : "Swarf's")}. " +
+                           $"Documents that hold your {size} already, this one too, keep it.";
+                    break;
+                case "forget":
+                    throw new AssistException($"{size} isn't one of your own rows.");
+                default:
+                    throw new AssistException($"mine is keep or forget; not \"{mine}\".");
+            }
+
+            workspace.Apply(s => s with { Library = library });
         }
 
         var lines = new List<string>();
@@ -762,12 +804,19 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.AddRange(kind.Doubts(r).Select(d => $"  Warning: {d}"));
         }
 
-        var more = workspace.State.Library.Rows(kind).Where(r => held.All(h => h.Key != r.Key)).Select(r => r.Key).ToList();
+        var app = workspace.State.Library;
+        var more = app.Rows(kind).Where(r => held.All(h => h.Key != r.Key)).Select(r => app.IsMakers(kind, r.Key) ? $"{r.Key} (your own)" : r.Key).ToList();
         if (more.Count > 0)
         {
             lines.Add($"Swarf's table also has {string.Join(", ", more)}: a Hole given one copies it in.");
         }
 
+        if (kept is not null)
+        {
+            lines.Insert(0, kept);
+        }
+
+        lines.InsertRange(0, notes);
         return string.Join('\n', lines);
     }
 
@@ -1068,6 +1117,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (!rows)
             {
                 a = a with { Graph = Rows.Unnamed(s.Graph, a.Graph, Registry) };
+            }
+
+            // A row copied in from the maker's own rows, not Swarf's, is said: its figures are theirs (D18).
+            foreach (var table in a.Graph.Tables)
+            {
+                foreach (var row in table.Rows.Where(r => s.Graph.Row(table.Kind, r.Key) is null && s.Library.IsMakers(table.Kind, r.Key) &&
+                                                          Equals(s.Library.Row(table.Kind, r.Key), r)))
+                {
+                    _notes.Add($"Note: {row.Key} was copied in from your own rows (kept in Swarf's preferences), not from Swarf's table: {row.Source}.");
+                }
             }
 
             // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.

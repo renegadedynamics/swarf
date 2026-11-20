@@ -37,7 +37,8 @@ public static class Program
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
           swarf settings FILE [tolerance=0.02mm] [angle=15deg]   the document's units and what its exports are made to
-          swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT]  the document's screw table, or one row of it set
+          swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
+                                                the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
           swarf case FILE NODE KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
@@ -147,7 +148,8 @@ public static class Program
             return $"Made an empty graph, {path}.";
         }
 
-        var workspace = new FileWorkspace(await GraphFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
+        // The maker's own rows, as the app reads them, so the same edit copies the same figures (D18).
+        var (workspace, rows) = FileWorkspace.ForFile(await GraphFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
         var tools = new AssistantTools(workspace);
         var before = workspace.State.Graph;
         var said = command switch
@@ -165,8 +167,10 @@ public static class Program
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
             "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
-            "table" => tools.Table(rest.Count > 0 ? rest[0] : null, rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal))) : null,
-                                   rest.FirstOrDefault(r => r.StartsWith("source=", StringComparison.Ordinal))?["source=".Length..]),
+            "table" => tools.Table(rest.Count > 0 ? rest[0] : null,
+                                   rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal))) : null,
+                                   rest.FirstOrDefault(r => r.StartsWith("source=", StringComparison.Ordinal))?["source=".Length..],
+                                   rest.FirstOrDefault(r => r.StartsWith("mine=", StringComparison.Ordinal))?["mine=".Length..]),
             "case" => await tools.AddCase(Need(rest, 0, "a node"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
             "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
             "sketch" => await tools.Sketch(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -181,7 +185,8 @@ public static class Program
 
         // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6).
         var note = await GraphFiles.SaveIfEdited(path, workspace, before).ConfigureAwait(false);
-        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
+        said = note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
+        return rows is null ? said : $"{said}\nWarning: {rows}";
     }
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)

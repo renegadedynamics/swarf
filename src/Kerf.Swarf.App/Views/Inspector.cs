@@ -92,9 +92,10 @@ public sealed partial class Inspector : UserControl
         };
         store.Changed += (before, after) =>
         {
-            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above.
+            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above; and when the app's
+            // tables change (a row kept as the maker's own, or forgotten), which the sizes offered and the row's buttons show.
             if (!ReferenceEquals(before.Graph, after.Graph) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
-                (before.Evaluating && !after.Evaluating))
+                (before.Evaluating && !after.Evaluating) || !ReferenceEquals(before.Library, after.Library))
             {
                 BuildParameters();
             }

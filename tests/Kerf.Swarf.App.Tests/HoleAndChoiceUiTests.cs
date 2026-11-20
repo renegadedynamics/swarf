@@ -232,4 +232,27 @@ public sealed class HoleAndChoiceUiTests
         var pasted = view.Store.State.Graph.Nodes[^1];
         Assert.Equal(3.6, ((NumberValue)((Literal)pasted.Arguments["diameter"]).Value).Number);
     }
+
+    [AvaloniaFact]
+    public async Task A_row_kept_as_the_makers_own_can_be_forgotten_and_the_document_keeps_it()
+    {
+        var (window, view, _, _) = await Drilled();
+        var preferences = new MemoryPreferences { };
+        preferences.Set("welcome-seen", "yes");
+        view.UsePreferences(preferences);
+        Type(window, Find<TextBox>(view, "Row.clearance"), "3.6 mm");
+        await Settle(view);
+        Find<Button>(view, "KeepRow").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.True(view.Store.State.Library.IsMakers(TableKind.Screws, "M3"));
+        // Kept with a source that is true of it: its figures aren't the standard's.
+        Assert.StartsWith("edited; was ISO 273", view.Store.State.Library.Row(TableKind.Screws, "M3")!.Source);
+
+        Find<Button>(view, "ForgetRow").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle(view);
+        Assert.False(view.Store.State.Library.IsMakers(TableKind.Screws, "M3"));
+        Assert.Equal(Core.Graphs.TableLibrary.Swarf.Row(TableKind.Screws, "M3"), view.Store.State.Library.Row(TableKind.Screws, "M3"));
+        Assert.Equal(3.6, view.Store.State.Graph.Row(TableKind.Screws, "M3")!.Number("clearance")); // this document keeps it
+        Assert.Null(MakersRows.Read(preferences).Library.Makers.FirstOrDefault()?.Row("M3"));
+    }
 }

@@ -6,6 +6,7 @@ using Kerf.Swarf.App;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Assist;
+using Kerf.Swarf.State;
 using Kerf.Swarf.Viewer.Desktop;
 using Velopack;
 
@@ -75,7 +76,7 @@ internal static class Program
 
         // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
         // were set aside, and Swarf says so.
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swarf");
+        var folder = MakersRows.UserFolder;
         var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true, waits: true) };
         view.UsePreferences(preferences);
         if (preferences.Problem is { } problem)
