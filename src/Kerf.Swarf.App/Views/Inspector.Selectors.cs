@@ -44,7 +44,7 @@ public sealed partial class Inspector
             // Point the selector at it; the node is named in the same undo step if the row must name it (D1).
             if (chosen.Node is { } target)
             {
-                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, call with { Arguments = call.Arguments.SetItem("shape", new NodeReference(target)) }));
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, PlaneArguments.WithSelector(node.Arguments.GetValueOrDefault(p.Name), call with { Arguments = call.Arguments.SetItem("shape", new NodeReference(target)) })));
             }
         };
         panel.Children.Add(Field("Of", combo, "The solid it selects from."));

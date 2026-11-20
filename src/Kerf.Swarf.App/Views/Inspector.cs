@@ -241,6 +241,8 @@ public sealed partial class Inspector : UserControl
                 return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
             case ValueKind.Number:
                 return ExpressionEditor(node, p, argument);
+            case ValueKind.Plane or ValueKind.Axis:
+                return PlaneEditor(node, p, argument); // D10 of docs/format-4.md
             case ValueKind.Boolean when p.Condition:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
@@ -607,9 +609,11 @@ public sealed partial class Inspector : UserControl
 
         foreach (var (name, argument) in node.Arguments)
         {
-            if (argument is Call call && Selectors.OfOperation(call.Operation) is { } of)
+            // An inline selector, or a face's a plane is moved along the normal of (D10).
+            if (PlaneArguments.SelectorIn(argument) is { } call && Selectors.OfOperation(call.Operation) is { } of)
             {
-                changed = changed.WithArgument(name, call with { Arguments = call.Arguments.SetItem("fingerprint", new Literal(new TextValue(Print(call.Arguments, of)))) });
+                changed = changed.WithArgument(name, PlaneArguments.WithSelector(argument,
+                    call with { Arguments = call.Arguments.SetItem("fingerprint", new Literal(new TextValue(Print(call.Arguments, of)))) }));
             }
         }
 
