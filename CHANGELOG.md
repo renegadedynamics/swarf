@@ -208,8 +208,8 @@ how to use it all.
   of.
 - **A selector always holds what it selected when made.** It is worked out whenever a selector is made or changed, so
   one made from the palette, by an assistant or in an example now warns when a change above makes it select something
-  quite different, where before one made from the palette or by an assistant never could. Where it can't be worked out (the shape failed), the
-  selector says it holds none, and the first good result fills it in.
+  quite different, where before one made from the palette or by an assistant never could. Where it can't be worked
+  out (the shape failed), the selector says it holds none, and the first good result fills it in.
 - **A selector with no rule yet** is a thing of its own, not "all" and not an error: a Fillet, a Chamfer, a Shell or a
   Draft with one gives its solid unchanged and warns ("No edges chosen yet: nothing is rounded."), so the nodes after
   it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet."). A new node
