@@ -25,7 +25,8 @@ wrong in words, and keeps the file one Swarf will open.
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as
 `.Numbered(…)` counts them, and where they are) and `Kerf:` (Kerf's own words, which can say more, such as the most a
-fillet can be). `check` lists, under a failure, the nodes not run until it's fixed: fix the failure, not them.
+fillet can be). `check` lists each failure once, at its root, with what waits on it under it: the nodes not run until it's
+fixed, and a loop, an if, a group or a function's call that failed only because of it. Fix the failure, not them.
 Watch the volumes too: a cut whose tool misses the shape warns, but a cut of the wrong shape (a cylinder instead of the
 plate) is only visible as a volume that's suddenly far too small. `swarf show` names every input of every node (a node
 with no name by its place, `node 3`), so check each node works on what you meant.

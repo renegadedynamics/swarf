@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Kerf.Modeling;
@@ -28,6 +29,38 @@ public sealed partial class Inspector : UserControl
 
     /// <summary>Opens a page of the user guide, by its path under the guide (MainView.OpenGuideAsync).</summary>
     public Action<string>? OpenGuide { get; set; }
+
+    /// <summary>Frames the view on the selected node's problem's places (ModelView.FrameProblem).</summary>
+    public Action? FrameProblem { get; set; }
+
+    /// <summary>A place's mention is hovered (its number, as Problems.PlacesOf numbers them), or none: the view shows it.</summary>
+    public Action<int?>? HoverPlace { get; set; }
+
+    /// <summary>Shows a place's mention as hovered, as its mark in the view is (null: none).</summary>
+    public void HighlightPlace(int? index)
+    {
+        for (var i = 0; i < _placeRows.Count; i++)
+        {
+            if ((int)_placeRows[i].Tag! == index)
+            {
+                _placeRows[i].Token(Border.BackgroundProperty, Tokens.Hover);
+            }
+            else
+            {
+                _placeRows[i].Background = Brushes.Transparent;
+            }
+
+            _placeRows[i].Classes.Set("hovered", (int)_placeRows[i].Tag! == index); // for tests
+        }
+    }
+
+    // Each place's row, by its number in Problems.PlacesOf (the list the view numbers its marks by, so a row and its mark
+    // are the same place); the places, and how many of them have rows; and whether Kerf's words are folded away, kept
+    // while Swarf runs.
+    private readonly List<Border> _placeRows = [];
+    private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
+    private readonly HashSet<int> _placed = [];
+    private static bool s_kerfFolded;
 
     /// <summary>
     /// Asks first where a removal changes what others use, then makes it (MainView.AskThenApplyAsync): given what it
@@ -443,6 +476,9 @@ public sealed partial class Inspector : UserControl
     private void BuildProperties()
     {
         _properties.Children.Clear();
+        _placeRows.Clear();
+        _placed.Clear();
+        _places = Problems.PlacesOf(S.SelectedNode is { } selected ? S.ResultOf(selected.Id) : null);
         if (S.SelectedNode is not { } node)
         {
             return;
@@ -457,22 +493,25 @@ public sealed partial class Inspector : UserControl
                 break;
             case ErrorValue e:
             {
-                var message = Ui.Text(e.Message, colour: e.Code == "swarf.not-run" ? Tokens.Muted : Tokens.Error);
-                message.TextWrapping = TextWrapping.Wrap;
-                message.Name = "Result.error";
-                _properties.Children.Add(new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS,
-                    Children = { Icons.Create(Icons.CircleAlert, 16, Tokens.Error), message },
-                });
+                // The message first, then what to try, the places, Kerf's own words, and what it waits on (D17).
+                var quiet = e.IsNotRun || e.Code == "swarf.not-taken";
+                var cause = ProblemText.WaitingOn(S, node.Id);
+                var root = Problems.RootOf(S, node.Id);
+                // A node not run says what it waits on, by name: its input may only have not run either.
+                var message = cause is not null ? $"Not run: waits on {cause}." : e.Message;
+                Problem(message, quiet ? Tokens.Muted : Tokens.Error, "Result.error", e.Try, e.Where, e.Detail, e.DetailCountsGiven, ProblemKind.Error,
+                        () => ProblemText.Of(S, node.Id, e), cause is null || root is not { } goTo ? null : () =>
+                        {
+                            var waiting = Selectable($"{cause} failed, and nothing after a failure runs until it's fixed.", Tokens.TextSmall, Tokens.Text);
+                            waiting.Name = "Result.waiting";
+                            var go = Ui.Button($"Go to {cause}", () => _store.Dispatch(st => ProblemsPanel.Go(st, goTo)));
+                            go.Name = "GoToCause";
+                            go.HorizontalAlignment = HorizontalAlignment.Left;
+                            ToolTip.SetTip(go, "Select the node that failed, and show its places in the view");
+                            _properties.Children.Add(waiting);
+                            _properties.Children.Add(go);
+                        });
 
-                // What to try, where, and Kerf's own words under the message (D17); a "not run" names its cause.
-                if (e.IsNotRun && e.Cause is { } cause && S.Graph.Find(cause) is { } failed)
-                {
-                    _properties.Children.Add(Property("Cause", failed.Node.Name ?? Tree.Label(S.Graph, cause)));
-                }
-
-                Explanation(e.Try, e.Where, e.Detail, e.DetailCountsGiven, "Result.error");
                 _properties.Children.Add(Property("Code", e.Code));
                 Warnings(node, e); // what Kerf warned before it failed
                 break;
@@ -536,31 +575,154 @@ public sealed partial class Inspector : UserControl
         }
     }
 
-    /// <summary>Under an error's or a warning's message (D17): what to try, the places it concerns, and Kerf's own words,
-    /// smaller and muted, so they're there to read but the message is what reads first.</summary>
-    private void Explanation(string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven, string name)
+    /// <summary>Text that wraps and can be selected and copied: people paste errors into bug reports.</summary>
+    private static SelectableTextBlock Selectable(string text, double size, string colour)
     {
-        void Line(string text, string part)
-        {
-            var line = Ui.Text(text, Tokens.TextSmall, Tokens.Muted);
-            line.TextWrapping = TextWrapping.Wrap;
-            line.Name = $"{name}.{part}";
-            _properties.Children.Add(line);
-        }
+        var block = new SelectableTextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
+        return block.Token(TextBlock.ForegroundProperty, colour);
+    }
+
+    /// <summary>
+    /// One problem (D17): its message, beside its mark; what to try; the places it concerns, Kerf's named apart from what
+    /// was only given, each hovered with its mark in the view, and a button to frame them; Kerf's own words, quietly,
+    /// under a "Kerf" label that folds them away; and a button to copy the whole of it.
+    /// </summary>
+    private void Problem(string message, string colour, string name, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven,
+                         ProblemKind kind, Func<string> copy, Action? waiting = null)
+    {
+        var text = Selectable(message, Tokens.TextBody, colour);
+        text.Name = name;
+        var icon = Icons.Create(Icons.CircleAlert, 16, colour);
+        icon.Margin = new Thickness(0, 1, Tokens.SpaceS, 0);
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        DockPanel.SetDock(icon, Dock.Left);
+        _properties.Children.Add(new DockPanel { Children = { icon, text } });
 
         if (tryThis is not null)
         {
-            Line($"Try: {tryThis}", "try");
+            var line = Selectable($"Try: {tryThis}", Tokens.TextSmall, Tokens.Text);
+            line.Name = $"{name}.try";
+            _properties.Children.Add(line);
         }
 
-        if (where.Count > 0)
+        var first = true;
+        foreach (var group in Problems.Ordered(where).GroupBy(p => p.Source))
         {
-            Line($"{NodeText.WhereLabel(where)}: {NodeText.Places(where)}.", "where");
+            var places = group.ToList();
+            var heading = Ui.Text($"{ProblemText.Heading(group.Key, kind)}:", Tokens.TextSmall, Tokens.Muted, FontWeight.SemiBold);
+            heading.TextTrimming = TextTrimming.None;
+            heading.TextWrapping = TextWrapping.Wrap;
+            heading.Name = first ? $"{name}.where" : $"{name}.where.{group.Key}";
+            heading.Margin = new Thickness(0, Tokens.SpaceXs, 0, 0);
+            _properties.Children.Add(heading);
+            first = false;
+            foreach (var place in places)
+            {
+                _properties.Children.Add(PlaceRow(place, kind, $"{name}.place"));
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(detail))
         {
-            Line($"{NodeText.DetailLabel(countsGiven)}: {detail}", "detail");
+            // Kerf's own words: quiet, and folded away on request (remembered while Swarf runs), never in the message's place.
+            var words = Selectable(detail, Tokens.TextSmall, Tokens.Muted);
+            words.Name = $"{name}.detail";
+            words.Margin = new Thickness(Tokens.SpaceL, 0, 0, 0);
+            words.IsVisible = !s_kerfFolded;
+            var label = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 2,
+                Children = { Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted), Ui.Label(NodeText.DetailLabel(countsGiven)) },
+            };
+            var toggle = new Button
+            {
+                Content = label, Padding = new Thickness(0, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Name = $"{name}.kerf",
+                Classes = { "flat" },
+            };
+            ToolTip.SetTip(toggle, "Kerf's own words (the geometry library's): they can say more, such as the largest size that fits. Click to fold them away.");
+            toggle.Click += (_, _) =>
+            {
+                s_kerfFolded = !s_kerfFolded;
+                words.IsVisible = !s_kerfFolded;
+                label.Children[0] = Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted);
+            };
+            _properties.Children.Add(toggle);
+            _properties.Children.Add(words);
+        }
+
+        waiting?.Invoke(); // a "not run": what it waits on, last before the buttons
+        var buttons = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, Tokens.SpaceXs, 0, 0) };
+        if (where.Any(p => p.Shape is not null || p.At is not null) && FrameProblem is { } frame)
+        {
+            var show = SmallButton(Icons.Maximize, "Show on the model", frame, $"{name}.frame");
+            ToolTip.SetTip(show, "Frame the view on these places");
+            buttons.Children.Add(show);
+        }
+
+        var copyButton = SmallButton(Icons.FileText, "Copy", () => _ = CopyAsync(copy()), $"{name}.copy");
+        ToolTip.SetTip(copyButton, "Copy all of it, Kerf's words and the code too, for a bug report");
+        buttons.Children.Add(copyButton);
+        _properties.Children.Add(buttons);
+    }
+
+    /// <summary>A place's row: a swatch drawn as its mark is (solid where Kerf named it, dashed where only given), its
+    /// words, selectable; hovering it shows its mark in the view.</summary>
+    private Border PlaceRow(Place place, ProblemKind kind, string name)
+    {
+        // Its number in the one list the view numbers its marks by: this very place, the first time it's given a row.
+        var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
+        _placed.Add(index);
+        var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
+        Control swatch = place.Source == PlaceSource.Given
+            ? new StackPanel // dashed, as the view draws it, and quieter
+            {
+                Orientation = Orientation.Horizontal, Spacing = 3, Opacity = 0.7,
+                Children = { new Border { Width = 5, Height = 3 }.Token(Border.BackgroundProperty, colour), new Border { Width = 5, Height = 3 }.Token(Border.BackgroundProperty, colour) },
+            }
+            : new Border { Width = 13, Height = 3 }.Token(Border.BackgroundProperty, colour);
+        swatch.VerticalAlignment = VerticalAlignment.Top;
+        swatch.Margin = new Thickness(0, 6, Tokens.SpaceS, 0);
+        DockPanel.SetDock(swatch, Dock.Left);
+        var words = Selectable(place.Description, Tokens.TextSmall, Tokens.Text);
+        words.Name = $"{name}.{index}";
+        var row = new Border
+        {
+            Child = new DockPanel { Children = { swatch, words } }, Padding = new Thickness(Tokens.SpaceXs, 1), CornerRadius = new CornerRadius(Tokens.RadiusS),
+            Background = Brushes.Transparent, Name = $"Place.{index}", Tag = index,
+        };
+        ToolTip.SetTip(row, place.Source == PlaceSource.Given
+            ? "Given to the node: Kerf didn't say this one is at fault. Drawn dashed in the view."
+            : "Named by Kerf. Drawn solid in the view.");
+        row.PointerEntered += (_, _) =>
+        {
+            HighlightPlace(index);
+            HoverPlace?.Invoke(index >= 0 ? index : null);
+        };
+        row.PointerExited += (_, _) =>
+        {
+            HighlightPlace(null);
+            HoverPlace?.Invoke(null);
+        };
+        _placeRows.Add(row);
+        return row;
+    }
+
+    private static Button SmallButton(string icon, string text, Action click, string name)
+    {
+        var button = new Button
+        {
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(icon, 12), Ui.Text(text, Tokens.TextSmall) } },
+            Padding = new Thickness(8, 3), Margin = new Thickness(0, 0, Tokens.SpaceS, 0), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = name,
+        };
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
         }
     }
 
@@ -569,14 +731,8 @@ public sealed partial class Inspector : UserControl
     {
         foreach (var warning in value.Warnings)
         {
-            var text = Ui.Text(NodeText.Counted(warning.Message, warning.Count), Tokens.TextBody, Tokens.Warning);
-            text.TextWrapping = TextWrapping.Wrap;
-            text.Name = "Result.warning";
-            var icon = Icons.Create(Icons.CircleAlert, 16, Tokens.Warning);
-            icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
-            DockPanel.SetDock(icon, Dock.Left);
-            _properties.Children.Add(new DockPanel { Children = { icon, text } });
-            Explanation(warning.Try, warning.Where, warning.Detail, false, "Result.warning");
+            Problem(NodeText.Counted(warning.Message, warning.Count), Tokens.Warning, "Result.warning", warning.Try, warning.Where, warning.Detail, false,
+                    ProblemKind.Warning, () => ProblemText.Of(warning));
         }
 
         if (value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))

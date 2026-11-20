@@ -157,6 +157,18 @@ public sealed partial class MainView
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
+            // The model's problems (the roadmap's "Legible failure"): the list under the view, stepping through it, and check.
+            new("Check the model", "Check", Icons.Search, () => _ = Model.Problems.CheckAsync(),
+                Description: "What the assistants' check does, here: every error and warning, the root cause first with the nodes waiting on it, " +
+                             "the graph's result, and any nodes an assistant changed that you haven't looked over."),
+            new("Problems, shown or hidden", "Check", Icons.CircleAlert, Model.Problems.Toggle,
+                Description: "The list of every error and warning under the view, the root cause of each failure first. The count on the view's status line opens it too."),
+            new("Next problem", "Check", Icons.ArrowDown, () => NextProblem(1), NextProblemKeys,
+                Description: "Selects the next problem's node and frames its places on the model; from a node waiting on a failure, the failure."),
+            new("Previous problem", "Check", Icons.ArrowUp, () => NextProblem(-1), PreviousProblemKeys,
+                Description: "Selects the previous problem's node and frames its places on the model."),
+            new("Show the problem on the model", "Check", Icons.Maximize, Model.FrameProblem,
+                Description: "Frames the view on the edges, faces or points the selected node's error or warning concerns."),
             new("Expand every node", "View", Icons.ChevronsUpDown, () => Store.Dispatch(Commands.ExpandAll),
                 Description: "Shows every node's blocks: an if's branches, a loop's nodes, a group's or a list's."),
             new("Collapse every node", "View", Icons.ChevronsDownUp, () => Store.Dispatch(Commands.CollapseAll),
@@ -210,6 +222,19 @@ public sealed partial class MainView
         return items;
     }
 
+    /// <summary>The keys for the next problem and the previous, as the palette shows them: F8, and Ctrl+' for a Mac's
+    /// keyboard, where F8 is a media key unless fn is held.</summary>
+    internal const string NextProblemKeys = "F8 or Ctrl+'", PreviousProblemKeys = "Shift+F8 or Ctrl+Shift+'";
+
+    /// <summary>Steps to the next problem (F8) or the previous (Shift+F8), or says there are none.</summary>
+    private void NextProblem(int by)
+    {
+        if (!Model.Problems.Step(by))
+        {
+            ShowMessage(Store.State.Evaluating ? "The model is still being worked out: no problems so far." : "There are no problems: every node worked.", error: false);
+        }
+    }
+
     /// <summary>Focuses on a shape among others (Q), or says why it can't.</summary>
     private void Focus()
     {
@@ -232,6 +257,12 @@ public sealed partial class MainView
         var ctrl = Ui.Ctrl(e);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        // In the problems list, its own keys move about it and choose (ProblemsPanel), rather than the graph's.
+        if (Model.Problems.IsKeyboardFocusWithin && !ctrl && !alt && e.Key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Enter or Key.Space or Key.Escape)
+        {
+            return;
+        }
+
         var selected = Store.State.Selected;
         var sketching = Store.State.Sketching is not null;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
@@ -253,6 +284,11 @@ public sealed partial class MainView
             (Key.K, true, _, _, _) => () => _palette.Show(),
             (Key.Space, false, false, false, false) => () => _palette.Show(),
             (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
+            // The next and the previous problem, as F8 and Shift+F8 step through problems in VS Code and Visual Studio; and
+            // Ctrl+' (Cmd+' on a Mac, Xcode's key for the next issue), as F8 is a media key on a Mac's keyboard unless fn
+            // is held. Never while a text box is being typed in: the selection mustn't change under an edit.
+            (Key.F8, false, var back, false, false) => () => NextProblem(back ? -1 : 1),
+            (Key.OemQuotes, true, var back, false, false) => () => NextProblem(back ? -1 : 1),
             (Key.Escape, _, _, _, _) when _graph.Dragging => _graph.CancelDrag,
             // Naming the selected node in place, in the graph (owner, 18 November 2026).
             (Key.F2 or Key.Enter, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),

@@ -21,7 +21,9 @@ public static class AvaloniaLabels
     /// </summary>
     private static readonly FontFamily Inter = new("fonts:Inter#Inter, $Default");
 
-    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null)
+    /// <param name="left">Each label from its cell's left, not centred: the legend's lines, beside their swatches.</param>
+    public static (byte[] Rgba, int Width, int Height) Draw(IReadOnlyList<string> labels, int cellWidth, int cellHeight, double? textPixels = null,
+                                                            bool left = false)
     {
         var typeface = new Typeface(Inter, FontStyle.Normal, textPixels is null ? FontWeight.SemiBold : FontWeight.Medium);
         FormattedText Text(string s, double size) =>
@@ -30,7 +32,8 @@ public static class AvaloniaLabels
         // (a constraint's symbol) takes its height's worth. Either way it shrinks to fit the widest label below.
         var size = textPixels ?? (cellWidth >= cellHeight * 3 ? Math.Min(cellHeight * 0.55, cellWidth * 0.24) : cellHeight * 0.55);
         var widest = labels.Max(l => Text(l, size).Width);
-        size *= Math.Min(1, cellWidth * 0.86 / Math.Max(widest, 1));
+        // Set from the left, the whole cell is the text's: it's shrunk only if it wouldn't fit at all.
+        size *= Math.Min(1, cellWidth * (left ? 1 : 0.86) / Math.Max(widest, 1));
 
         var (width, height) = (cellWidth * labels.Count, cellHeight);
         using var bitmap = new RenderTargetBitmap(new PixelSize(width, height), new Vector(96, 96));
@@ -43,7 +46,7 @@ public static class AvaloniaLabels
             for (var i = 0; i < labels.Count; i++)
             {
                 var text = Text(labels[i], size);
-                context.DrawText(text, new Point(i * cellWidth + (cellWidth - text.Width) / 2, (cellHeight - text.Height) / 2));
+                context.DrawText(text, new Point(i * cellWidth + (left ? 0 : (cellWidth - text.Width) / 2), (cellHeight - text.Height) / 2));
             }
         }
 

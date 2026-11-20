@@ -165,6 +165,26 @@ how to use it all.
   had to be mitred) is now on the node; before, only a sketch's were. Every warning has a code, and its own line.
 - **For assistants and the command line,** `check` and `describe` give each error's and warning's code, what to try,
   where and Kerf's words, and under a failure the nodes waiting on it.
+- **A failure is drawn where it is.** Select a failed node and the view shows the shape it was given, with the edges,
+  faces or points the error concerns marked on it: heavier edges, tinted faces, each labelled as the message numbers it
+  ("edge 9"), with a legend in the view's corner. Where Kerf named them they're drawn solid in the error's colour; where
+  Kerf named none and they're only what the node was given, they're drawn quieter and dashed, and the legend and the
+  inspector say so, so an edge is never shown as at fault when Kerf didn't say it was. Hover a place in the inspector
+  and its mark lights up, and the reverse. **Show on the model** frames the view on them. Warnings with places are
+  marked the same way, in the warning's colour.
+- **One list of problems.** The count at the left of the view's status line ("1 error", "No problems") opens a list
+  under the view of every error and warning, the root cause of each failure first, with what to try and, folded under
+  it, the nodes waiting on it ("3 nodes wait on this"); errors before warnings. Choosing one selects its node and frames
+  its places. **F8** goes to the next problem and **Shift+F8** the previous, as in VS Code, and **Ctrl+'** (**Cmd+'** on
+  a Mac) does the same. Every entry can be reached and chosen by keyboard. It follows the model as it's worked out,
+  and a problem you fix is gone at once.
+- **`check` counts as the list does:** a loop, an if, a group or a function's call that failed only because a node
+  inside it did is listed under that failure, not as a second error.
+- **Check the model,** in the palette, does what the assistants' `check` does, in the app: the list, with the graph's
+  result and any nodes an assistant changed that you haven't looked over.
+- **A node that didn't run says what it waits on, by name** ("Not run: waits on round"), in its row and the inspector,
+  with **Go to round** to select it. Messages wrap and can be selected and copied, and **Copy** takes the whole of one,
+  Kerf's words and its code too, for a bug report. Kerf's words fold away under their label.
 
 ### Keeping your work
 

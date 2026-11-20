@@ -165,6 +165,9 @@ public static class DocScenes
             "op.fillet | edges=edges(.ParallelTo(Axis.Z)); radius=50 mm",
             "op.chamfer | edges=edges(.GroupBy(Axis.Z).Last()); length=1 mm",
             "op.move | by=(0, 0, 5)"),
+        // A failure drawn on the model, and the problems list with what waits on it (the roadmap's "Legible failure").
+        ["failure-on-the-model"] = v => Failure(v, "failure-named"),
+        ["problems-list"] = v => Failure(v, "failure-chain", open: true),
         ["assistant-marks"] = async v =>
         {
             // Left as the assistant made them: marked until the maker looks them over.
@@ -225,6 +228,78 @@ public static class DocScenes
         },
     };
 
+    /// <summary>
+    /// Models that fail, for looking at how failure is shown (the roadmap's "Legible failure") and for its tests: each a
+    /// recipe in the assistants' words, as <see cref="Steps"/> takes them, with the node to select after (by place, from 1).
+    /// </summary>
+    public static IReadOnlyDictionary<string, (string[] Steps, int Select)> Failures { get; } = new Dictionary<string, (string[], int)>(StringComparer.Ordinal)
+    {
+        // A fillet too large: Kerf names the box's top long edges, 9 and 11.
+        ["failure-named"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=16 mm | round",
+        ], 2),
+        // Three fillets at a corner, each in a node of its own: the third fails, and Kerf names no edge, so the edge it was
+        // given is shown as only that.
+        ["failure-given"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()); radius=8 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()); radius=6 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()); radius=4 mm | corner",
+        ], 4),
+        // The same, the third fillet on an edge along X, looked at so that it runs at 45 degrees down the screen: a given
+        // edge is dashed the same at every angle (it was once drawn unbroken here, and read as named).
+        ["failure-given-diagonal"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()); radius=8 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()); radius=6 mm",
+            "op.fillet | edges=edges(.Where(GeomType.Line).ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()); radius=4 mm | corner",
+        ], 4),
+        // A shell thicker than the fillets it hollows: Kerf finds the result wrong and names no place.
+        ["failure-shell"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(); radius=3 mm | rounded",
+            "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=4 mm | hollow",
+        ], 3),
+        // One failure and three nodes waiting on it.
+        ["failure-chain"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=16 mm | round",
+            "op.move | by=(0, 0, 5) | lifted",
+            "op.rotate | angle=90° | turned",
+            "op.move | by=(10, 0, 0) | placed",
+        ], 5),
+        // Two failures that have nothing to do with each other, and a warning.
+        ["failure-several"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=16 mm | round",
+            "part.box | length=30 mm; width=20 mm; height=10 mm | lid",
+            "op.shell | thickness=40 mm | hollow",
+            "part.cylinder | radius=2 mm; height=4 mm | pin",
+            "op.move | shape=@pin; by=(80, 0, 0)",
+            "op.cut | target=@lid; tool=above | missed",
+        ], 2),
+        // Nothing wrong.
+        ["failure-none"] = ([
+            "part.box | length=40 mm; width=30 mm; height=20 mm | block",
+            "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=4 mm | round",
+        ], 2),
+    };
+
+    /// <summary>A failure's recipe built in a new graph, its node selected, and its places framed when asked.</summary>
+    public static async Task Failure(MainView view, string name, bool open = false)
+    {
+        var (steps, select) = Failures[name];
+        await view.OpenExampleAsync(Graph.Empty, "Example");
+        await Steps(view, accept: true, steps);
+        view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[select - 1].Id));
+        await Settled(view);
+        if (open)
+        {
+            view.Model.Problems.IsVisible = true;
+        }
+    }
+
     /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
     private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
     {
@@ -238,6 +313,10 @@ public static class DocScenes
         ["view-above"] = new(0, 0, -1),
         ["view-grazing"] = new(-1, 0.6f, -0.12f),
         ["view-below"] = new(-1, 1, 0.7f),
+        // The corner whose fillet fails is at the back right from the usual angle: looked at from behind it.
+        ["failure-given"] = new(-1, -0.8f, -0.7f),
+        // Along X, an edge runs at about 45 degrees down and to the right from here, in perspective.
+        ["failure-given-diagonal"] = new(-1, 0.49f, -1),
     };
 
     /// <summary>Guide scenes drawn without the origin's axes: in each the model covers the origin, and the axes and their
@@ -260,8 +339,15 @@ public static class DocScenes
         name = dark ? name[..^"-dark".Length] : name;
         if (!Scenes.TryGetValue(name, out var scene) && !Looks.TryGetValue(name, out scene))
         {
-            Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys))}.");
-            return;
+            if (!Failures.ContainsKey(name))
+            {
+                Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys))}.");
+                return;
+            }
+
+            // The problems list open where there's more than one node's worth to see in it.
+            var failure = name;
+            scene = v => Failure(v, failure, open: failure is "failure-chain" or "failure-several" or "failure-none");
         }
 
         MainView.ApplyTheme(dark ? ThemeVariant.Dark : ThemeVariant.Light);
