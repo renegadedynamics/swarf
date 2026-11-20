@@ -217,6 +217,33 @@ copy: it's a branch until the maker uses it.
   one constraint is C7's: a node can't sit above what it uses. So what a node uses is carried up with it and what
   uses it is pushed down, as `MoveMode.Carry` does now, but from real dependencies alone. "Runs joined by the node
   above" stop being a rule and remain a picture: a run is adjacent nodes each leading from the last.
+- **A run moves whole** (owner, 20 November 2026). Grabbed by a row in its middle, a run left its head behind: what
+  the maker sees as one thing didn't move as one thing. So the app's plain move (`MoveMode.Run`: a drag, Alt+arrows)
+  of a node in a run takes **the whole run**, head and tail, as one block in its order, and carries up what the run
+  uses and pushes down what uses it as the order requires, exactly as for one node. It is still the plain move: no
+  reference changes. The particulars, *proposed* for the directing session to settle:
+  - **The run** is what the rail draws (`Moves.Run`): the longest stretch of adjacent nodes through the node, each
+    working on the one before, within the node's block. A node that doesn't work on the one before ends it, so a
+    Number between two steps breaks it, as does a second node working on the same one (a fork: `plate`, `eased` of
+    the plate, `cut` of the plate is the run `plate`, `eased`, and `cut` is pushed along as what uses the plate). An
+    Edges node selecting of the step before, with a Fillet of those edges after it, is joined, so in the run. A run
+    never crosses its block's edge: inside a group, a loop or an if it is that block's own, and the node holding the
+    block isn't in it, though the block's first node is anchored to what the block starts from. A run that is the
+    whole of a block moves out of it whole, and what the block then gives is asked about as any such move's is.
+  - **One step out of a run** is the splice (Shift, with a drag or Alt+arrows): the node alone, taken out of its
+    chain and put in where it lands, asked first. A plain move of one node out of a run could only ever split it
+    (up, it carries the steps it works on; down, it pushes the steps working on it), so what a maker means by taking
+    one step out is the splice. While dragging, the rows lifted show which: the whole run, or with Shift the one
+    row; and the legend says so ("holding the whole run of 3: Shift for this node alone, spliced").
+  - **Alt+Up and Alt+Down** do what a drag does, the whole run a step; **Alt+Right** and **Alt+Left** take the run
+    into the block above its head, or out of its block.
+  - **What is said:** where more than the node held moved, how many and which: "Moved 3 nodes, the whole run eased is
+    in: plate, eased, softened. To move eased on its own, hold Shift to splice it." (the last sentence only where it
+    can be spliced), and "Moved 3 nodes: the run eased is in (plate, eased) and, with it, size." where something was
+    carried too.
+  - **The assistants' `move`** stays a move of the one node it names, carrying only what the order requires, and its
+    reply says what came with it. An assistant names nodes, not what the list draws, and nothing moves for it that it
+    didn't ask for or isn't told of.
 - **Splice** (Shift; replaces `MoveMode.Relink`, `Moves.cs:16`): the node is taken out as a delete would (its users
   take its base) and put in as an add would (its base becomes the node before its new place, by rule 1, and it takes
   that node's place for everything below, by rule 3). Asked first, naming every input that changes, as re-linking is
@@ -224,7 +251,8 @@ copy: it's a branch until the maker uses it.
   Shell or Draft whose selection is a named one (rule 1), which says so: "fillet1 can't be spliced: its edges come
   from edges1, and edges1 says which solid they are of. To work on another solid, change edges1's Of."
 - Into and out of groups, lists, ifs and loops: `References.Rewrite` as now.
-- The assistants' `move` is the plain move and never changes an input. To change one they `set` it.
+- The assistants' `move` is the plain move of the node it names and never changes an input. To change one they `set`
+  it.
 
 **Why.** The audit's first quiet failure, and anti-patterns 1, 6 and 12, close by construction. The moves the owner
 shaped on 17 and 18 November keep their gestures and their feel; what's underneath them gets smaller.

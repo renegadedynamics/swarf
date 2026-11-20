@@ -113,11 +113,17 @@ how to use it all.
   freedom.
 - **A move never changes what a node uses.** Alt+Up, Alt+Down, Alt+Right, Alt+Left and dragging keep every input as it
   was: what a node uses comes up with it and what uses it goes down with it, worked out from what each node really
-  uses. Nodes joined by the rail no longer move as one; the rail is a picture of the references, and a node put
-  between two of them leaves the lower one's input as it was, now named in its row. A first node that works on what its
+  uses. The rail is a picture of the references, and a node put between two of them leaves the lower one's input as it
+  was, now named in its row. A first node that works on what its
   block starts from is no longer held first. A move that changes what a block gives (an if's branch, a loop's body, a
   function, a group's shape, a list's items) is asked first: "Move box2? test's then branch will give eased instead."
   (Until now such moves were refused without Shift, and a group's shape changed with no word.)
+- **A run moves whole.** Grab a run of joined steps (a plate, its fillet, its chamfer) by any of its rows, or move one
+  of them with Alt and the arrows, and the whole run goes, head and tail, in its order, still changing no input; before,
+  a run dragged by its middle left its head behind. While dragging, every row of the run lifts, and the legend says
+  "holding the whole run of 3: Shift for this node alone, spliced". Afterwards Swarf says how many moved: "Moved 3
+  nodes, the whole run eased is in: plate, eased, softened. To move eased on its own, hold Shift to splice it." The run
+  is what the rail joins, inside its own block. The assistants' `move` still moves the one node it names.
 - **Shift splices.** In place of moving a node on its own, re-linking whatever worked on the node before, Shift takes
   the node out of its chain as deleting it would (what used it is handed what it worked on) and puts it in where it
   lands as adding it there would (it works on the node before its new place and takes that node's place below). It is
@@ -449,8 +455,8 @@ how to use it all.
 
 ### Exploring a large graph
 
-- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node without changing what any node uses:
-  going up it collects what it uses, going down it pushes along what uses it. Add Shift to splice it instead (see
+- **Move nodes without breaking the model.** Alt+Up and Alt+Down move a node, with the run it is in, without changing
+  what any node uses: going up it collects what it uses, going down it pushes along what uses it. Add Shift to splice it instead (see
   "Shift splices" above), after a question naming what changes. No move can put a node below one that uses it. **Ask again before surprises**, in the palette, turns back on any question you chose not to see again.
   Nodes can be **dragged** too, into and out of blocks, with the same keys held.
 - **Dragging pushes.** A dragged node pushes its way through the graph: the nodes it passes slide out of its way,

@@ -101,9 +101,9 @@ The node before, if it has no name, is
 written "the node before": `Extrude: top faces, 5 mm, joined to the node before`. The inspector always names it, with an arrow (↑)
 beside the node before. If a node that now has to be named has no name, Swarf gives it one (`box1`) in the same step.
 
-Nodes joined by the rail form a **run**. The rail is only a picture of the references: a run doesn't move as one, and
-moving a node never changes what it uses ([moving nodes](#moving-nodes)). While you drag, the run you hold is drawn
-purple. A short bar at the top of a rail means the run's first node works on what its block works on (an If's or a
+Nodes joined by the rail form a **run**: a plate, its fillet and its chamfer, each working on the one before. A run
+moves as one: move any node of it and the whole run goes, and moving never changes what any node uses
+([moving nodes](#moving-nodes)). A short bar at the top of a rail means the run's first node works on what its block works on (an If's or a
 loop's **From**; inside a loop, the loop's running result).
 
 ## Adding a node
@@ -207,18 +207,28 @@ different function under the same name, the copied one comes too, under a free n
 
 ## Moving nodes
 
-Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. A move never
-changes what any node uses: every input stays as it was. A node can't sit above what it uses, so what has to move
-with it comes too: going up, it collects the nodes it uses as it passes them; going down, it pushes along the nodes
-that use it. The rail is only a picture of which nodes work on the one before: put a node between two that it joins,
-and the rail between them goes while the lower node's input stays what it was, now named in its row.
+Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. If it's part of
+a **run** (nodes joined by the rail, each working on the one before), the **whole run** moves with it, head and tail,
+in its order: what you see as one thing moves as one thing, whichever of its nodes you move it by. Swarf says so:
+"Moved 3 nodes, the whole run eased is in: plate, eased, softened."
+
+A move never changes what any node uses: every input stays as it was. A node can't sit above what it uses, so what
+has to move with it comes too: going up, it collects the nodes it uses as it passes them; going down, it pushes along
+the nodes that use it. The rail is only a picture of which nodes work on the one before: move a node between two that
+it joins, and the rail between them goes while the lower node's input stays what it was, now named in its row.
+
+What counts as the run is exactly what the rail joins, inside the node's own block. A Number between two steps breaks
+it, as the rail shows, and so does a second node working on the same one as the first. Inside a group, a loop or an
+If, a run is that block's own: the node holding the block stays where it is.
+
+**To move one node out of its run on its own**, splice it: hold **Shift** (below).
 
 What a block gives is its last node (an If's branch, a loop's body, a function), its last shape (a group), or its
 items in order (a list). A move that changes that asks first, naming it: "Move box2? test's then branch will give
 eased instead."
 
-**Splicing.** Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to **splice** the node instead: take it out of
-its chain and put it into the chain where it lands. Taken out, what used it is handed what it worked on, as deleting
+**Splicing.** Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to **splice** the node instead: take it alone
+out of its run and its chain, and put it into the chain where it lands. Taken out, what used it is handed what it worked on, as deleting
 it would; put in, it works on the node before its new place, and takes that node's place for everything below it, as
 adding it there would. Swarf asks first, naming every input that changes:
 
@@ -236,10 +246,10 @@ edges are of: "fillet1 can't be spliced: its edges come from edges1, and edges1 
 on another solid, change edges1's Of." Do that, in the Edges node's inspector, or move the Fillet without Shift.
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
-way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. It takes a
-little push to get past each node. While you drag, the nodes it's related to are tinted: **purple** for the nodes
-joined to it by the rail, **blue** for what else it uses, **green** for what uses it, fainter when that's through
-other nodes. A block whose result would change turns **amber**, and Swarf asks about it when you let go. If it can't
+way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. Grab any row of
+a run and the **whole run lifts** and moves together; the legend under the graph says "holding the whole run of 3".
+It takes a little push to get past each node. While you drag, the nodes it's related to are tinted: **blue** for what
+else it uses, **green** for what uses it, fainter when that's through other nodes. A block whose result would change turns **amber**, and Swarf asks about it when you let go. If it can't
 go further, the node in the way turns red and a note at the bottom says why.
 
 - **Into a block:** pushing past an expanded node takes it inside. To go into a collapsed one, move the pointer over
@@ -252,11 +262,13 @@ go further, the node in the way turns red and a note at the bottom says why.
 - **Long runs fold** while you drag, to their first and last nodes and a row saying how many are between, so what you
   hold stays small. The legend under the graph says what each colour means.
 
-Hold **Shift** while dragging (you can press or let go of it at any point) to splice the node where you let go: the
-nodes whose input would change turn **amber**, and Swarf asks about them when you let go.
+Hold **Shift** while dragging (you can press or let go of it at any point) to take the node you grabbed out of its run
+on its own and splice it where you let go: only its row stays lifted, the rest of the run drops back into place, the
+nodes whose input would change turn **amber**, and Swarf asks about them when you let go. Let go of Shift and the
+whole run lifts again.
 
-**Alt+Right** moves a node into the block of the node above it, at the end, and **Alt+Left** moves it out of its block,
-to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to splice it
+**Alt+Right** moves a node, with its run, into the block of the node above the run, at the end, and **Alt+Left** moves
+it out of its block, to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to splice it
 in or out instead. References keep working: a node moved into a group is reached from outside as `group.node` (Swarf
 names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain again. Inside an
 If or a loop there's no way to reach a node from outside, so a plain move that would leave a node outside unable to

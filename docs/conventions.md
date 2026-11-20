@@ -416,7 +416,8 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - **A plain move** (`MoveMode.Carry`: drag, Alt+arrows, the assistants' `move`): every reference stays. A node can't
     sit above what it uses, so going up it collects what it uses as it passes it, and going down it pushes along what
     uses it, from the real dependencies alone (`Dependencies`, references followed through paths); nodes joined by the
-    rail no longer move as one (`Moves.Run` is for the rail only), and nothing pins a block's first node. Into and out
+    rail no longer move as one (`Moves.Run` is for the rail only; *changed* since for the app's moves, which take the
+    whole run: the next *Changed* bullet), and nothing pins a block's first node. Into and out
     of groups, lists, ifs and loops, references are written again (`References.Rewrite`); a move that would leave a
     node unable to reach what it used (into an if or a loop, a node used from outside it; a node below what it uses;
     a node out of the loop whose count it takes; a node referring to its loop's running result out of it) is refused,
@@ -456,6 +457,32 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - **The parameters' order is said.** The C# export's method takes the graph's parameters in the graph's order (C8),
     so any edit that puts them in another order, a move above all, says so in its account (`Told.Parameters`): "The
     exported method's arguments are now holes, length."
+- *Changed* (owner, 20 November 2026; `docs/format-4.md`, D2's Move): **a plain move takes the whole run.** *Settled*
+  by the owner: dragging a run by its middle takes the whole run, head and tail, as one block in its order, so what
+  the maker sees as one thing moves as one thing. It is still the plain move: no reference changes, and what the run
+  uses is carried up and what uses it pushed down as the order requires (`MoveMode.Run`, `Moves.Step`, `Moves.To`,
+  `Moves.Into`, `Moves.In`, `Moves.Out`, `Moves.Dropped`). This replaces, in the F4 bullet above, "nodes joined by
+  the rail no longer move as one (`Moves.Run` is for the rail only)" for the app's moves. `EditSweepTests` sweeps
+  every node of a run moved with its run, by its head, its middle and its tail, to every place and by every key, and
+  keeps that no input changes and the run lands whole. The particulars, *proposed* for the directing session to
+  settle:
+  - **The run** is what the rail draws (`Moves.Run`): the adjacent nodes through the node, each working on the one
+    before, within its block. A Number between two steps ends it, and so does a second node working on the same one
+    (that node is pushed along as what uses it, if the run goes down past it). An Edges node of the step before and a
+    Fillet of its edges after it are joined, so in it. It never crosses its block's edge: the node holding a group's,
+    a loop's or an if's block isn't in the run inside it, and a run that is the whole block moves out whole, what the
+    block then gives asked about as before.
+  - **One step out** of a run is the splice (Shift, with a drag or Alt+arrows), unchanged: a plain move of one node
+    in a run could only split it. While dragging, the lifted rows show which is about to move (the whole run, or with
+    Shift the one row), and the legend says so and names Shift. The run held is fixed when the drag starts.
+  - **Alt+arrows** do what a drag does: Up and Down move the run a step; Right takes it into the block above its
+    head; Left takes it out of its block.
+  - **Said after it:** "Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased on its own,
+    hold Shift to splice it." (the hint only where the node can be spliced), with anything carried named too. A move
+    that stopped short says so as a warning (`MoveOutcome.Stopped`).
+  - **The assistants' `move`** stays a move of the one node named, carrying only what the order requires, its reply
+    listing what came with it (`MoveMode.Carry`): an assistant names nodes, and nothing moves for it unasked and
+    untold.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4, pull request F5, 20 November 2026): **a
   selector's shape is the one reference.** The argument kinds gain a **selector** (`Selector`, C14), in place of the
   inline call that wrote one. Fillet, Chamfer, Shell and Draft take no Shape (C11): they lead from their selector, and
@@ -1295,6 +1322,12 @@ written inline in an argument.
   something else (`MainView.ApplyMoveAsync`). A paste sets it as a duplicate does, with the inputs it took away
   (`Told.Pasted`). What was copied (`Clip`) is the view's, not the state's: it isn't an edit, and outlives the
   document.
+- *Changed* (owner, 20 November 2026, with the run moving whole: C7): **the move keys and a drag take the run.**
+  Alt+Up, Alt+Down, Alt+Right and Alt+Left, and a drag, move the whole run the selected node is in (`MoveMode.Run`),
+  one undo step however many nodes go; Shift with any of them still splices the node alone. A run move's
+  `MoveOutcome` lists the run and what was carried (`Carried`) and says so in its `Note`, shown as news; one that
+  stopped short of where it was dropped is marked `Stopped`, and its note is shown as a warning. A drag fixes the run
+  it holds when it starts, so the rows lifted are the rows that move. *Proposed* (the particulars, as C7's).
 - *Changed* (the review of pull request F5, 20 November 2026): **a fill is not an edit, and the state can tell.**
   Giving a selector what it was owed (C14) replaces graphs in the state without being a command's edit: the shown
   graph, the saved one and each history step holding that selector, together, so `Dirty` is as it was and undo and
