@@ -17,8 +17,9 @@
     "warnings": []
   },
   "2": {
-    "kind": "edges",
-    "count": 12,
+    "kind": "error",
+    "code": "swarf.missing-argument",
+    "cause": "2",
     "warnings": []
   }
 }

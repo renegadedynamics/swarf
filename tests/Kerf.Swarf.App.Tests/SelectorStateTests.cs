@@ -238,7 +238,7 @@ public sealed class SelectorStateTests
     }
 
     [Fact]
-    public void A_new_edges_node_selects_all_of_the_nearest_shape_never_another_selection()
+    public void A_new_edges_node_selects_of_the_nearest_shape_with_no_rule_chosen_never_another_selection()
     {
         static AppState Add(AppState s, params string[] operations) => operations.Aggregate(s, (st, op) => Commands.AddNode(st, Registry, op));
 
@@ -247,7 +247,7 @@ public sealed class SelectorStateTests
         {
             var selector = Sel.In(node, "select"); // a selector, never a reference to the selection node before it
             Assert.Equal(Ref(s.Graph.Nodes[0]), selector.Of);
-            Assert.Equal(SelectorSteps.All, selector.Steps);
+            Assert.Null(selector.Steps); // no rule chosen for the maker (D7), not all of them
         }
 
         // A sketch is a shape too: its edges and faces can be selected.

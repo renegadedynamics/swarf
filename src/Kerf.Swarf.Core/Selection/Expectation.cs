@@ -271,6 +271,49 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types, double[
         return said.Count <= 3 ? said : [.. said.Take(3), $"and {said.Count - 3} more that moved"];
     }
 
+    /// <summary>
+    /// Where a selection now differs from what was remembered, for the view to mark (D6): each element that moved, grew
+    /// or has nothing like it now, where it was when the selector was made (at its centre in millimetres), and, where it
+    /// is matched, the element it selects now in its place (Kerf's shape, so the view draws that very one). None where
+    /// either side holds no elements.
+    /// </summary>
+    /// <param name="now">What the selection is now.</param>
+    /// <param name="selected">The selection's own edges or faces, in its order, as <paramref name="now"/>'s elements are.</param>
+    /// <param name="what">"edges" or "faces".</param>
+    public IReadOnlyList<Values.Place> Where(Expectation now, IReadOnlyList<Shape> selected, string what)
+    {
+        if (Elements is not { } then || now.Elements is not { } elements)
+        {
+            return [];
+        }
+
+        var kind = what[..^1];
+        var places = new List<Values.Place>();
+        foreach (var (was, @is) in Matched(then, elements))
+        {
+            var differs = @is is null || Distance(was.Centre, @is.Centre) > was.Margin + Tiny ||
+                          Length(was.Size) is var before && Math.Abs(Length(@is.Size) - before) > before / 2 + Tiny;
+            if (!differs)
+            {
+                continue;
+            }
+
+            places.Add(new Values.Place($"where a {was.Type} it selected was when it was made, at {Point(was.At)} mm")
+            {
+                Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
+            });
+            if (@is is not null && elements.ToList().IndexOf(@is) is var j and >= 0 && j < selected.Count)
+            {
+                places.Add(new Values.Place($"the {@is.Type} it selects now in its place, at {Point(@is.At)} mm")
+                {
+                    Kind = kind, Shape = selected[j], At = new Kerf.Geometry.Point3D(@is.At[0], @is.At[1], @is.At[2]), Source = Values.PlaceSource.NowSelected,
+                });
+            }
+        }
+
+        return places;
+    }
+
     private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
 
     private static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));

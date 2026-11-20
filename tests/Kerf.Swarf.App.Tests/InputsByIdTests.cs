@@ -27,8 +27,10 @@ public sealed class InputsByIdTests
 
     private static NodeReference Ref(NodeId id) => new(id);
 
+    // Each node added, and any selector it holds with no rule given the top ones at once, as a maker would choose (D7
+    // chooses none for the maker).
     private static AppState Add(AppState s, params string[] operations) =>
-        operations.Aggregate(s, (st, op) => Commands.AddNode(st, Registry, op));
+        operations.Aggregate(s, (st, op) => Sel.Ruled(Commands.AddNode(st, Registry, op)));
 
     private static AppState AddAfter(AppState s, NodeId after, string operation) =>
         Commands.AddNode(Commands.Select(s, after), Registry, operation);
@@ -535,7 +537,7 @@ public sealed class InputsByIdTests
         window.Show();
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, registry, "op.fillet"))); // its top edges chosen (D7 chooses none)
         await Settle(view);
         bool Has(string name) => view.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name);
         string Text(string node) => string.Concat(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == node)

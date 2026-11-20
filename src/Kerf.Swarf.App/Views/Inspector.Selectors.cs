@@ -247,7 +247,7 @@ public sealed partial class Inspector
 
             try
             {
-                return SelectorSearch.Selected(shape, of, candidate).Length;
+                return Selectors.Count(shape, of, candidate);
             }
             catch (SelectorException)
             {
@@ -293,12 +293,32 @@ public sealed partial class Inspector
         {
             if (steps is null)
             {
-                // Choosing a rule: all of them is the plainest, to narrow with the steps below.
-                var all = Ui.Button($"All {what}", () => Set(SelectorSteps.All));
-                all.Name = $"All.{name}";
-                all.HorizontalAlignment = HorizontalAlignment.Left;
-                ToolTip.SetTip(all, $"Start from every one of the shape's {what}, then add steps to narrow them.");
-                panel.Children.Add(all);
+                // Choosing a rule (D7): none is chosen for the maker; the operation's rules are offered, each with what it
+                // would select of the shape ("Outer top edges · 4"), all of them last, to narrow with the steps below.
+                var parameterOf = parameter is null ? null : Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter);
+                var offered = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs, Name = $"Suggested.{name}" };
+                var n = 0;
+                foreach (var rule in Selectors.Suggestions(parameterOf, of, selector.Of))
+                {
+                    var selects = shape is null ? null : Selectors.Count(shape, of, rule);
+                    if (selects is 0)
+                    {
+                        continue; // a rule that would select nothing here isn't offered
+                    }
+
+                    var words = Selectors.Describe(rule, of);
+                    var label = (char.ToUpperInvariant(words[0]) + words[1..]) + (selects is { } k ? $" · {k}" : "");
+                    var chosen = rule;
+                    var offer = Ui.Button(label, () => Set(chosen));
+                    offer.Name = rule.Steps.Count == 0 ? $"All.{name}" : $"Suggestion.{name}.{++n}";
+                    ToolTip.SetTip(offer, rule.Steps.Count == 0
+                        ? $"Start from every one of the shape's {what}, then add steps to narrow them."
+                        : $"Choose this rule: {Selectors.Text(S.Graph, node.Id, rule)}");
+                    Named(offer, $"{Label(node, parameter)}: choose {words}");
+                    offered.Children.Add(offer);
+                }
+
+                panel.Children.Add(offered);
             }
             else if (steps.Steps.Count == 0)
             {

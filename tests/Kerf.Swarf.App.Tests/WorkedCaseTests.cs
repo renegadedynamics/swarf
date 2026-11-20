@@ -67,7 +67,7 @@ public sealed class WorkedCaseTests
     private static AppState PlateAndFillet()
     {
         var s = Sized(Add(AppState.Empty, "part.box", "plate"), "plate");
-        return Add(s, "op.fillet", "fillet1");
+        return Sel.Ruled(Add(s, "op.fillet", "fillet1")); // its rule chosen at once: none is chosen for the maker (D7)
     }
 
     // ----- 1. A Number between a Box and its Fillet

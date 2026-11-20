@@ -58,7 +58,14 @@ public static class Names
                     yield return root.Node;
                     break;
                 case Call or Selector:
-                    foreach (var inner in Referred(Nested.In(argument)))
+                    // A selector inside a selector's step (an "of" step's faces, D5) of the same shape is written as
+                    // part of it ("outer edges of the top faces"): its shape is the outer one's, and needs no name more.
+                    var inside = argument is Selector outer
+                        ? Nested.In(argument).Select(a => a is Selector { } inner && Core.Operations.Literals.Same(inner.Of, outer.Of)
+                            ? new Selector(inner.Selects, new Missing("-", "-"), inner.Steps, inner.Expect)
+                            : a)
+                        : Nested.In(argument);
+                    foreach (var inner in Referred(inside))
                     {
                         yield return inner;
                     }

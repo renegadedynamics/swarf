@@ -19,10 +19,10 @@
   "2": {
     "kind": "part",
     "solids": 1,
-    "faces": 10,
-    "edges": 20,
-    "volume": 991.7994078858792,
-    "area": 582.2654824471085,
+    "faces": 6,
+    "edges": 12,
+    "volume": 999.9999999999999,
+    "area": 600,
     "bounds": [
       -5,
       -5,
@@ -31,6 +31,8 @@
       5,
       5
     ],
-    "warnings": []
+    "warnings": [
+      "swarf.nothing-chosen"
+    ]
   }
 }

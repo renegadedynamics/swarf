@@ -71,7 +71,10 @@ public sealed class SelectorUiTests
         Pick(view, box, ElementKind.Edge, top);
         await Settle(view, () => Has<RadioButton>(view, "Suggestion1"));
 
-        Assert.Equal("top edges", Find<RadioButton>(view, "Suggestion1").Content);
+        // Swarf's own rule first (D5): the top face's outer edges; then Kerf's, the top group.
+        Assert.Equal("outer edges of the top faces", Find<RadioButton>(view, "Suggestion1").Content);
+        Assert.Equal("top edges", Find<RadioButton>(view, "Suggestion2").Content);
+        Find<RadioButton>(view, "Suggestion2").IsChecked = true;
         Click(Find<Button>(view, "Action.Fillet"));
         await Settle(view);
 
@@ -154,7 +157,7 @@ public sealed class SelectorUiTests
         await Box(view);
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "select.edges"));
         await Settle(view);
-        Assert.Equal("Selects 12 edges.", Find<TextBlock>(view, "Count.steps").Text);
+        Assert.Equal("No edges chosen yet: pick them in the view, or choose a rule here.", Find<TextBlock>(view, "Count.steps").Text); // none chosen for the maker (D7)
 
         var add = Find<ComboBox>(view, "AddStep.steps");
         var parallel = add.Items.Cast<object>().Single(i => i.ToString()!.StartsWith("parallel to Z", StringComparison.Ordinal));
@@ -172,7 +175,7 @@ public sealed class SelectorUiTests
     {
         var (_, view) = Open();
         var (box, _) = await Box(view);
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.fillet"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, view.Store.Registry, "op.fillet"))); // the top edges chosen
         await Settle(view);
 
         Find<Avalonia.Controls.Primitives.ToggleButton>(view, "Show.edges").IsChecked = true;

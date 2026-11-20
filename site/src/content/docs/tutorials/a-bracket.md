@@ -60,8 +60,10 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 
 ## Smooth top edges
 
-13. Select the cut node and add a **Fillet**. A new fillet starts with **the top edges of the node before it**, which is
-    what we want: set its **Radius** to `1.5`.
+13. Select the cut node and add a **Fillet**. A new fillet has no edges chosen yet, and rounds nothing until you
+    choose: Swarf never chooses for you. In the inspector, under **Edges**, choose **Outer edges of the top faces**:
+    the boss's top edge, and not the bore's mouth beside it, which **Top edges** would round too. Set its **Radius**
+    to `1.5`.
 
 ![The bracket with its bore cut and its top edges rounded.](../../../assets/generated/screens/bracket-rounded.png)
 
@@ -74,15 +76,15 @@ Turn on **Tool**, under the view, to see the cut's tool, see-through: it shows w
 
 ![The finished bracket: rounded plate, boss with its bore, and the slot.](../../../assets/generated/screens/bracket-finished.png)
 
-The finished bracket is **32,311 mm³**.
+The finished bracket is **32,333 mm³**.
 
 ## Try changing it
 
 Select the plate and set its **Length** to `100`. Every node after it follows: the corners are still rounded (the
 fillet's rule finds the new edges), and the boss and slot stay in place. Undo with **Ctrl+Z** ([every key](/swarf/reference/shortcuts/)).
 
-Now add a step in the middle. Select the first fillet (node 2) and add a **Chamfer**. It bevels the top edges of the
-rounded plate, and because it carries that solid on, it takes its place for what comes after: a message says
+Now add a step in the middle. Select the first fillet (node 2) and add a **Chamfer**, and choose **Top edges** for it
+in the inspector. It bevels the top edges of the rounded plate, and because it carries that solid on, it takes its place for what comes after: a message says
 "1 input now uses chamfer1: join1's target". (Swarf named the join `join1`, and the first fillet `fillet1`, when nodes
 further down came to use them.) The boss is now joined to the chamfered plate, and everything below follows. **Put
 back** in the message would leave the join on the plain rounded plate; Ctrl+Z undoes the lot. Then select the chamfer

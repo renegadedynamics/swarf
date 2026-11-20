@@ -171,10 +171,10 @@ public sealed class CommandsTests
         // like any other. The box needs no name for it: the row is joined to it by the rail.
         var fillet = s.Graph.Nodes[1];
         Assert.False(fillet.Arguments.ContainsKey("shape")); // no shape of its own (D4): its lead is its selector
-        var edges = Sel.In(fillet); // the top edges of the node before
+        var edges = Sel.In(fillet); // edges of the node before, with no rule chosen for the maker (D7)
         Assert.Equal(Core.Selection.Selects.Edges, edges.Selects);
         Assert.Equal(new NodeReference(box.Id), edges.Of);
-        Assert.Equal(".GroupBy(Axis.Z).Last()", Selectors.Text(Graph.Empty, null, edges.Steps));
+        Assert.Equal("unset", Selectors.Text(Graph.Empty, null, edges.Steps));
         Assert.Null(box.Name);
 
         // A Join takes the node before as its tool, and as its target the nearest solid above the tool that isn't on
@@ -341,14 +341,19 @@ public sealed class CommandsTests
     }
 
     [Fact]
-    public async Task A_draft_added_from_the_palette_tilts_the_sides_and_works()
+    public async Task A_draft_added_from_the_palette_offers_the_sides_first_and_works_with_them()
     {
-        // A new Draft starts with the faces halfway up (a box's four sides), not the top, which can't be drafted about a
-        // plane it's parallel to: added after a box, it's a solid at once, narrower at the top.
+        // A new Draft has no faces chosen (D7); the faces halfway up (a box's four sides) are offered first, not the top,
+        // which can't be drafted about a plane it's parallel to: chosen, it's a solid, narrower at the top.
         var store = new PumpedStore();
         store.Dispatch(s => Add(s, "part.box", "op.draft"));
         await store.Settle();
         var draft = store.State.Graph.Nodes[1];
+        Assert.Equal("unset", Sel.Steps(draft, "faces"));
+        var first = Selectors.Suggestions(Registry.Default.Find("op.draft")!.Parameter("faces"), Core.Selection.Selects.Faces, Sel.Of(draft, "faces"))[0];
+        store.Dispatch(s => Commands.SetSteps(s, draft.Id, "faces", first));
+        await store.Settle();
+        draft = store.State.Graph.Nodes[1];
         Assert.Equal(".GroupBy(Axis.Z)[1]", Sel.Steps(draft, "faces"));
         var part = Assert.IsType<PartValue>(store.State.ResultOf(draft.Id)).Part;
         Assert.True(part.IsValid);
@@ -506,7 +511,7 @@ public sealed class StoreTests
     {
         var p = new PumpedStore();
         p.Dispatch(s => Commands.AddNode(s, Registry.Default, "part.box"));
-        p.Dispatch(s => Commands.AddNode(s, Registry.Default, "op.fillet"));
+        p.Dispatch(s => Sel.Ruled(Commands.AddNode(s, Registry.Default, "op.fillet")));
         var fillet = p.State.Graph.Nodes[1].Id;
         p.Dispatch(s => Commands.SetArgument(s, fillet, "radius", new Literal(new NumberValue(50, Dimension.Length))));
         p.Dispatch(s => Commands.AddNode(s, Registry.Default, "op.move"));
@@ -580,7 +585,8 @@ public sealed class NodeTextTests
         // The tool is the node before, joined by the rail, and a Join's lead is its tool (D1; it was its target until
         // F3b): so it is left out of the text, and the target is written, labelled.
         Assert.Equal("Join: target node 2", Text(4));
-        Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
+        Assert.Equal("Fillet: outer edges of the top faces, 1.5 mm", Text(7)); // the boss's top edge, not the bore's mouth (D7)
+        Assert.Equal("Fillet: edges(above: .OuterEdgesOf(faces(above: .GroupBy(Axis.Z).Last()))), 1.5 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[7], nameBefore: true));
         Assert.Equal("Cut: target node 8", Text(10));
 
         // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.

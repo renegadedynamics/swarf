@@ -759,7 +759,7 @@ public sealed class EditSweepTests
 
         // A step added under the plate takes its place for the corners' fillet: said, it passes; unsaid, it is caught twice
         // over, by what the fillet uses and by every result that changed down the chain.
-        var added = Commands.AddNode(at, Registry, "op.chamfer");
+        var added = Sel.Ruled(Commands.AddNode(at, Registry, "op.chamfer")); // its top edges chosen (D7 chooses none)
         Assert.Empty(await Of(added));
         var unsaid = await Of(added with { Told = null });
         Assert.Contains(unsaid, p => p.EndsWith("uses something different, and it wasn't said.", StringComparison.Ordinal));

@@ -39,7 +39,8 @@ public static class Selectors
     /// <summary>What a selector that gives a kind of value selects: faces for faces, else edges.</summary>
     public static Selects Selecting(ValueKind kind) => kind == ValueKind.Faces ? Selects.Faces : Selects.Edges;
 
-    /// <summary>The top ones, grouped along Z, the last group: a maker's usual first choice, and easy to change.</summary>
+    /// <summary>The top ones, grouped along Z, the last group: one rule among those offered (D7), never chosen for the
+    /// maker.</summary>
     public static SelectorSteps Top { get; } = SelectorSteps.Of([GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1)]);
 
     /// <summary>The shape a selector selects of, as an input (D4): a solid or a sketch. What deciding whether a
@@ -135,7 +136,7 @@ public static class Selectors
         new(selects, shape, steps, steps is null ? null : expect);
 
     /// <summary>
-    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: the top ones of the nearest
+    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: no rule yet, of the nearest
     /// shape above it that the input can work on, by reference (D1 of docs/format-4.md). The nearest, as a new node's
     /// lead is found (<see cref="Chains.Above"/>), not simply the node before: a Number or a selection there is stepped
     /// over, and from a block or a function's body it is what the block works on or the function's input. An input
@@ -147,7 +148,7 @@ public static class Selectors
     public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter) =>
         s.Graph.Find(node) is { } place &&
         Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
-            ? Make(Selecting(parameter.Kind), Top, shape.Reference)
+            ? Make(Selecting(parameter.Kind), null, shape.Reference) // no rule chosen for the maker (D7): the editor offers some
             : null;
 
     /// <summary>
@@ -214,7 +215,43 @@ public static class Selectors
     /// be applied or selects nothing. For picks, which are made on a solid in the view and know it; everything else
     /// goes by <see cref="Selection"/>. The rule's arguments must be written in.</summary>
     public static Expectation? Picked(ModelShape shape, Selects selects, SelectorSteps steps) =>
-        BuiltIn.Select(shape, selects, steps) is SelectionValue selection ? selection.Now : null;
+        BuiltIn.Select(shape, selects, steps.On(shape)) is SelectionValue selection ? selection.Now : null;
+
+    /// <summary>
+    /// The rules offered for a selector with none chosen yet (D7 of docs/format-4.md), in place of one chosen for the
+    /// maker: the input's own first (a draft's sides), then, for edges, the outer edges of the top, the top edges, the
+    /// upright ones and all of them; for faces, the top, the bottom, the sides and all of them. Each is of the
+    /// selector's own shape. The maker chooses; nothing is chosen until then.
+    /// </summary>
+    public static IReadOnlyList<SelectorSteps> Suggestions(Parameter? parameter, Selects selects, Argument of)
+    {
+        static Argument Z() => SelectorStep.Axis("Z");
+        var top = new Selector(Selects.Faces, of, SelectorSteps.Of([GroupStep.AlongAxis(Z(), -1)]), null);
+        IEnumerable<SelectorSteps> general = selects == Selects.Edges
+            ?
+            [
+                SelectorSteps.Of([new OfStep(top, EdgeLoop.Outer)]), Top, SelectorSteps.Of([new ParallelStep(Z())]), SelectorSteps.All,
+            ]
+            :
+            [
+                Top, SelectorSteps.Of([GroupStep.AlongAxis(Z(), 0)]), SelectorSteps.Of([GroupStep.AlongAxis(Z(), 1)]), SelectorSteps.All,
+            ];
+        var own = parameter?.Suggestions ?? [];
+        return [.. own.Concat(general).Distinct()];
+    }
+
+    /// <summary>How many edges or faces a rule selects of a shape in hand, or null if it can't be applied there.</summary>
+    public static int? Count(ModelShape shape, Selects selects, SelectorSteps steps)
+    {
+        try
+        {
+            return BuiltIn.Select(shape, selects, steps.On(shape)) is SelectionValue selection ? selection.Count : 0;
+        }
+        catch (SelectorException)
+        {
+            return null;
+        }
+    }
 
     // ----- What a selector is owed, and paying it (D6)
 
@@ -434,6 +471,8 @@ public static class Selectors
                 return $"top {what}";
             case [GroupStep { Index: 0, Along: { } along }] when SelectorStep.AxisKey(along) == "Z":
                 return $"bottom {what}";
+            case [OfStep { Faces: Selector { Steps: { } faces } } o]:
+                return $"{(o.Loop switch { EdgeLoop.Outer => "outer ", EdgeLoop.Holes => "holes' ", _ => "" })}{what} of the {Describe(faces, Selects.Faces)}";
         }
 
         return string.Join(" › ", new[] { what }.Concat(steps.Steps.Select(Describe)));
@@ -449,9 +488,8 @@ public static class Selectors
             _ => t.Is.ToString().ToLowerInvariant(),
         },
         ParallelStep p => $"parallel to {AxisName(p.To)}",
-        OfStep { Loop: EdgeLoop.Outer } => "round the outside of some faces",
-        OfStep { Loop: EdgeLoop.Holes } => "round the holes of some faces",
-        OfStep => "round some faces",
+        OfStep o => (o.Loop switch { EdgeLoop.Outer => "round the outside of ", EdgeLoop.Holes => "round the holes of ", _ => "round " }) +
+                    (o.Faces is Selector { Steps: { } faces } ? $"the {Describe(faces, Selects.Faces)}" : "some faces"),
         ChainStep => "carried on along smooth edges",
         NearStep n => SelectorStep.PlaceOf(n.Count) is { } count and not 1 ? $"the {count} nearest a point" : "the nearest a point",
         GroupStep { Along: { } along } g => $"{Ordinal(g)} along {AxisName(along)}",

@@ -54,6 +54,8 @@ public sealed class SelectorFillTests
     /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
     private static readonly Expectation TopEdges = Sel.Remembered(40, 30, 10, ".GroupBy(Axis.Z).Last()");
 
+    private static AppState Ruled(AppState s) => Sel.Ruled(s);
+
     private static PumpedStore Open(params Node[] nodes)
     {
         var store = new PumpedStore();
@@ -110,7 +112,7 @@ public sealed class SelectorFillTests
         var store = new PumpedStore();
         var warned = false;
         store.Store.Changed += (_, after) => warned |= after.Results.Values.Any(WarnsNotRemembered);
-        store.Dispatch(s => Commands.AddNode(Commands.AddNode(s, Registry, "part.box"), Registry, "op.fillet"));
+        store.Dispatch(s => Ruled(Commands.AddNode(Commands.AddNode(s, Registry, "part.box"), Registry, "op.fillet")));
         var fillet = store.State.Graph.Nodes[1].Id;
         Assert.Null(Sel.In(store.State.Graph[fillet]).Expect);
         var undos = store.State.History.Undo.Count;
@@ -303,7 +305,7 @@ public sealed class SelectorFillTests
         var (block, bore) = (Box("block"), Bore("bore"));
         var store = Open(block, bore);
         await store.Settle();
-        store.Dispatch(s => Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.fillet"));
+        store.Dispatch(s => Ruled(Commands.AddNode(s with { Selected = bore.Id }, Registry, "op.fillet")));
         var fillet = store.State.Graph.Nodes[2].Id;
         store.Dispatch(s => Commands.SelectOf(s, Registry, fillet, "edges", block.Id));
         await store.Settle();
@@ -337,7 +339,7 @@ public sealed class SelectorFillTests
         var store = Open(block);
         await store.Settle();
         // A fillet added and undone before any of its results arrive: its graph is a redo step when it is paid.
-        store.Dispatch(s => Commands.AddNode(s, Registry, "op.fillet"));
+        store.Dispatch(s => Ruled(Commands.AddNode(s, Registry, "op.fillet")));
         var fillet = store.State.Graph.Nodes[1].Id;
         store.Dispatch(Commands.Undo);
         Assert.True(Sel.In(Assert.Single(store.State.History.Redo).Graph[fillet]).IsOwed);
@@ -769,7 +771,7 @@ public sealed class SelectorFillTests
         var block = Box("block");
         var store = Open(block);
         await store.Settle();
-        store.Dispatch(s => Commands.AddNode(s, Registry, "op.fillet"));
+        store.Dispatch(s => Ruled(Commands.AddNode(s, Registry, "op.fillet")));
         Assert.Equal(1, store.Store.Queued);
         store.Dispatch(Commands.Undo);
         Assert.Equal(1, store.Store.Queued);
@@ -810,7 +812,7 @@ public sealed class SelectorFillTests
         Assert.False(store.State.Evaluating);
 
         // A later debt is paid while it is still stuck: nothing queued behind it waits on it.
-        store.Dispatch(s => Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer"));
+        store.Dispatch(s => Ruled(Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer")));
         var chamfer = store.State.Selected!.Value;
         await store.Settle();
         Assert.NotNull(Sel.In(store.State.Graph[chamfer]).Expect);
@@ -860,7 +862,7 @@ public sealed class SelectorFillTests
         Assert.True(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
 
         // A new debt after it is handled as any is.
-        store.Dispatch(s => Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer"));
+        store.Dispatch(s => Ruled(Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer")));
         var chamfer = store.State.Selected!.Value;
         await store.Settle();
         Assert.NotNull(Sel.In(store.State.Graph[chamfer]).Expect);
@@ -921,7 +923,7 @@ public sealed class SelectorFillTests
 
         // A fillet added after the cut rounds the cut. Set to round the plate instead, the cut is passed over: said,
         // by name, with the step that did it and what that step works on.
-        s = Commands.AddNode(s with { Selected = cut.Id }, Registry, "op.fillet");
+        s = Ruled(Commands.AddNode(s with { Selected = cut.Id }, Registry, "op.fillet"));
         var fillet = s.Graph.Nodes[3];
         Assert.Equal(Ref(cut), Sel.Of(fillet));
         s = Commands.SelectOf(s, Registry, fillet.Id, "edges", plate.Id);
@@ -982,7 +984,8 @@ public sealed class SelectorFillTests
             var s = AppState.Empty with { Graph = Graph.Of(plate, sketch, node) };
             var made = Selectors.New(s, Registry, node.Id, Registry.Find(operation)!.Parameter(parameter)!);
             Assert.Equal(Ref(plate), made!.Of);
-            Assert.True(made.IsOwed); // owed what it selects by the graph it is put in: nothing is worked out here
+            Assert.Null(made.Steps); // no rule chosen for the maker (D7): the editor offers some
+            Assert.Null(made.Expect);
         }
 
         // An Extrude's faces may be a sketch's: the nearest shape, which is the sketch.

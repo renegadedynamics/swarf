@@ -158,6 +158,35 @@ public sealed class NewStepTests
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Suggestions_from_picks_try_the_new_rules_first_and_the_nearest_after_Kerfs()
+    {
+        // The top's outer edges of a drilled plate, picked: the top face's outer loop first, every suggestion proved.
+        Part drilled = new Kerf.Modeling.Box(40, 30, 10).Subtract(new Cylinder(3, 40)).Value;
+        var outer = SelectorSearch.Selected(drilled, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last().Where(GeomType.Line)"));
+        var found = SelectorSearch.Suggest(drilled, Selects.Edges, outer);
+        var first = Assert.IsType<OfStep>(Assert.Single(found[0].Steps));
+        Assert.Equal(EdgeLoop.Outer, first.Loop);
+        Assert.Same(SelectorSearch.ThisShape, Assert.IsType<Selector>(first.Faces).Of); // bound to the node it is written in
+        Assert.All(found, s => Assert.Equal(outer, SelectorSearch.Selected(drilled, Selects.Edges, s)));
+
+        // A rounded top outline, picked whole: one of its edges' rule, chained.
+        Part box = new Kerf.Modeling.Box(40, 30, 10);
+        Part rounded = Kerf.Modeling.Operations.Fillet(box, box.Edges().ParallelTo(Kerf.Modeling.Axis.Z), 3).Value;
+        var outline = SelectorSearch.Selected(rounded, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+        Assert.Contains(SelectorSearch.Suggest(rounded, Selects.Edges, outline), s => s.Steps[^1] is ChainStep);
+
+        // One edge: Kerf's rules, then (where there is room among those asked for) the nearest its centre.
+        var one = SelectorSearch.Selected(drilled, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()"));
+        var single = SelectorSearch.Suggest(drilled, Selects.Edges, one);
+        Assert.IsType<NearStep>(Assert.Single(single[^1].Steps));
+        Assert.True(single[0].Steps.All(step => step.IsKerfs));
+
+        // Bound to a node, the faces select of it, and the steps still select the picks.
+        var bound = found[0].Bound(new NodeReference(new NodeId("abcdefghij")));
+        Assert.Equal(new NodeReference(new NodeId("abcdefghij")), Assert.IsType<Selector>(((OfStep)bound.Steps[0]).Faces).Of);
+    }
+
     [Theory]
     [InlineData(".Chain()")]
     [InlineData(".Near(10, 0, 5)")]

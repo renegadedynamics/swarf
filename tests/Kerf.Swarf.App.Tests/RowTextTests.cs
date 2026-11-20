@@ -80,7 +80,7 @@ public sealed class RowTextTests
     {
         var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
         s = Commands.AddNode(s, Registry, "part.cylinder");
-        s = Commands.AddNode(s, Registry, "op.fillet");
+        s = Sel.Ruled(Commands.AddNode(s, Registry, "op.fillet")); // its top edges chosen (D7 chooses none)
         var (cylinder, fillet) = (s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
         s = Commands.DeleteNode(s, cylinder);
         // Rewritten for F5: the selector keeps its shape as a missing input, which says what went (it read "(no solid)").
@@ -91,7 +91,7 @@ public sealed class RowTextTests
     public void An_extrusion_joined_to_the_unnamed_node_before_says_the_node_before_not_its_place()
     {
         var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
-        s = Commands.AddNode(s, Registry, "op.extrude");
+        s = Sel.Ruled(Commands.AddNode(s, Registry, "op.extrude")); // its top faces chosen (D7 chooses none)
         var (box, extrusion) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id);
         Assert.Equal(Ref(box), s.Graph[extrusion].Arguments["target"]);
         Assert.Null(s.Graph[box].Name); // the node before needs no name

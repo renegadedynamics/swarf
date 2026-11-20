@@ -53,7 +53,7 @@ public sealed class CommandLineTests : IDisposable
         var cut = await Program.Run(["add", graph, "Cut", "--name", "bored"]);
         Assert.Contains("Added 3 bored [yours, not yet looked over]: Cut: target plate, tool pin", cut);
         Assert.Equal((byte)'{', (await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken))[0]);
-        await Program.Run(["add", graph, "op.fillet", "radius=1 mm", "--name", "rounded"]);
+        await Program.Run(["add", graph, "op.fillet", "edges=edges(above: .GroupBy(Axis.Z).Last())", "radius=1 mm", "--name", "rounded"]);
 
         var copy = await Program.Run(["duplicate", graph, "bored"]);
         Assert.Contains("Duplicated, as 4 bored2", copy);

@@ -418,6 +418,28 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         return steps.Zip(Steps).All(pair => ReferenceEquals(pair.First, pair.Second)) ? this : new(steps, null);
     }
 
+    /// <summary>
+    /// The steps with each selector inside them (an <c>of</c> step's faces) worked out on a shape in hand: for picks,
+    /// suggestions and counts, which are made on the solid in the view, where the faces are of that same solid. A
+    /// selector inside whose steps aren't all written in is left as it is (only its own place in the graph can work it
+    /// out). The graph's evaluation never uses this: it works each one out in its own place.
+    /// </summary>
+    public SelectorSteps On(ModelShape shape) => With(argument => argument switch
+    {
+        Selector { Selects: Selects.Faces, Steps: { } inner } when inner.On(shape) is { IsWrittenIn: true } written =>
+            new Literal(new FacesValue(written.Faces(shape), shape)),
+        // A point written in as three plain lengths (a suggestion's, the tools' text read with nothing to read it
+        // against): its value, as the evaluator would give it.
+        Call { Operation: Operations.Literals.VectorOperation } v when Operations.Literals.Value(v) is VectorValue point => new Literal(point),
+        _ => argument,
+    });
+
+    /// <summary>The steps with each selector inside them that selects of <see cref="SelectorSearch.ThisShape"/> (a
+    /// suggestion, made before it knew the node it would be written in) given the shape it is of, by reference.</summary>
+    public SelectorSteps Bound(Argument of) => With(argument => argument is Selector inner && ReferenceEquals(inner.Of, SelectorSearch.ThisShape)
+        ? new Selector(inner.Selects, of, inner.Steps?.Bound(of), null)
+        : argument);
+
     /// <summary>The steps as the tools' text, every argument written in; one that isn't shows as <c>…</c>
     /// (<see cref="SelectorStep.Text"/>). The tools write through <see cref="Write"/>.</summary>
     public override string ToString() => Write(SelectorStep.Shown);

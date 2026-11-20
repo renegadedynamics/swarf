@@ -410,6 +410,13 @@ public enum PlaceSource
 
     /// <summary>Kerf named nothing; it is what the node was given (a fillet's edges), not known to be at fault.</summary>
     Given,
+
+    /// <summary>An element a selector selects now that is unlike what it selected when made (D6): where it is.</summary>
+    NowSelected,
+
+    /// <summary>Where an element a selector selected when made was then (D6), beside where the selection is now: a point
+    /// in millimetres, which may be on no shape now.</summary>
+    WasSelected,
 }
 
 /// <summary>

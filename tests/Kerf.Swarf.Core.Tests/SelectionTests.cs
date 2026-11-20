@@ -51,7 +51,9 @@ public sealed class SelectionTests
         var top = Where(Box, Selects.Edges, ".GroupBy(Axis.Z).Last()");
         Assert.Equal(4, top.Length);
         var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, top);
-        Assert.Equal(".GroupBy(Axis.Z).Last()", suggestions[0].ToString());
+        // Swarf's own rules first (D5): the top face's outer edges; then Kerf's, the top group along Z first.
+        Assert.IsType<OfStep>(Assert.Single(suggestions[0].Steps));
+        Assert.Equal(".GroupBy(Axis.Z).Last()", suggestions.First(s => s.Steps.All(step => step.IsKerfs)).ToString());
         Assert.All(suggestions, s => Assert.Equal(top, SelectorSearch.Selected(Box, Selects.Edges, s))); // every one proved
     }
 
@@ -62,7 +64,9 @@ public sealed class SelectionTests
         var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, one);
         Assert.NotEmpty(suggestions);
         Assert.All(suggestions, s => Assert.Equal(one, SelectorSearch.Selected(Box, Selects.Edges, s)));
-        Assert.True(suggestions[0].Steps.Count <= suggestions[^1].Steps.Count); // fewest steps first
+        var kerfs = suggestions.Where(s => s.Steps.All(step => step.IsKerfs)).ToList();
+        Assert.True(kerfs[0].Steps.Count <= kerfs[^1].Steps.Count); // Kerf's, fewest steps first
+        Assert.IsType<NearStep>(Assert.Single(suggestions[^1].Steps)); // and the nearest its centre after them
     }
 
     [Fact]

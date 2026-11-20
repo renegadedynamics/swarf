@@ -34,6 +34,20 @@ internal static class Sel
         Selectors.Picked(new Kerf.Modeling.Box(length, width, height), of, SelectorSteps.Parse(steps))
         ?? throw new InvalidOperationException($"{steps} selects nothing of the box.");
 
+    /// <summary>A node just added (the selected one) given a rule at once, in the same edit, as a maker choosing one of
+    /// those offered: D7 chooses none for the maker. The top ones by default.</summary>
+    public static AppState Ruled(AppState s, string steps = ".GroupBy(Axis.Z).Last()")
+    {
+        var node = s.Graph[s.Selected!.Value];
+        if (node.Arguments.Select(a => (a.Key, a.Value as Selector)).FirstOrDefault(a => a.Item2 is { Steps: null }) is not ({ } name, { } selector))
+        {
+            return s; // nothing unchosen: a node that takes no selection, or one made from picks
+        }
+
+        var ruled = node.WithArgument(name, Selectors.Make(selector.Selects, SelectorSteps.Parse(steps), selector.Of));
+        return s with { Graph = s.Graph.Replace(ruled) };
+    }
+
     /// <summary>A graph with every selector that remembers nothing paid what it selects from the graph's own
     /// evaluation, as the store fills the app's (D6): a fill, never "remembering", which is the maker's own act.</summary>
     public static Task<Graph> Filled(Graph graph, Evaluator? evaluator = null) =>

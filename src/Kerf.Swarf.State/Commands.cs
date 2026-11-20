@@ -137,12 +137,12 @@ public static class Commands
     {
         switch (p.Kind)
         {
-            // Edges or faces: a selection the lead gives, or a selector of the solid it gives: its top ones (or the
-            // parameter's own start, a draft's sides); for a selector node, all of them, to narrow. It remembers nothing
-            // yet: the graph it is added to pays it what it selects (Selectors).
+            // Edges or faces: a selection the lead gives, or a selector of the solid it gives with no rule (D7 of
+            // docs/format-4.md): nothing is chosen for the maker. A Fillet, a Chamfer, a Shell or a Draft gives its solid
+            // unchanged and says so until edges or faces are picked or a rule chosen; the inspector offers rules, each
+            // with what it would select (Selectors.Suggestions).
             case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
-                var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
-                return Selectors.Make(Selectors.Selecting(p.Kind), steps, lead.Reference);
+                return Selectors.Make(Selectors.Selecting(p.Kind), null, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -606,21 +606,26 @@ public static class Commands
                 var original = FindIn(clip.Node, back[id]);
                 var was = original.Arguments.GetValueOrDefault(name) ?? argument;
                 // A selector keeps its steps and what it selected (D4), as at a delete: whatever it referred to that
-                // can't be seen here (its shape, a number a step takes) becomes the missing input that says why.
-                Argument? now = argument is Selector selector
-                    ? selector.Following(inner =>
+                // can't be seen here (its shape, a number a step takes) becomes the missing input that says why; and a
+                // selector inside its steps (an "of" step's faces, D5) is kept so too, its own shape left missing.
+                Selector Keep(Selector selector, Argument? copiedFrom) => selector.Following(inner =>
+                {
+                    if (Seen(inner))
                     {
-                        if (Seen(inner))
-                        {
-                            return inner;
-                        }
+                        return inner;
+                    }
 
-                        // What it was, as the graph it was copied from wrote it: the copy's contents are in the
-                        // original's order.
-                        var at = selector.Arguments.Select((content, i) => ReferenceEquals(content, inner) ? i : -1).Max();
-                        var before = was is Selector source && at >= 0 && source.Arguments.ElementAtOrDefault(at) is { } content ? content : inner;
-                        return new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
-                    })
+                    // What it was, as the graph it was copied from wrote it: the copy's contents are in the original's
+                    // order.
+                    var at = selector.Arguments.Select((content, i) => ReferenceEquals(content, inner) ? i : -1).Max();
+                    var before = copiedFrom is Selector source && at >= 0 && source.Arguments.ElementAtOrDefault(at) is { } content ? content : inner;
+                    return inner is Selector nested
+                        ? Keep(nested, before)
+                        : new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
+                });
+
+                Argument? now = argument is Selector selector
+                    ? Keep(selector, was)
                     : Deleting.Keeps(node, parameter)
                         ? new Missing(NodeText.Argument(clip.From, registry, original.Id, was, parameter), What(was), Missing.NotWherePasted)
                         : null;
@@ -1455,7 +1460,8 @@ public static class Commands
             return s;
         }
 
-        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
+        // A suggestion's faces (an "of" step) are of the picks' solid, which is this node's.
+        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         Node node;
         if (BuiltIn.IsSelectorNode(operation))
         {
@@ -1495,7 +1501,7 @@ public static class Commands
         }
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = Selectors.Make(of, steps, new NodeReference(source), expect);
+        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }

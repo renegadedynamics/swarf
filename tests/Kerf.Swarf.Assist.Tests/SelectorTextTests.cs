@@ -472,9 +472,10 @@ public sealed class SelectorTextTests
         Assert.DoesNotContain("Nothing uses", mended, StringComparison.Ordinal);
         Assert.Equal(new NodeReference(Named(w, "drilled").Id), Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Of);
 
-        // A fillet given no edges takes the step before, and says nothing of the kind.
+        // A fillet given no edges takes the step before, with no rule chosen for it (D7), and says nothing of the kind.
         var plain = await tools.Add("op.fillet", Args(("radius", "0.5 mm")), name: "eased", cancellationToken: Token);
         Assert.Equal(new NodeReference(Named(w, "rounded").Id), Assert.IsType<Selector>(Stored(w, "eased", "edges")).Of);
+        Assert.Null(Assert.IsType<Selector>(Stored(w, "eased", "edges")).Steps);
         Assert.DoesNotContain("Nothing uses", plain, StringComparison.Ordinal);
 
         // And set back to the plate, an input set to something else, it is said again, with what to look at.

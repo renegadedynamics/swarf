@@ -75,7 +75,7 @@ public sealed class SelectorEditorUiTests
         var post = view.Store.State.Selected!.Value;
         view.Store.Dispatch(s => Commands.Rename(s, post, "post"));
         await Settle(view);
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, registry, "op.fillet"))); // the top edges chosen (D7 chooses none)
         var fillet = view.Store.State.Selected!.Value;
         await Settle(view);
         return (plate, post, fillet);
@@ -233,7 +233,8 @@ public sealed class SelectorEditorUiTests
         Assert.False(alone.Store.State.Graph.Nodes[0].Arguments.ContainsKey("select"));
         Assert.Equal("Needs a solid or a sketch to select edges of.", Find<TextBlock>(alone, "Count.steps").Text);
 
-        // With a box above, "A selector" is offered, and makes one of the box's top edges, remembering them.
+        // With a box above, "A selector" is offered, and makes one of the box with no rule (D7); the first rule offered,
+        // chosen, is remembered.
         var (_, other) = Open();
         other.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         other.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
@@ -244,6 +245,9 @@ public sealed class SelectorEditorUiTests
         source.SelectedItem = source.Items.Cast<object>().Single(i => i.ToString() == "A selector");
         await Settle(other);
         Assert.Equal(new NodeReference(other.Store.State.Graph.Nodes[0].Id), Sel.Of(other.Store.State.Graph[second]));
+        Assert.Null(Sel.In(other.Store.State.Graph[second]).Steps);
+        Click(Find<Button>(other, "Suggestion.edges.1"));
+        await Settle(other);
         Assert.NotNull(Sel.In(other.Store.State.Graph[second]).Expect);
     }
 
@@ -255,7 +259,7 @@ public sealed class SelectorEditorUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
         await Settle(view);
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "select.edges"));
+        view.Store.Dispatch(s => Sel.Ruled(Commands.AddNode(s, registry, "select.edges"), "")); // all of them chosen (D7 chooses none)
         var node = view.Store.State.Selected!.Value;
         await Settle(view);
 
