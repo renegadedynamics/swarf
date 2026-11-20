@@ -83,6 +83,10 @@ internal static class Program
             view.ShowMessage(Rosetta.Warning, error: false, warning: true);
         }
 
+        // A view with no OpenGL stays blank and says nothing: Avalonia falls back to drawing in software, which can't host
+        // it. So if it has had no context a while after the window opened, Swarf says so.
+        BlankViewWatch.Start(view);
+
         // The release workflow's start-up check (StartupCheck): it watches, then quits. It doesn't look for updates, so a
         // check's answer never depends on GitHub.
         if (StartupCheck.Report is { } report)
@@ -196,11 +200,16 @@ internal static class Program
 
     // Also used by Avalonia's designer. Windows keeps Avalonia's default rendering, ANGLE (C4). On a Mac, Avalonia's
     // default is Metal, which can't host the viewer's OpenGL control: the view stayed blank, so OpenGL comes first there.
-    // Software is the fallback if a Mac has no OpenGL, and then the view says it can't draw.
-    // Linux keeps Avalonia's default too: X11 (under Wayland, through XWayland: Avalonia.Desktop 12.1.6 brings no Wayland
-    // backend) with GLX first and software after, X11PlatformOptions.RenderingMode. GLX gives desktop OpenGL, which the view
-    // draws with as on a Mac (DesktopGl), so nothing needs setting; the release's start-up check proves it under Mesa.
+    // Software is the fallback if a Mac has no OpenGL, and then BlankViewWatch says the view can't draw.
+    // Linux keeps Avalonia's order: X11 (under Wayland, through XWayland: Avalonia.Desktop 12.1.6 brings no Wayland
+    // backend) with GLX first and software after (X11PlatformOptions.RenderingMode). GLX gives desktop OpenGL, which the
+    // view draws with as on a Mac (DesktopGl). One thing is set: Avalonia refuses GLX from Mesa's software renderer,
+    // llvmpipe (GlxRendererBlacklist), to draw its windows in software instead, which is quicker for a plain window; but
+    // then Swarf's view has no OpenGL and stays blank. A machine with no graphics driver (a virtual machine, say) is
+    // better with the whole window drawn through llvmpipe, slower but complete, than with no view; found by the release's
+    // start-up check, which runs on llvmpipe.
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<SwarfApp>().UsePlatformDetect()
         .With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.OpenGl, AvaloniaNativeRenderingMode.Software] })
+        .With(new X11PlatformOptions { GlxRendererBlacklist = [] })
         .WithInterFont().LogToTextWriter(Console.Error, Avalonia.Logging.LogEventLevel.Warning);
 }

@@ -1125,6 +1125,10 @@ public sealed class ViewerSession
     /// prove the view really drew (release.yml).</summary>
     public int FramesDrawn => Volatile.Read(ref _framesDrawn);
 
+    /// <summary>Asks for a frame though nothing has changed: the view draws only when asked, so the start-up check asks
+    /// for one once everything is ready, to see it drawn.</summary>
+    public void Redraw() => Request();
+
     /// <summary>Draws a frame into the head's current framebuffer, advancing any camera move.</summary>
     public void Render()
     {

@@ -56,8 +56,14 @@ internal static class StartupCheck
                                            ReferenceEquals(state.ResultsOf, state.Graph) && session.Scene.Items.Count > 0));
             if (ready)
             {
-                // A frame drawn after everything was ready, so it drew what the maker would see.
-                framesWhenReady ??= session.FramesDrawn;
+                // A frame drawn after everything was ready, so it drew what the maker would see. The view draws only
+                // when asked, and may have drawn its last before this tick, so it's asked for one.
+                if (framesWhenReady is null)
+                {
+                    framesWhenReady = session.FramesDrawn;
+                    session.Redraw();
+                }
+
                 if (session.FramesDrawn > framesWhenReady)
                 {
                     Finish(timer, report, 0, $"STARTED: {seen}");
@@ -69,7 +75,8 @@ internal static class StartupCheck
             {
                 Finish(timer, report, 1, viewer?.Context is null
                     ? $"FAILED: the view never had an OpenGL context in {Allowed.TotalSeconds} s, so a maker would see a blank view ({seen})"
-                    : $"FAILED: not drawn in {Allowed.TotalSeconds} s ({seen})");
+                    : $"FAILED: not drawn, with the graph worked out, in {Allowed.TotalSeconds} s (ready: {framesWhenReady is not null}; evaluating: {state.Evaluating}; " +
+                      $"results of this graph: {ReferenceEquals(state.ResultsOf, state.Graph)}; {seen})");
             }
         };
         timer.Start();
