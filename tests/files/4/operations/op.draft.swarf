@@ -52,11 +52,7 @@
           "unit": "deg"
         },
         "plane": {
-          "choice": "xy"
-        },
-        "offset": {
-          "number": 0,
-          "unit": "mm"
+          "plane": "XY"
         }
       }
     }

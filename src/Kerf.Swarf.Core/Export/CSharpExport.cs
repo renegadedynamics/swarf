@@ -66,6 +66,13 @@ public static class CSharpExport
             code.Append(Holes.ExportedCode);
         }
 
+        // The face's frame and the axes' helpers, only where the code calls one (D10).
+        var written = build + methods.ToString();
+        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
+        {
+            code.Append(Planes.ExportedCode);
+        }
+
         code.AppendLine("}");
         return code.ToString();
     }
@@ -684,7 +691,15 @@ public static class CSharpExport
                 return value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
             }
 
-            return value;
+            // A face where a plane goes is its frame, an edge or a round face where an axis goes its axis (D10), by the
+            // same rule as the graph's, written into the class (Planes.ExportedCode).
+            return (parameter.Kind, value.Shape.Kind) switch
+            {
+                (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({value.Expression})", new Shape(ValueKind.Plane)),
+                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({value.Expression})", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({value.Expression})", new Shape(ValueKind.Axis)),
+                _ => value,
+            };
         }
 
         // An argument as C#, and what it is. "Is error" reads an attempt's Failed, not its Value (raw).
@@ -790,6 +805,9 @@ public static class CSharpExport
         TextValue t => StringLiteral(t.Text),
         ChoiceValue c => c.Choice,
         VectorValue v => $"new Vector3D({Results.CSharp(v.X)}, {Results.CSharp(v.Y)}, {Results.CSharp(v.Z)})",
+        // A standard plane or axis as Kerf names it (D10): the same normals, XZ's −Y among them.
+        PlaneValue { Key: { } plane } => $"Plane.{plane}",
+        AxisValue { Key: { } axis } => $"Axis.{axis}",
         _ => throw new ExportException($"{where}: a {value.Kind} can't be written as a literal."),
     };
 
@@ -806,6 +824,8 @@ public static class CSharpExport
         ValueKind.Faces => "ShapeList<Face>",
         ValueKind.List => "ImmutableList<object>",
         ValueKind.Group => "ImmutableDictionary<string, object>",
+        ValueKind.Plane => "Plane",
+        ValueKind.Axis => "Axis",
         _ => "dynamic",
     };
 

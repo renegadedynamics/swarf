@@ -55,6 +55,14 @@ public enum ValueKind
     List,
     Group,
 
+    /// <summary>A plane (D10 of docs/format-4.md): an origin, an X direction and a normal, as Kerf's Plane. A standard
+    /// plane, one moved along its normal, or a flat face's, by <see cref="Operations.Planes.FrameOf"/>.</summary>
+    Plane,
+
+    /// <summary>An axis (D10): a point and a direction, as Kerf's Axis. A standard one, a straight edge's, or a round
+    /// face's.</summary>
+    Axis,
+
     /// <summary>For parameters only: any value but an error (a list's item, a group's named node).</summary>
     Any,
 }
@@ -101,6 +109,60 @@ public sealed record VectorValue(double X, double Y, double Z) : Value
     public override ValueKind Kind => ValueKind.Vector;
     public override string Summary => $"({NumberValue.Format(X)}, {NumberValue.Format(Y)}, {NumberValue.Format(Z)}) mm";
     public Vector3D ToVector() => new(X, Y, Z);
+}
+
+/// <summary>
+/// A plane (D10 of docs/format-4.md): Kerf's own, so the frame Swarf works out is the one Kerf is given, always. Written
+/// in as a literal only when it is one of the standard planes, by its key (<c>{"plane": "XY"}</c>); any other is a
+/// result, of <c>plane.offset</c>, <c>plane.of-face</c> or a face given where a plane goes. Kerf's normals stand: XY's is
+/// +Z, XZ's is −Y, YZ's is +X.
+/// </summary>
+public sealed record PlaneValue(Plane Plane) : Value
+{
+    /// <summary>The standard planes, by their keys, as Kerf has them.</summary>
+    public static IReadOnlyList<(string Key, Plane Plane)> Standard { get; } = [("XY", Plane.XY), ("XZ", Plane.XZ), ("YZ", Plane.YZ)];
+
+    /// <summary>The standard plane with this key (<c>XY</c>, <c>XZ</c>, <c>YZ</c>), as a literal holds it; null for
+    /// any other key.</summary>
+    public static PlaneValue? Named(string key) =>
+        Standard.FirstOrDefault(s => s.Key == key) is { Plane: { } plane } ? new PlaneValue(plane) { Key = key } : null;
+
+    /// <summary>The standard plane's key, where this is one written in (a literal); null for a worked-out plane, which a
+    /// file never holds.</summary>
+    public string? Key { get; init; }
+
+    public override ValueKind Kind => ValueKind.Plane;
+
+    public override string Summary => Operations.Planes.Describe(Plane, NumberUnit.Millimetre);
+
+    public bool Equals(PlaneValue? other) => other is not null && Key == other.Key && Plane.Equals(other.Plane);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Plane);
+}
+
+/// <summary>
+/// An axis (D10 of docs/format-4.md): Kerf's own, a point and a direction. Written in as a literal only when it is one of
+/// the standard axes through the origin, by its key (<c>{"axis": "Z"}</c>); any other is a result.
+/// </summary>
+public sealed record AxisValue(Axis Axis) : Value
+{
+    /// <summary>The standard axes, by their keys.</summary>
+    public static IReadOnlyList<(string Key, Axis Axis)> Standard { get; } = [("X", Axis.X), ("Y", Axis.Y), ("Z", Axis.Z)];
+
+    /// <summary>The standard axis with this key (<c>X</c>, <c>Y</c>, <c>Z</c>); null for any other.</summary>
+    public static AxisValue? Named(string key) =>
+        Standard.FirstOrDefault(s => s.Key == key) is { Key: not null } found ? new AxisValue(found.Axis) { Key = key } : null;
+
+    /// <summary>The standard axis's key, where this is one written in; null for a worked-out axis.</summary>
+    public string? Key { get; init; }
+
+    public override ValueKind Kind => ValueKind.Axis;
+
+    public override string Summary => Operations.Planes.Describe(Axis, NumberUnit.Millimetre);
+
+    public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Axis.Equals(other.Axis);
+
+    public override int GetHashCode() => HashCode.Combine(Key, Axis);
 }
 
 /// <summary>

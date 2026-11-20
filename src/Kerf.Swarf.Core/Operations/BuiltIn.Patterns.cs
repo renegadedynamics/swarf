@@ -17,26 +17,22 @@ public static partial class BuiltIn
     private static Operation Mirror() => new()
     {
         Id = "op.mirror", DisplayName = "Mirror", Category = "Patterns", Icon = "split", NameStem = "mirrored",
-        Documentation = "A solid mirrored about a plane through the origin (YZ mirrors across X, XZ across Y, XY across Z), the plane moved along " +
-                        "its normal by the offset: joined to the solid by default, so half a part becomes the whole.",
+        Documentation = "A solid mirrored about a plane: YZ (across X), XZ (across Y), XY (across Z), a plane node, or a flat face, so a part " +
+                        "mirrors about its own side. Joined to the solid by default, so half a part becomes the whole. " + Normals,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror." },
-            ChoiceOf("plane", "Plane", [Planes[2], Planes[1], Planes[0]], "yz") with
+            PlaneInput("plane", "Plane", "YZ") with
             {
-                Documentation = "The plane it's mirrored about, through the origin: YZ mirrors across X, XZ across Y, XY across Z.",
+                Documentation = "The plane it's mirrored about: a standard plane (YZ mirrors across X, XZ across Y, XY across Z), moved along its " +
+                                "normal if need be (YZ + 20 mm), a plane node, or a flat face picked in the view.",
             },
-            SignedLength("offset", "Offset", 0) with { Documentation = "Moves the plane along its normal." },
             .. Combining("mirror"),
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
-        Evaluate = i =>
-        {
-            var plane = PlaneNamed(i.Choice("plane")).Offset(i.Number("offset"));
-            return Combined(i, "mirror", Kerf.Modeling.Operations.Mirror(i.Part("shape"), plane));
-        },
-        Export = e => Combined(e, $"Mirror({e["shape"]}, Plane.{KerfName(e["plane"])}.Offset({e["offset"]}))"),
+        Evaluate = i => Combined(i, "mirror", Kerf.Modeling.Operations.Mirror(i.Part("shape"), i.Plane("plane"))),
+        Export = e => Combined(e, $"Mirror({e["shape"]}, {e["plane"]})"),
     };
 
     private static Operation PatternLine() => new()
@@ -75,17 +71,22 @@ public static partial class BuiltIn
     private static Operation PatternCircle() => new()
     {
         Id = "op.pattern-circle", DisplayName = "Pattern round a circle", Category = "Patterns", Icon = "orbit", NameStem = "pattern",
-        Documentation = "Copies of a solid turned about an axis through the origin, the solid itself the first, spread over the angle (360° all the " +
-                        "way round): joined to it by default, or cut from a target (a bolt circle).",
+        Documentation = "Copies of a solid turned about an axis, the solid itself the first, spread over the angle (360° all the way round): " +
+                        "joined to it by default, or cut from a target (a bolt circle). The axis is X, Y or Z through the origin, an axis node, a " +
+                        "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
             Count(6),
-            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis the copies turn about, through the origin." },
+            AxisInput("axis", "Axis", "Z") with
+            {
+                Documentation = "The axis the copies turn about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
+            },
             new Parameter("angle", "Angle", ValueKind.Number)
             {
-                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
-                Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last.",
+                Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last; positive is anticlockwise, " +
+                                "seen from the axis's tip, negative the other way.",
             },
             .. Combining("pattern"),
         ],
@@ -98,18 +99,23 @@ public static partial class BuiltIn
                 return wrong;
             }
 
+            if (NoTurn(i.Number("angle")) is { } none)
+            {
+                return none;
+            }
+
             var count = (int)i.Number("count");
             var step = AngleStep(i.Number("angle"), count);
             var shape = i.Part("shape");
-            var axis = AxisOf(i.Choice("axis"));
+            var axis = i.Axis("axis");
             var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotate(axis, n * step).Shape);
             return Combined(i, "pattern", Joined(shape, copies));
         },
         Export = e =>
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
-            var step = e.Literal("angle") is NumberValue { Number: 360 } ? $"360.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate(Axis.{KerfName(e["axis"])}, n * {step}).Shape)).Value");
+            var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
+            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
         },
     };
 
@@ -127,19 +133,17 @@ public static partial class BuiltIn
             : null;
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
-    private static double AngleStep(double angle, int count) => count <= 1 ? 0 : angle >= 360 ? 360.0 / count : angle / (count - 1);
+    // All the way round either way (±360°): a share of it; less, the first copy and the last are the angle apart.
+    private static double AngleStep(double angle, int count) => count <= 1 ? 0 : Math.Abs(angle) >= 360 ? angle / count : angle / (count - 1);
+
+    /// <summary>A turn of nothing, refused: a negative angle turns the other way (D10), so the range is ±360° but not 0.</summary>
+    internal static ErrorValue? NoTurn(double angle) => angle == 0
+        ? new ErrorValue("swarf.zero-angle", "The angle can't be 0°: give a positive angle to turn anticlockwise, seen from the axis's tip, or a negative one for the other way.")
+        : null;
 
     private static Result<Part> Joined(Part shape, IEnumerable<Shape> copies)
     {
         var list = copies.ToList();
         return shape.Add(list); // adding nothing (a count of 1) gives the shape itself
     }
-
-    private static Plane PlaneNamed(string key) => key switch
-    {
-        "xy" => Plane.XY,
-        "xz" => Plane.XZ,
-        "yz" => Plane.YZ,
-        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a plane."),
-    };
 }

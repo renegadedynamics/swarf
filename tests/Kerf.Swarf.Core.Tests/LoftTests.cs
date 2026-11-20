@@ -22,7 +22,7 @@ public sealed class LoftTests
 
     // A sketch placed on XY at a height: an item of the sections list.
     private static Node At(Node sketch, double height) =>
-        Node("sketch.place", ("sketch", Ref(sketch)), ("plane", Choice("xy")), ("offset", Mm(height)));
+        Node("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneOf("XY", height)));
 
     private static Node Sections(params Node[] items) => Node("value.list").WithBlocks(Block.Of("items", items));
 

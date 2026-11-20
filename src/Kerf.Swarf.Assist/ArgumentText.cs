@@ -1,3 +1,4 @@
+using Schematiq.Collections;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Kerf.Swarf.Core.Operations;
@@ -20,7 +21,9 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// <summary>
 /// Arguments written as text, as the graph shows them, for the tools: <c>40 mm</c>, <c>1.5 in</c>, <c>2 cm</c>,
 /// <c>40</c> (a length in the document's unit; D8 of docs/format-4.md), <c>90°</c>, <c>(10, 0, 5)</c> or
-/// <c>(width, 0, 5 mm)</c> (a vector, three numbers or expressions), <c>yes</c>, a choice by name or key (<c>Z</c>),
+/// <c>(width, 0, 5 mm)</c> (a vector, three numbers or expressions), <c>yes</c>, a choice by name or key, a plane or an axis
+/// (<c>XY</c>, <c>XY + 5 mm</c>, <c>Z</c>, <c>Z through (10 mm, 0 mm, 0 mm)</c>, or a selector of one face or edge; D10,
+/// D19 of docs/format-4.md),
 /// <c>"text"</c>; <c>above</c>, a shorthand for the node before the one the argument is for, read when it is given and
 /// stored as a reference to that node (D1 of docs/format-4.md); <c>@plate</c> for a node by name or <c>@6.body.2</c>
 /// by place, with a path into a group or a list
@@ -32,7 +35,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// </summary>
 public static partial class ArgumentText
 {
-    public const string Examples = "40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
+    public const string Examples = "40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, XY, XY + 5 mm, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
                                    "input(radius), edges(.GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
@@ -54,6 +57,11 @@ public static partial class ArgumentText
         {
             // A shorthand, not a kind of input: the node before now, by id. A node put between them later changes nothing.
             return new Given(null, Before(graph, from, $"{p.DisplayName}: above"));
+        }
+
+        if (p.Kind is ValueKind.Plane or ValueKind.Axis)
+        {
+            return PlaneOrAxis(graph, p, t, from);
         }
 
         // A number's expression (docs/expressions.md): anything but a plain number or a single @reference (which may be a
@@ -207,7 +215,7 @@ public static partial class ArgumentText
     private static Given Selector(Graph graph, SelectorOf of, string inside, Parameter p, NodeId? from)
     {
         var wanted = of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces;
-        if (p.Kind != wanted)
+        if (!p.Accepts(wanted) || p.Kind == ValueKind.Any)
         {
             throw new AssistException($"{p.DisplayName} takes {Describe(p)}, not {of.ToString().ToLowerInvariant()}.");
         }
@@ -236,6 +244,131 @@ public static partial class ArgumentText
         }
 
         return new Given(Selectors.Inline(of, parsed, shape));
+    }
+
+    // ----- Planes and axes (D10, D19): XY, XY + 5 mm, XZ - 2 in, Z, @plane1, @top + 5 mm, faces(@plate: .GroupBy(Axis.Z).Last())
+
+    /// <summary>
+    /// A plane or an axis: a standard one by its key (<c>XY</c>, <c>Z</c>), a node (<c>@plane1</c>), or a face's or an
+    /// edge's selector; a plane may be moved along its normal by a length after it, <c>XY + 5 mm</c>, stored as an inline
+    /// <c>plane.offset</c>.
+    /// </summary>
+    private static Given PlaneOrAxis(Graph graph, Parameter p, string text, NodeId? from)
+    {
+        var plane = p.Kind == ValueKind.Plane;
+        if (!plane && Through().Match(text) is { Success: true } through)
+        {
+            return new Given(ThroughPoint(graph, p, through.Groups["axis"].Value, through.Groups["point"].Value, through.Groups["unit"].Value, from));
+        }
+
+        var (start, sign, distance) = Moved(text);
+        if (distance is not null)
+        {
+            if (!plane)
+            {
+                throw new AssistException($"{p.DisplayName} takes an axis (X, Y or Z, @name, or a selector of one edge or one round face); an axis isn't moved " +
+                                          "along a normal: for one through a point, add axis.through.");
+            }
+
+            var length = new Parameter("distance", $"{p.DisplayName}'s distance", ValueKind.Number) { Dimension = Dimension.Length };
+            // A plain length is stored as a number, a negative one for −, as the inspector stores it; else an expression.
+            Argument moved;
+            if (TryNumber(graph, distance, length) is { } plain)
+            {
+                moved = sign == '-' ? plain.Negated() : plain;
+            }
+            else
+            {
+                moved = Parse(graph, length, sign == '-' ? $"-({distance})" : distance, from).Argument
+                        ?? throw new AssistException($"{p.DisplayName}: the distance after {sign} is a length, such as 5 mm; not \"{distance}\".");
+            }
+
+            var base_ = PlaneOrAxis(graph, p, start, from);
+            Argument startArgument = base_.Argument ?? (base_.Target is { } target
+                ? base_.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
+                : throw new AssistException($"{p.DisplayName}: give what the plane starts from before {sign}, as XY {sign} {distance}."));
+            return new Given(PlaneArguments.Join(startArgument, moved));
+        }
+
+        var standard = plane ? PlaneValue.Named(text.ToUpperInvariant()) : (Value?)AxisValue.Named(text.ToUpperInvariant());
+        if (standard is not null)
+        {
+            return new Given(new Literal(standard));
+        }
+
+        if (text.StartsWith('@'))
+        {
+            return Reference(graph, text[1..], from);
+        }
+
+        if (Call().Match(text) is { Success: true } call && call.Groups[1].Value.ToLowerInvariant() is "edges" or "faces")
+        {
+            return Selector(graph, call.Groups[1].Value.ToLowerInvariant() == "edges" ? SelectorOf.Edges : SelectorOf.Faces, call.Groups[2].Value.Trim(), p, from);
+        }
+
+        // A node by its bare name, as the tools print one (work + 3 mm, pivot through …), as well as by @work.
+        if (Regex.IsMatch(text, @"^[A-Za-z_][\w.\[\]]*$"))
+        {
+            try
+            {
+                return Reference(graph, text, from);
+            }
+            catch (AssistException)
+            {
+                // not a node: refused below, saying what a plane or an axis can be
+            }
+        }
+
+        if (!plane && text.Length > 1 && text[0] is '-' or '−' && AxisValue.Named(text[1..].Trim().ToUpperInvariant()) is not null)
+        {
+            throw new AssistException($"{p.DisplayName}: an axis isn't reversed. X, Y and Z point along +X, +Y and +Z, and a positive angle turns " +
+                                      "anticlockwise seen from the axis's tip; for the other way, give a negative angle.");
+        }
+
+        throw new AssistException(plane
+            ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or one flat face " +
+              $"(faces(@plate: .GroupBy(Axis.Z).Last())); not \"{text}\"."
+            : $"{p.DisplayName} takes an axis: X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), or one round face " +
+              $"(faces(@bore: .Where(GeomType.Cylinder))); not \"{text}\".");
+    }
+
+    // "Z through (10, 0, 0) mm", as an axis's summary says it, or "Z through (10 mm, 0 mm, 0 mm)", as the tools write an
+    // inline axis.through: the axis, read as any is, moved to pass through the point, a unit after the bracket applying
+    // to each bare figure in it.
+    private static Call ThroughPoint(Graph graph, Parameter p, string axisText, string pointText, string unit, NodeId? from)
+    {
+        var axis = PlaneOrAxis(graph, p, axisText.Trim(), from);
+        Argument start = axis.Argument ?? (axis.Target is { } target
+            ? axis.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
+            : throw new AssistException($"{p.DisplayName}: give the axis before through, as Z through (10, 0, 0) mm."));
+        if (unit.Length > 0)
+        {
+            var items = Expressions.Items(pointText.Trim()) ?? throw new AssistException($"{p.DisplayName}: the point after through is three lengths in brackets; not \"{pointText}\".");
+            pointText = "(" + string.Join(", ", items.Select(i => double.TryParse(i.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? $"{i.Trim()} {unit}" : i.Trim())) + ")";
+        }
+
+        var point = Vector(graph, pointText, new Parameter("point", $"{p.DisplayName}'s point", ValueKind.Vector), from);
+        return new Call(PlaneArguments.AxisThrough, 1, Node.Args(("axis", start), ("point", point)));
+    }
+
+    [GeneratedRegex(@"^(?<axis>.+?)\s+through\s+(?<point>\(.*\))\s*(?<unit>[^\s()]+)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex Through();
+
+    // "XY + 5 mm" as ("XY", '+', "5 mm"): the last + or − between spaces outside brackets; none, (text, ' ', null).
+    private static (string Start, char Sign, string? Distance) Moved(string text)
+    {
+        // From the very end, so a distance written in brackets, XY - (1 mm + 2 mm), has its closing bracket counted.
+        var depth = 0;
+        for (var i = text.Length - 1; i > 0; i--)
+        {
+            depth += text[i] switch { ')' => 1, '(' => -1, _ => 0 };
+            if (depth == 0 && i + 1 < text.Length && text[i] is '+' or '-' or '−' && text[i - 1] == ' ' && text[i + 1] == ' ')
+            {
+                return (text[..i].Trim(), text[i] == '+' ? '+' : '-', text[(i + 1)..].Trim());
+            }
+        }
+
+        return (text, ' ', null);
     }
 
     // ----- Values

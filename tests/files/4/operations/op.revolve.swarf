@@ -286,7 +286,7 @@
           "node": "fc3f522umt"
         },
         "axis": {
-          "choice": "z"
+          "axis": "Z"
         },
         "angle": {
           "number": 360,

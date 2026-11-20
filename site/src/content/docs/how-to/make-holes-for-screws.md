@@ -16,10 +16,10 @@ the top. The holes go at the points of a sketch placed on the plate's top face.
 3. Add a **Sketch** for the hole positions. A new one starts as a 40 × 20 rectangle; you want points instead.
    Click **Draw in the view**, delete the rectangle, and put four points down with the **Point** tool (P), at
    (-20, -7), (20, -7), (-20, 7) and (20, 7). Hold each one with a dimension or **Fix** until the inspector says
-   "Fully constrained". The sketch's origin will be the
-   middle of the face, so these points are 40 mm apart along the plate and 14 mm across it.
-4. Add **Place on a face**. Its Sketch is the points sketch above. Set its Face to the Faces node from step 2 (choose it
-   in the Face input's list).
+   "Fully constrained". On the face, the sketch's origin is the model's origin dropped onto it, the middle of the face
+   for a box centred there, so these points are 40 mm apart along the plate and 14 mm across it.
+4. Add **Place**. Its Sketch is the points sketch above. Set its Plane to the Faces node from step 2 (choose it in the
+   Plane input's list).
 5. Add a **Hole**. Its Points are the node before it, and because they sit on the plate's face, Swarf fills in Shape with
    `plate`.
 6. Set Kind to **Counterbored** and Size to **M5**. Ends stays **Through**.
@@ -49,7 +49,7 @@ alone.
 ## If it goes wrong
 
 - **"Point 1, at (…), isn't on the solid's surface":** the sketch isn't on the face you meant. Place it on the face
-  with **Place on a face**, or check the offset if you used **Place on a plane**.
+  with **Place**, its Plane the face, or check the plane's distance if you placed it on XY.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the Points input is a sketch without points (a rectangle, say, or a

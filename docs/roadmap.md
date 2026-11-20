@@ -340,9 +340,61 @@ plain-text file) and the front door is rebuilt on them.
 - **What tests can't judge.** Whether a drag or a sketch feels right is the owner's to say. Interface work merges
   without waiting, each with a note of what to try, and is changed afterwards if he finds it wrong.
 
+### Where it stands
+
+*As of 20 November 2026. This section is kept up to date as pull requests merge: it is the one place that says what
+is done, what is under way and what is still to do. The phases below say what each item is.*
+
+**Done** (pull request numbers are Swarf's unless they say Kerf):
+
+| Part | What | Pull requests |
+|---|---|---|
+| Phase 0 | The plan, the format 4 design, the audits, Kerf 0.9.0, the split of the large files | #146, #147, #148, #161 |
+| Phase 1, format 4 | The file's groundwork (F1); one word per idea (F2); inputs by id (F3a); adding, deleting and duplicating say what they change (F3b); numbers keep their units (F6); errors and warnings are data (F8); the sketch solved from its nodes (S1); planes and axes are values (F9) | #149, #156, #159, #164, #158, #157, #163, #167 |
+| Phase 1, beside it | The palette finds things by the words people bring; the grid, origin and printer's bed; the desktop's autosave, recovery, recent files and remembered preferences; the browser builds compiled ahead of time; the web app's fallback | #150, #151, #155, #152, #153, #154 |
+| Phase 2, begun early | Failures shown on the model and listed with the cause first; `check` in the app | #165 |
+| Keeping the work sound | Tests that don't depend on the clock; headless Chrome that starts or says why; research files ignored and files staged by name; this section | #160, #162, #166, #169 |
+| Kerf | Operations record what they made; failures in place of wrong or empty solids; the chamfer's time limit kept; failures and warnings carry codes, shapes and limits as data | Kerf #88, #89, #91, #93 |
+
+**Under way:**
+
+| Item | State |
+|---|---|
+| F4, moves on dependencies, and paste | #168: reviewed; the review's fixes being made |
+| F5, a selector is an argument that knows its shape | begun |
+| Kerf: an offset that leaves a face out, or loses material, fails | Kerf #94: reviewed; the review's fixes being made; its cost is for the owner to accept |
+
+**Still to do in format 4**, in order ([format-4.md](format-4.md) has each): F7 the new selector rules, what a selector selected element by element, and no selection chosen for the maker;
+F10 one operation per idea, primitives on the bed and by diameter, the empty intersection an error; F11 what a Sketch
+takes (a plane or a face, references to model edges, an origin, starting empty); F12 holes, tables and choices a
+parameter can drive, export settings; F13 closing the window (the draft counter goes, the kept files are fixed, the
+promise is written down); F14 the made-by selector step.
+
+**Still to do beyond format 4:** the rest of phase 1 (the guide's stale pages); phase 2 but for the failures work;
+all of phases 3 and 4.
+
+**Known and not yet fixed:**
+
+- The multithreaded web build sometimes hangs at start-up in headless Chrome (a deadlock inside the .NET runtime,
+  [web-app.md](web-app.md)); to be reproduced in an ordinary browser, and the single-threaded build made the default
+  if it holds.
+- `tools/browser-screenshots.mjs` times out and leaves Chrome running.
+- The model's own hidden-edge dashes look unbroken along one diagonal on screen.
+- Kerf: the offset engine itself drops a grown hole's face (Kerf #94 catches the wrong result; it doesn't mend the
+  engine); shell, thicken, sweep and a tapered extrude record no history, so "made by" can't follow them; a model of
+  shaft gauges once came out with one face fewer on a macOS runner, and has not been made to do it again in about 590
+  builds.
+- Once GitHub has acted on the owner's request, the commits removed from history on 20 November 2026 will no longer be
+  served through old pull requests.
+
+**For the owner to decide or do:** the cost of Kerf #94's check; a second key beside F8 for a Mac (Ctrl+' is
+proposed); whether dragging a run of joined steps by its middle should take the whole run (it leaves the head behind
+in #168); publishing the Kerf release that carries Kerf #93 (and #94), which Swarf needs before it can say a limit
+as a number or show Kerf's warnings by their codes; the certificates, the installers and the tags.
+
 ### Phase 0. Groundwork
 
-*Done, 19 November 2026,* except the last two.
+*Done, 19 and 20 November 2026.*
 
 - The audit's claims were run against `main`: all but two held, and four more faults were found on the way.
 - Kerf was audited at the commit to be released as 0.9.0. Much that was thought missing is there and unused: STEP and
@@ -351,9 +403,9 @@ plain-text file) and the front door is rebuilt on them.
   face, and (new in 0.9.0) ellipses, splines and model edges projected into a sketch. Not there: ready-made threads,
   reading SVG, DXF and 3MF, sketch trimming and offsetting that keep their constraints, and wall thickness.
 - The breaking changes were designed as one window: [format-4.md](format-4.md).
-- *To do:* take Kerf 0.9.0.
-- *To do:* split the four largest interface files (`GraphPanel.cs`, `MainView.cs`, `Inspector.cs`, `SketchMode.cs`)
-  along their regions, with no change in behaviour, so that lanes don't meet in them.
+- Kerf 0.9.0 was taken (#161), with no change to Swarf's code.
+- The four largest interface files (`GraphPanel.cs`, `MainView.cs`, `Inspector.cs`, `SketchMode.cs`) were split along
+  their regions, with no change in behaviour, so that lanes don't meet in them (#148).
 
 ### Phase 1. Format 4, and the anti-patterns
 

@@ -52,8 +52,8 @@ To sketch on a face, Swarf needs to know which face. Picking it and keeping the 
    **Top faces**: the faces highest up, so it still finds the top if you change the thickness.
 8. Add a **Rounded rectangle** from the palette, named `boss`, and set its `width` to `14`, its `height` to `10`
    and its `radius` to `3`.
-9. Add a **Place on a face**: its **Sketch** is the node before it, and its **Face** the selector node (node 6). The
-   rectangle moves onto the top face, centred on it.
+9. Add a **Place**: its **Sketch** is the node before it, and its **Plane** the selector node (node 6). The
+   rectangle moves onto the top face, over the model's origin: the middle of the slot, between its two ends.
 10. Add an **Extrude sketch**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.
 

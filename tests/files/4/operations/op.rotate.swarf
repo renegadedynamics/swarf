@@ -34,7 +34,7 @@
           "node": "uy276u5t9t"
         },
         "axis": {
-          "choice": "z"
+          "axis": "Z"
         },
         "angle": {
           "number": 90,

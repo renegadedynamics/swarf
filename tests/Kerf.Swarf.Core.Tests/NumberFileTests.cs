@@ -58,7 +58,7 @@ public sealed class NumberFileTests
             Node("value.number", ("value", Literal.Number(3, null))).Named("count"),
             Node("value.boolean", ("value", new Literal(new BooleanValue(true)))).Named("on"),
             Node("sketch.text", ("text", new Literal(new TextValue("Swarf")))).Named("words"),
-            Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Literal.Number(15, NumberUnit.Degree))),
+            Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Literal.Number(15, NumberUnit.Degree))),
             Node("op.move", ("shape", Up), ("by", Literals.Vector(Literal.Number(1, NumberUnit.Inch), Ref(thin), Mm(0)))), // a reference must be to a node that is there
             sketch,
         };

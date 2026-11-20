@@ -306,6 +306,8 @@ internal static class GraphCheck
             case VectorValue v when !double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z):
                 throw new GraphFileException($"{where}: a vector's numbers must be finite.");
             case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue:
+            // A standard plane or axis, by its key (D10); a worked-out one is a result.
+            case PlaneValue { Key: not null } or AxisValue { Key: not null }:
                 break;
             default:
                 // Shapes, selections and errors are results, recalculated, never saved (C13).

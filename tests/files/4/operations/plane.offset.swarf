@@ -1,0 +1,25 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 6,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "xcm34am9ab",
+      "operation": "plane.offset",
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        },
+        "distance": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

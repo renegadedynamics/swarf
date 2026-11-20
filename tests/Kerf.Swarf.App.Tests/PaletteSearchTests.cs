@@ -118,7 +118,7 @@ public sealed class PaletteSearchTests
         var found = Find("round").Found;
         Assert.Equal(
             [("Round corners", PaletteTier.TitleStart), ("Rounded rectangle", PaletteTier.TitleStart), ("Fillet", PaletteTier.ExactSynonym),
-             ("Pattern round a circle", PaletteTier.Title), ("Section box round the picks", PaletteTier.Title)],
+             ("Pattern round a circle", PaletteTier.Title), ("Axis of a round face", PaletteTier.Title)],
             found.Take(5).Select(f => (f.Item.Title, f.Tier)));
         Assert.Equal("matches ‘round’", found[2].Hint);
     }

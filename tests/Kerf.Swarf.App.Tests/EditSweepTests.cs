@@ -47,14 +47,19 @@ public sealed class EditSweepTests
     private static readonly Registry Registry = Registry.Default;
 
     /// <summary>The kinds of node added after every node and into every block: a value, a source, steps that carry a
-    /// shape on, a Boolean, a feature that joins, a selector node, flow, and a group.</summary>
+    /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
+    /// that take one.</summary>
     private static readonly string[] Kinds =
-        ["value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group"];
+    [
+        "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
+        "plane.offset", "axis.of-face", "op.mirror", "op.rotate",
+    ];
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed"];
 
     private static Graph GraphOf(string name) => name switch
     {
+        "planed" => Planed(),
         "bracket" => Examples.Bracket(),
         "sketched-link" => Examples.SketchedLink(),
         "constrained-link" => Examples.ConstrainedLink(),
@@ -141,6 +146,45 @@ public sealed class EditSweepTests
         var pegged = N("op.join", ("target", Ref(body)), ("tool", Path(parts, new IndexStep(0)))).WithName("pegged");
         var last = N("op.move", ("shape", Ref(pegged)), ("by", Literals.Vector(0, 0, 1)));
         return Graph.Of(size, plate, choice, loop, bored, lid, raised, parts, body, pegged, last) with { Functions = [hole] };
+    }
+
+    /// <summary>
+    /// Planes and axes (D10; pull request F9): a bored plate; a work plane, its top face's, at the face's centre; a sketch
+    /// placed on the work plane moved up, extruded and joined; the plate mirrored about its own side face; and the result
+    /// turned about the bore's axis, an axis node. So deleting, duplicating and adding beside plane and axis nodes, and
+    /// the faces they are made of, are swept too.
+    /// </summary>
+    public static Graph Planed()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Call Faces(Argument of, string steps) =>
+            Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(steps), of);
+
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
+        var drill = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
+        var placed = N("op.move", ("shape", Ref(drill)), ("by", Literals.Vector(10, 0, 0)));
+        var bored = N("op.cut", ("target", Ref(plate)), ("tool", Ref(placed))).WithName("bored");
+        var work = N("plane.of-face", ("face", Faces(Ref(bored), ".GroupBy(Axis.Z).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("work");
+        var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(6)).WithName("boss");
+        var onTop = N("sketch.place", ("sketch", Ref(boss)),
+            ("plane", new Call("plane.offset", 1, Node.Args(("plane", Ref(work)), ("distance", Mm(-1))))));
+        var raised = N("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(bored)));
+        var mirrored = N("op.mirror", ("shape", Ref(raised)), ("plane", Faces(Ref(raised), ".GroupBy(Axis.X).First()")),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(raised))).WithName("doubled");
+        var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
+        var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
+        return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
+    }
+
+    [Fact]
+    public async Task The_planed_graph_works()
+    {
+        var graph = Planed();
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
     }
 
     [Fact]

@@ -34,11 +34,7 @@
           "node": "bk6y92cp2w"
         },
         "plane": {
-          "choice": "yz"
-        },
-        "offset": {
-          "number": 0,
-          "unit": "mm"
+          "plane": "YZ"
         },
         "result": {
           "choice": "join"

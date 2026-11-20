@@ -69,7 +69,7 @@ public static class OperationPictures
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
             s = Add(s, r, "sketch.move", ("by", new Literal(new VectorValue(15, 0, 0))));
-            s = Add(s, r, "sketch.place", ("plane", new Literal(new ChoiceValue("xz"))));
+            s = Add(s, r, "sketch.place", ("plane", new Literal(PlaneValue.Named("XZ")!)));
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
         ["op.hole"] = r =>
@@ -78,7 +78,7 @@ public static class OperationPictures
             var box = Last(s);
             s = Sketch(s, r, "point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b");
             var top = Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
-            s = Add(s, r, "sketch.on-face", ("face", top));
+            s = Add(s, r, "sketch.place", ("plane", top));
             return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("m5"))));
         },
         ["op.sweep"] = r =>

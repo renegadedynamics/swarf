@@ -59,7 +59,7 @@ public static class Flow
         // looking at the graph's functions.
         var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
         _ => operation(node.Operation)?.Output is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
-            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group),
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis),
     };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any

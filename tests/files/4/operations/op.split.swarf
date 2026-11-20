@@ -34,11 +34,7 @@
           "node": "xb6diiy9pb"
         },
         "plane": {
-          "choice": "xy"
-        },
-        "offset": {
-          "number": 0,
-          "unit": "mm"
+          "plane": "XY"
         },
         "keep": {
           "choice": "top"

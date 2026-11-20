@@ -2,7 +2,7 @@
 title: Errors and warnings
 description: Swarf never shows a doubtful result as if it were right; what each kind of error and warning means, and what to do about it.
 sidebar:
-  order: 7
+  order: 8
 ---
 
 Swarf has one rule above the rest: **wrong must be loud**. A part that looks right on screen but isn't, a hole a

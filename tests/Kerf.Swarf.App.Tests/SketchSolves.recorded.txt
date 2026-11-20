@@ -901,24 +901,6 @@ left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
 - dimension.length: 40 Length
 - dimension.length: 20 Length
 results for 15 nodes
-== kept 4/operations/sketch.on-face.swarf: sketch 1
-sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
-bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
-right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
-top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
-left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
-- constraint.coincident: True
-- constraint.coincident: True
-- constraint.coincident: True
-- constraint.coincident: True
-- constraint.horizontal: True
-- constraint.horizontal: True
-- constraint.vertical: True
-- constraint.vertical: True
-- constraint.fix: True
-- dimension.length: 40 Length
-- dimension.length: 20 Length
-results for 15 nodes
 == kept 4/operations/sketch.place.swarf: sketch 1
 sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
 bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}

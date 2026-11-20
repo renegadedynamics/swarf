@@ -37,7 +37,7 @@
           "number": 6
         },
         "axis": {
-          "choice": "z"
+          "axis": "Z"
         },
         "angle": {
           "number": 360,

@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 6;
+    public const int Draft = 7;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -306,6 +306,13 @@ public static class GraphFile
             case ChoiceValue c:
                 // By its key, never the words shown, so rewording a label changes no file (D15).
                 w.WriteString("choice", c.Choice);
+                break;
+            case PlaneValue { Key: { } plane }:
+                // A standard plane, by its key (D10): any other plane is a result, or a call that makes one.
+                w.WriteString("plane", plane);
+                break;
+            case AxisValue { Key: { } axis }:
+                w.WriteString("axis", axis);
                 break;
             case VectorValue v:
                 // Only a sketch's point, where the maker drew, in millimetres on the sketch's plane (D9): GraphCheck has
@@ -692,6 +699,23 @@ public static class GraphFile
         {
             Fields(e, where, "choice");
             return new Literal(new ChoiceValue(String(e, "choice", where)));
+        }
+
+        if (e.TryGetProperty("plane", out _))
+        {
+            // A standard plane, by its key (D10 of docs/format-4.md); any other is made by a call, plane.offset or plane.of-face.
+            Fields(e, where, "plane");
+            var key = String(e, "plane", where);
+            return new Literal(PlaneValue.Named(key) ?? throw new GraphFileException(
+                $"{where}: \"{key}\" isn't a standard plane (XY, XZ or YZ); any other plane is made by a call, such as plane.offset."));
+        }
+
+        if (e.TryGetProperty("axis", out _))
+        {
+            Fields(e, where, "axis");
+            var key = String(e, "axis", where);
+            return new Literal(AxisValue.Named(key) ?? throw new GraphFileException(
+                $"{where}: \"{key}\" isn't a standard axis (X, Y or Z); any other axis is made by a call, such as axis.through."));
         }
 
         if (e.TryGetProperty("point", out var point))

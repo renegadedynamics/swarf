@@ -1193,12 +1193,12 @@
     },
     {
       "id": "2zwjp9qr9i",
-      "operation": "sketch.on-face",
+      "operation": "sketch.place",
       "arguments": {
         "sketch": {
           "node": "73k6tu5zgd"
         },
-        "face": {
+        "plane": {
           "node": "fuyipbuc2v"
         }
       }

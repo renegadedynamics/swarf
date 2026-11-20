@@ -148,6 +148,42 @@ how to use it all.
   left pointing at nothing), and a dimension sized from outside the sketch keeps its place. A point, line, circle or
   arc whose name has a space, `#`, `=`, `:` or a bracket in it still can't be solved, and now says why.
 
+### Planes and axes
+
+- **Planes and axes are values.** Where an operation takes a plane, it takes XY, XZ or YZ, moved along its normal
+  (`XY + 5 mm`), a plane node, or **a flat face picked in the view**; where it takes an axis, X, Y or Z, an axis node,
+  **a straight edge, or a round face** (a hole's or a cylinder's, which stands for its axis). So a part can be
+  **mirrored about its own side face**, **turned about a hole's axis**, patterned round a boss, split by a face, and
+  drafted about its bottom face. Mirror, Split, Draft, Place, Rotate, Revolve and Pattern round a circle each take one
+  plane or axis, where they took a choice of three through the origin and an offset. Kerf's normals stand: XY's is +Z,
+  XZ's is −Y and YZ's is +X.
+- **Work planes and axes:** five new operations, under Planes and axes in the palette: Offset plane (a plane moved along
+  its normal), Plane of a face (its origin the model's, or the face's centre), Axis of an edge, Axis of a round face,
+  and Axis through a point. Name one to use it in several nodes.
+- **A face stands for a plane by one rule,** Swarf's, the one Kerf is given: its normal out of the solid, its origin the
+  model's origin dropped onto it, X along the model's X on a face nearer flat than upright, else Y up the model's Z. A
+  box's top, front and right faces are XY, XZ and YZ; every side face stands upright; a face that is resized doesn't
+  move it. A face at 45°, such as a chamfer's, always follows the first rule, so resizing a chamfer never turns a sketch
+  on it. A selection of one flat face remembers its frame, and warns if the frame turns by more than 30° (a face
+  tilted past 45°, where the rule changes), or if the face now faces another way (flipped over, or tipped).
+- **An axis from an edge or a round face points one stated way:** up (+Z); for a level one, towards +X; else +Y; never
+  the way the model happened to be built, so a hole drilled down and one drilled up turn a part the same way. A positive
+  angle turns anticlockwise seen from the axis's tip, and the inspector says which way the axis points ("the axis of the
+  cylinder face of bore, pointing up (+Z)"). For the other way, give a negative angle: Revolve and Pattern round a
+  circle now take one too, from −360° to 360°.
+- **Place on a plane and Place on a face are one Place** (`sketch.place`), taking a sketch and a plane, which may be a
+  face. **Sketches placed on faces land differently:** by the rule above, so a sketch drawn about the origin sits over
+  the model's origin, not at the face's centre, and a sketch on a side face stands upright. For the face's centre, use
+  Plane of a face with its origin at the face's centre. In the sketched link example, the boss now sits over the slot's
+  middle, 1.6 mm from where it was; the part is otherwise the same.
+- The inspector has a plane editor and an axis editor: what is set in words ("XY, 5 mm up", "the top face of plate"),
+  a list of standard ones, faces, edges and nodes, a plane's distance along its normal, and what it refuses. The
+  assistants read and write planes as `XY`, `XY + 5 mm` or a selector, and axes as `Z`, `Z through (10 mm, 0 mm, 0 mm)`
+  or a selector, and read back whatever they print. Choosing "picked in the view" waits for a pick, saying what to
+  pick, rather than starting with a guess that is at once an error. The C# export
+  writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
+  build aren't opened.
+
 ### Errors and warnings
 
 - **Errors say what to try, and where.** A node that fails says what failed in Swarf's words, naming the operation and

@@ -38,9 +38,10 @@ enclose, crossing or dividing each other, largest first. Curves that enclose not
 
 ## Placing on planes and faces
 
-Sketches are drawn in XY. [Place on a plane](/swarf/reference/operations/sketches/sketch-place/) stands one on the XZ
-or YZ plane instead, moved along the plane's normal by an offset. [Place on a face](/swarf/reference/operations/sketches/sketch-on-face/)
-puts it on a flat face of a solid, its origin at the face's centre. Extrude a sketch placed on a face and Swarf joins
+Sketches are drawn in XY. [Place](/swarf/reference/operations/sketches/sketch-place/) puts one on another plane: XZ
+or YZ, a plane moved along its normal (`XY + 5 mm`), a work plane, or a flat face of a solid. On a face, the sketch's
+origin is the model's origin dropped onto the face, and it stands upright on a side face; see
+[planes and axes](/swarf/concepts/planes-and-axes/) for the rule. Extrude a sketch placed on a face and Swarf joins
 the result to that solid, or cuts it in if you choose Cut (see
 [new solid, join, cut and intersect](/swarf/concepts/new-solid-join-cut-intersect/)).
 

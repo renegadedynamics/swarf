@@ -30,7 +30,8 @@ of the first pattern, with a step along Y, before cutting: leave the first on Jo
 2. Add a **Cylinder** for the hole, Radius 2.5 mm and Height 10 mm, and a **Move** with By (20, 0, 0): the bolt
    circle's radius.
 3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
-   Z axis through the origin.
+   Z axis through the origin. For a ring round a boss that isn't on Z, pick the boss's round face in the view and choose
+   **Use for Pattern round a circle's Axis**: the copies turn about its axis.
 4. Set Result to **Cut** and Target to `disc`.
 
 You should see six 5 mm holes on a 40 mm circle. With an angle less than 360°, the first copy and the last are that
