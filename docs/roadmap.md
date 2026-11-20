@@ -352,17 +352,18 @@ is done, what is under way and what is still to do. The phases below say what ea
 | Phase 0 | The plan, the format 4 design, the audits, Kerf 0.9.0, the split of the large files | #146, #147, #148, #161 |
 | Phase 1, format 4 | The file's groundwork (F1); one word per idea (F2); inputs by id (F3a); adding, deleting and duplicating say what they change (F3b); numbers keep their units (F6); errors and warnings are data (F8); the sketch solved from its nodes (S1); planes and axes are values (F9); a move never changes what a node uses, a splice asks, and paste (F4) | #149, #156, #159, #164, #158, #157, #163, #167, #168 |
 | Phase 1, beside it | The palette finds things by the words people bring; the grid, origin and printer's bed; the desktop's autosave, recovery, recent files and remembered preferences; the browser builds compiled ahead of time; the web app's fallback; the guide made true to the app (its stale pages, the keys it didn't list) | #150, #151, #155, #152, #153, #154, #172 |
-| Phase 2, begun early | Failures shown on the model and listed with the cause first; `check` in the app | #165 |
-| Keeping the work sound | Tests that don't depend on the clock; headless Chrome that starts or says why; research files ignored and files staged by name; this section | #160, #162, #166, #169, #170, #171 |
-| Kerf | Operations record what they made; failures in place of wrong or empty solids; the chamfer's time limit kept; failures and warnings carry codes, shapes and limits as data; an offset that leaves a face out, or loses material, fails (its cost accepted by the owner) | Kerf #88, #89, #91, #93, #94 |
+| Phase 2, begun early | Failures shown on the model and listed with the cause first; `check` in the app; measuring what is picked, from the exact shape, with pins that never show an old number; the small faults a newcomer meets (a Mac's delete key, one rule for whose keys are whose, words that promise nothing, tutorials followed by tests that read the pages) | #165, #173, #175 |
+| Keeping the work sound | Tests that don't depend on the clock; headless Chrome that starts or says why; research files ignored and files staged by name; this section | #160, #162, #166, #169, #170, #171, #174 |
+| Kerf | Operations record what they made; failures in place of wrong or empty solids; the chamfer's time limit kept; failures and warnings carry codes, shapes and limits as data; an offset that leaves a face out, or loses material, fails (its cost accepted by the owner); the heap reading behind a flaky test of memory growth mended; offset options that did nothing removed (a breaking change) | Kerf #88, #89, #91, #93, #94, #95, #96 |
 
 **Under way:**
 
 | Item | State |
 |---|---|
-| F5, a selector is an argument that knows its shape | being built |
-| Measuring in the view: a distance, an angle, a radius, between what is picked | being built |
-| The small faults the guide's check found (Backspace deleting on a Mac, convention codes in descriptions, promises of what isn't built "yet") | being built |
+| F5, a selector is an argument that knows its shape | #176: built and reviewed in two halves; the reviews' fixes being made (how a selector's memory is filled, steps left behind in silence, a step's fields as arguments) |
+| Desktop packages for Linux (an AppImage) and for Intel Macs | #177: built and reviewed; the review's fixes being made. Tried only by the release's own checks until the owner tries real machines |
+| Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | being built |
+| Kerf: a hole with no depth goes through | being built |
 
 **Still to do in format 4**, in order ([format-4.md](format-4.md) has each): F7 the new selector rules, what a selector selected element by element, and no selection chosen for the maker;
 F10 one operation per idea, primitives on the bed and by diameter, the empty intersection an error; F11 what a Sketch
@@ -370,8 +371,8 @@ takes (a plane or a face, references to model edges, an origin, starting empty);
 parameter can drive, export settings; F13 closing the window (the draft counter goes, the kept files are fixed, the
 promise is written down); F14 the made-by selector step.
 
-**Still to do beyond format 4:** phase 2 but for the failures work and measuring; all of phases 3 and 4. Desktop
-packages for Linux and for Intel Macs (phase 4's packaging) are next to start.
+**Still to do beyond format 4:** the rest of phase 2 (drawing in context, the sketch tools, the model ghosted behind
+the selected node); all of phase 3; phase 4 but for the packages.
 
 **Known and not yet fixed:**
 
@@ -383,15 +384,24 @@ packages for Linux and for Intel Macs (phase 4's packaging) are next to start.
 - Kerf: the offset engine itself drops a grown hole's face (Kerf #94 catches the wrong result; it doesn't mend the
   engine); shell, thicken, sweep and a tapered extrude record no history, so "made by" can't follow them; a model of
   shaft gauges once came out with one face fewer on a macOS runner, and has not been made to do it again in about 590
-  builds; an offset asked for as a pipe or on both sides is quietly built as the skin (as in OCCT), which should be
-  said or the two modes removed; `DrawCaseProcessTests.A_cycle_that_holds_on_to_what_it_made_fails`, a check of memory
-  growth, has twice read no growth where there was some (once on Linux, once on Windows), and is to be understood.
+  builds; a tangent join (`JoinKind.Tangent`) is not built: in 2D it quietly gives mitres, and in 3D it fails without
+  saying why (Kerf's decision 1960 leaves it to the owner).
+- The keys: arrow keys, single-letter shortcuts and F2 still go to the graph whatever has the focus, so a slider's
+  arrows are taken from it; in the browser the view can't take the focus, so a click on it leaves the keys where they
+  were; deleting a sketch's Number or dimension in sketch mode doesn't ask first.
+- Exported C# doesn't check that a selection still matches what was remembered (to be recorded in C9 by #176).
+- Controls have no names for assistive technology, across the app.
+- On Windows, every update registers `.swarf` to Swarf again, even after the maker has pointed it elsewhere (#177 mends
+  it if it can be tested from here).
 - Once GitHub has acted on the owner's request, the commits removed from history on 20 November 2026 will no longer be
   served through old pull requests.
 
-**For the owner to decide or do:** whether dragging a run of joined steps by its middle should take the whole run (since #168 it leaves the head
-behind); publishing the Kerf release that carries Kerf #93 (and #94), which Swarf needs before it can say a limit
-as a number or show Kerf's warnings by their codes; the certificates, the installers and the tags; an Intel Mac and a Linux desktop to try the new packages on.
+**For the owner to decide or do:** whether dragging a run of joined steps by its middle should take the whole run
+(since #168 it leaves the head behind); what Kerf should do with a tangent join (refuse it, or give mitres and say
+so); publishing the Kerf release that carries Kerf #93 to #96, which Swarf needs before it can say a limit as a
+number or show Kerf's warnings by their codes (Kerf #96 breaks the API for anything that set an offset's mode or its
+self-intersection flag); the certificates, the installers and the tags; an Intel Mac and a Linux desktop to try the
+new packages on, and the Intel package started once under Rosetta before the first tag that carries it.
 
 ### Phase 0. Groundwork
 
