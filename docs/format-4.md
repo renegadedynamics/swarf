@@ -585,16 +585,22 @@ shown:
 - **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)
-  `expect` is always worked out from the reference case, whichever call is being previewed. The warning is shown only
-  when the preview is the reference case. Calls don't show it: a body's results aren't reported from a call today, and a
-  function called with other inputs can't warn falsely. A function with no defaults and no call can't be worked out at
+  `expect` is always worked out from the reference case, whichever call is being previewed. Its warning is shown on the
+  body's node **whichever call is previewed**, saying which case it speaks of (changed with the review of F7: the rule
+  that it is shown only when the preview is the reference case hid it in the common case, a function with defaults that
+  is called, whose preview is the call). The call previewed doesn't warn of its own: compared with what the reference
+  case selected, a call with other inputs would warn falsely. A function with no defaults and no call can't be worked out at
   all, so its `unset` shows nowhere until a call exists, and is then filled from it.
 
   *Settled in F7,* before F13 freezes the format: a body's selector is paid from the reference case (`Tree.ReferenceCall`),
-  floats only to a shown run that previews it, and is remembered anew only while the preview is it; looked at with
-  another call, its results and selections say nothing of remembering (a changed selection, nothing remembered), and
-  *Remember this selection* and the tool `remember` say why they can't. (F5 paid it from the first call, or the
-  defaults where nothing called it, the reverse order, which warned falsely at another call.)
+  and floats only to a shown run that previews it. Looked at with another call, the reference case is worked out
+  beside the preview, and what it says of remembering is said on the body's nodes in place of what the call would say
+  ("Edges: With Ease's defaults, this selector now selects …", "As Ease is first called, by flat, this selector gives
+  no selection, so what it selects isn't recorded …"; `Selectors.Relayed`), without marks, which would be of another
+  shape than the one shown. *Remember this selection* there remembers the reference case's selection, and says so
+  beside the button ("It remembers what it selects with Ease's defaults, whichever call is previewed."), as the tool
+  `remember` says it in its reply. (F5 paid it from the first call, or the defaults where nothing called it, the reverse
+  order, which warned falsely at another call.)
 - A selector that selects nothing is an error in every pass and every call, as now.
 
 **Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),

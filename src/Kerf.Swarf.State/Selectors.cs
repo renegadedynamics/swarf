@@ -436,15 +436,71 @@ public static class Selectors
     }
 
     /// <summary>
-    /// A result of a function's body previewed with another call than its reference case, without what its selectors
-    /// say of being remembered (D6): what they remember is the reference case's, so a changed selection, or nothing
-    /// remembered, is said only when the preview is the reference case, and a call with other inputs never warns
-    /// falsely. Anything else it warns of stands.
+    /// A result of a function's body previewed with another call than its reference case, without what its own
+    /// selections say of being remembered (D6): what they remember is the reference case's, so compared with it a call
+    /// with other inputs would warn falsely. What the reference case says is said in its place (<see cref="Relayed"/>).
+    /// Anything else it warns of stands.
     /// </summary>
     public static Value Unremembered(Value value) =>
         value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
 
     private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered;
+
+    /// <summary>
+    /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As
+    /// Ease is first called, by flat".
+    /// </summary>
+    public static string ReferenceCase(Graph graph, Function function) =>
+        Tree.ReferenceCall(graph, function.Id) is { } call
+            ? $"As {function.Name} is first called, by {graph.Find(call)?.Node.Name ?? Tree.Label(graph, call)}"
+            : $"With {function.Name}'s defaults";
+
+    /// <summary>
+    /// A function's body previewed with another call than its reference case (D6, as changed with the review of F7): what
+    /// the call gives, without what its own selections say of remembering (they are compared with what the reference
+    /// case selected, and would warn falsely), and with what the reference case says of it in their place, naming that
+    /// case: "With Ease's defaults, this selector now selects …". So a changed selection, or nothing remembered, is shown
+    /// on the body's node whichever call is previewed. A place in the reference case that selects nothing at all while
+    /// nothing is remembered says that too, since nothing can be remembered from it. The marks of the reference case's
+    /// selection aren't carried: they are of another shape than the one shown.
+    /// </summary>
+    /// <param name="shown">The result or selection the previewed call gave.</param>
+    /// <param name="reference">What the reference case gave at the same node (its result) or place (its selection);
+    /// null where it gave nothing there.</param>
+    /// <param name="owed">The reference case's selections at the node's selectors that remember nothing, each with what
+    /// it gave: only for a node's result, where an error there is said as nothing that can be remembered.</param>
+    /// <param name="said">How the reference case is named (<see cref="ReferenceCase"/>).</param>
+    /// <param name="selections">For a node's result, what the reference case's selectors at the node gave: a node says
+    /// a selector's warning after the input's name ("edges: …"), and the case is named after that.</param>
+    public static Value Relayed(Value shown, Value? reference, IReadOnlyList<Value> selections, IEnumerable<Value> owed, string said)
+    {
+        var relayed = new List<Notice>();
+        foreach (var warning in reference?.Warnings.Where(Remembering) ?? [])
+        {
+            var own = selections.SelectMany(v => v.Warnings).Select(w => w.Message).FirstOrDefault(m => m.Length > 0 && warning.Message.EndsWith(m, StringComparison.Ordinal)) ?? warning.Message;
+            relayed.Add(warning with
+            {
+                Message = $"{warning.Message[..^own.Length]}{said}, {char.ToLowerInvariant(own[0])}{own[1..]}",
+                Try = $"{warning.Try} Remember this selection remembers what it selects there.".TrimStart(),
+                Where = [],
+            });
+        }
+
+        if (relayed.Count == 0)
+        {
+            foreach (var error in owed.OfType<ErrorValue>())
+            {
+                relayed.Add(new Notice(BuiltIn.NotRemembered, $"{said}, this selector gives no selection ({error.Message}), so what it selects isn't recorded, and it can't warn if that changes.")
+                {
+                    Try = "Mend it there (preview that case to see it); what it selects there is what it remembers.",
+                });
+            }
+        }
+
+        var without = Unremembered(shown);
+        var result = relayed.Count == 0 ? without : without with { Warnings = [.. without.Warnings, .. relayed] };
+        return result is SelectionValue selection && reference is SelectionValue referenceCase ? selection with { ReferenceCase = referenceCase } : result;
+    }
 
     // ----- In words
 

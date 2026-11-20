@@ -184,6 +184,15 @@ public sealed partial class Inspector
         ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
         Named(remember, $"{Label(node, parameter)}: remember this selection");
         panel.Children.Add(remember);
+        if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
+        {
+            // Another call is previewed: what is remembered is the reference case's (D6), and that is said.
+            var whence = Ui.Text($"It remembers what it selects {from}, whichever call is previewed.", Tokens.TextSmall, Tokens.Muted);
+            whence.TextWrapping = TextWrapping.Wrap;
+            whence.Name = $"Remember.{name}.from";
+            panel.Children.Add(whence);
+        }
+
         if (Commands.CanRemember(S, node.Id, parameter) is { } why)
         {
             // Unavailable, and it says why beside it, as an action that needs a result does.

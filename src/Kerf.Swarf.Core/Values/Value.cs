@@ -245,6 +245,11 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// selection with no rule.</summary>
     public Selection.Expectation? Now { get; init; }
 
+    /// <summary>Where a function's body is previewed with another call than its reference case (D6): what this selector
+    /// selected in the reference case, which is what it remembers, and what <i>Remember this selection</i> stores there.
+    /// Null anywhere else.</summary>
+    public SelectionValue? ReferenceCase { get; init; }
+
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }

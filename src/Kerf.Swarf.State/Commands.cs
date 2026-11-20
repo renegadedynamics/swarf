@@ -1555,21 +1555,21 @@ public static class Commands
         foreach (var at in places)
         {
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
-            if (selector is not null && NotReference(s, at.Node) is { } why)
+            var (selection, from, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            if (selector is not null && why is not null)
             {
-                done.Add(new Remembering(at, selector, null, null) { Why = why });
+                done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
                 continue;
             }
 
-            var selection = selector is null ? null : s.SelectionAt(at);
             if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } && !Equals(now, selector.Expect))
             {
                 graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
-                done.Add(new Remembering(at, selector, selection, now));
+                done.Add(new Remembering(at, selector, selection, now) { From = from });
             }
             else
             {
-                done.Add(new Remembering(at, selector, selection, null));
+                done.Add(new Remembering(at, selector, selection, null) { From = from });
             }
         }
 
@@ -1583,22 +1583,39 @@ public static class Commands
     {
         /// <summary>Why nothing was remembered there, where that isn't plain from the rest.</summary>
         public string? Why { get; init; }
+
+        /// <summary>Where a function's body was previewed with another call: the case what it remembers is from,
+        /// as it is said ("with Ease's defaults"); null anywhere else.</summary>
+        public string? From { get; init; }
     }
 
-    // A selector in a function's body is remembered from the function's reference case (D6), whichever call is being
-    // previewed: while another is, what the view shows isn't what it remembers, so it isn't remembered from that.
-    private static string? NotReference(AppState s, NodeId node)
+    // What remembering a place stores (D6, as changed with the review of F7): what it selects, as the graph's own
+    // evaluation said. A selector in a function's body is remembered from the function's reference case whichever call
+    // is previewed: while another is, what the reference case selected there (SelectionValue.ReferenceCase), with the
+    // case named, so that what is said of it is what was done; where the reference case gave no selection, why not.
+    private static (Value? Selection, string? From, string? Why) Remembered(AppState s, SelectorPlace at)
     {
-        if (Tree.FunctionOf(s.Graph, node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
+        var shown = s.SelectionAt(at);
+        if (Tree.FunctionOf(s.Graph, at.Node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
         {
-            return null;
+            return (shown, null, null);
         }
 
-        var reference = Tree.ReferenceCall(s.Graph, function.Id) is { } call
-            ? $"its first call, {s.Graph.Find(call)?.Node.Name ?? Tree.Label(s.Graph, call)}"
-            : "its inputs' defaults";
-        return $"A selector in {function.Name} is remembered from {function.Name}'s reference case, {reference}: preview {function.Name} with that to remember it.";
+        var from = Selectors.ReferenceCase(s.Graph, function);
+        from = char.ToLowerInvariant(from[0]) + from[1..];
+        return shown switch
+        {
+            null => (null, from, null),
+            SelectionValue { ReferenceCase: { } reference } => (reference, from, null),
+            _ => (null, from, $"This selector remembers what it selects {from}, which isn't known while this call is shown: preview {function.Name} that way to see it."),
+        };
     }
+
+    /// <summary>Where a function's body is previewed with another call than its reference case (D6): the case
+    /// <i>Remember this selection</i> remembers from, as said beside it ("with Ease's defaults"); null anywhere
+    /// else.</summary>
+    public static string? RememberedFrom(AppState s, NodeId node, string? parameter) =>
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remembered(s, at).From : null;
 
     /// <summary>
     /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can
@@ -1616,12 +1633,13 @@ public static class Commands
             return "Nothing is chosen yet, so there is nothing to remember.";
         }
 
-        if (NotReference(s, node) is { } why)
+        if (Selectors.PlaceOf(place.Node, parameter) is not { } at)
         {
-            return why;
+            return "There is no selector here.";
         }
 
-        return Selectors.Selection(s, node, parameter) switch
+        var (selection, _, why) = Remembered(s, at);
+        return why ?? selection switch
         {
             null => "Wait for the model to be worked out.",
             SelectionValue { NoRule: false, Now: not null } => null,

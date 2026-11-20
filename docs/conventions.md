@@ -1267,14 +1267,17 @@ written inline in an argument.
   - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
     selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
     otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
-    `Selectors.Evaluated`, floated to a shown run only where that run previews it (`Tree.PreviewsReference`), and
-    remembered anew only there: previewing another call, *Remember this selection* says why it can't ("A selector in
-    Ease is remembered from Ease's reference case, its first call, flat: preview Ease with that to remember it."), as
-    the tool `remember` does. Looked at with another call, the body's results and selections say nothing of
-    remembering (`Selectors.Unremembered`): no changed selection, no "nothing remembered", since a call with other
-    inputs can't warn falsely; anything else they warn of stands, and a rule that selects nothing is the error it is in
-    every call. What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults).
-    A function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed.
+    `Selectors.Evaluated`, and floated to a shown run only where that run previews it (`Tree.PreviewsReference`). Its
+    warning is shown on the body's node **whichever call is previewed** (as changed with the review of F7, which found
+    the rule "only when the preview is the reference case" hid it in the common case: a function with defaults, called,
+    is previewed with its call): the store works the reference case out beside the preview, and what it says of
+    remembering is said in place of what the call would say, naming the case ("Edges: With Ease's defaults, this
+    selector now selects …", "As Ease is first called, by flat, …"; `Selectors.Relayed`), without marks, which would
+    be of another shape. *Remember this selection* there remembers the reference case's selection
+    (`SelectionValue.ReferenceCase`) and says so beside the button ("It remembers what it selects with Ease's defaults,
+    whichever call is previewed."); the tool `remember` says it in its reply ("remembered anew with Ease's defaults:
+    …"). What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults). A
+    function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed.
   - **No selection is chosen for the maker** (D7). A new Fillet, Chamfer, Shell or Draft, a new Edges or Faces node,
     an input's "A selector", and an assistant's `add` that gives no selector all get a selector of the node before
     (D2's rule 1) with **no rule**, which F5 already shows as `swarf.nothing-chosen` (or a missing input). A node made
