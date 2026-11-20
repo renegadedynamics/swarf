@@ -271,9 +271,10 @@ public sealed class SelectorTextTests
     public async Task A_selector_set_again_as_printed_keeps_what_it_remembers_and_remember_is_how_a_changed_selection_is_accepted()
     {
         var (w, tools) = await Scene(NumberUnit.Millimetre);
-        // Another rule is another selector: the reply says what it selects, and it remembers that.
+        // Another rule is another selector: the reply says what it selects, and it remembers that, and what the one it
+        // replaced remembered (the third review of F5).
         var said = await tools.Set("rounded", Args(("edges", "edges(@block)")), Token);
-        Assert.Contains("edges selects 12 edges, and remembers them.", said, StringComparison.Ordinal);
+        Assert.Contains("edges selects 12 edges, and remembers them, where it remembered 4.", said, StringComparison.Ordinal);
         Assert.Equal(12, Assert.IsType<Selector>(Stored(w, "rounded", "edges")).Expect!.Count);
         Assert.DoesNotContain(BuiltIn.NotRemembered, said, StringComparison.Ordinal);
         Assert.DoesNotContain(BuiltIn.NotRemembered, await tools.Check(Token), StringComparison.Ordinal);
