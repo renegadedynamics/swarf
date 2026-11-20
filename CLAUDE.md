@@ -31,7 +31,9 @@ with). Spike write-ups go in `docs/spikes/`.
   the owner's standing rule for Kerf, and it applies here too.
 - **Commits:** work on a branch, never directly on `main` or a release branch, and commit in sensible pieces. When a
   task is done, push the branch and open a pull request on GitHub without asking first (owner, 17 November 2026).
-  Spikes go on `spike/…` branches and aren't merged; their write-ups are. Base every pull request on `main` (or the
+  Spikes go on `spike/…` branches and aren't merged; their write-ups are. Stage the files you changed by
+  name: never `git add -A` or `git add .`, which sweep in whatever else is lying in the folder (on 19 November 2026
+  one swept another session's research notes into `main`, and history had to be rewritten to take them out). Base every pull request on `main` (or the
   release branch it fixes), never on another open branch.
 - **Merging** (owner, 19 November 2026): while the work in the roadmap's "Closing the gap" is under way, the session
   directing it reviews and merges the pull requests of the agents it has set to work, in Swarf and in Kerf, so the
