@@ -882,7 +882,12 @@ public static partial class SketchNodes
                     todo.Push(p.Root);
                     break;
                 case Selector s:
-                    todo.Push(s.Of);
+                    // Its shape, and whatever its steps take (a group's place may be one of the sketch's numbers).
+                    foreach (var inner in s.Arguments)
+                    {
+                        todo.Push(inner);
+                    }
+
                     break;
                 case Call c:
                     foreach (var inner in c.Arguments.Values)

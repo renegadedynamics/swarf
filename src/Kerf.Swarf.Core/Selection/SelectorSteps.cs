@@ -2,14 +2,15 @@ using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 using KerfSelector = Kerf.Modeling.Selector;
 
 namespace Kerf.Swarf.Core.Selection;
 
-/// <summary>What a selector selects of a shape.</summary>
-public enum SelectorOf
+/// <summary>What a selector selects of a shape: its edges, or its faces.</summary>
+public enum Selects
 {
     Edges,
     Faces,
@@ -27,14 +28,39 @@ public sealed class SelectorException(string message) : Exception(message)
 
 /// <summary>
 /// One step of a selector's rule (C14; D5 of docs/format-4.md): Swarf's own, stored as data, never as another
-/// library's text. An axis a step takes is an argument, written as arguments are anywhere, so the file's form need not
-/// change when a step may refer to an axis node; for now it is one of the standard axes, written in.
+/// library's text. What a step is given that a maker might drive (an axis, which group to take) is an argument,
+/// written as arguments are anywhere, so it can be a number node's value or a loop's pass and survives a rename; what
+/// is one of a fixed few (a geometry type, a measure) is a key, as a choice is (D15).
+/// <para>
+/// Everything that follows references through a graph reaches a step's arguments through <see cref="Arguments"/> and
+/// changes them through <see cref="With"/>, so a reference written in a step is found, renamed, copied and deleted as
+/// one written straight into an input is.
+/// </para>
 /// </summary>
 public abstract record SelectorStep
 {
     /// <summary>The step as the assistants' tools and the C# export write it, without its dot:
-    /// <c>ParallelTo(Axis.Z)</c>. Kerf's spelling, which is the export's (D20).</summary>
-    public abstract string Text { get; }
+    /// <c>ParallelTo(Axis.Z)</c>. Kerf's spelling, which is the export's (D20). An argument that isn't written in (a
+    /// group's place taken from a node) is written by <paramref name="argument"/>.</summary>
+    public abstract string Write(Func<Argument, string> argument);
+
+    /// <summary>The step's text where every argument is written in; one that isn't shows as <c>…</c>: for a message,
+    /// never read back.</summary>
+    public string Text => Write(_ => "…");
+
+    /// <summary>The arguments the step holds, each by its name in the file (<c>to</c>, <c>along</c>, <c>take</c>).</summary>
+    public virtual IReadOnlyList<KeyValuePair<string, Argument>> Arguments => [];
+
+    /// <summary>The step with each of its arguments put through a function: the same object if none changes.</summary>
+    public virtual SelectorStep With(Func<Argument, Argument> map) => this;
+
+    /// <summary>
+    /// The name of the argument, if the step has one, that names a node for what that node <i>made</i>, not for its
+    /// result (D5's made-by step, F14). A step added to the graph takes its base's place in every plain reference
+    /// below it (D2, rule 3) but never in this one: the step still means the same maker. No step has one yet; the
+    /// rule is here so that the one traversal that must tell them apart (<c>Nested.With</c>, taking a place) does.
+    /// </summary>
+    public virtual string? Maker => null;
 
     /// <summary>A standard axis, written in, for a step: <c>{"axis": "Z"}</c>.</summary>
     public static Argument Axis(string key) =>
@@ -43,38 +69,82 @@ public abstract record SelectorStep
     /// <summary>The key of the standard axis a step's argument is (X, Y or Z), or null if it is anything else.</summary>
     public static string? AxisKey(Argument? argument) => argument is Literal { Value: AxisValue { Key: { } key } } ? key : null;
 
-    private protected static string AxisText(Argument argument) => AxisKey(argument) is { } key ? $"Axis.{key}" : "an axis Swarf can't write";
+    /// <summary>A group's place, written in: 0 is the first, −1 the last. <c>{"number": -1}</c>.</summary>
+    public static Argument Place(int place) => new Literal(new NumberValue(place, Dimension.None));
 
-    /// <summary>A group's place as the text writes it: <c>.First()</c>, <c>.Last()</c>, <c>[2]</c>, <c>[^2]</c>.</summary>
-    private protected static string Taken(int take) => take switch
+    /// <summary>The place a group step's argument is where it is written in as a whole number; null if it is anything
+    /// else (a reference, an expression, a loop's pass), which is known only when the selector is worked out.</summary>
+    public static int? PlaceOf(Argument? argument) =>
+        argument is Literal { Value: NumberValue { Dimension: Dimension.None, Number: var n } } && n == Math.Floor(n) && Math.Abs(n) <= int.MaxValue ? (int)n : null;
+
+    /// <summary>What a group's place is given as, for the messages of what can't be one: a plain whole number.</summary>
+    public static Parameter TakeParameter { get; } = new("take", "A group's place", ValueKind.Number) { Dimension = Dimension.None };
+
+    /// <summary>What a step's axis is given as.</summary>
+    public static Parameter AxisParameter { get; } = new("axis", "A step's axis", ValueKind.Axis);
+
+    // Arguments are compared by what they say (Literals.Same): an expression read twice from the same text is two
+    // calls, and they are the same place. So a selector written again as it reads is the selector it was.
+    private protected static bool Same(Argument? a, Argument? b) => Literals.Same(a, b);
+
+    private protected static int Hash(Argument? argument) => argument switch
     {
-        0 => ".First()",
-        -1 => ".Last()",
-        < 0 => $"[^{(-take).ToString(CultureInfo.InvariantCulture)}]",
-        _ => $"[{take.ToString(CultureInfo.InvariantCulture)}]",
+        null => 0,
+        Call call => call.Operation.GetHashCode(StringComparison.Ordinal),
+        _ => argument.GetHashCode(),
     };
+
+    private protected static string AxisText(Argument argument, Func<Argument, string> write) => AxisKey(argument) is { } key ? $"Axis.{key}" : write(argument);
+
+    /// <summary>A group's place as the text writes it: <c>.First()</c>, <c>.Last()</c>, <c>[2]</c>, <c>[^2]</c>; and
+    /// one that isn't written in, in square brackets as arguments are written anywhere: <c>[pass(@holes)]</c>.</summary>
+    private protected static string Taken(Argument take, Func<Argument, string> write)
+    {
+        if (PlaceOf(take) is not { } place)
+        {
+            return $"[{write(take)}]";
+        }
+
+        return place switch
+        {
+            0 => ".First()",
+            -1 => ".Last()",
+            < 0 => $"[^{(-place).ToString(CultureInfo.InvariantCulture)}]",
+            _ => $"[{place.ToString(CultureInfo.InvariantCulture)}]",
+        };
+    }
 }
 
-/// <summary>Those of one geometry type: straight edges, flat faces. <c>{"step": "type", "is": "line"}</c>.</summary>
+/// <summary>Those of one geometry type: straight edges, flat faces. <c>{"step": "type", "is": "line"}</c>. The type is
+/// a key, one of a fixed few, as a choice is.</summary>
 public sealed record TypeStep(GeomType Is) : SelectorStep
 {
-    public override string Text => $"Where(GeomType.{Is})";
+    public override string Write(Func<Argument, string> argument) => $"Where(GeomType.{Is})";
 }
 
 /// <summary>Those parallel to an axis. <c>{"step": "parallel", "to": {"axis": "Z"}}</c>.</summary>
 public sealed record ParallelStep(Argument To) : SelectorStep
 {
-    public override string Text => $"ParallelTo({AxisText(To)})";
+    public override string Write(Func<Argument, string> argument) => $"ParallelTo({AxisText(To, argument)})";
+
+    public override IReadOnlyList<KeyValuePair<string, Argument>> Arguments => [new("to", To)];
+
+    public override SelectorStep With(Func<Argument, Argument> map) => map(To) is var to && ReferenceEquals(to, To) ? this : new ParallelStep(to);
+
+    public bool Equals(ParallelStep? other) => other is not null && Same(To, other.To);
+
+    public override int GetHashCode() => Hash(To);
 }
 
 /// <summary>
 /// One group of those grouped along an axis, or by a measure (length, area, radius): <c>{"step": "group", "along":
-/// {"axis": "Z"}, "take": -1}</c> or <c>{"step": "group", "by": "length", "take": 0}</c>. The group taken counts from
-/// 0, or from the end when negative: −1 is the last.
+/// {"axis": "Z"}, "take": {"number": -1}}</c> or <c>{"step": "group", "by": "length", "take": {"number": 0}}</c>. The
+/// group taken is an argument, a plain whole number: from 0, or from the end when negative (−1 is the last). Being an
+/// argument it can be a loop's pass, so a loop can work on the first group, then the second (D5). The measure is a key.
 /// </summary>
 public sealed record GroupStep : SelectorStep
 {
-    private GroupStep(Argument? along, ShapeKey? by, int take) => (Along, By, Take) = (along, by, take);
+    private GroupStep(Argument? along, ShapeKey? by, Argument take) => (Along, By, Take) = (along, by, take);
 
     /// <summary>The axis they are grouped along; null when grouped by a measure.</summary>
     public Argument? Along { get; }
@@ -82,14 +152,37 @@ public sealed record GroupStep : SelectorStep
     /// <summary>The measure they are grouped by; null when grouped along an axis.</summary>
     public ShapeKey? By { get; }
 
-    /// <summary>Which group: from 0, or from the end when negative.</summary>
-    public int Take { get; }
+    /// <summary>Which group: a plain whole number, from 0, or from the end when negative.</summary>
+    public Argument Take { get; }
 
-    public static GroupStep AlongAxis(Argument axis, int take) => new(axis, null, take);
+    /// <summary>Which group, where that is written in (<see cref="SelectorStep.PlaceOf"/>); null where it is taken
+    /// from elsewhere.</summary>
+    public int? Index => PlaceOf(Take);
 
-    public static GroupStep ByMeasure(ShapeKey measure, int take) => new(null, measure, take);
+    public static GroupStep AlongAxis(Argument axis, Argument take) => new(axis, null, take);
 
-    public override string Text => (Along is { } axis ? $"GroupBy({AxisText(axis)})" : $"GroupBy(ShapeKey.{By})") + Taken(Take);
+    public static GroupStep AlongAxis(Argument axis, int take) => new(axis, null, Place(take));
+
+    public static GroupStep ByMeasure(ShapeKey measure, Argument take) => new(null, measure, take);
+
+    public static GroupStep ByMeasure(ShapeKey measure, int take) => new(null, measure, Place(take));
+
+    public override string Write(Func<Argument, string> argument) =>
+        (Along is { } axis ? $"GroupBy({AxisText(axis, argument)})" : $"GroupBy(ShapeKey.{By})") + Taken(Take, argument);
+
+    public override IReadOnlyList<KeyValuePair<string, Argument>> Arguments =>
+        Along is { } along ? [new("along", along), new("take", Take)] : [new("take", Take)];
+
+    public override SelectorStep With(Func<Argument, Argument> map)
+    {
+        var along = Along is null ? null : map(Along);
+        var take = map(Take);
+        return ReferenceEquals(along, Along) && ReferenceEquals(take, Take) ? this : new GroupStep(along, By, take);
+    }
+
+    public bool Equals(GroupStep? other) => other is not null && By == other.By && Same(Along, other.Along) && Same(Take, other.Take);
+
+    public override int GetHashCode() => HashCode.Combine(By, Hash(Along), Hash(Take));
 }
 
 /// <summary>The keys the file holds for a step's geometry type and measure (D5): lower case, as choices' keys are.</summary>
@@ -173,14 +266,46 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     // ----- Text: what the tools read and write, and the export writes
 
-    public override string ToString() =>
-        Numbers is { } n ? $".Numbered({string.Join(", ", n)})" : string.Concat(Steps.Select(s => "." + s.Text));
+    /// <summary>Every argument the steps hold, in order (see <see cref="SelectorStep.Arguments"/>).</summary>
+    public IEnumerable<Argument> Arguments => Steps.SelectMany(step => step.Arguments).Select(a => a.Value);
 
-    /// <summary>Reads steps as <see cref="ToString"/> writes them, for the assistants' tools (and tests): what it can't
-    /// read is an error saying where. Read by hand, a step at a time; the graph and the file hold steps as data.</summary>
-    public static SelectorSteps Parse(string? text)
+    /// <summary>Whether every argument is written in, so the rule can be applied as it stands; one that isn't is given
+    /// its value where the selector is worked out, in its own place in the graph (the evaluator).</summary>
+    public bool IsWrittenIn => Arguments.All(a => a is Literal);
+
+    /// <summary>The steps with each argument put through a function (see <see cref="SelectorStep.With"/>): the same
+    /// object if none changes. With <paramref name="takingPlace"/>, an argument that names a node for what it made
+    /// (<see cref="SelectorStep.Maker"/>) is left as it is.</summary>
+    public SelectorSteps With(Func<Argument, Argument> map, bool takingPlace = false)
     {
-        var reader = new TextReader(text ?? "");
+        if (IsNumbered || Steps.Count == 0)
+        {
+            return this;
+        }
+
+        var steps = Steps.Select(step => step.With(takingPlace && step.Maker is { } maker
+            ? argument => step.Arguments.Any(a => a.Key == maker && ReferenceEquals(a.Value, argument)) ? argument : map(argument)
+            : map)).ToArray();
+        return steps.Zip(Steps).All(pair => ReferenceEquals(pair.First, pair.Second)) ? this : new(steps, null);
+    }
+
+    /// <summary>The steps as the tools' text, every argument written in; one that isn't shows as <c>…</c>
+    /// (<see cref="SelectorStep.Text"/>). The tools write through <see cref="Write"/>.</summary>
+    public override string ToString() => Write(_ => "…");
+
+    /// <summary>The steps as the tools' text writes them: <c>.GroupBy(Axis.Z).Last()</c>. An argument that isn't
+    /// written in is written by <paramref name="argument"/>, as the tools write an argument anywhere.</summary>
+    public string Write(Func<Argument, string> argument) =>
+        Numbers is { } n ? $".Numbered({string.Join(", ", n)})" : string.Concat(Steps.Select(s => "." + s.Write(argument)));
+
+    /// <summary>Reads steps as <see cref="Write"/> writes them, for the assistants' tools (and tests): what it can't
+    /// read is an error saying where. Read by hand, a step at a time; the graph and the file hold steps as data.</summary>
+    /// <param name="text">The steps.</param>
+    /// <param name="argument">Reads a group's place that isn't a number written in (<c>[pass(@holes)]</c>), as the
+    /// caller reads an argument anywhere; null where there is nothing to read one against, which refuses it.</param>
+    public static SelectorSteps Parse(string? text, Func<string, Argument>? argument = null)
+    {
+        var reader = new TextReader(text ?? "", argument);
         var steps = new List<SelectorStep>();
         int[]? numbers = null;
         while (!reader.AtEnd)
@@ -214,7 +339,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     /// <summary>The text's reader: a place in it, and one step read from there. A <see cref="FormatException"/> means
     /// the text isn't a step's; a <see cref="SelectorException"/>, a step that names something that doesn't exist.</summary>
-    private sealed class TextReader(string text)
+    private sealed class TextReader(string text, Func<string, Argument>? argument)
     {
         public int At { get; private set; }
 
@@ -280,26 +405,49 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             }
         }
 
-        // Which group: .First(), .Last(), [2] or [^2].
-        private int Take()
+        // Which group: .First(), .Last(), [2] or [^2]; or, in the brackets, anything a number can be given as.
+        private Argument Take()
         {
             if (Peek("["))
             {
                 Expect("[");
+                var inside = At;
                 var fromEnd = Peek("^");
                 if (fromEnd)
                 {
                     Expect("^");
                 }
 
-                var index = Number();
-                Expect("]");
-                if (fromEnd && index == 0)
+                if (TryNumber() is { } index && Peek("]"))
                 {
-                    throw new SelectorException("[^0] is past the last group; the last is [^1] or Last().");
+                    Expect("]");
+                    if (fromEnd && index == 0)
+                    {
+                        throw new SelectorException("[^0] is past the last group; the last is [^1] or Last().");
+                    }
+
+                    return SelectorStep.Place(fromEnd ? -index : index);
                 }
 
-                return fromEnd ? -index : index;
+                // Not a number written in: the text up to the bracket that closes this one, read as an argument.
+                At = inside;
+                var depth = 0;
+                while (At < text.Length && (depth > 0 || text[At] != ']'))
+                {
+                    depth += text[At] is '[' or '(' ? 1 : text[At] is ']' or ')' ? -1 : 0;
+                    At++;
+                }
+
+                var written = text[inside..At].Trim();
+                Expect("]");
+                if (written.Length == 0)
+                {
+                    throw new FormatException();
+                }
+
+                return argument is null
+                    ? throw new SelectorException($"A group's place is a whole number here ([2], [^1], First() or Last()), not \"{written}\".")
+                    : argument(written);
             }
 
             Expect(".");
@@ -308,8 +456,8 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             Expect(")");
             return end switch
             {
-                "First" => 0,
-                "Last" => -1,
+                "First" => SelectorStep.Place(0),
+                "Last" => SelectorStep.Place(-1),
                 _ => throw new FormatException(),
             };
         }
@@ -358,7 +506,10 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             return At > start ? text[start..At] : throw new FormatException();
         }
 
-        private int Number()
+        private int Number() => TryNumber() ?? throw new FormatException();
+
+        // A whole number written in digits, or null (and nothing read) if there isn't one here.
+        private int? TryNumber()
         {
             Space();
             var start = At;
@@ -367,7 +518,13 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                 At++;
             }
 
-            return At > start && int.TryParse(text[start..At], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new FormatException();
+            if (At > start && int.TryParse(text[start..At], NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+            {
+                return n;
+            }
+
+            At = start;
+            return null;
         }
 
         private static T Named<T>(string name, string what) where T : struct, Enum =>
@@ -379,40 +536,52 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     // ----- Applying
 
     /// <summary>What these steps select of a solid or a sketch, in Kerf's numbering; a number past the end is an error.</summary>
-    public ShapeList<Edge> Edges(ModelShape part) => Apply(part, SelectorOf.Edges, part.Edges()).OfType<Edge>();
+    public ShapeList<Edge> Edges(ModelShape part) => Apply(part, Selects.Edges, part.Edges()).OfType<Edge>();
 
-    public ShapeList<Face> Faces(ModelShape part) => Apply(part, SelectorOf.Faces, part.Faces()).OfType<Face>();
+    public ShapeList<Face> Faces(ModelShape part) => Apply(part, Selects.Faces, part.Faces()).OfType<Face>();
 
-    /// <summary>The steps as Kerf's own, which Kerf applies. An axis that isn't written in as X, Y or Z is refused:
-    /// no edit makes one yet, and it is never read as some other axis.</summary>
+    /// <summary>The steps as Kerf's own, which Kerf applies. Every argument must be written in by now (the evaluator
+    /// gives each its value first). An axis that isn't X, Y or Z is refused: no edit makes one yet, and it is never
+    /// read as some other axis. A group's place that isn't a plain whole number is refused, saying what it is.</summary>
     private static KerfSelector.Step[] Kerf(IEnumerable<SelectorStep> steps) => [.. steps.Select(step => step switch
     {
         TypeStep t => (KerfSelector.Step)new KerfSelector.OfGeomType(t.Is),
         ParallelStep p => new KerfSelector.ParallelTo(AxisOf(p.To, p)),
-        GroupStep { Along: { } along } g => new KerfSelector.GroupByAxis(AxisOf(along, g), g.Take),
-        GroupStep g => new KerfSelector.GroupByKey(g.By!.Value, g.Take),
+        GroupStep { Along: { } along } g => new KerfSelector.GroupByAxis(AxisOf(along, g), PlaceOf(g)),
+        GroupStep g => new KerfSelector.GroupByKey(g.By!.Value, PlaceOf(g)),
         _ => throw new SelectorException($"Swarf can't apply the step .{step.Text}."),
     })];
 
     private static Axis AxisOf(Argument argument, SelectorStep step) =>
         argument is Literal { Value: AxisValue { Key: not null } axis }
             ? axis.Axis
-            : throw new SelectorException($"The step .{step.Text} needs one of the axes X, Y or Z, written in.");
+            : throw new SelectorException($"The step .{step.Text} needs one of the axes X, Y or Z, written in: Swarf can't yet take a step's axis from a node.");
 
-    private ShapeList<Shape> Apply<T>(ModelShape part, SelectorOf of, ShapeList<T> all) where T : IShape
+    private static int PlaceOf(GroupStep step) => step.Index ?? throw new SelectorException(step.Take switch
+    {
+        Literal { Value: NumberValue { Dimension: Dimension.None } n } =>
+            $"The step .{step.Text} takes a group by its place, a whole number (0 is the first, -1 the last), not {NumberValue.Format(n.Number)}.",
+        Literal { Value: NumberValue n } =>
+            $"The step .{step.Text} takes a group by its place, a plain whole number (0 is the first, -1 the last), not {Parameter.Describe(n.Dimension)}.",
+        Literal { Value: var other } =>
+            $"The step .{step.Text} takes a group by its place, a plain whole number (0 is the first, -1 the last), not {Parameter.Describe(other.Kind)}.",
+        _ => $"The step .{step.Text} takes a group by a place that isn't worked out here.",
+    });
+
+    private ShapeList<Shape> Apply<T>(ModelShape part, Selects of, ShapeList<T> all) where T : IShape
     {
         if (Numbers is { } numbers)
         {
             var past = numbers.FirstOrDefault(n => n >= all.Count, -1);
             if (past >= 0)
             {
-                throw new SelectorException($"There is no {(of == SelectorOf.Edges ? "edge" : "face")} {past}: the {(part is Sketch ? "sketch" : "solid")} has {all.Count}, numbered from 0.");
+                throw new SelectorException($"There is no {(of == Selects.Edges ? "edge" : "face")} {past}: the {(part is Sketch ? "sketch" : "solid")} has {all.Count}, numbered from 0.");
             }
 
             return new ShapeList<Shape>(numbers.Select(n => all[n].AsShape()));
         }
 
-        var type = of == SelectorOf.Edges ? ShapeType.Edge : ShapeType.Face;
+        var type = of == Selects.Edges ? ShapeType.Edge : ShapeType.Face;
         var kerf = Kerf(Steps);
         try
         {
@@ -440,8 +609,8 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             {
                 Detail = e.Message,
                 Try = step is GroupStep { By: ShapeKey.Radius }
-                    ? $"Only round {what} have a radius: put .Where(GeomType.{(of == SelectorOf.Edges ? "Circle" : "Cylinder")}) before it."
-                    : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == SelectorOf.Edges ? "Line" : "Plane")}) first.",
+                    ? $"Only round {what} have a radius: put .Where(GeomType.{(of == Selects.Edges ? "Circle" : "Cylinder")}) before it."
+                    : $"Choose steps that suit these {what}, such as .Where(GeomType.{(of == Selects.Edges ? "Line" : "Plane")}) first.",
             };
         }
     }
@@ -463,8 +632,9 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     // ----- C#
 
     /// <summary>The selection as C#, after the shape's expression (C9): Kerf's own text, or for numbers, LINQ over
-    /// the solid's edges or faces.</summary>
-    public string CSharp(string shape, SelectorOf of)
+    /// the solid's edges or faces. An argument that isn't written in is written by <paramref name="argument"/>, as
+    /// the export writes an argument anywhere.</summary>
+    public string CSharp(string shape, Selects of, Func<Argument, string> argument)
     {
         var s = new StringBuilder($"{shape}.{of}()");
         if (Numbers is { } n)
@@ -475,7 +645,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         {
             foreach (var step in Steps)
             {
-                s.Append('.').Append(step.Text);
+                s.Append('.').Append(step.Write(argument));
             }
         }
 
@@ -487,5 +657,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     public override bool Equals(object? obj) => obj is SelectorSteps s && Equals(s);
 
+    // By the steps' kinds and what is written in: two rules that differ only in an argument taken from elsewhere hash
+    // alike and are told apart by Equals.
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
 }

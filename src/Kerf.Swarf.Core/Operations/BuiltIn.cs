@@ -565,25 +565,25 @@ public static partial class BuiltIn
 
     /// <summary>
     /// What a rule selects of a shape (C14): the selection, knowing its shape and what it is now
-    /// (<see cref="SelectionValue.Selected"/>), with a warning if it is picked by number; or the error of a rule that
+    /// (<see cref="SelectionValue.Now"/>), with a warning if it is picked by number; or the error of a rule that
     /// can't be applied or selects nothing. It doesn't look at what the selector remembered: that is
     /// <see cref="Remembered"/>'s, kept apart so that remembering a selection anew works nothing out again.
     /// </summary>
-    public static Value Select(ModelShape shape, SelectorOf of, SelectorSteps steps)
+    public static Value Select(ModelShape shape, Selects of, SelectorSteps steps)
     {
-        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        var what = of == Selects.Edges ? "edges" : "faces";
         try
         {
             SelectionValue value;
-            if (of == SelectorOf.Edges)
+            if (of == Selects.Edges)
             {
                 var edges = steps.Edges(shape);
-                value = new EdgesValue(edges, shape) { Selected = Expectation.Of(edges) };
+                value = new EdgesValue(edges, shape) { Now = Expectation.Of(edges) };
             }
             else
             {
                 var faces = steps.Faces(shape);
-                value = new FacesValue(faces, shape) { Selected = Expectation.Of(faces) };
+                value = new FacesValue(faces, shape) { Now = Expectation.Of(faces) };
             }
 
             if (value.Count == 0)
@@ -624,14 +624,14 @@ public static partial class BuiltIn
     /// a warning, and so is a selector that remembers nothing (<c>"expect": "unset"</c>), which could never warn of a
     /// change. An error is given back as it is.
     /// </summary>
-    public static Value Remembered(Value selection, Expectation? expect, SelectorOf of)
+    public static Value Remembered(Value selection, Expectation? expect, Selects of)
     {
-        if (selection is not SelectionValue { Selected: { } now } value)
+        if (selection is not SelectionValue { Now: { } now } value)
         {
             return selection;
         }
 
-        var what = of == SelectorOf.Edges ? "edges" : "faces";
+        var what = of == Selects.Edges ? "edges" : "faces";
         Notice? warning = null;
         if (expect is null)
         {
@@ -652,8 +652,8 @@ public static partial class BuiltIn
     }
 
     /// <summary>The selection of a selector with no rule yet (D7): nothing, of its shape, and it says so.</summary>
-    public static SelectionValue Unchosen(ModelShape shape, SelectorOf of) =>
-        of == SelectorOf.Edges ? new EdgesValue(NothingOfEdges, shape) { NoRule = true } : new FacesValue(NothingOfFaces, shape) { NoRule = true };
+    public static SelectionValue Unchosen(ModelShape shape, Selects of) =>
+        of == Selects.Edges ? new EdgesValue(NothingOfEdges, shape) { NoRule = true } : new FacesValue(NothingOfFaces, shape) { NoRule = true };
 
     // One empty list each: a selection is the same value when its list is the same object (the evaluator's cache).
     private static readonly ShapeList<Edge> NothingOfEdges = new([]);

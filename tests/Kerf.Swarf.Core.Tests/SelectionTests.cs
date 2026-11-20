@@ -16,7 +16,7 @@ public sealed class SelectionTests
 {
     private static readonly Part Box = new Box(30, 20, 10);
 
-    private static int[] Where(Part part, SelectorOf of, string steps) => SelectorSearch.Selected(part, of, SelectorSteps.Parse(steps));
+    private static int[] Where(Part part, Selects of, string steps) => SelectorSearch.Selected(part, of, SelectorSteps.Parse(steps));
 
     [Theory]
     [InlineData("")]
@@ -41,27 +41,27 @@ public sealed class SelectionTests
         // Stored as data (D5 of docs/format-4.md), each axis an argument; written for the export as Kerf's own text.
         var steps = SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()");
         Assert.Equal([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), 0)], steps.Steps);
-        Assert.Equal("box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).First()", steps.CSharp("box", SelectorOf.Edges));
-        Assert.Equal("box.Faces().Where((_, i) => i is 2 or 5).ToShapeList()", SelectorSteps.Numbered([5, 2]).CSharp("box", SelectorOf.Faces));
+        Assert.Equal("box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).First()", steps.CSharp("box", Selects.Edges, _ => "?"));
+        Assert.Equal("box.Faces().Where((_, i) => i is 2 or 5).ToShapeList()", SelectorSteps.Numbered([5, 2]).CSharp("box", Selects.Faces, _ => "?"));
     }
 
     [Fact]
     public void The_top_edges_suggest_grouping_along_Z_first()
     {
-        var top = Where(Box, SelectorOf.Edges, ".GroupBy(Axis.Z).Last()");
+        var top = Where(Box, Selects.Edges, ".GroupBy(Axis.Z).Last()");
         Assert.Equal(4, top.Length);
-        var suggestions = SelectorSearch.Suggest(Box, SelectorOf.Edges, top);
+        var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, top);
         Assert.Equal(".GroupBy(Axis.Z).Last()", suggestions[0].ToString());
-        Assert.All(suggestions, s => Assert.Equal(top, SelectorSearch.Selected(Box, SelectorOf.Edges, s))); // every one proved
+        Assert.All(suggestions, s => Assert.Equal(top, SelectorSearch.Selected(Box, Selects.Edges, s))); // every one proved
     }
 
     [Fact]
     public void One_edge_needs_more_steps_and_every_suggestion_selects_it_alone()
     {
-        var one = Where(Box, SelectorOf.Edges, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).First()");
-        var suggestions = SelectorSearch.Suggest(Box, SelectorOf.Edges, one);
+        var one = Where(Box, Selects.Edges, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).First()");
+        var suggestions = SelectorSearch.Suggest(Box, Selects.Edges, one);
         Assert.NotEmpty(suggestions);
-        Assert.All(suggestions, s => Assert.Equal(one, SelectorSearch.Selected(Box, SelectorOf.Edges, s)));
+        Assert.All(suggestions, s => Assert.Equal(one, SelectorSearch.Selected(Box, Selects.Edges, s)));
         Assert.True(suggestions[0].Steps.Count <= suggestions[^1].Steps.Count); // fewest steps first
     }
 
@@ -71,28 +71,28 @@ public sealed class SelectionTests
         // The bore and the boss's outer wall of a plate with a bored boss: the two cylinders.
         Part plate = new Box(80, 50, 8);
         var body = plate.Add(new Location(new Kerf.Geometry.Point3D(0, 0, 7)) * new Cylinder(13, 14)).Value.Subtract(new Cylinder(7, 60)).Value;
-        var cylinders = Where(body, SelectorOf.Faces, ".Where(GeomType.Cylinder)");
+        var cylinders = Where(body, Selects.Faces, ".Where(GeomType.Cylinder)");
         Assert.Equal(2, cylinders.Length);
-        var suggestions = SelectorSearch.Suggest(body, SelectorOf.Faces, cylinders);
+        var suggestions = SelectorSearch.Suggest(body, Selects.Faces, cylinders);
         Assert.Equal(".Where(GeomType.Cylinder)", suggestions[0].ToString());
     }
 
     [Fact]
     public void Similar_edges_are_those_in_the_same_direction_or_of_the_same_radius()
     {
-        var vertical = Where(Box, SelectorOf.Edges, ".ParallelTo(Axis.Z)");
-        Assert.Equal(vertical, SelectorSearch.Similar(Box, SelectorOf.Edges, [vertical[0]]));
+        var vertical = Where(Box, Selects.Edges, ".ParallelTo(Axis.Z)");
+        Assert.Equal(vertical, SelectorSearch.Similar(Box, Selects.Edges, [vertical[0]]));
 
         Part bored = Box.Subtract(new Cylinder(3, 20)).Value;
-        var circles = Where(bored, SelectorOf.Edges, ".Where(GeomType.Circle)");
-        Assert.Equal(circles, SelectorSearch.Similar(bored, SelectorOf.Edges, [circles[0]]));
+        var circles = Where(bored, Selects.Edges, ".Where(GeomType.Circle)");
+        Assert.Equal(circles, SelectorSearch.Similar(bored, Selects.Edges, [circles[0]]));
     }
 
     [Fact]
     public void Similar_faces_face_the_same_way_either_side()
     {
-        var top = Where(Box, SelectorOf.Faces, ".GroupBy(Axis.Z).Last()");
-        Assert.Equal(Where(Box, SelectorOf.Faces, ".ParallelTo(Axis.Z)"), SelectorSearch.Similar(Box, SelectorOf.Faces, top));
+        var top = Where(Box, Selects.Faces, ".GroupBy(Axis.Z).Last()");
+        Assert.Equal(Where(Box, Selects.Faces, ".ParallelTo(Axis.Z)"), SelectorSearch.Similar(Box, Selects.Faces, top));
     }
 
     [Fact]

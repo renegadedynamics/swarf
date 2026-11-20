@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 
@@ -13,6 +14,14 @@ public sealed record NodeResult(NodeId Node, Value Value, bool FromCache, TimeSp
 /// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them. A
 /// call in a loop gives its last pass's.</summary>
 public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionary<string, Value> Inputs);
+
+/// <summary>
+/// What a selector gave where it is written (C14; D6 of docs/format-4.md): its selection, with whatever it warns of,
+/// or the error it is. For a selector in a loop's body it is the last pass's, as a node's result is. This is the one
+/// account of what a selector selects: what it is owed is paid from it, "Remember this selection" stores it, and the
+/// app shows it, so none of them works a selector out a second time and gets another answer (a loop's first pass, say).
+/// </summary>
+public sealed record SelectorResult(SelectorPlace Place, Value Value);
 
 /// <summary>
 /// Where the evaluator runs an operation (C6): on the thread pool by default; one thread in a single-threaded browser
@@ -90,9 +99,10 @@ public sealed class Evaluator
     /// cancelled run throws <see cref="OperationCanceledException"/>; computations other runs still need carry on.
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
-                                                                   Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null)
+                                                                   Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null,
+                                                                   Action<SelectorResult>? onSelection = null)
     {
-        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
@@ -111,11 +121,12 @@ public sealed class Evaluator
     /// any not given.
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
-                                                                  CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null)
+                                                                  CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
+                                                                  Action<SelectorResult>? onSelection = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, graph, cancellationToken, onResult);
+        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection };
         await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
         Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
@@ -157,6 +168,11 @@ public sealed class Evaluator
 
         /// <summary>Told each call's inputs, for calls whose results are the graph's (not ones inside a function).</summary>
         public Action<CallInputs>? OnCall { get; init; }
+
+        /// <summary>Told what each selector gave where it is written, for selectors whose nodes' results are the
+        /// graph's (not ones inside a function being called): each pass of a loop in turn, so the last told is the
+        /// last pass's.</summary>
+        public Action<SelectorResult>? OnSelection { get; init; }
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
@@ -258,7 +274,7 @@ public sealed class Evaluator
             // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
             // nodes outside directly.
             var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
-                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index).Value
+                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value
                 : null;
 
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
@@ -336,7 +352,7 @@ public sealed class Evaluator
                         var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter("value") ?? new Parameter("value", "Value", ValueKind.Number);
                         given[id] = problem is not null
                             ? new ErrorValue("swarf.sketch-value", $"It can't take its value: {problem}")
-                            : await Resolve(argument!, parameter, block, at).Value.ConfigureAwait(false);
+                            : await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false);
                     }
 
                     var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name);
@@ -553,8 +569,10 @@ public sealed class Evaluator
 
         // ----- Operations
 
-        // Evaluates an operation with its arguments, for a node or an inline call within the node at `index`.
-        private async Task<(Value Value, bool FromCache)> Operation(string id, int version, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index)
+        // Evaluates an operation with its arguments, for a node or an inline call within the node at `index`. `within` is
+        // the way to the call through the node's arguments (SelectorPlace), empty for the node itself.
+        private async Task<(Value Value, bool FromCache)> Operation(string id, int version, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
+                                                                    string within = "")
         {
             token.ThrowIfCancellationRequested();
             var operation = evaluator._registry.Find(id);
@@ -569,7 +587,7 @@ public sealed class Evaluator
                     $"{operation.DisplayName} is at version {version} here, but this Swarf has only version {operation.Version}, and nothing converts between them."), false);
             }
 
-            var (values, failure) = await Arguments(operation, arguments, scope, index).ConfigureAwait(false);
+            var (values, failure) = await Arguments(operation, arguments, scope, index, within).ConfigureAwait(false);
             if (failure is not null)
             {
                 return (failure, false);
@@ -611,7 +629,8 @@ public sealed class Evaluator
 
         /// <summary>Every argument's value, in the parameters' order, awaited together and checked; or the error that
         /// stops the operation running.</summary>
-        private async Task<(Value[] Values, ErrorValue? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index)
+        private async Task<(Value[] Values, ErrorValue? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
+                                                                            string within = "")
         {
             foreach (var name in arguments.Keys)
             {
@@ -665,7 +684,7 @@ public sealed class Evaluator
                     return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another node."));
                 }
 
-                (pending[p], sources[p]) = Resolve(argument, parameter, scope, index);
+                (pending[p], sources[p]) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(within, parameter.Name));
             }
 
             for (var p = 0; p < pending.Length; p++)
@@ -732,8 +751,9 @@ public sealed class Evaluator
             return (values, null);
         }
 
-        // An argument's value, and how to name it if it failed ("" for an inline call, whose own error is shown).
-        private (Task<Value> Value, string Source) Resolve(Argument argument, Parameter parameter, Scope scope, int index)
+        // An argument's value, and how to name it if it failed ("" for an inline call, whose own error is shown). `path`
+        // is the way to the argument through the node's arguments, by which a selector written there is known.
+        private (Task<Value> Value, string Source) Resolve(Argument argument, Parameter parameter, Scope scope, int index, string path)
         {
             switch (argument)
             {
@@ -764,16 +784,16 @@ public sealed class Evaluator
 
                     return (Fail("swarf.not-in-function", $"{parameter.DisplayName} takes a function's input, but this node isn't in a function."), "");
                 case Call call:
-                    return (Inline(call, scope, index), "");
+                    return (Inline(call, scope, index, path), "");
                 case Selector selector:
-                    return (Select(selector, scope, index), "");
+                    return (Select(selector, scope, index, path), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
-                case PathReference path:
+                case PathReference reached:
                 {
                     // The walk says why a step fails; a failed root says it didn't run, as any failed input does.
-                    var (root, source) = Resolve(path.Root, parameter, scope, index);
-                    return (Walk(root, source, path), "");
+                    var (root, source) = Resolve(reached.Root, parameter, scope, index, path);
+                    return (Walk(root, source, reached), "");
                 }
 
                 default:
@@ -880,8 +900,8 @@ public sealed class Evaluator
             return value;
         }
 
-        private async Task<Value> Inline(Call call, Scope scope, int index) =>
-            (await Operation(call.Operation, call.Version, call.Arguments, scope, index).ConfigureAwait(false)).Value;
+        private async Task<Value> Inline(Call call, Scope scope, int index, string path) =>
+            (await Operation(call.Operation, call.Version, call.Arguments, scope, index, path).ConfigureAwait(false)).Value;
 
         /// <summary>
         /// What a selector gives (C14; D4 of docs/format-4.md): the edges or faces its rule selects of its shape, as a
@@ -890,16 +910,29 @@ public sealed class Evaluator
         /// selects nothing and says so (D7). The selection is cached by its shape and its rule, so remembering it anew,
         /// which changes neither, works nothing out again.
         /// </summary>
-        private async Task<Value> Select(Selector selector, Scope scope, int index)
+        private async Task<Value> Select(Selector selector, Scope scope, int index, string path)
         {
-            var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index);
+            var value = await WorkedOut(selector, scope, index, path).ConfigureAwait(false);
+            // Said where it is written, for what the graph shows (not inside a function being called): what the
+            // selector is owed, what Remember stores and what the app shows all come from this, and nowhere else.
+            if (scope.Reported)
+            {
+                OnSelection?.Invoke(new SelectorResult(new SelectorPlace(scope.Nodes[index].Id, path), value));
+            }
+
+            return value;
+        }
+
+        private async Task<Value> WorkedOut(Selector selector, Scope scope, int index, string path)
+        {
+            var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index, path);
             var shape = await pending.ConfigureAwait(false);
             if (shape is ErrorValue failed)
             {
                 return source == "" ? failed : ErrorValue.NotRun(source, failed);
             }
 
-            var what = selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces";
+            var what = selector.Selects == Selects.Edges ? "edges" : "faces";
             if (shape is GroupValue group)
             {
                 // A group stands for its shape here as anywhere a shape goes (Flow.ShapeOf).
@@ -925,7 +958,39 @@ public sealed class Evaluator
                 return BuiltIn.Unchosen(model, selector.Selects);
             }
 
-            var key = new CacheKey(selector.Selects == Selection.SelectorOf.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
+            // What a step takes from elsewhere (which group, from a number node or a loop's pass: D5) is an input like
+            // any other, given its value here, in the selector's own place, so each pass of a loop selects with its own.
+            // The rule is then applied with everything written in, and cached by that.
+            if (!steps.IsWrittenIn)
+            {
+                var taken = new Dictionary<Argument, (Task<Value> Value, string Source)>(ReferenceEqualityComparer.Instance);
+                foreach (var step in steps.Steps)
+                {
+                    foreach (var (name, argument) in step.Arguments)
+                    {
+                        if (argument is not Literal)
+                        {
+                            taken.TryAdd(argument, Resolve(argument, name == "take" ? SelectorStep.TakeParameter : SelectorStep.AxisParameter, scope, index, path));
+                        }
+                    }
+                }
+
+                var values = new Dictionary<Argument, Value>(ReferenceEqualityComparer.Instance);
+                foreach (var (argument, (value, from)) in taken)
+                {
+                    var given = await value.ConfigureAwait(false);
+                    if (given is ErrorValue notGiven)
+                    {
+                        return from == "" ? notGiven : ErrorValue.NotRun(from, notGiven);
+                    }
+
+                    values[argument] = given;
+                }
+
+                steps = steps.With(argument => values.TryGetValue(argument, out var given) ? new Literal(given) : argument);
+            }
+
+            var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
             return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
         }
@@ -940,7 +1005,13 @@ public sealed class Evaluator
         private static ErrorValue MissingInput(Parameter parameter, Missing gone) =>
             new(MissingInputCode, $"{parameter.DisplayName} needs {Needed(parameter)}: {gone.Deleted} {gone.Gone}.")
             {
-                Try = $"It was {gone.Was}. Give {parameter.DisplayName} something else, or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.",
+                // What it was, where that says more than the name of what went (a path into it, a sum): never the same
+                // thing twice ("the Cylinder it used was deleted. It was the Cylinder it used.").
+                Try = (gone.Was == gone.Deleted ? "" : $"It was {gone.Was}. ") +
+                      (ReferenceEquals(parameter, SelectorShape) ? "Choose another shape for the selector to select of"
+                          : ReferenceEquals(parameter, SelectorStep.TakeParameter) ? "Say which group the step takes"
+                          : $"Give {parameter.DisplayName} something else") +
+                      $", or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.",
             };
 
         private static string Needed(Parameter parameter) => parameter.Kind switch

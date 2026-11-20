@@ -94,7 +94,7 @@ internal static class S
     /// selects, or asks <see cref="Remembered"/> to.
     /// </summary>
     public static Selector Select(string selector, Argument of, string? steps = "", Selection.Expectation? expect = null) =>
-        new(selector == Operations.BuiltIn.SelectEdges ? Selection.SelectorOf.Edges : Selection.SelectorOf.Faces, of,
+        new(selector == Operations.BuiltIn.SelectEdges ? Selection.Selects.Edges : Selection.Selects.Faces, of,
             steps is null ? null : Selection.SelectorSteps.Parse(steps), expect);
 
     /// <summary>A selector node: a named selection of a shape's edges or faces.</summary>
@@ -131,12 +131,12 @@ internal static class S
 
     /// <summary>What some steps select of a shape, as a selector remembers it; null if they select nothing or can't be
     /// applied.</summary>
-    public static Selection.Expectation? Expected(Kerf.Modeling.ModelShape shape, Selection.SelectorOf of, Selection.SelectorSteps steps) =>
-        Operations.BuiltIn.Select(shape, of, steps) is SelectionValue selection ? selection.Selected : null;
+    public static Selection.Expectation? Expected(Kerf.Modeling.ModelShape shape, Selection.Selects of, Selection.SelectorSteps steps) =>
+        Operations.BuiltIn.Select(shape, of, steps) is SelectionValue selection ? selection.Now : null;
 
     /// <summary>The same, of a selector written as <see cref="Select"/> takes it.</summary>
     public static Selection.Expectation? Expected(Kerf.Modeling.ModelShape shape, string selector, string steps) =>
-        Expected(shape, selector == Operations.BuiltIn.SelectEdges ? Selection.SelectorOf.Edges : Selection.SelectorOf.Faces, Selection.SelectorSteps.Parse(steps));
+        Expected(shape, selector == Operations.BuiltIn.SelectEdges ? Selection.Selects.Edges : Selection.Selects.Faces, Selection.SelectorSteps.Parse(steps));
 
     public static Node Named(this Node node, string name) => node.WithName(name);
 

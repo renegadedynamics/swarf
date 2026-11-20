@@ -82,7 +82,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types, double[
     /// parameter change that moves the same edges (a box made taller moves its top edges up) doesn't warn, but a
     /// selector that now lands on other edges does.
     /// </summary>
-    public string? Differences(Expectation now, string what)
+    public string? Differences(Expectation now, string what) =>
+        Changes(now, what) is { Count: > 0 } changes ? $"This selector now selects {string.Join(", ", changes)}, unlike when it was made." : null;
+
+    /// <summary>Each way a selection now differs a lot from what was remembered (see <see cref="Differences"/>), as a
+    /// phrase: "5 edges instead of 4", "around (0, 0, 100) instead of (0, 0, 5)". None if it doesn't.</summary>
+    public IReadOnlyList<string> Changes(Expectation now, string what)
     {
         var changes = new List<string>();
         if (now.Count != Count)
@@ -122,7 +127,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types, double[
             }
         }
 
-        return changes.Count == 0 ? null : $"This selector now selects {string.Join(", ", changes)}, unlike when it was made.";
+        return changes;
     }
 
     private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);

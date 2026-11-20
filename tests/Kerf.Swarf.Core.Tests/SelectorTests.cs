@@ -58,8 +58,8 @@ public sealed class SelectorTests
         // Each step as D5's table writes it; an axis as an argument; numbers alone; and neither field ever left out.
         Assert.Matches("\"step\": \"type\",\\s*\"is\": \"line\"", json);
         Assert.Matches("\"step\": \"parallel\",\\s*\"to\": \\{\\s*\"axis\": \"Z\"\\s*\\}", json);
-        Assert.Matches("\"step\": \"group\",\\s*\"along\": \\{\\s*\"axis\": \"X\"\\s*\\},\\s*\"take\": -1", json);
-        Assert.Matches("\"step\": \"group\",\\s*\"by\": \"length\",\\s*\"take\": 1", json);
+        Assert.Matches("\"step\": \"group\",\\s*\"along\": \\{\\s*\"axis\": \"X\"\\s*\\},\\s*\"take\": \\{\\s*\"number\": -1\\s*\\}", json);
+        Assert.Matches("\"step\": \"group\",\\s*\"by\": \"length\",\\s*\"take\": \\{\\s*\"number\": 1\\s*\\}", json);
         Assert.Matches("\"step\": \"numbered\",\\s*\"numbers\": \\[\\s*3,\\s*7\\s*\\]", json);
         Assert.Matches("\"steps\": \"unset\",\\s*\"expect\": \"unset\"", json);
         Assert.Matches("\"steps\": \\[[^\\]]*\\],\\s*\"expect\": \"unset\"", json);
@@ -89,10 +89,10 @@ public sealed class SelectorTests
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [], "expect": "unset", "fingerprint": "" }"""), "node 2, argument \"edges\": unknown field \"fingerprint\"." },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "chain" } ], "expect": "unset" }"""), "node 2, argument \"edges\", step 1: unknown step \"chain\"." },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "type", "is": "square" } ], "expect": "unset" }"""), "step 1: \"square\" isn't a geometry type (" },
-        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "by": "weight", "take": 0 } ], "expect": "unset" }"""), "step 1: \"weight\" isn't a measure (" },
+        { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "by": "weight", "take": { "number": 0 } } ], "expect": "unset" }"""), "step 1: \"weight\" isn't a measure (" },
         { Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "type", "is": "line", "not": true } ], "expect": "unset" }"""), "step 1: unknown field \"not\"." },
         {
-            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "by": "length", "take": 0 } ], "expect": "unset" }"""),
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "by": "length", "take": { "number": 0 } } ], "expect": "unset" }"""),
             "a group is taken \"along\" an axis or \"by\" a measure: one of them, not both."
         },
         // Picking by number stands alone.
@@ -106,7 +106,45 @@ public sealed class SelectorTests
         // A step's axis is an argument in the file, and for now one of the standard axes, written in.
         {
             Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "parallel", "to": { "node": "a" } } ], "expect": "unset" }"""),
-            "node 2, argument \"edges\", step 1: a step's axis is X, Y or Z, written in ({\"axis\": \"Z\"}); Swarf can't yet take it from a node."
+            "node 2, argument \"edges\", step 1, its \"to\": a step's axis is X, Y or Z, written in ({\"axis\": \"Z\"}); Swarf can't yet take it from a node."
+        },
+        // Which group a step takes is an argument, written as one (D5), and checked as one: a plain whole number
+        // written in, or something this node can see that gives one.
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": -1 } ], "expect": "unset" }"""),
+            "step 1: a group step needs \"take\", which group, written as an argument: {\"number\": -1} is the last."
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" } } ], "expect": "unset" }"""),
+            "step 1: a group step needs \"take\", which group, written as an argument"
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "number": 2, "unit": "mm" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": A group's place takes a plain number, not a length (2)."
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "number": 1.5 } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": a group's place is a whole number (0 is the first, -1 the last)."
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "text": "last" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": A group's place takes"
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "node": "zz" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": it refers to a node, \"zz\", that isn't in the file."
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "node": "b" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": it refers to the node \"b\", which it can't see"
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "loop": "a" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": it takes the variable of a loop, \"a\", but that node isn't a loop."
+        },
+        {
+            Fillet("""{ "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "Z" }, "take": { "input": "n" } } ], "expect": "unset" }"""),
+            "step 1, its \"take\": it takes a function's input, \"n\", and it isn't in a function."
         },
         // A selector selects of a reference, never of a value written in; and what it remembers is whole.
         { Fillet("""{ "select": "edges", "of": { "number": 1 }, "steps": [], "expect": "unset" }"""), "the selector's shape: a selector selects of another node's result, by reference" },
@@ -144,7 +182,7 @@ public sealed class SelectorTests
     public void A_selector_where_a_plane_or_an_axis_goes_is_read_as_the_face_or_edge_that_stands_for_it()
     {
         var graph = GraphFile.Read(File(
-            """{ "id": "b", "operation": "op.mirror", "arguments": { "shape": { "node": "a" }, "plane": { "select": "faces", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "X" }, "take": -1 } ], "expect": "unset" } } }, """ +
+            """{ "id": "b", "operation": "op.mirror", "arguments": { "shape": { "node": "a" }, "plane": { "select": "faces", "of": { "node": "a" }, "steps": [ { "step": "group", "along": { "axis": "X" }, "take": { "number": -1 } } ], "expect": "unset" } } }, """ +
             """{ "id": "c", "operation": "op.rotate", "arguments": { "shape": { "node": "a" }, "axis": { "select": "edges", "of": { "node": "a" }, "steps": [ { "step": "numbered", "numbers": [ 0 ] } ], "expect": "unset" } } }"""));
         Assert.Equal(Select("select.faces", new NodeReference(new NodeId("a")), ".GroupBy(Axis.X).Last()"), graph.Nodes[1].Arguments["plane"]);
         Assert.Equal(Select("select.edges", new NodeReference(new NodeId("a")), ".Numbered(0)"), graph.Nodes[2].Arguments["axis"]);
@@ -156,7 +194,7 @@ public sealed class SelectorTests
         // Saving checks as reading does. A selector built in code with a step's axis taken from a node, which no edit
         // makes, isn't saved as a file that then won't open.
         var box = Box(30, 20, 10);
-        var odd = new Selector(SelectorOf.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(box))]), null);
+        var odd = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(box))]), null);
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(Linked(box, Node("op.fillet", ("edges", odd)))));
         Assert.Contains("a step's axis is X, Y or Z, written in", e.Message);
     }
@@ -177,7 +215,7 @@ public sealed class SelectorTests
         Assert.Same(solid, selectedFaces.Of);
         Assert.Equal((4, 1), (selectedEdges.Count, selectedFaces.Count));
         // And what it is now, as a selector would remember it.
-        Assert.Equal(Expected(Plate, "select.edges", Top), selectedEdges.Selected);
+        Assert.Equal(Expected(Plate, "select.edges", Top), selectedEdges.Now);
         Assert.False(selectedEdges.NoRule);
     }
 
@@ -313,7 +351,7 @@ public sealed class SelectorTests
     [Fact]
     public async Task A_selector_whose_shape_was_deleted_says_what_it_needs_and_what_went()
     {
-        var gone = new Selector(SelectorOf.Edges, new Missing("holes", "holes"), SelectorSteps.Parse(Top), null);
+        var gone = new Selector(Selects.Edges, new Missing("holes", "holes"), SelectorSteps.Parse(Top), null);
         var results = await Run(Node("select.edges", ("select", gone)), Node("op.fillet", ("edges", gone)));
         foreach (var value in results.Values)
         {
@@ -632,6 +670,7 @@ public sealed class SelectorTests
         var graph = Linked(box, fillet, Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0))));
         var code = CSharpExport.Export(graph);
         Assert.Contains("Part rounded = plate;", code);
+        Assert.Contains("// No edges chosen yet: nothing is rounded.", code); // the node's warning, kept in the code
         var expected = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id]);
         Assert.Equal(expected.Part.Volume, Assert.IsType<Part>(ExportTests.Run(code), exactMatch: false).Volume, 9);
 
@@ -644,7 +683,7 @@ public sealed class SelectorTests
     [Fact]
     public void A_selector_whose_shape_was_deleted_cant_be_exported_and_says_why()
     {
-        var gone = new Selector(SelectorOf.Edges, new Missing("plate", "plate"), SelectorSteps.Parse(Top), null);
+        var gone = new Selector(Selects.Edges, new Missing("plate", "plate"), SelectorSteps.Parse(Top), null);
         var e = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(Node("op.fillet", ("edges", gone)))));
         Assert.Contains("plate was deleted", e.Message);
     }

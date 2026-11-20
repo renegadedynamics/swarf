@@ -289,13 +289,13 @@ public static class GraphFile
     /// A selector (D4 to D6 of docs/format-4.md): what it selects, the shape it selects of, its steps as data, and what
     /// it selected when made. All four are always written: a selector with no rule yet has <c>"steps": "unset"</c>, and
     /// one that remembers nothing <c>"expect": "unset"</c>, so neither is ever simply absent.
-    /// <code>{"select": "edges", "of": {"node": "…"}, "steps": [{"step": "parallel", "to": {"axis": "Z"}}],
+    /// <code>{"select": "edges", "of": {"node": "…"}, "steps": [{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}],
     ///  "expect": {"count": 4, "types": ["line"], "box": {"centre": [0, 0, 0], "size": [30, 20, 10]}}}</code>
     /// </summary>
     private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
     {
         w.WriteStartObject();
-        w.WriteString("select", selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces");
+        w.WriteString("select", selector.Selects == Selection.Selects.Edges ? "edges" : "faces");
         w.WritePropertyName("of");
         WriteArgument(w, selector.Of, registry);
         if (selector.Steps is not { } steps)
@@ -345,7 +345,8 @@ public static class GraphFile
                             w.WriteString("by", Selection.SelectorKeys.Of(group.By!.Value));
                         }
 
-                        w.WriteNumber("take", group.Take);
+                        w.WritePropertyName("take");
+                        WriteArgument(w, group.Take, registry);
                         break;
                     default:
                         throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
@@ -888,8 +889,8 @@ public static class GraphFile
         Fields(e, where, "select", "of", "steps", "expect");
         var selects = String(e, "select", where) switch
         {
-            "edges" => Selection.SelectorOf.Edges,
-            "faces" => Selection.SelectorOf.Faces,
+            "edges" => Selection.Selects.Edges,
+            "faces" => Selection.Selects.Faces,
             var other => throw new GraphFileException($"{where}: a selector selects \"edges\" or \"faces\", not \"{other}\"."),
         };
         var of = e.TryGetProperty("of", out var shape)
@@ -972,7 +973,13 @@ public static class GraphFile
                     break;
                 case "group":
                     Fields(step, here, "step", "along", "by", "take");
-                    var take = Int(step, "take", here);
+                    // Which group is an argument, written as arguments are anywhere (D5), so it can be a loop's pass.
+                    if (!step.TryGetProperty("take", out var taken) || taken.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new GraphFileException($"{here}: a group step needs \"take\", which group, written as an argument: {{\"number\": -1}} is the last.");
+                    }
+
+                    var take = Argument(taken, $"{here}, its place");
                     var (along, by) = (step.TryGetProperty("along", out var a), step.TryGetProperty("by", out _));
                     if (along == by)
                     {

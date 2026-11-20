@@ -240,9 +240,10 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// </summary>
     public bool NoRule { get; init; }
 
-    /// <summary>What the selection is now, as a selector remembers one (D6): what "Remember this selection" stores, and
-    /// what a remembered one is compared with. Null for a selection with no rule.</summary>
-    public Selection.Expectation? Selected { get; init; }
+    /// <summary>What the selection is now, in the form a selector remembers one (D6): what a selector that remembers
+    /// nothing is given, what "Remember this selection" stores, and what a remembered one is compared with. Null for a
+    /// selection with no rule.</summary>
+    public Selection.Expectation? Now { get; init; }
 
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }

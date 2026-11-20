@@ -314,12 +314,13 @@ internal static class GraphCheck
         /// <summary>
         /// A selector (D4 to D7 of docs/format-4.md), as the app and the tools make one and nothing else: it goes where
         /// edges or faces go (or a plane or an axis one of them stands for); it selects of a reference, or of a missing
-        /// input once that was deleted; an axis a step takes is X, Y or Z, written in; picking by number stands alone;
-        /// and what it selected when made is whole, or unset. One with no rule has nothing to remember.
+        /// input once that was deleted; an axis a step takes is X, Y or Z, written in; which group a step takes is an
+        /// argument, checked as any is; picking by number stands alone; and what it selected when made is whole, or
+        /// unset. One with no rule has nothing to remember.
         /// </summary>
         private void CheckSelector(Selector selector, Parameter? parameter, string where, bool builtIn, IReadOnlySet<string>? inputs)
         {
-            var what = selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces";
+            var what = selector.Selects == Selection.Selects.Edges ? "edges" : "faces";
             if (builtIn && parameter is not null && parameter.Kind != ValueKind.Any && !parameter.Accepts(selector.Gives))
             {
                 throw new GraphFileException($"{where}: {parameter.DisplayName} takes {parameter.Wanted}, not a selector of {what}.");
@@ -349,18 +350,28 @@ internal static class GraphCheck
 
             for (var n = 0; n < steps.Steps.Count; n++)
             {
-                var axis = steps.Steps[n] switch
+                foreach (var (name, argument) in steps.Steps[n].Arguments)
                 {
-                    Selection.ParallelStep parallel => parallel.To,
-                    Selection.GroupStep { Along: { } along } => along,
-                    _ => null,
-                };
+                    var here = $"{where}, step {n + 1}, its \"{name}\"";
+                    if (name == "take")
+                    {
+                        // Which group: an argument (D5), so it is checked as any is: what it refers to must be there and
+                        // in sight, a loop's pass must be that loop's, and one written in is a plain whole number.
+                        if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is null)
+                        {
+                            throw new GraphFileException($"{here}: a group's place is a whole number (0 is the first, -1 the last).");
+                        }
 
-                // An argument in the file, so a step may come to take an axis node without the format changing; for now
-                // only a standard axis, written in, which is all that the app and the tools write.
-                if (axis is not null && Selection.SelectorStep.AxisKey(axis) is null)
-                {
-                    throw new GraphFileException($"{where}, step {n + 1}: a step's axis is X, Y or Z, written in ({{\"axis\": \"Z\"}}); Swarf can't yet take it from a node.");
+                        Argument(argument, Selection.SelectorStep.TakeParameter, here, builtIn: true, inSketch: false, inputs);
+                        continue;
+                    }
+
+                    // An axis is an argument in the file, so a step may come to take an axis node without the format
+                    // changing; for now only a standard axis, written in, which is all that the app and the tools write.
+                    if (Selection.SelectorStep.AxisKey(argument) is null)
+                    {
+                        throw new GraphFileException($"{here}: a step's axis is X, Y or Z, written in ({{\"axis\": \"Z\"}}); Swarf can't yet take it from a node.");
+                    }
                 }
             }
 

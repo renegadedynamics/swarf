@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Export;
@@ -66,6 +67,11 @@ public static class CSharpExport
             code.Append(Holes.ExportedCode);
         }
 
+        if ((build + methods.ToString()).Contains("GroupPlace(", StringComparison.Ordinal))
+        {
+            code.Append(GroupPlaceCode);
+        }
+
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
         if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
@@ -76,6 +82,17 @@ public static class CSharpExport
         code.AppendLine("}");
         return code.ToString();
     }
+
+    // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
+    // the end when negative. Kerf's groups take an index or an index from the end, and a number is neither until read.
+    private const string GroupPlaceCode = """
+
+            /// <summary>A group's place from a number: from 0, or from the end when negative (-1 is the last).</summary>
+            private static Index GroupPlace(double place) =>
+                place != Math.Floor(place) ? throw new ArgumentException($"A group's place is a whole number, not {place}.")
+                : place < 0 ? ^(int)(-place) : (int)place;
+
+        """;
 
     // A node an "is error" node tests can't simply throw where it is computed, as C# would; it is kept as an attempt,
     // whose Value rethrows Kerf's own failure for the nodes that use it, and whose Failed the test reads (C8, C10).
@@ -391,6 +408,13 @@ public static class CSharpExport
 
             UsesHoles |= operation.Id == "op.hole";
             _shapes[node.Id] = shape;
+            // No rule chosen yet (D7): the statement gives the shape unchanged, as the node does, and a comment keeps the
+            // node's warning, so the code says why a fillet rounds nothing.
+            if (operation.Base(node.Arguments) is { } @base && Chain.IsSelection(@base.Kind) && node.Arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
+            {
+                s.Append(indent).Append("// No ").Append(unchosen.Selects == Selects.Edges ? "edges" : "faces").Append(" chosen yet: ").Append(@base.NothingChosen).AppendLine(".");
+            }
+
             if (_attempts.Contains(node.Id))
             {
                 UsesAttempt = true;
@@ -900,7 +924,7 @@ public static class CSharpExport
                 {
                     // Kerf's own call after the shape's C# (C9; D4): plate.Edges().ParallelTo(Axis.Z). The shape is kept
                     // beside it, so an operation that takes the selection can write the solid Kerf's call needs.
-                    var what = selector.Selects == Selection.SelectorOf.Edges ? "edges" : "faces";
+                    var what = selector.Selects == Selects.Edges ? "edges" : "faces";
                     var of = Shaped(Value(selector.Of, false, context, nodes, index, where), where);
                     if (selector.Steps is not { } steps)
                     {
@@ -909,7 +933,13 @@ public static class CSharpExport
 
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
                     var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
-                    return (steps.CSharp(shape, selector.Selects),
+                    // Which group a step takes, where that isn't written in, is the argument's own C# (a loop's pass, a
+                    // number's name), read by a helper that counts as the graph does: from the end when negative.
+                    string Taken(Argument argument) =>
+                        steps.Steps.SelectMany(step => step.Arguments).Any(a => a.Key == "take" && ReferenceEquals(a.Value, argument))
+                            ? $"GroupPlace({Value(argument, false, context, nodes, index, where).Expression})"
+                            : throw new ExportException($"{where}: a step's axis is X, Y or Z, written in; Swarf can't yet take it from a node.");
+                    return (steps.CSharp(shape, selector.Selects, Taken),
                         new Shape(selector.Gives) { Of = of.Expression, OfKind = known ? of.Shape.Kind : ValueKind.Any });
                 }
 
