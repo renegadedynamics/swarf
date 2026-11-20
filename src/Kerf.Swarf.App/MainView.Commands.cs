@@ -247,6 +247,26 @@ public sealed partial class MainView
 
     // ----- Keyboard
 
+    /// <summary>
+    /// Whether cut, copy and paste belong to something other than the node list (the review of F4): the control with
+    /// the focus does its own (a text box; selectable text, such as an error, which people copy into bug reports, the
+    /// problems' details and About), or the focus is in the palette, the chat panel or anywhere in the inspector, whose
+    /// fields are the maker's to copy from and paste into. The keys are handled before the control sees them, so the
+    /// node clipboard must stand aside, or Ctrl+C would copy the node and leave the system clipboard empty.
+    /// </summary>
+    private bool ClipboardElsewhere()
+    {
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (Ui.CopiesItself(focused))
+        {
+            return true;
+        }
+
+        // Logical ancestors, not visual ones: the palette's list and a field's drop-down live in popups of their own.
+        return focused is Avalonia.LogicalTree.ILogical logical &&
+               Avalonia.LogicalTree.LogicalExtensions.GetSelfAndLogicalAncestors(logical).Any(a => a == _palette || a == _inspector || (Chat is not null && a == Chat));
+    }
+
     private void OnKey(object? sender, KeyEventArgs e)
     {
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
@@ -306,11 +326,11 @@ public sealed partial class MainView
                 () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Carry),
             (Key.Right or Key.Left, false, var sh, true, false) when selected is not null =>
                 () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Carry),
-            // Cut, copy and paste (F4): the platform's keys, Cmd on a Mac; free in the graph, and left to a text box
-            // being typed in.
-            (Key.C, true, false, false, false) when selected is { } copied && !sketching => () => Copy(copied),
-            (Key.X, true, false, false, false) when selected is { } cut && !sketching => () => _ = CutAsync(cut),
-            (Key.V, true, false, false, false) when !sketching => Paste,
+            // Cut, copy and paste (F4): the platform's keys, Cmd on a Mac; free in the graph, and never taken from a
+            // control that cuts, copies and pastes itself (ClipboardElsewhere).
+            (Key.C, true, false, false, false) when selected is { } copied && !sketching && !ClipboardElsewhere() => () => Copy(copied),
+            (Key.X, true, false, false, false) when selected is { } cut && !sketching && !ClipboardElsewhere() => () => _ = CutAsync(cut),
+            (Key.V, true, false, false, false) when !sketching && !ClipboardElsewhere() => Paste,
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).

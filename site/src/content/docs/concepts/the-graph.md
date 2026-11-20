@@ -177,7 +177,9 @@ parameter.
 deletes it, as **Delete** would (asked first if others use it); **Ctrl+V** pastes a copy after the selected node. A
 paste is a duplicate made somewhere else: every node in it is new, whatever referred to a node inside it refers to
 that node's copy, and nothing uses it until you give it to a node. A name free where it lands is kept, so a node cut
-and pasted keeps its name; a name already taken there takes its next free number.
+and pasted keeps its name; a name already taken there takes its next free number. These keys are the node's only
+when the node list has the focus: in a text box, the palette, the chat panel or the inspector, or in text you've
+selected (an error, to paste into a bug report), they cut, copy and paste text as they do everywhere else.
 
 What the copy used from outside it stays where it can still be seen from its new place. What can't be seen there (a
 node below it, a node inside another's block, or, pasted into another graph you've opened since, a node that isn't in

@@ -284,6 +284,9 @@ public sealed partial class MainView
     ];
 
     /// <summary>Copies a node, with its blocks, to paste (Ctrl+C).</summary>
+    /// <summary>The node copied or cut, if any: the view's, not the document's.</summary>
+    internal State.Clip? CopiedNode => _clip;
+
     public void Copy(NodeId id)
     {
         if (State.Clip.Of(Store.State.Graph, id) is { } clip)

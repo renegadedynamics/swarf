@@ -65,6 +65,10 @@ public static class Ui
 
     public static bool Typing(TopLevel? top) => top?.FocusManager?.GetFocusedElement() is TextBox;
 
+    /// <summary>Whether a control does its own cut, copy and paste: a text box, or text that can be selected (people copy
+    /// errors into bug reports). Clicking such text gives it the focus, so the focus says whose the keys are.</summary>
+    public static bool CopiesItself(object? focused) => focused is TextBox or SelectableTextBlock;
+
     // Either key counts, so a Mac's Cmd and a PC keyboard's Ctrl both work wherever Swarf runs.
     public static bool Ctrl(KeyEventArgs e) => e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta);
 
