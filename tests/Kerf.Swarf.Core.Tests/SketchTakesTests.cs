@@ -218,11 +218,23 @@ public sealed class SketchTakesTests
     {
         var text = Starters.Of(kind);
         Assert.Contains("origin", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("point centre", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("fix", text, StringComparison.Ordinal);
         var value = Assert.IsType<SketchValue>(await Last(Sketch(text)));
         Assert.Empty(value.Warnings);
         var b = value.Sketch.Bounds();
         Assert.Equal(0, (b.Min.X + b.Max.X) / 2, 9);
+    }
+
+    [Theory]
+    [InlineData("Rectangle")]
+    [InlineData("Slot")]
+    [InlineData("Rounded rectangle")]
+    public async Task The_starters_with_no_entity_at_their_middle_still_give_their_centre(string kind)
+    {
+        // A graph that used rectangle1.centre before sketches had an origin still can: a construction point, held to it.
+        var value = Assert.IsType<SketchValue>(await Last(Sketch(Starters.Of(kind))));
+        var centre = Assert.IsType<GroupValue>(value.Parts["centre"]);
+        Assert.Contains(centre.Named.Values, v => v is VectorValue { X: 0, Y: 0 });
     }
 
     [Fact]

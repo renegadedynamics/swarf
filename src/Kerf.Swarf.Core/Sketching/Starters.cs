@@ -166,12 +166,16 @@ public static class Starters
         return _ => queue.Dequeue();
     }
 
+    // A starter's centre, where it has no entity there: a construction point held to the sketch's origin (D11), named so
+    // that a graph can use it (rectangle1.centre), as it could when the point was fixed at (0, 0).
+    private static readonly string[] CentreLines = ["point centre (0, 0) construction", "coincident centre origin"];
+
     /// <summary>A rectangle, centred: <c>width</c> and <c>height</c>.</summary>
     public static string Rectangle(double width = 40, double height = 20)
     {
         var lines = Lines("Rectangle", [new(-width / 2, -height / 2), new(width / 2, height / 2)], Named("bottom", "right", "top", "left"), "");
         lines.AddRange([
-            "symmetric bottom.start top.start about origin",
+            .. CentreLines, "symmetric bottom.start top.start about centre",
             $"width: length bottom = {N(width)} mm", $"height: length left = {N(height)} mm",
         ]);
         return string.Join('\n', lines);
@@ -198,7 +202,7 @@ public static class Starters
     {
         var lines = Lines("Slot", [new(-centres / 2, 0), new(centres / 2, 0), new(centres / 2, radius)], Named("top", "right", "bottom", "left"), "");
         lines.AddRange([
-            "symmetric left.center right.center about origin", "horizontal top",
+            .. CentreLines, "symmetric left.center right.center about centre", "horizontal top",
             $"centres: distance left.center right.center = {N(centres)} mm", $"radius: radius left = {N(radius)} mm",
         ]);
         return string.Join('\n', lines);
@@ -211,7 +215,7 @@ public static class Starters
             Named("bottom", "right", "top", "left", "corner1", "corner2", "corner3", "corner4"), "");
         // Lines' rounding is a fifth of the short side; the radius dimension makes it what's asked.
         lines.AddRange([
-            "symmetric corner1.center corner3.center about origin",
+            .. CentreLines, "symmetric corner1.center corner3.center about centre",
             $"width: distance left.start right = {N(width)} mm", $"height: distance bottom.start top = {N(height)} mm",
             $"radius: radius corner1 = {N(radius)} mm",
         ]);
