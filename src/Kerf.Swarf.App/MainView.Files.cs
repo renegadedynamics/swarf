@@ -49,14 +49,21 @@ public sealed partial class MainView
     // ----- The file changed on disk (C21: the swarf command line, or an assistant through it)
 
     private FileSystemWatcher? _watcher;
-    private string? _onDisk; // the file's text as Swarf last read or wrote it, so its own saves aren't news
+    // The file's bytes as Swarf last read or wrote them, so its own saves aren't news. Bytes, not text: reading as text
+    // drops a byte-order mark, which made an unchanged file look changed.
+    private byte[]? _onDisk;
+
+    /// <summary>A graph from a file's bytes. A UTF-8 byte-order mark (which some editors write) is skipped: it says how
+    /// the text is encoded, and isn't part of the JSON.</summary>
+    private static Core.Graphs.Graph ReadGraph(byte[] data) =>
+        GraphFile.Read(data.AsSpan().StartsWith("\uFEFF"u8) ? data.AsMemory(3) : data);
 
     /// <summary>Watches the current file, if it is on a disk, for changes made outside Swarf.</summary>
-    private void Watch(string? text)
+    private void Watch(byte[]? data)
     {
         _watcher?.Dispose();
         _watcher = null;
-        _onDisk = text;
+        _onDisk = data;
         if (Files.CurrentPath is not { } path || !File.Exists(path))
         {
             return;
@@ -84,17 +91,17 @@ public sealed partial class MainView
             return;
         }
 
-        string text;
+        byte[] text;
         try
         {
-            text = await File.ReadAllTextAsync(path);
+            text = await File.ReadAllBytesAsync(path);
         }
         catch (IOException)
         {
             return; // still being written: the next change notice comes when it's done
         }
 
-        if (text == _onDisk)
+        if (_onDisk is not null && text.AsSpan().SequenceEqual(_onDisk))
         {
             return;
         }
@@ -112,7 +119,7 @@ public sealed partial class MainView
             _banner.IsVisible = false;
             try
             {
-                var graph = GraphFile.Read(Encoding.UTF8.GetBytes(text));
+                var graph = ReadGraph(text);
                 _onDisk = text;
                 Store.Dispatch(s => Commands.Reloaded(s, graph));
             }
@@ -156,9 +163,10 @@ public sealed partial class MainView
         {
             if (await Files.OpenAsync() is { } file)
             {
-                var graph = GraphFile.Read(file.Data);
+                var graph = ReadGraph(file.Data);
                 Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
-                Watch(Encoding.UTF8.GetString(file.Data));
+                Watch(file.Data);
+                RememberRecent();
                 Model.FitWhenShown();
             }
         }
@@ -176,9 +184,10 @@ public sealed partial class MainView
         {
             if (await Files.OpenPathAsync(path) is { } file)
             {
-                var graph = GraphFile.Read(file.Data);
+                var graph = ReadGraph(file.Data);
                 Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
-                Watch(Encoding.UTF8.GetString(file.Data));
+                Watch(file.Data);
+                RememberRecent();
                 Model.FitWhenShown();
             }
             else
@@ -226,7 +235,9 @@ public sealed partial class MainView
             {
                 // The graph saved is the one written, even if it changed while the dialog was open.
                 Store.Dispatch(now => ReferenceEquals(now.Graph, s.Graph) ? Commands.Saved(now, name) : now with { FileName = name });
-                Watch(Encoding.UTF8.GetString(data));
+                Watch(data);
+                _autosave?.Saved(); // changed while the dialog was open: the copy follows the file
+                RememberRecent();
             }
         }
         catch (Exception e)

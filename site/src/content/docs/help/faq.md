@@ -11,6 +11,9 @@ Yes. Swarf is free and open source, under the [Apache 2.0 licence](https://githu
 You can use it for anything, including things you sell, and its source is on
 [GitHub](https://github.com/renegadedynamics/swarf). Kerf's kernel, which it uses, is under the LGPL 2.1 with Open
 CASCADE's exception; the [NOTICE](https://github.com/renegadedynamics/swarf/blob/main/NOTICE) file has the details.
+The desktop app keeps Kerf's kernel in files of its own; the web app is compiled ahead of time, with the kernel inside
+it. Either can be rebuilt with a changed Kerf: **About Swarf** links to the exact source your copy was built from, and
+the README says [how to rebuild it](https://github.com/renegadedynamics/swarf#building-with-a-changed-kerf).
 
 The one thing that can cost money is Swarf's own chat panel, which uses your Anthropic API key, paid per use. You
 don't need it to use Swarf.

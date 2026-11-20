@@ -88,6 +88,17 @@ globalThis.swarfDownload = (view, name) => {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 };
 
+// Web Locks for recovery copies (WebRecoveryStore): a lock taken is held until the tab closes or crashes, when the
+// browser lets go of it, so another tab can tell a copy still in use from one left behind.
+globalThis.swarfHasLocks = () => !!globalThis.navigator?.locks;
+globalThis.swarfHoldLock = name => new Promise(resolve => {
+  navigator.locks.request(name, { ifAvailable: true }, lock => {
+    resolve(lock !== null);
+    // Held for as long as the tab is open: the promise never settles.
+    return lock === null ? undefined : new Promise(() => {});
+  }).catch(() => resolve(false));
+});
+
 // A warning before closing the tab with unsaved changes; C# says when there are some (BrowserSession).
 globalThis.swarfSetUnsaved = unsaved => { globalThis.swarfUnsaved = unsaved; };
 addEventListener('beforeunload', e => {

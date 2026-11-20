@@ -238,7 +238,7 @@ sparse solves: a chain of 200 lines re-solves in about 1 ms. Every point of the 
 
 ### 2. The bounding-volume code under Mono's WebAssembly AOT compiler
 
-*Done in 0.7.0-preview.1: Kerf runs under WebAssembly AOT, 4 to 7 times quicker than interpreted. Swarf's browser build hasn't tried it yet.*
+*Done in 0.7.0-preview.1: Kerf runs under WebAssembly AOT, 4 to 7 times quicker than interpreted. Swarf's browser build ships it since the AOT spike ([write-up](spikes/browser-aot.md)): 4.3 to 5.2 times quicker, the same results to the bit.*
 
 - **What:** make `Kerf.Engine.Geometry.Bvh.RadixSorter<T, TVec>` (and any similar generic maths on the meshing and
   Boolean paths) work under Mono's AOT compiler, for instance with non-generic instantiations for `double` on the hot
