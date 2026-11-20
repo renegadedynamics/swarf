@@ -341,7 +341,7 @@ public static class Planes
                     : throw new ArgumentException("An axis is one cylinder's or cone's face.");
 
             /// <summary>An axis moved to pass through a point.</summary>
-            private static Axis Through(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));
+            private static Axis AxisThrough(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));
 
         """;
 }

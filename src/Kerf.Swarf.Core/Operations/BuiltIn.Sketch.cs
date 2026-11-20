@@ -26,7 +26,7 @@ public static partial class BuiltIn
         SketchBoolean("sketch.union", "Sketch union", "squares-unite", "joined", "Joins the tool sketch to the sketch.", (a, b) => a.Add(b), "Add"),
         SketchBoolean("sketch.cut", "Sketch cut", "squares-subtract", "cut", "Cuts the tool sketch from the sketch.", (a, b) => a.Subtract(b), "Subtract"),
         SketchBoolean("sketch.intersect", "Sketch intersection", "squares-intersect", "common", "Keeps what the two sketches share.", (a, b) => a.Common(b), "Common"),
-        MoveSketch(), OffsetSketch(), RoundCorners(), PlaceOnPlane(), PlaceOnFace(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
+        MoveSketch(), OffsetSketch(), RoundCorners(), Place(), ExtrudeSketch(), Revolve(), Loft(), Sweep(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
@@ -329,50 +329,31 @@ public static partial class BuiltIn
         Export = e => $"(Sketch)Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]}).Value",
     };
 
-    private static Operation PlaceOnPlane() => new()
+    /// <summary>
+    /// Place (D12 of docs/format-4.md): a sketch drawn in XY put on a plane, which may be a flat face. A face stands for
+    /// its frame (D10), Swarf's rule, never Kerf's own <c>new Plane(face)</c>: its origin is the model's origin dropped
+    /// onto the face, so a sketch drawn about the origin lands over it, and resizing the face doesn't move it. The face's
+    /// centre is <c>plane.of-face</c>'s other origin.
+    /// </summary>
+    private static Operation Place() => new()
     {
-        Id = "sketch.place", DisplayName = "Place on a plane", Category = "Sketches", Icon = "layers", NameStem = "placed",
-        Documentation = "Moves a sketch drawn in XY onto the XY, XZ or YZ plane, offset along the plane's normal " +
-                        "(XY's is +Z, XZ's is −Y, YZ's is +X).",
+        Id = "sketch.place", DisplayName = "Place", Category = "Sketches", Icon = "layers", NameStem = "placed",
+        Documentation = "Puts a sketch drawn in XY on a plane: a standard plane, moved along its normal if need be (XZ + 10 mm), a plane node, " +
+                        "or a flat face picked in the view, to extrude onto the solid or cut into it. On a face, the sketch's origin is the " +
+                        "model's origin dropped onto the face, X along the model's X on a face nearer flat than upright, else Y up the model's " +
+                        "Z (Plane of a face puts it at the face's centre). " + Normals,
         Parameters =
         [
             SketchInput("sketch", "Sketch") with { Documentation = "The sketch, drawn in XY about the origin." },
-            ChoiceOf("plane", "Plane", Planes, "xy") with { Documentation = "The plane to put it on, through the origin." },
-            SignedLength("offset", "Offset", 0) with { Documentation = "Moves it along the plane's normal." },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i =>
-        {
-            var plane = PlaneNamed(i.Choice("plane"));
-            return new SketchValue(new Location(plane.Offset(i.Number("offset"))) * i.Sketch("sketch"));
-        },
-        Export = e => $"new Location(Plane.{KerfName(e["plane"])}.Offset({e["offset"]})) * {e["sketch"]}",
-    };
-
-    private static Operation PlaceOnFace() => new()
-    {
-        Id = "sketch.on-face", DisplayName = "Place on a face", Category = "Sketches", Icon = "scan-line", NameStem = "placed",
-        Documentation = "Moves a sketch drawn in XY onto a flat face of a solid, its origin at the face's centre; extrude it to add to the " +
-                        "solid, or cut it in.",
-        Parameters =
-        [
-            SketchInput("sketch", "Sketch") with { Documentation = "The sketch, drawn in XY about the origin." },
-            new Parameter("face", "Face", ValueKind.Faces) { Documentation = "The flat face to put it on: pick it in the view." },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i =>
-        {
-            var faces = i.Faces("face").Faces;
-            if (faces.Count != 1)
+            PlaneInput("plane", "Plane", "XY") with
             {
-                return new ErrorValue("swarf.one-face", $"A sketch goes on one face; the selector gives {(faces.Count == 0 ? "none" : faces.Count.ToString(System.Globalization.CultureInfo.InvariantCulture))}.");
-            }
-
-            return new SketchValue(new Location(new Plane(faces[0])) * i.Sketch("sketch"));
-        },
-        Export = e => $"new Location(new Plane({e["face"]}[0])) * {e["sketch"]}",
+                Documentation = "The plane to put it on: XY, XZ or YZ, moved along its normal if need be, a plane node, or a flat face.",
+            },
+        ],
+        Output = ValueKind.Sketch,
+        Chain = Chain.Leads("sketch", carriesOn: "sketch"),
+        Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch")),
+        Export = e => $"new Location({e["plane"]}) * {e["sketch"]}",
     };
 
     // ----- Into solids
@@ -480,15 +461,18 @@ public static partial class BuiltIn
     private static Operation Revolve() => new()
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
-        Documentation = "Turns a sketch about an axis through the origin: a new solid, or joined to the target, cut from it or " +
-                        "intersected with it. Place the sketch on a plane containing the axis, to one side of it.",
+        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. Place the " +
+                        "sketch on a plane containing the axis, to one side of it.",
         Parameters =
         [
             SketchInput("sketch", "Sketch") with
             {
                 Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
             },
-            ChoiceOf("axis", "Axis", Axes, "z") with { Documentation = "The axis it turns about, through the origin." },
+            AxisInput("axis", "Axis", "Z") with
+            {
+                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
+            },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn.",
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = 0, MinimumExclusive = true, Maximum = 360,
@@ -497,7 +481,7 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), AxisOf(i.Choice("axis")), i.Number("angle"))),
-        Export = e => Combined(e, $"Revolve({e["sketch"]}, Axis.{KerfName(e["axis"])}, {e["angle"]}).Value"),
+        Evaluate = i => NoFaces(i.Sketch("sketch"), "revolve") ?? Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
+        Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 }

@@ -118,6 +118,6 @@ public static partial class BuiltIn
             var p = i.Vector("point");
             return new AxisValue(i.Axis("axis").WithPosition(new Point3D(p.X, p.Y, p.Z)));
         },
-        Export = e => $"Through({e["axis"]}, {e["point"]})",
+        Export = e => $"AxisThrough({e["axis"]}, {e["point"]})",
     };
 }

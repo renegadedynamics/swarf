@@ -40,7 +40,7 @@ public static class Explain
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["curve.helix"] = "helix", ["sketch.text"] = "text",
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.offset"] = "offset",
         ["sketch.union"] = "join of sketches", ["sketch.cut"] = "cut of sketches", ["sketch.intersect"] = "intersection of sketches",
-        [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["sketch.on-face"] = "placed sketch", ["sketch.move"] = "moved sketch",
+        [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane", ["sketch.move"] = "moved sketch",
         ["export"] = "export",
     };
 

@@ -14,12 +14,6 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    // Before All: static fields are set in the order written, and All's operations use these.
-    private static readonly ChoiceOption[] Axes = [new("x", "X"), new("y", "Y"), new("z", "Z")];
-
-    /// <summary>The three planes through the origin, as Kerf names them.</summary>
-    private static readonly ChoiceOption[] Planes = [new("xy", "XY"), new("xz", "XZ"), new("yz", "YZ")];
-
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
@@ -38,17 +32,6 @@ public static partial class BuiltIn
     /// <summary>A choice of options, its default given by key (D15 of docs/format-4.md: files and code use keys).</summary>
     private static Parameter ChoiceOf(string name, string display, ChoiceOption[] choices, string @default) =>
         new(name, display, ValueKind.Choice) { Choices = choices, Default = new ChoiceValue(@default) };
-
-    private static Axis AxisOf(string key) => key switch
-    {
-        "x" => Axis.X,
-        "y" => Axis.Y,
-        "z" => Axis.Z,
-        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not an axis."),
-    };
-
-    /// <summary>An axis's or a plane's key as Kerf's C# names it: "z" is <c>Axis.Z</c>, "xy" <c>Plane.XY</c>.</summary>
-    private static string KerfName(string key) => key.ToUpperInvariant();
 
     // ----- Values
 

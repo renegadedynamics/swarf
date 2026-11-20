@@ -8,10 +8,18 @@ namespace Kerf.Swarf.Core.Selection;
 /// What a selector selected when it was made (C14): how many, of which geometry types, and roughly where and how big.
 /// After an upstream change, a large difference is a warning on the node (loud, not wrong); the user accepts the new
 /// selection or fixes the selector. Stored as short text in the selector's arguments, so it travels with the file:
-/// <c>n=4;t=Line;c=0,0,5;s=30,20,0</c>.
+/// <c>n=4;t=Line;c=0,0,5;s=30,20,0</c>. A selection of one flat face also remembers its frame (D10 of
+/// docs/format-4.md): the frame's X and normal, <c>fx=1,0,0;fn=0,0,1</c>, so a plane or a sketch on it that turns because
+/// the model changed warns.
 /// </summary>
 public sealed record Fingerprint(int Count, string Types, double[] Centre, double[] Size)
 {
+    /// <summary>The frame's X, for a selection of one flat face; null otherwise.</summary>
+    public double[]? FrameX { get; init; }
+
+    /// <summary>The frame's normal, beside <see cref="FrameX"/>.</summary>
+    public double[]? FrameNormal { get; init; }
+
     /// <summary>The fingerprint of a selection.</summary>
     public static Fingerprint Of<T>(ShapeList<T> selection) where T : IShape
     {
@@ -29,8 +37,13 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
             (min, max) = ([0, 0, 0], [0, 0, 0]);
         }
 
+        var frame = Operations.Planes.FrameDirections(selection);
         return new Fingerprint(selection.Count, string.Join("+", types),
-            [.. Enumerable.Range(0, 3).Select(i => Round((min[i] + max[i]) / 2))], [.. Enumerable.Range(0, 3).Select(i => Round(max[i] - min[i]))]);
+            [.. Enumerable.Range(0, 3).Select(i => Round((min[i] + max[i]) / 2))], [.. Enumerable.Range(0, 3).Select(i => Round(max[i] - min[i]))])
+        {
+            FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
+            FrameNormal = frame is { } g ? [.. g.Normal.Select(Round)] : null,
+        };
     }
 
     private static string TypeOf(Shape s)
@@ -48,7 +61,7 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
     private static double Round(double x) => Math.Round(x, 4);
 
     public override string ToString() =>
-        $"n={Count};t={Types};c={Join(Centre)};s={Join(Size)}";
+        $"n={Count};t={Types};c={Join(Centre)};s={Join(Size)}" + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "");
 
     private static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
 
@@ -68,7 +81,7 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
                 : null;
         return parts.TryGetValue("n", out var n) && int.TryParse(n, CultureInfo.InvariantCulture, out var count) &&
                Vector("c") is { } centre && Vector("s") is { } size
-            ? new Fingerprint(count, parts.GetValueOrDefault("t", ""), centre, size)
+            ? new Fingerprint(count, parts.GetValueOrDefault("t", ""), centre, size) { FrameX = Vector("fx"), FrameNormal = Vector("fn") }
             : null;
     }
 
@@ -102,6 +115,13 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
             changes.Add($"spanning {Point(now.Size, " × ")} mm instead of {Point(Size, " × ")} mm");
         }
 
+        // A frame that turns (D10): the old one carried onto the new normal by the smallest turn, its X compared.
+        if (FrameX is { } oldX && FrameNormal is { } oldN && now.FrameX is { } newX && now.FrameNormal is { } newN &&
+            Operations.Planes.Turned(oldX, oldN, newX, newN) is var turned && turned > Operations.Planes.TurnAllowed)
+        {
+            changes.Add($"a face whose frame has turned by {Math.Round(turned)}° (a plane or a sketch on it turns with it)");
+        }
+
         return changes.Count == 0 ? null : $"This selector now selects {string.Join(", ", changes)}, unlike when it was made.";
     }
 
@@ -113,7 +133,8 @@ public sealed record Fingerprint(int Count, string Types, double[] Centre, doubl
         (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => Math.Round(x, 2).ToString(CultureInfo.InvariantCulture))) + (separator == ", " ? ")" : "");
 
     public bool Equals(Fingerprint? other) =>
-        other is not null && Count == other.Count && Types == other.Types && Centre.SequenceEqual(other.Centre) && Size.SequenceEqual(other.Size);
+        other is not null && Count == other.Count && Types == other.Types && Centre.SequenceEqual(other.Centre) && Size.SequenceEqual(other.Size) &&
+        (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []);
 
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
 }
