@@ -327,11 +327,11 @@ public sealed class UiTests
         var (_, view) = Open();
         await OpenBracket(view);
         var nodes = view.Store.State.Graph.Nodes;
-        view.Store.Dispatch(s => Commands.Select(s, nodes[4].Id)); // the union of the filleted plate and the raised boss
+        view.Store.Dispatch(s => Commands.Select(s, nodes[3].Id)); // the join of the filleted plate and the boss
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark2").Tag);
-        Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark4").Tag);
-        Assert.Equal(Tokens.UsedBy, Find<Border>(view, "Mark7").Tag);
+        Assert.Equal(Tokens.Uses, Find<Border>(view, "Mark3").Tag);
+        Assert.Equal(Tokens.UsedBy, Find<Border>(view, "Mark6").Tag);
         Assert.Null(Find<Border>(view, "Mark1").Tag);
     }
 
@@ -381,13 +381,13 @@ public sealed class UiTests
         _files.ToOpen = ("bracket.swarf", Encoding.UTF8.GetBytes(GraphFile.Write(Examples.Bracket())));
         await view.OpenAsync();
         await Settle(view);
-        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
+        Assert.Equal(10, view.Store.State.Graph.Nodes.Count);
         Assert.Equal("bracket.swarf", Find<TextBlock>(view, "Title").Text);
 
         _files.ToOpen = ("broken.swarf", Encoding.UTF8.GetBytes("{ not json"));
         await view.OpenAsync();
         Assert.Contains("isn't valid JSON", Find<TextBlock>(view, "BannerText").Text);
-        Assert.Equal(11, view.Store.State.Graph.Nodes.Count); // the open graph is untouched
+        Assert.Equal(10, view.Store.State.Graph.Nodes.Count); // the open graph is untouched
     }
 
     [AvaloniaFact]
@@ -400,7 +400,7 @@ public sealed class UiTests
         Assert.True(banner.IsVisible);
         Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Cancel"));
         await asking;
-        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
+        Assert.Equal(10, view.Store.State.Graph.Nodes.Count);
 
         asking = view.NewAsync();
         Click(banner.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == "Discard"));
@@ -415,7 +415,7 @@ public sealed class UiTests
         await OpenBracket(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Step);
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
-        Assert.Equal("Exported node 11's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal("Exported node 10's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
 
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
@@ -497,7 +497,7 @@ public sealed class UiTests
         await view.OpenPathAsync(@"C:\models\bracket.swarf");
         await Settle(view);
         Assert.Equal("bracket.swarf", view.Store.State.FileName);
-        Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
+        Assert.Equal(10, view.Store.State.Graph.Nodes.Count);
 
         _files.ToOpen = null;
         await view.OpenPathAsync(@"C:\models\gone.swarf");
@@ -553,12 +553,12 @@ public sealed class UiTests
             Assert.Contains("has changed on disk", Find<TextBlock>(view, "BannerText").Text);
             Click(Find<Button>(view, "Reload"));
             await Settle(view);
-            Assert.Equal(12, view.Store.State.Graph.Nodes.Count);
+            Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
             Assert.True(view.Store.State.Graph.Nodes[^1].ByAssistant); // the assistant's node stays marked
             Assert.False(view.Store.State.Dirty); // it is what's on disk
 
             view.Store.Dispatch(Commands.Undo); // reloading is one undo step
-            Assert.Equal(11, view.Store.State.Graph.Nodes.Count);
+            Assert.Equal(10, view.Store.State.Graph.Nodes.Count);
         }
         finally
         {
@@ -615,7 +615,7 @@ public sealed class UiTests
         {
             var (window, view) = Open();
             await OpenBracket(view);
-            view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[7].Id)); // the fillet of the boss's top
+            view.Store.Dispatch(s => Commands.Select(s, s.Graph.Nodes[6].Id)); // the fillet of the boss's top
             await Settle(view);
             using var frame = window.CaptureRenderedFrame()!;
             var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");

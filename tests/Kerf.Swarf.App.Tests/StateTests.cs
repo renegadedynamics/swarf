@@ -579,12 +579,12 @@ public sealed class NodeTextTests
         Assert.Equal("Fillet: edges › parallel to Z, 6 mm", Text(1));
         // The tool is the node before, joined by the rail, and a Join's lead is its tool (D1; it was its target until
         // F3b): so it is left out of the text, and the target is written, labelled.
-        Assert.Equal("Join: target node 2", Text(4));
-        Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
-        Assert.Equal("Cut: target node 8", Text(10));
+        Assert.Equal("Join: target node 2", Text(3));
+        Assert.Equal("Fillet: top edges, 1.5 mm", Text(6));
+        Assert.Equal("Cut: target node 7", Text(9));
 
         // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.
-        Assert.Equal("Cut: target node 8, tool node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));
+        Assert.Equal("Cut: target node 7, tool node 9", NodeText.Describe(graph, Registry.Default, graph.Nodes[9], nameBefore: true));
         // A selector is written for them as they read it (D19): its shape first, then its steps in Kerf's spelling.
         Assert.Equal("Fillet: edges(@plate: .ParallelTo(Axis.Z)), 6 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[1], nameBefore: true));
     }
@@ -596,8 +596,8 @@ public sealed class NodeTextTests
         var d = new Dependencies(graph);
         var nodes = graph.Nodes;
         Assert.Equal([nodes[0].Id], d.Uses(nodes[1].Id));                 // the fillet works on the plate above, its selector too
-        Assert.Equal([nodes[1].Id, nodes[3].Id], d.Uses(nodes[4].Id).OrderBy(id => graph.IndexOf(id)));
-        Assert.Contains(nodes[4].Id, d.UsedBy(nodes[3].Id));
-        Assert.Equal([nodes[6].Id], d.UsedBy(nodes[4].Id));                  // only the cut: the bore below it takes nothing
+        Assert.Equal([nodes[1].Id, nodes[2].Id], d.Uses(nodes[3].Id).OrderBy(id => graph.IndexOf(id)));
+        Assert.Contains(nodes[3].Id, d.UsedBy(nodes[2].Id));
+        Assert.Equal([nodes[5].Id], d.UsedBy(nodes[3].Id));                  // only the cut: the bore below it takes nothing
     }
 }
