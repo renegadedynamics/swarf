@@ -57,4 +57,32 @@ public sealed class DocumentationTests
             .Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
         Assert.True(cited.Count == 0, $"{cited.Count} cite a convention:\n" + string.Join("\n", cited));
     }
+
+    [Fact]
+    public void No_text_a_maker_reads_names_an_operation_or_a_word_that_has_gone()
+    {
+        // An id written out (sketch.place) must be one the registry has: any word with an id's prefix, a dot and a
+        // name is taken for one, as the prefixes are the registry's own (a group's path, bracket.width, has none).
+        var ids = Registry.Default.All.Select(op => op.Id).ToHashSet(StringComparer.Ordinal);
+        var prefixes = ids.Select(id => id.Split('.')[0]).ToHashSet(StringComparer.Ordinal);
+        var unknown = Shown()
+            .SelectMany(d => Regex.Matches(d.Text, @"\b(?<prefix>[a-z]+)\.[a-z][a-z-]*\b").Where(m => prefixes.Contains(m.Groups["prefix"].Value))
+                .Where(m => !ids.Contains(m.Value)).Select(m => $"{d.Where}: {m.Value}, which isn't an operation"));
+
+        // Display names can't be checked so: "Cut" and "Count" are words too. What can be is that no text uses a name or
+        // a word the glossary at the top of docs/conventions.md has retired, once the names still in use that hold one
+        // (Union all, Offset plane) are taken out.
+        var names = Registry.Default.All.Select(op => op.DisplayName).OrderByDescending(n => n.Length).ToList();
+        string[] retired =
+        [
+            @"\bunion\b", @"\bobjects?\b", @"\boutlines?\b", @"\bplace on\b", @"\bconstrained sketch\b", @"\boffset\b",
+            @"\b(node|row) above\b", @"\bstarts from\b", @"\bsheets?\b", @"\bproperties\b", @"\bfingerprints?\b",
+        ];
+        var gone = Shown()
+            .Select(d => (d.Where, d.Text, Left: names.Aggregate(d.Text, (t, n) => Regex.Replace(t, $@"\b{Regex.Escape(n)}\b", "", RegexOptions.IgnoreCase))))
+            .SelectMany(d => retired.Where(r => Regex.IsMatch(d.Left, r, RegexOptions.IgnoreCase)).Select(r => $"{d.Where}: \"{d.Text}\" uses a retired word ({r})"));
+
+        var wrong = unknown.Concat(gone).ToList();
+        Assert.True(wrong.Count == 0, $"{wrong.Count} name what isn't there:\n" + string.Join("\n", wrong));
+    }
 }
