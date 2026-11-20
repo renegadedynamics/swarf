@@ -516,10 +516,15 @@ public sealed class Evaluator
             // A function's body sees its inputs, not the graph's nodes: what it uses comes in through its inputs.
             var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
             var result = await Block(body).ConfigureAwait(false);
-            return result is ErrorValue e && !e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal)
-                // A failure in the body is the call's own, as the body's nodes aren't the graph's; one that came in
-                // through an input keeps the graph's node it started at.
-                ? e with { Message = $"In {function.Name}: {e.Message}", Cause = e.Cause is { } c && graph.Contains(c) ? c : null }
+            // A failure in the body is the call's own, as the body's nodes aren't the graph's (the call is the nearest
+            // node the maker can see, and the message says "In …"); one that came in through an input keeps the graph's
+            // node it started at. A call within its own function (recursion) is said once.
+            return result is ErrorValue e
+                ? e with
+                {
+                    Message = e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal) ? e.Message : $"In {function.Name}: {e.Message}",
+                    Cause = e.Cause is { } c && graph.Contains(c) ? c : node.Id,
+                }
                 : result;
         }
 
@@ -910,38 +915,31 @@ public sealed class Evaluator
     // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
     private static Value Safely(Operation operation, Inputs inputs)
     {
-        Value value;
-        try
+        // Kerf's warnings raised while it works are kept on what it gives, an error too (KerfWarnings), and said for the
+        // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's.
+        var value = KerfWarnings.Around(() =>
         {
-            // Kerf's warnings about work that went ahead despite a problem (a sweep's frame, say), which reach a caller
-            // only through a scope: kept as the node's warnings, not dropped. Kerf 0.8.0 gives a scope's text but not
-            // its codes (WarningScope.Raised is internal), so they're Swarf's general warning, Kerf's words the detail.
-            using var raised = Kerf.Modeling.Warnings.Capture();
-            value = operation.Evaluate(inputs);
-            var said = value.Warnings.Select(w => w.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            var more = raised.Messages.Where(said.Add)
-                             .Select(m => new Notice(Explain.KerfWarning, Explain.GeneralWarning) { Detail = m, Unexplained = true }).ToList();
-            if (more.Count > 0)
+            try
             {
-                value = value with { Warnings = [.. value.Warnings, .. more] };
+                return operation.Evaluate(inputs);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (ModelingException e)
-        {
-            value = ErrorValue.From(e.Diagnostics);
-        }
-        catch (Exception e)
-        {
-            value = new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
+            catch (OperationCanceledException)
             {
-                Detail = e.Message,
-                Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
-            };
-        }
+                throw;
+            }
+            catch (ModelingException e)
+            {
+                return ErrorValue.From(e.Diagnostics);
+            }
+            catch (Exception e)
+            {
+                return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
+                {
+                    Detail = e.Message,
+                    Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
+                };
+            }
+        });
 
         return Explain.Value(operation.Id, operation.DisplayName, inputs, value);
     }

@@ -110,7 +110,7 @@ public static class Explain
             ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
              $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges. Kerf's words below say the most that fits.")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
-            ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : $"a length of {c.Mm("length")}")}.",
+            ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
         new(["op.fillet", "op.chamfer", "sketch.round-corners"], ["modeling.mixed-dimensions"], c =>
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
@@ -130,7 +130,7 @@ public static class Explain
 
         // A draft.
         new(["op.draft"], ["modeling.draft-failed", "draft.*", "feature.*"], c =>
-            ($"The draft can't tilt {Of(c.Where, c.Count("faces"), "face")} by {(c.Number("angle") is { } a ? $"{NumberValue.Format(a)}°" : "this angle")}.",
+            ($"The draft can't tilt {Of(c.Where, c.Count("faces"), "face")} by {(c.Number("angle") is { } a ? $"{NumberValue.Format(a)}°" : "this angle")}{Unnamed(c.Where)}.",
              "Draft only flat faces and the sides of cylinders and cones, by a smaller angle, about a neutral plane that crosses them.")),
 
         // A loft or sweep.
@@ -215,17 +215,21 @@ public static class Explain
             return ReferenceEquals(where, error.Where) ? error : error with { Where = where };
         }
 
-        // Where Kerf names nothing, a fillet's, chamfer's or draft's places are the edges or faces it was given: Swarf
-        // knows those, and the view can show them (Kerf names the edges only when they're too large).
+        // Kerf's words number a fillet's or chamfer's edges among those it was given; Swarf's, in the solid.
+        var countsGiven = where.Count > 0 && operation is "op.fillet" or "op.chamfer" && error.Detail is not null;
+
+        // Where Kerf names nothing, a fillet's, chamfer's or draft's places are the edges or faces it was given, marked
+        // as given: Swarf knows those, but not that they're the ones at fault, and says so (the view mustn't draw them as
+        // the failure).
         if (where.Count == 0 && Selected(operation, inputs) is { Count: > 0 } given)
         {
-            where = Numbered(Place.Of(given), inputs);
+            where = [.. Numbered(Place.Of(given), inputs).Select(p => p with { Source = PlaceSource.Given })];
         }
 
         var codes = error.KerfCodes.Count > 0 ? error.KerfCodes : [error.Code];
         var noun = Noun(operation, display);
         var said = Say(Errors, new Case(operation, noun, inputs, where, codes)) ?? ($"Kerf couldn't build this {noun}.", null);
-        return error with { Message = said.Message, Try = said.Try, Where = where, Unexplained = false };
+        return error with { Message = said.Message, Try = said.Try, Where = where, DetailCountsGiven = countsGiven, Unexplained = false };
     }
 
     // The edges or faces an operation that works on a selection was given.
@@ -301,13 +305,20 @@ public static class Explain
         _ => "join",
     };
 
-    // "edges 0, 4 and 7", "12 of its 14 edges", "its 3 edges".
+    // "edges 0, 4 and 7", "12 of its 14 edges", "its 3 edges"; and where Kerf named none, "the 4 edges it was given
+    // (edges 1, 5, 9 and 11)", never as if those were the ones at fault.
     private static string Of(IReadOnlyList<Place> where, int total, string kind)
     {
         var numbered = where.Where(p => p.Number is not null).Select(p => p.Number!.Value).Order().ToList();
         if (where.Count == 0)
         {
             return total switch { 0 => $"its {kind}s", 1 => $"its {kind}", _ => $"its {total} {kind}s" };
+        }
+
+        if (where.All(p => p.Source == PlaceSource.Given))
+        {
+            var given = where.Count == 1 ? $"the {kind} it was given" : $"the {where.Count} {kind}s it was given";
+            return numbered.Count == 0 ? given : $"{given} ({(numbered.Count == 1 ? kind : kind + "s")} {Numbers(numbered)})";
         }
 
         var count = where.Count == 1 ? $"1 {kind}" : $"{where.Count} {kind}s";
@@ -317,11 +328,16 @@ public static class Explain
             return of;
         }
 
-        var names = numbered.Count <= 6
-            ? Join(numbered.Select(n => n.ToString(CultureInfo.InvariantCulture)))
-            : $"{string.Join(", ", numbered.Take(5).Select(n => n.ToString(CultureInfo.InvariantCulture)))} and {numbered.Count - 5} more";
-        return $"{of} ({(numbered.Count == 1 ? kind : kind + "s")} {names})";
+        return $"{of} ({(numbered.Count == 1 ? kind : kind + "s")} {Numbers(numbered)})";
     }
+
+    // Where the places are only what the node was given, the message says Kerf didn't say which failed.
+    private static string Unnamed(IReadOnlyList<Place> where) =>
+        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "; Kerf didn't say which failed" : "";
+
+    private static string Numbers(List<int> numbered) => numbered.Count <= 6
+        ? Join(numbered.Select(n => n.ToString(CultureInfo.InvariantCulture)))
+        : $"{string.Join(", ", numbered.Take(5).Select(n => n.ToString(CultureInfo.InvariantCulture)))} and {numbered.Count - 5} more";
 
     private static string Join(IEnumerable<string> items)
     {
@@ -332,8 +348,11 @@ public static class Explain
 
     // ----- Places
 
-    /// <summary>The places numbered against the inputs' solids and sketches: an edge Kerf names is found among the first
-    /// input's edges that has it, and takes its number there.</summary>
+    /// <summary>
+    /// The places numbered against the inputs' solids and sketches: a shape Kerf names is found among the first input's
+    /// edges (or faces, or corners) that has it, and takes its number there. Where the operation has more than one shape
+    /// input, the place says which: "the tool's edge 7".
+    /// </summary>
     private static IReadOnlyList<Place> Numbered(IReadOnlyList<Place> places, Operations.Inputs? inputs)
     {
         if (inputs is null || places.All(p => p.Number is not null || p.Shape is null))
@@ -341,39 +360,57 @@ public static class Explain
             return places;
         }
 
-        var shapes = inputs.All.Select(v => v switch { PartValue p => (ModelShape?)p.Part, SketchValue s => s.Sketch, _ => null }).OfType<ModelShape>().ToList();
-        return [.. places.Select(p => p.Number is null && p.Shape is { } shape && NumberIn(shapes, shape, p.Kind) is { } n ? Describe(shape, n) : p)];
-    }
+        var shapes = inputs.All.Select(v => (v.Key, Shape: v.Value switch { PartValue p => (ModelShape?)p.Part, SketchValue k => k.Sketch, _ => null }))
+                           .Where(x => x.Shape is not null).ToList();
+        var named = shapes.Count > 1;
 
-    private static int? NumberIn(IEnumerable<ModelShape> inputs, Shape shape, string kind)
-    {
-        foreach (var input in inputs)
+        // Each input's edges, faces or corners, listed once however many places look in them.
+        var lists = new Dictionary<(string Input, string Kind), List<Shape>>();
+        List<Shape> All(string input, ModelShape shape, string kind)
         {
-            var all = kind switch
+            if (!lists.TryGetValue((input, kind), out var all))
             {
-                "edge" => input.Edges().Select(e => e.AsShape()).ToList(),
-                "face" => input.Faces().Select(f => f.AsShape()).ToList(),
-                "vertex" => input.Vertices().Select(v => v.AsShape()).ToList(),
-                _ => [],
-            };
-            for (var i = 0; i < all.Count; i++)
-            {
-                if (all[i].IsSame(shape))
+                lists[(input, kind)] = all = kind switch
                 {
-                    return i;
-                }
+                    "edge" => [.. shape.Edges().Select(e => e.AsShape())],
+                    "face" => [.. shape.Faces().Select(f => f.AsShape())],
+                    "vertex" => [.. shape.Vertices().Select(v => v.AsShape())],
+                    _ => [],
+                };
             }
+
+            return all;
         }
 
-        return null;
+        Place Number(Place place)
+        {
+            if (place.Number is not null || place.Shape is not { } shape)
+            {
+                return place;
+            }
+
+            foreach (var (input, of) in shapes)
+            {
+                var at = All(input, of!, place.Kind).FindIndex(s => s.IsSame(shape));
+                if (at >= 0)
+                {
+                    return Describe(shape, at, named ? input : null) with { Source = place.Source };
+                }
+            }
+
+            return place;
+        }
+
+        return [.. places.Select(Number)];
     }
 
     /// <summary>
     /// A shape of Kerf's as a place: "edge 7, a 12 mm line at (0, 5, 10)", "face 2, a flat face of 1200 mm² at (0, 0,
     /// 20)", or without its number where it isn't one of an input's.
     /// </summary>
-    public static Place Describe(Shape shape, int? number)
+    public static Place Describe(Shape shape, int? number, string? input = null)
     {
+        var whose = input is null ? "" : $"the {input}'s ";
         try
         {
             if (shape.TryAs<Edge>(out var edge))
@@ -385,7 +422,7 @@ public static class Explain
                     GeomType.Circle => $"an arc of radius {Mm(edge.Radius)}, {Mm(edge.Length)} long",
                     var t => $"a {Mm(edge.Length)} {Words(t)} edge",
                 };
-                return new Place($"{(number is { } n ? $"edge {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "edge", Number = number, At = at };
+                return new Place($"{(number is { } n ? $"{whose}edge {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "edge", Number = number, At = at, Input = input };
             }
 
             if (shape.TryAs<Face>(out var face))
@@ -397,13 +434,13 @@ public static class Explain
                     GeomType.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
                     var t => $"a {Words(t)} face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
                 };
-                return new Place($"{(number is { } n ? $"face {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "face", Number = number, At = at };
+                return new Place($"{(number is { } n ? $"{whose}face {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "face", Number = number, At = at, Input = input };
             }
 
             if (shape.TryAs<Vertex>(out var vertex))
             {
                 var at = vertex.Center();
-                return new Place($"{(number is { } n ? $"corner {n} " : "a corner ")}at {Point(at)}") { Shape = shape, Kind = "vertex", Number = number, At = at };
+                return new Place($"{(number is { } n ? $"{whose}corner {n} " : "a corner ")}at {Point(at)}") { Shape = shape, Kind = "vertex", Number = number, At = at, Input = input };
             }
 
             var centre = shape.Center();
@@ -412,7 +449,7 @@ public static class Explain
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
         {
             // A shape Kerf can't measure is still a place: the view can draw it, though the words can't say more.
-            return new Place(number is { } n ? $"shape {n}" : "a shape Kerf named") { Shape = shape, Number = number };
+            return new Place(number is { } n ? $"{whose}shape {n}" : "a shape Kerf named") { Shape = shape, Number = number, Input = input };
         }
     }
 

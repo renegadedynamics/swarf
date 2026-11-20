@@ -354,7 +354,7 @@ public sealed class UiTests
         Assert.StartsWith("A fillet of radius 50 mm is too large", error.Message, StringComparison.Ordinal);
         Assert.Equal($"Try: {error.Try}", Find<TextBlock>(view, "Result.error.try").Text);
         Assert.StartsWith("Where: edge ", Find<TextBlock>(view, "Result.error.where").Text, StringComparison.Ordinal);
-        Assert.Equal($"Kerf: {error.Detail}", Find<TextBlock>(view, "Result.error.detail").Text);
+        Assert.Equal($"Kerf (numbering the edges among those given): {error.Detail}", Find<TextBlock>(view, "Result.error.detail").Text);
         Assert.DoesNotContain(error.Detail!, error.Message, StringComparison.Ordinal);
     }
 

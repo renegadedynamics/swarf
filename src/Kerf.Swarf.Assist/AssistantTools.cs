@@ -245,7 +245,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: {Result(v)}");
                 if (v is ErrorValue e)
                 {
-                    Explained(text, e.Try, e.Where, e.Detail, all: true);
+                    Explained(text, e.Try, e.Where, e.Detail, e.DetailCountsGiven, all: true);
                 }
 
                 break;
@@ -253,8 +253,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning.Message} ({warning.Code})");
-            Explained(text, warning.Try, warning.Where, warning.Detail, all: true);
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+            Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
 
         return text.ToString();
@@ -264,7 +264,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// Under an error or warning, for an assistant to act on (D17): what to try, every place it concerns (or the first
     /// few), and Kerf's own words, marked as Kerf's.
     /// </summary>
-    private static void Explained(StringBuilder text, string? tryThis, IReadOnlyList<Place> where, string? detail, bool all)
+    private static void Explained(StringBuilder text, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven, bool all)
     {
         if (tryThis is not null)
         {
@@ -273,12 +273,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         if (where.Count > 0)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"  Where: {(all ? string.Join("; ", where.Select(p => p.Description)) : NodeText.Places(where))}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"  {NodeText.WhereLabel(where)}: {(all ? string.Join("; ", where.Select(p => p.Description)) : NodeText.Places(where))}.");
         }
 
-        if (detail is not null)
+        if (!string.IsNullOrWhiteSpace(detail))
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"  Kerf: {detail}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"  {NodeText.DetailLabel(countsGiven)}: {detail}");
         }
     }
 
@@ -295,6 +295,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var text = new StringBuilder();
         var nodes = AllNodes().ToList();
         string Named(Node node) => $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" ({n})" : "")}";
+        void Warned(Node node, Value v)
+        {
+            foreach (var warning in v.Warnings)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(node)}: {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+                Explained(text, warning.Try, warning.Where, warning.Detail, false, all: false);
+            }
+        }
 
         // What waits on each failure: the nodes not run because of it, by the failure's root (D17's cause).
         var waiting = nodes.Where(n => workspace.State.ResultOf(n.Id) is ErrorValue { IsNotRun: true, Cause: not null })
@@ -308,7 +316,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     break;
                 case ErrorValue e:
                     text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(node)}: {e.Message} ({e.Code})");
-                    Explained(text, e.Try, e.Where, e.Detail, all: false);
+                    Explained(text, e.Try, e.Where, e.Detail, e.DetailCountsGiven, all: false);
+                    Warned(node, e);
                     if (waiting.GetValueOrDefault(node.Id) is { Count: > 0 } after)
                     {
                         text.AppendLine(CultureInfo.InvariantCulture, $"  Not run until it's fixed: {string.Join(", ", after.Select(Named))}.");
@@ -316,12 +325,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
                     break;
                 case { Warnings.Count: > 0 } v:
-                    foreach (var warning in v.Warnings)
-                    {
-                        text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(node)}: {warning.Message} ({warning.Code})");
-                        Explained(text, warning.Try, warning.Where, warning.Detail, all: false);
-                    }
-
+                    Warned(node, v);
                     break;
             }
         }

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
@@ -192,7 +193,8 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         }
     }
 
-    private static bool Applies(ModelShape part, ShapeType type, IEnumerable<Selector.Step> steps)
+    // A probe: its selection is thrown away, so anything Kerf warns in it isn't the node's (KerfWarnings.Probe).
+    private static bool Applies(ModelShape part, ShapeType type, IEnumerable<Selector.Step> steps) => KerfWarnings.Probe(() =>
     {
         try
         {
@@ -203,7 +205,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         {
             return false;
         }
-    }
+    });
 
     // ----- C#
 

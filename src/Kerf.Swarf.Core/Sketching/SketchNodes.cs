@@ -867,7 +867,7 @@ public static partial class SketchNodes
                 ? byLine[k - 1] : (NodeId?)null;
             foreach (var node in all)
             {
-                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim()) { Cause = at }
+                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim()) { Cause = at, Detail = (outcome.Result as ErrorValue)?.Detail }
                     : ErrorValue.NotRun("the sketch's drawing", null, at ?? sketch.Id);
             }
 
