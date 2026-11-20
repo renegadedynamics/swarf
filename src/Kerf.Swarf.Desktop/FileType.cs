@@ -58,8 +58,7 @@ internal static partial class FileType
     public static void Unregister()
     {
         using var classes = Registry.CurrentUser.OpenSubKey(Classes, writable: true);
-        using var fileExts = Registry.CurrentUser.OpenSubKey(FileExts);
-        if (classes is not null && FileTypeRegistry.Unregister(classes, fileExts, Program))
+        if (classes is not null && FileTypeRegistry.Unregister(classes, Program))
         {
             Changed();
         }

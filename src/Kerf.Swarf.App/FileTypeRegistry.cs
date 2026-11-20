@@ -61,11 +61,16 @@ public static class FileTypeRegistry
         return true;
     }
 
-    /// <summary>The uninstaller's: removes the keys Swarf wrote if .swarf files still open with this Swarf; another
-    /// program's claim, or another copy of Swarf's, is left alone. True if it removed them.</summary>
-    public static bool Unregister(RegistryKey classes, RegistryKey? fileExts, string program)
+    /// <summary>
+    /// The uninstaller's: removes the keys Swarf wrote if they still open this Swarf. It judges only what Swarf wrote
+    /// (.swarf's class and Swarf.Graph's command), not Explorer's UserChoice: with the program about to be deleted, a
+    /// class of Swarf's left behind would open a program that's gone, whatever the maker chose in Open with (and a maker
+    /// who chose Swarf by browsing to it has a UserChoice naming another id for it). Only the update's decision respects
+    /// UserChoice. Another program's claim, or another copy of Swarf's, is left alone. True if it removed them.
+    /// </summary>
+    public static bool Unregister(RegistryKey classes, string program)
     {
-        if (Standing(classes, fileExts, program) != FileTypeClaim.Standing.Ours)
+        if (Standing(classes, null, program) != FileTypeClaim.Standing.Ours)
         {
             return false;
         }

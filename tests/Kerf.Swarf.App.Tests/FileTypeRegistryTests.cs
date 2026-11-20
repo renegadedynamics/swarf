@@ -58,7 +58,7 @@ public sealed class FileTypeRegistryTests
 
             Assert.Equal(FileTypeClaim.Standing.Elsewhere, FileTypeRegistry.Standing(classes, fileExts, Program));
             Assert.False(FileTypeRegistry.Associate(classes, fileExts, Program, Icon, afterUpdate: true));
-            Assert.False(FileTypeRegistry.Unregister(classes, fileExts, Program));
+            Assert.False(FileTypeRegistry.Unregister(classes, Program));
             using (var extension = classes.OpenSubKey(".swarf"))
             {
                 Assert.Equal("Editor.Document", extension?.GetValue("") as string);
@@ -84,6 +84,17 @@ public sealed class FileTypeRegistryTests
                 Assert.Equal("changed by hand", command?.GetValue("") as string); // not rewritten
             }
 
+            // Uninstalling with that choice still made: Swarf's own classes go all the same, as they'd open a program
+            // that's gone (only the update's decision respects UserChoice), and Explorer's choice is the maker's, left.
+            FileTypeRegistry.Register(classes, Program, Icon);
+            Assert.True(FileTypeRegistry.Unregister(classes, Program));
+            Assert.Null(classes.OpenSubKey(".swarf"));
+            Assert.Null(classes.OpenSubKey("Swarf.Graph"));
+            using (var choice = fileExts.OpenSubKey(@".swarf\UserChoice"))
+            {
+                Assert.Equal("Applications\\Editor.exe", choice?.GetValue("ProgId") as string);
+            }
+
             // The choice taken away again, Swarf's own once more: the uninstaller removes Swarf's keys and only those.
             fileExts.DeleteSubKeyTree(".swarf");
             FileTypeRegistry.Register(classes, Program, Icon);
@@ -92,7 +103,7 @@ public sealed class FileTypeRegistryTests
                 other.SetValue("", "Other.Step");
             }
 
-            Assert.True(FileTypeRegistry.Unregister(classes, fileExts, Program));
+            Assert.True(FileTypeRegistry.Unregister(classes, Program));
             Assert.Null(classes.OpenSubKey(".swarf"));
             Assert.Null(classes.OpenSubKey("Swarf.Graph"));
             using (var other = classes.OpenSubKey(".step"))
