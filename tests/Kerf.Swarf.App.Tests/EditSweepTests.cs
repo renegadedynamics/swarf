@@ -150,7 +150,8 @@ public sealed class EditSweepTests
 
         Assert.True(failures.Count == 0, $"{failures.Count} of {edits} edits changed something unsaid:\n{string.Join("\n", failures.Take(40))}");
         Assert.True(edits > 30 && compared > edits, $"{name}: only {edits} edits, {compared} nodes compared.");
-        TestContext.Current.SendDiagnosticMessage($"{name}: {edits} edits, {compared} node results compared.");
+        // How much was covered, in the test's output (dotnet test --logger "console;verbosity=detailed").
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {edits} edits, {compared} node results compared.");
 
         async Task Check(string edit, AppState after, NodeId? deleted = null, string? question = null)
         {
