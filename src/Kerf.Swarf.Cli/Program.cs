@@ -172,12 +172,9 @@ public static class Program
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
-        if (!ReferenceEquals(before, workspace.State.Graph))
-        {
-            await GraphFiles.Save(path, workspace.State.Graph).ConfigureAwait(false);
-        }
-
-        return said.TrimEnd();
+        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6).
+        var note = await GraphFiles.SaveIfEdited(path, workspace, before).ConfigureAwait(false);
+        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)

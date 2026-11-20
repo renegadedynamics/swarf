@@ -85,7 +85,7 @@ public static class DocScenes
         ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | thickness=2 mm"),
         ["engraved-plate"] = v => Script(v,
             "part.box | length=60 mm; width=20 mm; height=5 mm | plate",
-            "select.faces | steps=.GroupBy(Axis.Z).Last()",
+            "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
             "sketch.text | text=\"Swarf\"; size=10 mm",
             "sketch.place | plane=@2",
             "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),

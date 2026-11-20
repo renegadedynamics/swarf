@@ -246,12 +246,9 @@ public static class McpTools
             var files = new FileWorkspace(await GraphFiles.Load(file).ConfigureAwait(false), Path.GetFileName(file));
             var before = files.State.Graph;
             var said = await work(new AssistantTools(files)).ConfigureAwait(false);
-            if (!ReferenceEquals(before, files.State.Graph))
-            {
-                await GraphFiles.Save(file, files.State.Graph).ConfigureAwait(false);
-            }
-
-            return Text(said);
+            // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6).
+            var note = await GraphFiles.SaveIfEdited(file, files, before).ConfigureAwait(false);
+            return Text(note is null ? said : $"{said.TrimEnd()}\n{note}");
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)
         {

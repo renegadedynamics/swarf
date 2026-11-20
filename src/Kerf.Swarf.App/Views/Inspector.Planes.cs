@@ -32,7 +32,7 @@ public sealed partial class Inspector
         var (start, distance) = PlaneArguments.Split(argument ?? (p.Default is { } d ? new Literal(d) : null));
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
-        var isSelector = start is Call { Operation: var operation } && Selectors.OfOperation(operation) is not null;
+        var isSelector = start is Selector;
         var waiting = _picking.TryGetValue((node.Id, p.Name), out var had) && Literals.Same(had, argument) && !isSelector;
         if (!waiting)
         {
@@ -94,10 +94,10 @@ public sealed partial class Inspector
         };
         panel.Children.Add(combo);
 
-        // A face's or an edge's selector, edited as any inline selector is: its solid, its steps, what it selects.
-        if (start is Call selector && Selectors.OfOperation(selector.Operation) is not null)
+        // A face's or an edge's selector, edited as any selector written into an input is: its shape, its steps, what it selects.
+        if (start is Selector selector)
         {
-            panel.Children.Add(SelectorEditor(node, p, selector));
+            panel.Children.Add(SelectorEditor(node, p.Name, selector));
         }
 
         if (plane)

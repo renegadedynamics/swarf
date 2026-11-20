@@ -208,14 +208,12 @@ public sealed partial class Inspector : UserControl
             }
 
 
-            if (selectorNode is { } of && p.Name == "steps")
+            if (selectorNode is { } of && p.Name == "select")
             {
-                var input = node.Arguments.TryGetValue("shape", out var shape) ? Shown.SolidOf(S, node.Id, shape) : null;
-                _parameters.Children.Add(Field("Steps", StepsEditor(node, null, node.Arguments, of, input), p.Documentation));
-            }
-            else if (selectorNode is not null && p.Name == "fingerprint")
-            {
-                continue; // kept by the steps editor and the "remember" button, not typed
+                // An Edges or a Faces node is a named selector (D4): it holds one, edited here, and never a reference to
+                // another node's selection, so there is no list of where it comes from.
+                _parameters.Children.Add(Field(p.DisplayName,
+                    node.Arguments.GetValueOrDefault(p.Name) is Selector own ? SelectorEditor(node, null, own) : NewSelector(node, of), p.Documentation));
             }
             else if (!op.Uses(p, node.Arguments))
             {
@@ -735,7 +733,9 @@ public sealed partial class Inspector : UserControl
                     ProblemKind.Warning, () => ProblemText.Of(warning));
         }
 
-        if (value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+        // A selection unlike what its selector selected when made, or a selector that recorded nothing (D6): one press
+        // accepts what the node's selectors select now.
+        if (value.Warnings.Any(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered))
         {
             var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Remember(s, node.Id)));
             remember.Name = "Remember";
@@ -744,36 +744,26 @@ public sealed partial class Inspector : UserControl
         }
     }
 
-    /// <summary>Re-remembers the fingerprints of a node's selectors (its own, or those in its parameters), as one step.</summary>
-    private AppState Remember(AppState s, NodeId id)
+    /// <summary>Has each of a node's selectors (its own, one written into an input, or a face's that a plane is moved
+    /// along the normal of: D10) remember what it selects now, as one undo step. One that can't be worked out is left as
+    /// it is; with none changed, nothing is.</summary>
+    private static AppState Remember(AppState s, NodeId id)
     {
         if (s.Graph.Find(id) is not { } place)
         {
             return s;
         }
 
-        var node = place.Node;
-        string Print(IReadOnlyDictionary<string, Argument> arguments, SelectorOf of) =>
-            arguments.TryGetValue("shape", out var shape) && Shown.SolidOf(s, id, shape) is { } input && Selectors.StepsOf(arguments) is { } steps
-                ? Selectors.FingerprintOf(input.Part, of, steps)
-                : "";
-        var changed = node;
-        if (Selectors.OfOperation(node.Operation) is { } own)
+        var changed = place.Node;
+        foreach (var name in place.Node.Arguments.Keys)
         {
-            changed = changed.WithArgument("fingerprint", new Literal(new TextValue(Print(node.Arguments, own))));
-        }
-
-        foreach (var (name, argument) in node.Arguments)
-        {
-            // An inline selector, or a face's a plane is moved along the normal of (D10).
-            if (PlaneArguments.SelectorIn(argument) is { } call && Selectors.OfOperation(call.Operation) is { } of)
+            if (Selectors.In(changed, name) is { } selector && Selectors.Remembering(s, id, selector) is var now && !Equals(now, selector))
             {
-                changed = changed.WithArgument(name, PlaneArguments.WithSelector(argument,
-                    call with { Arguments = call.Arguments.SetItem("fingerprint", new Literal(new TextValue(Print(call.Arguments, of)))) }));
+                changed = Selectors.With(changed, name, now) ?? changed;
             }
         }
 
-        return Commands.Edit(s, s.Graph.Replace(changed));
+        return ReferenceEquals(changed, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(changed));
     }
 
     private void PartProperties(Part part)

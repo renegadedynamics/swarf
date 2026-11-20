@@ -98,12 +98,18 @@ public static class Selectors
         Remembering(s, at, new Selector(of, shape, steps, null));
 
     /// <summary>
-    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: the top ones of the node
-    /// before it, by reference (D1 of docs/format-4.md), with what they select now remembered (C14). Null with no node
-    /// before it: there is nothing to select of, so there is no selector to make, and the input says what it needs.
+    /// A new selector for one of a node's inputs, as the inspector's "A selector" makes it: the top ones of the nearest
+    /// solid or sketch above it, by reference (D1 of docs/format-4.md), with what they select now remembered (C14). The
+    /// nearest shape, as a new node's lead is found (<see cref="Chains.Above"/>), not simply the node before: a Number
+    /// or a selection there is stepped over, and from a block or a function's body it is what the block works on or the
+    /// function's input. Null with no shape above it: there is nothing to select of, so there is no selector to make,
+    /// and the input says what it needs.
     /// </summary>
-    public static Selector? New(AppState s, NodeId node, ValueKind kind) =>
-        Tree.Before(s.Graph, node) is { } before ? Make(s, node, Of(kind), Top, new NodeReference(before)) : null;
+    public static Selector? New(AppState s, Registry registry, NodeId node, ValueKind kind) =>
+        s.Graph.Find(node) is { } place &&
+        Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Sketch) is { } shape
+            ? Make(s, node, Of(kind), Top, shape.Reference)
+            : null;
 
     // ----- A node's selector
 

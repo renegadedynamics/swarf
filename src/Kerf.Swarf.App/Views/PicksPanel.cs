@@ -163,9 +163,11 @@ public sealed class PicksPanel : UserControl
         }
 
         var registry = _store.Registry;
-        string Fingerprint() => Selectors.FingerprintOf(picks.Part, picks.Of, chosen);
+        // What the chosen rule selects of the picked shape now: what the new selector remembers (D6), so it is never made
+        // without it.
+        Expectation? Selected() => Selectors.ExpectOf(picks.Part, picks.Of, chosen);
         void Add(string operation) =>
-            _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Fingerprint(), picks.Source));
+            _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Selected(), picks.Source));
 
         // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
         if (picks.Of == SelectorOf.Edges && picks.Part is not Sketch)
@@ -201,7 +203,7 @@ public sealed class PicksPanel : UserControl
             foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
             {
                 actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
-                    _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Fingerprint(), picks.Source))));
+                    _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Selected(), picks.Source))));
             }
         }
 
@@ -231,8 +233,8 @@ public sealed class PicksPanel : UserControl
             "shell" => "op.shell",
             _ => Selectors.OperationOf(picks.Of),
         };
-        var fingerprint = Selectors.FingerprintOf(picks.Part, picks.Of, steps);
-        store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, fingerprint, picks.Source));
+        var selected = Selectors.ExpectOf(picks.Part, picks.Of, steps);
+        store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
     }
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>

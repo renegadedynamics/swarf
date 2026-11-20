@@ -67,10 +67,11 @@ public sealed class CommandLineTests : IDisposable
     }
 
     [Fact]
-    public async Task A_selector_is_written_with_what_it_selected_and_a_file_holding_none_is_filled_and_saved_when_first_worked_out()
+    public async Task A_selector_is_written_with_what_it_selected_and_a_file_holding_none_is_filled_by_an_edit_and_never_written_by_a_read()
     {
         // D6 of docs/format-4.md: a selector is never stored without what it selected when made, or the word that it
-        // holds none; and the first good result fills that in, here by any command that works the graph out.
+        // holds none; and the first good result fills that in. A command that only reads works it out for its reply and
+        // says the file still holds none, but never writes the file it read; the next edit saves it filled.
         var graph = File("rounded.swarf");
         await Program.Run(["new", graph]);
         await Program.Run(["add", graph, "Box", "length=40 mm", "width=30 mm", "height=10 mm", "--name", "plate"]);
@@ -82,17 +83,29 @@ public sealed class CommandLineTests : IDisposable
         Assert.DoesNotContain("unset", text);
         Assert.DoesNotContain("ParallelTo", text); // steps are data in the file; Kerf's spelling is the tools' text only
 
-        // The same file as a hand might write it, with nothing remembered: checking it works it out, fills it and saves.
+        // The same file as a hand might write it, with nothing remembered: checking it works it out and says so, and
+        // leaves the file byte for byte as it was.
         var start = text.IndexOf("\"expect\": {", StringComparison.Ordinal);
         var end = text.IndexOf("\"radius\"", start, StringComparison.Ordinal);
         var close = text.LastIndexOf('}', text.LastIndexOf('}', end) - 1); // the expectation's own closing brace
         var unset = text[..start] + "\"expect\": \"unset\"" + text[(close + 1)..];
         await System.IO.File.WriteAllTextAsync(graph, unset, TestContext.Current.CancellationToken);
         Assert.Null(Assert.IsType<Selector>(GraphFile.Read(unset).Nodes[1].Arguments["edges"]).Expect);
-        var check = await Program.Run(["check", graph]);
-        Assert.Contains("No errors or warnings", check);
+        foreach (var read in new[] { "check", "show" })
+        {
+            var said = await Program.Run([read, graph]);
+            Assert.Contains("NOTE 1 selector in this file holds nothing of what it selected when made (\"expect\": \"unset\")", said);
+            Assert.Contains("this command only reads", said);
+            Assert.Equal(unset, await System.IO.File.ReadAllTextAsync(graph, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Contains("No errors or warnings", await Program.Run(["check", graph]));
+
+        // An edit saves the file, and with it what the selector selects.
+        await Program.Run(["set", graph, "rounded", "radius=3 mm"]);
         var filled = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
         Assert.Equal(4, Assert.IsType<Selector>(filled.Nodes[1].Arguments["edges"]).Expect!.Count);
+        Assert.DoesNotContain("NOTE", await Program.Run(["check", graph]));
 
         // A file with a selector that has no "expect" at all is refused, saying so.
         var none = System.Text.RegularExpressions.Regex.Replace(unset, ",\\s*\"expect\": \"unset\"", "");

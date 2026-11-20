@@ -190,6 +190,11 @@ public static class Reference
         {
             text.Append("\n## In C#\n\nExporting a graph as C# (the palette's **Export as C#…**) writes this node as Kerf's call, with ")
                 .Append("the parameters' values in place of their names:\n\n```csharp\n").Append(code).Append("\n```\n");
+            if (op.Chain.Base is { } @base && Chain.IsSelection(op.Parameter(@base)!.Kind))
+            {
+                // Kerf's call takes the solid and its edges; the node takes only the selection, which knows its solid (D4).
+                text.Append($"\n`{SolidOfSelection}` is the solid the {Md(op.Parameter(@base)!.DisplayName.ToLowerInvariant())} are selected of: the selector's **Of**.\n");
+            }
         }
 
         return text.ToString();
@@ -222,30 +227,51 @@ public static class Reference
     /// reference to the node before it, or the nearest above that gives what it takes; a selector of that node's top
     /// for edges and faces; and a Join's, a Cut's or an Intersect's target, the nearest solid above its tool that the
     /// tool wasn't made from.</summary>
-    private static string Default(Operation op, Parameter p) => p switch
+    private static string Default(Operation op, Parameter p)
     {
-        { Default: { } value } => p.Shown(value),
-        { Lead: true } => "the node before it (the nearest above that fits)",
-        _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
-            $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
-        { DefaultSteps: { } steps } => $"the {(p.Kind == ValueKind.Edges ? "edges" : "faces")} of the node before it by `{steps}`",
-        { Kind: ValueKind.Edges } => "the top edges of the node before it",
-        { Kind: ValueKind.Faces } => "the top faces of the node before it",
-        { OnlyWhen: not null } => "found for you",
-        _ => "none: give one",
-    };
+        var what = p.Kind == ValueKind.Edges ? "edges" : "faces";
+        // A fillet's edges, a shell's openings (D4): the solid is the selector's, so a sketch above is stepped over.
+        var of = op.Chain.Base == p.Name ? "the nearest solid above it" : "the nearest solid or sketch above it";
+        return p switch
+        {
+            { Default: { } value } => p.Shown(value),
+            // An Edges or a Faces node holds its own selector, never another node's selection.
+            _ when BuiltIn.IsSelectorNode(op.Id) && Chain.IsSelection(p.Kind) => $"a selector of all the {what} of {of}",
+            { Lead: true, DefaultSteps: { } steps } when Chain.IsSelection(p.Kind) =>
+                $"the selection the node before it gives, if it gives {what}; else a selector of the {what} of {of} by `{steps}`",
+            { Lead: true } when Chain.IsSelection(p.Kind) => $"the selection the node before it gives, if it gives {what}; else a selector of the top {what} of {of}",
+            { Lead: true } => "the node before it (the nearest above that fits)",
+            _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
+                $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
+            { DefaultSteps: { } steps } => $"a selector of the {what} of the node before it by `{steps}`",
+            { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the top {what} of the node before it",
+            { OnlyWhen: not null } => "found for you",
+            _ => "none: give one",
+        };
+    }
 
     private static string When(Operation op, Parameter p) =>
         p.OnlyWhen is { } when ? $" Only when {op.Describe(when)}." : "";
 
+    // What the C# sample calls the solid a selection is of, where Kerf's call takes it beside the selection.
+    private const string SolidOfSelection = "solid";
+
     /// <summary>The operation's C# with its parameters' names for values, or null where it's written as statements.</summary>
     private static string? Exported(Operation op)
     {
+        // An Edges or a Faces node is its selector's C#: Kerf's call on the shape it selects of, then its steps.
+        if (BuiltIn.IsSelectorNode(op.Id))
+        {
+            return $"shape.{(op.Output == ValueKind.Edges ? "Edges" : "Faces")}()";
+        }
+
         try
         {
             var names = op.Parameters.ToDictionary(p => p.Name, p => p.Name);
             var literals = op.Parameters.Where(p => p.Default is not null).ToDictionary(p => p.Name, p => p.Default!);
-            return op.Export(new ExportInputs(names, literals));
+            // An operation whose base is a selection is written with the solid the selection is of (D4).
+            var shapes = op.Parameters.Where(p => Chain.IsSelection(p.Kind)).ToDictionary(p => p.Name, _ => SolidOfSelection);
+            return op.Export(new ExportInputs(names, literals, shapes));
         }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException)
         {
