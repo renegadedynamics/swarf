@@ -40,7 +40,14 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input).</summary>
     public string? Note { get; init; }
 
+    /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
+    /// it is. <see cref="Problem"/> says so in words.</summary>
+    public bool Pending { get; init; }
+
     public static Measurement Cannot(string title, string problem) => new(title, [], problem) { Problem = problem };
+
+    /// <summary>A measurement being worked out: no number until it is.</summary>
+    public static Measurement Working(string title) => Cannot(title, "Being measured: no number until it is.") with { Pending = true };
 }
 
 /// <summary>
@@ -65,8 +72,10 @@ public static class Measuring
     /// the size again far finer than a print can show.</summary>
     public const int Places = 4;
 
-    /// <summary>Places a length in inches is given to: millionths, so a size typed as a binary fraction of an inch reads
-    /// back exactly (1/64 in is 0.015625 in, which a box shows in full) and typing it back changes nothing.</summary>
+    /// <summary>Places a length in inches is given to: millionths, so a binary fraction of an inch down to 1/64 in reads
+    /// back exactly (1/64 in is 0.015625 in) and typing it back changes nothing. Finer fractions need more places than
+    /// that and are rounded like any other length: 1/128 in (0.0078125 in) shows as 0.007812 in, half a millionth of
+    /// an inch (an eighth of a micrometre) off.</summary>
     public const int InchPlaces = 6;
 
     private static int PlacesOf(Settings settings) => settings.Length == NumberUnit.Millimetre ? Places : InchPlaces;
@@ -502,9 +511,7 @@ public static class Measuring
                 var apart = (foot - r.Centre).Length;
                 if (apart < Tiny)
                 {
-                    var along = (q.Centre - r.Centre).Length;
-                    return Readings(title, [new("Along the axis", L(along), "the two share an axis"), NearestReading()], $"{L(along)} along one axis",
-                                    along < Tiny ? null : Line(r.Centre, q.Centre, L(along)));
+                    return OneAxis(title, r, q, nearest, near, settings);
                 }
 
                 return Readings(title, [new(CentreToCentre, L(apart), "between the axes"), NearestReading("between the rims")], $"{L(apart)} centre to centre",
@@ -551,6 +558,43 @@ public static class Measuring
                     Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, L(nearest)),
                 };
         }
+    }
+
+    /// <summary>The wording for two round things that share an axis.</summary>
+    public const string SharedAxis = "On one axis", BetweenCircles = "Between the circles' planes";
+
+    /// <summary>
+    /// Two holes or pins on one axis. Two circular edges each lie in a plane square to the axis, so the distance between
+    /// those planes is well defined: a bore's depth, rim to rim. A cylindrical face has no such point: which end of it
+    /// would be "its" place on the axis is arbitrary (it would hang on the sign of its axis's direction), so with a face
+    /// in the pair no distance along the axis is given, only that they share it, their diameters and the nearest
+    /// distance, which is the shapes' own.
+    /// </summary>
+    private static Measurement OneAxis(string title, Round r, Round q, double nearest, (V, V) near, Settings settings)
+    {
+        string L(double mm) => Length(settings, mm);
+        var diameters = new Reading("Diameters", [new Figure(L(2 * r.Radius)), new Figure(L(2 * q.Radius), "and")]);
+        var nearestReading = new Reading(Nearest, L(nearest), nearest < Tiny ? "they touch" : "between the closest points");
+        MeasureMark? nearestLine = nearest < Tiny ? null
+            : new MeasureMark(L(nearest), ((near.Item1 + near.Item2) / 2).F, default) { Lines = [new MeasureLine(near.Item1.F, near.Item2.F)], Points = [near.Item1.F, near.Item2.F] };
+        if (!r.IsFace && !q.IsFace)
+        {
+            var apart = Math.Abs((q.Centre - r.Centre).Dot(r.Axis.Unit));
+            return new Measurement(title, [new(BetweenCircles, L(apart), "along their shared axis"), diameters, nearestReading], $"{L(apart)} between the circles, on one axis")
+            {
+                Mark = apart < Tiny ? null : new MeasureMark(L(apart), ((r.Centre + q.Centre) / 2).F, default)
+                {
+                    Lines = [new MeasureLine(r.Centre.F, q.Centre.F)], Points = [r.Centre.F, q.Centre.F],
+                },
+            };
+        }
+
+        return new Measurement(title,
+            [new(SharedAxis, [], "they share an axis: no distance along it is given, as a cylindrical face has no one place on it"), diameters, nearestReading],
+            $"On one axis, ⌀{L(2 * r.Radius)} and ⌀{L(2 * q.Radius)}")
+        {
+            Mark = nearestLine,
+        };
     }
 
     private static bool Differs(double a, double b) => Math.Abs(a - b) > 1e-6 * Math.Max(1, Math.Abs(a));
