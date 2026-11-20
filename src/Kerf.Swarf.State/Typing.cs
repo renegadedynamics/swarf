@@ -22,6 +22,11 @@ public static class Typing
     public static Expressions.Parsed Read(Graph graph, Node node, Parameter p, string text) =>
         Expressions.ParseField(graph, node.Id, text, FieldKind(node, p));
 
+    /// <summary>What text typed for a number of a kind reads as, seen from a node: as a node's box of that kind reads it
+    /// (sketch mode's sizes typed while drawing, for the dimensions that will hold them).</summary>
+    public static Expressions.Parsed Read(Graph graph, NodeId from, Dimension kind, string text) =>
+        Expressions.ParseField(graph, from, text, kind);
+
     /// <summary>Text typed into a parameter's box, kept: one undo step, or the state as it was if it reads as what's
     /// there already (compared as a value with its typed unit, never as text, which rounds: 0.0313 in isn't 0.03125 in).
     /// The problem, and the state unchanged, if it can't be read.</summary>

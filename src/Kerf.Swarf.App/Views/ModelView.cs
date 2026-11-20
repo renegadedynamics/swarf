@@ -1299,6 +1299,7 @@ public sealed partial class ModelView : UserControl
     /// <summary>The sketch's marks, with sketch mode's preview of what the next click will make (in the hover colour).</summary>
     private void ShowPreview()
     {
+        ShowEntry(); // a size typed follows the pointer
         if (_store.State.Sketching is null || _pointer is not { } pointer)
         {
             Session.Marks = _sketchMarks;

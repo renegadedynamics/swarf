@@ -16,6 +16,14 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// bar above the view until the next thing done there.</summary>
     public SketchSaid? Said { get; init; }
 
+    /// <summary>A size being typed while a shape is drawn (a line's length; a rectangle's width, then its height; a
+    /// circle's diameter; an arc's radius), shown beside the pointer, or none.</summary>
+    public SketchSize? Size { get; init; }
+
+    /// <summary>Sizes typed for the shape being drawn that wait for its last click to be held by their dimensions (an
+    /// arc's radius, typed after its centre): the dimension's kind, and the value as typed.</summary>
+    public IReadOnlyList<(string Kind, Argument Value)> Held { get; init; } = [];
+
     /// <summary>Whether the view shows which ways what's selected is still free to move: set by the bar's count of what's
     /// free, and let go of when the selection changes.</summary>
     public bool ShowingFree { get; init; }
@@ -54,4 +62,8 @@ public sealed record SketchEdit(string Dimension, string Text, bool Whole, strin
 /// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
 /// its icon) or only telling.</summary>
 public sealed record SketchSaid(string Text, bool Problem);
+
+/// <summary>A size being typed while a shape is drawn: the text as it stands, the sizes already typed for it (a
+/// rectangle's width, kept with Tab while its height is typed), and why what was typed couldn't be taken.</summary>
+public sealed record SketchSize(string Text, IReadOnlyList<string> Kept, string? Problem = null);
 

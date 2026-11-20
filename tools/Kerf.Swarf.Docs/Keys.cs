@@ -104,6 +104,11 @@ public static class Keys
                 H("Backspace or Delete", "In a dimension's box: take away the last character, or all of it while it's all selected."),
                 H("Left or Right or Home or End", "In a dimension's box: stop the value being all selected, to type after it."),
                 H("Ctrl+A", "In a dimension's box: select all of it, to type over it."),
+                H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius), beside the pointer. Once you've started, letters are part of it (25 mm, 1 in), not tools."),
+                H("Tab", "While a rectangle's width is typed: keep it, and type its height."),
+                H("Enter", "While a size is typed: place the shape at that size, towards the pointer, with the dimension that holds it."),
+                H("Esc", "While a size is typed: let go of the size; again, of the shape."),
+                H("Backspace or Delete", "While a size is typed: take away its last character."),
                 H("Esc", "Step back: forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode."),
             ],
             "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +

@@ -278,4 +278,44 @@ public sealed class SketchModeUiTests
         Assert.Contains(view.Model.Session.Legend, l => l.Text == Words(SketchMark.Preview));
         window.Close();
     }
+
+    /// <summary>A size typed while drawing (C20): a figure starts it, beside the pointer; letters typed then are part of it,
+    /// not tools; Enter places the line at that length with the dimension that holds it.</summary>
+    [AvaloniaFact]
+    public async Task A_size_typed_while_drawing_is_shown_in_the_view_and_its_keys_are_not_tools()
+    {
+        var (window, view) = Open();
+        var sketch = Kerf.Swarf.Core.Sketching.SketchNodes.Create("point origin (0, 0)\nfix origin");
+        await view.OpenExampleAsync(Kerf.Swarf.Core.Graphs.Graph.Of(sketch), "Example");
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(view);
+        window.KeyPress(Key.L, RawInputModifiers.None, PhysicalKey.L, "l");
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 1, true, false));
+        await Settle(view);
+
+        window.KeyPress(Key.D2, RawInputModifiers.None, PhysicalKey.Digit2, "2");
+        window.KeyPress(Key.R, RawInputModifiers.None, PhysicalKey.R, "r");
+        await Settle(view);
+        Assert.Equal(SketchTool.Line, view.Store.State.Sketching!.Tool); // R typed into the size, not the Rectangle tool
+        var entry = Assert.IsType<Kerf.Swarf.Viewer.EntryBox>(view.Model.Session.Entry);
+        Assert.Equal(("2r", "Length"), (entry.Text, entry.Label));
+
+        window.KeyPress(Key.Back, RawInputModifiers.None, PhysicalKey.Backspace, null);
+        window.KeyPress(Key.D5, RawInputModifiers.None, PhysicalKey.Digit5, "5"); // not orthographic: a figure of the size
+        await Settle(view);
+        Assert.Equal("mm", view.Model.Session.Entry!.Suffix);
+        Assert.False(view.Store.State.View.Orthographic);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Null(view.Model.Session.Entry);
+        Assert.Contains("length line1 = 25 mm", Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch.Id]).Text);
+
+        // Esc lets go of a size first, then the shape.
+        window.KeyPress(Key.D3, RawInputModifiers.None, PhysicalKey.Digit3, "3");
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.Null(view.Store.State.Sketching!.Size);
+        Assert.NotEmpty(view.Store.State.Sketching.Clicks);
+        window.Close();
+    }
 }

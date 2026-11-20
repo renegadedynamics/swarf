@@ -37,12 +37,17 @@ public sealed partial class ModelView
     /// </summary>
     public bool SketchKey(KeyEventArgs e)
     {
-        if (_store.State.Sketching is not { Editing: not null })
+        if (_store.State.Sketching is not { } m)
         {
             return false;
         }
 
         var ctrl = Ui.Ctrl(e);
+        if (m.Editing is null)
+        {
+            return SizeKey(m, e, ctrl);
+        }
+
         Func<AppState, AppState>? edit = e.Key switch
         {
             Key.Enter => st => SketchCommands.EditApply(st, _store.Registry),
@@ -61,6 +66,47 @@ public sealed partial class ModelView
         return true;
     }
 
+    /// <summary>
+    /// A key while a shape is drawn: a figure starts a size (the line's length, the rectangle's width then its height,
+    /// the circle's diameter, the arc's radius), shown beside the pointer; once one is typed, every key that types goes
+    /// into it (so a tool's letter can't fire while a size is typed: 25 mm, 1 in), Tab keeps a rectangle's width for its
+    /// height, Enter places the shape at that size with the dimension that holds it, and Esc lets go of the size (a second
+    /// Esc, of the shape). False for a key that isn't the size's, for it to do what it does in sketch mode.
+    /// </summary>
+    private bool SizeKey(SketchMode m, KeyEventArgs e, bool ctrl)
+    {
+        var typed = ctrl ? null : Printable(e.KeySymbol);
+        if (m.Size is null)
+        {
+            if (typed is not null && SketchCommands.StartsSize(m, typed))
+            {
+                _store.Dispatch(st => SketchCommands.SizeType(st, typed));
+                return true;
+            }
+
+            return false;
+        }
+
+        var snapping = !e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+        Func<AppState, AppState>? size = e.Key switch
+        {
+            Key.Enter when _pointer is { } p => st => SketchCommands.SizeApply(st, new Kerf.Geometry.Point2D(p.X, p.Y), Session.WorldPerPixel(p) * 8, snapping),
+            Key.Enter => st => SketchCommands.SizeApply(st, m.Clicks[^1].At, 0, snapping),
+            Key.Escape => SketchCommands.Escape,
+            Key.Back or Key.Delete => SketchCommands.SizeBack,
+            Key.Tab => SketchCommands.SizeTab,
+            _ when typed is not null => st => SketchCommands.SizeType(st, typed),
+            _ => null,
+        };
+        if (size is null)
+        {
+            return false;
+        }
+
+        _store.Dispatch(size);
+        return true;
+    }
+
     // The text a key types, if it types any: not a control character, and not with Ctrl or Cmd held.
     private static string? Printable(string? symbol) =>
         symbol is { Length: > 0 } s && s.All(c => !char.IsControl(c)) ? s : null;
@@ -69,6 +115,19 @@ public sealed partial class ModelView
     private void ShowEntry()
     {
         var s = _store.State;
+        if (s.Sketching is { Size: { } size, Clicks.Count: > 0 } sizing &&
+            (_pointer ?? new System.Numerics.Vector3((float)sizing.Clicks[^1].At.X, (float)sizing.Clicks[^1].At.Y, 0)) is var pointer)
+        {
+            // A size typed while drawing: beside the pointer (or the last click, with the pointer out of the view), clear
+            // of the shape it draws.
+            Session.Entry = new EntryBox(pointer, size.Text, false)
+            {
+                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, size.Text), Problem = size.Problem,
+                Offset = new System.Numerics.Vector2(18, 22),
+            };
+            return;
+        }
+
         if (s.Sketching is not { Editing: { } edit } m ||
             _sketchNoteSources.FirstOrDefault(n => n.Dimension == edit.Dimension) is not { } note)
         {

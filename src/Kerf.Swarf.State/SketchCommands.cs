@@ -94,7 +94,7 @@ public static partial class SketchCommands
             return s;
         }
 
-        var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null };
+        var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null, Size = null, Held = [] };
         return Selecting(s with { Sketching = chosen }, chosen, tool == SketchTool.Select ? m.Selected : []);
     }
 
@@ -108,7 +108,8 @@ public static partial class SketchCommands
         null => s,
         { Editing: not null } m => s with { Sketching = m with { Editing = null } },
         { Said: not null } m => s with { Sketching = m with { Said = null } },
-        { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [] } },
+        { Size: not null } m => s with { Sketching = m with { Size = null } },
+        { Clicks.Count: > 0 } m => s with { Sketching = m with { Clicks = [], Held = [] } },
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
         { Selected.Count: > 0 } m => Selecting(s, m, []),
         _ => Exit(s),
@@ -210,8 +211,10 @@ public static partial class SketchCommands
             return s;
         }
 
-        // A click anywhere leaves a dimension being typed over as it was, and what the bar said.
-        var m = sketching.Editing is null && sketching.Said is null ? sketching : sketching with { Editing = null, Said = null };
+        // A click anywhere leaves a dimension being typed over as it was, what the bar said, and a size being typed: the
+        // click is where the shape goes.
+        var m = sketching.Editing is null && sketching.Said is null && sketching.Size is null ? sketching
+            : sketching with { Editing = null, Said = null, Size = null };
         s = ReferenceEquals(m, sketching) ? s : s with { Sketching = m };
         var view = SketchView.Of(s, m.Node);
         if (m.Tool == SketchTool.Select)
@@ -241,6 +244,13 @@ public static partial class SketchCommands
             }
         }
 
+        return Place(s, m, view, click, tolerance, snapping);
+    }
+
+    // A point given to the tool drawing (a click, or where a typed size puts it): added to its clicks, and when the tool
+    // has them all, its shape added to the drawing, with the dimensions that hold any sizes typed for it.
+    private static AppState Place(AppState s, SketchMode m, SketchView? view, SketchClick click, double tolerance, bool snapping)
+    {
         var clicks = m.Clicks.Append(click).ToList();
         var needed = m.Tool switch
         {
@@ -264,8 +274,8 @@ public static partial class SketchCommands
         }
 
         var (lines, next) = Shape(s, m, clicks, snapping);
-        var edited = Add(s, m.Node, lines);
-        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next } };
+        var edited = m.Held.Count == 0 ? Add(s, m.Node, lines) : AddHeld(s, m.Node, lines, m.Held);
+        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [] } };
     }
 
     // The drawing's lines for a finished shape, and the clicks to carry on from (a line chain carries on from its end).

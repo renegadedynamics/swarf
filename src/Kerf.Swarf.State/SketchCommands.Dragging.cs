@@ -120,6 +120,11 @@ public static partial class SketchCommands
 
         var view = SketchView.Of(s, m.Node);
         var at = Snap(view, pointer, tolerance, snapping);
+        if (SizedPoint(s, m, pointer, snapping) is { } sized)
+        {
+            at = new SketchClick(sized, null); // a size typed: the shape at that size, towards the pointer
+        }
+
         var strokes = new List<SketchStroke>();
         var notes = new List<SketchNote>();
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
