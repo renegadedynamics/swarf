@@ -1,5 +1,7 @@
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -11,8 +13,66 @@ internal static class S
     public static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
     public static Literal Choice(string c) => new(new ChoiceValue(c));
     public static Literal Vector(double x, double y, double z) => new(new VectorValue(x, y, z));
-    public static Above Up => Above.Instance;
     public static NodeReference Ref(Node node) => new(node.Id);
+
+    /// <summary>
+    /// "The node before", in these tests' shorthand, as <c>above</c> is in the assistants' text: a placeholder that
+    /// <see cref="Linked"/> turns into a reference by id as the graph is put together. A graph holds no such thing
+    /// (docs/format-4.md, D1), and one that reached the evaluator or the file would be refused as an unknown argument.
+    /// </summary>
+    public static Argument Up => TheNodeBefore.Instance;
+
+    private sealed record TheNodeBefore : Argument
+    {
+        public static TheNodeBefore Instance { get; } = new();
+    }
+
+    /// <summary>
+    /// A graph of these nodes, each <see cref="Up"/> made the reference it stands for: to the node before it in its
+    /// block; for the first node of a branch or of a loop's block, to the block's owner (what it works on, D3), which
+    /// is given the node before it as its From unless it has one; for the first node of a group or a list, to the node
+    /// before that. This is the rule by which every graph that held "the node above" was converted, so what these tests
+    /// expect of a graph is what it gave before inputs were references by id.
+    /// </summary>
+    public static Graph Linked(params Node[] nodes) => new(Body(nodes));
+
+    /// <summary>A function's body, linked as <see cref="Linked"/> links a graph's nodes.</summary>
+    public static ISchematiqList<Node> Body(params Node[] nodes) => Link(nodes, null);
+
+    private static ISchematiqList<Node> Link(IReadOnlyList<Node> nodes, NodeId? start)
+    {
+        var linked = new List<Node>();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            var node = nodes[i];
+            var before = i > 0 ? nodes[i - 1].Id : start;
+            var arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Link(a.Value, before, node), StringComparer.Ordinal);
+            var takesFrom = Flow.TakesFrom(node.Operation);
+            if (takesFrom && before is { } given && !arguments.ContainsKey(Flow.From))
+            {
+                arguments = arguments.SetItem(Flow.From, new NodeReference(given));
+            }
+
+            var inside = takesFrom ? node.Id : before;
+            linked.Add(node with
+            {
+                Arguments = arguments,
+                Blocks = node.Blocks.Select(b => b with { Nodes = Link(b.Nodes, inside) }).ToSchematiqList(),
+            });
+        }
+
+        return linked.ToSchematiqList();
+    }
+
+    private static Argument Link(Argument argument, NodeId? before, Node node) => argument switch
+    {
+        TheNodeBefore => before is { } b
+            ? new NodeReference(b)
+            : throw new InvalidOperationException($"Up in a {node.Operation} node with no node before it: give the input, or leave it out."),
+        PathReference p => p with { Root = Link(p.Root, before, node) },
+        Call c => c with { Arguments = c.Arguments.ToSchematiqDictionary(a => a.Key, a => Link(a.Value, before, node), StringComparer.Ordinal) },
+        _ => argument,
+    };
 
     // At the operation's current version (every one is at 1 in format 4), or 1 for a test's own operations.
     private static int VersionOf(string operation) => Operations.Registry.Default.Find(operation)?.Version ?? 1;

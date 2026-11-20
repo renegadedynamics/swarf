@@ -118,9 +118,10 @@ public sealed class Evaluator
     }
 
     /// <summary>
-    /// The nodes of one block being evaluated (C7, C8): their tasks, what the first node's "node above" is (the node above
-    /// the block's owner, or a loop's running result), where the block sits in the block around it (for what is visible,
-    /// C7), and what it binds: a loop's variable, or a function's inputs.
+    /// The nodes of one block being evaluated (C7, C8): their tasks; what the block works on, for the blocks of an if, a
+    /// switch or a loop (D3 of docs/format-4.md: From, or a loop's running result), which a reference to the owner from
+    /// inside means and an empty block gives; where the block sits in the block around it (for what is visible, C7);
+    /// and what it binds: a loop's variable, or a function's inputs.
     /// </summary>
     private sealed class Scope
     {
@@ -154,7 +155,7 @@ public sealed class Evaluator
         public Action<CallInputs>? OnCall { get; init; }
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
-        /// started from if it has no nodes (an empty branch passes the node above through).</summary>
+        /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
         public async Task<Value> Block(Scope scope)
         {
             scope.Tasks = new Task<Value>[scope.Nodes.Count];
@@ -171,7 +172,7 @@ public sealed class Evaluator
 
             return scope.Seed is { } seed
                 ? await seed.ConfigureAwait(false)
-                : new ErrorValue("swarf.empty-block", "An empty block with nothing above it has no result.");
+                : new ErrorValue("swarf.empty-block", "An empty block gives what its node works on, its From, and it has none: give it a From, or put a node in the block.");
         }
 
         private async Task<Value> Node(Scope scope, int index)
@@ -213,8 +214,6 @@ public sealed class Evaluator
             }
         }
 
-        private Task<Value>? Seed(Scope scope, int index) => index > 0 ? scope.Tasks[index - 1] : scope.Seed;
-
         // ----- Control flow (C8)
 
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
@@ -235,12 +234,12 @@ public sealed class Evaluator
                 return new ErrorValue("swarf.too-deep", $"Blocks nest more than {MaxDepth} deep.");
             }
 
-            // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From.
-            var seed = Seed(scope, index);
-            if (Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from))
-            {
-                seed = Resolve(from, operation.Parameter(Flow.From)!, scope, index).Value;
-            }
+            // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From, said by the node
+            // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
+            // nodes outside directly.
+            var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
+                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index).Value
+                : null;
 
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
@@ -404,7 +403,7 @@ public sealed class Evaluator
                         current = Task.FromResult(result);
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has nothing above it.") : await current.ConfigureAwait(false);
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
                 }
 
                 case Flow.While or Flow.Until:
@@ -465,7 +464,7 @@ public sealed class Evaluator
                         Mark(node.Blocks.Where(b => b.Name == "body"), new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has nothing above it.") : await current.ConfigureAwait(false);
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
                 }
 
                 default:
@@ -660,10 +659,6 @@ public sealed class Evaluator
             {
                 case Literal literal:
                     return (Task.FromResult(literal.Value), parameter.DisplayName);
-                case Above when Seed(scope, index) is { } above:
-                    return (above, "the node above");
-                case Above:
-                    return (Fail("swarf.no-node-above", $"{parameter.DisplayName} takes the node above, but this is the first node."), "");
                 case NodeReference reference:
                     return Reference(reference.Node, parameter, scope, index);
                 case LoopVariable variable:
@@ -712,11 +707,18 @@ public sealed class Evaluator
             var position = index;
             for (var s = scope; s is not null; position = s.ParentIndex, s = s.Parent)
             {
-                // From inside a block, its own owner (a loop, an if) means what the block works on: a loop's running
-                // result, or the node above an if (C8); in C# that is the loop's running variable.
+                // From inside a block, its own owner (a loop, an if, a switch) means what the block works on: a loop's
+                // running result, or the owner's From (D3); in C# that is the loop's running variable. A group, a list
+                // and a sketch give their nodes nothing to work on, so a reference to one from inside it means nothing.
                 if (s.Parent is { } parent && parent.Nodes[s.ParentIndex].Id == id)
                 {
                     var owner = Describe(parent.Nodes[s.ParentIndex], s.ParentIndex);
+                    if (!Flow.TakesFrom(parent.Nodes[s.ParentIndex].Operation))
+                    {
+                        return (Fail("swarf.own-block", $"{parameter.DisplayName} refers to {owner}, which this node is inside: it has no result until its nodes " +
+                                                        "have run, and gives them nothing to work on. Refer to a node before it."), "");
+                    }
+
                     return s.Seed is { } seed
                         ? (seed, s.Loop is null ? $"what {owner} works on" : $"{owner}'s running result")
                         : (Fail("swarf.no-from", $"{parameter.DisplayName} refers to what {owner} works on, and it has no From: give it one, or refer to another node."), "");

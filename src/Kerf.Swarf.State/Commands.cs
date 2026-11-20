@@ -386,7 +386,6 @@ public static class Commands
         return argument switch
         {
             Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(graph, registry, at, shape, depth + 1),
-            Above => Tree.Above(graph, at) is { } above ? SolidOf(above) : null,
             // From inside an if or a loop, a reference to it means what it works on: its From, followed.
             NodeReference r when graph.Find(r.Node) is not null => Tree.Meant(graph, at, r.Node) is { } meant ? SolidOf(meant) : null,
             _ => null,

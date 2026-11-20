@@ -12,7 +12,8 @@ public sealed class ExportException(string message) : Exception(message);
 /// <summary>
 /// Exports a graph as readable C# over Kerf.Modeling (C9): one node is one statement (<c>Part topEdges = …;</c>), named
 /// as the node is, the graph one static method returning the last node's result. Control flow maps one to one (C8): an
-/// if is an if, a switch a switch, a loop a for loop over a running variable, a function a static method, parameters
+/// if is an if, a switch a switch, a loop a for loop over a running variable that starts as its From, a function a
+/// static method, every input written by the name of the node it refers to (D1 of docs/format-4.md), parameters
 /// the method's parameters with their values as defaults; groups and lists are immutable dictionaries and lists,
 /// reached by indexers. It compiles and gives the graph's result; the tests check both. One-way: importing C# isn't a
 /// goal.
@@ -121,10 +122,14 @@ public static class CSharpExport
         public static Shape Unknown { get; } = new(ValueKind.Any);
     }
 
-    /// <summary>What "the node above", a loop's variable, a block's owner and an input mean where a block's nodes are
-    /// written.</summary>
+    /// <summary>
+    /// What a block's nodes are written with: what the block works on (D3 of docs/format-4.md: the From of the if,
+    /// switch or loop that owns it, or a loop's running variable), which an empty block gives; the loops' variables;
+    /// what a reference to each node the block is inside means (no expression, for a node that gives its blocks nothing
+    /// to work on: a group, a list, a sketch, or an if with no From); and a function's inputs.
+    /// </summary>
     private sealed record Context(string? Seed, Shape? SeedShape, IReadOnlyDictionary<NodeId, string> Loops,
-                                  IReadOnlyDictionary<NodeId, (string Expression, Shape Shape)> Owners,
+                                  IReadOnlyDictionary<NodeId, (string? Expression, Shape Shape)> Owners,
                                   IReadOnlyDictionary<string, (string Name, Shape Shape)>? Inputs, string Where);
 
     private sealed class Writer
@@ -206,10 +211,6 @@ public static class CSharpExport
                     {
                         _attempts.Add(r.Node);
                     }
-                    else if (a is Above && i > 0)
-                    {
-                        _attempts.Add(list[i - 1].Id);
-                    }
                     else
                     {
                         throw new ExportException($"{Describe(node)}: \"is error\" can be exported only of a node in the graph.");
@@ -242,7 +243,7 @@ public static class CSharpExport
             }
 
             var body = new StringBuilder();
-            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string, Shape)>(), null, "Node");
+            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), null, "Node");
             var last = Nodes(_graph.Nodes, context, body, "        ");
             var s = new StringBuilder();
             s.Append("    public static ").Append(TypeOf(last.Shape.Kind)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
@@ -265,7 +266,7 @@ public static class CSharpExport
             FindAttempts(function.Body);
             var inputs = function.Inputs.ToDictionary(i => i.Name, i => (Identifier(i.Name, "input"), new Shape(i.Kind)), StringComparer.Ordinal);
             var body = new StringBuilder();
-            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string, Shape)>(), inputs, $"In {function.Name}, node");
+            var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), inputs, $"In {function.Name}, node");
             var last = Nodes(function.Body, context, body, "        ");
             var signature = function.Inputs.Select(i =>
                 $"{TypeOf(i.Kind)} {inputs[i.Name].Item1}" + (i.Default is { } d ? $" = {Literal(d, function.Name)}" : ""));
@@ -282,7 +283,7 @@ public static class CSharpExport
 
         // ----- Nodes and blocks
 
-        /// <summary>Writes a block's nodes; gives its result: its last node's, or what it started from if it has none.</summary>
+        /// <summary>Writes a block's nodes; gives its result: its last node's, or what it works on if it has none.</summary>
         private (string Expression, Shape Shape) Nodes(IReadOnlyList<Node> nodes, Context context, StringBuilder s, string indent)
         {
             for (var i = 0; i < nodes.Count; i++)
@@ -297,7 +298,7 @@ public static class CSharpExport
 
             return context.Seed is { } seed
                 ? (seed, context.SeedShape ?? Shape.Unknown)
-                : throw new ExportException($"{context.Where}s: an empty block with nothing above it has no result.");
+                : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
@@ -309,7 +310,6 @@ public static class CSharpExport
             var node = nodes[index];
             var where = $"{context.Where} \"{node.Name ?? Operation(node)?.DisplayName ?? node.Operation}\"";
             var operation = Operation(node) ?? throw new ExportException($"{where}: there is no operation \"{node.Operation}\".");
-            var (above, aboveShape) = index > 0 ? (Use(nodes[index - 1].Id), ShapeOf(nodes[index - 1].Id)) : (context.Seed, context.SeedShape);
             var id = _ids[node.Id];
             if (node.IsParameter && context.Inputs is null)
             {
@@ -318,11 +318,11 @@ public static class CSharpExport
 
             if (Flow.HasBlocks(operation))
             {
-                Blocks(node, operation, nodes, index, context with { Seed = above, SeedShape = aboveShape }, s, indent);
+                Blocks(node, operation, nodes, index, context, s, indent);
                 return;
             }
 
-            var inner = context with { Seed = above, SeedShape = aboveShape };
+            var inner = context;
             var expression = node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
                 ? $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})"
                 : Expression(operation, node.Arguments, inner, nodes, index, where);
@@ -342,8 +342,8 @@ public static class CSharpExport
 
         /// <summary>
         /// A node with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
-        /// a loop, the running result, which the block's nodes see as the node above and as the loop's own name. An
-        /// object or list: its nodes, then the dictionary or list made of them.
+        /// a loop, the running result, which starts as its From and which the block's nodes use by the loop's own name.
+        /// A group or list: its nodes, then the dictionary or list made of them.
         /// </summary>
         private void Blocks(Node node, Operation operation, IReadOnlyList<Node> nodes, int index, Context context, StringBuilder s, string indent)
         {
@@ -354,14 +354,19 @@ public static class CSharpExport
             var inner = indent + "    ";
 
             // What an if, a switch or a loop works on (D3 of docs/format-4.md): its From, which an empty branch gives,
-            // a loop's running variable starts as, and a reference to the node from inside its blocks means.
+            // a loop's running variable starts as, and a reference to the node from inside its blocks means. A group, a
+            // list and a sketch give their nodes nothing, so neither does what they are inside reach through them.
             if (Operations.Flow.TakesFrom(operation.Id) && node.Arguments.ContainsKey(Operations.Flow.From))
             {
                 var from = Argument(operation, operation.Parameter(Operations.Flow.From)!, node.Arguments, context, nodes, index, where);
                 context = context with { Seed = from.Expression, SeedShape = from.Shape };
             }
+            else
+            {
+                context = context with { Seed = null, SeedShape = null };
+            }
 
-            var ownerAsSeed = With(context.Owners, node.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
+            var ownerAsSeed = With(context.Owners, node.Id, (context.Seed, context.SeedShape ?? Shape.Unknown));
 
             if (operation.Id == Operations.Flow.Sketch)
             {
@@ -594,20 +599,21 @@ public static class CSharpExport
                     throw new ExportException($"{where}: Swarf can't export {operation.DisplayName} yet.");
             }
 
-            // A loop starts from the node above; an if or switch is assigned in every branch.
+            // A loop starts from its From; an if or switch is assigned in every branch.
             var isLoop = operation.Id is Operations.Flow.Repeat or Operations.Flow.While or Operations.Flow.Until;
             _shapes[node.Id] = shape;
             s.Append(indent).Append(TypeOf(shape.Kind)).Append(' ').Append(id);
             if (isLoop)
             {
-                s.Append(" = ").Append(context.Seed ?? throw new ExportException($"{where}: a loop needs a node above to start from."));
+                s.Append(" = ").Append(context.Seed ?? throw new ExportException(
+                    $"{where}: a loop with no From can't be exported yet: its running result has nothing to start as. Give it what its first pass works on."));
             }
 
             s.AppendLine(";").Append(body);
         }
 
-        private static IReadOnlyDictionary<NodeId, (string, Shape)> With(IReadOnlyDictionary<NodeId, (string Expression, Shape Shape)> map, NodeId key, (string, Shape) value) =>
-            new Dictionary<NodeId, (string, Shape)>(map) { [key] = value };
+        private static IReadOnlyDictionary<NodeId, (string?, Shape)> With(IReadOnlyDictionary<NodeId, (string? Expression, Shape Shape)> map, NodeId key, (string?, Shape) value) =>
+            new Dictionary<NodeId, (string?, Shape)>(map) { [key] = value };
 
         private static IReadOnlyDictionary<NodeId, string> WithLoop(IReadOnlyDictionary<NodeId, string> map, NodeId key, string value) =>
             new Dictionary<NodeId, string>(map) { [key] = value };
@@ -679,12 +685,6 @@ public static class CSharpExport
             {
                 case Literal l:
                     return (Literal(l.Value, where), new Shape(l.Value.Kind));
-                case Above when context.Seed is null && index == 0:
-                    throw new ExportException($"{where}: takes the node above, but this is the first node.");
-                case Above when index > 0:
-                    return (raw ? _ids[nodes[index - 1].Id] : Use(nodes[index - 1].Id), ShapeOf(nodes[index - 1].Id));
-                case Above:
-                    return (context.Seed!, context.SeedShape ?? Shape.Unknown);
                 case NodeReference r:
                     return Reference(r.Node, context, nodes, index, where, raw);
                 case LoopVariable v:
@@ -730,7 +730,10 @@ public static class CSharpExport
         {
             if (context.Owners.TryGetValue(id, out var owner))
             {
-                return owner; // the block's owner: a loop's running variable, or the node above an if
+                // A node this one is inside: a loop's running variable, or an if's or a switch's From.
+                return owner.Expression is { } works
+                    ? (works, owner.Shape)
+                    : throw new ExportException($"{where}: refers to the node it is inside, which gives it nothing to work on: an if or a switch with no From, or a group or a list.");
             }
 
             for (var i = 0; i < nodes.Count; i++)

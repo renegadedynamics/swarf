@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "37eztpcuw8",
       "operation": "sketch.offset",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "2dxstds8pi"
+        },
         "distance": {
           "number": 2,
           "unit": "mm"

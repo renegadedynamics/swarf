@@ -191,9 +191,9 @@ public sealed partial class Inspector : UserControl
         {
             case ValueKind.Choice:
                 return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
-            case ValueKind.Number when argument is not Above:
+            case ValueKind.Number:
                 return ExpressionEditor(node, p, argument);
-            case ValueKind.Boolean when p.Condition && argument is not Above:
+            case ValueKind.Boolean when p.Condition:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
                 or ValueKind.Boolean or ValueKind.Any

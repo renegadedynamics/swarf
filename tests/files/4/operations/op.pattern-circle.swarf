@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -26,7 +26,9 @@
       "id": "5mmui69sp3",
       "operation": "op.pattern-circle",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "pi9yuqix7a"
+        },
         "count": {
           "number": 6,
           "unit": ""
@@ -41,7 +43,9 @@
         "result": {
           "choice": "join"
         },
-        "target": "above"
+        "target": {
+          "node": "pi9yuqix7a"
+        }
       }
     }
   ]

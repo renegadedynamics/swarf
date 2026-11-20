@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -26,7 +26,9 @@
       "id": "tsjstkbdxc",
       "operation": "op.split",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "xb6diiy9pb"
+        },
         "plane": {
           "choice": "xy"
         },

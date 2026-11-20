@@ -14,7 +14,7 @@ public sealed class PrimitiveTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -62,7 +62,7 @@ public sealed class PrimitiveTests
     {
         foreach (var node in new[] { Cone(10, 5, 20), Node("part.torus", ("major", Mm(20)), ("minor", Mm(4))), Wedge(10) })
         {
-            var graph = Graph.Of(node);
+            var graph = Linked(node);
             var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
             var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
             Assert.Equal(expected.Volume, part.Volume, 9);

@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 2;
+    public const int Draft = 3;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -189,9 +189,6 @@ public static class GraphFile
     {
         switch (argument)
         {
-            case Above:
-                w.WriteStringValue("above");
-                break;
             case NodeReference r:
                 w.WriteStartObject();
                 w.WriteString("node", r.Node.Value);
@@ -521,17 +518,14 @@ public static class GraphFile
         return Node.Args([.. arguments]);
     }
 
-    /// <summary>One argument, of the kind its one telling field names, with no other fields.</summary>
+    /// <summary>One argument, of the kind its one telling field names, with no other fields. Every argument is an
+    /// object: "above", which drafts 1 and 2 of format 4 held for "the node above", is refused as anything unknown is,
+    /// since an input is now a reference to a node by its id (D1 of docs/format-4.md).</summary>
     private static Argument Argument(JsonElement e, string where)
     {
-        if (e.ValueKind == JsonValueKind.String && e.GetString() == "above")
-        {
-            return Above.Instance;
-        }
-
         if (e.ValueKind != JsonValueKind.Object)
         {
-            throw new GraphFileException($"{where}: expected \"above\" or an object.");
+            throw new GraphFileException($"{where}: not an argument Swarf knows ({e.GetRawText()}): an argument is an object, such as {{\"node\": \"…\"}} for another node's result.");
         }
 
         if (e.TryGetProperty("path", out var path))

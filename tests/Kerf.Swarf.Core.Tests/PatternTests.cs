@@ -14,7 +14,7 @@ public sealed class PatternTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -108,10 +108,10 @@ public sealed class PatternTests
         var boss = Box(4, 4, 4);
         var graphs = new[]
         {
-            Graph.Of([.. half, MirrorNode("join", half[1])]),
-            Graph.Of(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(boss)))),
-            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("new")))),
-            Graph.Of(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("new")))),
+            Linked([.. half, MirrorNode("join", half[1])]),
+            Linked(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(boss)))),
+            Linked(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("new")))),
+            Linked(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("new")))),
         };
         foreach (var graph in graphs)
         {
@@ -130,7 +130,7 @@ public sealed class PatternTests
         var cylinder = Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(20)));
         var pattern = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
                           ("result", Choice("cut")), ("target", Ref(cylinder)));
-        var results = await new Evaluator().Evaluate(Graph.Of(cylinder, pattern), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(cylinder, pattern), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[pattern.Id]);
         Assert.Equal("swarf.empty-cut", error.Code);
         Assert.Contains("not the one the pattern copies", error.Message, StringComparison.Ordinal);

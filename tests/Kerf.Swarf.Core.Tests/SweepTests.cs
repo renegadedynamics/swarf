@@ -15,7 +15,7 @@ public sealed class SweepTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -122,7 +122,7 @@ public sealed class SweepTests
         var placed = Node("sketch.place", ("sketch", Ref(circle)), ("plane", Choice("xz")), ("offset", Mm(0)));
         // Left where it is, the circle on XZ faces along Y, so its path runs along Y from the origin.
         var path = profile == "where-it-is" ? LineNode(0, 25) : Node("curve.helix", ("pitch", Mm(4)), ("height", Mm(12)), ("radius", Mm(6)));
-        var graph = Graph.Of(circle, placed, path, SweepNode(profile == "where-it-is" ? placed : circle, profile, frenet));
+        var graph = Linked(circle, placed, path, SweepNode(profile == "where-it-is" ? placed : circle, profile, frenet));
         var expected = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]);
         var code = CSharpExport.Export(graph);
         Assert.Contains("Sweep(", code);

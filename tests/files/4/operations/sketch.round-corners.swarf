@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "kxhciuyqp3",
       "operation": "sketch.round-corners",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "b3af2s75sb"
+        },
         "radius": {
           "number": 2,
           "unit": "mm"

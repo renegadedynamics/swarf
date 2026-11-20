@@ -121,7 +121,6 @@ public sealed partial class Inspector
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
         Call => sources.FirstOrDefault(x => x.Label == "A selector"),
-        Above => sources.FirstOrDefault(x => x.Label == "The node above"),
         NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
         PathReference { Root: NodeReference r } p => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } path && path.SequenceEqual(p.Steps)),
         LoopVariable or Input => sources.FirstOrDefault(x => Equals(x.Is, argument)),

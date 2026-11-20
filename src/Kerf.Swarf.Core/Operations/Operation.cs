@@ -69,7 +69,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// intersects. Otherwise it isn't needed, shown, evaluated or exported.</summary>
     public UsedWhen? OnlyWhen { get; init; }
 
-    /// <summary>For edges or faces: the selector a new node starts with (Kerf's steps), in place of the node above's top.
+    /// <summary>For edges or faces: the selector a new node starts with (Kerf's steps), in place of the top of the node before it.
     /// A draft's faces start as the sides, which a draft tilts; the top can't be drafted about a plane it's parallel to.</summary>
     public string? DefaultSteps { get; init; }
 

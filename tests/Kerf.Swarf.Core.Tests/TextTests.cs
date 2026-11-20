@@ -14,7 +14,7 @@ public sealed class TextTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -72,7 +72,7 @@ public sealed class TextTests
     [Fact]
     public async Task It_exports_as_Kerfs_MakeText_and_gives_the_graphs_result()
     {
-        var graph = Graph.Of(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("bold")), ("across", Choice("left"))),
+        var graph = Linked(Node("sketch.text", ("text", new Literal(new TextValue("Kerf"))), ("size", Mm(12)), ("style", Choice("bold")), ("across", Choice("left"))),
                              Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(2))));
         var expected = ((PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]).Part;
         var code = CSharpExport.Export(graph);

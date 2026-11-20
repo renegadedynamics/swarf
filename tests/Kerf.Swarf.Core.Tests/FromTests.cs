@@ -51,6 +51,23 @@ public sealed class FromTests
     }
 
     [Fact]
+    public async Task With_no_From_an_empty_branch_and_a_reference_to_the_if_are_errors_saying_so()
+    {
+        var plate = Box(30, 20, 10);
+        var test = Node("flow.if", ("condition", Bool(true)));
+        var inside = Node("op.move", ("shape", Ref(test)), ("by", Vector(5, 0, 0)));
+        var empty = await Run(Graph.Of(plate, test.WithBlocks(Block.Of("then"), Block.Of("else"))));
+        var error = Assert.IsType<ErrorValue>(empty[test.Id]);
+        Assert.Equal("swarf.empty-block", error.Code); // the plate before it is not passed through: nothing is found by place
+        Assert.Contains("From", error.Message, StringComparison.Ordinal);
+
+        var used = await Run(Graph.Of(plate, test.WithBlocks(Block.Of("then", inside), Block.Of("else"))));
+        var missing = Assert.IsType<ErrorValue>(used[inside.Id]);
+        Assert.Equal("swarf.no-from", missing.Code);
+        Assert.Contains("From", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_loop_starts_from_From_and_a_reference_to_it_is_the_running_result()
     {
         var plate = Box(30, 20, 10);
@@ -64,6 +81,26 @@ public sealed class FromTests
 
         var none = Node("flow.repeat", ("count", Plain(0)), ("from", Ref(plate))).WithBlocks(Block.Of("body"));
         Assert.Equal(6000, VolumeOf((await Run(Graph.Of(plate, other, none)))[none.Id]), 6); // no passes: what it started from
+    }
+
+    [Fact]
+    public async Task A_loop_with_no_From_can_still_build_from_nothing_but_has_no_running_result_on_its_first_pass()
+    {
+        var plate = Box(30, 20, 10);
+        var own = Node("flow.repeat", ("count", Plain(2)));
+        var size = Calc(new LoopVariable(own.Id), "+", Plain(1));
+        var cube = Node("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+        var results = await Run(Graph.Of(plate, own.WithBlocks(Block.Of("body", size, cube))));
+        Assert.Equal(1000, VolumeOf(results[own.Id]), 6);
+
+        var needing = Node("flow.repeat", ("count", Plain(2)));
+        var moved = Node("op.move", ("shape", Ref(needing)), ("by", Vector(5, 0, 0)));
+        var failed = Assert.IsType<ErrorValue>((await Run(Graph.Of(plate, needing.WithBlocks(Block.Of("body", moved)))))[needing.Id]);
+        Assert.Equal("swarf.no-from", failed.Code);
+        Assert.StartsWith("Pass 1:", failed.Message, StringComparison.Ordinal);
+
+        var empty = Node("flow.repeat", ("count", Plain(0))).WithBlocks(Block.Of("body"));
+        Assert.Equal("swarf.empty-block", Assert.IsType<ErrorValue>((await Run(Graph.Of(plate, empty)))[empty.Id]).Code);
     }
 
     [Theory]
@@ -98,6 +135,18 @@ public sealed class FromTests
         Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(stopped[moved.Id]).Code);
     }
 
+    [Fact]
+    public async Task A_reference_to_the_group_or_list_a_node_is_in_is_an_error_as_they_have_no_From()
+    {
+        var box = Box(30, 20, 10);
+        var group = Node("value.group").Named("lid");
+        var inside = Node("op.move", ("shape", Ref(group)), ("by", Vector(1, 0, 0)));
+        var results = await Run(Graph.Of(box, group.WithBlocks(Block.Of("nodes", inside))));
+        var error = Assert.IsType<ErrorValue>(results[inside.Id]);
+        Assert.Equal("swarf.own-block", error.Code);
+        Assert.Contains("\"lid\"", error.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("value.group", "nodes")]
     [InlineData("value.list", "items")]
@@ -129,7 +178,7 @@ public sealed class FromTests
     }
 
     [Fact]
-    public async Task The_exported_if_gives_its_From_for_an_empty_branch()
+    public async Task The_exported_if_gives_its_From_for_an_empty_branch_and_refuses_one_without()
     {
         var plate = Box(30, 20, 10).Named("plate");
         var other = Box(1, 1, 1);
@@ -139,6 +188,10 @@ public sealed class FromTests
         var code = CSharpExport.Export(graph);
         Assert.Contains("kept = plate;", code, StringComparison.Ordinal);
         Assert.Equal(VolumeOf((await Run(graph))[test.Id]), Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 6);
+
+        var without = Node("flow.if", ("condition", Bool(false))).WithBlocks(Block.Of("then", Box(1, 1, 1)), Block.Of("else"));
+        var refused = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(plate, without)));
+        Assert.Contains("From", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

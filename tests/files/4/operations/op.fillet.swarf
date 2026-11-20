@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -26,11 +26,15 @@
       "id": "a6j4xsq4ts",
       "operation": "op.fillet",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "ij6jxjd6qf"
+        },
         "edges": {
           "call": "select.edges",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "ij6jxjd6qf"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },

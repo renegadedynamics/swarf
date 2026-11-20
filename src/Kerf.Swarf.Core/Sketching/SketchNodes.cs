@@ -719,7 +719,7 @@ public static partial class SketchNodes
                 continue;
             }
 
-            result[dimension.Id] = DependsOnSolve(nodes, argument, -1)
+            result[dimension.Id] = DependsOnSolve(nodes, argument)
                 ? (null, "its value is worked out from the sketch's own solved geometry, so the solve would depend on itself.")
                 : (argument, null);
         }
@@ -728,15 +728,13 @@ public static partial class SketchNodes
     }
 
     // Whether an argument, followed through a sketch's numbers, reaches its geometry or constraints.
-    private static bool DependsOnSolve(ISchematiqList<Node> nodes, Argument argument, int at)
+    private static bool DependsOnSolve(ISchematiqList<Node> nodes, Argument argument)
     {
         var byId = nodes.ToDictionary(n => n.Id);
-        var index = nodes.Select((n, i) => (n.Id, i)).ToDictionary(x => x.Id, x => x.i);
-        var todo = new Stack<(Argument, int)>([(argument, at)]);
+        var todo = new Stack<Argument>([argument]);
         var visited = new HashSet<NodeId>();
-        while (todo.TryPop(out var item))
+        while (todo.TryPop(out var a))
         {
-            var (a, i) = item;
             switch (a)
             {
                 case NodeReference r when byId.TryGetValue(r.Node, out var n):
@@ -749,23 +747,20 @@ public static partial class SketchNodes
                     {
                         foreach (var inner in n.Arguments.Values)
                         {
-                            todo.Push((inner, index[n.Id]));
+                            todo.Push(inner);
                         }
                     }
 
                     break;
                 case PathReference p:
-                    todo.Push((p.Root, i));
+                    todo.Push(p.Root);
                     break;
                 case Call c:
                     foreach (var inner in c.Arguments.Values)
                     {
-                        todo.Push((inner, i));
+                        todo.Push(inner);
                     }
 
-                    break;
-                case Above when i > 0:
-                    todo.Push((new NodeReference(nodes[i - 1].Id), i - 1));
                     break;
             }
         }
@@ -779,7 +774,7 @@ public static partial class SketchNodes
     {
         var nodes = NodesOf(sketch);
         return nodes.FirstOrDefault(n => n.Id == id) is { } node && !InSketchOnly(node) &&
-               DependsOnSolve(nodes, new NodeReference(id), nodes.Count);
+               DependsOnSolve(nodes, new NodeReference(id));
     }
 
     /// <summary>

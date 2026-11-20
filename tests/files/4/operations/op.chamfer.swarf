@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -26,11 +26,15 @@
       "id": "trpcirnndk",
       "operation": "op.chamfer",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "xk37ibadtc"
+        },
         "edges": {
           "call": "select.edges",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "xk37ibadtc"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },

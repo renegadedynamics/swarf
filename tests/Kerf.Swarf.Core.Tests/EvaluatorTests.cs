@@ -20,7 +20,7 @@ public sealed class EvaluatorTests
         var box = Box(30, 20, 10).Named("block");
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
-        var results = await new Evaluator().Evaluate(Graph.Of(box, fillet, moved), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(box, fillet, moved), TestContext.Current.CancellationToken);
 
         var error = Assert.IsType<ErrorValue>(results[fillet.Id]);
         Assert.Equal("modeling.fillet-failed", error.Code);
@@ -34,7 +34,7 @@ public sealed class EvaluatorTests
     [InlineData(0)]
     public async Task A_number_out_of_range_is_an_error_saying_why(double length)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(Box(length, 20, 10)), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(Box(length, 20, 10)), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results.Values.Single());
         Assert.Equal("swarf.wrong-argument", error.Code);
         Assert.Contains("Length must be more than 0", error.Message);
@@ -45,17 +45,25 @@ public sealed class EvaluatorTests
     {
         var number = Node("value.number", ("value", Plain(3))).Named("count");
         var box = Node("part.box", ("length", Ref(number)));
-        var results = await new Evaluator().Evaluate(Graph.Of(number, box), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(number, box), TestContext.Current.CancellationToken);
         Assert.Contains("needs a length, not a plain number", Assert.IsType<ErrorValue>(results[box.Id]).Message);
     }
 
     // ----- References (C7)
 
     [Fact]
-    public async Task The_first_node_has_no_node_above()
+    public async Task A_node_whose_input_is_missing_says_what_it_needs_as_nothing_is_taken_from_its_place()
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(Node("op.move", ("shape", Up))), TestContext.Current.CancellationToken);
-        Assert.Equal("swarf.no-node-above", Assert.IsType<ErrorValue>(results.Values.Single()).Code);
+        // There is no "node above" to take (D1 of docs/format-4.md): an input not given is missing, wherever the node is.
+        var first = await new Evaluator().Evaluate(Graph.Of(Node("op.move")), TestContext.Current.CancellationToken);
+        var error = Assert.IsType<ErrorValue>(first.Values.Single());
+        Assert.Equal("swarf.missing-argument", error.Code);
+        Assert.Equal("Move needs Shape.", error.Message);
+
+        var box = Box(10, 10, 10);
+        var after = Node("op.move");
+        var second = await new Evaluator().Evaluate(Graph.Of(box, after), TestContext.Current.CancellationToken);
+        Assert.Equal("Move needs Shape.", Assert.IsType<ErrorValue>(second[after.Id]).Message); // not the box before it
     }
 
     [Fact]
@@ -63,25 +71,32 @@ public sealed class EvaluatorTests
     {
         var later = Box(10, 10, 10).Named("later");
         var early = Node("op.move", ("shape", Ref(later)));
-        var results = await new Evaluator().Evaluate(Graph.Of(early, later), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(early, later), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[early.Id]);
         Assert.Equal("swarf.node-below", error.Code);
         Assert.Contains("\"later\"", error.Message);
     }
 
     [Fact]
-    public async Task The_node_above_is_whatever_node_is_above_now()
+    public async Task A_node_put_between_two_others_changes_what_neither_uses()
     {
-        // Inserting a node between makes the node that takes the node above take the new one (C7).
+        // An input is a reference to a node, not to a place (C7 as changed by D1 of docs/format-4.md): with a sphere
+        // put between the box and the node that moves it, the box is still what is moved. Once it was the sphere.
         var box = Box(10, 10, 10);
-        var moved = Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0)));
+        var moved = Node("op.move", ("shape", Ref(box)), ("by", Vector(5, 0, 0)));
         var sphere = Node("part.sphere", ("radius", Mm(3)));
         var evaluator = new Evaluator();
 
-        var before = (PartValue)(await evaluator.Evaluate(Graph.Of(box, moved), TestContext.Current.CancellationToken))[moved.Id];
-        var after = (PartValue)(await evaluator.Evaluate(Graph.Of(box, sphere, moved), TestContext.Current.CancellationToken))[moved.Id];
+        var graph = Graph.Of(box, moved);
+        var before = (PartValue)(await evaluator.Evaluate(graph, TestContext.Current.CancellationToken))[moved.Id];
+        var after = (PartValue)(await evaluator.Evaluate(graph.InsertAfter(box.Id, sphere), TestContext.Current.CancellationToken))[moved.Id];
         Assert.Equal(1000, before.Part.Volume, 6);
-        Assert.Equal(4.0 / 3 * Math.PI * 27, after.Part.Volume, 3);
+        Assert.Equal(1000, after.Part.Volume, 6);
+        Assert.Same(before.Part, after.Part); // the very same result, from the cache
+
+        // And with the box removed from the graph, the move is not handed the sphere: it says its node has gone.
+        var removed = await evaluator.Evaluate(graph.InsertAfter(box.Id, sphere).Remove(box.Id), TestContext.Current.CancellationToken);
+        Assert.Equal("swarf.missing-node", Assert.IsType<ErrorValue>(removed[moved.Id]).Code);
     }
 
     [Fact]
@@ -89,7 +104,7 @@ public sealed class EvaluatorTests
     {
         var a = Box(1, 1, 1);
         var b = Box(2, 2, 2).Named("box1");
-        var graph = Graph.Of(b, a).EnsureNamed(a.Id, Registry.Default["part.box"].NameStem);
+        var graph = Linked(b, a).EnsureNamed(a.Id, Registry.Default["part.box"].NameStem);
         Assert.Equal("box2", graph[a.Id].Name);
     }
 
@@ -101,7 +116,7 @@ public sealed class EvaluatorTests
         var evaluator = new Evaluator();
         var box = Box(30, 20, 10);
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
-        var graph = Graph.Of(box, fillet);
+        var graph = Linked(box, fillet);
 
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var first = evaluator.Computations; // box, the inline selector, the fillet
@@ -113,7 +128,7 @@ public sealed class EvaluatorTests
         Assert.All(cached, r => Assert.True(r.FromCache));
 
         // A new radius: only the fillet is computed again; the box and its edges are the same objects.
-        await evaluator.Evaluate(graph.Replace(fillet.WithArgument("radius", Mm(3))), TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(graph.Replace(graph[fillet.Id].WithArgument("radius", Mm(3))), TestContext.Current.CancellationToken);
         Assert.Equal(first + 1, evaluator.Computations);
     }
 
@@ -126,18 +141,18 @@ public sealed class EvaluatorTests
         var token = TestContext.Current.CancellationToken;
         var kept = Box(30, 20, 10);
         var dropped = Box(40, 20, 10);
-        await evaluator.Evaluate(Graph.Of(kept, dropped), token);
+        await evaluator.Evaluate(Linked(kept, dropped), token);
         Assert.Equal(2, evaluator.CachedResults);
 
-        await evaluator.Evaluate(Graph.Of(kept), token);
+        await evaluator.Evaluate(Linked(kept), token);
         Assert.Equal(2, evaluator.CachedResults); // one run without it: still kept, so undoing is instant
-        await evaluator.Evaluate(Graph.Of(kept), token);
+        await evaluator.Evaluate(Linked(kept), token);
         Assert.Equal(1, evaluator.CachedResults);
 
         var before = evaluator.Computations;
-        await evaluator.Evaluate(Graph.Of(kept), token);
+        await evaluator.Evaluate(Linked(kept), token);
         Assert.Equal(before, evaluator.Computations); // the one in use is still served from the cache
-        await evaluator.Evaluate(Graph.Of(kept, dropped), token);
+        await evaluator.Evaluate(Linked(kept, dropped), token);
         Assert.Equal(before + 1, evaluator.Computations); // the forgotten one is worked out again, the same
     }
 
@@ -145,7 +160,7 @@ public sealed class EvaluatorTests
     public async Task Failures_are_cached_as_results_too()
     {
         var evaluator = new Evaluator();
-        var graph = Graph.Of(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        var graph = Linked(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var n = evaluator.Computations;
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
@@ -233,7 +248,7 @@ public sealed class EvaluatorTests
     {
         var slow = new Slow();
         var evaluator = With(slow.Operation(300, together: 3));
-        await evaluator.Evaluate(Graph.Of(SlowNode(1), SlowNode(2), SlowNode(3)), TestContext.Current.CancellationToken);
+        await evaluator.Evaluate(Linked(SlowNode(1), SlowNode(2), SlowNode(3)), TestContext.Current.CancellationToken);
         Assert.Equal(3, slow.MostAtOnce);
     }
 
@@ -244,7 +259,7 @@ public sealed class EvaluatorTests
         var evaluator = With(slow.Operation(10_000));
         using var cts = new CancellationTokenSource();
         var clock = Stopwatch.StartNew();
-        var run = evaluator.Evaluate(Graph.Of(SlowNode(1)), cts.Token);
+        var run = evaluator.Evaluate(Linked(SlowNode(1)), cts.Token);
         // Cancelled once it's working, not on a timer: on a busy machine (CI's) the node might not have started yet.
         await WaitUntil(() => slow.Running == 1);
         cts.Cancel();
@@ -268,12 +283,12 @@ public sealed class EvaluatorTests
         var a = SlowNode(1);
         var b = SlowNode(2);
         using var first = new CancellationTokenSource();
-        var oldRun = evaluator.Evaluate(Graph.Of(a, b), first.Token);
+        var oldRun = evaluator.Evaluate(Linked(a, b), first.Token);
         // Both nodes working, not just scheduled: on a busy machine (CI's) a scheduled node may not have started, and one
         // cancelled before it starts is never seen to be cancelled mid-work.
         await WaitUntil(() => evaluator.Computations == 2 && slow.Running == 2);
 
-        var edited = Graph.Of(a, b.WithArgument("tag", Plain(3)));
+        var edited = Linked(a, b.WithArgument("tag", Plain(3)));
         var newRun = evaluator.Evaluate(edited, TestContext.Current.CancellationToken);
         first.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => oldRun);
@@ -295,7 +310,7 @@ public sealed class EvaluatorTests
         var evaluator = With(slow.Operation(100));
         for (var i = 0; i < 20; i++)
         {
-            var graph = Graph.Of(SlowNode(100 + i));
+            var graph = Linked(SlowNode(100 + i));
             using var first = new CancellationTokenSource();
             var oldRun = evaluator.Evaluate(graph, first.Token);
             await Task.Delay(i % 4 * 10, TestContext.Current.CancellationToken); // before, or while, the work runs
@@ -322,7 +337,7 @@ public sealed class EvaluatorTests
         var slow = new Slow();
         var evaluator = With(slow.Operation(50), Evaluator.OneThread);
         var box = Box(30, 20, 10);
-        var results = await evaluator.Evaluate(Graph.Of(SlowNode(1), SlowNode(2), box), TestContext.Current.CancellationToken);
+        var results = await evaluator.Evaluate(Linked(SlowNode(1), SlowNode(2), box), TestContext.Current.CancellationToken);
         Assert.Equal(1, slow.MostAtOnce);
         Assert.Equal(6000, ((PartValue)results[box.Id]).Part.Volume, 6);
     }
@@ -332,7 +347,7 @@ public sealed class EvaluatorTests
     {
         var nodes = new[] { Box(10, 10, 10), Node("op.move", ("shape", Up), ("by", Vector(1, 2, 3))) };
         var seen = new List<NodeResult>();
-        await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
+        await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken, r => { lock (seen) seen.Add(r); });
         Assert.Equal(nodes.Select(r => r.Id).ToHashSet(), seen.Select(r => r.Node).ToHashSet());
     }
 

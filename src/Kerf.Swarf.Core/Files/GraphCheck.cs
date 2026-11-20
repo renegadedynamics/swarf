@@ -11,9 +11,10 @@ namespace Kerf.Swarf.Core.Files;
 /// refuse. Each fault names its place as the file's messages do (<see cref="Places"/>).
 /// <para>
 /// Left to evaluation, where they are the node's error and the app can make them in ordinary use: a reference to a node,
-/// a loop or a function's input that isn't there (deleting a node that others use leaves one, until docs/format-4.md's
-/// D2 hands its users on); a number of the wrong dimension (a bare number is a plain one until D8); a call's argument of
-/// a kind its function's input no longer takes (an input's kind can be changed after calls are made).
+/// a loop or a function's input that isn't there (deleting a node still leaves one in an input that has a default,
+/// which would otherwise fall back to the default unseen, until docs/format-4.md's D2 hands a deleted node's users on
+/// and asks first); a number of the wrong dimension (a bare number is a plain one until D8); a call's argument of a
+/// kind its function's input no longer takes (an input's kind can be changed after calls are made).
 /// </para>
 /// </summary>
 internal static class GraphCheck
@@ -175,7 +176,7 @@ internal static class GraphCheck
                 case Call call:
                     Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where);
                     break;
-                case Above or NodeReference or LoopVariable or Input:
+                case NodeReference or LoopVariable or Input:
                     break; // checked as the node runs: see the class's summary
                 default:
                     throw new GraphFileException($"{where}: an argument of a kind files don't hold ({argument.GetType().Name}).");

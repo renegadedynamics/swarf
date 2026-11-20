@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 2,
+  "draft": 3,
   "settings": {},
   "nodes": [
     {
@@ -294,7 +294,9 @@
       "id": "22t2pnfvt6",
       "operation": "sketch.place",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "vs2eyqkt5b"
+        },
         "plane": {
           "choice": "xy"
         },

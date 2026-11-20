@@ -202,16 +202,17 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
-                ? (NodeText.Argument(Graph, Registry, id, a, p, nameBefore: true) is { Length: > 0 } t ? t : "the node above")
+                ? NodeText.Argument(Graph, Registry, id, a, p, nameBefore: true)
                 : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Optional ? "not given" : "MISSING";
             text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));
-        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || v.Node.Operation is Flow.Repeat or Flow.While or Flow.Until).ToList();
+        // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
+        var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || Flow.TakesFrom(v.Node.Operation)).ToList();
         if (visible.Count > 0)
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{Scopes.Write(Graph, id, v.Node.Id) ?? Addresses.Of(Graph, v.Node.Id)}{(v.Owner ? " (the loop's running result)" : "")}"))}.");
+            text.AppendLine(CultureInfo.InvariantCulture, $"It can refer to: {string.Join(", ", visible.Select(v => $"@{Scopes.Write(Graph, id, v.Node.Id) ?? Addresses.Of(Graph, v.Node.Id)}{(!v.Owner ? "" : v.Node.Operation is Flow.If or Flow.Switch ? " (what it works on: its From)" : " (the loop's running result)")}"))}.");
         }
 
         return text.ToString();
