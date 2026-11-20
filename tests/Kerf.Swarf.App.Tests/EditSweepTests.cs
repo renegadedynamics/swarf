@@ -398,7 +398,9 @@ public sealed class EditSweepTests
             var address = Assist.Addresses.Of(graph, node.Id);
             async Task Call(string what, Func<Assist.AssistantTools, Task<string>> call, NodeId? deleted = null, IReadOnlyCollection<NodeId>? about = null)
             {
-                var w = new Assist.FileWorkspace(graph);
+                // The sweep's evaluator, shared: a workspace of its own would work the whole graph out again from nothing, twice
+                // for every call, which was most of the tools' time.
+                var w = new Assist.FileWorkspace(graph, evaluator: evaluator);
                 var tools = new Assist.AssistantTools(w);
                 var at = w.State;
                 string reply;
@@ -739,12 +741,25 @@ public sealed class EditSweepTests
     /// bounds; a number; a list's items; a group's shape (its named nodes are reached by name, which is a use); an
     /// error's code and the node that is its cause (its words name nodes by their places, which an edit moves); and
     /// every warning's code.</summary>
-    private static string Measure(Value value)
+    /// <remarks>Measured once for each result: the evaluator serves a result its cache holds as the same object, so most
+    /// of the thousands of comparisons are of results already measured. Measuring them again, with a shape's bounds
+    /// worked out six times over, was three quarters of the sweep's time.</remarks>
+    private static string Measure(Value value) => Measured.GetValue(value, MeasureOf);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, string> Measured = new();
+
+    private static string MeasureOf(Value value)
     {
         static string F(double x) => Math.Round(x, 4).ToString("0.####", CultureInfo.InvariantCulture);
-        static string Shape(ModelShape shape) => shape.Faces().Count == 0 && shape.Edges().Count == 0 ? "empty"
-            : $"{shape.Faces().Count}f {shape.Edges().Count}e area {F(shape.Area)} from {F(shape.Bounds().Min.X)},{F(shape.Bounds().Min.Y)},{F(shape.Bounds().Min.Z)} " +
-              $"to {F(shape.Bounds().Max.X)},{F(shape.Bounds().Max.Y)},{F(shape.Bounds().Max.Z)}";
+        static string Shape(ModelShape shape)
+        {
+            var (faces, edges) = (shape.Faces().Count, shape.Edges().Count);
+            var bounds = shape.Bounds();
+            return faces == 0 && edges == 0 ? "empty"
+                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Min.X)},{F(bounds.Min.Y)},{F(bounds.Min.Z)} " +
+                  $"to {F(bounds.Max.X)},{F(bounds.Max.Y)},{F(bounds.Max.Z)}";
+        }
+
         var said = value switch
         {
             PartValue p => $"solid {p.Part.Solids().Count}s volume {F(p.Part.Volume)} {Shape(p.Part)}",

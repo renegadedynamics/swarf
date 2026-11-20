@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Core.Graphs;
@@ -33,9 +34,14 @@ public sealed class FileWorkspace : IWorkspace
     private readonly ConcurrentQueue<Action> _posted = new();
     private readonly AppStore _store;
 
-    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null)
+    /// <param name="graph">The graph.</param>
+    /// <param name="fileName">Its file's name, if it has one.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="evaluator">An evaluator to share, so results already worked out elsewhere (by another workspace on the
+    /// same graph) are served from its cache rather than worked out again; a new one if null.</param>
+    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null)
     {
-        _store = new AppStore(_posted.Enqueue, registry);
+        _store = new AppStore(_posted.Enqueue, registry, evaluator);
         _store.Dispatch(_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName });
     }
 
