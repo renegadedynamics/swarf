@@ -44,12 +44,14 @@ public static partial class SketchCommands
         new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"]], "a line and a circle or an arc, or two circles or arcs"),
         new("concentric", "Concentric", "○", false, [["curve", "curve"]], "two circles or arcs"),
         new("on", "On", "·", false, [["point", "line"], ["point", "curve"]], "a point and a line, a circle or an arc"),
+        new("on-within", "On, within its ends", "·", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
         new("midpoint", "Midpoint", "M", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
         new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"]],
             "two points, then the line or the point to mirror them about"),
         new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
         new("length", "Length", "↔", true, [["line"]], "a line"),
-        new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"]], "two points, or a point and a line"),
+        new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"], ["line", "line"]],
+            "two points, a point and a line, or two lines (the gap between parallel lines)"),
         new("hdistance", "Horizontal distance", "↔", true, [["point", "point"]], "two points"),
         new("vdistance", "Vertical distance", "↕", true, [["point", "point"]], "two points"),
         new("radius", "Radius", "R", true, [["curve"]], "a circle or an arc"),
@@ -198,6 +200,22 @@ public static partial class SketchCommands
             return s;
         }
 
+        if (offer == "edit")
+        {
+            // From the toolbar beside a dimension, or the palette with anything selected: said if it isn't one dimension,
+            // so choosing it doesn't quietly do nothing.
+            if (m.Selected is [var only] && DimensionNode(s, m, only) is not null)
+            {
+                return EditDimension(s, registry, only);
+            }
+
+            var had = m.Selected.Count == 0 ? "nothing is selected" : $"{Said([.. m.Selected.Select(id => KindOf(view, id))])} {(m.Selected.Count == 1 ? "is" : "are")} selected";
+            return s with
+            {
+                Sketching = m with { Said = new SketchSaid($"Change value needs one dimension selected, and {had}. Click a dimension's value to select it.", Problem: true) },
+            };
+        }
+
         if (m.Selected.Count == 0)
         {
             // Nothing to put it on (the palette lists every constraint): said, so choosing it doesn't quietly do nothing.
@@ -205,10 +223,6 @@ public static partial class SketchCommands
         }
 
         var selected = m.Selected;
-        if (offer == "edit")
-        {
-            return EditDimension(s, registry, selected[0]);
-        }
 
         if (offer == "delete")
         {
@@ -431,6 +445,10 @@ public static partial class SketchCommands
             case "radius" or "diameter":
                 var radius = view.Solution.Entity(a) switch { SketchCircle c => c.Radius, SketchArc arc => arc.Radius, _ => 0 };
                 value = relation.Id == "radius" ? radius : 2 * radius;
+                break;
+            case "distance" when b is not null && KindOf(view, a) == "line" && KindOf(view, b) == "line" && view.Solution.Entity(a) is SketchLine l1 && view.Solution.Entity(b) is SketchLine l2:
+                // Between two lines, as Kerf measures it: the first's start from the second's infinite line.
+                value = Math.Abs(((l2.End.X - l2.Start.X) * (l1.Start.Y - l2.Start.Y)) - ((l2.End.Y - l2.Start.Y) * (l1.Start.X - l2.Start.X))) / Math.Max(Distance(l2.Start, l2.End), 1e-12);
                 break;
             case "distance" when b is not null:
                 // Between two points, or from a point to a line's infinite line.

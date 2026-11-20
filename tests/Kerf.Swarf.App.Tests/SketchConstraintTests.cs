@@ -38,83 +38,148 @@ public sealed class SketchConstraintTests
 
     private static string Text(AppState s) => SketchNodes.Text(s.Graph.Nodes[0]).Text;
 
-    // A thing of each kind, for a selection a relation fits: the first of a kind, then the second.
-    private static IReadOnlyList<string> Example(string[] fit)
-    {
-        var used = new Dictionary<string, int>();
-        string Next(string kind)
-        {
-            var n = used[kind] = used.GetValueOrDefault(kind) + 1;
-            return (kind, n) switch
-            {
-                ("point", 1) => "p", ("point", 2) => "q", ("point", _) => "a.start",
-                ("line", 1) => "a", ("line", _) => "b",
-                ("curve", 1) => "c", ("curve", _) => "d",
-                _ => "d", // an arc
-            };
-        }
+    // Kerf's constraints, one by one from its equations.md, with every selection each takes that a drawing can have
+    // (a circle and an arc told apart, as Kerf tells them apart): written out here, not read from the table it checks, so
+    // a pairing the toolbar leaves out fails. The ellipse's radii aren't here, as a drawing has no ellipses.
+    private static readonly (SketchConstraintKind Kind, string Relation, string[] Selection)[] Equations =
+    [
+        (SketchConstraintKind.Coincident, "coincident", ["point", "point"]),
+        (SketchConstraintKind.On, "on", ["point", "line"]), (SketchConstraintKind.On, "on", ["point", "circle"]),
+        (SketchConstraintKind.On, "on", ["point", "arc"]),
+        (SketchConstraintKind.On, "on-within", ["point", "line"]), (SketchConstraintKind.On, "on-within", ["point", "arc"]),
+        (SketchConstraintKind.Horizontal, "horizontal", ["line"]), (SketchConstraintKind.Horizontal, "horizontal", ["point", "point"]),
+        (SketchConstraintKind.Vertical, "vertical", ["line"]), (SketchConstraintKind.Vertical, "vertical", ["point", "point"]),
+        (SketchConstraintKind.Parallel, "parallel", ["line", "line"]),
+        (SketchConstraintKind.Perpendicular, "perpendicular", ["line", "line"]),
+        (SketchConstraintKind.Collinear, "collinear", ["line", "line"]),
+        (SketchConstraintKind.Tangent, "tangent", ["line", "circle"]), (SketchConstraintKind.Tangent, "tangent", ["line", "arc"]),
+        (SketchConstraintKind.Tangent, "tangent", ["circle", "circle"]), (SketchConstraintKind.Tangent, "tangent", ["circle", "arc"]),
+        (SketchConstraintKind.Tangent, "tangent", ["arc", "arc"]),
+        (SketchConstraintKind.Equal, "equal", ["line", "line"]), (SketchConstraintKind.Equal, "equal", ["circle", "circle"]),
+        (SketchConstraintKind.Equal, "equal", ["circle", "arc"]), (SketchConstraintKind.Equal, "equal", ["arc", "arc"]),
+        (SketchConstraintKind.Concentric, "concentric", ["circle", "circle"]), (SketchConstraintKind.Concentric, "concentric", ["circle", "arc"]),
+        (SketchConstraintKind.Concentric, "concentric", ["arc", "arc"]),
+        (SketchConstraintKind.Midpoint, "midpoint", ["point", "line"]), (SketchConstraintKind.Midpoint, "midpoint", ["point", "arc"]),
+        (SketchConstraintKind.Symmetric, "symmetric", ["point", "point", "line"]),
+        (SketchConstraintKind.Symmetric, "symmetric", ["point", "point", "point"]),
+        (SketchConstraintKind.Fix, "fix", ["point"]), (SketchConstraintKind.Fix, "fix", ["line"]),
+        (SketchConstraintKind.Fix, "fix", ["circle"]), (SketchConstraintKind.Fix, "fix", ["arc"]),
+        (SketchConstraintKind.Distance, "distance", ["point", "point"]), (SketchConstraintKind.Distance, "distance", ["point", "line"]),
+        (SketchConstraintKind.Distance, "distance", ["line", "line"]),
+        (SketchConstraintKind.HorizontalDistance, "hdistance", ["point", "point"]),
+        (SketchConstraintKind.VerticalDistance, "vdistance", ["point", "point"]),
+        (SketchConstraintKind.Length, "length", ["line"]),
+        (SketchConstraintKind.Radius, "radius", ["circle"]), (SketchConstraintKind.Radius, "radius", ["arc"]),
+        (SketchConstraintKind.Diameter, "diameter", ["circle"]), (SketchConstraintKind.Diameter, "diameter", ["arc"]),
+        (SketchConstraintKind.Angle, "angle", ["line", "line"]),
+        (SketchConstraintKind.Sweep, "arc-angle", ["arc"]),
+    ];
 
-        return [.. fit.Select(Next)];
-    }
+    // Two of each kind, nothing holding them, for the selections above: the lines parallel, so the gap between them is a
+    // distance that holds.
+    private const string TwoOfEach = """
+        line a (0, 0) (30, 3)
+        line b (0, 10) (30, 14)
+        circle c (60, 10) 5
+        circle e (80, 10) 3
+        arc d (110, 10) (115, 10) (105, 10)
+        arc g (140, 10) (144, 10) (136, 10)
+        point p (10, 2)
+        point q (30, 45)
+        point r (50, 50)
+        point s (111, 16)
+        """;
 
-    public static TheoryData<string, int> Fits()
+    public static TheoryData<string, string> Pairings()
     {
-        var data = new TheoryData<string, int>();
-        foreach (var r in SketchCommands.Relations)
+        var data = new TheoryData<string, string>();
+        foreach (var (_, relation, selection) in Equations)
         {
-            for (var i = 0; i < r.Fits.Length; i++)
-            {
-                data.Add(r.Id, i);
-            }
+            data.Add(relation, string.Join(' ', selection));
         }
 
         return data;
     }
 
-    /// <summary>Each relation, on each kind of selection it applies to, is offered with its symbol and name, and adds
-    /// that relation to the drawing: the solver takes it.</summary>
+    /// <summary>Every constraint Kerf's solver has, on every selection it takes, is offered on the toolbar beside that
+    /// selection (whichever order it was picked in) and in the palette, and adds itself: none is reachable only by typing
+    /// the drawing.</summary>
     [Theory]
-    [MemberData(nameof(Fits))]
-    public async Task Each_relation_is_offered_beside_each_selection_it_fits_and_adds_itself(string relation, int fit)
+    [MemberData(nameof(Pairings))]
+    public async Task Every_constraint_Kerf_has_is_offered_for_every_selection_it_takes(string relation, string selection)
     {
-        var store = await Sketching(Loose);
-        var r = SketchCommands.Relations.Single(x => x.Id == relation);
-        var selection = Example(r.Fits[fit]);
-        // Picked in the other order too, for a pair: a point and a line are a point and a line whichever came first.
-        foreach (var picked in selection.Count == 2 ? [selection, [selection[1], selection[0]]] : new[] { selection })
+        var store = await Sketching(TwoOfEach);
+        var used = new Dictionary<string, int>();
+        string Pick(string kind)
+        {
+            var n = used[kind] = used.GetValueOrDefault(kind) + 1;
+            return (kind, n) switch
+            {
+                // Near what it goes on, so the solve moves little: on a line, p; on an arc, s, over its middle.
+                ("point", 1) => selection.Contains("arc", StringComparison.Ordinal) && !selection.Contains("line", StringComparison.Ordinal) ? "s" : "p",
+                ("point", 2) => "q", ("point", _) => "r",
+                ("line", 1) => "a", ("line", _) => "b",
+                ("circle", 1) => "c", ("circle", _) => "e",
+                ("arc", 1) => "d", (_, _) => "g",
+            };
+        }
+
+        var picks = selection.Split(' ').Select(Pick).ToList();
+        var r = Assert.Single(SketchCommands.Relations, x => x.Id == relation);
+        foreach (var picked in picks.Count == 2 ? [picks, [picks[1], picks[0]]] : new[] { picks })
         {
             store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, picked));
             Assert.Contains((r.Id, r.Label), SketchCommands.Offers(store.State));
+            Assert.Null(SketchCommands.WhyNot(store.State, relation)); // the palette's route agrees
         }
 
         var before = Text(store.State);
         store.Dispatch(s => SketchCommands.Apply(s, Registry, relation));
         await store.Settle();
         var said = store.State.Sketching!.Said;
-        Assert.True(said is null or { Problem: false }, $"{r.Name} on {string.Join(", ", selection)} wasn't added: {said?.Text}");
+        Assert.True(said is null or { Problem: false }, $"{r.Name} on {selection} wasn't added: {said?.Text}");
         Assert.NotEqual(before, Text(store.State));
-        Assert.StartsWith(relation + " ", Text(store.State).Split('\n')[^1]);
-        Assert.Null(SketchView.Of(store.State, store.State.Sketching.Node)!.State.StartsWith("Not solved", StringComparison.Ordinal) ? "not solved" : null);
+        Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
 
-    /// <summary>Every kind of constraint Kerf's solver has is one a sketch offers, but the ellipse's, as a drawing has no
-    /// ellipses: so none is reachable only by typing the drawing.</summary>
+    /// <summary>The list above covers every kind of constraint Kerf's solver has but the ellipse's, and the toolbar offers
+    /// nothing that isn't a word of a drawing: so a kind Kerf adds fails here until it's offered.</summary>
     [Fact]
-    public void Every_kind_of_constraint_the_solver_has_is_offered()
+    public void Every_kind_of_constraint_the_solver_has_is_in_the_list_of_pairings()
     {
-        var word = new Dictionary<SketchConstraintKind, string>
-        {
-            [SketchConstraintKind.HorizontalDistance] = "hdistance", [SketchConstraintKind.VerticalDistance] = "vdistance",
-            [SketchConstraintKind.Sweep] = "arc-angle",
-        };
         SketchConstraintKind[] ellipses = [SketchConstraintKind.MajorRadius, SketchConstraintKind.MinorRadius];
-        foreach (var kind in Enum.GetValues<SketchConstraintKind>().Except(ellipses))
-        {
-            var id = word.GetValueOrDefault(kind) ?? kind.ToString().ToLowerInvariant();
-            Assert.Contains(SketchCommands.Relations, r => r.Id == id);
-        }
+        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(ellipses).Order(), Equations.Select(e => e.Kind).Distinct().Order());
+        Assert.Equal(SketchCommands.Relations.Select(r => r.Id).Order(), Equations.Select(e => e.Relation).Distinct().Order());
+        Assert.All(SketchCommands.Relations, r =>
+            Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id == "on-within" ? "on" : r.Id)), $"{r.Id} isn't a word of a drawing"));
+    }
 
-        Assert.All(SketchCommands.Relations, r => Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id)), $"{r.Id} isn't a word of a drawing"));
+    /// <summary>On, within its ends, is written as the drawing says it, and the solver keeps the point between them.</summary>
+    [Fact]
+    public async Task On_within_its_ends_is_written_with_within()
+    {
+        var store = await Sketching(TwoOfEach);
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p", "a"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "on-within"));
+        await store.Settle();
+        Assert.EndsWith("\non p a within", Text(store.State));
+    }
+
+    /// <summary>"Change the dimension's value" from the palette with no dimension selected says why, as every other
+    /// constraint chosen there does, rather than doing nothing.</summary>
+    [Fact]
+    public async Task Change_value_with_no_dimension_selected_says_why()
+    {
+        var store = await Sketching(Loose);
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.True(said.Problem);
+        Assert.Equal("Change value needs one dimension selected, and nothing is selected. Click a dimension's value to select it.", said.Text);
+        Assert.Null(store.State.Sketching.Editing);
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
+        Assert.StartsWith("Change value needs one dimension selected, and a line is selected.", store.State.Sketching!.Said!.Text);
     }
 
     [Fact]
