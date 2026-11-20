@@ -13,9 +13,10 @@ namespace Kerf.Swarf.Core.Sketching;
 /// A sketch's drawing as nodes (docs/sketch-nodes.md, owner, 18 November 2026), in its one block: a node for each point,
 /// line, circle and arc, its arguments where it was drawn; a node for each constraint and dimension, its arguments
 /// references to the geometry (<c>bottom</c>, <c>bottom.end</c>) and, for a dimension, its value: typed, or a number it
-/// can see (a Number in the sketch, a named dimension, one above it). The sketch is solved as
-/// one, through the drawing's text form (<see cref="Drawing"/>), which these nodes write and are read back from, so
-/// the two never disagree; each node then gets its own result from the one solution.
+/// can see (a Number in the sketch, a named dimension, one above it). The sketch is solved as one, from its nodes
+/// (<see cref="SketchInput"/>); each node then gets its own result from the one solution. The drawing's text form
+/// (<see cref="Drawing"/>) is written from the same reading of the nodes and read back into them: what the assistants,
+/// the command line and the inspector read and write, never on the way to the solve.
 /// </summary>
 public static partial class SketchNodes
 {
@@ -455,19 +456,14 @@ public static partial class SketchNodes
 
     private static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
 
-    /// <summary>Each of Kerf's ids in a sketch, as its text gives them (geometry by name, a constraint by its name or
-    /// kind and count), and the node it is.</summary>
+    /// <summary>Each of Kerf's ids in a sketch (geometry by name, a constraint by its name, its value's or its kind and a
+    /// count, as the text form's reading gives them too), and the node it is; none if a node can't be read.</summary>
     public static IReadOnlyDictionary<string, NodeId> Ids(Node sketch, Func<Node, Argument, string?>? value = null)
     {
-        var written = Text(sketch, value);
         var ids = new Dictionary<string, NodeId>(StringComparer.Ordinal);
-        if (written.Problem is null && Drawing.Read(written.Text) is ({ } drawing, _))
+        foreach (var item in SketchInput.Of(sketch, value).Input?.Items ?? [])
         {
-            for (var i = 0; i < drawing.Lines.Count; i++)
-            {
-                var line = drawing.Lines[i];
-                ids[Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
-            }
+            ids[item.Id] = item.Node; // two of one name (which Kerf refuses) the later, as the text's reading had it
         }
 
         return ids;
@@ -908,137 +904,10 @@ public static partial class SketchNodes
     /// <summary>
     /// Works out a sketch from its nodes, given the value each dimension that refers to something has (from
     /// <see cref="Values"/>, worked out by the evaluator; an error there is that dimension's), and the names of nodes, to
-    /// name those values in Kerf's messages.
-    /// </summary>
-    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
-    {
-        var nodes = NodesOf(sketch);
-        var all = nodes.Where(InSketchOnly).ToList();
-        var parts = new Dictionary<NodeId, Value>();
-        Solved Failed(NodeId at, ErrorValue error, string code)
-        {
-            foreach (var node in all)
-            {
-                parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
-            }
-
-            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}", Cause = error.IsNotRun ? error.Cause : null }, parts);
-        }
-
-        if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
-        {
-            return Failed(failed.Key, bad, "dimensions");
-        }
-
-        // Each value from elsewhere goes to Kerf by a name of its own: what it's called, made unique.
-        var used = new HashSet<string>(nodes.Select(n => n.Name).OfType<string>(), StringComparer.Ordinal);
-        var keys = new Dictionary<NodeId, string>();
-        var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
-        string? Key(Node constraint, Argument argument)
-        {
-            if (!values.TryGetValue(constraint.Id, out var given))
-            {
-                return null;
-            }
-
-            if (!keys.TryGetValue(constraint.Id, out var key))
-            {
-                var stem = argument switch
-                {
-                    PathReference { Steps: [.., NameStep last] } => last.Name,
-                    NodeReference r => nameOf(r.Node) ?? "value",
-                    _ => "value",
-                };
-                // One of the sketch's own numbers or dimensions keeps its name (names are unique in a sketch); anything else
-                // is named for what it is, made unique among the sketch's names and the other values'.
-                if (nodes.FirstOrDefault(n => argument is NodeReference r && n.Id == r.Node) is { Name: { } own })
-                {
-                    key = own;
-                }
-                else
-                {
-                    key = stem;
-                    for (var k = 1; used.Contains(key) || dimensions.ContainsKey(key) && !Equals(dimensions[key], given); k++)
-                    {
-                        key = $"{stem}{k}";
-                    }
-                }
-
-                keys[constraint.Id] = key;
-                dimensions[key] = given;
-            }
-
-            return keys[constraint.Id];
-        }
-
-        var written = Text(sketch, Key);
-        if (written.Problem is { } problem)
-        {
-            return Failed(written.At!.Value, new ErrorValue("swarf.drawing", problem), "drawing");
-        }
-
-        var outcome = ConstrainedSketches.Solve(written.Text, dimensions);
-        var byLine = written.Lines;
-        string Named(string message) => LineNumber().Replace(message, m =>
-            int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var n && n >= 1 && n <= byLine.Count ? Label(sketch, byLine[n - 1]) : m.Value);
-
-        if (outcome.Drawing is not { } drawing || outcome.Solution is not { } solution)
-        {
-            // Not read or built: the line it names is the node at fault.
-            var message = outcome.Result is ErrorValue e ? e.Message : "";
-            var at = LineNumber().Match(message) is { Success: true } m && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is var k && k >= 1 && k <= byLine.Count
-                ? byLine[k - 1] : (NodeId?)null;
-            foreach (var node in all)
-            {
-                parts[node.Id] = node.Id == at ? new ErrorValue("swarf.drawing", LineNumber().Replace(message, "").TrimStart(' ', ':', '(').Trim()) { Cause = at, Detail = (outcome.Result as ErrorValue)?.Detail }
-                    : ErrorValue.NotRun("the sketch's drawing", null, at ?? sketch.Id);
-            }
-
-            return new Solved(outcome.Result is ErrorValue failure ? failure with { Message = Named(failure.Message), Detail = failure.Detail is { } d ? Named(d) : null } : outcome.Result, parts);
-        }
-
-        var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
-        var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
-        var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
-        var named = new Dictionary<string, Value>(StringComparer.Ordinal);
-        for (var i = 0; i < drawing.Lines.Count; i++)
-        {
-            var line = drawing.Lines[i];
-            var id = byLine[i];
-            var kerf = Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line);
-            var error = errors.FirstOrDefault(x => x.Ids.Contains(kerf));
-            if (outcome.Failed)
-            {
-                parts[id] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = id } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
-                continue;
-            }
-
-            Value value = line.Kind switch
-            {
-                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(kerf), free.TryGetValue(kerf, out var loose) ? loose : null, kerf),
-                _ when Drawing.Dimensions.Contains(line.Kind) => new NumberValue(solution.Measure(kerf), line.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
-                _ => new BooleanValue(true),
-            };
-            var said = warnings.Where(x => x.Ids.Contains(kerf)).Select(ConstrainedSketches.NoticeOf).ToList();
-            parts[id] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
-            if (nodes.First(n => n.Id == id).Name is { } name)
-            {
-                named[name] = parts[id];
-            }
-        }
-
-        var result = outcome.Result is ErrorValue bad2 ? bad2 with { Message = Named(bad2.Message), Detail = bad2.Detail is { } d2 ? Named(d2) : null }
-            : outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result;
-        return new Solved(result, parts);
-    }
-
-    /// <summary>
-    /// Works out a sketch from its nodes, given the value each dimension that refers to something has (from
-    /// <see cref="Values"/>, worked out by the evaluator; an error there is that dimension's), and the names of nodes, to
     /// name those values in Kerf's messages. The solver's input is read from the nodes (<see cref="SketchInput"/>), not
     /// through the text form.
     /// </summary>
-    public static Solved Solve(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
+    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
     {
         var nodes = NodesOf(sketch);
         var all = nodes.Where(InSketchOnly).ToList();
@@ -1188,9 +1057,4 @@ public static partial class SketchNodes
 
         return new GroupValue(values.Aggregate(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal), (d, v) => d.SetItem(v.Item1, v.Item2)));
     }
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"Line (\d+)")]
-    private static partial System.Text.RegularExpressions.Regex LineNumberPattern();
-
-    private static System.Text.RegularExpressions.Regex LineNumber() => LineNumberPattern();
 }
