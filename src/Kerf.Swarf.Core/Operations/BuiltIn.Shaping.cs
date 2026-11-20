@@ -52,7 +52,8 @@ public static partial class BuiltIn
             },
             PlaneInput("plane", "Neutral plane", "XY") with
             {
-                Documentation = "Where the faces keep their place: they turn about it. XY, moved up or down (XY - 5 mm), or the solid's bottom face.",
+                Documentation = "Where the faces keep their place: they turn about it. XY, the bottom of a part standing on the bed, so the part " +
+                                "narrows from its base; moved up (XY + 5 mm) to keep the faces' place higher; or a flat face of the solid.",
             },
         ],
         Output = ValueKind.Part,

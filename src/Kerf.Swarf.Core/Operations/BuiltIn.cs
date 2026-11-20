@@ -140,10 +140,28 @@ public static partial class BuiltIn
                 new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
             "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
                 new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
+            // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
+            // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
+            "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
+                new Notice(id == "op.cut" ? CutApart : IntersectApart,
+                    $"{(id == "op.cut" ? $"Cutting the {toolName} from" : $"Intersecting the {toolName} with")} the {targetName} leaves {part.Solids().Count} " +
+                    $"separate solids, where the {targetName} was {Solids(target.Solids().Count)}.")
+                {
+                    Try = $"If the {toolName} should make a hole or a notch, check its size and place: one that reaches right across the " +
+                          $"{targetName} divides it. If the pieces are meant, nothing is wrong.",
+                },
             _ => null,
         };
-        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = hint }] };
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = warning.Try ?? hint }] };
     }
+
+    private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+
+    /// <summary>The warning of a cut that leaves the target in more pieces than it was.</summary>
+    public const string CutApart = "swarf.cut-apart";
+
+    /// <summary>The warning of an intersection that leaves more pieces than the target was.</summary>
+    public const string IntersectApart = "swarf.intersect-apart";
 
     /// <summary>The error of a Boolean, of solids or of sketches, whose result is empty: it says what didn't overlap, or
     /// what took everything away (D13).</summary>
@@ -156,6 +174,25 @@ public static partial class BuiltIn
         },
         _ => new ErrorValue("swarf.empty-join", $"Joining the {toolName} to the {targetName} leaves nothing: both are empty.") { Try = hint },
     };
+
+    /// <summary>
+    /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
+    /// revolved about Z gave a part of volume 0, shown as though it were one). Every operation's result passes here,
+    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
+    /// </summary>
+    public static Value WithVolume(Operation operation, Value value) =>
+        value is PartValue { Part: var part } && (part.Solids().Count == 0 || part.Volume < 1e-9)
+            ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
+            {
+                Try = operation.Id == "op.revolve"
+                    ? "A sketch turned about an axis that isn't in its plane only turns within that plane, as a circle on XY does about Z. " +
+                      "Draw or place the sketch on a plane that holds the axis (XZ or YZ, for Z), to one side of it."
+                    : "Check its sizes, and that what it works on has a volume.",
+            }
+            : value;
+
+    /// <summary>The error of an operation whose solid has no volume.</summary>
+    public const string NoVolume = "swarf.no-volume";
 
     /// <summary>The error of a cut that leaves nothing.</summary>
     public const string EmptyCut = "swarf.empty-cut";
