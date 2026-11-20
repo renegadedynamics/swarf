@@ -96,7 +96,9 @@ public static partial class SketchCommands
             return id;
         }
 
-        var copies = m.Chosen.Where(id => id != axis).ToList();
+        // Only what the sketch has now (sketch mode keeps its choice true of the sketch, Kept; this is the last guard, as
+        // asking Kerf for an entity it hasn't got throws).
+        var copies = m.Chosen.Where(id => id != axis && view.Solution.Entities.Any(e => e.Id == id)).ToList();
         if (copies.Count == 0)
         {
             return Refuse(s, m, $"{axis} is the only thing selected, and a line can't be mirrored about itself: select what to mirror as well.");
@@ -109,7 +111,7 @@ public static partial class SketchCommands
         foreach (var id in copies)
         {
             var construction = view.Drawing.IsConstruction(id) ? " construction" : "";
-            switch (view.Solution.Entity(id))
+            switch (view.Solution.Entities.First(e => e.Id == id))
             {
                 case SketchPoint p:
                 {
