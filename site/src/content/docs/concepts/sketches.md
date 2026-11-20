@@ -72,16 +72,22 @@ be drawn in one go; click the same point twice to stop.
 origin, or a line or a curve, a click snaps to it and the new point is held there: joined, at the middle, at the
 origin, or on the line. A line you draw is made horizontal or vertical when it's nearly so, or perpendicular, parallel
 or tangent to the line or arc it starts from, or to a line nearby. Before you click, the view shows what will be added,
-a mark and a word beside the pointer such as **M Midpoint** or **_| Perpendicular**, and the click adds just that, so
-it holds afterwards. Nothing is offered that would over-constrain the sketch. Hold **Alt** (**Option** on a Mac) to
-draw exactly where you click. Drag a point onto another and let go, and they're joined the same way.
+a mark and a word beside the pointer such as **M Midpoint** or **⊥ Perpendicular**, and the click adds just that, so
+it holds afterwards. Nothing is offered that would clash with what's there, or that already holds. Hold **Alt**
+(**Option** on a Mac) to draw exactly where you click. Drag a point onto another and let go, and they're joined the same
+way, a line's end or a rectangle's corner too. If what a click or a drop adds makes another constraint unneeded (a
+**Horizontal** on a line whose ends are now both held level), that one is taken away, and the bar above the view says
+so.
 
 ![A line drawn from the end of a slanted line, the view saying Perpendicular beside it before the click.](../../../assets/generated/screens/sketch-inference.png)
 
 **Drawing at a size.** Once a line, rectangle, circle or arc has its first click, type its size: a line's length, a
 rectangle's width (then **Tab** and its height), a circle's diameter, an arc's radius. It shows beside the pointer, with
 the shape drawn at that size; **Enter** places it towards the pointer and adds the dimension that holds it. Once you've
-started typing, letters are part of the size (`25 mm`, `1 in`), not tools. **Esc** lets go of the size, then the shape.
+started typing, letters are part of the size (`25 mm`, `1 in`), not tools, and the size is typed as in any text box:
+the arrow keys, **Home** and **End** move along it, **Delete** and **Backspace** delete, and you can paste. **Esc** lets
+go of the size, then the shape. A size far bigger than what's drawn (or than your printer's bed, if it's shown) is
+warned of beside the pointer, in case a key slipped; **Enter** still places it.
 
 ![A line being drawn from a corner of the rectangle, its length typed beside the pointer.](../../../assets/generated/screens/sketch-size.png)
 
@@ -90,16 +96,25 @@ that fits what you've selected, each with the symbol the view marks it with: hor
 symmetric, midpoint and the rest, a length, a distance across or up, a radius, an angle, an arc's angle. They're all in
 the palette too (**Constrain: Parallel**, **Dimension: Radius**), so the keyboard reaches each. One that can't be added
 says why in the bar above the view: what it needs selected, or that it would clash with what's there, or that it
-already holds. A dimension of a size the sketch already holds is added **driven**, in brackets: it measures. A click
+already holds. One that only partly holds already still takes something away, so it's added: **Collinear** on two
+lines joined end to end is added as **Parallel**, which with the join puts them in line, and a **Fix** on a point
+held on a fixed line takes the place of the **On** it makes unneeded; the bar says what was done. A **Distance**
+between two lines is the gap between them, and **On, within its ends** keeps a point between a line's or an arc's
+ends. A dimension of a size the sketch already holds is added **driven**, in brackets: it measures. A click
 near a line's end selects just that point, to fix it, join it to another point or dimension the distance between two
 points; deleting a selected end deletes its line. With the select tool you can drag points and lines, and the rest moves
 as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to put its label somewhere
 clearer: the dimension line follows it, and the place is saved with the graph.
 
-**Changing a dimension where it is.** Double-click a dimension's value, or click it and press **Enter**: a box opens on
-it, its value selected. Type a number (in the document's unit unless you type one), a number's name or a sum, just as
-in the inspector, and press **Enter**; **Esc** leaves it as it was. If the sketch can't be solved with the new value,
-the box says why, and nothing changes.
+**Changing a dimension where it is.** Double-click a dimension's value, or click it and press **Enter**, or choose
+**Change value** beside it: a box opens on it, its value selected. Type a number (in the document's unit unless you type
+one), a number's name or a sum, just as in the inspector, and press **Enter**; **Esc**, or a click anywhere else, leaves
+it as it was, and the bar says nothing was changed if you'd typed something. Pressing **Enter** without changing what
+it shows changes nothing, so a driven dimension stays driven. Type a value into a driven dimension and it drives, and
+the bar says so. If the sketch can't be solved with the new value, or the value would only repeat a size the sketch
+already holds, the box says why, and nothing changes. The box takes the keys a text box does (the arrows, **Home**,
+**End**, **Shift** to select, **Delete**, paste), and your keyboard's own way of typing; **Ctrl+S** (**Cmd+S**) still
+saves, and undo closes the box and undoes. It's drawn in the view, so a mouse can't select within it: use the keys.
 
 ![The rectangle's bottom length being typed over in its box, where it's drawn.](../../../assets/generated/screens/sketch-dimension.png)
 
@@ -124,9 +139,10 @@ in the text colour and free geometry lighter and in blue, and each line or arc i
 That matters because an under-constrained sketch can look right today and slide into a different shape when you change
 a dimension. Add constraints or dimensions, and **fix** one point, until the warning goes.
 
-In sketch mode the bar above the view says how many are left, such as **2 free**, or **Fully constrained**. Click it to
-select what can still move: an arrow at each of its points shows which ways Kerf says it can move, so you can see what
-to dimension next. Kerf says each way on its own, so a point that can only slide along a slanted line shows both arrows.
+In sketch mode the bar above the view says how many are left, such as **2 free**, or **Fully constrained**, or
+**Nothing drawn yet**. Click it to select what can still move: it stays drawn as free, with small squares at its points
+for the selection, and an arrow at each of its points shows which ways Kerf says it can move, so you can see what to
+dimension next. Kerf says each way on its own, so a point that can only slide along a slanted line shows both arrows.
 
 ![The rectangle with its width free: 1 free clicked, what can move selected with arrows across, and the legend.](../../../assets/generated/screens/sketch-free.png)
 

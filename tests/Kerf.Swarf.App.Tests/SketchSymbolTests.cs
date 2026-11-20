@@ -92,4 +92,61 @@ public sealed class SketchSymbolTests
 
         Drawn(inter, SketchView.DiameterMark + "12", "A diameter's value");
     }
+
+    /// <summary>
+    /// The symbols the viewer draws as lines (⊥, ∥) have ink where they go, in a label alone and beside a word, as the view's
+    /// notes, toolbar and preview draw them; pictures of them in each theme's colours land in the test output's screenshots
+    /// folder, to be looked at.
+    /// </summary>
+    [AvaloniaFact]
+    public void The_symbols_drawn_as_lines_have_ink_and_are_pictured()
+    {
+        string[] labels = ["⊥", "∥", "⊥ Perpendicular", "∥ Parallel", "H", "T"];
+        const int width = 120, height = 22;
+        var (rgba, w, h) = Kerf.Swarf.Viewer.Drawing.AvaloniaLabels.Draw(labels, width, height, 11 * 2, left: true);
+        int Ink(int cell, int from, int to)
+        {
+            var ink = 0;
+            for (var y = 0; y < h; y++)
+            {
+                for (var x = cell * width + from; x < cell * width + to; x++)
+                {
+                    ink += rgba[(y * w + x) * 4 + 3] > 128 ? 1 : 0;
+                }
+            }
+
+            return ink;
+        }
+
+        var folder = Path.Combine(AppContext.BaseDirectory, "screenshots");
+        Directory.CreateDirectory(folder);
+        foreach (var (theme, back, fore) in new[] { ("light", (255, 255, 255), (30, 30, 30)), ("dark", (32, 32, 34), (235, 235, 235)) })
+        {
+            using var bitmap = new Avalonia.Media.Imaging.WriteableBitmap(new Avalonia.PixelSize(w, h), new Avalonia.Vector(96, 96), Avalonia.Platform.PixelFormat.Rgba8888, Avalonia.Platform.AlphaFormat.Opaque);
+            using (var buffer = bitmap.Lock())
+            {
+                var pixels = new byte[w * h * 4];
+                for (var i = 0; i < w * h; i++)
+                {
+                    var a = rgba[i * 4 + 3] / 255.0;
+                    pixels[i * 4] = (byte)(back.Item1 + (fore.Item1 - back.Item1) * a);
+                    pixels[i * 4 + 1] = (byte)(back.Item2 + (fore.Item2 - back.Item2) * a);
+                    pixels[i * 4 + 2] = (byte)(back.Item3 + (fore.Item3 - back.Item3) * a);
+                    pixels[i * 4 + 3] = 255;
+                }
+
+                System.Runtime.InteropServices.Marshal.Copy(pixels, 0, buffer.Address, pixels.Length);
+            }
+
+            bitmap.Save(Path.Combine(folder, $"sketch-symbols-{theme}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+        }
+
+        // The symbol alone, and at the start of its label: ink in its first em, as much as a capital letter has, give or take.
+        var capital = Ink(4, 0, 18);
+        foreach (var cell in new[] { 0, 1, 2, 3 })
+        {
+            var ink = Ink(cell, 0, 18);
+            Assert.True(ink > capital / 4, $"\"{labels[cell]}\" has {ink} pixels of ink where its symbol goes (H has {capital}).");
+        }
+    }
 }

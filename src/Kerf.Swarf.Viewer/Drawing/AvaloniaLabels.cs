@@ -70,7 +70,7 @@ public static class AvaloniaLabels
         var x = cell + (left ? 0 : (cellWidth - Width(label, size, text)) / 2);
         var baseline = y + sample.Baseline;
         var top = baseline - 0.72 * size;
-        var pen = new Pen(Brushes.White, Math.Max(1, size * 0.09), lineCap: PenLineCap.Flat);
+        var pen = new Pen(Brushes.White, Math.Max(1, size * 0.12), lineCap: PenLineCap.Flat);
         foreach (var (run, symbol) in Runs(label))
         {
             if (symbol is null)
@@ -89,10 +89,9 @@ public static class AvaloniaLabels
             }
             else
             {
-                // Two strokes leaning as a parallel sign's do, so it isn't read as a double bar.
-                var lean = (baseline - top) * 0.18;
-                context.DrawLine(pen, new Point(x + w * 0.3 - lean / 2, baseline), new Point(x + w * 0.3 + lean / 2, top));
-                context.DrawLine(pen, new Point(x + w * 0.66 - lean / 2, baseline), new Point(x + w * 0.66 + lean / 2, top));
+                // Two upright strokes, a little apart, as the sign is set in mathematics.
+                context.DrawLine(pen, new Point(x + w * 0.32, top), new Point(x + w * 0.32, baseline));
+                context.DrawLine(pen, new Point(x + w * 0.68, top), new Point(x + w * 0.68, baseline));
             }
 
             x += w;

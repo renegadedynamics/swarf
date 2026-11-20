@@ -245,16 +245,18 @@ public sealed partial class ModelView
             return false;
         }
 
-        var ctrl = Ui.Ctrl(e);
-        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (ctrl && e.Key is Key.Z or Key.Y)
+        // Undo and redo as the platform has them (Ctrl+Z and Ctrl+Y; Cmd+Z and Cmd+Shift+Z on a Mac): the box closed first,
+        // so the undo is of the graph, not of the box's few characters.
+        var keys = Avalonia.Application.Current?.PlatformSettings?.HotkeyConfiguration;
+        var undo = keys?.Undo.Any(g => g.Matches(e)) == true;
+        if (undo || keys?.Redo.Any(g => g.Matches(e)) == true)
         {
             _store.Dispatch(st => st.Sketching is { Editing: not null } ? SketchCommands.EditCancel(st) : SketchCommands.SizeDrop(st));
-            _store.Dispatch(e.Key == Key.Y || shift ? Commands.Redo : Commands.Undo);
+            _store.Dispatch(undo ? Commands.Undo : Commands.Redo);
             return true;
         }
 
-        if (ctrl || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        if (Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
         {
             return false;
         }
