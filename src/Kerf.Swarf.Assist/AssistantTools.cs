@@ -560,6 +560,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.Add($"Nothing uses {Telling.Listed(unused)}.");
         }
 
+        if (Telling.Parameters(Graph, told) is { } order)
+        {
+            lines.Add(order);
+        }
+
         return string.Concat(lines.Select(l => l + "\n"));
     }
 

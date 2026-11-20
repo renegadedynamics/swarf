@@ -98,6 +98,8 @@ how to use it all.
   another node's block, or a loop's count outside that loop, and a file holding one is refused on opening, naming where.
 - **The assistants' `move` never changes an input.** Its reply says "No input changed." and lists what moved with it;
   to change an input, an assistant sets it.
+- **Reordering the parameters is said.** The C# export's method takes them in the graph's order, so an edit that puts
+  them in another order says so: "The exported method's arguments are now holes, length."
 - **No edit can leave a graph that can't be saved.** Swarf checks each edit before making it, and an assistant's
   `input(name)` outside a function, or for an input its function hasn't got, is refused saying which inputs there are.
 - **An input whose node was deleted says what it was,** and never falls back to its default: a box whose length was

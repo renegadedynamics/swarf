@@ -196,6 +196,25 @@ public sealed class MoveTests
     }
 
     [Fact]
+    public void A_move_that_reorders_the_parameters_says_the_exported_methods_arguments_are_now_in_another_order()
+    {
+        // The review of F4's find: the C# export's method takes the parameters in the graph's order, so moving holes
+        // above length turned Build(double length, double holes) into Build(double holes, double length), unsaid.
+        var s = AppState.Empty with { Graph = Examples.HolePlate() };
+        var holes = s.Graph.Nodes.Single(n => n.Name == "holes");
+        var outcome = Moves.Step(s, holes.Id, -1, MoveMode.Carry);
+        Assert.True(outcome.Moved, outcome.Refused);
+        Assert.Equal(["holes", "length"], outcome.State.Graph.Nodes.Where(n => n.IsParameter).Select(n => n.Name));
+        Assert.Contains("The exported method's arguments are now holes, length.", Telling.Text(outcome.State.Graph, Registry.Default, outcome.State.Told!), StringComparison.Ordinal);
+
+        // A move that leaves their order alone says nothing of them.
+        var plate = s.Graph.Nodes.Single(n => n.Name == "plate");
+        var still = Moves.Step(s, plate.Id, -1, MoveMode.Carry);
+        Assert.True(still.Moved, still.Refused);
+        Assert.DoesNotContain("arguments", Telling.Text(still.State.Graph, Registry.Default, still.State.Told ?? new Told()) ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_splice_names_an_ifs_output_and_what_it_works_on_apart_and_says_afterwards_what_it_asked()
     {
         // The review of F4's find: "e1 will round test; e2 will bevel test" named one owner for two things. Inside the

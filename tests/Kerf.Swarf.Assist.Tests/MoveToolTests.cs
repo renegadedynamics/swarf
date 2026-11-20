@@ -35,4 +35,13 @@ public sealed class MoveToolTests
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Move("rounded", "up", Token));
         Assert.Contains("as high as what it uses", refused.Message);
     }
+
+    [Fact]
+    public async Task A_move_that_reorders_the_parameters_says_so_in_its_reply()
+    {
+        // The exported method takes the parameters in the graph's order: moving holes above length reorders its arguments.
+        var w = new FileWorkspace(Examples.HolePlate());
+        var reply = await new AssistantTools(w).Move("holes", "up", Token);
+        Assert.Contains("The exported method's arguments are now holes, length.", reply);
+    }
 }

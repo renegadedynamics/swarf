@@ -46,6 +46,14 @@ public static class Commands
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
 
+        // The exported method takes the graph's parameters as its arguments, in the graph's order (CSharpExport): an edit
+        // that puts them in another order changes what the export means, so it is said (the review of F4: moving holes
+        // above length turned Build(length, holes) into Build(holes, length) in silence).
+        if (Reordered(s.Graph, graph) is { } order)
+        {
+            told = (told ?? new Told()) with { Parameters = order };
+        }
+
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         return s with
         {
@@ -56,6 +64,14 @@ public static class Commands
             Editing = editing,
             Told = told ?? s.Told,
         };
+    }
+
+    /// <summary>The graph's parameters in their new order, where an edit put those it kept in another order; else null.</summary>
+    private static IReadOnlyList<NodeId>? Reordered(Graph before, Graph after)
+    {
+        var was = before.Nodes.Where(n => n.IsParameter).Select(n => n.Id).ToList();
+        var now = after.Nodes.Where(n => n.IsParameter).Select(n => n.Id).ToList();
+        return was.Intersect(now).SequenceEqual(now.Intersect(was)) ? null : now;
     }
 
     /// <summary>The undo list with one more step, the oldest let go past <see cref="UndoDepth"/>.</summary>

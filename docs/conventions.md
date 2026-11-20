@@ -372,6 +372,9 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     the call at the graph's own.
   - **No reference a node can't see** (C13): the file's check refuses one, so the store refuses any edit that would
     make one.
+  - **The parameters' order is said.** The C# export's method takes the graph's parameters in the graph's order (C8),
+    so any edit that puts them in another order, a move above all, says so in its account (`Told.Parameters`): "The
+    exported method's arguments are now holes, length."
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
 November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:

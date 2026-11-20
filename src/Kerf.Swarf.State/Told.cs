@@ -97,6 +97,10 @@ public sealed record Told
     /// <summary>A switch's case added or removed.</summary>
     public CaseChange? Case { get; init; }
 
+    /// <summary>The graph's parameters, where the edit put them in another order: the arguments of the method the C#
+    /// export makes, in their new order.</summary>
+    public IReadOnlyList<NodeId> Parameters { get; init; } = [];
+
     /// <summary>After a paste: the functions brought with it.</summary>
     public IReadOnlyList<BroughtFunction> Functions { get; init; } = [];
 
@@ -106,7 +110,7 @@ public sealed record Told
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -265,6 +269,12 @@ public static class Telling
             }
         }
 
+        // Never in a question, so said whether or not the edit was asked about.
+        if (Parameters(graph, told) is { } order)
+        {
+            sentences.Add(order);
+        }
+
         // Kept until another edit says something, so only what is still true is said: a node used since isn't "unused".
         var unused = told.Unused.Where(id => Deleting.Unused(graph, registry, id)).Select(id => Name(graph, id)).ToList();
         if (unused.Count > 0)
@@ -274,6 +284,11 @@ public static class Telling
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
     }
+
+    /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
+    /// holes, length."; null if the edit left their order alone.</summary>
+    public static string? Parameters(Graph graph, Told told) =>
+        told.Parameters.Count == 0 ? null : $"The exported method's arguments are now {string.Join(", ", told.Parameters.Select(p => Name(graph, p)))}.";
 
     /// <summary>
     /// What a block's owner gives, in words: "if1's then branch now gives fillet1" after an edit
