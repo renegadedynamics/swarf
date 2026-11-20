@@ -243,38 +243,85 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             case var v:
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: {Result(v)}");
+                if (v is ErrorValue e)
+                {
+                    Explained(text, e.Try, e.Where, e.Detail, all: true);
+                }
+
                 break;
         }
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning.Message} ({warning.Code})");
+            Explained(text, warning.Try, warning.Where, warning.Detail, all: true);
         }
 
         return text.ToString();
+    }
+
+    /// <summary>
+    /// Under an error or warning, for an assistant to act on (D17): what to try, every place it concerns (or the first
+    /// few), and Kerf's own words, marked as Kerf's.
+    /// </summary>
+    private static void Explained(StringBuilder text, string? tryThis, IReadOnlyList<Place> where, string? detail, bool all)
+    {
+        if (tryThis is not null)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"  Try: {tryThis}");
+        }
+
+        if (where.Count > 0)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"  Where: {(all ? string.Join("; ", where.Select(p => p.Description)) : NodeText.Places(where))}.");
+        }
+
+        if (detail is not null)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"  Kerf: {detail}");
+        }
     }
 
     private static string F(double x) => NumberValue.Format(Math.Round(x, 4));
 
     // ----- Checking
 
-    /// <summary>Every error and warning in the graph (and its functions' previews), naming each node; or that there are
-    /// none, with the graph's result.</summary>
+    /// <summary>Every error and warning in the graph (and its functions' previews), naming each node, with its code, what
+    /// to try, where and Kerf's own words (D17), and under each failure the nodes waiting on it; or that there are none,
+    /// with the graph's result.</summary>
     public async Task<string> Check(CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var text = new StringBuilder();
-        foreach (var node in AllNodes())
+        var nodes = AllNodes().ToList();
+        string Named(Node node) => $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" ({n})" : "")}";
+
+        // What waits on each failure: the nodes not run because of it, by the failure's root (D17's cause).
+        var waiting = nodes.Where(n => workspace.State.ResultOf(n.Id) is ErrorValue { IsNotRun: true, Cause: not null })
+                           .GroupBy(n => ((ErrorValue)workspace.State.ResultOf(n.Id)!).Cause!.Value)
+                           .ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var node in nodes)
         {
             switch (workspace.State.ResultOf(node.Id))
             {
                 case ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" }:
                     break;
                 case ErrorValue e:
-                    text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" ({n})" : "")}: {e.Message} ({e.Code})");
+                    text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(node)}: {e.Message} ({e.Code})");
+                    Explained(text, e.Try, e.Where, e.Detail, all: false);
+                    if (waiting.GetValueOrDefault(node.Id) is { Count: > 0 } after)
+                    {
+                        text.AppendLine(CultureInfo.InvariantCulture, $"  Not run until it's fixed: {string.Join(", ", after.Select(Named))}.");
+                    }
+
                     break;
                 case { Warnings.Count: > 0 } v:
-                    text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Addresses.Of(Graph, node.Id)}{(node.Name is { } m ? $" ({m})" : "")}: {string.Join(" ", v.Warnings)}");
+                    foreach (var warning in v.Warnings)
+                    {
+                        text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(node)}: {warning.Message} ({warning.Code})");
+                        Explained(text, warning.Try, warning.Where, warning.Detail, all: false);
+                    }
+
                     break;
             }
         }

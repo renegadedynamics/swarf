@@ -349,6 +349,13 @@ public sealed class UiTests
         Assert.Contains(node.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == error.Message);
         Assert.Equal(error.Message, Find<TextBlock>(view, "Result.error").Text);
         Assert.Contains("Node 2 failed; showing node 1.", Find<TextBlock>(view, "ViewStatus").Text);
+
+        // Under the message (D17): what to try, the edges, and Kerf's own words, marked as Kerf's, never in its place.
+        Assert.StartsWith("A fillet of radius 50 mm is too large", error.Message, StringComparison.Ordinal);
+        Assert.Equal($"Try: {error.Try}", Find<TextBlock>(view, "Result.error.try").Text);
+        Assert.StartsWith("Where: edge ", Find<TextBlock>(view, "Result.error.where").Text, StringComparison.Ordinal);
+        Assert.Equal($"Kerf: {error.Detail}", Find<TextBlock>(view, "Result.error.detail").Text);
+        Assert.DoesNotContain(error.Detail!, error.Message, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
