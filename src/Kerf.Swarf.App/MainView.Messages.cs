@@ -486,7 +486,7 @@ public sealed partial class MainView
             if (outcome.Note is { } note)
             {
                 // What came with it is news; a carry that stopped short is a warning.
-                ShowMessage(note, error: false, warning: outcome.Stopped);
+                ShowMessage(Ui.Keys(note), error: false, warning: outcome.Stopped);
             }
 
             return;

@@ -253,7 +253,7 @@ public sealed partial class GraphPanel
 
         p.Pointer = at;
         p.Viewport = e.GetPosition(_scroll);
-        Alone(e.KeyModifiers.HasFlag(KeyModifiers.Shift), evaluate: false);
+        Hold(e.KeyModifiers, evaluate: false);
 
         var cancelling = at.X < CancelWidth;
         if (cancelling != p.Cancelling)
@@ -269,28 +269,32 @@ public sealed partial class GraphPanel
     }
 
     /// <summary>
-    /// Shift held or let go while dragging (owner, 18 November 2026; F4 of docs/format-4.md): held, the node alone is
-    /// lifted out of its run and spliced, what would take a different input shown amber and asked about on release; where
-    /// it can't be (a node with no base, or nothing there for it to work on) it stops, red. Let go, the whole run is
-    /// lifted again and moves plainly (owner, 20 November 2026). The preview is worked out again from where the drag
-    /// began, to where the node is now, in the new way. Called by the head as the key changes too, so it shows at once,
-    /// not at the next movement.
+    /// The keys held while dragging (owner, 18 November 2026; F4 of docs/format-4.md): none, the whole run is lifted and
+    /// moves plainly (owner, 20 November 2026). Shift, the node alone is lifted out of its run and spliced, what would
+    /// take a different input shown amber and asked about on release; where it can't be (a node with no base, or nothing
+    /// there for it to work on) it stops, red. Ctrl+Shift (Cmd+Shift), the node alone moves plainly, as it is, nothing
+    /// re-linked (the review of #186). The preview is worked out again from where the drag began, to where the node is
+    /// now, in the new way. Called by the head as the keys change too, so it shows at once, not at the next movement.
     /// </summary>
-    public void Alone(bool alone, bool evaluate = true)
+    public void Hold(KeyModifiers keys, bool evaluate = true)
     {
-        var mode = alone ? MoveMode.Splice : MoveMode.Run;
+        var shift = keys.HasFlag(KeyModifiers.Shift);
+        var ctrl = keys.HasFlag(KeyModifiers.Control) || keys.HasFlag(KeyModifiers.Meta);
+        var mode = !shift ? MoveMode.Run : ctrl ? MoveMode.Carry : MoveMode.Splice;
         if (_push is not { } p || mode == p.Mode)
         {
             return;
         }
 
+        var was = p.Mode;
         (p.Mode, p.Up, p.Down, p.Wall) = (mode, null, null, null);
         if (!ReferenceEquals(p.Preview.Graph, p.Start.Graph))
         {
             // The steps taken were the other way's: retracing them would mix the two.
             p.Steps.Clear();
             // Where the node is now, past the rest of its run if that was held with it: alone, it goes where the run ended.
-            var again = Moves.Into(p.Start, p.Node, Moves.SlotOf(p.Start.Graph, p.Node, p.Preview.Graph, p.Held), mode, p.Held);
+            var skip = was == MoveMode.Run ? p.Held : null;
+            var again = Moves.Into(p.Start, p.Node, Moves.SlotOf(p.Start.Graph, p.Node, p.Preview.Graph, skip), mode, p.Held);
             p.Preview = (again.Moved ? again.State : p.Start) with { Expanded = Opened(p), Selected = p.Node };
             p.Changed = Moves.Changed(p.Start.Graph, p.Preview.Graph).ToHashSet();
             _animate = true;

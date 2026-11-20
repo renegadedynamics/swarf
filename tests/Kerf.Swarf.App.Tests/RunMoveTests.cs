@@ -78,11 +78,13 @@ public sealed class RunMoveTests
         var (plate, eased, softened, boss) = Run3();
         var s = State(plate, eased, softened, boss);
         var down = Moves.Step(s, eased.Id, 1, MoveMode.Run);
-        Assert.Equal("Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased on its own, hold Shift to splice it.", down.Note);
+        Assert.Equal("Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased without its run: " +
+                     "Ctrl+Shift with the arrows or as you drag moves it as it is; Shift splices it.", down.Note);
         Assert.Equal([plate.Id, softened.Id], down.Carried);
 
-        // A box can't be spliced, so that isn't offered for it; and one node alone says nothing.
-        Assert.Equal("Moved 3 nodes, the whole run plate is in: plate, eased, softened.", Moves.Step(s, plate.Id, 1, MoveMode.Run).Note);
+        // A box can't be spliced, so that isn't offered for it, though it can go as it is; and one node alone says nothing.
+        Assert.Equal("Moved 3 nodes, the whole run plate is in: plate, eased, softened. To move plate without its run: " +
+                     "Ctrl+Shift with the arrows or as you drag moves it as it is.", Moves.Step(s, plate.Id, 1, MoveMode.Run).Note);
         Assert.Null(Moves.Step(down.State, boss.Id, 1, MoveMode.Run).Note);
     }
 
@@ -515,7 +517,7 @@ public sealed class RunMoveUiTests
 
         // Held by its middle: the whole run is lifted, and the legend says so and how to take the one row.
         Assert.Equal(["Node1", "Node2", "Node3"], Lifted(view));
-        Assert.Contains("holding the whole run of 3: Shift for this node alone, spliced", LegendText(view));
+        Assert.Contains(Ui.Keys("holding the whole run of 3: Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced"), LegendText(view));
 
         // Shift: only the row held is lifted.
         Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.LeftShift, Avalonia.Input.RawInputModifiers.Shift, Avalonia.Input.PhysicalKey.ShiftLeft, null);
@@ -601,6 +603,92 @@ public sealed class RunMoveUiTests
         Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, from - new Avalonia.Point(0, 20), Avalonia.Input.MouseButton.Left, none);
         await Settle(view);
         Assert.Equal("size plate eased", Order(view));
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Ctrl_Shift_and_the_arrows_move_the_one_node_as_it_is_leaving_its_run()
+    {
+        var plate = Node.Create("part.box", 1).WithName("plate");
+        var eased = Fillet("eased", plate);
+        var softened = Fillet("softened", eased);
+        var boss = Node.Create("part.box", 1).WithName("boss");
+        var (view, window) = Open(plate, eased, softened, boss);
+        view.Store.Dispatch(s => Commands.Select(s, eased.Id));
+        await Settle(view);
+        var keys = Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Shift;
+
+        // Down: the fillet alone, pushing what uses it; the plate it works on stays. No input changes.
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.Down, keys, Avalonia.Input.PhysicalKey.ArrowDown, null);
+        await Settle(view);
+        Assert.Equal("plate boss eased softened", Order(view));
+        Assert.Empty(References.InputsChanged(Graph.Of(plate, eased, softened, boss), view.Store.State.Graph));
+
+        // Up again: the fillet alone, past the boss, leaving softened where it is.
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.Up, keys, Avalonia.Input.PhysicalKey.ArrowUp, null);
+        await Settle(view);
+        Assert.Equal("plate eased boss softened", Order(view));
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Ctrl_Shift_and_Right_take_the_one_node_into_the_block_above_as_it_is()
+    {
+        var group = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes"));
+        var plate = Node.Create("part.box", 1).WithName("plate");
+        var eased = Fillet("eased", plate);
+        var (view, window) = Open(group, plate, eased);
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+
+        var keys = Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Shift;
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.Right, keys, Avalonia.Input.PhysicalKey.ArrowRight, null);
+        await Settle(view);
+        // Asked as the one node, not its run.
+        Assert.StartsWith("Move plate?", ((Avalonia.Controls.TextBlock)Named(view, "BannerText")).Text);
+        Named(view, "BannerYes").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.Button.ClickEvent));
+        await Settle(view);
+        Assert.Equal([plate.Id], view.Store.State.Graph[group.Id].Blocks[0].Nodes.Select(n => n.Id));
+        Assert.Equal("parts eased", Order(view));
+        window.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task Dragged_with_Ctrl_Shift_the_one_row_lifts_and_goes_as_it_is()
+    {
+        var plate = Node.Create("part.box", 1).WithName("plate");
+        var eased = Fillet("eased", plate);
+        var softened = Fillet("softened", eased);
+        var boss = Node.Create("part.box", 1).WithName("boss");
+        var (view, window) = Open(plate, eased, softened, boss);
+        await Settle(view);
+
+        var row = Named(view, "Node2");
+        var from = At(window, row, 300, row.Bounds.Height / 2);
+        var none = Avalonia.Input.RawInputModifiers.None;
+        var shift = Avalonia.Input.RawInputModifiers.Shift;
+        var keys = Avalonia.Input.RawInputModifiers.Control | shift;
+        Avalonia.Headless.HeadlessWindowExtensions.MouseDown(window, from, Avalonia.Input.MouseButton.Left, none);
+        await Settle(view);
+        await Move(view, window, from, from + new Avalonia.Point(0, 6));
+        Assert.Equal(["Node1", "Node2", "Node3"], Lifted(view));
+
+        // Shift, then Ctrl beside it: the one row, as it is.
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.LeftShift, shift, Avalonia.Input.PhysicalKey.ShiftLeft, null);
+        await Settle(view);
+        Assert.Contains("holding this node alone, spliced", LegendText(view));
+        Avalonia.Headless.HeadlessWindowExtensions.KeyPress(window, Avalonia.Input.Key.LeftCtrl, keys, Avalonia.Input.PhysicalKey.ControlLeft, null);
+        await Settle(view);
+        Assert.Equal(["Node2"], Lifted(view));
+        Assert.Contains("holding this node alone, as it is", LegendText(view));
+
+        var down = from + new Avalonia.Point(0, 45);
+        await Move(view, window, from + new Avalonia.Point(0, 6), down, keys);
+        Avalonia.Headless.HeadlessWindowExtensions.MouseUp(window, down, Avalonia.Input.MouseButton.Left, keys);
+        await Settle(view);
+        // The fillet went alone past the boss, pushing softened, which uses it; the plate stayed. No input changed.
+        Assert.Equal("plate boss eased softened", Order(view));
+        Assert.Empty(References.InputsChanged(Graph.Of(plate, eased, softened, boss), view.Store.State.Graph));
         window.Close();
     }
 

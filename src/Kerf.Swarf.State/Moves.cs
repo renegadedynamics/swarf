@@ -8,7 +8,8 @@ namespace Kerf.Swarf.State;
 /// the run, owner, 20 November 2026).</summary>
 public enum MoveMode
 {
-    /// <summary>A plain move of the one node (the assistants' move): the node moves and every reference stays, so no move
+    /// <summary>A plain move of the one node (the assistants' move; in the app, Ctrl+Shift with a drag or the arrows, Cmd+Shift
+    /// on a Mac, to move a node without its run): the node moves and every reference stays, so no move
     /// changes what any node uses. A node can't sit above what it uses, so what it uses is carried up with it and what
     /// uses it is pushed down, worked out from the real dependencies alone.</summary>
     Carry,
@@ -425,7 +426,7 @@ public static class Moves
     /// <summary>
     /// What a plain move says it moved, beside the move: where only the node held moved, nothing; what was carried with
     /// it ("Moved with it: size."); and where its whole run went, how many nodes moved and which, and how to move the node
-    /// on its own where it can be spliced (owner, 20 November 2026: the app says what an edit changed).
+    /// without its run, as it is or spliced (owner, 20 November 2026: the app says what an edit changed).
     /// </summary>
     private static MoveOutcome Said(MoveOutcome outcome, NodeId id, IReadOnlyList<NodeId> held, IReadOnlyList<NodeId> carried)
     {
@@ -450,11 +451,9 @@ public static class Moves
         var note = rest.Count == 0
             ? $"Moved {run.Count} nodes, the whole run {it} is in: {Names(run)}{numbered}."
             : $"Moved {run.Count + rest.Count} nodes: the run {it} is in ({Names(run)}) and, with it, {Names(rest)}{numbered}.";
-        // How to take the one node out, where it can be: said here, as this is when a maker finds the run came too.
-        if (CanSplice(now, id))
-        {
-            note += $" To move {it} on its own, hold Shift to splice it.";
-        }
+        // How to move the one node without its run: said here, as this is when a maker finds the run came too. As it is
+        // always; spliced where it can be. Written with Ctrl, which the app reads as Cmd on a Mac (Ui.Keys).
+        note += $" To move {it} without its run: Ctrl+Shift with the arrows or as you drag moves it as it is{(CanSplice(now, id) ? "; Shift splices it" : "")}.";
 
         return outcome with { Carried = others, Note = note };
     }
