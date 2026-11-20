@@ -19,14 +19,14 @@ open curves (lines and arcs that enclose nothing), a helix, or edges picked on a
 3. Add a **Sweep**. Its Path is the sketch before it. Set its Sketch to the circle (it shows as missing until you do).
 
 You should see a 6 mm rod running 40 mm, bending through a quarter turn of radius 20 mm, and running on. For a hollow
-pipe, make the profile a **Sketch cut** of a 4 mm circle from the 6 mm one before sweeping.
+pipe, make the profile a **Cut** of a 4 mm circle from the 6 mm one before sweeping.
 
 ![A 6 mm rod swept along a line, a tangent arc and a line, the Sweep node selected.](../../../assets/generated/screens/swept-pipe.png)
 
 ## A spring
 
 1. Add a **Circle**, its `diameter` 2 mm.
-2. Add a **Helix**: Pitch 5 mm (the rise in one turn), Height 20 mm, Radius 8 mm.
+2. Add a **Helix**: Pitch 5 mm (the rise in one turn), Height 20 mm, Diameter 16 mm.
 3. Add a **Sweep** and set its Sketch to the circle.
 
 You should see four turns of 2 mm wire, its centre line 8 mm from the Z axis. Keep the pitch larger than the wire, or the turns run

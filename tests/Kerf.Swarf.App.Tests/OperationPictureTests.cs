@@ -17,9 +17,6 @@ public sealed class OperationPictureTests
     [InlineData("op.join")]
     [InlineData("op.cut")]
     [InlineData("op.intersect")]
-    [InlineData("sketch.union")]
-    [InlineData("sketch.cut")]
-    [InlineData("sketch.intersect")]
     public async Task A_boolean_has_a_picture_of_a_new_node_as_it_is_added(string operation)
     {
         // The body, the tool, then the node with nothing set: a new Cut's own target and tool make the picture.

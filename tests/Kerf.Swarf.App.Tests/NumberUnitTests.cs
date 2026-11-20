@@ -316,7 +316,7 @@ public sealed class NumberUnitTests
         var code = CSharpExport.Export(Core.Graphs.Graph.Of(box));
         Assert.Contains("50.8 /* 2 in */", code);
         Assert.Contains("30.0 /* 3 cm */", code);
-        Assert.Contains("10.0)", code); // where what was typed is millimetres, the number says it all
+        Assert.Contains("10.0, align:", code); // where what was typed is millimetres, the number says it all
         Assert.DoesNotContain("/* 10 mm */", code);
     }
 

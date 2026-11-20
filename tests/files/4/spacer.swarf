@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -87,11 +87,11 @@
           "nodes": [
             {
               "id": "uydj5983np",
-              "name": "hole_radius",
+              "name": "bore_length",
               "operation": "value.number",
               "arguments": {
                 "value": {
-                  "call": "math.divide",
+                  "call": "math.add",
                   "arguments": {
                     "a": {
                       "path": {
@@ -99,12 +99,13 @@
                           "node": "htc47iknbc"
                         },
                         "steps": [
-                          "hole"
+                          "thickness"
                         ]
                       }
                     },
                     "b": {
-                      "number": 2
+                      "number": 15,
+                      "unit": "mm"
                     }
                   }
                 }
@@ -177,7 +178,7 @@
               "centre": [
                 0,
                 0,
-                0
+                2.5
               ],
               "size": [
                 60,
@@ -204,19 +205,28 @@
       "name": "bore",
       "operation": "part.cylinder",
       "arguments": {
-        "radius": {
+        "diameter": {
+          "path": {
+            "root": {
+              "node": "htc47iknbc"
+            },
+            "steps": [
+              "hole"
+            ]
+          }
+        },
+        "height": {
           "path": {
             "root": {
               "node": "qzxs9msq3f"
             },
             "steps": [
-              "hole_radius"
+              "bore_length"
             ]
           }
         },
-        "height": {
-          "number": 20,
-          "unit": "mm"
+        "origin": {
+          "choice": "centre"
         }
       }
     },

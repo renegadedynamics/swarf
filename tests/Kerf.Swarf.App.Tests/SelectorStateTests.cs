@@ -33,7 +33,7 @@ public sealed class SelectorStateTests
     private static Node Named(AppState s, string name) => s.Graph.EveryNode().Single(n => n.Name == name);
 
     /// <summary>The top edges of the 40 × 30 × 10 box, as a selector remembers them.</summary>
-    private static readonly Expectation TopEdges = new(4, ["line"], [0, 0, 5], [40, 30, 0]);
+    private static readonly Expectation TopEdges = new(4, ["line"], [0, 0, 10], [40, 30, 0]); // the box stands on the XY plane (D13)
 
     private static async Task<PumpedStore> Opened(params Node[] nodes)
     {
@@ -184,7 +184,7 @@ public sealed class SelectorStateTests
     {
         // plate, pin, cut1 (target plate, tool pin), fillet1 (of cut1).
         var plate = Box("plate");
-        var pin = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(30))).WithName("pin");
+        var pin = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30))).WithName("pin");
         var cut1 = N("op.cut", ("target", Ref(plate)), ("tool", Ref(pin))).WithName("cut1");
         var eased1 = N("op.fillet", ("edges", Sel.Edges(Ref(cut1), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1))).WithName("fillet1");
         var s = AppState.Empty with { Graph = Graph.Of(plate, pin, cut1, eased1) };
@@ -268,7 +268,7 @@ public sealed class SelectorStateTests
         // plate, cylinder1, cut1, moved1 (of cut1). A Fillet of cut1 with no rule yet, as F7 will have a new one start
         // (and as the tools' "unset" writes one now), put after cut1.
         var plate = Box("plate");
-        var cylinder = N("part.cylinder", ("radius", Mm(3)), ("height", Mm(30))).WithName("cylinder1");
+        var cylinder = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30))).WithName("cylinder1");
         var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(cylinder))).WithName("cut1");
         var moved = N("op.move", ("shape", Ref(cut)), ("by", Literals.Vector(5, 0, 0))).WithName("moved1");
         var store = await Opened(plate, cylinder, cut, moved);
@@ -321,7 +321,7 @@ public sealed class SelectorStateTests
     {
         // Anywhere nothing carries the selector's shape on, no rule is the missing input it would be with no selector.
         var plate = Box("plate");
-        var raised = N("op.extrude", ("faces", Selectors.Make(Selects.Faces, null, Ref(plate))), ("distance", Mm(2))).WithName("raised");
+        var raised = N("op.extrude", ("profile", Selectors.Make(Selects.Faces, null, Ref(plate))), ("distance", Mm(2))).WithName("raised");
         var edges = N("select.edges", ("select", Selectors.Make(Selects.Edges, null, Ref(plate)))).WithName("edges");
         var split = N("op.split", ("shape", Ref(plate)), ("plane", Selectors.Make(Selects.Faces, null, Ref(plate)))).WithName("split");
         var store = await Opened(plate, raised, edges, split);

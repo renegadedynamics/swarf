@@ -12,7 +12,7 @@ a **function**, a few nodes become one operation of your own. About twenty minut
 ## A row of holes with a pattern
 
 1. Start a new graph and add a **Box**, `90` × `24` × `6`, named `plate`.
-2. Add a **Cylinder**, **Radius** `3`, **Height** `20`.
+2. Add a **Cylinder**, **Diameter** `6`, **Height** `20`, its **Origin** **Centre**, so it goes through the plate.
 3. Add a **Move**, **By** `-36`, `0`, `0`: the first hole's place, near the left end.
 4. Add a **Pattern in a line**: **Step** `18`, `0`, `0`, **Count** `5`. Set **Result** to **Cut** and **Target**
    to `plate`.
@@ -35,7 +35,7 @@ Read it from the top:
   pass's result, starting from its **From**, the plate, and its variable counts the passes from 0.
 - In the body, a **Number**, `x`, works out the hole's x as an expression, `(pass + 0.5) × pitch − half`, so the holes
   are spread evenly about the middle; a **Vector** makes it a position.
-- The last node calls **Hole**, a function of this graph's: a cylinder of a radius, moved to a position, cut from a
+- The last node calls **Hole**, a function of this graph's: a cylinder of a diameter, moved to a position, cut from a
   shape. Functions are listed in the palette with the operations, and their nodes can be edited like any others.
 
 Now change `holes` to `7`, or `length` to `120`: the loop runs again with the new numbers, and the holes stay evenly

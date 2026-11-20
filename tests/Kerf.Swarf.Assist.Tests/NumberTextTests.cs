@@ -105,7 +105,7 @@ public sealed class NumberTextTests
         Assert.Contains("solid, 2 in³", box);
         var described = await tools.Describe("2", Token);
         Assert.StartsWith("This document's lengths are in inches (in).", described);
-        Assert.Contains("from (-0.5, -0.5, -1) to (0.5, 0.5, 1) in", described);
+        Assert.Contains("from (-0.5, -0.5, 0) to (0.5, 0.5, 2) in", described);
         // The sketch's text, as the tools show it, has every length's unit, so what's read can be written back.
         var sketch = await tools.Sketch("1", Token);
         Assert.Contains(" mm, ", sketch);

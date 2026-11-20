@@ -1,0 +1,62 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
+    "bounds": [
+      0,
+      0,
+      0,
+      40,
+      20,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      35,
+      5,
+      0,
+      45,
+      15,
+      0
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 2,
+    "area": 39.26990816987242,
+    "bounds": [
+      35,
+      5,
+      0,
+      40.00000000000007,
+      15,
+      0
+    ],
+    "warnings": []
+  }
+}

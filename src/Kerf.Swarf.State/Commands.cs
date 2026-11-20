@@ -105,15 +105,16 @@ public static class Commands
     /// build in, the body, then the tool, then Cut. The rest are the parameters' defaults; and a flow node's blocks.
     /// What nothing above fits is left missing, and the node says what it needs.
     /// </summary>
-    private static Node NewNode(Graph graph, Registry registry, Operation op, Spot spot)
+    private static Node NewNode(AppState s, Registry registry, Operation op, Spot spot)
     {
+        var graph = s.Graph;
         var lead = Chains.Lead(graph, registry, op, spot);
         var arguments = new List<(string Name, Argument Argument)>();
         foreach (var p in op.Parameters)
         {
             if (DefaultArgument(op, p, lead) is { } argument)
             {
-                arguments.Add((p.Name, argument));
+                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
         }
 
@@ -133,6 +134,24 @@ public static class Commands
         return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
     }
 
+    /// <summary>
+    /// A plane that starts through the middle of the solid the new node works on (<see cref="Parameter.StartsThroughMiddle"/>:
+    /// a split's), moved along its normal from the parameter's default to there, as an ordinary plane argument the maker
+    /// sees and can change (XY + 5 mm). Worked out from the lead's result as it is shown; null where that isn't known
+    /// yet, and the default stands (the split then says if its plane misses the solid).
+    /// </summary>
+    private static Argument? ThroughMiddle(AppState s, Parameter p, Chains.Candidate? lead)
+    {
+        if (!p.StartsThroughMiddle || p.Default is not PlaneValue { Key: not null } plane || lead?.Node is not { } node ||
+            s.ResultOf(node) is not PartValue { Part: var part } || BuiltIn.ThroughMiddle(plane.Plane, part) is not { } along)
+        {
+            return null;
+        }
+
+        // To a hundredth of a millimetre: a figure a maker reads at a glance, and well inside any part's middle.
+        return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
+    }
+
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {
         switch (p.Kind)
@@ -143,6 +162,9 @@ public static class Commands
             case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
                 var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
                 return Selectors.Make(Selectors.Selecting(p.Kind), steps, lead.Reference);
+            // A lead that takes faces besides (an Extrude's profile, D12), given a solid: its faces, as above.
+            case var _ when p.Lead && lead is not null && Chains.SelectsFaces(p, lead.Gives):
+                return Selectors.Make(Core.Selection.Selects.Faces, p.DefaultSteps ?? Selectors.Top, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -163,12 +185,12 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place)
         {
-            var node = NewNode(s.Graph, registry, op, Spot.AfterNode(place));
+            var node = NewNode(s, registry, op, Spot.AfterNode(place));
             return Added(s, registry, s.Graph.InsertAfter(selected.Id, node), node, settle, stem);
         }
 
         var nodes = Tree.Nodes(s);
-        var added = NewNode(s.Graph, registry, op, new Spot(nodes, nodes.Count - 1, [], Tree.Editing(s)));
+        var added = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [], Tree.Editing(s)));
         var graph = s.Editing is { } f ? s.Graph.InsertIntoFunction(f, nodes.Count, added) : s.Graph.Append(added);
         return Added(s, registry, graph, added, settle, stem);
     }
@@ -382,7 +404,7 @@ public static class Commands
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
-        var node = NewNode(s.Graph, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
+        var node = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
     }
 
@@ -817,7 +839,7 @@ public static class Commands
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
 
-    // ----- Joining, cutting or intersecting (Extrude, Extrude sketch and Revolve: owner, 16 November 2026)
+    // ----- Joining, cutting or intersecting (Extrude and Revolve: owner, 16 November 2026)
 
     /// <summary>
     /// Gives a node that can join, cut or intersect, and has no target, the solid its faces or sketch came from: through
@@ -837,7 +859,7 @@ public static class Commands
         }
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
-        var from = node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
+        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
         // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
         // the target follows a later change of From and, in a loop, is each pass's running result.
         if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
@@ -950,8 +972,12 @@ public static class Commands
             return IsSolid(meant) ? owner : solid;
         }
 
+        // What a node makes, as its operation states it (Operation.Gives): a Move of a sketch is no solid.
+        ValueKind Gives(Node node) =>
+            OperationOf(graph, registry, node.Operation)?.Gives(node.Arguments, argument => Chains.Gives(graph, registry, node.Id, argument)) ?? ValueKind.Any;
+
         bool IsSolid(NodeId source) =>
-            graph.Find(source)?.Node is { } node && (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part || node.Operation == Flow.Group);
+            graph.Find(source)?.Node is { } node && (Gives(node) == ValueKind.Part || node.Operation == Flow.Group);
 
         NodeId? SolidOf(NodeId source)
         {
@@ -960,7 +986,7 @@ public static class Commands
                 return null; // a reference to a node that isn't in the graph: its node says so
             }
 
-            if (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part)
+            if (Gives(node) == ValueKind.Part)
             {
                 return source;
             }

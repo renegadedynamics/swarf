@@ -84,7 +84,7 @@ public sealed class ProblemsTests
         await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "b", cancellationToken: Token);
         await tools.Add("op.shell", Args(("thickness", "40 mm")), name: "second", cancellationToken: Token);
         // A cut that misses: a warning, not an error.
-        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), name: "far", cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "4"), ("height", "4")), name: "far", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("by", "(80, 0, 0)")), cancellationToken: Token);
         await tools.Add("Cut", Args(("target", "@b"), ("tool", "above")), name: "missed", cancellationToken: Token);
         await w.Settle(Token);
@@ -266,7 +266,7 @@ public sealed class ProblemsTests
     {
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30"), ("width", "20"), ("height", "10")), name: "b", cancellationToken: Token);
-        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "4"), ("height", "4")), cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "above"), ("by", "(80, 0, 0)")), name: "far", cancellationToken: Token);
         await tools.Add("Cut", Args(("target", "@b"), ("tool", "@far")), name: "missed", cancellationToken: Token);
         await tools.Add("Cut", Args(("target", "@missed"), ("tool", "@far")), name: "again", cancellationToken: Token);
@@ -284,7 +284,7 @@ public sealed class ProblemsTests
         // selection now knows its solid, so the two can't differ, and the fillet is given the box by its edges.)
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), name: "block", cancellationToken: Token);
-        await tools.Add("Cylinder", Args(("radius", "2"), ("height", "4")), cancellationToken: Token);
+        await tools.Add("Cylinder", Args(("diameter", "4"), ("height", "4")), cancellationToken: Token);
         await tools.Add("op.move", Args(("by", "(80, 0, 0)")), name: "far", cancellationToken: Token);
         await tools.Add("Join", Args(("target", "@block"), ("tool", "@far")), name: "joined", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(Axis.Z).Last())"), ("radius", "16 mm")), name: "round",

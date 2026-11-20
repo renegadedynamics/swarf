@@ -66,7 +66,7 @@ public sealed class SaidAndAskedUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.fillet"));
         view.Store.Dispatch(s => Commands.Rename(s, s.Selected!.Value, "fillet1"));
         view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, s.Graph.Nodes[0].Id), registry, "part.cylinder"));
-        view.Store.Dispatch(s => Commands.SetArgument(Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(3)), s.Selected!.Value, "height", Mm(20)));
+        view.Store.Dispatch(s => Commands.SetArgument(Commands.SetArgument(s, s.Selected!.Value, "diameter", Mm(6)), s.Selected!.Value, "height", Mm(20)));
         view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, s.Graph.Nodes[1].Id), registry, "op.cut"));
         await Settle(view);
         return (window, view);

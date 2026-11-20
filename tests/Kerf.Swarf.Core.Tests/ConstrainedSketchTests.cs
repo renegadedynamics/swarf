@@ -222,7 +222,7 @@ public sealed class ConstrainedSketchTests
     {
         var radius = Node("value.number", ("value", Mm(7))).Named("end radius");
         var slot = Sketch(Slot, ("centres", Mm(52)), ("radius", Ref(radius))).Named("slot");
-        var graph = Linked(radius, slot, Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4))));
+        var graph = Linked(radius, slot, Node("op.extrude", ("profile", Up), ("distance", Mm(4))));
         var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
         var code = CSharpExport.Export(graph);
         Assert.Contains("using Kerf.Sketching;", code);

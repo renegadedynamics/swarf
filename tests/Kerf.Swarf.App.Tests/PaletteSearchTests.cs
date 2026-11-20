@@ -32,9 +32,9 @@ public sealed class PaletteSearchTests
     /// words "Why" listed in the pull request, the synonyms asked for, typing errors and words out of order.</summary>
     [AvaloniaTheory]
     // Words from other programs that found nothing before.
-    [InlineData("pocket", "Extrude sketch", "pocket")]
-    [InlineData("boss", "Extrude sketch", "boss")]
-    [InlineData("pad", "Extrude sketch", "pad")]
+    [InlineData("pocket", "Extrude", "pocket")]
+    [InlineData("boss", "Extrude", "boss")]
+    [InlineData("pad", "Extrude", "pad")]
     [InlineData("emboss", "Text", "emboss")]
     [InlineData("engrave", "Text", "engrave")]
     [InlineData("array", "Pattern in a line", "array")]
@@ -94,7 +94,7 @@ public sealed class PaletteSearchTests
     [InlineData("substract", "Cut", "subtract")]
     // Anywhere in a word, and words in any order.
     [InlineData("rude", "Extrude", null)]
-    [InlineData("sketch extrude", "Extrude sketch", null)]
+    [InlineData("sketch extrude", "Extrude", "extrude sketch")]
     [InlineData("corners round", "Round corners", null)]
     [InlineData("circle pattern", "Pattern round a circle", null)]
     [InlineData("press pull", "Extrude", "press pull")]
@@ -145,10 +145,10 @@ public sealed class PaletteSearchTests
         Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
         Assert.Equal(["Group", "Join"], Find("group").Found.Take(2).Select(f => f.Item.Title));
 
-        // "sketch" starts four titles and is one word of several synonyms ("sketch fillet", "translate sketch"): a
-        // word of a longer synonym lifts nothing, so the titles keep their order.
+        // "sketch" is a title and one word of several synonyms ("sketch fillet", "translate sketch"): a word of a longer
+        // synonym lifts nothing, so the title stays first.
         var sketch = Find("sketch").Found;
-        Assert.Equal(["Sketch", "Sketch union", "Sketch cut", "Sketch intersection"], sketch.Take(4).Select(f => f.Item.Title));
+        Assert.Equal("Sketch", sketch[0].Item.Title);
         Assert.DoesNotContain(sketch, f => f.Tier == PaletteTier.ExactSynonym);
 
         // Two words of one synonym, in any order, are a whole synonym.
@@ -161,24 +161,26 @@ public sealed class PaletteSearchTests
         // Exact title, then a title starting with it, then the word elsewhere in a title, then a synonym.
         // (F4 added the clipboard's "Cut the node", which starts with the word, after the operations.)
         Assert.Equal(
-            [("Cut", PaletteTier.ExactTitle), ("Cut all", PaletteTier.TitleStart), ("Cut the node", PaletteTier.TitleStart), ("Sketch cut", PaletteTier.Title), ("Extrude sketch", PaletteTier.Synonym)],
-            Find("cut").Found.Take(5).Select(f => (f.Item.Title, f.Tier)));
+            [("Cut", PaletteTier.ExactTitle), ("Cut the node", PaletteTier.TitleStart), ("Extrude", PaletteTier.Synonym)],
+            Find("cut").Found.Take(3).Select(f => (f.Item.Title, f.Tier)));
 
-        // Equal matches keep the catalogue's order: a line before a circle, Join before Union all.
+        // Equal matches keep the catalogue's order: a line before a circle. "merge" finds Join alone, Union all and Sketch union
+        // having gone into it (D12), by its own word and by theirs.
         Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
-        Assert.Equal(["Join", "Union all", "Sketch union"], Find("merge").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Join"], Find("merge").Found.Select(f => f.Item.Title));
 
         // A whole synonym before the start of one ("merge sketches"), as above, and before a description: Rotate
         // ("turn") before Draft (whose description "turns").
-        Assert.Equal([PaletteTier.ExactSynonym, PaletteTier.ExactSynonym, PaletteTier.Synonym], Find("merge").Found.Select(f => f.Tier));
+        Assert.Equal([PaletteTier.ExactSynonym], Find("merge").Found.Select(f => f.Tier));
         var turn = Find("turn").Found;
         Assert.Equal(PaletteTier.ExactSynonym, turn[0].Tier);
         Assert.Contains(turn, f => f.Item.Title == "Draft" && f.Tier == PaletteTier.Description);
         Assert.True(turn.Select(f => f.Tier).SequenceEqual(turn.Select(f => f.Tier).Order()));
 
-        // A typing error in the title, before a synonym.
+        // A typing error in the title, before a synonym: one Extrude now (D12), where Extrude sketch was a second.
         var extude = Find("extude").Found;
-        Assert.Equal([PaletteTier.TitleTypo, PaletteTier.TitleTypo], extude.Take(2).Select(f => f.Tier));
+        Assert.Equal(PaletteTier.TitleTypo, extude[0].Tier);
+        Assert.Equal("Extrude", extude[0].Item.Title);
     }
 
     [AvaloniaFact]
@@ -217,7 +219,7 @@ public sealed class PaletteSearchTests
     [InlineData("joint", new[] { "List", "Group" })]
     [InlineData("scale", new[] { "Number" })]
     [InlineData("resize", new[] { "Number" })]
-    [InlineData("hull", new[] { "Loft", "Offset sketch" })]
+    [InlineData("hull", new[] { "Loft", "Offset" })]
     [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
     public void A_word_for_something_Swarf_hasnt_got_says_so_and_offers_only_the_ways_round_it(string query, string[] ways)
     {

@@ -109,9 +109,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public string Operations(string? filter = null)
     {
         var words = (filter ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // An operation merged into another (D12) is found by its old names too, as the palette finds it.
         static bool Matches(Operation op, string w) => op.Id.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        op.DisplayName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
-                                                       op.Category.Contains(w, StringComparison.OrdinalIgnoreCase);
+                                                       op.Category.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+                                                       BuiltIn.OldNamesOf(op.Id).Any(n => n.Contains(w, StringComparison.OrdinalIgnoreCase));
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
         var all = Registry.All.Where(o => (!Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0) && o.Category != BuiltIn.ExpressionCategory)
             .Concat(StarterOperations).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
@@ -791,7 +793,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                    $"Naming an earlier solid ({word}(@plate: …)) works on that one, and leaves every step after it out of the result; {parameters}.";
         }
 
-        return $"{op.DisplayName} has no parameter \"{parameter}\"; {parameters}.";
+        // A name renamed in format 4's drafts says what it is now (F10's review): text written for a Cone's old bottom, a
+        // radius, must never be taken as the diameter it now is.
+        return BuiltIn.RenamedParameter(op.Id, parameter) is { } renamed
+            ? $"{op.DisplayName} has no parameter \"{parameter}\". {renamed} {char.ToUpperInvariant(parameters[0])}{parameters[1..]}."
+            : $"{op.DisplayName} has no parameter \"{parameter}\"; {parameters}.";
     }
 
     // What a Number's value says it is, without a kind to go by: a number's unit, or what a sum or a name measures; null
@@ -924,7 +930,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return byName.Count switch
         {
             1 => byName[0],
-            0 => throw new AssistException($"There is no operation \"{text}\". `operations` lists them; or give part of a name to `operations` to search."),
+            // An operation that went with D12, by its old id or name, names the one that does its work now and its form.
+            0 => throw new AssistException(BuiltIn.Gone(t, Registry.Find) ??
+                                           $"There is no operation \"{text}\". `operations` lists them; or give part of a name to `operations` to search."),
             _ => throw new AssistException($"\"{text}\" could be {string.Join(" or ", byName.Select(o => o.Id))}: give the id."),
         };
     }

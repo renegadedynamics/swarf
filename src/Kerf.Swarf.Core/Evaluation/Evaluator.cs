@@ -1031,7 +1031,7 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => operation.Evaluate(inputs), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => BuiltIn.WithVolume(operation, operation.Evaluate(inputs)), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
     }
 

@@ -146,13 +146,13 @@ public sealed class ProgramUiTests
         // An input with a default, used by a node in the body: the body previews with the default.
         Click(Find<Button>(view, "AddInput"));
         await Settle(view);
-        Type(window, Find<TextBox>(view, "InputName2"), "radius");
+        Type(window, Find<TextBox>(view, "InputName2"), "diameter");
         await Settle(view);
-        Type(window, Find<TextBox>(view, "InputDefault2"), "4");
+        Type(window, Find<TextBox>(view, "InputDefault2"), "8");
         await Settle(view);
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.cylinder"));
         var cylinder = view.Store.State.Selected!.Value;
-        view.Store.Dispatch(s => Commands.SetArgument(s, cylinder, "radius", new Input("radius")));
+        view.Store.Dispatch(s => Commands.SetArgument(s, cylinder, "diameter", new Input("diameter")));
         await Settle(view);
         Assert.Equal(Math.PI * 16 * 10, Assert.IsType<PartValue>(view.Store.State.ResultOf(cylinder)).Part.Volume, 3);
         Assert.Single(view.Store.State.Graph.Nodes); // the graph's own nodes are untouched

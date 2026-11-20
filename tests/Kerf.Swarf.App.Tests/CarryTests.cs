@@ -32,7 +32,7 @@ public sealed class CarryTests
 
     private static Node Cut(Argument target, Argument? tool = null) => Make("op.cut", "result", ("target", target), ("tool", tool ?? Mm(1)));
 
-    private static Node Hole() => Make("part.cylinder", "hole", ("radius", Mm(2)), ("height", Mm(50)));
+    private static Node Hole() => Make("part.cylinder", "hole", ("diameter", Mm(4)), ("height", Mm(50)));
 
     private static Node Group(string name, params Node[] nodes) => Node.Create(Flow.Group, 1).WithName(name).WithBlocks(Block.Of("nodes", nodes));
 

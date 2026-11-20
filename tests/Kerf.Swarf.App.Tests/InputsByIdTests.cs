@@ -392,7 +392,7 @@ public sealed class InputsByIdTests
         var loop = Node.Create(Flow.Repeat, 1, ("count", new Literal(new NumberValue(3, Dimension.None))), ("from", Ref(plate.Id))).WithName("holes");
         var pitch = new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(10))));
         var x = Node.Create("value.vector", 1, ("x", pitch)).WithName("at");
-        var tool = Node.Create("part.cylinder", 1, ("radius", Mm(2)), ("height", Mm(20)));
+        var tool = Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(20)));
         var placed = Node.Create("op.move", 1, ("shape", Ref(tool.Id)), ("by", Ref(x.Id)));
         var hole = Node.Create("op.cut", 1, ("target", Ref(loop.Id)), ("tool", Ref(placed.Id))).WithName("hole");
         var graph = Graph.Of(plate, loop.WithBlocks(Block.Of("body", x, tool, placed, hole)));

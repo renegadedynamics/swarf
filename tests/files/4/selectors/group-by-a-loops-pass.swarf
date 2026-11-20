@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -84,7 +84,7 @@
                       "centre": [
                         15,
                         0,
-                        0
+                        5
                       ],
                       "size": [
                         0,

@@ -25,7 +25,7 @@ public sealed class PlaneTextTests
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
         await tools.Add("value.number", Args(("value", "2 mm")), name: "wall", cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "10 mm")), name: "bore", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "10 mm")), name: "bore", cancellationToken: Token);
         await tools.Add("plane.offset", Args(("plane", "XY"), ("distance", "3 mm")), name: "work", cancellationToken: Token);
         await tools.Add("axis.through", Args(("axis", "Z"), ("point", "(10 mm, 0 mm, 0 mm)")), name: "pivot", cancellationToken: Token);
         await tools.Add("op.split", Args(("shape", "@block")), name: "halved", cancellationToken: Token);

@@ -29,7 +29,7 @@ public sealed class CombiningTests
     private static Node[] TopExtruded(string result, double distance = 4)
     {
         var box = Box(30, 20, 10);
-        return [box, Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(distance)), ("result", Choice(result)), ("target", Ref(box)))];
+        return [box, Node("op.extrude", ("profile", TopOf("select.faces", Up)), ("distance", Mm(distance)), ("result", Choice(result)), ("target", Ref(box)))];
     }
 
     [Theory]
@@ -59,7 +59,7 @@ public sealed class CombiningTests
         var far = Node("op.move", ("shape", Ref(small)), ("by", Vector(100, 0, 0)));
         var box = Box(30, 20, 10);
         var value = await Last(small, far, box,
-            Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(far))));
+            Node("op.extrude", ("profile", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(far))));
         Assert.Contains("The extrusion doesn't touch the target: the result is 2 separate solids", Assert.Single(value.Warnings).Message);
     }
 
@@ -67,13 +67,13 @@ public sealed class CombiningTests
     public async Task Joining_without_a_target_is_an_error_and_a_new_solid_ignores_one()
     {
         var box = Box(30, 20, 10);
-        var missing = await Last(box, Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join"))));
+        var missing = await Last(box, Node("op.extrude", ("profile", TopOf("select.faces", Up)), ("distance", Mm(4)), ("result", Choice("join"))));
         Assert.Equal("Extrude needs Target.", Assert.IsType<ErrorValue>(missing).Message);
 
         // A target that has failed doesn't matter when it isn't used.
         var broken = Node("op.fillet", ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(50)));
         var value = await Last(box, broken,
-            Node("op.extrude", ("faces", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("new")), ("target", Ref(broken))));
+            Node("op.extrude", ("profile", TopOf("select.faces", Ref(box))), ("distance", Mm(4)), ("result", Choice("new")), ("target", Ref(broken))));
         Assert.Equal(2400, PartOf(value).Volume, 6);
     }
 
@@ -88,7 +88,7 @@ public sealed class CombiningTests
     public async Task A_node_from_before_has_no_result_and_stays_a_new_solid()
     {
         // Files from before the option have no "result": they mean a new solid, as they always did.
-        var value = await Last(Box(30, 20, 10), Node("op.extrude", ("faces", TopOf("select.faces", Up)), ("distance", Mm(4))));
+        var value = await Last(Box(30, 20, 10), Node("op.extrude", ("profile", TopOf("select.faces", Up)), ("distance", Mm(4))));
         Assert.Equal(2400, PartOf(value).Volume, 6);
     }
 
@@ -99,7 +99,7 @@ public sealed class CombiningTests
         return
         [
             box, Disc(5), Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(box)))),
-            Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(3)), ("result", Choice(result)), ("target", Ref(box))),
+            Node("op.extrude", ("profile", Up), ("distance", Mm(3)), ("result", Choice(result)), ("target", Ref(box))),
         ];
     }
 
@@ -118,7 +118,7 @@ public sealed class CombiningTests
         var box = Box(40, 40, 10);
         var value = await Last(box,
             Rect(4, 2), Node("sketch.place", ("sketch", Up), ("plane", PlaneOf("XZ"))),
-            Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 5))),
+            Node("op.move", ("shape", Up), ("by", Vector(10, 0, 5))),
             Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("result", Choice("cut")), ("target", Ref(box))));
         Assert.Equal(16000 - Math.PI * (144 - 64), PartOf(value).Volume, 6);
     }
