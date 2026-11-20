@@ -56,7 +56,7 @@ public sealed class ScopedNameTests
     {
         var (w, tools) = await BaseAndLid();
         // A body at the top as well: inside the lid, @body is still the lid's own.
-        await tools.Add("Sphere", Args(("radius", "1 mm")), name: "body", cancellationToken: Token);
+        await tools.Add("Sphere", Args(("diameter", "2 mm")), name: "body", cancellationToken: Token);
         await tools.Add("op.fillet", Args(("edges", "edges(@body: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")),
                         into: "2.nodes", name: "rounded", cancellationToken: Token);
         var lid = w.State.Graph.Nodes[1].Blocks[0].Nodes;
@@ -73,8 +73,8 @@ public sealed class ScopedNameTests
         var (w, tools) = await BaseAndLid();
         await tools.Add("op.join", Args(("target", "@base.body"), ("tool", "@lid.body")), cancellationToken: Token);
         var code = CSharpExport.Export(w.State.Graph);
-        Assert.Contains("Part body = new Box(40.0, 40.0, 10.0);", code);
-        Assert.Contains("Part lidBody = new Box(20.0, 20.0, 10.0);", code);
+        Assert.Contains("Part body = new Box(40.0, 40.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
+        Assert.Contains("Part lidBody = new Box(20.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
     }
 
     [Fact]

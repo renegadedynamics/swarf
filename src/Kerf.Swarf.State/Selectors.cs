@@ -141,7 +141,7 @@ public static class Selectors
     public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter) =>
         s.Graph.Find(node) is { } place &&
         Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
-            ? Make(Selecting(parameter.Kind), Top, shape.Reference)
+            ? Make(Selecting(parameter.Kind is ValueKind.Edges or ValueKind.Faces ? parameter.Kind : ValueKind.Faces), Top, shape.Reference) // an Extrude's profile: its faces (D12)
             : null;
 
     /// <summary>

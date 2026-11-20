@@ -24,7 +24,8 @@ public sealed partial class Inspector
     }
 
     private bool Gives(Node r, ValueKind kind, IReadOnlyList<ValueKind>? also = null) =>
-        kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Output is { } output &&
+        // What the node makes, as its operation states it (Operation.Gives: a Move of a sketch is a sketch).
+        kind == ValueKind.Any || Commands.OperationOf(S.Graph, Registry, r.Operation)?.Gives(r.Arguments, a => Chains.Gives(S.Graph, Registry, r.Id, a)) is { } output &&
         (output == kind || output == ValueKind.Any || also?.Contains(output) == true ||
          // A group with a shape gives it where a shape goes (Flow.ShapeOf).
          r.Operation == Flow.Group && Flow.ShapeOf(r, Registry.Find) is { } made && Gives(made, kind, also));
@@ -134,7 +135,8 @@ public sealed partial class Inspector
         var sources = new List<Source>();
         // What an if or a loop works on is another node's result, never a value typed in.
         var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any && !p.Optional;
-        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces;
+        // Edges or faces, or an input that takes faces besides its own kind: an Extrude's profile (D12).
+        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces || p.Kind == ValueKind.Sketch && p.AlsoAccepts.Contains(ValueKind.Faces);
         if (literal)
         {
             sources.Add(new Source("A value", () => Literals.Of(p.Default ?? p.Kind switch

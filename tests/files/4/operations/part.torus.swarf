@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -12,13 +12,16 @@
       "id": "9d8vt5htbq",
       "operation": "part.torus",
       "arguments": {
-        "major": {
-          "number": 20,
+        "ring": {
+          "number": 40,
           "unit": "mm"
         },
-        "minor": {
-          "number": 4,
+        "tube": {
+          "number": 8,
           "unit": "mm"
+        },
+        "origin": {
+          "choice": "base"
         }
       }
     }

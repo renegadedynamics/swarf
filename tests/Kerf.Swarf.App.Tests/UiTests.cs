@@ -301,10 +301,10 @@ public sealed class UiTests
         Assert.Equal("= true", Find<TextBlock>(view, "Comes.condition").Text); // wall is 10 mm
         Assert.Equal("wall > 5 mm and wall < 20 mm", Expressions.Write(view.Store.State.Graph, branch, view.Store.State.Graph[branch].Arguments["condition"]));
 
-        // A setting (an extrusion's Both ways) stays a tick box.
-        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.extrude-sketch"));
+        // A setting (a loft's Ruled) stays a tick box.
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.loft"));
         await Settle(view);
-        Assert.IsType<CheckBox>(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == "Edit.both"));
+        Assert.IsType<CheckBox>(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == "Edit.ruled"));
     }
 
     [AvaloniaFact]

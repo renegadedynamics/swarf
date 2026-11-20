@@ -107,7 +107,7 @@ public static class DocScenes
             "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
             "sketch.text | text=\"Swarf\"; size=10 mm",
             "sketch.place | plane=@2",
-            "op.extrude-sketch | distance=1 mm; result=Cut; target=@plate"),
+            "op.extrude | distance=1 mm; result=Cut; target=@plate"),
         ["swept-pipe"] = v => Script(v,
             "Circle | diameter=6 mm | rod",
             "sketch.drawn | drawing=\"line a (0, 0) (40, 0)\narc b (40, 20) (40, 0) (60, 20)\nline c (60, 20) (60, 60)\ncoincident a.end b.start\ncoincident b.end c.start\ntangent a b\ntangent b c\nfix a.start\nhorizontal a\nvertical c\nlength a = 40 mm\nradius b = 20 mm\nlength c = 40 mm\" | path",
@@ -120,26 +120,26 @@ public static class DocScenes
             "sketch.place | sketch=@round; plane=XY + 15 mm | | 3.items",
             "op.loft | | | after:3"),
         ["thickened-skin"] = v => Script(v,
-            "part.cylinder | radius=5 mm; height=10 mm",
+            "part.cylinder | diameter=10 mm; height=10 mm",
             "op.thicken | faces=faces(.Where(GeomType.Cylinder)); thickness=1 mm; direction=Out; result=New solid"),
         ["drafted-block"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
-            "op.draft | angle=3°; plane=XY - 5 mm"),
+            "op.draft | angle=3°; plane=XY"),
         ["split-box-both"] = v => Script(v,
             "part.box | length=20 mm; width=20 mm; height=10 mm",
-            "op.split | plane=XY + 2 mm; keep=Both"),
+            "op.split | plane=XY + 7 mm; keep=Both"),
         ["mirrored-half"] = v => Script(v,
             "part.box | length=10 mm; width=20 mm; height=8 mm",
             "op.move | by=(5, 0, 0)",
             "op.mirror | plane=YZ"),
         ["plate-row-of-holes"] = v => Script(v,
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
-            "part.cylinder | radius=2 mm; height=10 mm",
+            "part.cylinder | diameter=4 mm; height=10 mm; origin=Centre",
             "op.move | by=(-30, 0, 0)",
             "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
-            "part.cylinder | radius=30 mm; height=4 mm | disc",
-            "part.cylinder | radius=2.5 mm; height=10 mm",
+            "part.cylinder | diameter=60 mm; height=4 mm | disc",
+            "part.cylinder | diameter=5 mm; height=10 mm; origin=Centre",
             "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
         // As the page's steps: the box; a Faces node for its top (picked, Selector node); the points' sketch; Place on the
@@ -176,7 +176,7 @@ public static class DocScenes
         ["list-shown-together"] = v => Script(v,
             "value.list | | parts",
             "part.box | length=40 mm; width=30 mm; height=6 mm | plate | 1.items",
-            "part.cylinder | radius=5 mm; height=24 mm | peg | 1.items"),
+            "part.cylinder | diameter=10 mm; height=24 mm | peg | 1.items"),
         ["picks-panel"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
@@ -300,7 +300,7 @@ public static class DocScenes
             "op.fillet | edges=edges(.GroupBy(Axis.Z).Last()); radius=16 mm | round",
             "part.box | length=30 mm; width=20 mm; height=10 mm | lid",
             "op.shell | thickness=40 mm | hollow",
-            "part.cylinder | radius=2 mm; height=4 mm | pin",
+            "part.cylinder | diameter=4 mm; height=4 mm | pin",
             "op.move | shape=@pin; by=(80, 0, 0)",
             "op.cut | target=@lid; tool=above | missed",
         ], 2),
@@ -320,7 +320,7 @@ public static class DocScenes
     private static readonly string[] PlateSteps =
     [
         "part.box | length=60 mm; width=30 mm; height=10 mm | plate",
-        "part.cylinder | radius=3 mm; height=20 mm | pin",
+        "part.cylinder | diameter=6 mm; height=30 mm; origin=Centre | pin",
         "op.move | by=(-12.5, 0, 0)",
         "op.pattern-line | step=(25, 0, 0); count=2; result=Cut; target=@plate | drilled",
     ];
@@ -344,7 +344,7 @@ public static class DocScenes
         {
             // One edge: its length.
             ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeomType == GeomType.Line &&
-                                                                               Near(Math.Abs(e.EndPoint().X - e.StartPoint().X), 40) && Near(e.Center().Z, 10) && Near(e.Center().Y, -15))]]),
+                                                                               Near(Math.Abs(e.EndPoint().X - e.StartPoint().X), 40) && Near(e.Center().Z, 20) && Near(e.Center().Y, -15))]]),
             // Two holes, centre to centre.
             ["measure-holes"] = (PlateSteps, 4, [[(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))]]),
             // Two faces, parallel: their distance.

@@ -161,10 +161,10 @@ internal static class Tutorials
         page.Figure(await Volume(s.Graph), "mm³");
 
         // Steps 8 to 10: the boss, moved up, and a Join: its tool the node before it, its target the rounded plate.
-        s = Add(s, "part.cylinder", "boss", ("radius", "13"), ("height", "14"));
+        s = Add(s, "part.cylinder", "boss", ("diameter", "26"), ("height", "14"));
         at["8"] = s;
         s = Add(s, "op.move");
-        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 7));
+        s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(0, 0, 4));
         at["9"] = s;
         s = Add(s, "op.join");
         at["10"] = s;
@@ -174,7 +174,8 @@ internal static class Tutorials
         page.Figure(await Volume(s.Graph), "mm³");
 
         // Steps 11 and 12: the bore, and a Cut from the join.
-        s = Add(s, "part.cylinder", "bore", ("radius", "7"), ("height", "60"));
+        s = Add(s, "part.cylinder", "bore", ("diameter", "14"), ("height", "60"));
+        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre"))); // "set its Origin to Centre"
         at["11"] = s;
         s = Add(s, "op.cut");
         at["12"] = s;
@@ -188,6 +189,7 @@ internal static class Tutorials
 
         // Steps 14 to 16: the slot, moved, and a Cut from the rounded bracket, named bracket.
         s = Add(s, "part.box", "slot", ("length", "40"), ("width", "6"), ("height", "20"));
+        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
         at["14"] = s;
         s = Add(s, "op.move");
         s = Commands.SetArgument(s, s.Graph.Nodes[^1].Id, "by", Literals.Vector(0, -18, 0));
@@ -247,18 +249,18 @@ internal static class Tutorials
         // Steps 3 to 5: a Circle, moved to the right end's centre, cut from the outline.
         s = Starter(s, "Circle", "circle", ("diameter", "10"));
         at["3"] = s;
-        s = Add(s, "sketch.move", "hole");
+        s = Add(s, "op.move", "hole");
         s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(25, 0, 0));
         at["4"] = s;
-        s = Add(s, "sketch.cut", "profile");
+        s = Add(s, "op.cut", "profile");
         at["5"] = s;
         var cut = s.Graph.Nodes[^1];
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
-        page.Node(Place(s.Graph, cut.Arguments["sketch"]));
+        page.Node(Place(s.Graph, cut.Arguments["target"]));
         page.Figure(await Area(s.Graph), "mm²");
 
         // Step 6: extruded.
-        s = Add(s, "op.extrude-sketch", "link", ("distance", "8"));
+        s = Add(s, "op.extrude", "link", ("distance", "8"));
         at["6"] = s;
         var link = s.Selected!.Value;
         page.Figure(await Volume(s.Graph), "mm³");
@@ -278,12 +280,12 @@ internal static class Tutorials
         s = Commands.SetArgument(s, s.Selected!.Value, "plane", new NodeReference(selector));
         at["9"] = s;
         page.Node(Place(s.Graph, s.Graph.Nodes[^1].Arguments["plane"]));
-        s = Add(s, "op.extrude-sketch", "part", ("distance", "4"));
+        s = Add(s, "op.extrude", "part", ("distance", "4"));
         at["10"] = s;
         var extrusion = s.Graph.Nodes[^1];
         var result = Assert.IsType<Literal>(extrusion.Arguments["result"]).Value;
         Assert.Equal(link, Assert.IsType<NodeReference>(extrusion.Arguments["target"]).Node);
-        page.States($"A new extrusion on a face starts as {Registry["op.extrude-sketch"].Parameter("result")!.Shown(result)}, with Target the solid the face belongs to");
+        page.States($"A new extrusion on a face starts as {Registry["op.extrude"].Parameter("result")!.Shown(result)}, with Target the solid the face belongs to");
         page.Figure(await Volume(s.Graph), "mm³");
 
         var example = Examples.SketchedLink();
@@ -345,9 +347,9 @@ internal static class Tutorials
         bounds = (await SketchOf(s.Graph, sketch)).Bounds();
         page.States($"The sketch is now {Mm(Math.Round(bounds.Max.X - bounds.Min.X, 9))} wide.");
 
-        // Step 7: Finish, and an Extrude sketch. Then length changed: the sketch and the solid follow.
+        // Step 7: Finish, and an Extrude. Then length changed: the sketch and the solid follow.
         s = SketchCommands.Exit(Commands.Select(s, sketch));
-        s = Add(s, "op.extrude-sketch", null, ("distance", "4"));
+        s = Add(s, "op.extrude", null, ("distance", "4"));
         at["7"] = s;
         var before = await Volume(s.Graph);
         s = Type(Commands.Select(s, length), length, "value", "70");
@@ -395,16 +397,16 @@ internal static class Tutorials
         s = Inside(Inside(Inside(Inside(s, inputs, "width", "30"), inputs, "thickness", "5"), inputs, "corner", "4"), inputs, "hole", "8");
         at["3"] = s;
 
-        // Steps 4 and 5: a second group after inputs, derived, with hole_radius worked out: "It's 4 mm".
+        // Steps 4 and 5: a second group after inputs, derived, with bore_length worked out: "It's 20 mm".
         s = Add(Commands.Select(s, inputs), Flow.Group, "derived");
         var derived = s.Selected!.Value;
         Assert.Equal(2, Place(s.Graph, new NodeReference(derived)));
         at["4"] = s;
-        s = Inside(s, derived, "hole_radius", "inputs.hole / 2");
+        s = Inside(s, derived, "bore_length", "inputs.thickness + 15");
         at["5"] = s;
-        var radius = Assert.IsType<NumberValue>((await Evaluate(s.Graph))[s.Selected!.Value]);
-        Assert.Equal(Dimension.Length, radius.Dimension);
-        page.States($"It's {Mm(radius.Number)}, shown under the box: a length divided by a plain number is a length.");
+        var length = Assert.IsType<NumberValue>((await Evaluate(s.Graph))[s.Selected!.Value]);
+        Assert.Equal(Dimension.Length, length.Dimension);
+        page.States($"It's {Mm(length.Number)}, shown under the box: a length and a length make a length.");
 
         // Step 6: a Box after derived, each size chosen from inputs, named plate.
         s = Add(Commands.Select(s, derived), "part.box", "plate", ("length", "inputs.length"), ("width", "inputs.width"), ("height", "inputs.thickness"));
@@ -421,7 +423,8 @@ internal static class Tutorials
         at["7"] = s;
 
         // Steps 8 and 9: the bore, and a Cut: its tool the bore, its target the fillet.
-        s = Add(s, "part.cylinder", "bore", ("radius", "derived.hole_radius"), ("height", "20"));
+        s = Add(s, "part.cylinder", "bore", ("diameter", "inputs.hole"), ("height", "derived.bore_length"));
+        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
         at["8"] = s;
         s = Add(s, "op.cut", "spacer");
         at["9"] = s;
@@ -456,7 +459,8 @@ internal static class Tutorials
         var s = Add(AppState.Empty, "part.box", "plate", ("length", "90"), ("width", "24"), ("height", "6"));
         var plate = s.Selected!.Value;
         at["1"] = s;
-        s = Add(s, "part.cylinder", null, ("radius", "3"), ("height", "20"));
+        s = Add(s, "part.cylinder", null, ("diameter", "6"), ("height", "20"));
+        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
         at["2"] = s;
         s = Add(s, "op.move");
         s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(-36, 0, 0));

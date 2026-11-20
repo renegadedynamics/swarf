@@ -143,6 +143,9 @@ public static class Commands
             case ValueKind.Edges or ValueKind.Faces when lead is not null && !(p.Lead && lead.Gives == p.Kind):
                 var steps = p.DefaultSteps ?? (BuiltIn.IsSelectorNode(op.Id) ? SelectorSteps.All : Selectors.Top);
                 return Selectors.Make(Selectors.Selecting(p.Kind), steps, lead.Reference);
+            // A lead that takes faces besides (an Extrude's profile, D12), given a solid: its faces, as above.
+            case var _ when p.Lead && lead is not null && Chains.SelectsFaces(p, lead.Gives):
+                return Selectors.Make(Core.Selection.Selects.Faces, p.DefaultSteps ?? Selectors.Top, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
             default:
@@ -817,7 +820,7 @@ public static class Commands
         return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
 
-    // ----- Joining, cutting or intersecting (Extrude, Extrude sketch and Revolve: owner, 16 November 2026)
+    // ----- Joining, cutting or intersecting (Extrude and Revolve: owner, 16 November 2026)
 
     /// <summary>
     /// Gives a node that can join, cut or intersect, and has no target, the solid its faces or sketch came from: through
@@ -837,7 +840,7 @@ public static class Commands
         }
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
-        var from = node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
+        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
         // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
         // the target follows a later change of From and, in a loop, is each pass's running result.
         if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
@@ -950,8 +953,12 @@ public static class Commands
             return IsSolid(meant) ? owner : solid;
         }
 
+        // What a node makes, as its operation states it (Operation.Gives): a Move of a sketch is no solid.
+        ValueKind Gives(Node node) =>
+            OperationOf(graph, registry, node.Operation)?.Gives(node.Arguments, argument => Chains.Gives(graph, registry, node.Id, argument)) ?? ValueKind.Any;
+
         bool IsSolid(NodeId source) =>
-            graph.Find(source)?.Node is { } node && (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part || node.Operation == Flow.Group);
+            graph.Find(source)?.Node is { } node && (Gives(node) == ValueKind.Part || node.Operation == Flow.Group);
 
         NodeId? SolidOf(NodeId source)
         {
@@ -960,7 +967,7 @@ public static class Commands
                 return null; // a reference to a node that isn't in the graph: its node says so
             }
 
-            if (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part)
+            if (Gives(node) == ValueKind.Part)
             {
                 return source;
             }

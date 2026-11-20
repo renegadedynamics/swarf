@@ -75,17 +75,17 @@ public sealed class DeleteAndDuplicateTests
         var plate = Box("plate");
         var rounded = N("op.fillet", ("edges", TopEdges(Ref(plate))), ("radius", Mm(1))).WithName("rounded");
         var moved = N("op.move", ("shape", Ref(rounded)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
-        var raised = N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
+        var raised = N("op.extrude", ("profile", Selectors.Make(Selects.Faces, Selectors.Top, Ref(rounded))), ("distance", Mm(2)),
                        ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(rounded))).WithName("raised");
         var choice = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(rounded))).WithName("choice")
             .WithBlocks(Block.Of("then"), Block.Of("else"));
         var s = Of(plate, rounded, moved, raised, choice);
-        Assert.Equal("Delete rounded? moved will move plate instead; raised's faces will be top faces of plate instead; raised's target will be plate instead; " +
+        Assert.Equal("Delete rounded? moved will move plate instead; raised's profile will be top faces of plate instead; raised's target will be plate instead; " +
                      "choice's from will be plate instead.", Question(s, rounded));
 
         s = Saves(Commands.DeleteNode(s, rounded.Id, Registry));
         Assert.Equal(Ref(plate), Named(s, "moved").Arguments["shape"]);
-        Assert.Equal(Ref(plate), Sel.Of(Named(s, "raised"), "faces"));
+        Assert.Equal(Ref(plate), Sel.Of(Named(s, "raised"), "profile"));
         Assert.Equal(Ref(plate), Named(s, "raised").Arguments["target"]);
         Assert.Equal(Ref(plate), Named(s, "choice").Arguments["from"]);
         Assert.Equal("4 inputs now use plate: moved, raised, raised's target, choice.", Said(s));
@@ -138,15 +138,15 @@ public sealed class DeleteAndDuplicateTests
         // faces are left missing: it is not handed the plate, which isn't faces.
         var plate = Box("plate");
         var top = N("select.faces", ("select", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()"))).WithName("top");
-        var raised = N("op.extrude", ("faces", Ref(top)), ("distance", Mm(2))).WithName("raised");
+        var raised = N("op.extrude", ("profile", Ref(top)), ("distance", Mm(2))).WithName("raised");
         var s = Of(plate, top, raised);
-        Assert.Equal("Delete top? raised's faces will be missing.", Question(s, top));
+        Assert.Equal("Delete top? raised's profile will be missing.", Question(s, top));
         s = Saves(Commands.DeleteNode(s, top.Id, Registry));
         Assert.False(Named(s, "raised").Arguments.ContainsKey("faces"));
 
         // A Hole's points, handed on from a move of them: a sketch fits. Its solid is another input, and untouched.
         var points = N("sketch.drawn").WithName("points");
-        var shifted = N("sketch.move", ("sketch", Ref(points)), ("by", Literals.Vector(1, 0, 0))).WithName("shifted");
+        var shifted = N("op.move", ("shape", Ref(points)), ("by", Literals.Vector(1, 0, 0))).WithName("shifted");
         var holes = N("op.hole", ("sketch", Ref(shifted)), ("shape", Ref(plate))).WithName("holes");
         s = Of(plate, points, shifted, holes);
         Assert.Equal("Delete shifted? holes's points will be points instead.", Question(s, shifted));
@@ -159,7 +159,7 @@ public sealed class DeleteAndDuplicateTests
     public void A_feature_that_joined_hands_on_its_target_and_one_that_made_a_new_solid_hands_on_nothing()
     {
         var plate = Box("plate");
-        Node Raised(string result) => N("op.extrude", ("faces", Selectors.Make(Selects.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
+        Node Raised(string result) => N("op.extrude", ("profile", Selectors.Make(Selects.Faces, Selectors.Top, Ref(plate))), ("distance", Mm(2)),
                                         ("result", new Literal(new ChoiceValue(result))), ("target", Ref(plate))).WithName("raised");
         Node Moved(Node of) => N("op.move", ("shape", Ref(of)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
 
@@ -301,13 +301,13 @@ public sealed class DeleteAndDuplicateTests
     [Fact]
     public void Removing_a_functions_input_leaves_its_uses_missing_and_the_graph_saves()
     {
-        var drill = N("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30))).WithName("drill");
+        var drill = N("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30))).WithName("drill");
         var cut = N("op.cut", ("target", new Input("shape")), ("tool", Ref(drill))).WithName("cut");
-        var function = new Function("fn.hole", "Hole", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(3))], [drill, cut]);
+        var function = new Function("fn.hole", "Hole", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("diameter", ValueKind.Number, Dimension.Length, Mm(6))], [drill, cut]);
         var s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] } };
         s = Saves(Commands.SetFunction(s, function with { Inputs = [function.Inputs[0]] }));
-        // Never the cylinder's default radius, unseen: it says what it was.
-        Assert.Equal(new Missing("input radius", "the input radius"), Named(s, "drill").Arguments["radius"]);
+        // Never the cylinder's default diameter, unseen: it says what it was.
+        Assert.Equal(new Missing("input diameter", "the input diameter"), Named(s, "drill").Arguments["diameter"]);
 
         s = Saves(Commands.SetFunction(s, s.Graph.Functions[0] with { Inputs = [] }));
         Assert.False(Named(s, "cut").Arguments.ContainsKey("target")); // no default: left out, and it says it needs a target

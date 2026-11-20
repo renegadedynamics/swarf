@@ -15,9 +15,20 @@
     "warnings": []
   },
   "2": {
-    "kind": "error",
-    "code": "swarf.missing-argument",
-    "cause": "2",
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 7999.999999999999,
+    "area": 2800,
+    "bounds": [
+      0,
+      0,
+      -5,
+      40,
+      20,
+      5
+    ],
     "warnings": []
   }
 }

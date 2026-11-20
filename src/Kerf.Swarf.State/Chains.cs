@@ -61,7 +61,8 @@ public static class Chains
             return graph.Function(node.Operation) is { Body.Count: > 0 } f ? Gives(graph, registry, f.Body[^1], depth + 1) : ValueKind.Any;
         }
 
-        return registry.Find(node.Operation)?.Output ?? ValueKind.Any;
+        // What the operation says it makes, following the input its result's kind follows (Operation.OutputFollows).
+        return registry.Find(node.Operation)?.Gives(node.Arguments, argument => Gives(graph, registry, node.Id, argument, depth + 1)) ?? ValueKind.Any;
     }
 
     /// <summary>The kind of what an if, a switch or a loop works on: what its From gives, where that can be told.</summary>
@@ -148,7 +149,12 @@ public static class Chains
             ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Any ||
               gives == ValueKind.Sketch && operation.Chain.Base != lead.Name
         : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Any
-        : gives == ValueKind.Any || lead.Accepts(gives);
+        : gives == ValueKind.Any || lead.Accepts(gives) || SelectsFaces(lead, gives);
+
+    /// <summary>Whether a lead that takes faces besides its own kind (an Extrude's profile, a sketch or faces: D12) is given
+    /// a solid, of which a new node selects faces, as it would for a lead of faces.</summary>
+    public static bool SelectsFaces(Parameter lead, ValueKind gives) =>
+        gives == ValueKind.Part && lead.Kind != ValueKind.Faces && lead.AlsoAccepts.Contains(ValueKind.Faces);
 
     /// <summary>
     /// A new node's lead (D2, rule 1): the nearest thing above its place that gives what the lead takes. Numbers and
@@ -284,8 +290,13 @@ public static class Chains
 
         // A later version of the tool: its own chain runs back through the tool.
         bool Later(NodeId node) => reached is { } t && ChainOf(graph, registry, new NodeReference(node)).Nodes.Contains(t);
+
+        // Of the tool's own kind (D12): a sketch is joined to a sketch, a solid to a solid. A list of tools, or one whose
+        // kind can't be told, takes whatever the target takes.
+        var like = reached is { } at && graph.Find(at) is { } place ? Gives(graph, registry, place.Node) : ValueKind.Any;
+        bool Suits(ValueKind gives) => like is ValueKind.Part or ValueKind.Sketch ? gives == like : target.Accepts(gives);
         return Above(graph, registry, spot)
-            .FirstOrDefault(c => (c.Gives == ValueKind.Any || target.Accepts(c.Gives)) &&
+            .FirstOrDefault(c => (c.Gives == ValueKind.Any || Suits(c.Gives)) &&
                                  (c.Node is { } node ? !nodes.Contains(node) && !Later(node) : c.Reference is Input input && !inputs.Contains(input.Name)))
             ?.Reference;
     }

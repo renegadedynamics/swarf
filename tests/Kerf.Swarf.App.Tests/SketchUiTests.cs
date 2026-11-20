@@ -69,7 +69,7 @@ public sealed class SketchUiTests
         Choose(window, view, "extrude sketch");
         await Settle(view);
         var solid = view.Store.State.Graph.Nodes[1];
-        Assert.Equal(new NodeReference(rectangle.Id), solid.Arguments["sketch"]); // works on the sketch before it
+        Assert.Equal(new NodeReference(rectangle.Id), solid.Arguments["profile"]); // works on the sketch before it
         Assert.Equal(8000, Assert.IsType<PartValue>(view.Store.State.ResultOf(solid.Id)).Part.Volume, 6);
     }
 
@@ -111,10 +111,10 @@ public sealed class SketchUiTests
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddStarter(s, registry, "Circle"));
         view.Store.Dispatch(s => Commands.AddStarter(s, registry, "Rectangle"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.move"));
-        view.Store.Dispatch(s => Commands.AddNode(s, registry, "sketch.union"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.move"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.join"));
         var nodes = view.Store.State.Graph.Nodes;
-        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "sketch", new NodeReference(nodes[0].Id)));
+        view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "target", new NodeReference(nodes[0].Id)));
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[3].Id, "tool", new NodeReference(nodes[2].Id))); // the moved rectangle
         view.Store.Dispatch(s => Commands.SetArgument(s, nodes[2].Id, "by", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0)));
         await Settle(view);
@@ -131,7 +131,7 @@ public sealed class SketchUiTests
 
         var extrusion = view.Store.State.Graph.Nodes[4];
         Assert.Equal("op.extrude", extrusion.Operation);
-        Assert.Equal(Math.PI * 100 * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6);
+        Assert.Equal(Math.PI * 100 * 10, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrusion.Id)).Part.Volume, 6); // Extrude's 10 mm
     }
 
     /// <summary>Screenshots in both themes: the link example's outline being drawn, and its sketch with the hole cut.</summary>

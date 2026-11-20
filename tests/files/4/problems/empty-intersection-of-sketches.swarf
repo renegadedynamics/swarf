@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 8,
+  "draft": 9,
   "settings": {
     "units": {
       "length": "mm"
@@ -9,7 +9,7 @@
   },
   "nodes": [
     {
-      "id": "2dxstds8pi",
+      "id": "zise48y795",
       "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
@@ -17,7 +17,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "2vn9369ezd",
+              "id": "f75axhqqzx",
               "name": "bottom",
               "operation": "geometry.line",
               "arguments": {
@@ -36,7 +36,7 @@
               }
             },
             {
-              "id": "cyymg9i3ik",
+              "id": "n24fhg2yqu",
               "name": "right",
               "operation": "geometry.line",
               "arguments": {
@@ -55,7 +55,7 @@
               }
             },
             {
-              "id": "muc8e5mxxc",
+              "id": "trnuqt44a3",
               "name": "top",
               "operation": "geometry.line",
               "arguments": {
@@ -74,7 +74,7 @@
               }
             },
             {
-              "id": "k899k75grd",
+              "id": "swbqegukx8",
               "name": "left",
               "operation": "geometry.line",
               "arguments": {
@@ -93,13 +93,13 @@
               }
             },
             {
-              "id": "2dz84wpt3u",
+              "id": "zgsbttwq4f",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "2vn9369ezd"
+                      "node": "f75axhqqzx"
                     },
                     "steps": [
                       "end"
@@ -109,7 +109,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "cyymg9i3ik"
+                      "node": "n24fhg2yqu"
                     },
                     "steps": [
                       "start"
@@ -119,13 +119,13 @@
               }
             },
             {
-              "id": "b33mpc8hvd",
+              "id": "wbmtrhreqy",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "cyymg9i3ik"
+                      "node": "n24fhg2yqu"
                     },
                     "steps": [
                       "end"
@@ -135,7 +135,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "muc8e5mxxc"
+                      "node": "trnuqt44a3"
                     },
                     "steps": [
                       "start"
@@ -145,13 +145,13 @@
               }
             },
             {
-              "id": "9dykhdqmi8",
+              "id": "wm5m7zvc8k",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "muc8e5mxxc"
+                      "node": "trnuqt44a3"
                     },
                     "steps": [
                       "end"
@@ -161,7 +161,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "k899k75grd"
+                      "node": "swbqegukx8"
                     },
                     "steps": [
                       "start"
@@ -171,13 +171,13 @@
               }
             },
             {
-              "id": "h7ypjkqxud",
+              "id": "icdm2gxhxb",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "k899k75grd"
+                      "node": "swbqegukx8"
                     },
                     "steps": [
                       "end"
@@ -187,7 +187,7 @@
                 "b": {
                   "path": {
                     "root": {
-                      "node": "2vn9369ezd"
+                      "node": "f75axhqqzx"
                     },
                     "steps": [
                       "start"
@@ -197,49 +197,49 @@
               }
             },
             {
-              "id": "ux3pqs6gtd",
+              "id": "wi7cn6s2nu",
               "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "2vn9369ezd"
+                  "node": "f75axhqqzx"
                 }
               }
             },
             {
-              "id": "kvs4cx2zft",
+              "id": "9t6ije3naa",
               "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "muc8e5mxxc"
+                  "node": "trnuqt44a3"
                 }
               }
             },
             {
-              "id": "h56gjfvi3x",
+              "id": "z5aa7meykx",
               "operation": "constraint.vertical",
               "arguments": {
                 "a": {
-                  "node": "k899k75grd"
+                  "node": "swbqegukx8"
                 }
               }
             },
             {
-              "id": "ju9ivaqbe8",
+              "id": "6ii5s9n7wf",
               "operation": "constraint.vertical",
               "arguments": {
                 "a": {
-                  "node": "cyymg9i3ik"
+                  "node": "n24fhg2yqu"
                 }
               }
             },
             {
-              "id": "kd9pievvv3",
+              "id": "cj3vafjyx9",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
                   "path": {
                     "root": {
-                      "node": "2vn9369ezd"
+                      "node": "f75axhqqzx"
                     },
                     "steps": [
                       "start"
@@ -249,11 +249,11 @@
               }
             },
             {
-              "id": "xaayf22kab",
+              "id": "yu27atwxdv",
               "operation": "dimension.length",
               "arguments": {
                 "line": {
-                  "node": "2vn9369ezd"
+                  "node": "f75axhqqzx"
                 },
                 "value": {
                   "number": 40,
@@ -262,11 +262,11 @@
               }
             },
             {
-              "id": "77wsrpq5gd",
+              "id": "mfjuma25da",
               "operation": "dimension.length",
               "arguments": {
                 "line": {
-                  "node": "k899k75grd"
+                  "node": "swbqegukx8"
                 },
                 "value": {
                   "number": 20,
@@ -279,15 +279,40 @@
       ]
     },
     {
-      "id": "37eztpcuw8",
-      "operation": "sketch.offset",
+      "id": "yzv8zq6mdp",
+      "operation": "op.move",
       "arguments": {
-        "sketch": {
-          "node": "2dxstds8pi"
+        "shape": {
+          "node": "zise48y795"
         },
-        "distance": {
-          "number": 2,
-          "unit": "mm"
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f67htu5bzq",
+      "operation": "op.intersect",
+      "arguments": {
+        "target": {
+          "node": "zise48y795"
+        },
+        "tool": {
+          "node": "yzv8zq6mdp"
         }
       }
     }

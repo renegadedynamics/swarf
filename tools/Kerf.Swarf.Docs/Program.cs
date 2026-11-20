@@ -199,7 +199,7 @@ public static class Reference
             text.Append($"![{Md(op.DisplayName)}, as a new node makes it with its defaults{after}.]({picture})\n\n");
         }
 
-        text.Append($"**Makes:** {Parameter.Describe(op.Output)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
+        text.Append($"**Makes:** {Makes(op)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
             .Append($"**Its id**, for the command line and the assistants: `{op.Id}`.\n");
         if (op.Parameters.Count > 0)
         {
@@ -279,6 +279,13 @@ public static class Reference
 
     // What the C# sample calls the solid a selection is of, where Kerf's call takes it beside the selection.
     private const string SolidOfSelection = "solid";
+
+    /// <summary>What an operation makes, in words: its fixed kind, or, where that follows an input (D12), what it makes of
+    /// each kind it takes: "a solid or a sketch, as its Target is".</summary>
+    private static string Makes(Operation op) =>
+        op.OutputFollows is { } follows && op.Parameter(follows) is { } input
+            ? $"{string.Join(" or ", op.Makes.Select(Parameter.Describe))}, as its {Md(input.DisplayName)} is"
+            : Parameter.Describe(op.Output);
 
     /// <summary>The operation's C# with its parameters' names for values, or null where it's written as statements.</summary>
     private static string? Exported(Operation op)

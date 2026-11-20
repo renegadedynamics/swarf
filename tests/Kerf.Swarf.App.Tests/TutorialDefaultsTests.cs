@@ -43,15 +43,15 @@ public sealed class TutorialDefaultsTests
         s = Commands.SetArgument(s, s.Selected!.Value, "radius", Mm(6));
 
         // Steps 8 to 10: the boss, moved up, and a Join with nothing chosen.
-        s = Add(s, "part.cylinder", "boss", ("radius", Mm(13)), ("height", Mm(14)));
-        s = Add(s, "op.move", null, ("by", Literals.Vector(0, 0, 7)));
+        s = Add(s, "part.cylinder", "boss", ("diameter", Mm(26)), ("height", Mm(14)));
+        s = Add(s, "op.move", null, ("by", Literals.Vector(0, 0, 4)));
         s = Add(s, "op.join");
         var nodes = s.Graph.Nodes;
         Assert.Equal(Ref(nodes[3]), nodes[4].Arguments["tool"]);    // the moved boss, the node before
         Assert.Equal(Ref(nodes[1]), nodes[4].Arguments["target"]);  // the rounded plate: not the boss or its move
 
         // Steps 11 and 12: the bore, and a Cut.
-        s = Add(s, "part.cylinder", "bore", ("radius", Mm(7)), ("height", Mm(60)));
+        s = Add(s, "part.cylinder", "bore", ("diameter", Mm(14)), ("height", Mm(60)), ("origin", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.cut");
         nodes = s.Graph.Nodes;
         Assert.Equal(Ref(nodes[5]), nodes[6].Arguments["tool"]);
@@ -59,7 +59,7 @@ public sealed class TutorialDefaultsTests
 
         // Step 13: the top edges; 14 to 16: the slot, moved, and a Cut.
         s = Add(s, "op.fillet", null, ("radius", Mm(1.5)));
-        s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)));
+        s = Add(s, "part.box", "slot", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", new Literal(new ChoiceValue("centre"))));
         s = Add(s, "op.move", null, ("by", Literals.Vector(0, -18, 0)));
         s = Add(s, "op.cut", "bracket");
         nodes = s.Graph.Nodes;
@@ -86,17 +86,17 @@ public sealed class TutorialDefaultsTests
     }
 
     [Fact]
-    public void The_links_sketch_cut_takes_the_moved_circle_as_its_tool_and_the_outline_as_its_sketch()
+    public void The_links_cut_takes_the_moved_circle_as_its_tool_and_the_outline_as_its_target()
     {
         // "A link from a sketch", steps 1 to 5.
         var s = Commands.AddStarter(AppState.Empty, Registry, "Slot");
         s = Commands.Rename(s, s.Selected!.Value, "outline");
         s = Commands.AddStarter(s, Registry, "Circle");
-        s = Add(s, "sketch.move", "hole", ("by", Literals.Vector(25, 0, 0)));
-        s = Add(s, "sketch.cut", "profile");
+        s = Add(s, "op.move", "hole", ("by", Literals.Vector(25, 0, 0)));
+        s = Add(s, "op.cut", "profile");
         var nodes = s.Graph.Nodes;
         Assert.Equal(Ref(nodes[2]), nodes[3].Arguments["tool"]);
-        Assert.Equal(Ref(nodes[0]), nodes[3].Arguments["sketch"]); // not the circle the hole was moved from
+        Assert.Equal(Ref(nodes[0]), nodes[3].Arguments["target"]); // not the circle the hole was moved from
     }
 
     [Fact]

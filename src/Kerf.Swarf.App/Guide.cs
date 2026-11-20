@@ -14,7 +14,7 @@ public static class Guide
     /// <summary>An operation's reference page, relative to the guide: reference/operations/features/op-fillet/.</summary>
     public static string OperationPage(Operation op) => $"reference/operations/{Slug(op.Category)}/{Slug(op.Id)}/";
 
-    /// <summary>Lower case, with anything but letters and digits as single hyphens: "op.extrude-sketch" → "op-extrude-sketch".</summary>
+    /// <summary>Lower case, with anything but letters and digits as single hyphens: "op.pattern-line" → "op-pattern-line".</summary>
     public static string Slug(string text)
     {
         var chars = text.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray();

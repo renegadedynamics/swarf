@@ -102,7 +102,7 @@ public sealed class SelectorEditorUiTests
         await Settle(view);
         var edges = Edges(view, fillet);
         Assert.Equal(new NodeReference(plate), edges.Of);
-        Assert.Equal(new Expectation(4, ["line"], [0, 0, 5], [10, 10, 0]), edges.Expect);
+        Assert.Equal(new Expectation(4, ["line"], [0, 0, 10], [10, 10, 0]), edges.Expect);
         Assert.Equal("Selects 4 edges.", Find<TextBlock>(view, "Count.edges").Text);
         Assert.Empty(Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet)).Warnings);
         Assert.Equal("Fillet: top edges of plate, 1 mm", NodeText.Describe(view.Store.State.Graph, view.Store.Registry, view.Store.State.Graph[fillet]));
@@ -373,10 +373,13 @@ public sealed class SelectorEditorUiTests
         Assert.DoesNotContain(of.Items.Cast<object>(), i => i.ToString()!.Contains("Sketch", StringComparison.OrdinalIgnoreCase));
         Assert.Single(of.Items.Cast<object>());
 
-        // An Extrude's faces may be a sketch's regions: there the sketch is offered, and the list says so.
+        // An Extrude's profile may be faces of a sketch's regions: given a selector, the sketch is offered, and the list says so.
         view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, sketch), registry, "op.extrude"));
         await Settle(view);
-        var faces = Find<ComboBox>(view, "Source.faces.shape");
+        var profile = Find<ComboBox>(view, "Source.profile");
+        profile.SelectedItem = profile.Items.Cast<object>().Single(i => i.ToString() == "A selector");
+        await Settle(view);
+        var faces = Find<ComboBox>(view, "Source.profile.shape");
         Assert.Equal("Choose a solid or a sketch…", faces.PlaceholderText);
         Assert.Equal(2, faces.Items.Count);
     }

@@ -13,6 +13,10 @@ public static class Examples
 {
     private static NodeReference Ref(Node node) => new(node.Id);
 
+    // A primitive centred on the origin, where a new one stands on the XY plane (D13 of docs/format-4.md): a tool meant to
+    // pass right through a part.
+    private static Literal Centred => new(new ChoiceValue(BuiltIn.Centre));
+
     // The edges of a node's solid that a rule selects: what it selects is remembered by Made, below.
     private static Selector Edges(Node of, SelectorSteps steps) => Selectors.Make(Selects.Edges, steps, Ref(of));
 
@@ -91,13 +95,15 @@ public static class Examples
 
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(8))).WithName("plate");
         var corners = Node("op.fillet", ("edges", Edges(plate, Upright)), ("radius", Mm(6)));
-        var boss = Node("part.cylinder", ("radius", Mm(13)), ("height", Mm(14))).WithName("boss");
-        var raised = Node("op.move", ("shape", Ref(boss)), ("by", Literals.Vector(0, 0, 7)));
+        var boss = Node("part.cylinder", ("diameter", Mm(26)), ("height", Mm(14))).WithName("boss");
+        // Lifted 4 mm, so its foot is inside the plate: solids that overlap join cleanly, where faces that only touch can fail.
+        var raised = Node("op.move", ("shape", Ref(boss)), ("by", Literals.Vector(0, 0, 4)));
         var body = Node("op.join", ("target", Ref(corners)), ("tool", Ref(raised)));
-        var bore = Node("part.cylinder", ("radius", Mm(7)), ("height", Mm(60))).WithName("bore");
+        // Centred on the origin, so it reaches below the bed as far as above: a tool that goes right through (D13).
+        var bore = Node("part.cylinder", ("diameter", Mm(14)), ("height", Mm(60)), ("origin", Centred)).WithName("bore");
         var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
         var rounded = Node("op.fillet", ("edges", Edges(bored, Selectors.Top)), ("radius", Mm(1.5)));
-        var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20))).WithName("slot");
+        var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", Centred)).WithName("slot");
         var placed = Node("op.move", ("shape", Ref(slot)), ("by", Literals.Vector(0, -18, 0)));
         var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");
         return Made(nameof(Bracket), Graph.Of(plate, corners, boss, raised, body, bore, bored, rounded, slot, placed, bracket));
@@ -114,15 +120,15 @@ public static class Examples
 
         var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(50, 10)).WithName("outline");
         var circle = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("circle");
-        var hole = Node("sketch.move", ("sketch", Ref(circle)), ("by", Literals.Vector(25, 0, 0))).WithName("hole"); // the right end's centre
-        var cut = Node("sketch.cut", ("sketch", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
-        var link = Node("op.extrude-sketch", ("sketch", Ref(cut)), ("distance", Mm(8))).WithName("link");
+        var hole = Node("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(25, 0, 0))).WithName("hole"); // the right end's centre
+        var cut = Node("op.cut", ("target", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
+        var link = Node("op.extrude", ("profile", Ref(cut)), ("distance", Mm(8))).WithName("link");
         var top = Node(BuiltIn.SelectFaces, ("select", Selectors.Make(Selects.Faces, Selectors.Top, Ref(link))));
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
         // On the link's top face, by its frame (D10): over the model's origin, which is the slot's middle.
         var onTop = Node("sketch.place", ("sketch", Ref(boss)), ("plane", Ref(top)));
         // The boss, joined to the link in the same node.
-        var raised = Node("op.extrude-sketch", ("sketch", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
+        var raised = Node("op.extrude", ("profile", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
                          ("target", Ref(link))).WithName("part");
         return Made(nameof(SketchedLink), Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised));
     }
@@ -159,7 +165,7 @@ public static class Examples
         var outline = Core.Sketching.SketchNodes.Create(drawing,
             Node("value.number", ("value", new NodeReference(length.Id))).WithName("centres"),
             Node("value.number", ("value", Mm(8))).WithName("radius")).WithName("outline");
-        var link = Node("op.extrude-sketch", ("sketch", Ref(outline)), ("distance", Mm(4))).WithName("link");
+        var link = Node("op.extrude", ("profile", Ref(outline)), ("distance", Mm(4))).WithName("link");
         return Graph.Of(length, outline, link);
     }
 
@@ -170,7 +176,6 @@ public static class Examples
     public static Graph Spacer()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
-        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
         static Node Node(string operation, params (string, Argument)[] arguments) => Core.Graphs.Node.Create(operation, 1, arguments);
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
         static Argument Of(Node owner, string name) =>
@@ -179,10 +184,11 @@ public static class Examples
         var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(30)), Number("thickness", Mm(5)), Number("corner", Mm(4)), Number("hole", Mm(8))));
         var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
-            Number("hole_radius", Expression("math.divide", Of(inputs, "hole"), Plain(2)))));
+            Number("bore_length", Expression("math.add", Of(inputs, "thickness"), Mm(15)))));
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("edges", Edges(plate, Upright)), ("radius", Of(inputs, "corner")));
-        var bore = Node("part.cylinder", ("radius", Of(derived, "hole_radius")), ("height", Mm(20))).WithName("bore");
+        // Centred, and longer than the plate is thick, so it goes right through.
+        var bore = Node("part.cylinder", ("diameter", Of(inputs, "hole")), ("height", Of(derived, "bore_length")), ("origin", Centred)).WithName("bore");
         var spacer = Node("op.cut", ("target", Ref(corners)), ("tool", Ref(bore))).WithName("spacer");
         return Made(nameof(Spacer), Graph.Of(inputs, derived, plate, corners, bore, spacer));
     }
@@ -199,14 +205,14 @@ public static class Examples
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
 
         // The function: cut a hole of a radius from a shape, moved by a vector.
-        var cylinder = Node("part.cylinder", ("radius", new Input("radius")), ("height", Mm(30)));
+        var cylinder = Node("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30)), ("origin", Centred));
         var moved = Node("op.move", ("shape", Ref(cylinder)), ("by", new Input("at")));
         var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Ref(moved)));
         var hole = new Function("fn.hole", "Hole",
         [
             new FunctionInput("shape", ValueKind.Part),
             new FunctionInput("at", ValueKind.Vector, null, Literals.Vector(0, 0, 0)),
-            new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(3)),
+            new FunctionInput("diameter", ValueKind.Number, Dimension.Length, Mm(6)),
         ], [cylinder, moved, cut]);
 
         var length = Node("value.number", ("value", Mm(90))).WithName("length") with { IsParameter = true };

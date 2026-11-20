@@ -195,9 +195,9 @@ public sealed class CommandsTests
     public void Extrude_after_a_faces_node_takes_it_and_after_a_solid_selects_its_top_faces()
     {
         var withFaces = Add(AppState.Empty, "part.box", "select.faces", "op.extrude").Graph;
-        Assert.Equal(new NodeReference(withFaces.Nodes[1].Id), withFaces.Nodes[2].Arguments["faces"]);
+        Assert.Equal(new NodeReference(withFaces.Nodes[1].Id), withFaces.Nodes[2].Arguments["profile"]);
         var afterSolid = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
-        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(afterSolid, "faces").Selects);
+        Assert.Equal(Core.Selection.Selects.Faces, Sel.In(afterSolid, "profile").Selects);
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public sealed class CommandsTests
         var box = s.Graph.Nodes[0].Id;
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
             Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
-        return Add(s, "op.extrude-sketch");
+        return Add(s, "op.extrude");
     }
 
     [Fact]
@@ -235,7 +235,7 @@ public sealed class CommandsTests
         Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(extrusion.Arguments["result"]).Value);
         Assert.Equal(new NodeReference(onFace.Graph.Nodes[0].Id), extrusion.Arguments["target"]);
 
-        var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.extrude-sketch").Graph.Nodes[^1];
+        var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.extrude").Graph.Nodes[^1];
         Assert.Equal(new ChoiceValue("new"), Assert.IsType<Literal>(free.Arguments["result"]).Value);
         Assert.False(free.Arguments.ContainsKey("target"));
     }
@@ -295,7 +295,7 @@ public sealed class CommandsTests
         var box = store.State.Graph.Nodes[0].Id;
         var of = Kerf.Swarf.Core.Selection.Selects.Faces;
 
-        // The 10 mm box's four sides, tilted 3° about z = 0: narrower at the top, wider at the bottom.
+        // The 10 mm box's four sides, tilted 3° about z = 0, its bottom, as it stands on the XY plane: narrower going up.
         var sides = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z)[1]");
         store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.draft", of, sides, null, box));
         await store.Settle();
@@ -303,7 +303,7 @@ public sealed class CommandsTests
         Assert.Equal(new NodeReference(box), Sel.Of(draft, "faces"));
         Assert.Equal(of, Sel.In(draft, "faces").Selects);
         var t = Math.Tan(3 * Math.PI / 180);
-        Assert.Equal(1000 + 4 * t * t * 250 / 3, ((PartValue)store.State.ResultOf(draft.Id)!).Part.Volume, 6);
+        Assert.Equal(1000 - 2000 * t + 4000 * t * t / 3, ((PartValue)store.State.ResultOf(draft.Id)!).Part.Volume, 6);
 
         // The box's top thickened joins the box it was picked from: 2 mm taller.
         var top = Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");

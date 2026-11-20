@@ -45,7 +45,13 @@ public static class McpTools
         an Edges or a Faces node takes that node as its edges or faces, works on the solid that node selects of, and
         can't be spliced (to change the solid, set the Edges node's select); `above` in an argument is shorthand for the node before, read once, when you give it. A Join, Cut or
         Intersect leads from its tool: leave the tool to the node before, or give it, and its target is the nearest
-        solid above it that the tool wasn't made from; give both when in doubt, and read them back in the reply. An if,
+        solid above it that the tool wasn't made from; give both when in doubt, and read them back in the reply. Join,
+        Cut and Intersect take two solids or two sketches, and the tool may be a list of them (a pattern's copies, a
+        loop's holes); an intersection that leaves nothing is an error, not an empty shape. Move and Rotate take a
+        solid or a sketch, and give what they were given. Extrude takes a profile: a sketch, or faces of a solid;
+        extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
+        XY plane, centred over the origin; origin=centre centres it on the origin, as for a tool that goes right
+        through a part. Round ones are sized by diameter: a Cylinder's diameter, a Torus's ring and tube. An if,
         a switch and a loop work on their From: an empty branch gives
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:

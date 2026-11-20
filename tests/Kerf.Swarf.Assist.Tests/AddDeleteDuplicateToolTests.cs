@@ -46,7 +46,7 @@ public sealed class AddDeleteDuplicateToolTests
         var (w, tools) = await PlateAndFillet();
 
         // A cylinder under the plate: no base, so nothing changes, and the reply says nothing uses it.
-        var cylinder = await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), after: "plate", name: "pin", cancellationToken: Token);
+        var cylinder = await tools.Add("part.cylinder", Args(("diameter", "6 mm"), ("height", "20 mm")), after: "plate", name: "pin", cancellationToken: Token);
         Assert.Contains("Nothing uses 2 (pin).", cylinder, StringComparison.Ordinal);
         Assert.DoesNotContain("Now using something different", cylinder, StringComparison.Ordinal);
         Assert.Equal(Ref(w, "plate"), RoundedOf(w));
@@ -93,7 +93,7 @@ public sealed class AddDeleteDuplicateToolTests
         // The tool made first, then the body, then the Cut, with only the tool said: the target is the body above the
         // Cut, not something above the tool (D2, rule 2, for a tool given from further up).
         var (w, tools) = Empty();
-        await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "6 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
         await tools.Add("op.move", Args(("by", "(5 mm, 0 mm, 0 mm)")), name: "placed", cancellationToken: Token);
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         var cut = await tools.Add("op.cut", Args(("tool", "@placed")), name: "bored", cancellationToken: Token);
@@ -102,7 +102,7 @@ public sealed class AddDeleteDuplicateToolTests
         Assert.Contains("No errors or warnings", cut, StringComparison.Ordinal);
 
         // Given only its target, the node before is its tool; unless that is the target, which is never cut from itself.
-        await tools.Add("part.cylinder", Args(("radius", "2 mm"), ("height", "20 mm")), name: "second", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "20 mm")), name: "second", cancellationToken: Token);
         await tools.Add("op.cut", Args(("target", "@bored")), name: "again", cancellationToken: Token);
         Assert.Equal(Ref(w, "second"), Named(w, "again").Arguments["tool"]);
         var self = await tools.Add("op.cut", Args(("target", "@again")), name: "alone", cancellationToken: Token);
@@ -117,7 +117,7 @@ public sealed class AddDeleteDuplicateToolTests
         // copy of the pin itself (the review of F3b).
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-        await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "6 mm"), ("height", "20 mm")), name: "pin", cancellationToken: Token);
         await tools.Add("op.move", Args(("shape", "@pin"), ("by", "(5 mm, 0 mm, 0 mm)")), name: "moved", cancellationToken: Token);
         var said = await tools.Add("op.cut", Args(("tool", "@pin")), name: "bored", cancellationToken: Token);
         Assert.Equal(Ref(w, "plate"), Named(w, "bored").Arguments["target"]);
@@ -135,7 +135,7 @@ public sealed class AddDeleteDuplicateToolTests
         Assert.Same(before, w.State.Graph);
 
         tools.NewFunction("hole", ["shape:solid", "radius:length=3 mm"]);
-        var wrong = await Assert.ThrowsAsync<AssistException>(() => tools.Add("part.cylinder", Args(("radius", "input(depth)")), into: "hole:", cancellationToken: Token));
+        var wrong = await Assert.ThrowsAsync<AssistException>(() => tools.Add("part.cylinder", Args(("diameter", "input(depth)")), into: "hole:", cancellationToken: Token));
         Assert.Equal("input(depth): hole has no input called depth; its inputs are shape, radius.", wrong.Message);
         GraphFile.Read(GraphFile.Write(w.State.Graph));
     }
@@ -154,10 +154,10 @@ public sealed class AddDeleteDuplicateToolTests
     public async Task Delete_asks_nothing_and_lists_every_input_changed_or_left_missing()
     {
         var (w, tools) = await PlateAndFillet();
-        await tools.Add("part.cylinder", Args(("radius", "3 mm"), ("height", "20 mm")), after: "plate", name: "pin", cancellationToken: Token);
+        await tools.Add("part.cylinder", Args(("diameter", "6 mm"), ("height", "20 mm")), after: "plate", name: "pin", cancellationToken: Token);
         await tools.Add("op.cut", after: "pin", name: "bored", cancellationToken: Token);
         await tools.Add("value.number", Args(("value", "5 mm")), after: "plate", name: "size", cancellationToken: Token);
-        await tools.Set("pin", Args(("radius", "@size")), Token);
+        await tools.Set("pin", Args(("diameter", "@size")), Token);
 
         // The Cut: the fillet is handed its target, the plate; and nothing uses the pin any more.
         var deleted = await tools.Delete("bored", Token);
@@ -168,16 +168,16 @@ public sealed class AddDeleteDuplicateToolTests
         Assert.Contains("Nothing uses 3 (pin).", deleted, StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", deleted, StringComparison.Ordinal);
 
-        // The number the pin's radius used: nothing to hand on, so the input is left missing, saying what it was, and the
-        // reply says so, with the error it makes. Never the cylinder's default radius.
+        // The number the pin's diameter used: nothing to hand on, so the input is left missing, saying what it was, and the
+        // reply says so, with the error it makes. Never the cylinder's default diameter.
         var gone = await tools.Delete("size", Token);
-        Assert.Equal(new Missing("size", "size"), Named(w, "pin").Arguments["radius"]);
-        Assert.Contains("Left missing (1 input): 2 (pin)'s radius was size. Each says what it needs: set it to something else.", gone, StringComparison.Ordinal);
+        Assert.Equal(new Missing("size", "size"), Named(w, "pin").Arguments["diameter"]);
+        Assert.Contains("Left missing (1 input): 2 (pin)'s diameter was size. Each says what it needs: set it to something else.", gone, StringComparison.Ordinal);
         Assert.Contains("1 error", gone, StringComparison.Ordinal);
         var check = await tools.Check(Token);
-        Assert.Contains("ERROR at 2 (pin): Radius needs a length: size was deleted. (swarf.missing-input)", check, StringComparison.Ordinal);
+        Assert.Contains("ERROR at 2 (pin): Diameter needs a length: size was deleted. (swarf.missing-input)", check, StringComparison.Ordinal);
         // Said once: what it was is the node that went, so "It was size" would only repeat it.
-        Assert.Contains("Try: Give Radius something else, or undo the delete.", check, StringComparison.Ordinal);
+        Assert.Contains("Try: Give Diameter something else, or undo the delete.", check, StringComparison.Ordinal);
         Assert.DoesNotContain("It was size", check, StringComparison.Ordinal);
         Assert.Contains("2 pin [yours, not yet looked over]: Cylinder: (missing: was size), 20 mm", await tools.Show(Token), StringComparison.Ordinal);
 

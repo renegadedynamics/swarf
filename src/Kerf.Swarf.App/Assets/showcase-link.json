@@ -184,10 +184,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.move",
+      "operation": "op.move",
       "name": "right_hole",
       "arguments": {
-        "sketch": "@hole_circle",
+        "shape": "@hole_circle",
         "by": "@right_end"
       }
     }
@@ -197,10 +197,10 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.move",
+      "operation": "op.move",
       "name": "left_hole",
       "arguments": {
-        "sketch": "@hole_circle",
+        "shape": "@hole_circle",
         "by": "@left_end"
       }
     }
@@ -234,7 +234,7 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.cut",
+      "operation": "op.cut",
       "arguments": {
         "tool": "@right_hole"
       }
@@ -245,7 +245,7 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "sketch.cut",
+      "operation": "op.cut",
       "name": "profile",
       "arguments": {
         "tool": "@left_hole"
@@ -257,7 +257,7 @@
     "text": "",
     "tool": "add",
     "input": {
-      "operation": "op.extrude-sketch",
+      "operation": "op.extrude",
       "name": "link",
       "arguments": {
         "distance": "@thickness"
