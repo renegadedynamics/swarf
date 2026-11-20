@@ -141,7 +141,63 @@ public sealed class PlaneEditorUiTests
         Assert.Throws<Xunit.Sdk.XunitException>(() => Find<TextBox>(view, "Edit.axis.distance")); // an axis has no distance
     }
 
-    /// <summary>Screenshots of the plane editor (a face's, moved out) and the axis editor (a hole's), light and dark.</summary>
+    [AvaloniaFact]
+    public async Task Choosing_to_pick_in_the_view_starts_with_nothing_picked_and_a_plain_prompt()
+    {
+        // Not the four top edges or the top faces, which would at once be an error the maker didn't cause (D7).
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
+        await Settle(view);
+        var rotate = view.Store.State.Graph.Nodes[^1].Id;
+        var source = Find<ComboBox>(view, "Source.axis");
+        source.SelectedItem = source.Items.First(i => i!.ToString()!.StartsWith("An edge", StringComparison.Ordinal));
+        await Settle(view);
+        Assert.Equal(new Literal(AxisValue.Named("Z")!), Argument(view, "axis")); // unchanged: still Z
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(rotate));
+        Assert.Equal("Nothing picked yet: Z until one is", Find<TextBlock>(view, "Words.axis").Text);
+        Assert.Equal("Pick a straight edge or a round face in the view, then Use for Rotate's Axis.", Find<TextBlock>(view, "Hint.axis").Text);
+        Assert.False(Find<TextBlock>(view, "Refused.axis").IsVisible);
+        Assert.StartsWith("An edge", Find<ComboBox>(view, "Source.axis").SelectedItem!.ToString());
+
+        // A pick given from the picks panel ends the wait.
+        var plate = view.Store.State.Graph.Nodes[0].Id;
+        view.Store.Dispatch(s => Commands.UseSelection(s, registry, rotate, "axis", Core.Selection.SelectorOf.Edges,
+            Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), "", plate));
+        await Settle(view);
+        Assert.IsType<Call>(Argument(view, "axis"));
+        Assert.EndsWith(", pointing along +Y", Find<TextBlock>(view, "Words.axis").Text);
+
+        // A plane the same: Mirror waits for a face.
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.mirror"));
+        await Settle(view);
+        source = Find<ComboBox>(view, "Source.plane");
+        source.SelectedItem = source.Items.First(i => i!.ToString()!.StartsWith("A face", StringComparison.Ordinal));
+        await Settle(view);
+        Assert.Equal(new Literal(PlaneValue.Named("YZ")!), Argument(view, "plane")); // unchanged: still YZ
+        Assert.Equal("Pick a flat face in the view, then Use for Mirror's Plane.", Find<TextBlock>(view, "Hint.plane").Text);
+        Assert.False(Find<TextBlock>(view, "Refused.plane").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task An_axis_from_a_round_face_says_which_way_it_points()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
+        var bore = view.Store.State.Graph.Nodes[0].Id;
+        view.Store.Dispatch(s => Commands.Rename(s, bore, "bore"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
+        var rotate = view.Store.State.Graph.Nodes[^1].Id;
+        view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "axis",
+            Selectors.Inline(Core.Selection.SelectorOf.Faces, Core.Selection.SelectorSteps.Parse(".Where(GeomType.Cylinder)"), new NodeReference(bore)), registry));
+        await Settle(view);
+        Assert.Equal("the axis of the cylinder face of bore, pointing up (+Z)", Find<TextBlock>(view, "Words.axis").Text);
+    }
+
+    /// <summary>Screenshots of the plane editor (a round face given for a plane, moved out, and refused) and the axis
+    /// editor (a hole's, which way it points said), light and dark: the words, the list, the hint and the refusal.</summary>
     [AvaloniaTheory]
     [InlineData("light")]
     [InlineData("dark")]
@@ -157,24 +213,29 @@ public sealed class PlaneEditorUiTests
             view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
             var plate = view.Store.State.Graph.Nodes[0].Id;
             view.Store.Dispatch(s => Commands.Rename(s, plate, "plate"));
-            view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.mirror"));
-            var mirror = view.Store.State.Graph.Nodes[^1].Id;
-            view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "plane",
-                PlaneArguments.Join(Faces(plate, ".GroupBy(Axis.X).Last()"), Literal.Number(2, NumberUnit.Millimetre)), registry));
-            view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "result", new Literal(new ChoiceValue("new")), registry));
-            await Settle(view);
-            Show(view, "Edit.plane.distance");
-            Save(window, $"plane-editor-{theme}.png");
-
             view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.cylinder"));
             var bore = view.Store.State.Graph.Nodes[^1].Id;
             view.Store.Dispatch(s => Commands.Rename(s, bore, "bore"));
+            view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.mirror"));
+            var mirror = view.Store.State.Graph.Nodes[^1].Id;
+            // A round face given for Mirror's plane, moved 2 mm out: said in words, and refused under the input.
+            view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "shape", new NodeReference(plate), registry));
+            view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "plane",
+                PlaneArguments.Join(Faces(bore, ".Where(GeomType.Cylinder)"), Literal.Number(2, NumberUnit.Millimetre)), registry));
+            view.Store.Dispatch(s => Commands.SetArgument(s, mirror, "result", new Literal(new ChoiceValue("new")), registry));
+            await Settle(view);
+            Assert.True(Find<TextBlock>(view, "Refused.plane").IsVisible);
+            Show(view, "Refused.plane");
+            Save(window, $"plane-editor-{theme}.png");
+
+            // A hole's axis, which way it points said in words.
             view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.rotate"));
             var rotate = view.Store.State.Graph.Nodes[^1].Id;
+            view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "shape", new NodeReference(plate), registry));
             view.Store.Dispatch(s => Commands.SetArgument(s, rotate, "axis", Faces(bore, ".Where(GeomType.Cylinder)"), registry));
             await Settle(view);
-            Assert.StartsWith("the axis of", Find<TextBlock>(view, "Words.axis").Text);
-            Show(view, "Show.axis");
+            Assert.Equal("the axis of the cylinder face of bore, pointing up (+Z)", Find<TextBlock>(view, "Words.axis").Text);
+            Show(view, "Hint.axis");
             Save(window, $"axis-editor-{theme}.png");
         }
         finally

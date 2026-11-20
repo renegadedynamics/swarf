@@ -13,6 +13,12 @@ namespace Kerf.Swarf.App.Views;
 
 public sealed partial class Inspector
 {
+    // Plane and axis inputs whose maker chose "picked in the view" and hasn't picked yet: the editor waits for a pick with
+    // a plain prompt, and the input keeps what it had, rather than being given a guess (the top faces, four top edges)
+    // that is at once an error the maker didn't cause (D7 of docs/format-4.md). Each with the argument it had then: once
+    // that changes, by a pick or anything else, it is no longer waiting.
+    private readonly Dictionary<(NodeId Node, string Parameter), Argument?> _picking = [];
+
     /// <summary>
     /// A plane's or an axis's editor (D10 of docs/format-4.md): what is set, in words ("XY, 5 mm up", "the top face of
     /// plate", "the axis of the cylinder face of bore"); a list of where it can come from, as every input's list is (a
@@ -26,7 +32,15 @@ public sealed partial class Inspector
         var (start, distance) = PlaneArguments.Split(argument ?? (p.Default is { } d ? new Literal(d) : null));
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
-        var words = Ui.Text(PlaneArguments.Words(S.Graph, Registry, node.Id, argument, p), Tokens.TextBody, weight: FontWeight.SemiBold);
+        var isSelector = start is Call { Operation: var operation } && Selectors.OfOperation(operation) is not null;
+        var waiting = _picking.TryGetValue((node.Id, p.Name), out var had) && Literals.Same(had, argument) && !isSelector;
+        if (!waiting)
+        {
+            _picking.Remove((node.Id, p.Name));
+        }
+
+        var said = PlaneArguments.Words(S.Graph, Registry, node.Id, argument, p, plane ? null : PlaneArguments.Derived(S, node.Id, start));
+        var words = Ui.Text(waiting ? $"Nothing picked yet: {said} until one is" : said, Tokens.TextBody, weight: FontWeight.SemiBold);
         words.TextWrapping = TextWrapping.Wrap;
         words.Name = $"Words.{p.Name}";
         panel.Children.Add(words);
@@ -41,14 +55,14 @@ public sealed partial class Inspector
             sources.Add(new Source(key, () => Keep(new Literal(standard)), null, null, new Literal(standard)));
         }
 
-        var picked = plane ? ValueKind.Faces : ValueKind.Edges;
-        sources.Add(new Source(plane ? "A face, picked in the view" : "An edge or a round face, picked in the view",
-                               () => Keep(Selectors.New(_store.State, node.Id, picked)), null));
+        // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
+        var picking = new Source(plane ? "A face, picked in the view" : "An edge or a round face, picked in the view", null, null);
+        sources.Add(picking);
         sources.AddRange(Sources(node, p.Kind, plane ? [ValueKind.Faces] : [ValueKind.Edges, ValueKind.Faces]));
         var current = start switch
         {
+            _ when isSelector || waiting => picking,
             Literal l => sources.FirstOrDefault(x => Equals(x.Is, l)),
-            Call c when Selectors.OfOperation(c.Operation) is not null => sources.FirstOrDefault(x => x.Label.StartsWith(plane ? "A face" : "An edge", StringComparison.Ordinal)),
             NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
             PathReference { Root: NodeReference r } path => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } steps && steps.SequenceEqual(path.Steps)),
             _ => null,
@@ -65,6 +79,14 @@ public sealed partial class Inspector
                 return;
             }
 
+            if (chosen == picking)
+            {
+                _picking[(node.Id, p.Name)] = argument;
+                Avalonia.Threading.Dispatcher.UIThread.Post(BuildParameters);
+                return;
+            }
+
+            _picking.Remove((node.Id, p.Name));
             Argument made = chosen.Node is { } target
                 ? Keep(chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target))!
                 : chosen.Make!()!;
@@ -83,11 +105,14 @@ public sealed partial class Inspector
             panel.Children.Add(DistanceEditor(node, p, start, distance));
         }
 
-        var hint = Ui.Text(plane
-            ? $"Or pick one flat face in the view, then Use for {Commands.OperationOf(S.Graph, Registry, node.Operation)?.DisplayName}'s {p.DisplayName}."
-            : $"Or pick one straight edge, or a hole's or a cylinder's round face, in the view, then Use for {Commands.OperationOf(S.Graph, Registry, node.Operation)?.DisplayName}'s {p.DisplayName}.",
-            Tokens.TextSmall, Tokens.Muted);
+        var use = $"Use for {Commands.OperationOf(S.Graph, Registry, node.Operation)?.DisplayName}'s {p.DisplayName}";
+        var hint = Ui.Text(waiting
+            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge or a round face in the view, then {use}."
+            : plane ? $"Or pick one flat face in the view, then {use}."
+            : $"Or pick one straight edge, or a hole's or a cylinder's round face, in the view, then {use}.",
+            Tokens.TextSmall, waiting ? Tokens.Text : Tokens.Muted);
         hint.TextWrapping = TextWrapping.Wrap;
+        hint.Name = $"Hint.{p.Name}";
         panel.Children.Add(hint);
 
         // What it refuses: a curved face for a plane, a curved edge for an axis, several faces. The node's own error says
