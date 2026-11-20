@@ -22,14 +22,15 @@ public static class SketchText
     };
 
     /// <summary>How a name in a dimension's value is read, seen from the end of the sketch: a node it can see, and a path
-    /// into it (<c>inputs.width</c>).</summary>
-    public static Func<string, Argument?> Reader(Graph graph, NodeId sketch) => text =>
+    /// into it (<c>inputs.width</c>); or an expression, its bare numbers given the dimension's kind (D8), or refused where
+    /// <paramref name="bareLengths"/> is false (the tools, in a document not in millimetres).</summary>
+    public static Func<string, Dimension, Argument?> Reader(Graph graph, NodeId sketch, bool bareLengths = true) => (text, kind) =>
     {
         // An expression, seen from the end of the sketch (docs/expressions.md): width / 2.
         if (text.Any(c => "+-−*×/÷(),".Contains(c)))
         {
             var nodes0 = graph.Find(sketch) is { } at0 ? SketchNodes.NodesOf(at0.Node) : SchematiqList.Empty<Node>();
-            return Expressions.Parse(graph, nodes0.Count > 0 ? nodes0[^1].Id : sketch, text).Argument;
+            return Expressions.Parse(graph, nodes0.Count > 0 ? nodes0[^1].Id : sketch, text, kind, bareLengths).Argument;
         }
 
         var words = text.Split('.', StringSplitOptions.TrimEntries).ToList();
@@ -58,8 +59,9 @@ public static class SketchText
         return steps.Count == 0 ? new NodeReference(target) : new PathReference(new NodeReference(target), steps.ToSchematiqList());
     };
 
-    /// <summary>A sketch's text form, its values written as references.</summary>
-    public static SketchNodes.Written Of(Graph graph, Node sketch) => SketchNodes.Text(sketch, Writer(graph));
+    /// <summary>A sketch's text form, its values written as references; every length with its unit if
+    /// <paramref name="units"/> (for the tools in a document not in millimetres).</summary>
+    public static SketchNodes.Written Of(Graph graph, Node sketch, bool units = false) => SketchNodes.Text(sketch, Writer(graph), units);
 
     /// <summary>Kerf's ids in a sketch, as its text form gives them, and the node each is.</summary>
     public static IReadOnlyDictionary<string, NodeId> Ids(Graph graph, Node sketch) => SketchNodes.Ids(sketch, Writer(graph));

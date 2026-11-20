@@ -76,7 +76,7 @@ public sealed class ModelView : UserControl
         _dragTo = null;
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
-        Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected));
+        Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
         _facesWanted = _grab;
         if (!_facesBusy)
         {
@@ -1172,7 +1172,8 @@ public sealed class ModelView : UserControl
             parts.Insert(0, kept);
         }
 
-        _status.Text = parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts);
+        // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
+        _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
                                                     : _surroundings.Problem is not null ? Tokens.Warning : Tokens.Muted);
     }

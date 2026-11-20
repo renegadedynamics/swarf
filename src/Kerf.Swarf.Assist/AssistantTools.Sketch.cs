@@ -36,13 +36,13 @@ public sealed partial class AssistantTools
         else
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"State: {view.State}");
-            text.AppendLine("Entities, where the solve put them (mm):");
+            text.AppendLine(CultureInfo.InvariantCulture, $"Entities, where the solve put them ({Graph.Settings.Length.Key}):");
             foreach (var e in view.Solution.Entities)
             {
                 var state = view.Entities.FirstOrDefault(x => x.Id == e.Id);
                 var free = state is { Free.Count: > 0 } ? $"  free: {string.Join(", ", state.Free)}" : "";
                 var construction = state?.Construction == true ? " (construction)" : "";
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e)}{construction}{free}");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{free}");
             }
 
             text.AppendLine("Constraints and dimensions (id: line):");
@@ -66,10 +66,10 @@ public sealed partial class AssistantTools
         return text.ToString();
     }
 
-    private static string Place(SketchEntity e)
+    private static string Place(SketchEntity e, NumberUnit unit)
     {
-        static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture);
-        static string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
+        string N(double x) => (Math.Round(unit.FromValue(x), 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture);
+        string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
         return e switch
         {
             SketchLine l => $"line {P(l.Start)} to {P(l.End)}, {N(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2)))} long",
@@ -92,12 +92,12 @@ public sealed partial class AssistantTools
             throw new AssistException("sketch_add needs lines to add, one entity, constraint or dimension a line.");
         }
 
-        if (Core.Sketching.SketchNodes.Add(Graph[id], added, SketchText.Reader(Graph, id)) is (null, { } problem))
+        if (Core.Sketching.SketchNodes.Add(Graph[id], added, SketchText.Reader(Graph, id, InMillimetres), Graph.Settings.Length, refuseBare: !InMillimetres) is (null, { } problem))
         {
             throw new AssistException($"Nothing added. {Renumber(problem, 0)}");
         }
 
-        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], added, SketchText.Reader(s.Graph, id)).Sketch!), s.Selected));
+        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], added, SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!), s.Selected));
         return await SketchReport("Added to", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -135,12 +135,12 @@ public sealed partial class AssistantTools
 
         // A named dimension (docs/sketch-nodes.md): one of the sketch's sizes, its value typed or a number it can see.
         var line = $"{name}: {dimension.Trim()} = {value.Trim().TrimStart('@')}";
-        if (Core.Sketching.SketchNodes.Add(Graph[id], [line], SketchText.Reader(Graph, id)) is (null, { } problem))
+        if (Core.Sketching.SketchNodes.Add(Graph[id], [line], SketchText.Reader(Graph, id, InMillimetres), Graph.Settings.Length, refuseBare: !InMillimetres) is (null, { } problem))
         {
             throw new AssistException($"Nothing added. {problem}");
         }
 
-        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], [line], SketchText.Reader(s.Graph, id)).Sketch!), s.Selected));
+        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], [line], SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!), s.Selected));
         return await SketchReport("Dimensioned", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -154,13 +154,15 @@ public sealed partial class AssistantTools
     }
 
     // The sketch's nodes as the drawing's text form, and back (docs/sketch-nodes.md): the tools read and write it so.
-    private string DrawingText(Node node) => SketchText.Of(Graph, node).Text;
+    private string DrawingText(Node node) => SketchText.Of(Graph, node, units: !InMillimetres).Text;
 
+    // A starter's drawing, written by Swarf in millimetres (its sizes read with their units already), whatever the
+    // document's unit.
     private static AppState SetDrawing(AppState s, NodeId id, string text) =>
         text == SketchText.Of(s.Graph, s.Graph[id]).Text ? s
-        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id)) is ({ } sketch, null)
+        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre) is ({ } sketch, null)
             ? Commands.Edit(s, s.Graph.Replace(sketch), id)
-            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id)).Problem}");
+            : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Problem}");
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
     private static string Renumber(string problem, int offset) =>

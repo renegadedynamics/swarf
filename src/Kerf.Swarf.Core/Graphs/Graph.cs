@@ -32,8 +32,37 @@ public readonly record struct NodeId(string Value)
 /// variable or a function's input.</summary>
 public abstract record Argument;
 
-/// <summary>A literal value: a number with its unit, a choice, a vector.</summary>
-public sealed record Literal(Value Value) : Argument;
+/// <summary>
+/// A literal value: a number with its unit, a yes or no, text, a choice; in a sketch, a point where the maker drew
+/// (D9 of docs/format-4.md: a vector is otherwise three numbers, an inline <c>value.vector</c>).
+/// <para>
+/// A number keeps the unit it was typed in (D8, C10): its <see cref="Value"/> is in millimetres or degrees, as everything
+/// that computes with it wants, and <see cref="Unit"/> and <see cref="Typed"/> say how it was written, so <c>1 in</c> is
+/// stored, shown and written back as <c>1 in</c>, never as 25.4 mm. A number made with neither is in millimetres or
+/// degrees (its dimension's own unit), or plain.
+/// </para>
+/// </summary>
+public sealed record Literal(Value Value) : Argument
+{
+    /// <summary>For a number typed in a unit other than its dimension's own (cm, m, in, ft): that unit; else null.</summary>
+    public NumberUnit? Unit { get; private init; }
+
+    /// <summary>For a number typed in <see cref="Unit"/>: the number as typed (1 for 1 in), so it is kept exactly.</summary>
+    public double? Typed { get; private init; }
+
+    /// <summary>A number as typed: <paramref name="typed"/> in <paramref name="unit"/>, or a plain number if the unit is null.</summary>
+    public static Literal Number(double typed, NumberUnit? unit) =>
+        unit is null ? new(new NumberValue(typed, Dimension.None))
+        : unit == Values.NumberUnit.Natural(unit.Dimension) ? new(new NumberValue(typed, unit.Dimension))
+        : new(new NumberValue(unit.ToValue(typed), unit.Dimension)) { Unit = unit, Typed = typed };
+
+    /// <summary>For a number: the number and the unit it is written in (null for a plain number), as it was typed.</summary>
+    public (double Number, NumberUnit? Unit) Written =>
+        Value is NumberValue n ? (Typed ?? n.Number, Unit ?? Values.NumberUnit.Natural(n.Dimension)) : throw new InvalidOperationException("Not a number.");
+
+    /// <summary>This number negated, in the unit it was typed in.</summary>
+    public Literal Negated() => Number(-Written.Number, Written.Unit);
+}
 
 /// <summary>Another node's result, by the node's id (shown by its name, so renaming is safe).</summary>
 public sealed record NodeReference(NodeId Node) : Argument;
@@ -132,8 +161,16 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
     }
 }
 
-/// <summary>One of a function's inputs (C8): its name and kind, for numbers its unit, and the value it has when not given.</summary>
-public sealed record FunctionInput(string Name, ValueKind Kind, Dimension? Dimension = null, Value? Default = null);
+/// <summary>
+/// One of a function's inputs (C8): its name and kind, for numbers its unit, and what it is when not given. A default is
+/// any argument that refers to nothing outside itself (D9 of docs/format-4.md): a number, an expression of numbers, an
+/// inline vector, so a Vector input can have one.
+/// </summary>
+public sealed record FunctionInput(string Name, ValueKind Kind, Dimension? Dimension = null, Argument? Default = null)
+{
+    /// <summary>The default's value, worked out (<see cref="Operations.Literals"/>); null if there is none.</summary>
+    public Value? DefaultValue => Default is null ? null : Operations.Literals.Value(Default);
+}
 
 /// <summary>
 /// A function (C8): a block with named inputs and one output, its body's last node. It appears in the toolbox as an
@@ -164,6 +201,9 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     public static Graph Empty { get; } = new(SchematiqList.Empty<Node>());
 
     public ISchematiqList<Function> Functions { get; init; } = SchematiqList.Empty<Function>();
+
+    /// <summary>The document's settings: its length unit (D8 of docs/format-4.md).</summary>
+    public Settings Settings { get; init; } = Settings.Default;
 
     public static Graph Of(params Node[] nodes) => new(SchematiqList.Create(nodes));
 

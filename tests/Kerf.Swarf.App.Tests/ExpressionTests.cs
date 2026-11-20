@@ -12,7 +12,7 @@ namespace Kerf.Swarf.App.Tests;
 public sealed class ExpressionTests
 {
     private static Node Number(string name, double value, Dimension unit = Dimension.Length) =>
-        Node.Create("value.number", 1, ("value", new Literal(new NumberValue(value, unit)))).WithName(name);
+        Node.Create("value.number", 1, ("value", new Literal(new NumberValue(value, unit))), ("kind", new Literal(new ChoiceValue(BuiltIn.NumberKindOf(unit))))).WithName(name);
 
     // inputs (length 60, width 30), wall 2 mm, count 4, then the node the expression is for.
     private static (Graph Graph, NodeId At) Graph()
@@ -22,18 +22,20 @@ public sealed class ExpressionTests
         return (Core.Graphs.Graph.Of(inputs, Number("wall", 2), Number("count", 4, Dimension.None), Number("plate width", 50), at), at.Id);
     }
 
+    // Worked out in a Number node of the kind given (a Yes or no node for a condition), as the inspector reads it there.
     private static async Task<Value> Worked(string text, Dimension? unit = Dimension.Length, string operation = "value.number")
     {
         var (graph, at) = Graph();
         var parsed = Expressions.Parse(graph, at, text, unit);
         Assert.True(parsed.Problem is null, parsed.Problem);
-        graph = graph.Replace((graph[at] with { Operation = operation }).WithArgument("value", parsed.Argument!));
+        var node = (graph[at] with { Operation = operation }).WithArgument("value", parsed.Argument!);
+        graph = graph.Replace(operation == "value.number" && unit is { } kind ? node.WithArgument("kind", new Literal(new ChoiceValue(BuiltIn.NumberKindOf(kind)))) : node);
         return (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[at];
     }
 
     [Theory]
     [InlineData("inputs.length - 2 * wall", "inputs.length − 2 × wall")]
-    [InlineData("wall + 2", "wall + 2")]
+    [InlineData("wall + 2", "wall + 2 mm")] // a bare number beside a length is given the document's unit as it's read
     [InlineData("(wall + 1 mm) * count", "(wall + 1 mm) × count")]
     [InlineData("wall - (count - 1) * 2 mm", "wall − (count − 1) × 2 mm")]
     [InlineData("inputs.length - wall - wall", "inputs.length − wall − wall")]
@@ -44,18 +46,21 @@ public sealed class ExpressionTests
     [InlineData("-wall * 2", "−wall × 2")]
     [InlineData("sin(30°) * pi", "sin(30°) × pi")]
     [InlineData("@wall * 3", "wall × 3")]
-    [InlineData("wall > 1 and count < 5", "wall > 1 and count < 5")]
-    [InlineData("not (wall = 2 or count >= 4)", "not (wall = 2 or count ≥ 4)")]
+    [InlineData("wall > 1 and count < 5", "wall > 1 mm and count < 5")]
+    [InlineData("not (wall = 2 or count >= 4)", "not (wall = 2 mm or count ≥ 4)")]
     [InlineData("wall <= 3 mm or not yes", "wall ≤ 3 mm or not yes")]
-    [InlineData("(wall > 1 or count > 1) and wall != 2", "(wall > 1 or count > 1) and wall ≠ 2")]
-    [InlineData("wall + 1 > count * 1 mm", "wall + 1 > count × 1 mm")]
+    [InlineData("(wall > 1 or count > 1) and wall != 2", "(wall > 1 mm or count > 1) and wall ≠ 2 mm")]
+    [InlineData("wall + 1 > count * 1 mm", "wall + 1 mm > count × 1 mm")]
+    [InlineData("2 in + 3 mm", "2 in + 3 mm")]
+    [InlineData("1 ft - 2 cm + 0.5 m", "1 ft − 2 cm + 0.5 m")]
     public void Read_and_written_back_as_the_graph_shows_it(string typed, string written)
     {
         var (graph, at) = Graph();
-        var parsed = Expressions.Parse(graph, at, typed, Dimension.Length);
+        // Read for a box that takes any number: what each is, and that it reads back the same.
+        var parsed = Expressions.Parse(graph, at, typed);
         Assert.True(parsed.Problem is null, parsed.Problem);
         Assert.Equal(written, Expressions.Write(graph, at, parsed.Argument!));
-        Assert.Equal(written, Expressions.Write(graph, at, Expressions.Parse(graph, at, written, Dimension.Length).Argument!)); // and back again
+        Assert.Equal(written, Expressions.Write(graph, at, Expressions.Parse(graph, at, written).Argument!)); // and back again
     }
 
     [Fact]
@@ -70,21 +75,22 @@ public sealed class ExpressionTests
 
     [Theory]
     [InlineData("inputs.length - 2 * wall", 56, Dimension.Length)]
-    [InlineData("wall + 2", 4, Dimension.Length)] // a bare number beside a length is millimetres
+    [InlineData("wall + 2", 4, Dimension.Length)] // a bare number beside a length is in the document's unit, here mm
+    [InlineData("2 in + 3 mm", 53.8, Dimension.Length)]
     [InlineData("floor(inputs.length / 15 mm)", 4, Dimension.None)]
     [InlineData("sin(30°)", 0.5, Dimension.None)]
     [InlineData("atan2(1, 1)", 45, Dimension.Angle)]
-    [InlineData("round(inputs.width / 4)", 8, Dimension.Length)] // 7.5 rounds away from zero
+    [InlineData("round(inputs.width / 4 mm) * 1 mm", 8, Dimension.Length)] // 7.5 rounds away from zero; a length is rounded in a unit said
     [InlineData("count * pi", 4 * Math.PI, Dimension.None)]
     public async Task Worked_out_with_their_units(string text, double number, Dimension unit)
     {
-        var value = Assert.IsType<NumberValue>(await Worked(text, null));
+        var value = Assert.IsType<NumberValue>(await Worked(text, unit));
         Assert.Equal(number, value.Number, 9);
         Assert.Equal(unit, value.Dimension);
     }
 
     [Theory]
-    [InlineData("wall > 1", true)] // the bare 1 is millimetres, beside a length
+    [InlineData("wall > 1", true)] // the bare 1 is in the document's unit, beside a length
     [InlineData("count != 4", false)]
     [InlineData("inputs.width / 3 = 10", true)]
     [InlineData("0.1 + 0.2 = 0.3", true)] // equal to within a billionth, so a sum's last bits don't matter
@@ -96,16 +102,24 @@ public sealed class ExpressionTests
     }
 
     [Theory]
-    [InlineData("wall + 30°", "Can't add a length and an angle")]
-    [InlineData("count + wall", "Can't add a plain number and a length")] // a plain number from a node isn't made millimetres
-    [InlineData("sqrt(wall)", "sqrt takes a plain number, not a length")]
-    [InlineData("wall / 0", "Can't divide by zero")]
-    [InlineData("min(wall, count)", "min takes two of the same kind")]
-    public async Task Units_that_dont_go_together_are_the_nodes_error(string text, string said)
+    [InlineData("wall + 30°", "wall + 30° mixes a length and an angle, which can't go together: give them one kind.")]
+    [InlineData("count + wall", "count + wall mixes a plain number and a length")] // a plain number from a node isn't made millimetres
+    [InlineData("sqrt(wall)", "sqrt takes a plain number, and wall is a length.")]
+    [InlineData("min(wall, count)", "min(wall, count) mixes a length and a plain number")]
+    [InlineData("wall > 30°", "wall > 30° mixes a length and an angle")]
+    public void Units_that_dont_go_together_are_refused_as_theyre_typed(string text, string said)
     {
-        Assert.Contains("Can't compare a length with an angle",
-            Assert.IsType<ErrorValue>(await Worked("wall > 30°", null, "value.boolean")).Message);
-        Assert.Contains(said, Assert.IsType<ErrorValue>(await Worked(text, null)).Message);
+        // What can only fail when worked out is refused when typed (owner's ruling on #158), saying why.
+        var (graph, at) = Graph();
+        var parsed = Expressions.Parse(graph, at, text);
+        Assert.Null(parsed.Argument);
+        Assert.StartsWith(said, parsed.Problem);
+    }
+
+    [Fact]
+    public async Task What_only_working_out_can_tell_is_the_nodes_error()
+    {
+        Assert.Contains("Can't divide by zero", Assert.IsType<ErrorValue>(await Worked("wall / 0")).Message);
     }
 
     [Theory]

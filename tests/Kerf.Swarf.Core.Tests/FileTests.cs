@@ -20,7 +20,7 @@ public sealed class FileTests
     private static Graph Everything()
     {
         var width = Node("value.number", ("value", Mm(30))).Named("width") with { IsParameter = true };
-        var turn = Node("value.number", ("value", Deg(15))).Named("turn");
+        var turn = Node("value.number", ("kind", Choice("angle")), ("value", Deg(15))).Named("turn");
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));
@@ -58,7 +58,7 @@ public sealed class FileTests
         Assert.Contains("\"format\": \"swarf\"", json);
         Assert.Contains("\"version\": 4", json);
         Assert.Contains($"\"draft\": {GraphFile.Draft}", json);
-        Assert.Contains("\"settings\": {}", json);
+        Assert.Matches("\"settings\": \\{\\s*\"units\": \\{\\s*\"length\": \"mm\"\\s*\\}\\s*\\}", json);
         Assert.Contains("\"parameter\": {}", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);
@@ -100,7 +100,7 @@ public sealed class FileTests
     public void A_function_with_its_inputs_and_a_call_round_trips()
     {
         var body = Node("part.box", ("length", new Input("size")), ("width", Mm(5)), ("height", Mm(5)));
-        var input = new FunctionInput("size", ValueKind.Number, Dimension.Length, new NumberValue(4, Dimension.Length));
+        var input = new FunctionInput("size", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(4, Dimension.Length)));
         var function = new Function("fn.cube", "Cube", SchematiqList.Create(input), SchematiqList.Create(body));
         var graph = Graph.Of(Node("fn.cube", ("size", Mm(6)))) with { Functions = SchematiqList.Create(function) };
         var json = GraphFile.Write(graph);
@@ -214,7 +214,8 @@ public sealed class FileTests
             File("""{ "id": "a", "operation": "flow.if", "arguments": {}, "blocks": [ { "name": "otherwise", "nodes": [] } ] }"""),
             "node 1: If has no block \"otherwise\"."
         },
-        { File(Box, """ "settings": { "units": { "length": "mm" } }, """), "settings: unknown setting \"units\"." },
+        { File(Box, """ "settings": { "colour": "red" }, """), "settings: unknown setting \"colour\"." },
+        { File(Box, """ "settings": { "units": { "length": "mm", "angle": "rad" } }, """), "settings, units: unknown field \"angle\"." },
         {
             File("""{ "id": "a", "operation": "part.box", "version": 2, "arguments": {} }"""),
             "node 1: Box (part.box) is at version 2 here, but this Swarf has only version 1."
@@ -270,7 +271,7 @@ public sealed class FileTests
         },
         {
             File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ { "name": "w", "kind": "number", "default": { "node": "a" } } ], "nodes": [] } ], """),
-            "function \"F\", input \"w\": a default must be a value written in, not taken from elsewhere."
+            "function \"F\", input \"w\": a default must be written in (a number, an expression of numbers, a vector), not taken from a node, an input or a loop."
         },
         // Blocks, paths, vectors, calls and what an argument is.
         {
@@ -286,8 +287,12 @@ public sealed class FileTests
             "node 1, argument \"length\": a path needs a root."
         },
         {
-            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "vector": [ 1, 2 ], "unit": "mm" } } }"""),
-            "node 1, argument \"by\": a vector is three numbers in mm."
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "vector": [ 1, 2, 3 ], "unit": "mm" } } }"""),
+            "node 1, argument \"by\": a vector is written as three numbers, an inline \"value.vector\" call, not as \"vector\"."
+        },
+        {
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "point": [ 1, 2 ] } } }"""),
+            "node 1, argument \"by\": a vector is written as three numbers, an inline \"value.vector\" call, not as one value."
         },
         {
             File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "version": 2, "arguments": {} } } }"""),
