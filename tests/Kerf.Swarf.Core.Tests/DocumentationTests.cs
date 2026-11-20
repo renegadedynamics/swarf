@@ -53,9 +53,14 @@ public sealed class DocumentationTests
         // For now the Edges and Faces selectors are left out: their "Selected when made" still says "(C14)", and they are
         // being rewritten in a change of their own, which is to fix that and take them out of this list.
         string[] pending = ["select.edges", "select.faces"];
-        var cited = Shown().Where(d => !pending.Any(p => d.Where == p || d.Where.StartsWith(p + ":", StringComparison.Ordinal)))
-            .Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
+        static bool Of(string where, string operation) => where == operation || where.StartsWith(operation + ":", StringComparison.Ordinal);
+        var citing = Shown().Where(d => Regex.IsMatch(d.Text, @"\bC\d+\b")).ToList();
+        var cited = citing.Where(d => !pending.Any(p => Of(d.Where, p))).Select(d => $"{d.Where}: \"{d.Text}\"").ToList();
         Assert.True(cited.Count == 0, $"{cited.Count} cite a convention:\n" + string.Join("\n", cited));
+
+        // An operation left out that no longer cites one must come off the list, so the list can't outlive its reason.
+        var mended = pending.Where(p => !citing.Any(d => Of(d.Where, p))).ToList();
+        Assert.True(mended.Count == 0, $"{string.Join(" and ", mended)} no longer cite a convention: take them out of the pending list.");
     }
 
     [Fact]
