@@ -18,7 +18,7 @@ public sealed class EvaluatorTests
     public async Task A_failed_node_shows_Kerfs_reason_and_the_nodes_using_it_say_not_run()
     {
         var box = Box(30, 20, 10).Named("block");
-        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50)));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
         var results = await new Evaluator().Evaluate(Linked(box, fillet, moved), TestContext.Current.CancellationToken);
 
@@ -120,7 +120,7 @@ public sealed class EvaluatorTests
     {
         var evaluator = new Evaluator();
         var box = Box(30, 20, 10);
-        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var graph = Linked(box, fillet);
 
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
@@ -165,7 +165,7 @@ public sealed class EvaluatorTests
     public async Task Failures_are_cached_as_results_too()
     {
         var evaluator = new Evaluator();
-        var graph = Linked(Box(30, 20, 10), Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
+        var graph = Linked(Box(30, 20, 10), Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);
         var n = evaluator.Computations;
         await evaluator.Evaluate(graph, TestContext.Current.CancellationToken);

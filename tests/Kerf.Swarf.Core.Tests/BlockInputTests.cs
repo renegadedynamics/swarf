@@ -123,7 +123,7 @@ public sealed class BlockInputTests
     {
         var box = Box(30, 20, 10);
         var pick = Node("flow.switch", ("value", new Literal(new TextValue("square"))), ("from", Ref(box)));
-        var round = Node("op.fillet", ("shape", Ref(pick)), ("edges", TopOf("select.edges", Ref(pick))), ("radius", Mm(2)));
+        var round = Node("op.fillet", ("edges", TopOf("select.edges", Ref(pick))), ("radius", Mm(2)));
         pick = pick.WithBlocks(Block.Of(Operations.Flow.CasePrefix + "round", round), Block.Of(Operations.Flow.Default));
         var results = await Run(Graph.Of(box, pick));
         Assert.Equal(6000, VolumeOf(results[pick.Id]), 6);
@@ -143,10 +143,10 @@ public sealed class BlockInputTests
     {
         var box = Box(30, 20, 10);
         var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(box)));
-        var edges = Node("select.edges", ("shape", Ref(loop)), ("steps", Steps(".GroupBy(Axis.Z).Last()")));
+        var edges = Node("select.edges", ("select", Select("select.edges", Ref(loop), ".GroupBy(Axis.Z).Last()")));
         Node[] body = asNode
-            ? [edges, Node("op.chamfer", ("shape", Ref(loop)), ("edges", Ref(edges)), ("length", Mm(1)))]
-            : [Node("op.chamfer", ("shape", Ref(loop)), ("edges", TopOf("select.edges", Ref(loop))), ("length", Mm(1)))];
+            ? [edges, Node("op.chamfer", ("edges", Ref(edges)), ("length", Mm(1)))]
+            : [Node("op.chamfer", ("edges", TopOf("select.edges", Ref(loop))), ("length", Mm(1)))];
         return Graph.Of(box, loop.WithBlocks(Block.Of("body", body)));
     }
 

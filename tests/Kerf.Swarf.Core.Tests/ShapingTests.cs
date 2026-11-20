@@ -20,13 +20,13 @@ public sealed class ShapingTests
 
     private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
 
-    private static Call FacesOf(Node shape, string steps) => Call("select.faces", ("shape", Ref(shape)), ("steps", Steps(steps)));
+    private static Selector FacesOf(Node shape, string steps) => Select("select.faces", Ref(shape), steps);
 
     // The box's four sides: its faces grouped by height are the bottom, the sides and the top.
     private const string Sides = ".GroupBy(Axis.Z)[1]";
 
     private static Node DraftNode(Node box, double angle, string faces = Sides) =>
-        Node("op.draft", ("shape", Ref(box)), ("faces", FacesOf(box, faces)), ("angle", Deg(angle)), ("plane", PlaneOf("XY")));
+        Node("op.draft", ("faces", FacesOf(box, faces)), ("angle", Deg(angle)), ("plane", PlaneOf("XY")));
 
     private static Node ThickenNode(Argument faces, double thickness, string direction = "out", string result = "new", Node? target = null) =>
         target is null

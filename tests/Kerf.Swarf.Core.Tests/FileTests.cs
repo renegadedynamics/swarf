@@ -22,7 +22,7 @@ public sealed class FileTests
         var width = Node("value.number", ("value", Mm(30))).Named("width") with { IsParameter = true };
         var turn = Node("value.number", ("kind", Choice("angle")), ("value", Deg(15))).Named("turn");
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
-        var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
+        var fillet = Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var rotated = Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Ref(turn)));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1.5, -2, 0.25)));
         return Linked(width, turn, box, fillet, rotated, moved);
@@ -63,10 +63,15 @@ public sealed class FileTests
         Assert.Contains("\"parameter\": {}", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);
-        // Every input that is another node's result is a reference by its id (D1): the fillet's shape, the box.
-        Assert.Contains($"\"shape\": {{\n          \"node\": \"{graph.Nodes[2].Id}\"", json.Replace("\r\n", "\n", StringComparison.Ordinal));
+        // Every input that is another node's result is a reference by its id (D1): the shape the fillet's selector
+        // selects of, the box.
+        Assert.Matches($"\"of\": \\{{\\s*\"node\": \"{graph.Nodes[2].Id}\"", json);
         Assert.DoesNotContain("above", json, StringComparison.Ordinal);
-        Assert.Contains("\"call\": \"select.edges\"", json);
+        // A selector is an argument of its own kind (D4), with its four fields, never a call.
+        Assert.Contains("\"select\": \"edges\"", json);
+        Assert.Contains("\"step\": \"group\"", json);
+        Assert.Contains("\"expect\": \"unset\"", json);
+        Assert.DoesNotContain("\"call\": \"select.edges\"", json, StringComparison.Ordinal);
         Assert.DoesNotContain("volume", json, StringComparison.OrdinalIgnoreCase); // results are never saved
     }
 
@@ -200,8 +205,8 @@ public sealed class FileTests
             "node 1, argument \"depth\": Box has no parameter \"depth\"."
         },
         {
-            File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "arguments": { "pick": { "text": "" } } } } }"""),
-            "node 1, argument \"edges\", argument \"pick\": Edges has no parameter \"pick\"."
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "call": "value.vector", "arguments": { "w": { "number": 1, "unit": "mm" } } } } }"""),
+            "node 1, argument \"by\", argument \"w\": Vector has no parameter \"w\"."
         },
         // A choice's key, including the words a format 3 file stored.
         {
@@ -311,8 +316,8 @@ public sealed class FileTests
             "node 1, argument \"by\": a vector is written as three numbers, an inline \"value.vector\" call, not as one value."
         },
         {
-            File("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "version": 2, "arguments": {} } } }"""),
-            "node 1, argument \"edges\": Edges (select.edges) is at version 2 here, but this Swarf has only version 1."
+            File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "call": "value.vector", "version": 2, "arguments": {} } } }"""),
+            "node 1, argument \"by\": Vector (value.vector) is at version 2 here, but this Swarf has only version 1."
         },
         { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": 5 }""", "the file: \"nodes\" must be a list (an array)." },
         {
@@ -325,8 +330,8 @@ public sealed class FileTests
             "node \"moved\", argument \"shape\": not an argument Swarf knows (\"above\"): an argument is an object, such as {\"node\": \"…\"} for another node's result."
         },
         {
-            File("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "arguments": { "shape": "above" } } } }"""),
-            "node 2, argument \"edges\", argument \"shape\": not an argument Swarf knows (\"above\"): an argument is an object, such as {\"node\": \"…\"} for another node's result."
+            File("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "op.fillet", "arguments": { "edges": { "select": "edges", "of": "above", "steps": [], "expect": "unset" } } }"""),
+            "node 2, argument \"edges\", the selector's shape: not an argument Swarf knows (\"above\"): an argument is an object, such as {\"node\": \"…\"} for another node's result."
         },
         // From is an if's, a switch's and a loop's: a group has none (D3).
         {
@@ -408,12 +413,14 @@ public sealed class FileTests
     {
         // Saving checks as reading does, so a fault in Swarf can't save a file that then won't open: the save fails,
         // naming the node and the fault, and nothing is written (review of #149: the inspector's old selector did this).
+        // That selector was an inline call, a form a selector no longer has (D4): it is the fault named here.
         var old = new Call("select.edges", 1, Graphs.Node.Args(("shape", Up), ("group", Choice("z"))));
-        var graph = Linked(Node("part.box"), Node("op.fillet", ("shape", Up), ("edges", old)).Named("rounded"));
+        var graph = Linked(Node("part.box"), Node("op.fillet", ("edges", old)).Named("rounded"));
         using var stream = new MemoryStream();
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Write(graph, stream));
         Assert.StartsWith("The graph wasn't saved, as Swarf would refuse the file on opening it: ", e.Message);
-        Assert.Contains("node \"rounded\", argument \"edges\", argument \"group\": Edges has no parameter \"group\".", e.Message);
+        Assert.Contains("node \"rounded\", argument \"edges\": a selector is written as a selector", e.Message);
+        Assert.Contains("not as a call of select.edges.", e.Message);
         Assert.Equal(0, stream.Length);
     }
 

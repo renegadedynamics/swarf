@@ -41,7 +41,6 @@ public sealed class MissingInputTests
     [InlineData("flow.if", "condition", "Condition needs a yes or no: holes was deleted.")]
     [InlineData("op.move", "shape", "Shape needs a solid: holes was deleted.")]
     [InlineData("list.count", "list", "List needs a list: holes was deleted.")]
-    [InlineData("select.edges", "shape", "Shape needs a solid or a sketch: holes was deleted.")]
     public async Task It_says_what_the_input_needs(string operation, string parameter, string expected)
     {
         var node = Node(operation, (parameter, new Missing("holes", "holes")));
@@ -134,8 +133,8 @@ public sealed class MissingInputTests
         "node 1, argument \"length\": it refers to a node, \"gone\", that isn't in the file.")]
     [InlineData("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "path": { "root": { "node": "gone" }, "steps": [ "length" ] } } } }""",
         "node 1, argument \"length\", the path's root: it refers to a node, \"gone\", that isn't in the file.")]
-    [InlineData("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "call": "select.edges", "arguments": { "shape": { "node": "gone" } } } } }""",
-        "node 1, argument \"edges\", argument \"shape\": it refers to a node, \"gone\", that isn't in the file.")]
+    [InlineData("""{ "id": "a", "operation": "op.fillet", "arguments": { "edges": { "select": "edges", "of": { "node": "gone" }, "steps": [], "expect": "unset" } } }""",
+        "node 1, argument \"edges\", the selector's shape: it refers to a node, \"gone\", that isn't in the file.")]
     [InlineData("""{ "id": "a", "operation": "value.vector", "arguments": { "x": { "loop": "nowhere" } } }""",
         "node 1, argument \"x\": it takes the variable of a loop, \"nowhere\", that isn't in the file.")]
     [InlineData("""{ "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "value.vector", "arguments": { "x": { "loop": "a" } } }""",
