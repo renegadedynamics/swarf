@@ -217,6 +217,10 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>Whether this is "Not run": an input failed, and the failure is <see cref="Cause"/>'s.</summary>
     public bool IsNotRun => Code == NotRunCode;
 
+    /// <summary>Whether Kerf's words (the detail) number the edges among those the node was given, where
+    /// <see cref="Where"/> numbers them in the solid: said where the detail is shown, so the two aren't confused.</summary>
+    public bool DetailCountsGiven { get; init; }
+
     /// <summary>Every error code Kerf gave, the first first, for <see cref="Values.Explain"/> to read: a failed fillet's
     /// <c>modeling.fillet-failed</c> is followed by <c>fillet.too-large</c>, which says more.</summary>
     internal IReadOnlyList<string> KerfCodes { get; init; } = [];
@@ -245,12 +249,26 @@ public sealed record ErrorValue(string Code, string Message) : Value
         var first = errors.Count > 0 ? errors[0] : diagnostics[0];
         return new ErrorValue(first.Code.Value, Values.Explain.General)
         {
-            Detail = first.Message,
+            Detail = Words(first.Message),
             Where = Place.Of(errors.SelectMany(d => d.Shapes)),
             KerfCodes = [.. errors.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
             Unexplained = true,
+            Warnings = Notice.Of(diagnostics), // Kerf's warnings before it failed, kept on the error
         };
     }
+
+    /// <summary>Kerf's words as a detail: none, rather than an empty "Kerf:" line, where Kerf said nothing.</summary>
+    internal static string? Words(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
+    // Equal over what the maker sees (D17): the code, the words, what to try, where (by place, not by Kerf's shape
+    // objects), the detail, the cause and the warnings. So an error worked out again is the same value, and a cache keyed
+    // by it (Is error's) still finds it.
+    public bool Equals(ErrorValue? other) =>
+        other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
+        Cause == other.Cause && DetailCountsGiven == other.DetailCountsGiven && Where.SequenceEqual(other.Where) &&
+        Warnings.SequenceEqual(other.Warnings);
+
+    public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Cause, Where.Count, Warnings.Count);
 }
 
 /// <summary>
@@ -268,13 +286,23 @@ public sealed record Notice(string Code, string Message)
     /// <summary>The kernel's own words, where the warning is Kerf's.</summary>
     public string? Detail { get; init; }
 
+    /// <summary>How many times it was raised: a warning Kerf repeats is one notice, counted, not several.</summary>
+    public int Count { get; init; } = 1;
+
     /// <summary>Whether the message is still the general one, waiting for <see cref="Values.Explain"/>.</summary>
     internal bool Unexplained { get; init; }
+
+    // Equal over what the maker sees, as an error is.
+    public bool Equals(Notice? other) =>
+        other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
+        Count == other.Count && Where.SequenceEqual(other.Where);
+
+    public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 
     /// <summary>One of Kerf's warnings: its code, its words as the detail, its shapes as the places.</summary>
     public static Notice From(Diagnostic diagnostic) => new(diagnostic.Code.Value, Values.Explain.GeneralWarning)
     {
-        Detail = diagnostic.Message,
+        Detail = ErrorValue.Words(diagnostic.Message),
         Where = Place.Of(diagnostic.Shapes),
         Unexplained = true,
     };
@@ -284,6 +312,16 @@ public sealed record Notice(string Code, string Message)
         [.. diagnostics.Where(d => d.Severity == Severity.Warning).Select(From)];
 
     public override string ToString() => Message;
+}
+
+/// <summary>Where a <see cref="Place"/> came from.</summary>
+public enum PlaceSource
+{
+    /// <summary>Kerf named it as what failed.</summary>
+    Named,
+
+    /// <summary>Kerf named nothing; it is what the node was given (a fillet's edges), not known to be at fault.</summary>
+    Given,
 }
 
 /// <summary>
@@ -307,7 +345,22 @@ public sealed record Place(string Description)
     /// <summary>Roughly where it is: its centre.</summary>
     public Point3D? At { get; init; }
 
+    /// <summary>Where it came from: named by Kerf as at fault, or only given to the node (where Kerf named nothing).
+    /// The view must never draw a given place as the one that failed.</summary>
+    public PlaceSource Source { get; init; } = PlaceSource.Named;
+
+    /// <summary>The input it was numbered in, where the operation has more than one shape input (a Boolean's
+    /// <c>tool</c>); null where there's only one, or it isn't an input's.</summary>
+    public string? Input { get; init; }
+
     public override string ToString() => Description;
+
+    // Equal over what the maker sees (D17), not Kerf's shape object, which is a new one each time it's worked out.
+    public bool Equals(Place? other) =>
+        other is not null && Description == other.Description && Kind == other.Kind && Number == other.Number &&
+        Source == other.Source && Input == other.Input;
+
+    public override int GetHashCode() => HashCode.Combine(Description, Kind, Number, Source, Input);
 
     /// <summary>Kerf's shapes as places, each once, described but not yet numbered: <see cref="Values.Explain"/>
     /// numbers them against the operation's inputs.</summary>

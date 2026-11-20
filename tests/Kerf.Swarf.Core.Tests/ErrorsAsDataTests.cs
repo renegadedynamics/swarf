@@ -58,6 +58,8 @@ public sealed class ErrorsAsDataTests
         var over = Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(16)));
         var error = Explained((await Run(box, over))[over.Id], "modeling.fillet-failed", "fillet", "16 mm", "2 of its 4 edges", "edges 9 and 11");
         Assert.Equal([9, 11], error.Where.Select(p => p.Number!.Value));
+        Assert.All(error.Where, p => Assert.Equal(PlaceSource.Named, p.Source));
+        Assert.True(error.DetailCountsGiven); // Kerf's "[2] … [3]" count among the edges given, Swarf's in the solid
         Assert.All(error.Where, p => Assert.Equal("edge", p.Kind));
         Assert.All(error.Where, p => Assert.NotNull(p.Shape));
         Assert.Equal("edge 9, a 40 mm line at (0, -15, 10)", error.Where[0].Description);
@@ -75,10 +77,14 @@ public sealed class ErrorsAsDataTests
         var third = Node("op.fillet", ("shape", Ref(second)), ("edges", Select("select.edges", second, ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
         var results = await Run(box, first, second, third);
         Assert.True(Assert.IsType<PartValue>(results[second.Id]).Part.IsValid);
-        var error = Explained(results[third.Id], "modeling.fillet-failed", "fillet", "4 mm", "edge");
+        var error = Explained(results[third.Id], "modeling.fillet-failed", "fillet", "4 mm", "the edge it was given (edge ", "Kerf didn't say which failed");
         var edge = Assert.Single(error.Where);
         Assert.Equal("edge", edge.Kind);
         Assert.NotNull(edge.Number);
+
+        // Given, not named: the view mustn't draw it as the edge that failed, and the words say so.
+        Assert.Equal(PlaceSource.Given, edge.Source);
+        Assert.DoesNotContain("too large", error.Message, StringComparison.Ordinal);
         Assert.NotNull(error.Detail);
         Assert.Equal(third.Id, error.Cause);
     }
@@ -97,9 +103,11 @@ public sealed class ErrorsAsDataTests
 
         // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong.
         var thick = Shell(4);
-        var error = Explained((await Run(box, rounded, thick))[thick.Id], "result.invalid", "shell", "4 mm");
-        Assert.Contains("filleted", error.Try, StringComparison.Ordinal);
-        Assert.Contains("volume is", error.Detail, StringComparison.Ordinal);
+        var error = Explained((await Run(box, rounded, thick))[thick.Id], "result.invalid");
+        Assert.Equal("The shell couldn't be made with walls 4 mm thick.", error.Message);
+        Assert.Contains("If the solid is filleted or curved, shell it before filleting", error.Try, StringComparison.Ordinal);
+        Assert.Empty(error.Where); // Kerf names no face for it (kerf-requests.md, 14.4), and Swarf invents none
+        Assert.Contains("hollowed inwards it must hold less", error.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -211,6 +219,93 @@ public sealed class ErrorsAsDataTests
         }
     }
 
+    [Fact]
+    public async Task A_failure_deep_in_a_function_calling_itself_names_the_call_the_maker_can_see()
+    {
+        // Rec calls itself until it's too deep: the failure is inside the body, which isn't the graph's, so the cause is
+        // the call in the graph, and the node after it waits on that call.
+        var inner = Graphs.Node.Create("fn.rec", 1);
+        var function = new Function("fn.rec", "Rec", Schematiq.Collections.SchematiqList.Empty<FunctionInput>(), Schematiq.Collections.SchematiqList.Create(inner));
+        var call = Graphs.Node.Create("fn.rec", 1);
+        var moved = Node("op.move", ("shape", Ref(call)), ("by", Vector(1, 0, 0)));
+        var graph = Graph.Of(call, moved) with { Functions = Schematiq.Collections.SchematiqList.Create(function) };
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        var failed = Assert.IsType<ErrorValue>(results[call.Id]);
+        Assert.Equal("swarf.too-deep", failed.Code);
+        Assert.Equal(call.Id, failed.Cause);
+        Assert.Equal(call.Id, Assert.IsType<ErrorValue>(results[moved.Id]).Cause);
+    }
+
+    // ----- Equality
+
+    [Fact]
+    public async Task An_error_worked_out_again_is_the_same_value()
+    {
+        // Kerf's shapes are new objects each time; what the maker sees is the same, so the errors are equal (and a cache
+        // keyed by them, Is error's, finds them).
+        Node[] Nodes()
+        {
+            var box = Box(40, 30, 20);
+            return [box, Node("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", box, "")), ("radius", Mm(20)))];
+        }
+
+        var nodes = Nodes();
+        var first = (await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken))[nodes[1].Id];
+        var again = (await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken))[nodes[1].Id];
+        Assert.NotSame(first, again);
+        Assert.Equal(first, again);
+        Assert.Equal(first.GetHashCode(), again.GetHashCode());
+        Assert.NotEqual(first, ((ErrorValue)first) with { Try = "something else" });
+    }
+
+    // ----- Places
+
+    [Fact]
+    public void A_place_in_an_operation_with_two_shapes_says_whose_it_is()
+    {
+        var target = new Kerf.Modeling.Box(10, 10, 10);
+        var tool = new Kerf.Modeling.Box(5, 5, 20);
+        var edge = tool.Edges()[7].AsShape();
+        var kerf = ErrorValue.From(Diagnostic.Error(new DiagnosticCode("boolean.failed"), "Kerf's words.").WithShapes([edge]));
+        var inputs = new Operations.Inputs(new Dictionary<string, Value> { ["target"] = new PartValue(target), ["tool"] = new PartValue(tool) });
+        var said = Explain.Error("op.join", "Join", inputs, kerf);
+        var place = Assert.Single(said.Where);
+        Assert.Equal(7, place.Number);
+        Assert.Equal("tool", place.Input);
+        Assert.Equal("the tool's edge 7, a 5 mm line at (2.5, 0, -10)", place.Description);
+    }
+
+    [Fact]
+    public void Kerf_saying_nothing_is_no_detail_not_an_empty_one()
+    {
+        Assert.Null(ErrorValue.From(Diagnostic.Error(new DiagnosticCode("engine.failure"), " ")).Detail);
+    }
+
+    // ----- Kerf's warnings
+
+    [Fact]
+    public void Kerfs_raised_warnings_are_kept_once_each_with_a_count_and_not_twice_when_the_result_has_them()
+    {
+        var result = new BooleanValue(true) { Warnings = [Notice.From(Diagnostic.Warning(new DiagnosticCode("fillet.creased"), "A crease."))] };
+        var kept = KerfWarnings.With(result, ["A crease.", "The frame changed.", "The frame changed.", "Another."]);
+        Assert.Equal(["fillet.creased", Explain.KerfWarning, Explain.KerfWarning], kept.Warnings.Select(w => w.Code));
+        Assert.Equal([1, 2, 1], kept.Warnings.Select(w => w.Count));
+        Assert.Equal(["A crease.", "The frame changed.", "Another."], kept.Warnings.Select(w => w.Detail));
+    }
+
+    [Fact]
+    public void Kerfs_warnings_before_a_failure_are_kept_on_the_error()
+    {
+        var failed = Kerf.Result<Kerf.Modeling.Part>.Failure(
+        [
+            Diagnostic.Warning(new DiagnosticCode("offset.join-changed"), "Joins were mitred."),
+            Diagnostic.Error(new DiagnosticCode("modeling.offset-failed"), "It failed."),
+        ]);
+        var error = ErrorValue.From(failed);
+        Assert.Equal("modeling.offset-failed", error.Code);
+        Assert.Equal("offset.join-changed", Assert.Single(error.Warnings).Code);
+    }
+
     // ----- Kerf's words are never the message
 
     [Fact]
@@ -282,9 +377,10 @@ public sealed class ErrorsAsDataTests
     }
 
     /// <summary>
-    /// A tripwire for new paths: no source in Swarf puts the words of one of Kerf's diagnostics, a solver's issue or a
-    /// caught exception into a message. They go in a <c>Detail</c>. A line that needs to is reworded, or (for a file's
-    /// or the system's own errors, which aren't Kerf's) listed here with the reason.
+    /// A cheap first line against new paths (the proof is at run time, in the app's tests: every kept file, example and
+    /// provoked failure): no source in Swarf's projects puts the words of one of Kerf's diagnostics, a solver's issue or a
+    /// caught exception into an error's or warning's message. They go in a <c>Detail</c>, or after Swarf's words marked
+    /// "Kerf:". Statements are read whole, not line by line.
     /// </summary>
     [Fact]
     public void No_source_puts_Kerfs_words_in_a_message()
@@ -296,30 +392,55 @@ public sealed class ErrorsAsDataTests
         }
 
         Assert.NotNull(root);
+
+        // Kerf's words anywhere: a result's error's, a diagnostic's, a solver issue's.
         var kerfWords = new Regex(@"\b(Error!?|issue|diagnostic|d|i|x)\.Message\b|Diagnostics[^;]*\.Message\b|Select\(\w+ => \w+\.Message\)");
+        // A statement that makes an error's or a warning's message, and any message it reads.
+        var makes = new Regex(@"new (ErrorValue|Notice)\(|\bnew\(""swarf\.|with \{[^}]*\bMessage = ");
+        var reads = new Regex(@"\b(\w+)\.Message\b");
+        // Statements reading a message that is Swarf's own, each with why.
+        var allowed = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["BuiltIn.cs"] = "Refused(SelectorException e): a SelectorException's message is Swarf's words; Kerf's are its Detail",
+        };
+
         var problems = new List<string>();
-        foreach (var project in new[] { "Kerf.Swarf.Core", "Kerf.Swarf.State" })
+        foreach (var project in new[] { "Kerf.Swarf.Core", "Kerf.Swarf.State", "Kerf.Swarf.App", "Kerf.Swarf.Assist", "Kerf.Swarf.Cli" })
         {
             foreach (var path in Directory.EnumerateFiles(Path.Combine(root.FullName, "src", project), "*.cs", SearchOption.AllDirectories))
             {
+                var file = Path.GetFileName(path);
                 if (path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) ||
-                    path.EndsWith("Explain.cs", StringComparison.Ordinal) || path.EndsWith("Value.cs", StringComparison.Ordinal))
+                    file is "Explain.cs" or "Value.cs" or "KerfWarnings.cs")
                 {
                     continue; // where Kerf's words are made into the detail
                 }
 
-                var lines = File.ReadAllLines(path);
-                for (var n = 0; n < lines.Length; n++)
+                foreach (var statement in Statements(File.ReadAllText(path)))
                 {
-                    var line = lines[n];
-                    // Kerf's words set as a detail (or a drawing's problem's detail, the last of its tuple); a message of
-                    // Swarf's own wrapped with more of Swarf's words.
-                    var kept = line.Contains("Detail = ", StringComparison.Ordinal) || line.Contains(", e.Message);", StringComparison.Ordinal) ||
-                               line.Contains("with { Message = ", StringComparison.Ordinal);
-                    var made = Regex.IsMatch(line, @"new (ErrorValue|Notice)\(") && line.Contains(".Message", StringComparison.Ordinal);
-                    if (!kept && (kerfWords.IsMatch(line) || made))
+                    var asDetail = statement.Contains("Detail = ", StringComparison.Ordinal) || statement.Contains("Kerf: {", StringComparison.Ordinal);
+                    if (kerfWords.IsMatch(statement) && !asDetail)
                     {
-                        problems.Add($"{Path.GetFileName(path)}:{n + 1}: {line.Trim()}");
+                        problems.Add($"{file}: {Short(statement)}");
+                        continue;
+                    }
+
+                    if (!makes.IsMatch(statement))
+                    {
+                        continue;
+                    }
+
+                    foreach (Match m in reads.Matches(statement))
+                    {
+                        var who = m.Groups[1].Value;
+                        // Swarf's own message, wrapped in more of Swarf's words: e with { Message = $"Item 2 failed: {e.Message}" }.
+                        var wrapped = Regex.IsMatch(statement, $@"\b{who} with \{{[^}}]*Message = [^;]*\b{who}\.Message\b");
+                        var detail = Regex.IsMatch(statement, $@"Detail = [^,}}]*\b{who}\.Message\b");
+                        var said = who is "said"; // Explain's table's words
+                        if (!wrapped && !detail && !said && !(allowed.ContainsKey(file) && statement.Contains("SelectorException", StringComparison.Ordinal)))
+                        {
+                            problems.Add($"{file}: {Short(statement)}");
+                        }
                     }
                 }
             }
@@ -327,4 +448,13 @@ public sealed class ErrorsAsDataTests
 
         Assert.True(problems.Count == 0, "Kerf's words in a message, not a detail:\n" + string.Join("\n", problems));
     }
+
+    // C#'s statements, roughly: the text between semicolons and braces that end a line, comments left out.
+    private static IEnumerable<string> Statements(string source)
+    {
+        var text = Regex.Replace(source, @"^\s*//.*$", "", RegexOptions.Multiline);
+        return Regex.Split(text, @";\s*\n|\{\s*\n|\}\s*\n").Select(s => Regex.Replace(s, @"\s+", " ").Trim()).Where(s => s.Length > 0);
+    }
+
+    private static string Short(string statement) => statement.Length > 200 ? statement[..200] + "…" : statement;
 }

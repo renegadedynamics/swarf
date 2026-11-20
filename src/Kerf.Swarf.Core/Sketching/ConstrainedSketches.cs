@@ -22,8 +22,11 @@ public static class ConstrainedSketches
     /// <summary>A drawing worked out, its errors and warnings said in Swarf's words, Kerf's kept as their detail (D17).</summary>
     public static Outcome Solve(string text, IReadOnlyDictionary<string, Value> nodes)
     {
-        var outcome = Solved(text, nodes);
-        return outcome with { Result = Explain.Value(Operations.Flow.Sketch, "Sketch", null, outcome.Result) };
+        // The solve and its regions run outside the evaluator's operations, so the warnings Kerf raises in them are
+        // kept here.
+        Outcome? outcome = null;
+        var result = KerfWarnings.Around(() => (outcome = Solved(text, nodes)).Result);
+        return outcome! with { Result = Explain.Value(Operations.Flow.Sketch, "Sketch", null, result) };
     }
 
     private static Outcome Solved(string text, IReadOnlyDictionary<string, Value> nodes)

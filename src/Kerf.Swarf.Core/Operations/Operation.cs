@@ -232,7 +232,7 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
     public Value this[string name] => values.TryGetValue(name, out var v) ? v : throw new KeyNotFoundException($"No input {name}.");
 
     /// <summary>Every input given, in the parameters' order: the places an error names are numbered against them (D17).</summary>
-    public IEnumerable<Value> All => values.Values;
+    public IEnumerable<KeyValuePair<string, Value>> All => values;
 
     public double Number(string name) => ((NumberValue)this[name]).Number;
     public string Text(string name) => ((TextValue)this[name]).Text;
