@@ -643,6 +643,14 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   for the graph's. Closing it means writing what each selector remembers into the code, with the comparison,
   which is for after F7 settles the form of what is remembered.
 
+*Changed* (`docs/format-4.md`, D5's three steps and an axis from a node; pull request F7, 20 November 2026): **Swarf's
+own selector steps are helpers written into the class, only where used** (`SwarfSteps.ExportedCode`), around the
+selection so far, which Kerf's steps then carry on from: `OuterEdgesOf(plate.Edges(), plate.Faces().GroupBy(Axis.Z).Last())`
+(and `EdgesOf`, `HoleEdgesOf`), `Chain(plate, plate.Edges()…)`, `Near(plate.Edges(), new Vector3D(…), 1)`. They do
+exactly what the graph's steps do, a tie in `Near` throwing as the node fails; the tests run each and compare the
+result with the graph's. A step's axis taken from a node is that node's own C# (an `Axis`). The known gap above stands:
+the code still doesn't compare a selection with what it remembers, now element by element (C14).
+
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
 types (`Part`, `Sketch`, `Curve`, and the kernel's `Shape`, `Face` and so on), selections (`ShapeList`), lists, and
@@ -1183,13 +1191,102 @@ written inline in an argument.
     was wrong, until it is mended or given up. The editor's controls have names for assistive technology (the Of
     list, the steps box, each Remove button saying which step); the rest of the app's don't yet. A Fillet whose
     edges are a named selection says which solid that is, and that it is changed at the Edges node's Of.
-  - **Not yet so, and F7's:** a rule is still chosen for a new Fillet, Chamfer, Shell and Draft (the top edges or
-    faces, a Draft's sides): D7's "no selection is chosen for the maker", and suggestions in place of defaults, come
-    with F7, so today only a file, the tools' `unset` or the inspector's steps box makes a selector with no rule.
-    `expect` is still the whole selection's box, with the thresholds above, which D6 shows are too loose (a
-    look-alike nearby is accepted): element by element, with margins, is F7's. So are a function's reference case
-    (above), a step's axis taken from a node, the old selection's marks in the view, and the steps of, chain and
-    near. The made-by step is F14's.
+  - **Not yet so** (as F5 left it; each is now done, below): a rule chosen for a new Fillet, Chamfer, Shell and Draft;
+    `expect` as the whole selection's box; a function's body paid from its first call; a step's axis only written in;
+    no marks for the old selection; three of D5's steps. The made-by step is F14's.
+
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's three steps and an axis from a node, D6's
+  elements and reference case, D7; pull request F7, 20 November 2026): **rules, and remembering element by element.**
+  - **Three more steps, Swarf's own,** applied by Swarf over Kerf's topology (`SwarfSteps`), since Kerf 0.9.0's
+    `Selector` has none of them; if it gains them, the export becomes Kerf's text and the file is unchanged:
+
+    | Step | In the file | In the tools' text | In the C# |
+    |---|---|---|---|
+    | of (`OfStep`) | `{"step": "of", "faces": {…a selector of faces…}, "loop": "outer"}`; `loop` is `all`, `outer` or `holes` | `.EdgesOf(faces(…))`, `.OuterEdgesOf(…)`, `.HoleEdgesOf(…)` | `OuterEdgesOf(plate.Edges(), plate.Faces()…)` |
+    | chain (`ChainStep`) | `{"step": "chain"}` | `.Chain()` | `Chain(plate, plate.Edges()…)` |
+    | near (`NearStep`) | `{"step": "near", "point": {…a vector…}, "count": {"number": 1}}` | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(…, 2)` | `Near(plate.Edges(), new Vector3D(…), 1)` |
+
+    **Of** keeps the edges so far that are round its faces: each face's outer boundary, its holes', or all its edges
+    ("the top edges but not the hole's rim" is the top face's outer loop). Its faces are **a selector of their own**,
+    an argument like any other, of the same solid (faces of another are the selector's error, not an empty
+    selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
+    owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
+    ("Its faces: …"), and *Remember this selection* there remembers both, in one step. **Chain** carries each edge on
+    along every edge of the shape that meets it smoothly: a shared end, left in opposite directions to within 10⁻⁵
+    radian (a cusp, left the same way, is a corner). Kerf 0.9.0 has no test of tangency between edges, so this is
+    Swarf's, and loudly strict: a join a hair off straight is a corner, never quietly carried on. **Near** keeps the
+    nearest to a point (Kerf's distance), as many as its count; where the last kept and the first left are as near as
+    each other (to 10⁻⁶ mm) it is the selector's error, never a coin toss. Of and chain are for edges only: in a
+    selector of faces they are refused by the check and are the selector's error. Each new step's fields that a maker
+    might drive are arguments (D5): the faces, the point (a vector, D9), the count (a plain whole number, 1 or more);
+    the loop is a key.
+  - **A step's axis may be taken from a node** (D5, D10): `to` and `along` take an axis written in or any argument that
+    gives one (an axis node, a path, an inline `axis.through`, a function's input), worked out in the selector's own
+    place and checked as any argument is; an edge or a round face given there stands for its axis, as anywhere an axis
+    goes. Not a selector written into the step: a selection inside a selection's axis is refused. The text reads and
+    writes `.ParallelTo(@pivot)`; the export writes the axis's own C#.
+  - **`expect` remembers each element** (`Expectation.Elements`, `Element`): up to 64, the first of the selection in
+    the solid's order, each with its geometry type; its `centre` and `size` as fractions of the shape's bounding box (0
+    at its low side, 1 at its high side, an axis the box has no size in counting as 0); its `margin`, half the
+    fractional distance, when made, to the nearest element of the shape it wasn't that looks like it (the same type,
+    its size within a half), and at most a tenth of the box (`WidestMargin`); and `at`, its centre in millimetres:
+
+    ```json
+    "elements": [ { "type": "line", "centre": [0, 0, 0.5], "size": [0, 0, 1], "margin": 0.1, "at": [-40, -25, 0] } ]
+    ```
+
+    It is required, as every part but `frame` is, and checked: as many as were selected (to 64), each of a type the
+    selector says, fractions within the box, a margin within its bounds. **It warns** (`swarf.selection-changed`) when
+    the count or the types differ, or when the elements, matched to the remembered ones nearest first (the closest
+    pair of the same type, then the closest of what is left), include one that moved by more than its margin or whose
+    size changed by more than a half, both as fractions of the box; or when a face's frame has turned (as F9 made it).
+    The box round the whole selection is still written, and no longer warns: it let a look-alike nearby pass, and warned
+    at a box made taller. So a box made taller, wider or moved never warns of what was selected of it; a numbered pick
+    that lands on other edges always does; a pick that swaps to an identical hole 15 mm away on a 200 mm plate does
+    (its margin is 7.5 mm). A selection of more than 64 is checked by its count, its types and its first 64. One cost,
+    said plainly: an element that keeps its place in millimetres while the solid grows round it moves as a fraction of
+    the box, so a hole kept 30 mm from the middle of a plate made twice as long warns, loud and to be remembered,
+    never silent.
+  - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
+    element that moved, grew or has nothing like it now, where it was when made (a point, `PlaceSource.WasSelected`)
+    and, where it is matched, the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
+    as C24 draws a problem's places: what it selects now solid in the warning's colour; where it was, at that point,
+    dashed and quieter; never colour alone, a legend line for each ("…: what its selector selects now, unlike when it
+    was made", "…: where that selection was when its selector was made"), in both themes; the inspector lists them
+    under "Then and now". (C24's marks, and its rule of never colour alone, carry them: `PlaceSource.WasSelected` and
+    `NowSelected` are two more sources beside Named and Given.)
+  - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
+    selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
+    otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
+    `Selectors.Evaluated`, floated to a shown run only where that run previews it (`Tree.PreviewsReference`), and
+    remembered anew only there: previewing another call, *Remember this selection* says why it can't ("A selector in
+    Ease is remembered from Ease's reference case, its first call, flat: preview Ease with that to remember it."), as
+    the tool `remember` does. Looked at with another call, the body's results and selections say nothing of
+    remembering (`Selectors.Unremembered`): no changed selection, no "nothing remembered", since a call with other
+    inputs can't warn falsely; anything else they warn of stands, and a rule that selects nothing is the error it is in
+    every call. What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults).
+    A function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed.
+  - **No selection is chosen for the maker** (D7). A new Fillet, Chamfer, Shell or Draft, a new Edges or Faces node,
+    an input's "A selector", and an assistant's `add` that gives no selector all get a selector of the node before
+    (D2's rule 1) with **no rule**, which F5 already shows as `swarf.nothing-chosen` (or a missing input). A node made
+    from picks takes the picks' rule, as before. `Parameter.DefaultSteps` is gone; `Parameter.Suggestions` holds the
+    rules an input offers first (a Draft's sides), and `Selectors.Suggestions` the rest: for edges, the outer edges of
+    the top faces, the top edges, the upright ones, all of them; for faces, the top, the bottom, the sides, all of
+    them. With no rule chosen, the inspector offers each with what it would select of the shape ("Outer edges of the
+    top faces · 4"), one that would select nothing left out, all of them last. `Selectors.Top` stays a rule a maker or
+    an example may choose, never a default. The bracket example's second fillet is now the boss's outer top edge, not
+    its rim and the bore's mouth together.
+  - **Suggestions from picks** (`SelectorSearch.Suggest`) try Swarf's own rules first: the edges round one face where
+    they are exactly the picks (its outer boundary, its holes, all of them; the face by the simplest of Kerf's rules
+    for it alone), and one pick's own rule carried on by a chain where that is exactly the picks; then Kerf's
+    `Selector.For`; then, for one pick, the nearest its centre, which moves with the part and so comes after Kerf's
+    rules (Kerf ranks distance last for the same reason). By number stays the last resort, and always warns. Each is
+    proved by applying it. A suggestion's faces select of `SelectorSearch.ThisShape` until the node they are written in
+    is known (`SelectorSteps.Bound`, in `Commands.AddForSelection` and `UseSelection`); picks, counts and suggestions
+    work a step's faces out on the shape in hand (`SelectorSteps.On`), the graph's evaluation always in its own place.
+  - **Not done here:** the view going straight to picking when a node is added with nothing chosen (D7's second
+    bullet); the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them
+    `near` (a pick's centre, which moves with the part) and the rules `SelectorSearch.Suggest` proves for a pick.
 
 ## The app
 
@@ -1387,6 +1484,12 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   **Copy**.
 - **The status line** keeps the count, the sentence about what's shown and the options; when the sentence doesn't fit
   beside the options it has a line of its own above them.
+- *Added* (pull request F7, 20 November 2026; C14, D6): **a changed selection is marked the same way.** Its warning's
+  places are where each changed element was when its selector was made (`PlaceSource.WasSelected`: a point, drawn
+  there, dashed and quieter than a given place) and what is selected now in its place (`NowSelected`: solid, in the
+  warning's colour, found on the shape shown where it is there, else drawn at its point, never said to be off the
+  shape). Each has its legend line ("…: where that selection was when its selector was made", "…: what its selector
+  selects now, unlike when it was made"), and the inspector lists them under "Then and now".
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and

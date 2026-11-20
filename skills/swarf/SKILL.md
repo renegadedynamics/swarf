@@ -117,10 +117,16 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   edges), `.Where(GeomType.Circle)`, `.Where(GeomType.Plane)`, `.GroupBy(ShapeKey.Radius).Last()` (the largest
   radius). They keep selecting the right edges when sizes change. No steps, `edges(@plate)`, is all of them. Which
   group is taken can be a number from elsewhere, in the brackets: `.GroupBy(Axis.X)[@count]` (a number node),
-  `[pass(@holes)]` (the pass of the loop the node is in). Picking by number (`.Numbered(3, 7)`, alone) is the last
-  resort, and Swarf warns about it (`swarf.picked-by-number`).
+  `[pass(@holes)]` (the pass of the loop the node is in). An axis can be a node: `.ParallelTo(@pivot)`. Swarf's own
+  steps: `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))` (the top face's outer edges, not a hole's rim; also
+  `.EdgesOf(…)` for all of a face's edges and `.HoleEdgesOf(…)` for its holes'), `.Chain()` (each edge carried on along
+  the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
+  one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
+  `Near`, which moves with the part. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
+  about it (`swarf.picked-by-number`). `selection` (MCP) offers rules that select exactly what the maker picked.
 - **A Fillet, a Chamfer, a Shell and a Draft have no `shape`.** They work on the solid their `edges`, `openings` or
-  `faces` are selected of. **That is the step before, as for any step:** leave the selector out, or write `above`:
+  `faces` are selected of. **That is the step before, as for any step:** leave the shape out of the selector, or
+  write `above`:
   `swarf add F op.fillet 'edges=edges(above: .ParallelTo(Axis.Z))' radius=6`. Name an earlier solid
   (`edges(@plate: …)`) only when you mean to work on that one: every step after it is then left out of the result,
   and the reply says so (`Nothing uses 3 (drilled) now: 4 (rounded) works on 1 (plate), the step before it.`). If you
@@ -133,16 +139,20 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   nothing. Setting one with another shape or other steps makes another selector, and the reply says what it selects
   (`edges selects 4 edges, and remembers them.`), and what the one it replaced remembered where that differs
   (`…, and remembers them, where it remembered 4.`): if you didn't mean to accept that change, undo.
-- **It remembers what it selected when it was made,** in the graph as it stood then. If a change above makes it
-  select something quite different (a different count or kind, or somewhere else), its node warns
-  (`swarf.selection-changed`: "5 edges instead of 4"). Look at it (`swarf render`, `swarf describe`); if the new
+- **It remembers what it selected when it was made,** in the graph as it stood then, edge by edge, each relative to
+  the solid's box. If a change above makes it select something different (a different count or kind, or an edge or
+  face moved further than halfway to the nearest one like it), its node warns (`swarf.selection-changed`: "5 edges
+  instead of 4", "the line at (0, -10, -5) mm now at (-20, -15, 0) mm"). A box made taller, wider or moved doesn't
+  warn. In a function's body it remembers what it selects with the function's reference case (its inputs' defaults if
+  every input has one, else its first call); `remember` there works only while that is what's previewed. Look at it (`swarf render`, `swarf describe`); if the new
   selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
   `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
   selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.
 - **`edges(@plate: unset)` is a selector with no rule yet,** which is not "all": a Fillet, a Chamfer, a Shell or a
   Draft then gives its solid unchanged and warns (`swarf.nothing-chosen`: "No edges chosen yet: nothing is rounded."),
-  and anything else fails saying what it needs (`swarf.missing-argument`). Use it only to put a step in place before
-  its edges are decided; give it steps before handing over.
+  and anything else fails saying what it needs (`swarf.missing-argument`). **Swarf never chooses edges or faces for
+  you:** a Fillet, a Chamfer, a Shell, a Draft or an Edges or Faces node added without a selector gets one with no
+  rule, of the step before. Always give the rule you mean, and give it steps before handing over.
 - **If the shape is deleted,** the selector keeps its steps and prints `edges((missing: was plate): …)`; its node
   fails (`swarf.missing-input`) until you set the selector with another shape.
 - **Reading never writes.** `check`, `show` and `describe` leave the file as it is, byte for byte. If a file holds

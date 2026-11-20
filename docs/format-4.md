@@ -340,16 +340,29 @@ as it reaches one written straight into an input.
 "Top edges, but not the hole's rim" is now `of` the top face with the outer loop.
 
 A `take` that isn't a whole plain number is the selector's error, saying what it was given (2.5, a length); one past
-the last group selects nothing, which is an error as ever. A step's **axis** is an argument in the file too, but for
-now only a standard axis written in is accepted, by the check, the editor and the tools, and anything else is refused
-saying so: taking it from an axis node is F7's (the work table).
+the last group selects nothing, which is an error as ever. A step's **axis** is an argument in the file too: F5
+accepted only a standard axis written in; since F7 it may be any argument that gives an axis (an axis node, a path, an
+inline `axis.through`, a function's input), and an edge or a round face given there stands for its axis. A selector
+written straight into a step's axis is refused: a selection within a selection's axis.
+
+*As built in F7* (where the table above left it open): an `of` step's `loop` is one of three keys, `all`, `outer` and
+`holes`, written in the text as `.EdgesOf(…)`, `.OuterEdgesOf(…)` and `.HoleEdgesOf(…)`. Its `faces` is a selector of
+its own, with its own `expect`, owed, paid and remembered at its own place within the outer selector's
+(`edges/steps/0/faces`); what it warns is said on the outer one, and remembering the outer one remembers it too. Of
+and chain are for a selector of edges only. A near step's `count` is required in the file, a plain whole number, 1 or
+more; the text writes it only where it isn't 1, `.Near(10, 0, 5, 2)`, and its point as three numbers (or one
+argument that gives a vector, `.Near(@spot)`). Two edges meet smoothly, for chain, where they share an end and leave
+it in opposite directions to within 10⁻⁵ radian: Kerf 0.9.0 has no test of its own (a request to Kerf is made). Two at
+the same distance where near keeps only one is the selector's error.
 
 The first four are applied by Kerf and exported as Kerf's text, as now. One thing differs in the export: edges or faces
 picked by number are written `.Where((_, i) => i is 3 or 7).ToShapeList()`, since Kerf has no `Numbered`; and a `take`
 that isn't written in is exported through a small helper, `GroupPlace`, that counts as the graph does. The others are
 applied by Swarf over Kerf's topology, and exported as small helpers written into the exported class when used, as
 `HoleLocations` is. If Kerf's `Selector` gains them, the export becomes Kerf's text and nothing in the file changes.
-Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first.
+Suggestions from picks stay Kerf's `Selector.For`, with the new rules tried first: the edges round one face and a
+chain. (Amended with F7: the nearest a point comes after Kerf's, not before, since it moves with the part, which is
+why Kerf itself ranks distance from the origin last; by number stays the last resort.)
 
 **Made by, for now, only of the selector's own shape.** Kerf's history answers one question: what did this shape's
 own last operation make (`Select.New`, `ModelHistory.Generated` and `Modified`)? Following cut1's edges through a
@@ -394,6 +407,15 @@ It warns when the count or types differ, or when the elements, matched nearest f
 than its margin or changed size by more than a half. Tests fix the behaviour: the sixteen pairs above must warn; a
 pick that swaps to an identical hole 15 mm away on a 200 mm plate must warn (it is nearer to another old element's
 place than to its own); a box made taller, wider or moved must not.
+
+*As built in F7:* the sixteen pairs could not be found again as the run that counted them had them, so the test is
+the stronger one: on a 20 mm cube narrowed to 14 mm, every pair of numbered edges remembered, against every other
+pair selected, warns (the box round a pair let most of those 4,290 pass), and the same pair never does. The size
+compared is the length of the element's size as a fraction of the box. Up to 64 elements are kept: the first 64 of a
+larger selection, which is still checked by its count and types too. Where elements are held, the box round the
+whole selection no longer warns (it is still written): it let a look-alike pass and warned at a box made taller. One
+cost, said in C14: an element that keeps its place in millimetres while the solid grows round it moves as a fraction
+of the box, and so may warn, loudly.
 
 **A selector is never stored without `expect`.** It holds what it selected when made, or the word that it holds none:
 `"expect": "unset"`. The file reader refuses a selector with no `expect`.
@@ -501,9 +523,12 @@ again before that, the selector is owed afresh and paid by the opened graph, whi
 same answer, unless the file was changed elsewhere meanwhile. Nothing is quietly wrong, but the file holds less than
 memory did.
 
-**Its form until F7.** `expect` is `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
-and `normal`): one box round the whole selection, with the thresholds below as weak as "Today" says. The elements,
-their margins and the tests above are F7's, added as a further part, `elements`.
+**Its form until F7.** `expect` was `count`, `types`, `box` (`centre` and `size`) and, for one flat face, `frame` (`x`
+and `normal`): one box round the whole selection, with thresholds as weak as "Today" says. F7 added the elements,
+their margins and the tests above, as a further part, `elements`: `{"type": "line", "centre": [0, 0, 0.5], "size":
+[0, 0, 1], "margin": 0.1, "at": [-40, -25, 0]}`, `centre` and `size` as fractions of the shape's box, `margin` as one,
+`at` in millimetres. The old selection's marks are the changed selection's warning's places (D17): where each element
+that changed was (a point) and what is selected now in its place.
 
 **Which evaluation, where a node runs more than once.** The check is part of the selector's own evaluation, so it is
 pure and runs wherever the selector does. What matters is where `expect` is recorded from and where its warning is
@@ -519,14 +544,11 @@ shown:
   function called with other inputs can't warn falsely. A function with no defaults and no call can't be worked out at
   all, so its `unset` shows nowhere until a call exists, and is then filled from it.
 
-  *This is F7's* (the work table), and **must be settled before F13 freezes the format**: what a kept file's `expect`
-  holds for a body's selector is what its reference case selected, so changing the case afterwards would make kept files
-  warn, or quietly hold the other case's answer. Until then a body's selector is paid from the function's first call, or
-  its defaults where nothing calls it, whichever call is being looked at: the reverse order to the reference case, but
-  one fixed choice, the same in the app and the tools. What that leaves is loud, never quietly wrong: looked at with
-  another call, a body's selector that selects something else there warns that the selection changed (a false alarm the
-  reference case will end); and one the first call can't pay, though the call being looked at gives it a good selection,
-  warns that nothing is remembered once the graph has settled, with *Remember this selection* beside it.
+  *Settled in F7,* before F13 freezes the format: a body's selector is paid from the reference case (`Tree.ReferenceCall`),
+  floats only to a shown run that previews it, and is remembered anew only while the preview is it; looked at with
+  another call, its results and selections say nothing of remembering (a changed selection, nothing remembered), and
+  *Remember this selection* and the tool `remember` say why they can't. (F5 paid it from the first call, or the
+  defaults where nothing called it, the reverse order, which warned falsely at another call.)
 - A selector that selects nothing is an error in every pass and every call, as now.
 
 **Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),
@@ -553,6 +575,12 @@ an error. So the new node has its base at once and takes its place in the chain 
 - `Parameter.DefaultSteps` becomes `Parameter.Suggestions`; `Selectors.Top` as a default goes. A node made from picks
   takes the picks' rule, as now. An assistant that gives no selector gets the same node and the same warning from
   `check`. The examples are rewritten to say what they mean.
+
+*As built in F7:* the rules offered are `Parameter.Suggestions` (a Draft's sides) and then, for edges, the outer edges
+of the top faces, the top edges, the upright ones and all of them; for faces, the top, the bottom, the sides and all of
+them, each with its count, and one that would select nothing here not offered. An Edges or a Faces node, and the
+inspector's "A selector", start with no rule too. The bracket's second fillet is the boss's outer top edge. Not yet
+built: the view going straight to picking for the parameter; the rules are offered in the inspector.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.

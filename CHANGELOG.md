@@ -263,15 +263,32 @@ how to use it all.
   works on plate, the step before it."
 - **A selector with no rule yet** is a thing of its own, not "all" and not an error: a Fillet, a Chamfer, a Shell or a
   Draft with one gives its solid unchanged and warns ("No edges chosen yet: nothing is rounded."), so the nodes after
-  it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet."). A new node
-  from the palette still starts with a rule, as before (the top edges or faces; a draft's sides).
+  it keep working, and anything else says what it needs ("Extrude needs Faces: no faces are chosen yet.").
+- **Swarf never chooses edges or faces for you.** A new Fillet, Chamfer, Shell or Draft, an Edges or Faces node, the
+  inspector's "A selector", and a node an assistant adds without saying which, start with no rule. The inspector
+  offers rules, each with how many it would select: "Outer edges of the top faces · 4", "Top edges · 5", "All edges ·
+  15". Before, a new fillet rounded "the top edges", which after a through hole took the hole's rim too. The bracket
+  example's second fillet now rounds the boss's outer edge only, as it always meant to.
+- **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
+  the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`), a chain (`.Chain()`: each edge
+  carried on along those that run smoothly into it) and the nearest a point (`.Near(10 mm, 0 mm, 5 mm)`, a tie being an
+  error). A step's axis can come from an axis node (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules
+  first, and the nearest a point after the rest.
+- **A selector remembers each edge or face it selected,** where it was and how big compared with the solid, and how
+  far it may move before it could be another (half the way to the nearest one like it, at most a tenth of the solid).
+  So a pick that slips to an identical hole 15 mm away warns, where before it could pass, and a box made taller no
+  longer warns. Selected, a node whose selection changed shows where the old selection was, dashed, beside what it
+  selects now, with a legend.
+- **In a function,** a selector remembers what it selects with the function's reference case (its inputs' defaults
+  if every input has one, else its first call), and says nothing of it while another call is looked at.
 - **A selector whose solid was deleted keeps its steps** and says what it selected of: its row reads `top edges of
   (missing: was plate)`, and its node's error is "The selector's shape needs a solid or a sketch: plate was deleted."
   Choose another under **Of**. Before, the node only said it needed a Shape.
 - **The Edges and Faces nodes** hold one selector, shown and edited like any other; use the node by name wherever
   edges or faces go. A Fillet added straight after an Edges node takes it as its edges and works on the solid that
   node selects of: the inspector says which, and you change it at the Edges node's **Of**.
-- **Files from an earlier development build aren't opened** (draft 8 of format 4). A selector is written as a selector,
+- **Files from an earlier development build aren't opened** (draft 9 of format 4: what a selector selected is kept
+  element by element, `"elements"`, beside the box, and steps may be `"of"`, `"chain"` and `"near"`). A selector is written as a selector,
   with the shape it selects of, its steps as data and what it selected when made, where it was a call holding Kerf's
   text:
 
