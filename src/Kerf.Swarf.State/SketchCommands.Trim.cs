@@ -242,6 +242,24 @@ public static partial class SketchCommands
         return PieceStrokes(x, from, to);
     }
 
+    // ----- What depends on where a curve's ends are, not on its line or circle (Kerf's equations.md)
+    //
+    // Moving an end along a line, or round an arc's circle, keeps its line (or circle), so what's written on the line or
+    // the circle still holds as it did: On, Horizontal and Vertical, Parallel, Perpendicular, Collinear, Angle, Tangent
+    // (as a distance from the line or the circle), Symmetric about it, Distance from a point to it, Concentric, Radius,
+    // Equal radii. What reads the ends doesn't: what names the end itself; a Length or Equal lengths (|B − A|); a Midpoint
+    // ((A + B)/2, or an arc's bisector of its ends); an arc's angle; a Fix of the whole (both its points); and a Distance
+    // between two lines, which Kerf measures from the first one's start to the second's line, so it changes as that start
+    // moves along a line that isn't parallel to the other. (A tangency written at a point the curves share is held at
+    // that point, so it goes with the end that is that point: see Trim.)
+
+    // Whether a Distance between two lines is measured from this line's start, and the lines aren't parallel now (then
+    // moving that start along the line changes what it measures).
+    private static bool MeasuredFromStart(SketchView view, IReadOnlyDictionary<NodeId, string> kerf, Node n, NodeId self, SketchEntity x) =>
+        Kind(n) == "distance" && n.Arguments.TryGetValue("a", out var a) && IsEntity(a, self) && n.Arguments.TryGetValue("b", out var b) &&
+        b is NodeReference r && kerf.TryGetValue(r.Node, out var other) && view.Solution.Entities.FirstOrDefault(e => e.Id == other) is SketchLine o &&
+        x is SketchLine l && !Parallel(l, o);
+
     // ----- Trim
 
     private static AppState TrimClick(AppState s, SketchMode m, SketchView view, Point2D at, double tolerance)
@@ -393,7 +411,7 @@ public static partial class SketchCommands
             {
                 var onGoneEnd = n.Arguments.Values.Any(a => IsPoint(a, self, end));
                 var within = Within(n) && n.Arguments.TryGetValue("point", out var p) && Where(p) is { } at && InPiece(at);
-                if (onGoneEnd || WholeOf(n) || within)
+                if (onGoneEnd || WholeOf(n) || within || end == "start" && MeasuredFromStart(view, kerf, n, self, x))
                 {
                     lost.Add(n);
                 }
@@ -575,21 +593,23 @@ public static partial class SketchCommands
         }
 
         // Carrying an end on that something holds would part it from what holds it, or fight what holds it: said, so
-        // the maker takes that away first, knowing what it was. A length (or equal lengths, or an arc's angle) would hold it
-        // back, so the same.
+        // the maker takes that away first, knowing what it was. So would anything that depends on where the ends are (a
+        // length, equal lengths, a midpoint, an arc's angle, a fix of the whole, a distance between lines measured from
+        // this start: above), which would hold it back, or quietly move what hangs on it.
         var sketch = place.Node;
         var self = SketchText.Ids(s.Graph, sketch)[x.Id];
         var kerf = KerfIds(s, sketch);
         var holding = SketchNodes.NodesOf(sketch).Where(n => SketchNodes.IsConstraint(n) &&
                                                              (n.Arguments.Values.Any(a => IsPoint(a, self, end)) ||
-                                                              Kind(n) is "length" or "arc-angle" && n.Arguments.Values.Any(a => IsEntity(a, self)) ||
+                                                              Kind(n) is "length" or "arc-angle" or "midpoint" or "fix" && n.Arguments.Values.Any(a => IsEntity(a, self)) ||
                                                               Kind(n) == "equal" && x is SketchLine && n.Arguments.Values.Any(a => IsEntity(a, self)) ||
-                                                              Kind(n) == "fix" && n.Arguments.Values.Any(a => IsEntity(a, self))))
+                                                              end == "start" && MeasuredFromStart(view, kerf, n, self, x)))
                                   .ToList();
         if (holding.Count > 0)
         {
-            return Refuse(s, m, $"{x.Id}.{end} can't be carried on: it's held by {string.Join("; ", holding.Select(n => Described(s, m.Node, view, kerf, n)))}. " +
-                                "Take that away first (select it and press Delete), then extend.");
+            var them = holding.Count == 1 ? "that" : "those";
+            return Refuse(s, m, $"Extend wasn't done: carrying {x.Id} on from its {end} would change or part what holds it, " +
+                                $"{string.Join("; ", holding.Select(n => Described(s, m.Node, view, kerf, n)))}. Take {them} away first (select it and press Delete), then extend.");
         }
 
         var join = cut.ByEnd is { } other ? $"coincident {x.Id}.{end} {other}" : $"on {x.Id}.{end} {cut.By}";

@@ -227,4 +227,87 @@ public sealed class SketchTrimTests
         Assert.Contains("on r.end wall", text);
         Clean(store.State);
     }
+
+    // ----- What depends on a curve's extent (its ends), not its line or circle: Kerf's equations (equations.md) for a
+    // Midpoint, a Length, Equal lengths, an arc's angle, a Fix of the whole, and a Distance between lines measured from
+    // the first one's start. Extend refuses each, naming it by what it holds; Trim takes each away and says so.
+
+    [Fact]
+    public async Task Extend_refuses_a_line_whose_midpoint_holds_a_point_as_it_would_move_what_hangs_on_it()
+    {
+        // h from (0, 0) to (10, 0), p its midpoint, a circle centred on p. Carried on to the wall at x = 20, h's middle
+        // would be (10, 0), and p and the circle would jump 5 mm with nothing said.
+        var store = await Sketching("""
+            line h (0, 0) (10, 0)
+            point p (5, 0)
+            midpoint p h
+            circle c (5, 0) 2
+            coincident c.center p
+            line wall (20, -10) (20, 10)
+            fix wall
+            fix h.start
+            horizontal h
+            """);
+        var before = Text(store.State);
+        await Using(store, SketchTool.Extend, 9, 0);
+        var said = store.State.Sketching!.Said!;
+        Assert.True(said.Problem);
+        Assert.Contains("Midpoint: p at the middle of h", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("midpoint1", said.Text, StringComparison.Ordinal);
+        Assert.Equal(before, Text(store.State));
+        Assert.Equal(5, ((Kerf.Sketching.SketchPoint)View(store.State).Solution.Entity("p")).Position.X, 9);
+    }
+
+    [Fact]
+    public async Task Extend_refuses_an_arc_whose_midpoint_holds_a_point()
+    {
+        // A quarter arc from (10, 0) to (0, 10) about the origin, its middle held by p; a wall along y = -5 to its left.
+        var store = await Sketching("arc r (0, 0) (10, 0) (0, 10)\npoint p (7.071, 7.071)\nmidpoint p r\nline wall (-20, -5) (0, -5)\nfix wall");
+        var before = Text(store.State);
+        await Using(store, SketchTool.Extend, 0.5, 9.9);
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        Assert.Contains("Midpoint: p at the middle of r", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Equal(before, Text(store.State));
+    }
+
+    // Two lines that aren't parallel, a held 4.789 mm (to the thousandth) from b's line by its start: Kerf's
+    // Distance(a, b) is a's start from b's line, so moving that start along a changes it.
+    private const string Leaning = """
+        line a (0, 0) (10, 0)
+        line b (0, 5) (10, 8)
+        distance a b = 4.789 mm
+        """;
+
+    [Fact]
+    public async Task Extend_refuses_a_lines_start_that_a_distance_between_lines_is_measured_from_unless_they_are_parallel()
+    {
+        var store = await Sketching(Leaning + "\nline wall (-10, -10) (-10, 10)\nfix wall\nline far (20, -10) (20, 10)\nfix far");
+        var before = Text(store.State);
+        await Using(store, SketchTool.Extend, 0.5, 0); // a's start, carried on to the wall
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        Assert.Contains("Distance: a and b = 4.789 mm", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Equal(before, Text(store.State));
+
+        await Click(store, 9.5, 0); // a's end: the distance isn't measured from it, so on it goes, to far
+        Assert.False(store.State.Sketching!.Said!.Problem, store.State.Sketching!.Said!.Text);
+
+        // Parallel lines: the distance between them is the same from anywhere along a, so a's start carries on.
+        var parallel = await Sketching("line a (0, 0) (10, 0)\nline b (0, 5) (10, 5)\ndistance a b = 5 mm\nline wall (-10, -10) (-10, 10)\nfix wall");
+        await Using(parallel, SketchTool.Extend, 0.5, 0);
+        Assert.False(parallel.State.Sketching!.Said!.Problem, parallel.State.Sketching!.Said!.Text);
+        Assert.Contains("line a (-10, 0) (10, 0)", Text(parallel.State));
+        Clean(parallel.State);
+    }
+
+    [Fact]
+    public async Task Trimming_a_lines_start_takes_away_a_distance_measured_from_it_and_says_so()
+    {
+        var store = await Sketching(Leaning + "\nline v (3, -5) (3, 5)\nfix v");
+        await Using(store, SketchTool.Trim, 1, 0); // the piece of a before v, its start
+        var text = Text(store.State);
+        Assert.Contains("line a (3, 0) (10, 0)", text);
+        Assert.DoesNotContain("distance a b", text);
+        Assert.Contains("Distance: a and b = 4.789 mm", store.State.Sketching!.Said!.Lost!.Held);
+        Clean(store.State);
+    }
 }
