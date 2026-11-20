@@ -286,16 +286,21 @@ public sealed partial class ModelView : UserControl
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { _freeIcon, _freeText } },
         };
         _free.Click += (_, _) => _store.Dispatch(SketchCommands.ShowFree);
-        var sketchContent = new DockPanel();
+        // Two rows: the tools and Finish; then how the sketch stands, and what to do next or what was said. In one row the
+        // tools left no room in a view of ordinary width for the rest, which went unseen.
+        var toolRow = new DockPanel();
         DockPanel.SetDock(tools, Dock.Left);
         DockPanel.SetDock(finish, Dock.Right);
-        DockPanel.SetDock(_free, Dock.Right);
+        toolRow.Children.Add(tools);
+        toolRow.Children.Add(finish);
+        _free.Margin = new Thickness(0);
+        var saidRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
+        DockPanel.SetDock(_free, Dock.Left);
         DockPanel.SetDock(_sketchSaidIcon, Dock.Left);
-        sketchContent.Children.Add(tools);
-        sketchContent.Children.Add(finish);
-        sketchContent.Children.Add(_free);
-        sketchContent.Children.Add(_sketchSaidIcon);
-        sketchContent.Children.Add(_sketchHint);
+        saidRow.Children.Add(_free);
+        saidRow.Children.Add(_sketchSaidIcon);
+        saidRow.Children.Add(_sketchHint);
+        var sketchContent = new StackPanel { Children = { toolRow, saidRow } };
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
@@ -1294,13 +1299,13 @@ public sealed partial class ModelView : UserControl
             var at = new System.Numerics.Vector3((float)way.At.X, (float)way.At.Y, 0);
             var d = new System.Numerics.Vector3((float)way.Direction.X, (float)way.Direction.Y, 0);
             var across = new System.Numerics.Vector3(-d.Y, d.X, 0);
-            var size = Session.WorldPerPixel(at) * 16;
+            var size = Session.WorldPerPixel(at) * 24;
             var (a, b) = (at - d * size, at + d * size);
-            yield return new Mark(a, b, colour);
+            yield return new Mark(a, b, colour) { Width = 2.5f };
             foreach (var (tip, back) in new[] { (a, d), (b, -d) })
             {
-                yield return new Mark(tip, tip + (back + across * 0.6f) * size * 0.45f, colour);
-                yield return new Mark(tip, tip + (back - across * 0.6f) * size * 0.45f, colour);
+                yield return new Mark(tip, tip + (back + across * 0.6f) * size * 0.35f, colour) { Width = 2.5f };
+                yield return new Mark(tip, tip + (back - across * 0.6f) * size * 0.35f, colour) { Width = 2.5f };
             }
         }
     }
