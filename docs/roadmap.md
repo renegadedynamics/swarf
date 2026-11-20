@@ -387,8 +387,8 @@ the selected node); all of phase 3; phase 4 but for the packages.
   builds; a tangent join (`JoinKind.Tangent`) is not built: in 2D it quietly gives mitres, and in 3D it fails without
   saying why (Kerf's decision 1960 leaves it to the owner).
 - The keys: arrow keys, single-letter shortcuts and F2 still go to the graph whatever has the focus, so a slider's
-  arrows are taken from it; in the browser the view can't take the focus, so a click on it leaves the keys where they
-  were; deleting a sketch's Number or dimension in sketch mode doesn't ask first.
+  arrows are taken from it; deleting a sketch's Number or dimension in sketch mode doesn't ask first. (A click on the
+  view now takes the focus in the browser too, C15; that is tested headless, not yet in a real browser.)
 - Exported C# doesn't check that a selection still matches what was remembered (to be recorded in C9 by #176).
 - Controls have no names for assistive technology, across the app.
 - On Windows, every update registers `.swarf` to Swarf again, even after the maker has pointed it elsewhere (#177 mends
