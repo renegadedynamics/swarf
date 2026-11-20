@@ -324,7 +324,10 @@ public static class Commands
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
         var from = node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
-        if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid || !Tree.Visible(graph, id).Any(v => v.Node.Id == solid && !v.Owner))
+        // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
+        // the target follows a later change of From and, in a loop, is each pass's running result.
+        if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
+            !Tree.Visible(graph, id).Any(v => v.Node.Id == solid && (!v.Owner || Flow.TakesFrom(v.Node.Operation))))
         {
             return graph;
         }
@@ -375,7 +378,12 @@ public static class Commands
         return graph.Equals(s.Graph) ? s : Edit(s, graph);
     }
 
-    /// <summary>The node whose solid an argument of node <paramref name="at"/> comes from, if it comes from one.</summary>
+    /// <summary>
+    /// The node whose solid an argument of node <paramref name="at"/> comes from, if it comes from one, as a reference
+    /// from <paramref name="at"/> names it. That is an if, a switch or a loop holding <paramref name="at"/> where the
+    /// argument refers to it and it works on a solid: it means its From, or a loop's running result, and the node its
+    /// From names would be only the first pass's solid (D3 of docs/format-4.md).
+    /// </summary>
     private static NodeId? SolidBehind(Graph graph, Registry registry, NodeId at, Argument argument, int depth)
     {
         if (depth > 20)
@@ -386,14 +394,33 @@ public static class Commands
         return argument switch
         {
             Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(graph, registry, at, shape, depth + 1),
-            // From inside an if or a loop, a reference to it means what it works on: its From, followed.
-            NodeReference r when graph.Find(r.Node) is not null => Tree.Meant(graph, at, r.Node) is { } meant ? SolidOf(meant) : null,
+            NodeReference r when graph.Find(r.Node) is { } place && Flow.TakesFrom(place.Node.Operation) && References.Holds(graph, r.Node, at) => Owner(r.Node),
+            NodeReference r when graph.Find(r.Node) is not null => SolidOf(r.Node),
             _ => null,
         };
 
+        // An owner's From is followed only to learn what it works on (Tree.Meant): a solid, and the owner is the answer;
+        // faces or a sketch, and the solid behind them, outside the owner, is. With no From, nothing is known.
+        NodeId? Owner(NodeId owner)
+        {
+            if (Tree.Meant(graph, at, owner) is not { } meant || SolidOf(meant) is not { } solid)
+            {
+                return null;
+            }
+
+            return IsSolid(meant) ? owner : solid;
+        }
+
+        bool IsSolid(NodeId source) =>
+            graph.Find(source)?.Node is { } node && (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part || node.Operation == Flow.Group);
+
         NodeId? SolidOf(NodeId source)
         {
-            var node = graph[source];
+            if (graph.Find(source)?.Node is not { } node)
+            {
+                return null; // a reference to a node that isn't in the graph: its node says so
+            }
+
             if (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part)
             {
                 return source;
