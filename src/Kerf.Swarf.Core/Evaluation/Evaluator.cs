@@ -219,7 +219,11 @@ public sealed class Evaluator
 
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
-            var (values, failure) = await Arguments(operation, node.Arguments, scope, index).ConfigureAwait(false);
+            // From isn't waited for with the node's own inputs: the nodes in its blocks that don't use it run at once, as
+            // independent nodes do (C12), and those that do wait for it as for any input. So a From that failed stops
+            // only what uses it.
+            var own = Flow.TakesFrom(operation.Id) ? node.Arguments.Remove(Flow.From) : node.Arguments;
+            var (values, failure) = await Arguments(operation, own, scope, index).ConfigureAwait(false);
             if (failure is not null)
             {
                 Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input"));
@@ -231,7 +235,13 @@ public sealed class Evaluator
                 return new ErrorValue("swarf.too-deep", $"Blocks nest more than {MaxDepth} deep.");
             }
 
+            // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From.
             var seed = Seed(scope, index);
+            if (Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from))
+            {
+                seed = Resolve(from, operation.Parameter(Flow.From)!, scope, index).Value;
+            }
+
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
             Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
             {
@@ -581,6 +591,13 @@ public sealed class Evaluator
 
                 if (!arguments.TryGetValue(parameter.Name, out var argument))
                 {
+                    if (parameter.Default is null && parameter.Optional)
+                    {
+                        // Left out, and the operation does without (a flow node's From): no value, as one not used.
+                        (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
+                        continue;
+                    }
+
                     if (parameter.Default is null)
                     {
                         return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}."));

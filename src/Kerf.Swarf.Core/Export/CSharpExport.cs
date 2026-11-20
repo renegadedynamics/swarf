@@ -349,8 +349,18 @@ public static class CSharpExport
         {
             var id = _ids[node.Id];
             var where = $"{context.Where} \"{node.Name ?? operation.DisplayName}\"";
-            string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
+            var outer = context; // its own arguments are written where the node is, not where its blocks' nodes are
+            string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, outer, nodes, index, where).Expression;
             var inner = indent + "    ";
+
+            // What an if, a switch or a loop works on (D3 of docs/format-4.md): its From, which an empty branch gives,
+            // a loop's running variable starts as, and a reference to the node from inside its blocks means.
+            if (Operations.Flow.TakesFrom(operation.Id) && node.Arguments.ContainsKey(Operations.Flow.From))
+            {
+                var from = Argument(operation, operation.Parameter(Operations.Flow.From)!, node.Arguments, context, nodes, index, where);
+                context = context with { Seed = from.Expression, SeedShape = from.Shape };
+            }
+
             var ownerAsSeed = With(context.Owners, node.Id, (context.Seed ?? id, context.SeedShape ?? Shape.Unknown));
 
             if (operation.Id == Operations.Flow.Sketch)
