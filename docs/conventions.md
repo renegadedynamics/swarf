@@ -119,7 +119,7 @@ settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the ap
 Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.8.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
+`Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
 something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
 maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser

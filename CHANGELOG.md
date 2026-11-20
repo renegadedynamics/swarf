@@ -5,6 +5,13 @@ how to use it all.
 
 ## 0.2.0 (not yet released)
 
+### Kerf 0.9.0
+
+- **Swarf is built on Kerf 0.9.0.** Thickening a curved face inwards past its centre, and extruding, revolving,
+  sweeping or thickening something with no faces, now fail saying why, where Kerf 0.8.0 gave a wrong or empty solid;
+  edges or faces picked from another copy of a shape are refused, not ignored; and a chamfer's time limit holds on a
+  busy machine. Models that worked give the same results as before.
+
 ### A graph of nodes
 
 - **Name nodes in the graph,** in their row: double-click the name, or press F2 or Enter, and type. A name already taken
