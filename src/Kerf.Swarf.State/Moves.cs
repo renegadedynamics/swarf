@@ -3,23 +3,28 @@ using Kerf.Swarf.Core.Operations;
 
 namespace Kerf.Swarf.State;
 
-/// <summary>How a node is moved within its block (release-0.2.0.md, reordering; owner, 17 November 2026).</summary>
+/// <summary>How a node is moved (release-0.2.0.md, reordering; owner, 17 and 18 November 2026; F4 of docs/format-4.md).</summary>
 public enum MoveMode
 {
-    /// <summary>The graph never changes, and whatever must move with the node comes too: what it uses, moving up; what
-    /// uses it, moving down; and the nodes joined to it, each working on the one before (<see cref="Moves.Joined"/>).</summary>
+    /// <summary>A plain move (drag, Alt+arrows): the node moves and every reference stays, so no move changes what any
+    /// node uses. A node can't sit above what it uses, so what it uses is carried up with it and what uses it is pushed
+    /// down, worked out from the real dependencies alone.</summary>
     Carry,
 
-    /// <summary>The node moves on its own (Shift; owner, 18 November 2026, replacing a mode that refused instead, and
-    /// Ctrl/Cmd to re-link): an input that works on the node before follows the new order, so nodes may take a different
-    /// input, asked about first; other references still can't end up below what they name. F4 of docs/format-4.md
-    /// replaces it with the splice.</summary>
-    Relink,
+    /// <summary>A splice (Shift): the node is taken out of its chain as a delete would take it (its users are handed its
+    /// base) and put in where it lands as an add would put it (its base becomes the node before its new place, and it
+    /// takes that node's place for everything below). Asked first, naming every input that changes. Only a node with a
+    /// base can be spliced.</summary>
+    Splice,
 }
 
-/// <summary>What a move would do: the new state, or why it can't be made; and, re-linking, which nodes would take a
-/// different input (to ask about first).</summary>
-public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<NodeId> Relinked)
+/// <summary>What a move would do: the new state, or why it can't be made. What it would change, if anything, is in the
+/// state's <see cref="AppState.Told"/>, and <see cref="Question"/> is what is asked before it is made.</summary>
+/// <param name="State">The state after the move, or the state given if it was refused.</param>
+/// <param name="Refused">Why it can't be made; null if it can.</param>
+/// <param name="Changed">The nodes that would use something different, or whose result comes from elsewhere: a splice's,
+/// and the owners of blocks whose result a move changes. Shown amber while dragging.</param>
+public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<NodeId> Changed)
 {
     public bool Moved => Refused is null;
 
@@ -29,6 +34,13 @@ public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<
 
     /// <summary>The other nodes that moved with it, carried.</summary>
     public IReadOnlyList<NodeId> Carried { get; init; } = [];
+
+    /// <summary>What is asked before the move is made, or null where it changes nothing anyone uses: a splice that
+    /// changes inputs, or a move that changes what a block's owner gives.</summary>
+    public string? Question { get; init; }
+
+    /// <summary>Whether it is a splice: its question is a splice's ("Splice"), remembered apart from a move's.</summary>
+    public bool Spliced { get; init; }
 }
 
 /// <summary>A place to move a node to: in an owner's block, or among the top nodes (no owner), before the node at an
@@ -36,12 +48,17 @@ public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<
 public readonly record struct Slot(NodeId? Owner, string? Block, int Index);
 
 /// <summary>
-/// Reordering nodes within a block. No move ever leaves the graph invalid (a named reference below what it names);
-/// within that, the mode says what may change. Each step is one place; a refusal says why, and which modifier allows it.
+/// Moving nodes (F4 of docs/format-4.md). A plain move never changes what a node uses: inputs are references by id, and
+/// a node can't sit above what it uses, so what it uses comes up with it and what uses it goes down with it, from the
+/// real dependencies alone. Runs of nodes each working on the one before are a picture the list draws, not a rule here.
+/// A splice changes inputs on purpose, as a delete followed by an add, and says which. No move leaves a reference a node
+/// can't see; one that would is refused, saying why.
 /// </summary>
 public static class Moves
 {
-    /// <summary>Moves a node one place up (−1) or down (+1) in its block, as the mode allows.</summary>
+    private static Registry Registry => Registry.Default;
+
+    /// <summary>Moves a node one place up (−1) or down (+1) in its block, as the mode says.</summary>
     public static MoveOutcome Step(AppState s, NodeId id, int by, MoveMode mode)
     {
         if (s.Graph.Find(id) is not { } place || by is not (-1 or 1))
@@ -49,26 +66,25 @@ public static class Moves
             return new MoveOutcome(s, "There's no such node to move.", []);
         }
 
-        var siblings = place.Nodes;
         var to = place.Index + by;
-        var name = Called(s.Graph, id);
-        if (to < 0 || to >= siblings.Count)
+        if (to < 0 || to >= place.Nodes.Count)
         {
-            return new MoveOutcome(s, $"{Capital(name)} is already {(by < 0 ? "first" : "last")} in its block.", []);
+            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} is already {(by < 0 ? "first" : "last")} in its block.", []);
         }
 
-        var before = new Dependencies(s.Graph);
-        return mode switch
+        if (mode == MoveMode.Splice)
         {
-            MoveMode.Carry => Carry(s, place, by, before),
-            _ => Relink(s, place, to, before),
-        };
+            return To(s, id, to, mode);
+        }
+
+        var (moved, refused) = CarryStep(s.Graph, place, by);
+        return moved is null ? new MoveOutcome(s, refused, []) : Finish(s, moved, id, "there");
     }
 
     /// <summary>
     /// Moves a node to a place in its block, as a drag drops it: <paramref name="to"/> is the index it should end at.
-    /// Re-link checks where it ends, not the steps between. Carry steps until the node reaches the place,
-    /// carrying as it goes; if it can't get all the way, it stops as near as it can and says why.
+    /// Carried, it steps until it reaches the place, carrying as it goes, and if it can't get all the way, it stops as
+    /// near as it can and says why. Spliced, it goes straight there.
     /// </summary>
     public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode)
     {
@@ -83,43 +99,38 @@ public static class Moves
             return new MoveOutcome(s, null, []);
         }
 
-        var name = Capital(Called(s.Graph, id));
-        switch (mode)
+        if (mode == MoveMode.Splice)
         {
-            case MoveMode.Relink:
-                var raised = Raise(s.Graph);
-                var moved = Lower(References.Rewrite(raised, raised.Move(id, to - place.Index)).Graph);
-                return Invalid(moved) is { } invalid
-                    ? new MoveOutcome(s, $"{name} can't go there: {invalid}.", [])
-                    : new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), id), null, Changed(s.Graph, moved));
-
-            default:
-            {
-                // Carried a step at a time towards the place, each step keeping the graph; one undo step for them all.
-                var by = Math.Sign(to - place.Index);
-                var at = s;
-                string? stopped = null;
-                while (at.Graph.Find(id) is { } now && (by < 0 ? now.Index > to : now.Index < to))
-                {
-                    var step = Step(at, id, by, MoveMode.Carry);
-                    if (step.Refused is { } why)
-                    {
-                        stopped = why;
-                        break;
-                    }
-
-                    at = step.State;
-                }
-
-                if (ReferenceEquals(at, s))
-                {
-                    return new MoveOutcome(s, stopped ?? $"{name} can't be carried there.", []);
-                }
-
-                var result = Commands.Edit(s, Names.OnDemand(at.Graph, Registry.Default), id);
-                return new MoveOutcome(result, null, []) { Note = stopped is null ? null : $"Carried as far as it could go: {stopped}" };
-            }
+            // The node it ends before, among the others: where it goes once taken out.
+            var others = place.Nodes.Where(n => n.Id != id).ToList();
+            var owner = place.Owners.Count > 0 ? place.Owners[^1] : default;
+            return Splice(s, id, place.Owners.Count > 0 ? owner.Owner.Id : null, place.Owners.Count > 0 ? owner.Block : null,
+                to < others.Count ? others[to].Id : null, "there");
         }
+
+        // Carried a step at a time towards the place, each step keeping the graph; one undo step for them all.
+        var by = Math.Sign(to - place.Index);
+        var graph = s.Graph;
+        string? stopped = null;
+        while (graph.Find(id) is { } now && (by < 0 ? now.Index > to : now.Index < to))
+        {
+            var (next, refused) = CarryStep(graph, now, by);
+            if (next is null)
+            {
+                stopped = refused;
+                break;
+            }
+
+            graph = next;
+        }
+
+        if (ReferenceEquals(graph, s.Graph))
+        {
+            return new MoveOutcome(s, stopped ?? $"{Capital(Called(s.Graph, id))} can't be carried there.", []);
+        }
+
+        var outcome = Finish(s, graph, id, "there");
+        return stopped is null || !outcome.Moved ? outcome : outcome with { Note = $"Carried as far as it could go: {stopped}" };
     }
 
     // ----- Into and out of blocks, and to any place
@@ -127,8 +138,7 @@ public static class Moves
     /// <summary>Moves a node into the last block of the node above it, at its end (Alt+Right). References to it, and
     /// its own, are written again to keep working (<see cref="References"/>): from outside a group it's reached as
     /// <c>group.node</c>, named if it wasn't; in a list, <c>list[3]</c>. Inside an if, a switch, a loop or a sketch there's
-    /// no path to it, so a node outside using it is refused, or, re-linking, uses that node's output instead. Carrying,
-    /// the nodes joined to it go in with it.</summary>
+    /// no path to it, so a node outside using it is refused, saying why; spliced, what uses it is handed its base.</summary>
     public static MoveOutcome In(AppState s, NodeId id, MoveMode mode)
     {
         if (s.Graph.Find(id) is not { } place || place.Index == 0 || place.Nodes[place.Index - 1] is not { Blocks.Count: > 0 } owner)
@@ -141,7 +151,7 @@ public static class Moves
     }
 
     /// <summary>Moves a node out of its block, to just after the node holding it (Alt+Left), its references written
-    /// again to keep working, as <see cref="In"/>. Carrying, what uses it in the block comes out after it.</summary>
+    /// again to keep working, as <see cref="In"/>. Carried, what uses it in the block comes out after it.</summary>
     public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode)
     {
         if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
@@ -159,10 +169,9 @@ public static class Moves
 
     /// <summary>
     /// Moves a node to a place anywhere among the nodes it's with (the graph's, or a function's), as a drag drops it:
-    /// into a block, out of one, or within its own (<see cref="To"/>). Carrying (owner, 17 November 2026): moving up, it
-    /// collects what it uses as it passes it; moving down, it pushes along what uses it; and the nodes joined to it,
-    /// each working on the one before, come too. They all land together at the place, in their order, so into a group they
-    /// all go in.
+    /// into a block, out of one, or within its own (<see cref="To"/>). Carried (owner, 17 November 2026): moving up, it
+    /// collects what it uses as it passes it; moving down, it pushes along what uses it. They all land together at the
+    /// place, in their order, so into a group they all go in.
     /// </summary>
     public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode)
     {
@@ -184,8 +193,7 @@ public static class Moves
     /// <summary>Moves a node, and carrying, what goes with it, to a slot; references written again, then checked.</summary>
     private static MoveOutcome Place(AppState s, NodeId id, Slot slot, MoveMode mode, string where)
     {
-        // Moved alone, the inputs that follow the order are held apart until the move is done (Raise).
-        var graph = mode == MoveMode.Relink ? Raise(s.Graph) : s.Graph;
+        var graph = s.Graph;
         var name = Capital(Called(graph, id));
         if (graph.Find(id) is not { } place)
         {
@@ -213,7 +221,12 @@ public static class Moves
             there = top;
         }
 
-        var moving = mode == MoveMode.Carry ? Carried(graph, top, place, slot, there) : [id];
+        if (mode == MoveMode.Splice)
+        {
+            return Splice(s, id, slot.Owner, slot.Block, there.Skip(slot.Index).FirstOrDefault(n => n.Id != id)?.Id, where);
+        }
+
+        var moving = Carried(graph, top, place, slot, there);
 
         // A group's named nodes are what it holds: name what goes in, if anything uses it.
         if (slot.Owner is { } g && graph[g].Operation == Flow.Group)
@@ -221,7 +234,7 @@ public static class Moves
             var dependencies = new Dependencies(graph);
             foreach (var m in moving.Where(m => graph[m].Name is null && dependencies.UsedBy(m).Count > 0))
             {
-                graph = graph.EnsureNamed(m, Registry.Default.Find(graph[m].Operation)?.NameStem ?? "node");
+                graph = graph.EnsureNamed(m, Registry.Find(graph[m].Operation)?.NameStem ?? "node");
             }
         }
 
@@ -234,40 +247,56 @@ public static class Moves
             moved = moved.Remove(m);
         }
 
-        var index = anchor is { } a ? moved.Find(a)!.Index : slot.Owner is { } so ? moved[so].Block(slot.Block!)!.Nodes.Count : (place.Function is { } f ? moved.Function(f.Id)!.Body.Count : moved.Nodes.Count);
-        foreach (var node in nodes)
+        moved = Put(moved, nodes, slot.Owner, slot.Block, anchor, place.Function?.Id);
+        var (rewritten, lost) = References.Rewrite(graph, moved);
+        if (lost.Count > 0)
         {
-            moved = slot.Owner is { } so2 ? moved.InsertInto(so2, slot.Block!, index, node)
-                : place.Function is { } fn ? moved.InsertIntoFunction(fn.Id, index, node)
-                : moved.Insert(index, node);
-            index++;
+            var (user, target) = lost[0];
+            return new MoveOutcome(s, $"{name} can't move {where}: {Called(graph, user)} uses {Called(graph, target)}, and couldn't reach it there." +
+                                      (target == id ? Hint(graph, id) : ""), []);
         }
 
-        var outcome = Settle(s, graph, moved, id, mode, where);
+        var outcome = Finish(s, rewritten, id, where);
         var others = moving.Where(m => m != id).ToList();
         return outcome.Moved && others.Count > 0
             ? outcome with { Carried = others, Note = $"Moved with it: {string.Join(", ", others.Take(5).Select(c => Called(graph, c)))}{(others.Count > 5 ? ", …" : "")}." }
             : outcome;
     }
 
+    /// <summary>Nodes put in a block, or among the top nodes or a function's, just before a node there (or at the end).</summary>
+    private static Graph Put(Graph graph, IReadOnlyList<Node> nodes, NodeId? owner, string? block, NodeId? before, string? function)
+    {
+        var index = before is { } a ? graph.Find(a)!.Index
+            : owner is { } o ? graph[o].Block(block!)!.Nodes.Count
+            : function is { } f ? graph.Function(f)!.Body.Count
+            : graph.Nodes.Count;
+        foreach (var node in nodes)
+        {
+            graph = owner is { } so ? graph.InsertInto(so, block!, index, node)
+                : function is { } fn ? graph.InsertIntoFunction(fn, index, node)
+                : graph.Insert(index, node);
+            index++;
+        }
+
+        return graph;
+    }
+
     /// <summary>
-    /// What moves with a node carried to a slot, in reading order: the node and those joined to it;
-    /// moving up, what they use among the nodes passed on the way; moving down, what uses them. A node passed is moved
-    /// whole, with its blocks. Whether that keeps the graph is checked after (<see cref="Settle"/>), not assumed here.
+    /// What moves with a node carried to a slot, in reading order: the node; moving up, what it uses among the nodes
+    /// passed on the way; moving down, what uses it; and so on for what comes with it. A node passed is moved whole, with
+    /// its blocks. Whether that keeps the graph is checked after (<see cref="Finish"/>), not assumed here.
     /// </summary>
     private static List<NodeId> Carried(Graph graph, IReadOnlyList<Node> top, NodePlace place, Slot slot, IReadOnlyList<Node> there)
     {
         // Reading order: each node, then its blocks' nodes; and where each node's subtree ends.
         var order = new Dictionary<NodeId, int>();
         var last = new Dictionary<NodeId, int>();
-        var blockOf = new Dictionary<NodeId, IReadOnlyList<Node>>();
         var owners = new Dictionary<NodeId, NodeId?>();
         void Walk(IReadOnlyList<Node> nodes, NodeId? owner)
         {
             foreach (var n in nodes)
             {
                 order[n.Id] = order.Count;
-                blockOf[n.Id] = nodes;
                 owners[n.Id] = owner;
                 foreach (var b in n.Blocks)
                 {
@@ -372,34 +401,14 @@ public static class Moves
             return Whole(from).Any(f => UsesOf(f).Overlaps(targets));
         }
 
-        // A node's run, each working on the one before, among those allowed to move.
-        IEnumerable<NodeId> Run(NodeId n, Func<NodeId, bool> allowed)
-        {
-            var nodes = blockOf[n];
-            var i = nodes.Select((x, k) => (x, k)).First(e => e.x.Id == n).k;
-            var from = i;
-            while (from > 0 && Joined(graph, nodes, from) && allowed(nodes[from - 1].Id))
-            {
-                from--;
-            }
-
-            var to = i;
-            while (to + 1 < nodes.Count && Joined(graph, nodes, to + 1) && allowed(nodes[to + 1].Id))
-            {
-                to++;
-            }
-
-            return nodes.Skip(from).Take(to - from + 1).Select(x => x.Id);
-        }
-
-        var moving = Run(id, n => !fixedIds.Contains(n)).ToHashSet();
+        var moving = new HashSet<NodeId> { id };
         bool More()
         {
             foreach (var p in passed.Where(p => !moving.Contains(p)))
             {
                 if (moving.Any(m => up ? UsesAny(m, p) : UsesAny(p, m)))
                 {
-                    moving.UnionWith(Run(p, x => passed.Contains(x) || moving.Contains(x)));
+                    moving.Add(p);
                     return true;
                 }
             }
@@ -429,84 +438,74 @@ public static class Moves
         }
     }
 
-    /// <summary>A move across blocks finished: references written again, then checked as the mode says.</summary>
-    private static MoveOutcome Settle(AppState s, Graph before, Graph moved, NodeId id, MoveMode mode, string where)
+    /// <summary>
+    /// A plain move finished, its references written again: refused if a node would use something it can't see, or use
+    /// something different; else made, one undo step. What a block's owner gives can change (a branch's last node, a
+    /// list's items, a group's shape), and that is asked first, naming each (F4: no move changes a result unsaid).
+    /// </summary>
+    private static MoveOutcome Finish(AppState s, Graph moved, NodeId id, string where)
     {
         var name = Capital(Called(s.Graph, id));
-        var relink = mode == MoveMode.Relink;
-        var (graph, lost) = References.Rewrite(before, moved, through: relink);
-        if (lost.Count > 0)
-        {
-            var (user, target) = lost[0];
-            return new MoveOutcome(s, $"{name} can't move {where}: {Called(before, user)} uses {Called(before, target)}, and couldn't reach it there" +
-                                      (relink ? "." : $". Hold Shift to move it on its own, and {Called(before, user)} will use the output of what holds it instead."), []);
-        }
-
-        graph = relink ? Lower(graph) : graph;
-        if (Invalid(graph) is { } bad)
+        if (Invalid(moved) is { } bad)
         {
             return new MoveOutcome(s, $"{name} can't move {where}: {bad}.", []);
         }
 
-        var changed = References.Changed(s.Graph, graph);
-        if (changed.Count > 0 && !relink)
+        var changed = References.InputsChanged(s.Graph, moved);
+        if (changed.Count > 0)
         {
-            var who = string.Join(", ", changed.Take(3).Select(c => Called(before, c)));
-            return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}. " +
-                                      "Hold Shift to move it on its own, re-linking.", []);
+            var who = string.Join(", ", changed.Take(3).Select(c => Called(s.Graph, c)));
+            return new MoveOutcome(s, $"{name} can't move {where} without changing what {who} {(changed.Count == 1 ? "uses" : "use")}." + Hint(s.Graph, id), []);
         }
 
-        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(graph, Registry.Default), id), null, changed);
+        var owners = Owners(s.Graph, moved, Registry);
+        var graph = Names.OnDemand(moved, Registry);
+        var told = owners.Count > 0 ? new Told { Moved = id, Owners = owners } : null;
+        var state = Commands.Edit(s, graph, id, told);
+        return new MoveOutcome(state, null, [.. owners.Select(o => o.Owner).OfType<NodeId>()])
+        {
+            Question = told is null ? null : $"Move {Called(graph, id)}? {string.Join("; ", Telling.Will(graph, Registry, told, instead: false))}.",
+        };
     }
 
-    // ----- Carry: units of nodes each working on the one before move together, with what they use or what uses them.
+    /// <summary>What to try where a plain move is refused for what uses the node: a splice, where it can be spliced.</summary>
+    private static string Hint(Graph graph, NodeId id) =>
+        graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is not null
+            ? " Hold Shift to splice it: what uses it is handed what it works on, and it works on what is before it there."
+            : "";
 
-    private static MoveOutcome Carry(AppState s, NodePlace place, int by, Dependencies before)
+    // ----- Carry, within a block: the node past the nearest node it doesn't need (up) or that doesn't need it (down).
+
+    /// <summary>One step of a plain move within a block: the graph after it, or why it can't be made.</summary>
+    private static (Graph? Graph, string? Refused) CarryStep(Graph graph, NodePlace place, int by)
     {
         var nodes = place.Nodes;
-        var units = Units(s.Graph, nodes);
-        var unitOf = new int[nodes.Count];
-        for (var u = 0; u < units.Count; u++)
-        {
-            foreach (var i in units[u])
-            {
-                unitOf[i] = u;
-            }
-        }
-
-        // Which units each unit uses, among this block's.
+        var dependencies = new Dependencies(graph);
         var subtrees = nodes.Select(Subtree).ToList();
-        var uses = new HashSet<int>[units.Count];
-        for (var u = 0; u < units.Count; u++)
+        var uses = new HashSet<int>[nodes.Count];
+        for (var u = 0; u < nodes.Count; u++)
         {
             uses[u] = [];
-            for (var v = 0; v < units.Count; v++)
+            for (var v = 0; v < nodes.Count; v++)
             {
-                if (u != v && units[u].Any(i => units[v].Any(j => Uses(before, subtrees[i], subtrees[j]))))
+                if (u != v && Uses(dependencies, subtrees[u], subtrees[v]))
                 {
                     uses[u].Add(v);
                 }
             }
         }
 
-        var mine = unitOf[place.Index];
-        var name = Capital(Called(s.Graph, place.Node.Id));
-        var order = Enumerable.Range(0, units.Count).ToList();
+        var mine = place.Index;
+        var name = Capital(Called(graph, place.Node.Id));
+        var order = Enumerable.Range(0, nodes.Count).ToList();
         if (by < 0)
         {
-            // Up: past the nearest unit above that it doesn't need; what it needs between comes too.
+            // Up: past the nearest node above that it doesn't need; what it needs between comes too.
             var needed = Closure(mine, u => uses[u]);
             var past = Enumerable.Range(0, mine).Reverse().FirstOrDefault(u => !needed.Contains(u), -1);
-            if (past == 0 && Pinned(s.Graph, nodes))
-            {
-                // Not what it uses: the first node works on what its block starts from, and is kept next to it.
-                return new MoveOutcome(s, $"{name} can't go above {Called(s.Graph, nodes[0].Id)}: that works on what its block starts from, " +
-                                          "so it stays first.", []);
-            }
-
             if (past < 0)
             {
-                return new MoveOutcome(s, $"{name} is as high as what it uses lets it go.", []);
+                return (null, $"{name} is as high as what it uses lets it go.");
             }
 
             order.Remove(past);
@@ -514,151 +513,236 @@ public static class Moves
         }
         else
         {
-            // Down: past the nearest unit below that doesn't need it; what needs it between comes too. A first unit
-            // that takes what the block starts from stays first.
-            if (mine == 0 && Pinned(s.Graph, nodes))
-            {
-                return new MoveOutcome(s, $"{name} works on what its block starts from, so it stays first.", []);
-            }
-
-            var needing = Closure(mine, u => Enumerable.Range(0, units.Count).Where(v => uses[v].Contains(u)));
-            var past = Enumerable.Range(mine + 1, units.Count - mine - 1).FirstOrDefault(u => !needing.Contains(u), -1);
+            // Down: past the nearest node below that doesn't need it; what needs it between comes too.
+            var needing = Closure(mine, u => Enumerable.Range(0, nodes.Count).Where(v => uses[v].Contains(u)));
+            var past = Enumerable.Range(mine + 1, nodes.Count - mine - 1).FirstOrDefault(u => !needing.Contains(u), -1);
             if (past < 0)
             {
-                return new MoveOutcome(s, $"{name} is as low as what uses it lets it go.", []);
+                return (null, $"{name} is as low as what uses it lets it go.");
             }
 
             order.Remove(past);
             order.Insert(mine, past);
         }
 
-        var moved = References.Rewrite(s.Graph, s.Graph.Arrange(place.Node.Id, [.. order.SelectMany(u => units[u]).Select(i => nodes[i].Id)])).Graph;
-        if (Changed(s.Graph, moved, before) is { Count: > 0 } || Invalid(moved) is not null)
+        var moved = References.Rewrite(graph, graph.Arrange(place.Node.Id, [.. order.Select(i => nodes[i].Id)])).Graph;
+        if (References.InputsChanged(graph, moved).Count > 0 || Invalid(moved) is not null)
         {
             // Can't happen by the rules above; if it does, say so rather than change the graph.
-            return new MoveOutcome(s, $"{name} couldn't be carried without changing what a node uses, so it wasn't moved.", []);
+            return (null, $"{name} couldn't be carried without changing what a node uses, so it wasn't moved.");
         }
 
-        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), place.Node.Id), null, []);
+        return (moved, null);
     }
 
-    /// <summary>Runs of nodes each working on the one before: such a node is glued to the one before it.</summary>
-    private static List<List<int>> Units(Graph graph, IReadOnlyList<Node> nodes)
-    {
-        var units = new List<List<int>>();
-        for (var i = 0; i < nodes.Count; i++)
-        {
-            if (i > 0 && Joined(graph, nodes, i))
-            {
-                units[^1].Add(i);
-            }
-            else
-            {
-                units.Add([i]);
-            }
-        }
-
-        return units;
-    }
-
-    /// <summary>Whether the block's first node works on what the block starts from, which holds it first.</summary>
-    private static bool Pinned(Graph graph, IReadOnlyList<Node> nodes) => nodes.Count > 0 && Joined(graph, nodes, 0);
-
-    // ----- Re-link: one place, named references permitting; reports the nodes whose input changes.
-
-    private static MoveOutcome Relink(AppState s, NodePlace place, int to, Dependencies before)
-    {
-        var id = place.Node.Id;
-        var raised = Raise(s.Graph);
-        var moved = Lower(References.Rewrite(raised, raised.Move(id, to - place.Index)).Graph);
-        if (Invalid(moved) is { } bad)
-        {
-            return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} can't move there: {bad}.", []);
-        }
-
-        return new MoveOutcome(Commands.Edit(s, Names.OnDemand(moved, Registry.Default), id), null, Changed(s.Graph, moved, before));
-    }
+    // ----- Splice: out as a delete would take it, in as an add would put it
 
     /// <summary>
-    /// What an input that works on the node before becomes while a node is moved alone: "the node before, whichever it
-    /// is when the move is done". Inputs are references by id (D1 of docs/format-4.md), so no move changes one by
-    /// itself; but moving a node alone (Shift) has always meant that the rows joined by the rail work on whichever row
-    /// is before them afterwards, asked about first, and it keeps that meaning until the splice of F4 replaces it.
-    /// This is never in a graph a move returns: <see cref="Raise"/> puts it in and <see cref="Lower"/> takes it out.
+    /// Splices a node (Shift; F4 of docs/format-4.md, worked case 10): it is taken out of its chain as a delete takes a
+    /// node out (<see cref="Deleting.Plan"/>: its users are handed its base, or left missing where that doesn't fit), and
+    /// put in before <paramref name="before"/> (or at the end of the block) as an add puts a node in: its base becomes
+    /// what is before its new place (<see cref="Chains.Lead"/>'s rule 1, or for a Join, a Cut or an Intersect
+    /// <see cref="Chains.Target"/>'s rule 2), and it takes that node's place for everything below
+    /// (<see cref="Chains.TakePlace"/>, rule 3). Only a node with a base can be spliced. Everything it changes is in the
+    /// state's <see cref="AppState.Told"/>, and asked first (<see cref="MoveOutcome.Question"/>).
     /// </summary>
-    private sealed record WhicheverIsBefore : Argument
+    public static MoveOutcome Splice(AppState s, NodeId id, NodeId? owner, string? block, NodeId? before, string where)
     {
-        public static WhicheverIsBefore Instance { get; } = new();
+        var graph = s.Graph;
+        if (graph.Find(id) is not { } place)
+        {
+            return new MoveOutcome(s, "There's no such node to move.", []);
+        }
+
+        var name = Capital(Called(graph, id));
+        var operation = Commands.OperationOf(graph, Registry, place.Node.Operation);
+        if (operation is null || Chains.BaseOf(graph, Registry, place.Node) is not var (parameter, _))
+        {
+            return new MoveOutcome(s, $"{name} can't be spliced: it doesn't carry on a shape it works on, so there is nothing to hand on. Move it without Shift.", []);
+        }
+
+        if (owner is { } o && (o == id || References.Holds(graph, id, o)))
+        {
+            return new MoveOutcome(s, $"{name} can't go inside itself.", []);
+        }
+
+        // Out, as a delete would take it: its users handed its base.
+        var plan = Deleting.Plan(graph, Registry, id)!;
+        var put = Put(plan.After, [place.Node], owner, block, before, place.Function?.Id);
+        var (moved, lost) = References.Rewrite(graph, put);
+        if (lost.Count > 0)
+        {
+            var (user, target) = lost[0];
+            return new MoveOutcome(s, $"{name} can't be spliced {where}: {Called(graph, user)} uses {Called(graph, target)}, and couldn't reach it there.", []);
+        }
+
+        // In, as an add would put it: its base what is before its new place.
+        var at = moved.Find(id)!;
+        var spot = Spot.Above(at);
+        var written = Chains.BaseOf(moved, Registry, at.Node)!.Value.Reference;
+        var given = Commands.Swappable(operation) is var (tool, _) && at.Node.Arguments.GetValueOrDefault(tool) is { } toolArgument
+            ? Chains.Target(moved, Registry, parameter, toolArgument, spot)
+            : Chains.Above(moved, Registry, spot).FirstOrDefault(c => Chains.Fits(operation, parameter, c.Gives))?.Reference;
+        if (given is null)
+        {
+            return new MoveOutcome(s, $"{name} can't be spliced {where}: nothing above it there gives what its {parameter.DisplayName.ToLowerInvariant()} takes.", []);
+        }
+
+        var own = new List<InputChange>();
+        var node = at.Node;
+        foreach (var (key, argument) in at.Node.Arguments)
+        {
+            var now = Rebased(argument, written, given);
+            if (!ReferenceEquals(now, argument))
+            {
+                node = node.WithArgument(key, now);
+                own.Add(new InputChange(id, key, argument, now));
+            }
+        }
+
+        var (placed, below) = Chains.TakePlace(moved.Replace(node), Registry, id);
+        if (Invalid(placed) is { } bad)
+        {
+            return new MoveOutcome(s, $"{name} can't be spliced {where}: {bad}.", []);
+        }
+
+        // One account: an input handed on and then given the node again is no change at all.
+        var changes = new List<InputChange>(own);
+        Merge(changes, plan.Told.Changes);
+        Merge(changes, below);
+        changes.RemoveAll(c => Equals(c.Was, c.Now));
+        var told = new Told
+        {
+            Moved = id, Changes = changes, Missing = plan.Told.Missing, Owners = Owners(graph, placed, Registry),
+            Unused = [.. plan.Told.Unused, .. below.Count == 0 && Deleting.Unused(placed, Registry, id) ? [id] : Array.Empty<NodeId>()],
+        };
+        if (!told.Any)
+        {
+            told = null;
+        }
+        else
+        {
+            placed = placed.EnsureNamed(id, operation.NameStem ?? "node"); // a message names it
+        }
+
+        var graphAfter = Names.OnDemand(placed, Registry);
+        var state = Commands.Edit(s, graphAfter, id, told);
+        var asks = told is not null && (told.Inputs.Any() || told.Owners.Count > 0);
+        return new MoveOutcome(state, null, told is null ? [] : [.. told.Marked, .. told.Owners.Select(w => w.Owner).OfType<NodeId>()])
+        {
+            Spliced = true,
+            Question = asks ? $"Splice {Called(graphAfter, id)}? {string.Join("; ", Telling.Will(graphAfter, Registry, told!, instead: false))}." : null,
+        };
+
+        // A change made earlier to the same input is one change: from what it was first to what it is last.
+        static void Merge(List<InputChange> into, IEnumerable<InputChange> more)
+        {
+            foreach (var change in more)
+            {
+                var k = into.FindIndex(c => c.Node == change.Node && c.Parameter == change.Parameter);
+                if (k < 0)
+                {
+                    into.Add(change);
+                }
+                else
+                {
+                    into[k] = into[k] with { Now = change.Now };
+                }
+            }
+        }
     }
 
-    /// <summary>The graph with each joining input that refers to the node before (<see cref="Tree.Joined"/>) held as
-    /// <see cref="WhicheverIsBefore"/>, to be moved.</summary>
-    private static Graph Raise(Graph graph)
+    /// <summary>An argument with each plain use of the node's old base (its base input, and a selector's solid written
+    /// in another) given the new one: a fillet's edges are of the solid it rounds.</summary>
+    private static Argument Rebased(Argument argument, Argument was, Argument now)
     {
-        var raised = graph;
-        foreach (var node in Tree.AllNodes(graph))
+        if (argument.Equals(was))
         {
-            if (Tree.Before(graph, node.Id) is not { } before)
+            return now;
+        }
+
+        if (argument is not Call call)
+        {
+            return argument;
+        }
+
+        var arguments = call.Arguments;
+        foreach (var (key, inner) in call.Arguments)
+        {
+            var again = Rebased(inner, was, now);
+            if (!ReferenceEquals(again, inner))
+            {
+                arguments = arguments.SetItem(key, again);
+            }
+        }
+
+        return ReferenceEquals(arguments, call.Arguments) ? call : call with { Arguments = arguments };
+    }
+
+    // ----- What a block's owner gives
+
+    /// <summary>
+    /// What blocks' owners give differently after a move (F4 of docs/format-4.md): an if's branch, a switch's case, a
+    /// loop's body or condition, or a function, whose last node is its result; a group, whose last shape is its shape; a
+    /// list, whose items are its value, in number and in order. A sketch is solved as one, whatever its order.
+    /// </summary>
+    public static IReadOnlyList<OwnerChange> Owners(Graph before, Graph after, Registry registry)
+    {
+        var changes = new List<OwnerChange>();
+        foreach (var node in Tree.AllNodes(after).Where(n => n.Blocks.Count > 0 && n.Operation != Flow.Sketch))
+        {
+            if (before.Find(node.Id)?.Node is not { } was)
             {
                 continue;
             }
 
-            var held = Tree.WithLeads(graph, Registry.Default, node, (r, _) => r.Node == before ? WhicheverIsBefore.Instance : r);
-            if (!ReferenceEquals(held, node))
+            if (node.Operation == Flow.List)
             {
-                raised = raised.Replace(held);
+                var (items, old) = (node.Block("items")?.Nodes ?? [], was.Block("items")?.Nodes ?? []);
+                if (!items.Select(n => n.Id).SequenceEqual(old.Select(n => n.Id)))
+                {
+                    changes.Add(new OwnerChange(node.Id, null, "items", OwnerGives.Items, null, items.Count, Reordered: items.Count == old.Count));
+                }
             }
-        }
-
-        return raised;
-    }
-
-    /// <summary>The moved graph with each input held by <see cref="Raise"/> a reference to the node now before it; or,
-    /// where nothing is before it now, taken away, so that the node says what it needs.</summary>
-    private static Graph Lower(Graph graph)
-    {
-        var lowered = graph;
-        foreach (var node in Tree.AllNodes(graph))
-        {
-            var before = Tree.Before(graph, node.Id);
-            var arguments = Lowered(node.Arguments, before);
-            if (!ReferenceEquals(arguments, node.Arguments))
+            else if (node.Operation == Flow.Group)
             {
-                lowered = lowered.Replace(node with { Arguments = arguments });
+                var shape = Flow.ShapeOf(node, registry.Find)?.Id;
+                if (shape != Flow.ShapeOf(was, registry.Find)?.Id)
+                {
+                    changes.Add(new OwnerChange(node.Id, null, "nodes", OwnerGives.Shape, shape));
+                }
             }
-        }
-
-        return lowered;
-    }
-
-    private static Schematiq.Collections.ISchematiqDictionary<string, Argument> Lowered(Schematiq.Collections.ISchematiqDictionary<string, Argument> arguments, NodeId? before)
-    {
-        var result = arguments;
-        foreach (var (name, argument) in arguments)
-        {
-            switch (argument)
+            else if (Flow.TakesFrom(node.Operation))
             {
-                case WhicheverIsBefore:
-                    result = before is { } b ? result.SetItem(name, new NodeReference(b)) : result.Remove(name);
-                    break;
-                case Call call:
-                    var inner = Lowered(call.Arguments, before);
-                    if (!ReferenceEquals(inner, call.Arguments))
+                foreach (var block in node.Blocks)
+                {
+                    var last = block.Nodes.Count > 0 ? block.Nodes[^1].Id : (NodeId?)null;
+                    var old = was.Block(block.Name) is { Nodes.Count: > 0 } b ? b.Nodes[^1].Id : (NodeId?)null;
+                    if (last != old)
                     {
-                        result = result.SetItem(name, call with { Arguments = inner });
+                        var gives = node.Operation is Flow.While or Flow.Until && block.Name == "condition" ? OwnerGives.Condition : OwnerGives.Result;
+                        changes.Add(new OwnerChange(node.Id, null, block.Name, gives, last));
                     }
-
-                    break;
+                }
             }
         }
 
-        return result;
+        foreach (var function in after.Functions)
+        {
+            var last = function.Body.Count > 0 ? function.Body[^1].Id : (NodeId?)null;
+            if (before.Function(function.Id) is { } was && last != (was.Body.Count > 0 ? was.Body[^1].Id : null))
+            {
+                changes.Add(new OwnerChange(null, function.Id, "", OwnerGives.Result, last));
+            }
+        }
+
+        return changes;
     }
 
     // ----- The graph's checks
 
-    /// <summary>The nodes whose inputs differ between two graphs.</summary>
-    public static IReadOnlyList<NodeId> Changed(Graph from, Graph to, Dependencies? before = null) => References.Changed(from, to);
+    /// <summary>The nodes whose uses differ between two graphs: their inputs, or what makes their result.</summary>
+    public static IReadOnlyList<NodeId> Changed(Graph from, Graph to) => References.Changed(from, to);
 
     /// <summary>
     /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay in
@@ -685,7 +769,8 @@ public static class Moves
         return null;
     }
 
-    /// <summary>Why a graph is invalid (a named reference to a node it can't see, such as one below it), or null.</summary>
+    /// <summary>Why a graph is invalid (a reference to a node it can't see, such as one below it, or a loop's variable
+    /// outside that loop), or null.</summary>
     public static string? Invalid(Graph graph)
     {
         if (SketchProblem(graph) is { } sketch)
@@ -700,12 +785,27 @@ public static class Moves
             {
                 if (!visible.Contains(target) && graph.Find(target) is not null)
                 {
-                    return $"{Called(graph, node.Id)} uses {Called(graph, target)}, which would be below it";
+                    return $"{Called(graph, node.Id)} uses {Called(graph, target)}, which would be {(Below(graph, node.Id, target) ? "below it" : "out of its sight")}";
+                }
+            }
+
+            foreach (var loop in Variables(node.Arguments.Values))
+            {
+                if (!References.Holds(graph, loop, node.Id) && graph.Find(loop) is not null)
+                {
+                    return $"{Called(graph, node.Id)} uses the count of {Called(graph, loop)}, and would be outside it";
                 }
             }
         }
 
         return null;
+    }
+
+    // Whether a node comes after another in reading order (in the same graph or function).
+    private static bool Below(Graph graph, NodeId from, NodeId target)
+    {
+        var order = Tree.AllNodes(graph).Select(n => n.Id).ToList();
+        return order.IndexOf(target) > order.IndexOf(from);
     }
 
     private static IEnumerable<NodeId> Named(IEnumerable<Argument> arguments)
@@ -735,7 +835,28 @@ public static class Moves
         }
     }
 
-    /// <summary>The run of nodes a node is in, each working on the one before (just the node, if none), in order.</summary>
+    private static IEnumerable<NodeId> Variables(IEnumerable<Argument> arguments)
+    {
+        foreach (var a in arguments)
+        {
+            switch (a)
+            {
+                case LoopVariable v:
+                    yield return v.Loop;
+                    break;
+                case Call c:
+                    foreach (var n in Variables(c.Arguments.Values))
+                    {
+                        yield return n;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The run of nodes a node is in, each working on the one before (just the node, if none), in order: a
+    /// picture the list draws (its rail), not something that moves together.</summary>
     public static IReadOnlyList<NodeId> Run(Graph graph, NodeId id)
     {
         if (graph.Find(id) is not { } place)
@@ -761,7 +882,7 @@ public static class Moves
     /// <summary>
     /// Whether the node at a place in a block works on the node before it (<see cref="Tree.Joined"/>): the one before
     /// it in the block, or, for the block's first node, what the block starts from (<see cref="Tree.Before"/>). Such
-    /// nodes make a run: the list joins them by its rail, and a run moves together.
+    /// nodes make a run, which the list joins by its rail.
     /// </summary>
     public static bool Joined(Graph graph, IReadOnlyList<Node> nodes, int index, Registry? registry = null) =>
         Tree.Joined(graph, registry ?? Registry.Default, nodes[index], index > 0 ? nodes[index - 1].Id : Tree.Before(graph, nodes[index].Id));
