@@ -452,7 +452,7 @@ public sealed class ViewerSession
 
     /// <summary>What was grabbed is let go: where (null if off the plane), and whether it moved; if not, it was a click,
     /// and <see cref="PlaneClicked"/> follows.</summary>
-    public event Action<Vector3?, bool>? PlaneDropped;
+    public event Action<Vector3?, bool, Modifiers>? PlaneDropped;
 
     private bool _grabbing, _grabMoved;
 
@@ -1433,7 +1433,7 @@ public sealed class ViewerSession
             var moved = _grabMoved;
             (_button, _grabbing, _grabMoved) = (null, false, false);
             var at = OnPlane(x, y);
-            PlaneDropped?.Invoke(at, moved);
+            PlaneDropped?.Invoke(at, moved, modifiers);
             if (!moved && at is { } point)
             {
                 PlaneClick(point, x, y, modifiers);

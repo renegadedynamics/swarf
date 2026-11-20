@@ -81,6 +81,11 @@ public sealed partial class ModelView : UserControl
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
+        // What letting go here would join it to, a mark and a word, as a click shows it.
+        var tolerance = Session.WorldPerPixel(new System.Numerics.Vector3((float)to.X, (float)to.Y, 0)) * 8;
+        var hover = Session.Colours.Hover;
+        Session.Notes = [.. _sketchNotes, .. SketchCommands.DropWords(_store.State, _grab, to, tolerance, !AltHeld)
+                                                         .Select(w => new Note(new System.Numerics.Vector3((float)w.At.X, (float)w.At.Y, 0), w.Words, hover))];
         _facesWanted = _grab;
         if (!_facesBusy)
         {
@@ -396,7 +401,7 @@ public sealed partial class ModelView : UserControl
                 Dispatcher.UIThread.Post(DragStep, DispatcherPriority.Background);
             }
         };
-        Session.PlaneDropped += (at, moved) =>
+        Session.PlaneDropped += (at, moved, modifiers) =>
         {
             if (_labelGrab is { } label)
             {
@@ -419,8 +424,12 @@ public sealed partial class ModelView : UserControl
 
             if (moved && grab is not null)
             {
+                // Let go on a point (an end, a centre, a middle, a line): joined to it, as a click there would be, unless
+                // Alt is held or it would over-constrain the sketch.
                 _sketchKey = null; // drawn afresh from the node once it's worked out
-                _store.Dispatch(st => SketchCommands.Drop(st, grab));
+                var dropped = at is { } d ? new Kerf.Geometry.Point2D(d.X, d.Y) : (Kerf.Geometry.Point2D?)null;
+                var tolerance = at is { } p ? Session.WorldPerPixel(p) * 8 : 0;
+                _store.Dispatch(st => SketchCommands.Drop(st, grab, dropped, tolerance, !modifiers.HasFlag(Modifiers.Alt)));
             }
         };
         Session.PlanePointer += point =>
@@ -1308,7 +1317,8 @@ public sealed partial class ModelView : UserControl
         }
 
         var tolerance = Session.WorldPerPixel(pointer) * 8;
-        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: true);
+        // Alt held: nothing inferred, as a click with it held infers nothing.
+        var (strokes, notes) = SketchCommands.Preview(_store.State, new Kerf.Geometry.Point2D(pointer.X, pointer.Y), tolerance, snapping: !AltHeld);
         var hover = Session.Colours.Hover;
         Session.Marks = [.. _sketchMarks, .. Styled(strokes, _ => hover)];
         Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(n.At, n.Text, hover))];

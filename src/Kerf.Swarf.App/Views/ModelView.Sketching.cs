@@ -17,6 +17,27 @@ public sealed partial class ModelView
     private string? DimensionAt(System.Numerics.Vector3 point) =>
         Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count ? _sketchNoteSources[note].Dimension : null;
 
+    /// <summary>Whether Alt is held, so the preview infers nothing, as a click then infers nothing (C15: Alt draws exactly
+    /// where you click). Kept from the window's keys, as a pointer's move doesn't say which keys are held.</summary>
+    public bool AltHeld
+    {
+        get => _altHeld;
+        private set
+        {
+            if (_altHeld != value)
+            {
+                _altHeld = value;
+                ShowPreview();
+            }
+        }
+    }
+
+    private bool _altHeld;
+
+    /// <summary>A key pressed or let go anywhere in the window: whether Alt is held now.</summary>
+    public void KeyHeld(KeyEventArgs e, bool down) =>
+        AltHeld = e.Key is Key.LeftAlt or Key.RightAlt ? down : e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
     /// <summary>Whether one dimension is selected in the sketch, and nothing is being typed: Enter opens it to type over.</summary>
     public bool DimensionSelected =>
         _store.State.Sketching is { Selected: [_], Editing: null } && SketchCommands.Offers(_store.State).Any(o => o.Id == "edit");

@@ -310,6 +310,7 @@ public sealed partial class MainView
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
         if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
         {

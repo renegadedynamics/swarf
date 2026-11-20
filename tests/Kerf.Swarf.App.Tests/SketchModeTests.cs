@@ -234,8 +234,8 @@ public sealed class SketchModeTests
         await Click(store, 40, 20); // the top right corner
         var (strokes, notes) = SketchCommands.Preview(store.State, new Point2D(60.2, 20.5), 1, snapping: true);
         Assert.Single(strokes);
-        Assert.Contains(notes, n => n.Text == "H");
+        Assert.Contains(notes, n => n.Text == "H Horizontal");
         (_, notes) = SketchCommands.Preview(store.State, new Point2D(0.3, 0.2), 1, snapping: true);
-        Assert.Contains(notes, n => n.Text == "●"); // over the origin corner: it would join it
+        Assert.Contains(notes, n => n.Text == "● End"); // over the origin corner: it would join it
     }
 }

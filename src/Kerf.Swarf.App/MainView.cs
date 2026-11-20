@@ -265,6 +265,7 @@ public sealed partial class MainView : UserControl
     // Shift pressed or let go while dragging a node changes how it moves, shown at once.
     private void OnKeyUp(object? sender, KeyEventArgs e)
     {
+        Model.KeyHeld(e, down: false);
         if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
         {
             _graph.Alone(false);

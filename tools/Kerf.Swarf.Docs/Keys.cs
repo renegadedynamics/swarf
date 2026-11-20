@@ -308,6 +308,7 @@ public static class Keys
         "OemOpenBrackets" => "[",
         "OemCloseBrackets" => "]",
         "LeftShift" or "RightShift" => "Shift",
+        "LeftAlt" or "RightAlt" => "Alt",
         "D5" or "NumPad5" => "5",
         _ => key,
     };

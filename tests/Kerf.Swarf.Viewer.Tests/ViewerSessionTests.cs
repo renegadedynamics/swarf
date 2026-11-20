@@ -245,7 +245,7 @@ public sealed class ViewerSessionTests
         (Vector3? At, bool Moved)? dropped = null;
         var clicks = 0;
         _session.PlaneDragged += dragged.Add;
-        _session.PlaneDropped += (at, moved) => dropped = (at, moved);
+        _session.PlaneDropped += (at, moved, _) => dropped = (at, moved);
         _session.PlaneClicked += (_, _) => clicks++;
         var pose = _session.Camera.Pose;
         var a = At(new Vector3(0, 0, 5));

@@ -1,0 +1,156 @@
+using Kerf.Geometry;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// Inference while drawing (C20): as the pointer nears them, a click snaps to an end, a centre, a line's or an arc's
+/// middle, the origin, or a point along a line or a curve, and a line drawn is made horizontal, vertical, perpendicular,
+/// parallel or tangent to what's nearby. What will be added is shown before the click, a mark and a word, and the click
+/// adds exactly that, so the relation holds afterwards; never what would over-constrain the sketch.
+/// </summary>
+public sealed class SketchInferenceTests
+{
+    private static async Task<PumpedStore> Drawing(SketchTool tool, string drawing)
+    {
+        var store = new PumpedStore();
+        var node = SketchNodes.Create(drawing);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
+        store.Dispatch(s => SketchCommands.Tool(s, tool));
+        await store.Settle();
+        return store;
+    }
+
+    private static string Text(AppState s) => SketchNodes.Text(s.Graph.Nodes[0]).Text;
+
+    private static IReadOnlyList<string> Words(PumpedStore store, double x, double y, bool snapping = true) =>
+        [.. SketchCommands.Preview(store.State, new Point2D(x, y), 1, snapping).Notes.Select(n => n.Text)];
+
+    private static async Task Click(PumpedStore store, double x, double y, bool snapping = true)
+    {
+        store.Dispatch(s => SketchCommands.Click(s, new Point2D(x, y), tolerance: 1, snapping, adding: false));
+        await store.Settle();
+    }
+
+    private static string State(PumpedStore store) => SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.State;
+
+    private const string Fixed45 = "line a (0, 0) (30, 30)\nfix a";
+
+    [Fact]
+    public async Task A_point_near_a_lines_middle_is_held_there_and_near_the_line_is_held_on_it()
+    {
+        var store = await Drawing(SketchTool.Point, "line a (0, 0) (40, 0)\nfix a");
+        Assert.Contains("M Midpoint", Words(store, 20.3, 0.4));
+        await Click(store, 20.3, 0.4);
+        Assert.Contains("midpoint point1 a", Text(store.State));
+
+        Assert.Contains("∈ On", Words(store, 9, 0.5));
+        await Click(store, 9, 0.5);
+        Assert.Contains("on point2 a", Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_click_near_the_origin_holds_the_point_there()
+    {
+        var store = await Drawing(SketchTool.Line, "line a (20, 20) (40, 20)\nfix a");
+        Assert.Contains("+ Origin", Words(store, 0.3, -0.2));
+        await Click(store, 0.3, -0.2);
+        await Click(store, 10, 30);
+        Assert.Contains("fix line1.start at (0, 0)", Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_line_from_a_lines_end_at_right_angles_is_held_perpendicular_to_it()
+    {
+        var store = await Drawing(SketchTool.Line, Fixed45);
+        await Click(store, 30.2, 29.9); // a's end
+        Assert.Contains("⊥ Perpendicular", Words(store, 40, 20.3));
+        await Click(store, 40, 20.3);
+        var text = Text(store.State);
+        Assert.Contains("coincident a.end line1.start", text);
+        Assert.Contains("perpendicular line1 a", text);
+    }
+
+    [Fact]
+    public async Task A_line_drawn_beside_another_and_nearly_along_it_is_held_parallel()
+    {
+        var store = await Drawing(SketchTool.Line, Fixed45);
+        await Click(store, 10, 2);
+        Assert.Contains("∥ Parallel", Words(store, 28, 21));
+        await Click(store, 28, 21);
+        Assert.Contains("parallel line1 a", Text(store.State));
+    }
+
+    [Fact]
+    public async Task A_line_carrying_on_from_an_arcs_end_smoothly_is_held_tangent()
+    {
+        var store = await Drawing(SketchTool.Line, "arc d (0, 0) (10, 0) (7.071, 7.071)\nfix d");
+        await Click(store, 7.071, 7.071); // the arc's end: it leaves at 135°
+        Assert.Contains("T Tangent", Words(store, -2.929, 17.3));
+        await Click(store, -2.929, 17.3);
+        Assert.Contains("tangent d line1", Text(store.State));
+    }
+
+    [Fact]
+    public async Task What_would_over_constrain_the_sketch_is_neither_offered_nor_added()
+    {
+        // From one held corner of the rectangle to the other along its bottom: joined at both ends, the line is already
+        // level, so Horizontal would be redundant.
+        var store = await Drawing(SketchTool.Line, Core.Sketching.Drawing.Rectangle);
+        await Click(store, 0.1, 0.2);
+        var words = Words(store, 39.9, 0.2);
+        Assert.Contains("● End", words);
+        Assert.DoesNotContain("H Horizontal", words);
+        await Click(store, 39.9, 0.2);
+        var text = Text(store.State);
+        Assert.Contains("line line1", text);
+        Assert.DoesNotContain("horizontal line1", text);
+        Assert.Contains("coincident bottom.end line1.end", text);
+        Assert.DoesNotContain("Not solved", State(store));
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    [Fact]
+    public async Task Holding_Alt_infers_nothing()
+    {
+        var store = await Drawing(SketchTool.Point, "line a (0, 0) (40, 0)\nfix a");
+        Assert.Empty(Words(store, 20.3, 0.4, snapping: false));
+        await Click(store, 20.3, 0.4, snapping: false);
+        Assert.DoesNotContain("midpoint", Text(store.State));
+    }
+
+    /// <summary>A point dragged and let go on another is joined to it, as a click there would be, in the same undo step as
+    /// the move; with Alt held, or where the join would over-constrain the sketch, it's only moved.</summary>
+    [Fact]
+    public async Task A_point_dragged_onto_another_and_let_go_is_joined_to_it()
+    {
+        var store = await Drawing(SketchTool.Select, "line a (0, 0) (10, 0)\nfix a\nline b (20, 5) (30, 5)\nfix b.end");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(20.1, 5), tolerance: 1));
+        Assert.Equal(["b.start"], grab.Points);
+        grab = SketchCommands.DragTo(grab, new Point2D(10.3, 0.2));
+        Assert.Equal([("● End", new Point2D(10, 0))], SketchCommands.DropWords(store.State, grab, new Point2D(10.3, 0.2), 1, snapping: true));
+        Assert.Empty(SketchCommands.DropWords(store.State, grab, new Point2D(10.3, 0.2), 1, snapping: false));
+
+        var undos = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(10.3, 0.2), 1, snapping: true));
+        await store.Settle();
+        Assert.Contains("coincident a.end b.start", Text(store.State));
+        Assert.Equal(undos + 1, store.State.History.Undo.Count);
+        var b = Assert.IsType<Kerf.Sketching.SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("b"));
+        Assert.Equal(10, b.Start.X, 6);
+    }
+
+    [Fact]
+    public async Task A_point_dragged_onto_another_it_cant_join_is_only_moved()
+    {
+        // b's start is held by its own fix: joining it to a's end too would clash, so it isn't offered or added.
+        var store = await Drawing(SketchTool.Select, "line a (0, 0) (10, 0)\nfix a\nline b (20, 5) (30, 5)\nfix b.end\nhorizontal b");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(20.1, 5), tolerance: 1));
+        grab = SketchCommands.DragTo(grab, new Point2D(10.3, 0.2)); // b stays level, so its start stays at y = 5
+        Assert.Empty(SketchCommands.DropWords(store.State, grab, new Point2D(10, 0.2), 6, snapping: true));
+    }
+}

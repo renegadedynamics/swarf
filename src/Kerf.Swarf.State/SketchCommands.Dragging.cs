@@ -52,9 +52,78 @@ public static partial class SketchCommands
         return solved.TryGetValue(out var solution) ? grab with { Last = solution.Sketch, Solution = solution } : grab;
     }
 
-    /// <summary>Lets go: the drawing written with where the drag left everything, one undo step. Nothing if it didn't move.</summary>
-    public static AppState Drop(AppState s, SketchGrab grab) =>
-        Unmoved(grab.First, grab.Solution) ? s : Edit(s, grab.Node, (sketch, ids) => SketchNodes.WithPositions(sketch, grab.Solution, ids));
+    /// <summary>
+    /// Lets go: the drawing written with where the drag left everything, one undo step; nothing if it didn't move. A
+    /// single point let go where a click would snap (another point, a middle, a line or a curve, the origin: inference,
+    /// C20) is held there too, in the same step, unless <paramref name="snapping"/> is false (Alt held) or that would
+    /// over-constrain the sketch.
+    /// </summary>
+    public static AppState Drop(AppState s, SketchGrab grab, Point2D? at = null, double tolerance = 0, bool snapping = false)
+    {
+        if (Unmoved(grab.First, grab.Solution))
+        {
+            return s;
+        }
+
+        var join = at is { } point ? DropJoin(s, grab, point, tolerance, snapping) : null;
+        return Edit(s, grab.Node, (sketch, ids) =>
+        {
+            var moved = SketchNodes.WithPositions(sketch, grab.Solution, ids);
+            return join is null ? moved : SketchNodes.Add(moved, [join.Value.Line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
+        });
+    }
+
+    /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it: none if
+    /// it wouldn't (more than one point grabbed, nothing there, Alt held, or it would over-constrain the sketch).</summary>
+    public static IReadOnlyList<(string Words, Point2D At)> DropWords(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping) =>
+        DropJoin(s, grab, at, tolerance, snapping) is { } join && Word(join.Click) is { } word ? [(word, join.Click.At)] : [];
+
+    // The line of the drawing that holds a dragged point where it's let go, and the click it's inferred from; or none.
+    private static (string Line, SketchClick Click)? DropJoin(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping)
+    {
+        if (grab.Points is not [var point] || !snapping)
+        {
+            return null;
+        }
+
+        // Snapped among the sketch as the drag left it, never to the dragged point's own entity.
+        var view = SketchView.OfDrag(grab.Drawing, grab.Solution, new HashSet<string>(StringComparer.Ordinal));
+        var click = Snap(view, at, tolerance, snapping: true, except: point.Split('.')[0]);
+        string? line = click switch
+        {
+            { Relation: "midpoint", Reference: { } curve } => $"midpoint {point} {curve}",
+            { Relation: "on", Reference: { } curve } => $"on {point} {curve}",
+            { Relation: "origin" } => $"fix {point} at (0, 0)",
+            { Reference: { } joined } => $"coincident {joined} {point}",
+            _ => null,
+        };
+        if (line is null || s.Graph.Find(grab.Node) is not { } place)
+        {
+            return null;
+        }
+
+        // Asked of the sketch as it will be once let go, once for each graph, point and join (where it is doesn't change
+        // whether it holds without over-constraining, so a drag doesn't solve twice more each step).
+        var key = $"drop {point}\n{line}";
+        var asked = Admissions.GetOrCreateValue(s.Graph);
+        lock (asked)
+        {
+            if (asked.TryGetValue(key, out var known))
+            {
+                return known.Count > 0 ? (line, click) : null;
+            }
+        }
+
+        var moved = SketchNodes.WithPositions(place.Node, grab.Solution, SketchText.Ids(s.Graph, place.Node));
+        var trial = s with { Graph = s.Graph.Replace(moved) };
+        var held = Refusal(trial with { Results = s.Results, ResultsOf = trial.Graph }, grab.Node, [line]) is null;
+        lock (asked)
+        {
+            asked[key] = held ? [line] : [];
+        }
+
+        return held ? (line, click) : null;
+    }
 
     /// <summary>
     /// Whether every entity is where it was, to a millionth of a millimetre (the drawing is written to a thousandth). By
@@ -128,9 +197,10 @@ public static partial class SketchCommands
         var strokes = new List<SketchStroke>();
         var notes = new List<SketchNote>();
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
-        if (at.Reference is not null)
+        // What the click would infer, a mark and a word each (never colour alone), only what it would really add.
+        foreach (var (words, where) in Inferred(s, pointer, tolerance, snapping))
         {
-            notes.Add(new SketchNote(V(at.At), "●", SketchMark.Preview));
+            notes.Add(new SketchNote(V(where), words, SketchMark.Preview));
         }
 
         var c = m.Clicks;
@@ -138,11 +208,6 @@ public static partial class SketchCommands
         {
             case SketchTool.Line when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
-                if (snapping && Square(c[0].At, at.At) is { } square)
-                {
-                    notes.Add(new SketchNote((V(c[0].At) + V(at.At)) / 2, square == "horizontal" ? "H" : "V", SketchMark.Preview));
-                }
-
                 break;
             case SketchTool.Rectangle when c.Count == 1:
             {
