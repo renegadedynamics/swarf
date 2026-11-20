@@ -54,13 +54,15 @@ public sealed partial class MainView : UserControl
         _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply);
-        var inspector = _inspector = new Inspector(store)
+        var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace,
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
+        // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
+        Model.Measures.Failed += message => ShowMessage(message);
         Model.Problems.Home = () => _graph.Focus();
         Chat = Chats?.Invoke(this);
 

@@ -84,6 +84,8 @@ public sealed class PaletteSearchTests
     [InlineData("spiral", "Helix", "spiral")]
     [InlineData("help", "Open the guide", "help")]
     [InlineData("zoom", "Fit the model in the view", "zoom to fit")]
+    [InlineData("measure", "Pin the measurement", "measure")] // measuring is no longer absent: picking measures
+    [InlineData("ruler", "Pin the measurement", "ruler")]
     // Typing errors.
     [InlineData("filet", "Fillet", null)]
     [InlineData("chamfre", "Chamfer", null)]
@@ -208,7 +210,6 @@ public sealed class PaletteSearchTests
     [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
     [InlineData("import", new[] { "Open…", "Open the guide" })]
     [InlineData("step import", new[] { "Open…", "Open the guide" })]
-    [InlineData("measure", new string[0])]
     [InlineData("trim", new[] { "Regions" })]
     [InlineData("spline", new[] { "Loft" })]
     [InlineData("ellipse", new[] { "Slot" })]

@@ -69,17 +69,25 @@ public sealed partial class Inspector : UserControl
     /// </summary>
     public Action<Func<AppState, Deletion?>, Func<AppState, AppState>>? AskFirst { get; set; }
 
-    public Inspector(AppStore store)
+    /// <param name="store">The app's state.</param>
+    /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
+    public Inspector(AppStore store, ViewMeasures? measures = null)
     {
         _store = store;
+        var panels = new StackPanel
+        {
+            Margin = new Thickness(Tokens.SpaceM),
+            Spacing = Tokens.SpaceL,
+            Children = { new PicksPanel(store), _parameters, _properties },
+        };
+        if (measures is not null)
+        {
+            panels.Children.Insert(0, new MeasurePanel(measures));
+        }
+
         Content = new ScrollViewer
         {
-            Content = new StackPanel
-            {
-                Margin = new Thickness(Tokens.SpaceM),
-                Spacing = Tokens.SpaceL,
-                Children = { new PicksPanel(store), _parameters, _properties },
-            },
+            Content = panels,
             HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
         };
         store.Changed += (before, after) =>

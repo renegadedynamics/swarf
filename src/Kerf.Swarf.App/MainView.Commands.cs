@@ -208,6 +208,14 @@ public sealed partial class MainView
             new("Focus on the selected shape", "View", Icons.Search, Focus, "Q",
                 Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +
                              "With a list shown, press Q over the shape to focus on."),
+            // Measuring (the roadmap's "Measure and context"): what's picked is measured as it's picked; these keep it.
+            new("Pin the measurement", "Measure", Icons.MoveRight, PinMeasurement, "M",
+                Description: "Keeps what the picks measure (a distance, an angle, a length) drawn in the view while you pick other things, " +
+                             $"or with nothing picked the selected shape's size, up to {ViewMeasures.MostPinned}. Each is measured again when the model changes, " +
+                             "and says so if what it measured is gone or could only be followed by its number. Not saved in the file."),
+            new("Clear the pinned measurements", "Measure", Icons.X, Model.Measures.Clear, "Shift+M"),
+            .. Model.Measures.Pinned.Select(p => new PaletteItem($"Unpin measurement {p.Number} ({(p.Measured.Problem is null ? p.Measured.Headline : p.State == PinState.Working ? "being measured" : "gone")})", "Measure",
+                                                                 Icons.X, () => Model.Measures.Unpin(p.Number))),
             new("List everything under the cursor", "Select", Icons.Search, Model.Session.OpenStack, "L or Alt+wheel"),
             new("Select similar", "Select", Icons.Search, () =>
             {
@@ -233,6 +241,15 @@ public sealed partial class MainView
         if (!Model.Problems.Step(by))
         {
             ShowMessage(Store.State.Evaluating ? "The model is still being worked out: no problems so far." : "There are no problems: every node worked.", error: false);
+        }
+    }
+
+    /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
+    private void PinMeasurement()
+    {
+        if (Model.PinMeasurement() is { } problem)
+        {
+            ShowMessage(problem);
         }
     }
 
@@ -353,6 +370,9 @@ public sealed partial class MainView
             (Key.I, false, false, false, false) => Model.IsolatePicked,
             (Key.A, false, false, false, false) => () => Store.Dispatch(Commands.ShowAll),
             (Key.Q, false, false, false, false) => Focus,
+            // M keeps the measurement on screen; Shift+M clears every one kept (free in sketch mode too, where M is no tool).
+            (Key.M, false, false, false, false) => PinMeasurement,
+            (Key.M, false, true, false, false) => Model.Measures.Clear,
             (Key.L, false, false, false, false) => Model.Session.OpenStack,
             (Key.Escape, false, _, _, false) => () =>
             {

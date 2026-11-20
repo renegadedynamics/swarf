@@ -351,6 +351,29 @@ public sealed class ViewerSession
         return null;
     }
 
+    // ----- Measurements
+
+    /// <summary>
+    /// Measurements drawn in the view (a host command): the one being made and any kept on screen, each a line or an arc
+    /// with its value. Over the model, so a distance through a solid is seen; never picked, never part of the scene's
+    /// bounds (so fitting ignores them), never exported.
+    /// </summary>
+    public IReadOnlyList<MeasureMark> Measures
+    {
+        get => _measures;
+        set
+        {
+            _measures = value;
+            Request();
+        }
+    }
+
+    private IReadOnlyList<MeasureMark> _measures = [];
+
+    /// <summary>Where each measurement's label is on screen as the camera stands (null: behind the camera).</summary>
+    public PixelRect?[] MeasureLabels() =>
+        MeasureLayout.Labels(_measures, p => Camera.Project(p, Width, Height), Scale, ToolbarLayout() is { } toolbar ? [toolbar.Bar] : null);
+
     private IReadOnlyList<ProblemMark> _problemMarks = [];
     private (IReadOnlyList<Vector3> Anchors, IReadOnlyList<bool> Shown)? _anchors;
     private IReadOnlySet<string>? _anchorsHidden;
@@ -1174,6 +1197,7 @@ public sealed class ViewerSession
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
+                Measures = _measures.Count == 0 ? null : new MeasureFrame(_measures, MeasureLabels()),
             });
         }
         catch (Exception e)

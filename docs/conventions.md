@@ -1261,6 +1261,56 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
 - **The status line** keeps the count, the sentence about what's shown and the options; when the sentence doesn't fit
   beside the options it has a line of its own above them.
 
+**C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
+*Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
+reported to him; proposed by Claude).
+
+- **No tool to choose:** picking measures (`Measuring`, App). One edge, one face, one corner; two things, saying what
+  kind of distance it is (straight with its X, Y and Z parts; perpendicular between parallel faces or edges, or from a
+  corner to a face's plane or an edge's line; centre to centre between holes or pins with parallel axes, with the
+  nearest distance between their walls; from a hole's axis to a side or an edge beside it; otherwise nearest) and the
+  angle between faces or straight edges, as seen from where they meet and the other way; several things' totals and the
+  box round them; with nothing picked, the shown shape's size, volume and area. From Kerf's exact geometry, never the
+  view's mesh. It names the node whose result it measured.
+- **Never a figure whose meaning can't be known:** two holes or pins on one axis give their diameters and say they
+  share it. Between two circular edges on it, the distance between their planes (a bore's depth); with a cylindrical
+  face in the pair, no distance along the axis, as a face has no one place on it.
+- **Where:** in the sidebar, above the picks panel (`MeasurePanel`), each figure a button that copies it with its unit;
+  in a few words on the view's status line. The status line is one line of small text that already holds the count,
+  what's shown and the options, and can't hold a dozen copyable figures; the sidebar has the room, and is where the
+  picks already are.
+- **Off the UI thread:** Kerf's measuring (the nearest points of two curved faces can take tens of milliseconds) runs
+  by `ViewMeasures.Scheduler`, `Task.Run` as the meshing does, a test's own in tests. Until a measurement is worked out
+  it's said to be, with no number and nothing drawn. Overtaken work is cancelled where it can be and never queued (only
+  the newest state is measured next), and a result that comes back after the picks, the node, the results or the unit
+  have moved on is dropped, never shown. A pin shown as being measured is always in the next request, so every dropped
+  result is followed by work that covers it. What's measured is measured again only when what can change its answer
+  changes (the node, its shape, the picks, the label or the unit); otherwise its number stays, rather than flickering
+  at each publish of the results. A fault in showing a result is said in place of every number it was to give and in
+  the message bar, and measuring carries on.
+- **Units:** the document's length unit, with it: millimetres to four places, inches to six (so a binary fraction of an
+  inch down to 1/64 in reads back exactly; a finer one is rounded like any length, 1/128 in to 0.007812 in); areas and
+  volumes to two; angles in degrees to four.
+- **Pinned** (M or the sidebar's **Pin**; Shift+M clears; at most five): part of the view (`ViewMeasures`), like what
+  was copied, not the app state, the history or the file, and let go when the document is replaced (opened, an example,
+  new: `AppState.Document`); undo and redo keep them. A pin holds its node, its picks (none: the node's overall size,
+  measured again on the node's result) and the Kerf shapes they were. When the node's result changes it is measured
+  again on the new shape, its picks found as the very same faces, edges or corners (Kerf keeps one an operation left
+  alone); otherwise, or while the node is worked out, has failed or is deleted, it says so, shows no number, and isn't
+  drawn. When its figures change it says what it read before, compared by what's measured in the unit now, so a change
+  of unit or settings alone never does.
+- **Followed by number, a warning:** where a pick isn't the very same element, it's followed by its number only if the
+  shape kept its counts of faces, edges and corners, no other pick found as the very same has moved to another number,
+  and the element of that number has the same kind of geometry and the same neighbours by number (a face's edges, an
+  edge's corners, a corner's edges); anything in doubt, or two picks landing on one element, is not found ("pick
+  again", no number). A pin followed so is a warning until it's pinned again or removed: in the sidebar in the warning
+  colour with its icon and the words "check it is still the one you meant", in the view dashed in the warning colour
+  with its label marked "(check)", and counted on the status line. *Still to do:* once the selector work lands (format
+  4's F5 and F7), pins are to find their picks by the selectors' own rule, not by number.
+- **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
+  measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
+  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
@@ -1295,6 +1345,12 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   dashed and striped, hidden parts faint, labels over everything) with a `Legend`; `HoveredMark` and `MarkHovered`
   link a mark with its mention; `FitMarks` frames them. Like the surroundings they're never picked, never in the
   scene's bounds and never exported; the renderer takes their colours from the host, which takes them from the tokens.
+- *Measuring added* another (C25): `Measures`, each a `MeasureMark` (lines, some dashed, the points measured between,
+  its value in a pill, its colour from the host's tokens), drawn over everything with a halo in the background's colour
+  so it reads on any face in either theme. Never picked, never in the bounds, never exported; its lines built once for
+  a set of marks and freed when the last marks go, its labels' textures freed after the first frame that doesn't draw
+  them (`FrameTextures`), its labels moved down clear of the toolbar beside the picks as they're moved clear of each
+  other.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
