@@ -272,6 +272,11 @@ public static partial class SketchCommands
                 break;
             case SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend:
                 strokes.AddRange(EditPreview(s, m, view, pointer, tolerance));
+                if (m.Tool == SketchTool.Extend && view is not null && ExtendStop(view, pointer, tolerance) is var (stop, words))
+                {
+                    notes.Add(new SketchNote(V(stop), words, SketchMark.Preview));
+                }
+
                 break;
 
             case SketchTool.Slot when c.Count == 1:

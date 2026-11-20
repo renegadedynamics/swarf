@@ -637,6 +637,14 @@ public static partial class SketchCommands
         return Commit(s, m, "Extend", rewrite, $"Extended: {x.Id} now carries on to {cut.By}, joined there.", []);
     }
 
+    /// <summary>Where Extend would stop for a click at the pointer, and what it stops at, in words for the preview: a
+    /// construction line is a wall like any other, so the maker sees before the click that it stops at a centreline short
+    /// of the edge beyond. Null where a click would extend nothing.</summary>
+    public static (Point2D At, string Words)? ExtendStop(SketchView view, Point2D pointer, double tolerance) =>
+        CurveAt(view, pointer, tolerance) is { } x && x is not SketchCircle && Reach(view, x, pointer) is var (_, cut)
+            ? (cut.Point, $"Stops at {cut.By}{(view.Drawing.IsConstruction(cut.By) ? " (construction)" : "")}")
+            : null;
+
     private static IEnumerable<SketchStroke> ExtendPreview(SketchView view, Point2D pointer, double tolerance)
     {
         if (CurveAt(view, pointer, tolerance) is not { } x || x is SketchCircle || Reach(view, x, pointer) is not var (end, cut))

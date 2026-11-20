@@ -349,4 +349,20 @@ public sealed class SketchTrimTests
     }
 
     private static string N(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task Extends_preview_shows_where_it_will_stop_a_construction_line_being_a_wall_too()
+    {
+        // A centreline at x = 20, construction, short of the edge at x = 30: extend stops at the first, and says so first.
+        var store = await Sketching("line a (0, 0) (10, 0)\nline centre (20, -10) (20, 10) construction\nline edge (30, -10) (30, 10)\nfix centre\nfix edge");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Extend));
+        var (strokes, notes) = SketchCommands.Preview(store.State, new Point2D(9, 0), 1, snapping: true);
+        var stroke = Assert.Single(strokes);
+        Assert.Equal(20, stroke.To.X, 6); // the extension drawn as far as the centreline
+        var note = Assert.Single(notes);
+        Assert.Equal("Stops at centre (construction)", note.Text);
+        Assert.Equal(20, note.At.X, 6);
+        await Click(store, 9, 0);
+        Assert.Contains("line a (0, 0) (20, 0)", Text(store.State));
+    }
 }
