@@ -180,21 +180,22 @@ public static partial class SketchCommands
         text.Trim().Length > 0 && text.Trim().All(c => char.IsAsciiDigit(c) || c is '.' or ',') ? s.Graph.Settings.Length.Written.Trim() : null;
 
     // A shape's lines, with a dimension for each size typed for it (kind@n: of the shape's nth entity), each dimension's
-    // value set to what was typed: one undo step, so what was typed is held by the drawing.
-    private static AppState AddHeld(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
+    // value set to what was typed, and the constraints inference took away: one undo step, so what was typed is held by
+    // the drawing.
+    private static AppState AddHeld(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
     {
         var entities = lines.Select(l => l.Split(' ')).Where(w => w.Length > 1 && SketchDrawing.Entities.Contains(w[0])).Select(w => w[1]).ToList();
         var dimensions = held.Select(h => h.Kind.Split('@') is [var kind, var n] && int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) < entities.Count
             ? $"{kind} {entities[int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)]}"
             : null).ToList();
-        if (dimensions.Any(d => d is null))
+        if (held.Count == 0 || dimensions.Any(d => d is null))
         {
-            return Add(s, node, lines);
+            return Change(s, node, removing, lines);
         }
 
-        return Edit(s, node, (sketch, _) =>
+        return Edit(s, node, (sketch, ids) =>
         {
-            if (SketchNodes.Add(sketch, [.. lines, .. dimensions!], SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Sketch is not { } added)
+            if (SketchNodes.Add(Without(sketch, ids, removing), [.. lines, .. dimensions!], SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Sketch is not { } added)
             {
                 return sketch;
             }

@@ -66,11 +66,13 @@ public static partial class SketchCommands
         }
 
         var join = at is { } point ? DropJoin(s, grab, point, tolerance, snapping) : null;
-        return Edit(s, grab.Node, (sketch, ids) =>
+        var dropped = Edit(s, grab.Node, (sketch, ids) =>
         {
             var moved = SketchNodes.WithPositions(sketch, grab.Solution, ids);
-            return join is null ? moved : SketchNodes.Add(moved, [join.Value.Line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
+            return join is not { } j ? moved
+                : SketchNodes.Add(Without(moved, ids, j.Removed), [j.Line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
         });
+        return join is { Said: { } said } && dropped.Sketching is { } m ? dropped with { Sketching = m with { Said = new SketchSaid(said, Problem: false) } } : dropped;
     }
 
     /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it: none if
@@ -78,17 +80,46 @@ public static partial class SketchCommands
     public static IReadOnlyList<(string Words, Point2D At)> DropWords(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping) =>
         DropJoin(s, grab, at, tolerance, snapping) is { } join && Word(join.Click) is { } word ? [(word, join.Click.At)] : [];
 
-    // The line of the drawing that holds a dragged point where it's let go, and the click it's inferred from; or none.
-    private static (string Line, SketchClick Click)? DropJoin(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping)
+    /// <summary>
+    /// The points joined to a point by the sketch's joins (coincident), one after another, besides the point itself: the
+    /// other end of the line before it in a chain, a rectangle's other side at its corner. They're where it is, always.
+    /// </summary>
+    private static HashSet<string> JoinedTo(SketchSolution solution, string point)
+    {
+        var joined = new HashSet<string>(StringComparer.Ordinal) { point };
+        var joins = solution.Sketch.Constraints.Where(c => c.Kind == SketchConstraintKind.Coincident && c.References.Length == 2).ToList();
+        for (var grew = true; grew;)
+        {
+            grew = false;
+            foreach (var c in joins)
+            {
+                if (joined.Contains(c.References[0]) != joined.Contains(c.References[1]))
+                {
+                    joined.Add(c.References[0]);
+                    joined.Add(c.References[1]);
+                    grew = true;
+                }
+            }
+        }
+
+        return joined;
+    }
+
+    // The line of the drawing that holds a dragged point where it's let go, the click it's inferred from, the constraints
+    // it makes wholly redundant (taken away with it), and what to say of that; or none.
+    private static (string Line, SketchClick Click, IReadOnlyList<string> Removed, string? Said)? DropJoin(AppState s, SketchGrab grab, Point2D at, double tolerance, bool snapping)
     {
         if (grab.Points is not [var point] || !snapping)
         {
             return null;
         }
 
-        // Snapped among the sketch as the drag left it, never to the dragged point's own entity.
+        // Snapped among the sketch as the drag left it, never to the dragged point's own entity, nor to a point joined to it:
+        // that one is where it is, always, so it would always be the nearest, and joining it again would join nothing new.
         var view = SketchView.OfDrag(grab.Drawing, grab.Solution, new HashSet<string>(StringComparer.Ordinal));
-        var click = Snap(view, at, tolerance, snapping: true, except: point.Split('.')[0]);
+        var except = JoinedTo(grab.Solution, point);
+        except.Add(point.Split('.')[0]);
+        var click = Snap(view, at, tolerance, snapping: true, except: except);
         string? line = click switch
         {
             { Relation: "midpoint", Reference: { } curve } => $"midpoint {point} {curve}",
@@ -110,19 +141,21 @@ public static partial class SketchCommands
         {
             if (asked.TryGetValue(key, out var known))
             {
-                return known.Count > 0 ? (line, click) : null;
+                return known.Lines.Count > 0 ? (line, click, known.Removed, known.Said) : null;
             }
         }
 
         var moved = SketchNodes.WithPositions(place.Node, grab.Solution, SketchText.Ids(s.Graph, place.Node));
         var trial = s with { Graph = s.Graph.Replace(moved) };
-        var held = Refusal(trial with { Results = s.Results, ResultsOf = trial.Graph }, grab.Node, [line]) is null;
+        var judged = Judge(trial with { Results = s.Results, ResultsOf = trial.Graph }, grab.Node, [], [], line);
+        var held = judged.Refused is null && judged.Lines is [var only] && only == line;
+        var said = judged.Said is { } words ? $"{Called(line)} added{words}" : null;
         lock (asked)
         {
-            asked[key] = held ? [line] : [];
+            asked[key] = (held ? [line] : [], judged.Removed, said);
         }
 
-        return held ? (line, click) : null;
+        return held ? (line, click, judged.Removed, said) : null;
     }
 
     /// <summary>

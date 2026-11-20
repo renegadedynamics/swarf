@@ -162,6 +162,63 @@ public sealed class SketchConstraintTests
         Assert.Equal(before, Text(store.State));
     }
 
+    /// <summary>Two lines joined end to start at an angle, made collinear: the join already puts one end on the line, so
+    /// Kerf calls Collinear partly redundant, yet it still takes away a freedom. It's added as what isn't redundant of it,
+    /// Parallel, which with the join puts the lines in line; nothing warns, and the polyline is straight.</summary>
+    [Fact]
+    public async Task Collinear_on_a_joined_polyline_straightens_it_with_no_warning()
+    {
+        var store = await Sketching("line a (0, 0) (10, 0)\nline b (10, 0) (20, 5)\ncoincident a.end b.start\nfix a");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "b"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear"));
+        await store.Settle();
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.False(said.Problem, said.Text);
+        Assert.StartsWith("Collinear added as Parallel", said.Text);
+        Assert.EndsWith("\nparallel a b", Text(store.State));
+        var b = Assert.IsType<SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("b"));
+        Assert.Equal(0, b.End.Y, 6);
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>Fix on a point that's held on a fixed line: the line already holds it across, so part of the fix is
+    /// redundant, but it still stops the point sliding along. It's added, and the On it makes wholly redundant is taken away
+    /// in the same step, said, so nothing warns.</summary>
+    [Fact]
+    public async Task Fix_on_a_point_on_a_fixed_line_is_added_and_the_on_it_holds_is_taken_away()
+    {
+        var store = await Sketching("line l (0, 0) (20, 0)\nfix l\npoint p (5, 0)\non p l");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        var undos = store.State.History.Undo.Count;
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
+        await store.Settle();
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.False(said.Problem, said.Text);
+        Assert.StartsWith("Fix added; On (on1) was taken away", said.Text);
+        Assert.Equal(undos + 1, store.State.History.Undo.Count);
+        var text = Text(store.State);
+        Assert.Contains("\nfix p", text);
+        Assert.DoesNotContain("on p l", text);
+        var view = SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!;
+        Assert.Equal(0, view.Solution.DegreesOfFreedom);
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>A constraint wholly redundant is still refused, and what's said is true: it takes away nothing, as what's
+    /// there holds it already.</summary>
+    [Fact]
+    public async Task One_wholly_redundant_is_refused_saying_it_already_holds()
+    {
+        var store = await Sketching("line a (0, 0) (10, 0)\nline b (10, 0) (20, 0)\ncoincident a.end b.start\nhorizontal a\nhorizontal b");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a", "b"]));
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear")); // level and joined: in line already
+        var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
+        Assert.True(said.Problem);
+        Assert.StartsWith("Collinear wasn't added: it already holds", said.Text);
+        Assert.Equal(before, Text(store.State));
+    }
+
     /// <summary>A dimension of a size the sketch already holds is added driven (it measures, in brackets), and said: a value
     /// would hold the size twice, which Kerf warns of as redundant.</summary>
     [Fact]

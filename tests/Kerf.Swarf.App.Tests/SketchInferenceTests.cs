@@ -144,6 +144,61 @@ public sealed class SketchInferenceTests
         Assert.Equal(10, b.Start.X, 6);
     }
 
+    /// <summary>A line's free end, held level by Horizontal, dragged onto a fixed point at the same height: the join's
+    /// height already holds, so it's partly redundant, but it stops the end sliding, so it's joined (it was dropped
+    /// before, saying nothing). The Horizontal it makes wholly redundant is taken away in the same step, and said.</summary>
+    [Fact]
+    public async Task A_join_that_is_partly_redundant_is_still_made_when_a_point_is_dropped()
+    {
+        var store = await Drawing(SketchTool.Select, "point r (20, 0)\nfix r\nline a (0, 0) (10, 0)\nfix a.start at (0, 0)\nhorizontal a");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(10.1, 0), tolerance: 1));
+        Assert.Equal(["a.end"], grab.Points);
+        grab = SketchCommands.DragTo(grab, new Point2D(19.8, 0.3));
+        Assert.Equal([("● Point", new Point2D(20, 0))], SketchCommands.DropWords(store.State, grab, new Point2D(19.8, 0.3), 1, snapping: true));
+
+        store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(19.8, 0.3), 1, snapping: true));
+        await store.Settle();
+        var text = Text(store.State);
+        Assert.Contains("coincident r a.end", text);
+        Assert.DoesNotContain("horizontal a", text);
+        Assert.StartsWith("Coincident added; Horizontal (horizontal1) was taken away", store.State.Sketching!.Said!.Text);
+        Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
+    }
+
+    /// <summary>A rectangle's corner is two lines' ends, joined: dragged onto a fixed point and let go, it's joined to that
+    /// point, shown before the drop. Its partner end, always where it is, was the nearest thing to snap to, and joining it
+    /// again was redundant, so nothing was ever joined.</summary>
+    [Fact]
+    public async Task A_corner_that_is_already_joined_joins_the_point_it_is_dropped_on()
+    {
+        const string free = """
+            line bottom (0, 0) (40, 0)
+            line right (40, 0) (40, 20)
+            line top (40, 20) (0, 20)
+            line left (0, 20) (0, 0)
+            coincident bottom.end right.start
+            coincident right.end top.start
+            coincident top.end left.start
+            coincident left.end bottom.start
+            horizontal bottom
+            horizontal top
+            vertical left
+            vertical right
+            point f (60, 30)
+            fix f
+            """;
+        var store = await Drawing(SketchTool.Select, free);
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(40.1, 20), tolerance: 1));
+        var corner = Assert.Single(grab.Points);
+        grab = SketchCommands.DragTo(grab, new Point2D(59.9, 29.8));
+        Assert.Equal([("● Point", new Point2D(60, 30))], SketchCommands.DropWords(store.State, grab, new Point2D(59.9, 29.8), 1, snapping: true));
+
+        store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(59.9, 29.8), 1, snapping: true));
+        await store.Settle();
+        Assert.Contains($"coincident f {corner}", Text(store.State));
+        Assert.DoesNotContain("Not solved", State(store));
+    }
+
     [Fact]
     public async Task A_point_dragged_onto_another_it_cant_join_is_only_moved()
     {

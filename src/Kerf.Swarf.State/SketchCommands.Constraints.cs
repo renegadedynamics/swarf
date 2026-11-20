@@ -243,56 +243,149 @@ public static partial class SketchCommands
             return Dimension(s, registry, m.Node, view, relation, ordered);
         }
 
-        var line = relation.Id == "symmetric" ? $"symmetric {ordered[0]} {ordered[1]} about {ordered[2]}" : $"{offer} {string.Join(' ', ordered)}";
-        if (Refusal(s, m.Node, [line]) is { } refused)
+        var line = relation.Id switch
+        {
+            "symmetric" => $"symmetric {ordered[0]} {ordered[1]} about {ordered[2]}",
+            "on-within" => $"on {ordered[0]} {ordered[1]} within",
+            _ => $"{offer} {string.Join(' ', ordered)}",
+        };
+        var judged = Judge(s, m.Node, [], [], line);
+        if (judged.Refused is { } refused)
         {
             return s with { Sketching = m with { Said = new SketchSaid($"{relation.Name} wasn't added: {refused}", Problem: true) } };
         }
 
-        var added = Add(s, m.Node, [line]);
-        return added.Sketching is { } after ? added with { Sketching = after with { Said = null } } : added;
+        var added = Change(s, m.Node, judged.Removed, judged.Lines);
+        var said = judged.Said is { } words ? new SketchSaid($"{relation.Name} added{words}", Problem: false) : null;
+        return added.Sketching is { } after ? added with { Sketching = after with { Said = said } } : added;
     }
 
     /// <summary>
-    /// What adding lines to a sketch would do wrong, in words, or null if nothing: a sketch that solved and then wouldn't
-    /// (the constraints that can't all hold, as Kerf names them), or a constraint that follows from those already there
-    /// (redundant, as Kerf says), which would only add a warning. A sketch whose solve can't be tried (it refers to what
-    /// isn't worked out yet) is let be: its node says what's wrong once it's worked out.
+    /// What adding a constraint to a sketch does, worked out by solving the sketch with it first: refused, in words, if it
+    /// would make a solved sketch fail (the constraints that can't all hold, as Kerf names them) or if it is wholly redundant
+    /// (it takes away no freedom: it already holds, as what's there holds it); else the lines to add and the constraints to
+    /// take away, with what to say of it. A constraint that takes away a freedom is added even where part of it already
+    /// holds (Kerf's "partly redundant": Collinear on lines joined end to end, whose join already puts one end on the line;
+    /// Fix on a point already on a fixed line). Kerf would warn of that for as long as the sketch has it, which would be a
+    /// standing warning for doing the natural thing, so the part that isn't redundant is added instead where it can be said
+    /// (Parallel, for Collinear on joined lines), else a constraint the new one makes wholly redundant is taken away (an On
+    /// that a Fix now holds), and only failing both is it added as it is, the warning said. Kerf tells the two kinds of
+    /// redundancy apart only in its message's words ("is partly redundant (1 of its 2 equations)"), so they're told apart
+    /// here by what Kerf counts, the degrees of freedom: a wholly redundant constraint leaves them as they were.
+    /// <paramref name="removing"/> and <paramref name="with"/> are taken away and added first (a shape's own lines, the
+    /// inferences before this one). A sketch whose solve can't be tried (it refers to what isn't worked out yet) is let
+    /// be: its node says what's wrong once it's worked out.
     /// </summary>
-    private static string? Refusal(AppState s, NodeId node, IReadOnlyList<string> lines)
+    private static Judged Judge(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> with, string line)
     {
-        if (SketchView.Of(s, node) is not { } before)
+        var fine = new Judged(null, [line], [], null);
+        if (Trial(s, node, removing, with) is not { } before)
         {
-            return null;
+            return fine;
         }
 
-        var edited = Add(s, node, lines);
-        if (ReferenceEquals(edited, s))
+        if (Trial(s, node, removing, [.. with, line]) is not { } after)
         {
-            return "it couldn't be written into the sketch.";
-        }
-
-        var trial = edited with { Results = s.Results, ResultsOf = edited.Graph };
-        if (SketchView.Of(trial, node) is not { } after)
-        {
-            return null;
+            return ReferenceEquals(Change(s, node, removing, [.. with, line]), s) ? fine with { Refused = "it couldn't be written into the sketch." } : fine;
         }
 
         var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
         if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
         {
-            return $"the sketch couldn't be solved with it. {after.State[NotSolved.Length..].Trim()}";
+            return fine with { Refused = $"the sketch couldn't be solved with it. {after.State[NotSolved.Length..].Trim()}" };
         }
 
-        static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == "sketching.redundant");
-        if (solved && Redundant(after) > Redundant(before))
+        if (!solved || Redundant(after) <= Redundant(before))
         {
-            var issue = after.Solution.Issues.Last(i => i.Code.Value == "sketching.redundant");
-            return $"it already holds, as what's there holds it, so it would only be redundant. Kerf: {issue.Message}";
+            return fine;
         }
 
-        return null;
+        var issues = after.Solution.Issues.Where(i => i.Code.Value == Redundancy && !before.Solution.Issues.Contains(i)).ToList();
+        var issue = issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code.Value == Redundancy);
+        if (after.Solution.DegreesOfFreedom >= before.Solution.DegreesOfFreedom)
+        {
+            return fine with { Refused = $"it already holds, as what's there holds it, so it would only repeat it. Kerf: {issue.Message}" };
+        }
+
+        // Part of it already holds, and the rest takes away a freedom. Holds as well as it would, with no redundancy left:
+        // what's wanted of a constraint added in its place, or of the sketch with one taken away.
+        bool Clean(SketchView? v) => v is not null && !v.State.StartsWith(NotSolved, StringComparison.Ordinal) &&
+                                     Redundant(v) <= Redundant(before) && v.Solution.DegreesOfFreedom == after.Solution.DegreesOfFreedom;
+        if (Weaker(line) is var (weaker, why) && Clean(Trial(s, node, removing, [.. with, weaker])))
+        {
+            return new Judged(null, [weaker], [], why);
+        }
+
+        var had = before.Solution.Sketch.Constraints.ToDictionary(c => c.Id, StringComparer.Ordinal);
+        foreach (var id in issues.SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal))
+        {
+            // Never a join (taking it away would part what's drawn joined) or a dimension (the maker's size): those stay,
+            // and the warning with them.
+            if (had.TryGetValue(id, out var c) && !c.IsDimension && c.Kind != SketchConstraintKind.Coincident &&
+                Clean(Trial(s, node, [.. removing, id], [.. with, line])))
+            {
+                return new Judged(null, [line], [id], $"; {Named(c)} ({id}) was taken away, as what's added now holds what it held.");
+            }
+        }
+
+        return fine with { Said = $"; part of it already holds, so the sketch warns that it's partly redundant. Kerf: {issue.Message}" };
     }
+
+    /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
+    /// to take away (by Kerf's id), and what to say of it, said after "Collinear added".</summary>
+    private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said);
+
+    private const string Redundancy = "sketching.redundant";
+
+    private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == Redundancy);
+
+    // The part of a constraint that isn't redundant where part of it is, as a constraint of its own, and why: Collinear on
+    // lines that already share a point (joined) is Parallel, as a line through that point parallel to the other is in line
+    // with it.
+    private static (string Line, string Why)? Weaker(string line) =>
+        line.Split(' ') is ["collinear", var a, var b]
+            ? ($"parallel {a} {b}", " as Parallel: the lines are joined, so parallel puts them in line, and Collinear would repeat the join.")
+            : null;
+
+    // A constraint's name, as the toolbar gives it.
+    private static string Named(SketchConstraint c)
+    {
+        var word = SketchInputWord(c.Kind);
+        return Relations.FirstOrDefault(r => r.Id == word)?.Name ?? c.Kind.ToString();
+    }
+
+    private static string SketchInputWord(SketchConstraintKind kind) => kind switch
+    {
+        SketchConstraintKind.HorizontalDistance => "hdistance",
+        SketchConstraintKind.VerticalDistance => "vdistance",
+        SketchConstraintKind.Sweep => "arc-angle",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
+
+    // The sketch's view with constraints taken away and lines added, solved as the evaluator will (the results of
+    // everything else as they are, as only the sketch changed); the view as it is when there's nothing to change; null if
+    // it can't be solved here.
+    private static SketchView? Trial(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> adding)
+    {
+        if (removing.Count == 0 && adding.Count == 0)
+        {
+            return SketchView.Of(s, node);
+        }
+
+        var edited = Change(s, node, removing, adding);
+        return ReferenceEquals(edited, s) ? null : SketchView.Of(edited with { Results = s.Results, ResultsOf = edited.Graph }, node);
+    }
+
+    // Constraints taken away (by Kerf's id) and lines added at the end of the sketch: one undo step.
+    private static AppState Change(AppState s, NodeId node, IReadOnlyList<string> removing, IReadOnlyList<string> adding) =>
+        Edit(s, node, (sketch, ids) =>
+        {
+            var kept = Without(sketch, ids, removing);
+            return adding.Count == 0 ? kept : SketchNodes.Add(kept, adding, SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Sketch ?? sketch;
+        });
+
+    private static Node Without(Node sketch, IReadOnlyDictionary<string, NodeId> ids, IEnumerable<string> removing) =>
+        removing.Aggregate(sketch, (k, id) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(k, gone) : k);
 
     // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension at the end of the
     // sketch: the maker changes its value there, or makes it refer to a node. One that the sketch already holds is added
@@ -354,7 +447,8 @@ public static partial class SketchCommands
         var measured = $"{Math.Round(value, 3).ToString(CultureInfo.InvariantCulture)}{(angle ? "°" : " mm")}";
         var what = string.Join(' ', r);
         var driving = $"{relation.Id} {what} = {measured}";
-        if (Refusal(s, node, [driving]) is null)
+        // A dimension is one equation, so it's redundant wholly or not at all.
+        if (Judge(s, node, [], [], driving).Refused is null)
         {
             var added = Add(s, node, [driving]);
             return added.Sketching is { } after ? added with { Sketching = after with { Said = null } } : added;

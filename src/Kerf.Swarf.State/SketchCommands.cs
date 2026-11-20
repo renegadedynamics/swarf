@@ -121,17 +121,17 @@ public static partial class SketchCommands
     /// The point a click lands on, and what it's inferred to be on (C20: inference while drawing): an existing point
     /// within the tolerance (an end, a centre, a point), to join; else a line's or an arc's middle; else the origin; else
     /// the nearest point on a line, circle or arc within the tolerance, to lie on it; else just where it was. None of it
-    /// with <paramref name="snapping"/> false (a key held). <paramref name="except"/> is an entity not to snap to (one whose
-    /// point is being dragged).
+    /// with <paramref name="snapping"/> false (a key held). <paramref name="except"/> is what not to snap to: entities (all
+    /// of each) and points (bottom.end), those of a point being dragged.
     /// </summary>
-    public static SketchClick Snap(SketchView? view, Point2D at, double tolerance, bool snapping, string? except = null)
+    public static SketchClick Snap(SketchView? view, Point2D at, double tolerance, bool snapping, IReadOnlySet<string>? except = null)
     {
         if (!snapping || view is null)
         {
             return new SketchClick(at, null);
         }
 
-        bool Other(string reference) => except is null || reference.Split('.')[0] != except;
+        bool Other(string reference) => except is null || !except.Contains(reference) && !except.Contains(reference.Split('.')[0]);
         var nearest = Points(view).Where(p => Other(p.Reference)).Select(p => (p.Reference, p.At, Distance: Distance(p.At, at)))
                                   .Where(p => p.Distance <= tolerance).OrderBy(p => p.Distance).FirstOrDefault();
         if (nearest.Reference is not null)
@@ -351,9 +351,10 @@ public static partial class SketchCommands
 
         var (shaped, inferred, next) = Shape(s, m, clicks, snapping, tolerance);
         // What was inferred is added only where it holds without over-constraining the sketch, as the preview showed.
-        var lines = Admitted(s, m.Node, shaped, inferred);
-        var edited = m.Held.Count == 0 ? Add(s, m.Node, lines) : AddHeld(s, m.Node, lines, m.Held);
-        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [] } };
+        var admission = Admitted(s, m.Node, shaped, inferred);
+        var edited = AddHeld(s, m.Node, admission.Removed, admission.Lines, m.Held);
+        var said = admission.Said is { } words ? new SketchSaid(words, Problem: false) : null;
+        return edited with { Sketching = (edited.Sketching ?? m) with { Clicks = next, Held = [], Said = said ?? (edited.Sketching ?? m).Said } };
     }
 
     // The drawing's lines for a finished shape, those of them inferred (joins, and a line's direction), and the clicks to
