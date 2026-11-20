@@ -88,6 +88,8 @@ public static partial class BuiltIn
         [("op.intersect", "shape")] = ("target", "one of the two shapes; the tool is the other"),
         [("op.offset", "sketch")] = ("shape", "the sketch to grow or shrink"),
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
+        [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
+        [("op.hole", "shape")] = ("target", "the solid to drill"),
     };
 
     /// <summary>What to say of a parameter an operation hasn't got because it was renamed in format 4's drafts: "radius is

@@ -392,7 +392,7 @@ public sealed class AssistantToolsTests
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), cancellationToken: Token);
         var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.split", Args(("keep", "W")), cancellationToken: Token));
-        Assert.Equal("Keep is one of Top, Bottom, Both; not \"W\".", e.Message);
+        Assert.Equal("Keep is one of Top, Bottom, Both, or a Choice node, as @screw; not \"W\".", e.Message);
         Assert.Single(w.State.Graph.Nodes);
     }
 
@@ -433,7 +433,59 @@ public sealed class AssistantToolsTests
         await tools.Add("Sphere", Args(("diameter", "6 mm")), cancellationToken: Token);
 
         // The placed points, given: the solid follows them, not the sphere above that a new node would have guessed.
-        await tools.Add("op.hole", Args(("sketch", "@placed"), ("size", "M4")), cancellationToken: Token);
+        await tools.Add("op.hole", Args(("at", "@placed"), ("size", "m4")), cancellationToken: Token);
         Assert.Equal(40 * 20 * 5 - 2 * Math.PI * 2.25 * 2.25 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+        // M4, written as Swarf's table has it, was copied into the document's table when given (D18 of docs/format-4.md).
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M4"));
+        Assert.Null(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public async Task A_holes_old_inputs_are_refused_naming_what_they_are_now()
+    {
+        var (_, tools) = Empty();
+        await tools.Add("Box", cancellationToken: Token);
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.hole", Args(("sketch", "above")), cancellationToken: Token));
+        Assert.Contains("sketch is now at", e.Message);
+        e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.hole", Args(("shape", "above")), cancellationToken: Token));
+        Assert.Contains("shape is now target", e.Message);
+    }
+
+    [Fact]
+    public async Task A_Choice_node_drives_a_holes_size_and_a_parameter_offers_it()
+    {
+        // countersunk M5 driven by a Choice node, made a parameter: the rows it offers are copied in as it is wired (D18),
+        // and changing the choice changes the hole.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("value.choice", Args(("value", "M3 of M3, M5")), name: "screw", cancellationToken: Token);
+        await tools.MakeParameter("screw", true, Token);
+        await tools.Add("op.hole", Args(("at", "(0 mm, 0 mm, 5 mm)"), ("target", "@plate"), ("size", "@screw")), cancellationToken: Token);
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3"));
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M5"));
+        Assert.Equal(40 * 20 * 5 - Math.PI * 1.7 * 1.7 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        await tools.Set("screw", Args(("value", "M5")), Token);
+        Assert.Equal(40 * 20 * 5 - Math.PI * 2.75 * 2.75 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Set("screw", Args(("value", "M4")), Token));
+        Assert.Contains("\"M4\" isn't one of its options (M3, M5)", refused.Message);
+    }
+
+    [Fact]
+    public async Task The_settings_and_the_table_tools_say_what_the_document_holds_and_change_it()
+    {
+        var (w, tools) = Empty();
+        Assert.Contains("a tolerance of 0.02 mm", tools.Settings());
+        Assert.Contains("a tolerance of 0.05 mm", tools.Settings(tolerance: "0.05 mm"));
+        Assert.Equal(0.05, w.State.Graph.Settings.Export.Millimetres);
+        Assert.Throws<AssistException>(() => tools.Settings(angle: "120°"));
+
+        Assert.Contains("has no rows", tools.Table());
+        var said = tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "3.5 mm" });
+        Assert.Contains("M3: clearance 3.5 mm", said);
+        Assert.Equal(3.5, w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Number("clearance"));
+        var unknown = Assert.Throws<AssistException>(() => tools.Table("M7", new Dictionary<string, string> { ["clearance"] = "7.6 mm" }));
+        Assert.Contains("every figure is needed", unknown.Message);
     }
 }

@@ -52,6 +52,28 @@ public static class Rows
     }
 
     /// <summary>
+    /// <paramref name="after"/> without the rows it has that <paramref name="before"/> hadn't and that nothing in it names:
+    /// a row copied in on the way through several commands (a Hole made with its default size and then given another),
+    /// which the document doesn't use. A row the document had stays, named or not: it may be the maker's own.
+    /// </summary>
+    public static Graph Unnamed(Graph before, Graph after, Registry registry)
+    {
+        var named = Named(after, registry);
+        foreach (var table in after.Tables)
+        {
+            foreach (var row in table.Rows)
+            {
+                if (before.Row(table.Kind, row.Key) is null && !named.Contains((table.Kind, row.Key)))
+                {
+                    after = after.WithoutRow(table.Kind, row.Key);
+                }
+            }
+        }
+
+        return after;
+    }
+
+    /// <summary>
     /// <paramref name="after"/> with the rows it names that <paramref name="before"/> didn't copied in from the app's
     /// table, where the document hasn't a row of that key already and the app has one. A row the document has is never
     /// replaced: it may be the maker's own, changed on purpose.

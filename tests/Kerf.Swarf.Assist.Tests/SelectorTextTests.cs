@@ -48,7 +48,7 @@ public sealed class SelectorTextTests
         await tools.Add("sketch.place", Args(("sketch", "@disc"), ("plane", top)), name: "placed", cancellationToken: Token);
         await tools.Add("op.split", Args(("shape", "@block"), ("plane", top + " - 2 mm")), name: "halved", cancellationToken: Token);
         await tools.Add("op.rotate", Args(("shape", "@block"), ("axis", "faces(@bore: .Where(GeomType.Cylinder))")), name: "turned", cancellationToken: Token);
-        await tools.Add("op.sweep", Args(("profile", "@disc"), ("path", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())")),
+        await tools.Add("op.sweep", Args(("sketch", "@disc"), ("path", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())")),
             name: "swept", cancellationToken: Token);
         await tools.Add("select.edges", Args(("select", upright)), name: "uprights", cancellationToken: Token);
         await tools.Add("select.faces", Args(("select", top)), name: "lid", cancellationToken: Token);

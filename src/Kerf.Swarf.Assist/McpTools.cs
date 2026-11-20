@@ -83,6 +83,16 @@ public static class McpTools
         width * width, 1/2 in, rounding a length) are refused, saying what to write. Never write a decimal comma:
         (2,5, 0, 1) is four numbers.
 
+        Choices: a choice is given by name or key, or by a Choice node (value.choice, value="M3 of M3, M4": the option
+        it holds, then the options it offers), as @screw, each of whose options the choice must have; make the Choice
+        node a parameter so one change sets every node using it. A Hole (op.hole) drills its target at a sketch's points,
+        a point ((0 mm, 0 mm, 8 mm)) or a list of points, each on a face of the target, into that face; its size is a
+        screw (M3, #8-32), read from the document's own screw table, which giving a size copies Swarf's row into (`table`
+        shows and changes the rows), or custom with numbers typed; fit=tap is the tapping drill. A size the document has
+        no row for is the Hole's error. Kerf 0.9.0's holes cut both ways from where they start: a hole that takes
+        material away behind its start face (the far arm of a U, the roof over a slot) warns, swarf.hole-cuts-behind;
+        drill from the outside there. `settings` says what STL and 3MF exports are made to, and changes it.
+
         Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
         is plate's vertical edges; faces(@plate: .GroupBy(Axis.Z).Last()) its top face. First the shape: @name, above
         (the node before), a path (@parts[0]) or input(name); with none named it is the node before. Then a colon and
@@ -222,7 +232,18 @@ public static class McpTools
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, file, t => t.Move(node, how)));
-        Add("parameter", "Makes a top-level number node one of the graph's parameters, or not.",
+        Add("settings", "The document's settings: its length unit, and what STL and 3MF exports of it are made to, a tolerance (how far a facet may stand off the true surface; 0.02 mm to start) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+            ([Description("A tolerance, a length with its unit (0.02 mm); leave out to keep it.")] string? tolerance = null,
+             [Description("An angle (15°); leave out to keep it.")] string? angle = null,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, file, t => Task.FromResult(t.Settings(tolerance, angle))));
+        Add("table", "The document's screw table: every row it holds (M3, #8-32), each figure with its unit (clearance, tap, counterbore, counterbore-depth, countersink, countersink-angle) and where it comes from, and the sizes Swarf's table has that it hasn't. A Hole reads its size from the document's row only; giving a Hole a size copies Swarf's row in. Give a size and figures to set the document's row: an existing row changed (every hole of that size follows), Swarf's copied in and changed, or a new size with every figure and its source.",
+            ([Description("A size, the row's key (M3, 1/4-20); leave out to list the table.")] string? size = null,
+             [Description("Figures by column, each with its unit: {\"clearance\": \"3.5 mm\"}.")] Dictionary<string, string>? figures = null,
+             [Description("Where the figures come from, for a new size or to say so anew.")] string? source = null,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, file, t => Task.FromResult(t.Table(size, figures, source))));
+        Add("parameter", "Makes a top-level Number or Choice node one of the graph's parameters, or not.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("true to make it a parameter, false to stop.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

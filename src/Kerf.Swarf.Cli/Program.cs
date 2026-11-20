@@ -36,6 +36,8 @@ public static class Program
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
+          swarf settings FILE [tolerance=0.02mm] [angle=15deg]   the document's units and what its exports are made to
+          swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT]  the document's screw table, or one row of it set
           swarf case FILE NODE KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
@@ -162,6 +164,9 @@ public static class Program
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
+            "table" => tools.Table(rest.Count > 0 ? rest[0] : null, rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal))) : null,
+                                   rest.FirstOrDefault(r => r.StartsWith("source=", StringComparison.Ordinal))?["source=".Length..]),
             "case" => await tools.AddCase(Need(rest, 0, "a node"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
             "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
             "sketch" => await tools.Sketch(Need(rest, 0, "a node")).ConfigureAwait(false),
