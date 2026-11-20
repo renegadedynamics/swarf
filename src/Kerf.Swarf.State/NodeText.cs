@@ -184,7 +184,7 @@ public static class NodeText
 
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
-            if (p.Name is "origin" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
+            if (p.Name is "align" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
             {
                 if (placed.Choice != (p.Default as ChoiceValue)?.Choice)
                 {
@@ -396,6 +396,7 @@ public static class NodeText
         PathReference p => Argument(graph, registry, from, p.Root) + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
+        SketchFrame f => f.Part, // the sketch's own origin, as its text form names it (D11)
         // What it used was deleted (D2): the row says so, with what it was, where a value would be.
         Missing m => $"(missing: was {m.Was})",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,

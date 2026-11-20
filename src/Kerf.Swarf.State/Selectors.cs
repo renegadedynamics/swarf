@@ -103,6 +103,7 @@ public static class Selectors
         NodeReference r => $"@{Tree.Address(graph, r.Node)}",
         PathReference p => Referred(graph, from, p.Root, above) + string.Concat(p.Steps.Select(step => step.ToString())),
         Input i => $"input({i.Name})",
+        SketchFrame f => f.Part,
         LoopVariable v => $"pass({Referred(graph, from, new NodeReference(v.Loop), above: false)})",
         Missing m => $"(missing: was {m.Was})",
         _ => "?",

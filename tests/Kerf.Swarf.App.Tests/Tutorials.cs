@@ -172,7 +172,7 @@ internal static class Tutorials
 
         // Steps 10 and 11: the bore, and a Cut from the join.
         s = Add(s, "part.cylinder", "bore", ("diameter", "14"), ("height", "60"));
-        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre"))); // "set its Origin to Centre"
+        s = Commands.SetArgument(s, s.Selected!.Value, "align", new Literal(new ChoiceValue("centre"))); // "set its Align to Centre"
         at["10"] = s;
         s = Add(s, "op.cut");
         at["11"] = s;
@@ -193,7 +193,7 @@ internal static class Tutorials
 
         // Steps 13 to 15: the slot, moved, and a Cut from the rounded bracket, named bracket.
         s = Add(s, "part.box", "slot", ("length", "40"), ("width", "6"), ("height", "20"));
-        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
+        s = Commands.SetArgument(s, s.Selected!.Value, "align", new Literal(new ChoiceValue("centre")));
         at["13"] = s;
         s = Add(s, "op.move");
         s = Commands.SetArgument(s, s.Graph.Nodes[^1].Id, "by", Literals.Vector(0, -18, 0));
@@ -271,8 +271,8 @@ internal static class Tutorials
         var link = s.Selected!.Value;
         page.Figure(await Volume(s.Graph), "mm³");
 
-        // Steps 7 to 10: the top face picked and kept as a Selector node; a Rounded rectangle; Place on the selector; an
-        // Extrude sketch, which starts as Join with the link as its target.
+        // Steps 7 to 10: the top face picked and kept as a Selector node; a Rounded rectangle; its plane the selector (D11);
+        // an Extrude, which starts as Join with the link as its target, followed back through the sketch's plane.
         var part = Assert.IsType<PartValue>((await Evaluate(s.Graph))[link]).Part;
         var top = SelectorSearch.Selected(part, Selects.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
         var described = SelectorSearch.Suggest(part, Selects.Faces, top, count: 1)[0];
@@ -282,10 +282,14 @@ internal static class Tutorials
         page.States($"A node appears that selects {Capital(Selectors.Describe(described, Selects.Faces))}");
         s = Starter(s, "Rounded rectangle", "boss", ("width", "14"), ("height", "10"), ("radius", "3"));
         at["8"] = s;
-        s = Add(s, "sketch.place");
-        s = Commands.SetArgument(s, s.Selected!.Value, "plane", new NodeReference(selector));
+        var boss = s.Selected!.Value;
+        s = Commands.SetArgument(s, boss, "plane", new NodeReference(selector));
         at["9"] = s;
-        page.Node(Place(s.Graph, s.Graph.Nodes[^1].Arguments["plane"]));
+        page.Node(Place(s.Graph, s.Graph[boss].Arguments["plane"]));
+        var onTop = (await SketchOf(s.Graph, boss)).Bounds();
+        Assert.Equal(8, onTop.Min.Z, 9);
+        Assert.Equal(0, (onTop.Min.X + onTop.Max.X) / 2, 9);
+        page.States("The sketch is now drawn on the top face, its origin over the model's origin");
         s = Add(s, "op.extrude", "part", ("distance", "4"));
         at["10"] = s;
         var extrusion = s.Graph.Nodes[^1];
@@ -307,17 +311,20 @@ internal static class Tutorials
     {
         var at = new Dictionary<string, AppState>(StringComparer.Ordinal);
 
-        // Steps 1 and 2: a Number named length; a Sketch, a rectangle, already finished.
+        // Steps 1 and 2: a Number named length; a Rectangle starter, already finished. (A plain Sketch starts empty: D11.)
         var s = Add(AppState.Empty, "value.number", "length", ("value", "50"));
         var length = s.Selected!.Value;
         at["1"] = s;
-        s = Add(s, "sketch.drawn");
+        var plain = Add(s, "sketch.drawn");
+        Assert.Equal("an empty sketch", Assert.IsType<SketchValue>((await Evaluate(plain.Graph))[plain.Selected!.Value]).Summary);
+        page.States("A plain Sketch starts empty");
+        s = Commands.AddStarter(s, Registry, "Rectangle");
         var sketch = s.Selected!.Value;
         at["2"] = s;
         Assert.Empty(await Warnings(s.Graph, sketch));
         var bounds = (await SketchOf(s.Graph, sketch)).Bounds();
         var (width, height) = (bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y);
-        page.States($"It starts as a {Math.Round(width, 9)} × {Mm(Math.Round(height, 9))} rectangle, already finished");
+        page.States($"Add a Rectangle from the palette: a sketch of a {Math.Round(width, 9)} × {Mm(Math.Round(height, 9))} rectangle, already finished");
 
         // Step 3: Draw in the view.
         s = SketchCommands.Enter(s, sketch);
@@ -326,7 +333,7 @@ internal static class Tutorials
 
         // Step 4: the bottom line's length deleted, read as the graph shows it; one degree of freedom left.
         var bottom = SketchNodes.NodesOf(s.Graph[sketch]).Single(n => n.Operation == "dimension.length" && NodeText.Describe(s.Graph, Registry, n).StartsWith("Length: bottom ", StringComparison.Ordinal));
-        page.States($"Select the one that reads {NodeText.Describe(s.Graph, Registry, bottom)}, and press Delete.");
+        page.States($"Select the one that reads {NodeText.Describe(s.Graph, Registry, bottom)} (the dimension named {bottom.Name})");
         // Selected in the graph, still in sketch mode, with the toolbar's offers worked out as the view works them out
         // (this threw once: a dimension isn't an entity); then Delete, which in sketch mode deletes the sketch's selection.
         s = Commands.Select(s, bottom.Id);
@@ -457,7 +464,7 @@ internal static class Tutorials
 
         // Steps 8 and 9: the bore, and a Cut: its tool the bore, its target the fillet.
         s = Add(s, "part.cylinder", "bore", ("diameter", "inputs.hole"), ("height", "derived.bore_length"));
-        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
+        s = Commands.SetArgument(s, s.Selected!.Value, "align", new Literal(new ChoiceValue("centre")));
         at["8"] = s;
         s = Add(s, "op.cut", "spacer");
         at["9"] = s;
@@ -493,7 +500,7 @@ internal static class Tutorials
         var plate = s.Selected!.Value;
         at["1"] = s;
         s = Add(s, "part.cylinder", null, ("diameter", "6"), ("height", "20"));
-        s = Commands.SetArgument(s, s.Selected!.Value, "origin", new Literal(new ChoiceValue("centre")));
+        s = Commands.SetArgument(s, s.Selected!.Value, "align", new Literal(new ChoiceValue("centre")));
         at["2"] = s;
         s = Add(s, "op.move");
         s = Commands.SetArgument(s, s.Selected!.Value, "by", Literals.Vector(-36, 0, 0));

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 10,
+  "draft": 11,
   "settings": {
     "units": {
       "length": "mm"
@@ -305,9 +305,9 @@
             },
             {
               "id": "gy2qip3acd",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "icnw5dke2s"
@@ -316,6 +316,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },

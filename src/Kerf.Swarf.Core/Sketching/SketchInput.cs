@@ -65,7 +65,7 @@ public sealed partial class SketchInput
     public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null)
     {
         var nodes = SketchNodes.NodesOf(sketch);
-        var names = nodes.Where(SketchNodes.IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? SketchNodes.Unnamed(n));
+        var names = SketchNodes.Names(sketch);
         var items = new List<Item>();
         foreach (var node in nodes.Where(n => SketchNodes.InSketchOnly(n.Operation)))
         {
@@ -86,7 +86,8 @@ public sealed partial class SketchInput
     // naming the same one. The text form's ids are these (Drawing.Ids gives the same from the text).
     private static List<Item> Ids(List<Item> items)
     {
-        var used = items.Where(i => i.IsEntity).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        // The origin's id is the origin's, whether or not anything holds to it, so no constraint is ever given it.
+        var used = items.Where(i => i.IsEntity).Select(i => i.Id).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var k = 0; k < items.Count; k++)
         {
@@ -117,6 +118,9 @@ public sealed partial class SketchInput
 
         return items;
     }
+
+    /// <summary>Whether anything in the sketch holds something to its origin.</summary>
+    public bool UsesOrigin => Items.Any(i => i.References.Any(SketchNodes.IsOrigin));
 
     /// <summary>The item for a node, if it's one of the sketch's geometry, constraints or dimensions.</summary>
     public Item? Of(NodeId node) => Items.FirstOrDefault(i => i.Node == node);
@@ -154,6 +158,13 @@ public sealed partial class SketchInput
     public (ConstrainedSketch? Sketch, Refusal? Refused) Build(IReadOnlyDictionary<string, Value> values)
     {
         var sketch = new ConstrainedSketch(Plane.XY);
+        // The sketch's origin (D11): a point at (0, 0) that the solve never moves, Kerf's reference geometry, given only to a
+        // sketch that holds something to it, so every other sketch is given to the solver exactly as before.
+        if (UsesOrigin)
+        {
+            sketch = sketch.Point(SketchNodes.Origin, new Point2D(0, 0)).Reference(SketchNodes.Origin);
+        }
+
         foreach (var item in Items)
         {
             if (Unwritable(item) is { } unwritable)
@@ -196,6 +207,13 @@ public sealed partial class SketchInput
         {
             return $"\"{item.Id}\" can't be written in the sketch's text form: a point's, line's, circle's or arc's name has no spaces, " +
                    "#, =, : or brackets, and isn't \"construction\". Rename it.";
+        }
+
+        // The sketch's own origin has the name (D11): a point of the maker's called origin would be two things by one name.
+        if (item.IsEntity && item.Id == SketchNodes.Origin)
+        {
+            return $"\"{SketchNodes.Origin}\" is the sketch's own origin, the point (0, 0) on its plane, which every sketch has: a {item.Kind} " +
+                   "can't be called that. Rename it.";
         }
 
         if (item.Name is { } name && !ConstraintName().IsMatch(name))

@@ -7,8 +7,9 @@ namespace Kerf.Swarf.Core.Sketching;
 /// The shapes a sketch starts from (docs/sketch-nodes.md, part 3), in the drawing's text form: a rectangle, a circle, a
 /// polygon, a slot and a rounded rectangle. <see cref="Lines(string, IReadOnlyList{Point2D}, Func{string, string}, string, int, bool)"/>
 /// draws one where sketch mode's clicks put it, held in shape (joined, square, tangent) but not placed or sized;
-/// the starters (<see cref="Rectangle"/> and the rest) are whole drawings, fully constrained, centred on the origin,
-/// their sizes named dimensions, which replace 0.1's construction nodes.
+/// the starters (<see cref="Rectangle"/> and the rest) are whole drawings, fully constrained, centred on the sketch's own
+/// origin (D11 of docs/format-4.md: held to it by name, where they had a construction point fixed at (0, 0)), their sizes
+/// named dimensions, which replace 0.1's construction nodes.
 /// </summary>
 public static class Starters
 {
@@ -165,12 +166,16 @@ public static class Starters
         return _ => queue.Dequeue();
     }
 
+    // A starter's centre, where it has no entity there: a construction point held to the sketch's origin (D11), named so
+    // that a graph can use it (rectangle1.centre), as it could when the point was fixed at (0, 0).
+    private static readonly string[] CentreLines = ["point centre (0, 0) construction", "coincident centre origin"];
+
     /// <summary>A rectangle, centred: <c>width</c> and <c>height</c>.</summary>
     public static string Rectangle(double width = 40, double height = 20)
     {
         var lines = Lines("Rectangle", [new(-width / 2, -height / 2), new(width / 2, height / 2)], Named("bottom", "right", "top", "left"), "");
         lines.AddRange([
-            "point centre (0, 0) construction", "fix centre", "symmetric bottom.start top.start about centre",
+            .. CentreLines, "symmetric bottom.start top.start about centre",
             $"width: length bottom = {N(width)} mm", $"height: length left = {N(height)} mm",
         ]);
         return string.Join('\n', lines);
@@ -178,7 +183,7 @@ public static class Starters
 
     /// <summary>A circle, centred: <c>diameter</c>.</summary>
     public static string Circle(double diameter = 20) =>
-        string.Join('\n', [$"circle circle {P(new(0, 0))} {N(diameter / 2)}", "fix circle.center", $"diameter: diameter circle = {N(diameter)} mm"]);
+        string.Join('\n', [$"circle circle {P(new(0, 0))} {N(diameter / 2)}", "coincident circle.center origin", $"diameter: diameter circle = {N(diameter)} mm"]);
 
     /// <summary>A polygon of so many sides, centred, flat at the bottom: <c>radius</c>, to its corners.</summary>
     public static string Polygon(int sides = 6, double radius = 20)
@@ -188,7 +193,7 @@ public static class Starters
         var names = new List<string> { "rim" };
         names.AddRange(Enumerable.Range(1, sides).Select(k => $"side{k}"));
         var lines = Lines("Polygon", [new(0, 0), new(radius * Math.Cos(start), radius * Math.Sin(start))], Named([.. names]), "", sides);
-        lines.AddRange(["fix rim.center", "horizontal side1", $"radius: radius rim = {N(radius)} mm"]);
+        lines.AddRange(["coincident rim.center origin", "horizontal side1", $"radius: radius rim = {N(radius)} mm"]);
         return string.Join('\n', lines);
     }
 
@@ -197,7 +202,7 @@ public static class Starters
     {
         var lines = Lines("Slot", [new(-centres / 2, 0), new(centres / 2, 0), new(centres / 2, radius)], Named("top", "right", "bottom", "left"), "");
         lines.AddRange([
-            "point centre (0, 0) construction", "fix centre", "symmetric left.center right.center about centre", "horizontal top",
+            .. CentreLines, "symmetric left.center right.center about centre", "horizontal top",
             $"centres: distance left.center right.center = {N(centres)} mm", $"radius: radius left = {N(radius)} mm",
         ]);
         return string.Join('\n', lines);
@@ -210,7 +215,7 @@ public static class Starters
             Named("bottom", "right", "top", "left", "corner1", "corner2", "corner3", "corner4"), "");
         // Lines' rounding is a fifth of the short side; the radius dimension makes it what's asked.
         lines.AddRange([
-            "point centre (0, 0) construction", "fix centre", "symmetric corner1.center corner3.center about centre",
+            .. CentreLines, "symmetric corner1.center corner3.center about centre",
             $"width: distance left.start right = {N(width)} mm", $"height: distance bottom.start top = {N(height)} mm",
             $"radius: radius corner1 = {N(radius)} mm",
         ]);

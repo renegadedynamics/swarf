@@ -5,28 +5,32 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The primitives (D13 of docs/format-4.md): each stands on the XY plane, centred over the origin, unless its Origin says
+/// The primitives (D13 of docs/format-4.md): each stands on the XY plane, centred over the origin, unless its Align says
 /// centre, so a new one sits on the bed rather than half through it; and round ones are sized by diameter, the size
 /// callipers measure and screws are named by. Kerf takes radii and aligns by its own <see cref="Alignment"/>, which does
 /// both placings, so the export writes the same call.
 /// </summary>
 public static partial class BuiltIn
 {
-    /// <summary>Where a primitive is put (D13), by key: standing on the XY plane, centred over the origin; or centred on it.</summary>
-    public static ChoiceOption[] PrimitiveOrigins => [new(OnBase, "Base"), new(Centre, "Centre")];
+    /// <summary>How a primitive is put against the origin (D13), by key: standing on the XY plane, centred over the origin;
+    /// or centred on it.</summary>
+    public static ChoiceOption[] PrimitiveAlignments => [new(OnBase, "Base"), new(Centre, "Centre")];
 
-    /// <summary>The Origin a new primitive has: standing on the bed, not half through it.</summary>
+    /// <summary>The Align a new primitive has: standing on the bed, not half through it.</summary>
     public const string OnBase = "base";
 
-    private static Parameter OriginInput() => ChoiceOf("origin", "Origin", PrimitiveOrigins, OnBase) with
+    // Align, not Origin (F11): a sketch's origin is a point, and Plane of a face's Origin says where a plane's origin is;
+    // this says how the solid sits against the origin, which is another idea, so it has another word (D14). The old name
+    // is refused, naming this one (RenamedParameter).
+    private static Parameter AlignInput() => ChoiceOf("align", "Align", PrimitiveAlignments, OnBase) with
     {
         Documentation = "Where it sits: Base stands it on the XY plane, centred over the origin, as a part stands on a printer's bed; " +
                         "Centre puts its middle on the origin, as for a tool that should come out of a part on both sides.",
     };
 
-    private static bool Centred(Inputs i) => i.Choice("origin") == Centre;
+    private static bool Centred(Inputs i) => i.Choice("align") == Centre;
 
-    private static bool Centred(ExportInputs e) => (e.Literal("origin") as ChoiceValue)?.Choice == Centre;
+    private static bool Centred(ExportInputs e) => (e.Literal("align") as ChoiceValue)?.Choice == Centre;
 
     // Kerf's alignment: centred on every axis, or centred across and standing on the least Z.
     private static Alignment AlignmentOf(bool centred) =>
@@ -44,7 +48,7 @@ public static partial class BuiltIn
             Length("length", "Length", 10) with { Documentation = "The size along X." },
             Length("width", "Width", 10) with { Documentation = "The size along Y." },
             Length("height", "Height", 10) with { Documentation = "The size along Z." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
@@ -60,7 +64,7 @@ public static partial class BuiltIn
         [
             Length("diameter", "Diameter", 10) with { Documentation = "The diameter of its round faces: what callipers measure across it." },
             Length("height", "Height", 10) with { Documentation = "The size along Z." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
@@ -75,7 +79,7 @@ public static partial class BuiltIn
         Parameters =
         [
             Length("diameter", "Diameter", 10) with { Documentation = "The sphere's diameter." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
@@ -97,7 +101,7 @@ public static partial class BuiltIn
             Length("diameter", "Diameter", 20) with { Documentation = "The diameter at the bottom, where it stands: what callipers measure across its base." },
             SignedLength("tip", "Tip diameter", 0) with { Minimum = 0, Documentation = "The diameter at the top: 0 comes to a point; more cuts it off flat." },
             Length("height", "Height", 20) with { Documentation = "The size along Z." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
@@ -116,7 +120,7 @@ public static partial class BuiltIn
         [
             Length("diameter", "Diameter", 48) with { Documentation = "The outside diameter: across the whole ring, from outside edge to outside edge." },
             Length("tube", "Tube diameter", 8) with { Documentation = "The tube's diameter: how thick the ring is. Less than half the outside diameter, so there is a hole." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
@@ -155,7 +159,7 @@ public static partial class BuiltIn
             Length("width", "Width", 10) with { Documentation = "The size along Y." },
             Length("height", "Height", 20) with { Documentation = "The size along Z." },
             SignedLength("top", "Top length", 0) with { Minimum = 0, Documentation = "How long the top is, from the -X end: 0 comes to an edge." },
-            OriginInput(),
+            AlignInput(),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,

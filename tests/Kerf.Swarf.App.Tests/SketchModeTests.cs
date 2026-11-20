@@ -50,7 +50,7 @@ public sealed class SketchModeTests
     [Fact]
     public async Task A_line_chain_joins_its_lines_and_squares_the_nearly_square_ones()
     {
-        var store = await Sketching("point origin (0, 0)\nfix origin");
+        var store = await Sketching("point o (0, 0)\nfix o");
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
         await Click(store, 0.2, 0.1); // snaps to the origin
         await Click(store, 30, 0.8); // nearly horizontal
@@ -58,7 +58,7 @@ public sealed class SketchModeTests
         await Click(store, 30.5, 20); // the same point again: the chain ends
         var text = Text(store.State);
         Assert.Contains("line line1 (0, 0) (30, 0.8)", text);
-        Assert.Contains("coincident origin line1.start", text);
+        Assert.Contains("coincident o line1.start", text);
         Assert.Contains("horizontal line1", text);
         Assert.Contains("coincident line1.end line2.start", text);
         Assert.Contains("vertical line2", text);
@@ -68,13 +68,13 @@ public sealed class SketchModeTests
     [Fact]
     public async Task Holding_the_key_that_refuses_snapping_draws_exactly_where_clicked()
     {
-        var store = await Sketching("point origin (0, 0)\nfix origin");
+        var store = await Sketching("point o (0, 0)\nfix o");
         store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
         await Click(store, 0.2, 0.1, snapping: false);
         await Click(store, 30, 0.8, snapping: false);
         var text = Text(store.State);
         Assert.Contains("line line1 (0.2, 0.1) (30, 0.8)", text);
-        Assert.DoesNotContain("coincident origin", text);
+        Assert.DoesNotContain("coincident o ", text);
         Assert.DoesNotContain("horizontal line1", text);
     }
 

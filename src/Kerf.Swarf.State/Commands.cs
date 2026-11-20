@@ -130,10 +130,9 @@ public static class Commands
 
         var version = op.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) ? 1 : op.Version;
         var node = Node.Create(op.Id, version, [.. arguments]);
-        node = Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
-
-        // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
-        return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
+        // A new sketch starts empty (D11 of docs/format-4.md): nothing is drawn for the maker, and sketch mode says what to
+        // do first. (It started as a 40 × 20 rectangle, to delete.)
+        return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
     }
 
     /// <summary>
@@ -381,19 +380,43 @@ public static class Commands
     /// Adds a starter sketch (docs/sketch-nodes.md, part 3): a sketch node holding a rectangle, circle, polygon (of so many
     /// sides), slot or rounded rectangle, fully constrained, its sizes named dimensions; where a node would be added (after
     /// the selected node, or at the end of a block), selected. One undo step.
+    /// <para>
+    /// With a sketch open in sketch mode, the shape is drawn into that sketch instead (<see cref="SketchCommands.Starter"/>),
+    /// on its plane: a newcomer told to choose a starter while drawing on a face means it to be there, not on the bed in a
+    /// sketch of its own. With one flat face picked, the app makes the starter's sketch on that face
+    /// (<see cref="AddStarterOn"/>).
+    /// </para>
     /// </summary>
     public static AppState AddStarter(AppState s, Registry registry, string kind, int sides = 6, (NodeId Owner, string Block)? into = null)
     {
-        var stem = kind.Split(' ')[^1].ToLowerInvariant();
-        var added = into is { } b ? AddInto(s, registry, Flow.Sketch, b.Owner, b.Block, stem: stem) : AddNode(s, registry, Flow.Sketch, stem: stem);
-        if (added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
+        if (s.Sketching is { } open && s.Graph.Find(open.Node) is not null)
+        {
+            return SketchCommands.Starter(s, kind, sides);
+        }
+
+        var stem = StemOf(kind);
+        return Starting(s, into is { } b ? AddInto(s, registry, Flow.Sketch, b.Owner, b.Block, stem: stem) : AddNode(s, registry, Flow.Sketch, stem: stem), kind, sides);
+    }
+
+    /// <summary>A starter sketch on one picked face (D11 of docs/format-4.md): the face, by its selector, is the sketch's
+    /// plane, and the shape is centred on the sketch's origin, the model's origin dropped onto the face. One undo step.</summary>
+    public static AppState AddStarterOn(AppState s, Registry registry, string kind, int sides, SelectorSteps steps, Expectation? expect, NodeId source) =>
+        Starting(s, AddForSelection(s, registry, Flow.Sketch, Selects.Faces, steps, expect, source), kind, sides);
+
+    // What a starter's sketch is named for: its shape's last word (rectangle1, slot2).
+    private static string StemOf(string kind) => kind.Split(' ')[^1].ToLowerInvariant();
+
+    // A new sketch just added (selected in `added`) given a starter's drawing, and named for its shape.
+    private static AppState Starting(AppState s, AppState added, string kind, int sides)
+    {
+        if (ReferenceEquals(added, s) || added.Selected is not { } id || added.Graph.Find(id)?.Node is not { Operation: Flow.Sketch } node)
         {
             return s;
         }
 
         var empty = node.WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes));
         var starter = Core.Sketching.SketchNodes.WithText(empty, Core.Sketching.Starters.Of(kind, sides)).Sketch!;
-        var named = added.Graph.Replace(starter).EnsureNamed(id, stem);
+        var named = added.Graph.Replace(starter).EnsureNamed(id, StemOf(kind));
         return added with { Graph = named };
     }
 
@@ -804,6 +827,14 @@ public static class Commands
         if (Scopes.Reserved(name.Trim()))
         {
             return $"\"{name.Trim()}\" can't be a name: references start from it, to reach out of a group.";
+        }
+
+        // Inside a sketch, origin is the sketch's own origin (D11): its constraints name it so, and a point of the maker's
+        // by that name would be two things by one name.
+        if (string.Equals(name.Trim(), Core.Sketching.SketchNodes.Origin, StringComparison.OrdinalIgnoreCase) &&
+            graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Sketch)
+        {
+            return $"\"{name.Trim()}\" can't be a name in a sketch: it's the sketch's own origin, the point (0, 0) on its plane, which its constraints hold things to.";
         }
 
         return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
@@ -1507,6 +1538,12 @@ public static class Commands
         {
             node = Node.Create(op.Id, op.Version, ("select", selector));
         }
+        else if (op.Id == Flow.Sketch && of == Selects.Faces)
+        {
+            // A sketch on the face picked (D11 of docs/format-4.md): the face is its plane, by the face's frame, and it
+            // starts empty. A sketch has no base, so nothing below changes (D2 rule 5).
+            node = Node.Create(op.Id, op.Version, ("plane", selector)).WithBlocks([.. Flow.BlocksOf(op.Id).Select(b => Block.Of(b))]);
+        }
         else
         {
             var arguments = new List<(string, Argument)>();
@@ -1777,11 +1814,11 @@ public static class Commands
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
                                        IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
         ReferenceEquals(graph, s.Graph)
-            ? s with
+            ? SketchCommands.KeepingFrame(s with
             {
                 Results = results, ResultsOf = graph, Evaluating = evaluating,
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-            }
+            }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)

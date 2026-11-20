@@ -15,11 +15,12 @@ public static class PlaneArguments
     /// <summary>The operation that moves a plane along its normal.</summary>
     public const string Offset = "plane.offset";
 
-    /// <summary>The input through which an operation's plane comes from a face, where it has one: a Place's plane, an
-    /// offset plane's plane, a plane of a face's face. What a target is filled from follows it back to the solid (C22).</summary>
+    /// <summary>The input through which an operation's plane comes from a face, where it has one: a Sketch's, a Text's
+    /// and a Place's plane, an offset plane's plane, a plane of a face's face. What a target is filled from follows it back
+    /// to the solid (C22).</summary>
     public static string? Through(string operation) => operation switch
     {
-        "sketch.place" or Offset => "plane",
+        Flow.Sketch or "sketch.text" or "sketch.place" or Offset => "plane",
         "plane.of-face" => "face",
         _ => null,
     };

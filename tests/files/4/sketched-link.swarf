@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 10,
+  "draft": 11,
   "settings": {
     "units": {
       "length": "mm"
@@ -287,10 +287,13 @@
             },
             {
               "id": "4kabzkgbic",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "node": "hj6nxejgdp"
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },
@@ -409,9 +412,9 @@
             },
             {
               "id": "bgpizpfxik",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "path": {
                     "root": {
                       "node": "pja8n4f2cj"
@@ -420,6 +423,9 @@
                       "center"
                     ]
                   }
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },
@@ -544,7 +550,11 @@
       "id": "73k6tu5zgd",
       "name": "boss",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "node": "fuyipbuc2v"
+        }
+      },
       "blocks": [
         {
           "name": "nodes",
@@ -1119,10 +1129,13 @@
             },
             {
               "id": "8paxadjwt8",
-              "operation": "constraint.fix",
+              "operation": "constraint.coincident",
               "arguments": {
-                "target": {
+                "a": {
                   "node": "thdn9gchjq"
+                },
+                "b": {
+                  "sketch": "origin"
                 }
               }
             },
@@ -1223,23 +1236,11 @@
     },
     {
       "id": "2zwjp9qr9i",
-      "operation": "sketch.place",
-      "arguments": {
-        "sketch": {
-          "node": "73k6tu5zgd"
-        },
-        "plane": {
-          "node": "fuyipbuc2v"
-        }
-      }
-    },
-    {
-      "id": "zpdhtvqc76",
       "name": "part",
       "operation": "op.extrude",
       "arguments": {
         "profile": {
-          "node": "2zwjp9qr9i"
+          "node": "73k6tu5zgd"
         },
         "distance": {
           "number": 4,

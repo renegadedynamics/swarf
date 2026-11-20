@@ -133,7 +133,7 @@ public sealed class SketchToolsTests
         var text = Text(store.State);
         Assert.Contains("line line1 (-15, -5) (15, -5)", text);
         Assert.Contains("point point1 (0, 0) construction", text);
-        Assert.Contains("fix point1 at (0, 0)", text);
+        Assert.Contains("coincident point1 origin", text);
         Assert.Contains("symmetric line1.start line3.start about point1", text);
         Assert.Contains("length line1 = 30", text);
         Assert.Contains("length line2 = 10", text);

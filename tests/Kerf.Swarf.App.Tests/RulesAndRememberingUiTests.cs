@@ -62,7 +62,7 @@ public sealed class RulesAndRememberingUiTests
         // A drilled plate: its top edges are the four lines and the bore's mouth, which a chosen-for-you "top edges"
         // rounded together (D7's case).
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
-        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("origin", new Literal(new ChoiceValue("centre")))).WithName("bore");
+        var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre")))).WithName("bore");
         var drilled = N("op.cut", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(bore.Id))).WithName("drilled");
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, bore, drilled), "rules.swarf"));
         await Settle(view);

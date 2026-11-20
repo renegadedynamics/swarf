@@ -224,6 +224,20 @@ public static partial class SketchNodes
     // An unnamed entity, which the text needs a name for: what a new one would be called, made unique by its id.
     internal static string Unnamed(Node node) => $"{KindOf(node.Operation)}_{node.Id.Value}";
 
+    /// <summary>
+    /// The name of a sketch's origin (D11 of docs/format-4.md): the point (0, 0) on its plane, which every sketch has and
+    /// no node is. A constraint holds something to it by naming it (<c>coincident circle.center origin</c>); in the file,
+    /// as an argument of its own, <see cref="SketchFrame"/> (<c>{"sketch": "origin"}</c>), which is no node's id, so nothing
+    /// that follows references counts it as a use, and a copy carries it as it is.
+    /// </summary>
+    public const string Origin = SketchFrame.OriginName;
+
+    /// <summary>Whether a reference in the text form is to the sketch's origin.</summary>
+    public static bool IsOrigin(string reference) => reference == Origin;
+
+    /// <summary>What each of a sketch's geometry nodes is called in the text form.</summary>
+    public static Dictionary<NodeId, string> Names(Node sketch) => NodesOf(sketch).Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
+
     // What a constraint says, to tell whether a constraint read from the text says what one already did: its line, with a
     // value that refers to a node written as exactly what it refers to (by id, through any path or expression), so a
     // value from outside the sketch is compared as surely as one inside it.
@@ -233,6 +247,7 @@ public static partial class SketchNodes
     private static string Exactly(Argument argument) => argument switch
     {
         NodeReference r => $"@{r.Node.Value}",
+        SketchFrame f => f.Part,
         PathReference p => Exactly(p.Root) + string.Concat(p.Steps.Select(s => s.ToString())),
         Call c => $"{c.Operation}/{c.Version}({string.Join(", ", c.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}: {Exactly(a.Value)}"))})",
         Literal { Value: NumberValue } n => Typed(n),
@@ -448,6 +463,7 @@ public static partial class SketchNodes
     private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
+        SketchFrame f => f.Part,
         PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
         _ => null,
     };
@@ -495,7 +511,7 @@ public static partial class SketchNodes
 
         var nodes = NodesOf(sketch);
         var kept = nodes.Where(n => !InSketchOnly(n)).ToList();
-        var oldNames = nodes.Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
+        var oldNames = Names(sketch);
         var oldLines = new Dictionary<string, Queue<Node>>(StringComparer.Ordinal);
         foreach (var c in nodes.Where(IsConstraint))
         {
@@ -563,7 +579,23 @@ public static partial class SketchNodes
         }
 
         var nodes = NodesOf(sketch);
-        var read = new Reading([.. nodes], nodes.Where(IsGeometry).ToDictionary(n => n.Name ?? Unnamed(n), n => n.Id, StringComparer.Ordinal), resolve, bare ?? NumberUnit.Millimetre);
+        // The geometry by name, for the lines added to name. A sketch made some other way than the text (a file, a rename)
+        // may have two of one name, or one called origin: refused, saying which, as nothing added could say which it meant.
+        var geometry = new Dictionary<string, NodeId>(StringComparer.Ordinal);
+        foreach (var (id, name) in Names(sketch))
+        {
+            if (name == Origin)
+            {
+                return (null, $"Something in the sketch is called {Origin}, which is the sketch's own origin, the point (0, 0) on its plane: rename it first.");
+            }
+
+            if (!geometry.TryAdd(name, id))
+            {
+                return (null, $"Two of the sketch's points, lines, circles or arcs are called {name}: rename one first.");
+            }
+        }
+
+        var read = new Reading([.. nodes], geometry, resolve, bare ?? NumberUnit.Millimetre);
         var added = new List<Node>();
         foreach (var line in drawing.Lines)
         {
@@ -608,6 +640,12 @@ public static partial class SketchNodes
         {
             name = words[0];
             words.RemoveAt(0);
+            if (name == Origin)
+            {
+                return (null, Where($"{Origin} is the sketch's own origin, the point (0, 0) on its plane: give the {kind} another name, and hold it " +
+                                    $"to the origin with coincident, as in: coincident c.center {Origin}."));
+            }
+
             if (read.Geometry.ContainsKey(name))
             {
                 return (null, Where($"there's already a point, line, circle or arc called {name}."));
@@ -686,6 +724,18 @@ public static partial class SketchNodes
                     }
 
                     var (entity, part) = reference.Split('.') is [var e, var pt] ? (e, pt) : (reference, null);
+                    if (entity == Origin)
+                    {
+                        // The sketch's own origin (D11): an argument of its own, not a reference to any node.
+                        if (part is not null)
+                        {
+                            return (null, Where($"{Origin} is a point, the sketch's own origin: it has no {part}. Write {Origin} alone."));
+                        }
+
+                        arguments.Add((parameter, SketchFrame.Origin));
+                        break;
+                    }
+
                     if (!read.Geometry.TryGetValue(entity, out var target))
                     {
                         return (null, Where($"there's no point, line, circle or arc called {entity} above it."));
@@ -942,6 +992,11 @@ public static partial class SketchNodes
         if (input is null)
         {
             return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
+        }
+
+        if (input.Items.Count == 0)
+        {
+            return new Solved(ConstrainedSketches.Empty, parts); // nothing drawn yet (D11): a value, saying nothing
         }
 
         var outcome = ConstrainedSketches.Solve(input, dimensions);

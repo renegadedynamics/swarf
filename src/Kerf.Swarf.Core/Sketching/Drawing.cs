@@ -77,7 +77,8 @@ public sealed partial class Drawing
         "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "arc-angle",
     };
 
-    /// <summary>A new node's drawing: a 40 × 20 rectangle, fully constrained, its corner at the origin.</summary>
+    /// <summary>A 40 × 20 rectangle, fully constrained, its corner at the origin: what a new sketch held until a new sketch
+    /// started empty (D11 of docs/format-4.md), kept for the tests and the guide's pictures that draw on one.</summary>
     public const string Rectangle = """
         line bottom (0, 0) (40, 0)
         line right (40, 0) (40, 20)
@@ -203,7 +204,7 @@ public sealed partial class Drawing
     // count (horizontal1, horizontal2); the same every time the drawing is read, so a message keeps naming the same one.
     private static Dictionary<Line, string> Ids(IReadOnlyList<Line> lines)
     {
-        var used = lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        var used = lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var ids = new Dictionary<Line, string>();
         foreach (var line in lines.Where(l => !Entities.Contains(l.Kind)))
@@ -346,6 +347,9 @@ public sealed partial class Drawing
 
     /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
     public string IdOf(Line line) => _ids[line];
+
+    /// <summary>Whether a constraint or dimension holds something to the sketch's origin (D11).</summary>
+    public bool UsesOrigin => Lines.Any(l => !Entities.Contains(l.Kind) && l.Words.Any(SketchNodes.IsOrigin));
 
     /// <summary>The names of the dimension nodes the drawing uses.</summary>
     public IReadOnlyList<string> DimensionNames =>
@@ -628,6 +632,12 @@ public sealed partial class Drawing
         static string Q(string word) => $"\"{word}\"";
 
         var code = new StringBuilder("new ConstrainedSketch(Plane.XY)");
+        if (UsesOrigin)
+        {
+            // The sketch's origin, as the solve is given it (SketchInput.Build): a point the solve never moves.
+            code.Append('\n').Append(indent).Append("    ").Append($".Point(\"{SketchNodes.Origin}\", new Point2D(0.0, 0.0)).Reference(\"{SketchNodes.Origin}\")");
+        }
+
         foreach (var line in Lines)
         {
             var w = line.Words;

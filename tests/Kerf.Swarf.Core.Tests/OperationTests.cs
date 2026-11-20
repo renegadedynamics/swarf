@@ -100,7 +100,7 @@ public sealed class OperationTests
     public async Task The_primitives_have_their_volumes()
     {
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10))).Volume, 6);
-        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("origin", Choice("centre"))))).Volume, 6);
+        Assert.Equal(Math.PI * 25 * 10, PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(10)), ("align", Choice("centre"))))).Volume, 6);
         Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("diameter", Mm(10))))).Volume, 3);
     }
 
@@ -122,7 +122,7 @@ public sealed class OperationTests
     public async Task The_Booleans_are_Kerfs()
     {
         var box = Box(30, 20, 10);
-        var tool = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(30)), ("origin", Choice("centre"))).Named("hole");
+        var tool = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(30)), ("align", Choice("centre"))).Named("hole");
         Part kBox = new Box(30, 20, 10);
         Part kTool = new Cylinder(5, 30);
 

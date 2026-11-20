@@ -43,7 +43,14 @@ public sealed class PicksPanel : UserControl
     }
 
     /// <summary>The picks, made sense of: on which node's solid or sketch, edges or faces, and their numbers.</summary>
-    public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers);
+    public sealed record Picks(NodeId Source, ModelShape Part, Selects Of, int[] Numbers)
+    {
+        /// <summary>Whether the picks are one flat face of a solid: what a sketch can be drawn on (D11). A curved face
+        /// stands for no plane, and a sketch's own regions are drawn already.</summary>
+        public bool OneFlatFace =>
+            Of == Selects.Faces && Part is Kerf.Modeling.Part solid && Numbers is [var n] && solid.Faces() is var faces && n >= 0 && n < faces.Count &&
+            Core.Operations.Planes.FrameOf(faces[n]) is not null;
+    }
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
     public static (Picks? Picks, string? Problem) Read(AppState s)
@@ -185,6 +192,13 @@ public sealed class PicksPanel : UserControl
         {
             actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
             actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
+            if (picks.OneFlatFace)
+            {
+                // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
+                // Only a flat face: a curved one stands for no plane.
+                actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
+            }
+
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
@@ -235,6 +249,37 @@ public sealed class PicksPanel : UserControl
         };
         var selected = Selectors.Picked(picks.Part, picks.Of, steps);
         store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
+    }
+
+    /// <summary>
+    /// A new Sketch on one picked face (D11 of docs/format-4.md): the face, by a selector of it, is the sketch's plane;
+    /// the sketch starts empty, and sketch mode opens on it. With no steps given, the simplest selector of the face, or
+    /// by number if none fits (which warns).
+    /// </summary>
+    public static void SketchOn(AppStore store, Picks picks, SelectorSteps? steps = null, Expectation? selected = null)
+    {
+        if (steps is null)
+        {
+            var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+            steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
+            selected = Selectors.Picked(picks.Part, picks.Of, steps);
+        }
+
+        store.Dispatch(s =>
+        {
+            var added = Commands.AddForSelection(s, store.Registry, Core.Operations.Flow.Sketch, picks.Of, steps, selected, picks.Source);
+            return added.Selected is { } id && !ReferenceEquals(added, s) ? SketchCommands.Enter(added, id) : added;
+        });
+    }
+
+    /// <summary>A starter sketch on one picked face (D11 of docs/format-4.md): the face, by the simplest selector of it,
+    /// is the sketch's plane, and the shape is centred on the sketch's origin, the model's origin dropped onto the face.</summary>
+    public static void StarterOn(AppStore store, Picks picks, string kind, int sides)
+    {
+        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
+        var selected = Selectors.Picked(picks.Part, picks.Of, steps);
+        store.Dispatch(s => Commands.AddStarterOn(s, store.Registry, kind, sides, steps, selected, picks.Source));
     }
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>

@@ -38,6 +38,7 @@ public sealed class OldNamesToolTests
     [InlineData("part.torus", "ring", "Torus has no parameter \"ring\". ring is now diameter: the outside diameter")]
     [InlineData("op.extrude", "both", "Extrude has no parameter \"both\". both is now extent: a choice: symmetric")]
     [InlineData("op.extrude", "sketch", "Extrude has no parameter \"sketch\". sketch is now profile")]
+    [InlineData("part.cylinder", "origin", "Cylinder has no parameter \"origin\". origin is now align: how it sits against the origin")]
     public async Task A_parameter_renamed_is_refused_saying_what_it_is_now(string operation, string parameter, string said)
     {
         var refused = await Assert.ThrowsAsync<AssistException>(() => Tools().Add(operation, Args((parameter, "10 mm")), cancellationToken: Token));

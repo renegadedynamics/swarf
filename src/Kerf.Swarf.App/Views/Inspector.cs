@@ -526,8 +526,9 @@ public sealed partial class Inspector : UserControl
             {
                 var k = sketch.Sketch;
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
+                // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 var b = k.Bounds();
-                _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+                _properties.Children.Add(Property("Size", b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;

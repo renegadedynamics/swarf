@@ -9,6 +9,11 @@ namespace Kerf.Swarf.State;
 /// </summary>
 public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<SketchClick> Clicks, IReadOnlyList<string> Selected, bool Construction)
 {
+    /// <summary>The plane the sketch is drawn on, as sketch mode last knew it (D11 of docs/format-4.md): kept while the
+    /// results are of an older graph, so the drawing plane, the marks and every click stay where the sketch is rather than
+    /// falling back to a guess (<see cref="SketchCommands.Frame"/>). Null until it is first known.</summary>
+    public Kerf.Modeling.Plane? Frame { get; init; }
+
     /// <summary>A dimension's value being typed over in the view (double-click it, or Enter with it selected), or none.</summary>
     public SketchEdit? Editing { get; init; }
 
