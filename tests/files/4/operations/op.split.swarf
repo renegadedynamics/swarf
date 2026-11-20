@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 5,
+  "draft": 6,
   "settings": {
     "units": {
       "length": "mm"
@@ -34,11 +34,7 @@
           "node": "xb6diiy9pb"
         },
         "plane": {
-          "choice": "xy"
-        },
-        "offset": {
-          "number": 0,
-          "unit": "mm"
+          "plane": "XY"
         },
         "keep": {
           "choice": "top"

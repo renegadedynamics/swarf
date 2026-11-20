@@ -75,8 +75,8 @@ public sealed class SketchTests
                 // A ring: a 4 × 6 rectangle from x = 8 to 12, placed on the XZ plane, turned about Z.
                 var drawn = Rect(4, 6);
                 var face = Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 0)));
-                var onXz = Node("sketch.place", ("sketch", Up), ("plane", Choice("xz")), ("offset", Mm(0)));
-                var turned = Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("angle", Deg(360)));
+                var onXz = Node("sketch.place", ("sketch", Up), ("plane", PlaneOf("XZ")));
+                var turned = Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)));
                 return (Linked(drawn, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
             }
 
@@ -86,7 +86,7 @@ public sealed class SketchTests
                 var box = Box(30, 30, 10);
                 var top = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.Z).Last()")), ("fingerprint", Steps("")));
                 var circle = Disc(5);
-                var placed = Node("sketch.on-face", ("sketch", Up), ("face", Ref(top)));
+                var placed = Node("sketch.place", ("sketch", Up), ("plane", Ref(top)));
                 var boss = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
                 var joined = Node("op.join", ("target", Ref(box)), ("tool", Up));
                 return (Linked(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);

@@ -25,7 +25,7 @@ public sealed class ChainTests
         ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
         ["sketch.move"] = ("sketch", "sketch", "-"), ["sketch.offset"] = ("sketch", "sketch", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
-        ["sketch.place"] = ("sketch", "sketch", "-"), ["sketch.on-face"] = ("sketch", "sketch", "-"),
+        ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("shape", "shape", "-"), ["op.chamfer"] = ("shape", "shape", "-"), ["op.shell"] = ("shape", "shape", "-"), ["op.draft"] = ("shape", "shape", "-"),
         // Join, Cut, Intersect: the tool leads, the target is carried on.
@@ -50,6 +50,9 @@ public sealed class ChainTests
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),
         ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
+        // Planes and axes (D10): sources too, though made of faces and edges.
+        ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
+        ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"),
     };
 
     [Fact]

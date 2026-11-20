@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 5,
+  "draft": 6,
   "settings": {
     "units": {
       "length": "mm"
@@ -34,11 +34,7 @@
           "node": "bk6y92cp2w"
         },
         "plane": {
-          "choice": "yz"
-        },
-        "offset": {
-          "number": 0,
-          "unit": "mm"
+          "plane": "YZ"
         },
         "result": {
           "choice": "join"

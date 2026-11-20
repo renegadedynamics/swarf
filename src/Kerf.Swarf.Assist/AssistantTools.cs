@@ -146,7 +146,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private static string ParameterLine(Operation op, Parameter p)
     {
-        var kind = string.Join(" or ", p.AlsoAccepts.Prepend(p.Kind).Select(Parameter.Describe));
+        var kind = p.Wanted;
         if (p.Kind == ValueKind.Number && p.Dimension is { } d)
         {
             kind = Parameter.Describe(d);

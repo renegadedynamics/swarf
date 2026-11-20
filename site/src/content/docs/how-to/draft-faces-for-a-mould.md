@@ -16,8 +16,10 @@ Draft tilts faces by a small angle, so a part comes out of a mould, or a mould o
    panel instead.
 3. The new node tilts the faces by 3°.
 4. Set the neutral plane, where the faces keep their place and about which they turn. The default is XY through the
-   origin, which is the middle of a box centred there. Set Offset to −5 mm to move it to the box's bottom, so the
-   bottom stays 20 × 20 mm.
+   origin, which is the middle of a box centred there. Set its distance along its normal to −5 mm (`XY - 5 mm`) to move
+   it to the box's bottom, so the bottom stays 20 × 20 mm. Or pick the box's bottom face in the view and choose **Use
+   for Draft's Neutral plane**: a face's plane faces out of the solid, down for a bottom face, so a positive angle then
+   widens the solid going up.
 5. Set Angle. Positive narrows the solid going the way the plane faces, up for XY; negative widens it.
 
 ![A 20 × 20 × 10 mm block with its four sides drafted 3°, narrower at the top, the bottom unchanged.](../../../assets/generated/screens/drafted-block.png)

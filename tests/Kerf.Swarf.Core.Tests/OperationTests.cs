@@ -84,8 +84,8 @@ public sealed class OperationTests
     [Fact]
     public async Task An_unknown_choice_is_an_error_saying_what_the_choices_are()
     {
-        var v = await Last(Box(30, 20, 10), Node("op.rotate", ("shape", Up), ("axis", Choice("W")), ("angle", Deg(30))));
-        Assert.Contains("must be X, Y or Z", Assert.IsType<ErrorValue>(v).Message);
+        var v = await Last(Box(30, 20, 10), Node("op.split", ("shape", Up), ("keep", Choice("W"))));
+        Assert.Contains("must be Top, Bottom or Both", Assert.IsType<ErrorValue>(v).Message);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class OperationTests
         Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
         Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
 
-        var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Deg(90)))));
+        var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
         var b = rotated.Shape.Bounds();
         Assert.Equal(20, b.Max.X - b.Min.X, 6);
         Assert.Equal(30, b.Max.Y - b.Min.Y, 6);

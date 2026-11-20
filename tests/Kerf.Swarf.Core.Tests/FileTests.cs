@@ -23,7 +23,7 @@ public sealed class FileTests
         var turn = Node("value.number", ("kind", Choice("angle")), ("value", Deg(15))).Named("turn");
         var box = Node("part.box", ("length", Ref(width)), ("width", Mm(20)), ("height", Mm(10))).Named("block") with { ByAssistant = true };
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
-        var rotated = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", Ref(turn)));
+        var rotated = Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Ref(turn)));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1.5, -2, 0.25)));
         return Linked(width, turn, box, fillet, rotated, moved);
     }
@@ -205,8 +205,21 @@ public sealed class FileTests
         },
         // A choice's key, including the words a format 3 file stored.
         {
-            File("""{ "id": "a", "operation": "op.rotate", "arguments": { "axis": { "choice": "W" } } }"""),
-            "node 1, argument \"axis\": \"W\" isn't one of Axis's choices (x, y, z)."
+            File("""{ "id": "a", "operation": "op.split", "arguments": { "keep": { "choice": "W" } } }"""),
+            "node 1, argument \"keep\": \"W\" isn't one of Keep's choices (top, bottom, both)."
+        },
+        // A plane or an axis written in is a standard one, by its key (D10); a choice is no longer one.
+        {
+            File("""{ "id": "a", "operation": "op.rotate", "arguments": { "axis": { "axis": "W" } } }"""),
+            "node 1, argument \"axis\": \"W\" isn't a standard axis (X, Y or Z); any other axis is made by a call, such as axis.through."
+        },
+        {
+            File("""{ "id": "a", "operation": "op.mirror", "arguments": { "plane": { "plane": "xy" } } }"""),
+            "node 1, argument \"plane\": \"xy\" isn't a standard plane (XY, XZ or YZ); any other plane is made by a call, such as plane.offset."
+        },
+        {
+            File("""{ "id": "a", "operation": "op.rotate", "arguments": { "axis": { "choice": "z" } } }"""),
+            "node 1, argument \"axis\": Axis takes an axis, not a choice."
         },
         {
             File("""{ "id": "a", "operation": "op.extrude", "arguments": { "result": { "choice": "New solid" } } }"""),

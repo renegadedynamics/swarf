@@ -167,11 +167,11 @@ public sealed class WorkedCaseTests
     public void Case_4_a_fillet_added_early_is_under_the_sketch_on_the_face_and_the_extrusion_joined_to_it()
     {
         // plate; boss, a sketch placed on plate's top face; part, an Extrude of it joined to target plate. (A Sketch takes
-        // its plane with F11; until then the sketch is put on the face by Place on a face, whose face is the input.)
+        // its plane with F11; until then the sketch is put on the face by Place, whose plane is the face.)
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
-        s = Add(s, "sketch.on-face", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "face", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Add(s, "sketch.place", "boss");
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "part");
         Assert.Equal(Ref(Id(s, "plate")), Named(s, "part").Arguments["target"]); // joined to the solid its sketch is on (C22)
         Assert.Equal(Choice("join"), Named(s, "part").Arguments["result"]);
@@ -181,9 +181,9 @@ public sealed class WorkedCaseTests
         var fillet = Named(s, "fillet1");
         Assert.Equal(Ref(Id(s, "plate")), fillet.Arguments["shape"]);
         // Below it, every plain reference to plate changes: the solid of boss's face, and part's target.
-        Assert.Equal(Ref(fillet.Id), SolidOf(s, "boss", "face"));
+        Assert.Equal(Ref(fillet.Id), SolidOf(s, "boss", "plane"));
         Assert.Equal(Ref(fillet.Id), Named(s, "part").Arguments["target"]);
-        Assert.Equal("2 inputs now use fillet1: boss's face, part's target.", Said(s));
+        Assert.Equal("2 inputs now use fillet1: boss's plane, part's target.", Said(s));
         Assert.Equal([Id(s, "boss"), Id(s, "part")], s.Told!.Marked);
     }
 
@@ -246,8 +246,8 @@ public sealed class WorkedCaseTests
         // plate; boss, a sketch on plate's face; post, an Extrude of boss making a new solid; add Join after post.
         var s = Add(AppState.Empty, "part.box", "plate");
         s = Add(s, "sketch.drawn", "outline");
-        s = Add(s, "sketch.on-face", "boss");
-        s = Commands.SetArgument(s, Id(s, "boss"), "face", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
+        s = Add(s, "sketch.place", "boss");
+        s = Commands.SetArgument(s, Id(s, "boss"), "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(Id(s, "plate"))), Registry);
         s = Add(s, "op.extrude-sketch", "post");
         s = Commands.SetArgument(s, Id(s, "post"), "result", Choice("new"));
 

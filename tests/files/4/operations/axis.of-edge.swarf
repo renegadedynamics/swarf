@@ -1,0 +1,17 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 6,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "ebsnx67pv4",
+      "operation": "axis.of-edge",
+      "arguments": {}
+    }
+  ]
+}

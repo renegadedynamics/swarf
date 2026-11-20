@@ -644,6 +644,8 @@ public static class Commands
         return argument switch
         {
             Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(graph, registry, at, shape, depth + 1),
+            // A plane made of a face (D10): the solid behind the face.
+            Call c when PlaneArguments.Through(c.Operation) is { } input && c.Arguments.TryGetValue(input, out var face) => SolidBehind(graph, registry, at, face, depth + 1),
             NodeReference r when graph.Find(r.Node) is { } place && Flow.TakesFrom(place.Node.Operation) && References.Holds(graph, r.Node, at) => Owner(r.Node),
             NodeReference r when graph.Find(r.Node) is not null => SolidOf(r.Node),
             _ => null,
@@ -687,7 +689,8 @@ public static class Commands
                 return SolidBehind(graph, registry, source, shape, depth + 1);
             }
 
-            return node.Operation == "sketch.on-face" && node.Arguments.TryGetValue("face", out var face) ? SolidBehind(graph, registry, source, face, depth + 1) : null;
+            // A sketch placed on a face, a plane made of one, a work plane: the solid behind the face (D10).
+            return PlaneArguments.Through(node.Operation) is { } input && node.Arguments.TryGetValue(input, out var face) ? SolidBehind(graph, registry, source, face, depth + 1) : null;
         }
     }
 
@@ -1158,8 +1161,9 @@ public static class Commands
             var arguments = new List<(string, Argument)>();
             foreach (var p in op.Parameters)
             {
-                // Its own kind or one it also takes: a sweep's path is a curve or edges.
-                if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
+                // Its own kind or one it also takes: a sweep's path is a curve or edges. Not a plane or an axis a face or an
+                // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts.
+                if (p.Kind != ValueKind.Any && (of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, Selectors.Inline(of, steps, new NodeReference(source), fingerprint)));
                 }
@@ -1187,7 +1191,9 @@ public static class Commands
             return s; // a node can only use a solid it can see (C7)
         }
 
-        var changed = s.Graph[node].WithArgument(parameter, Selectors.Inline(of, steps, new NodeReference(source), fingerprint));
+        // A plane moved along its normal keeps its distance when its face is picked again (D10).
+        var selector = Selectors.Inline(of, steps, new NodeReference(source), fingerprint);
+        var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }
 
@@ -1207,13 +1213,14 @@ public static class Commands
             return Edit(s, s.Graph.Replace(r.WithArgument("steps", stepsArgument).WithArgument("fingerprint", fingerprintArgument)));
         }
 
-        if (!r.Arguments.TryGetValue(parameter, out var a) || a is not Call call)
+        // An inline selector, or one a plane is moved along the normal of (D10).
+        if (!r.Arguments.TryGetValue(parameter, out var a) || PlaneArguments.SelectorIn(a) is not { } call)
         {
             return s;
         }
 
         var updated = call with { Arguments = call.Arguments.SetItem("steps", stepsArgument).SetItem("fingerprint", fingerprintArgument) };
-        return Equals(updated, call) ? s : Edit(s, s.Graph.Replace(r.WithArgument(parameter, updated)));
+        return Equals(updated, call) ? s : Edit(s, s.Graph.Replace(r.WithArgument(parameter, PlaneArguments.WithSelector(a, updated))));
     }
 
     // ----- How the model is shown (not undone)

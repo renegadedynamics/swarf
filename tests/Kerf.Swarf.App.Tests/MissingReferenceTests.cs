@@ -134,7 +134,7 @@ public sealed class MissingReferenceTests
         // Into each block of the if and the loop, whose From is missing: the case that threw.
         var test = graph.Nodes[4].Id;
         var loop = graph.Nodes[5].Id;
-        foreach (var operation in new[] { "op.extrude", "op.thicken", "op.fillet", "op.mirror", "op.cut", "sketch.on-face", "op.revolve", "op.extrude-sketch" })
+        foreach (var operation in new[] { "op.extrude", "op.thicken", "op.fillet", "op.mirror", "op.cut", "sketch.place", "op.revolve", "op.extrude-sketch" })
         {
             var added = Commands.AddInto(opened, Registry, operation, test, "then");
             Assert.NotSame(opened, added);

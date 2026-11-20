@@ -39,7 +39,7 @@ public sealed class HoleTests
     {
         var plate = Box(40, 20, 5);
         var points = Sketch(drawing);
-        var placed = Node("sketch.on-face", ("sketch", Up), ("face", TopOf("select.faces", Ref(plate))));
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
         return [plate, points, placed, Node("op.hole", [("sketch", Up), ("shape", Ref(plate)), .. hole])];
     }
 
@@ -58,7 +58,7 @@ public sealed class HoleTests
     public async Task Counterbored_holes_fit_a_socket_head_cap_screw(string size, double clearance, double bore, double boreDepth)
     {
         var plate = Box(40, 20, 10);
-        var placed = Node("sketch.on-face", ("sketch", Up), ("face", TopOf("select.faces", Ref(plate))));
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
         var part = PartOf(await Last(plate, Sketch(TwoPoints), placed,
             Node("op.hole", ("sketch", Up), ("shape", Ref(plate)), ("kind", Choice("counterbored")), ("size", Choice(size)))));
         Assert.Equal(40 * 20 * 10 - 2 * (Cylinder(clearance, 10 - boreDepth) + Cylinder(bore, boreDepth)), part.Volume, 6);

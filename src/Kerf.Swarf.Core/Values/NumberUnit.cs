@@ -86,6 +86,8 @@ public sealed record Settings(NumberUnit Length)
     {
         NumberValue n => Show(n),
         PartValue p when Length != NumberUnit.Millimetre => $"solid, {Volume(p.Part.Volume)}",
+        PlaneValue plane => Operations.Planes.Describe(plane.Plane, Length),
+        AxisValue axis => Operations.Planes.Describe(axis.Axis, Length),
         SketchValue k when Length != NumberUnit.Millimetre => k.Summary.Replace($"{NumberValue.Format(k.Sketch.Area)} mm²", Area(k.Sketch.Area), StringComparison.Ordinal),
         VectorValue v when Length != NumberUnit.Millimetre =>
             $"({NumberValue.Format(Length.FromValue(v.X))}, {NumberValue.Format(Length.FromValue(v.Y))}, {NumberValue.Format(Length.FromValue(v.Z))}){Length.Written}",

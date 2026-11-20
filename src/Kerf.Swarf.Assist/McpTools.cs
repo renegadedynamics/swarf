@@ -54,7 +54,13 @@ public static class McpTools
         If's condition, or a value.boolean, Yes or no, node),
         @plate (a node by name or place), @design.plate.length, @parent.plate or @root.plate (inside a group, a name its
         own nodes hide: one group out, or the top), pass(@loop), input(radius),
-        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. Always write the unit of a
+        edges(.GroupBy(Axis.Z).Last()), faces(@block: .Where(GeomType.Plane)), default. A plane is XY, XZ or YZ
+        (normals +Z, -Y, +X, as Kerf has them), moved along its normal as XY + 5 mm, a plane node (@plane1), or one flat
+        face (faces(@plate: .GroupBy(Axis.Z).Last())), whose frame is Swarf's: origin the model's dropped onto it, X
+        along the model's X on a face nearer flat than upright, else Y up the model's Z. An axis is X, Y or Z, one moved
+        through a point (Z through (10 mm, 0 mm, 0 mm)), an axis node, one straight edge, or one round face (a hole's
+        wall: its axis). A positive angle turns anticlockwise seen from the axis's tip; an axis from an edge or a face
+        points up (+Z), else towards +X, else +Y, and for the other way you give a negative angle. Always write the unit of a
         length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
         unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in
         any other a bare length is refused, in arguments, starters, sketch text and points alike. An angle's bare
@@ -87,7 +93,7 @@ public static class McpTools
         otherwise starts as a 40 × 20 rectangle), drawn roughly at the right sizes with ends joined by coincident; then
         constrain and dimension until `sketch` says "Fully constrained", fixing one point. A conflict names the constraints
         that can't all hold: remove one with `sketch_remove`. Its result is the regions its curves enclose: extrude it, or
-        place it first (sketch.place, sketch.on-face).
+        place it first: sketch.place, on a plane or a flat face (plane=XZ + 10 mm, or plane=faces(@plate: .GroupBy(Axis.Z).Last())).
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.group, a

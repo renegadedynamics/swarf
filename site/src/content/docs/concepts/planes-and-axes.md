@@ -1,0 +1,75 @@
+---
+title: Planes and axes
+description: Mirror about a face, turn about a hole, sketch on a face or a work plane. What a plane or an axis can be, and how a face stands for one.
+sidebar:
+  order: 7
+---
+
+Several operations work about a plane or an axis: [Mirror](/swarf/reference/operations/patterns/op-mirror/),
+[Split](/swarf/reference/operations/features/op-split/), [Draft](/swarf/reference/operations/features/op-draft/) and
+[Place](/swarf/reference/operations/sketches/sketch-place/) take a **plane**;
+[Rotate](/swarf/reference/operations/placing/op-rotate/),
+[Revolve](/swarf/reference/operations/features/op-revolve/) and
+[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) take an **axis**.
+
+## What a plane can be
+
+- **A standard plane:** XY, XZ or YZ, through the origin. Their normals, the way each faces, are Kerf's: XY's is +Z,
+  XZ's is −Y and YZ's is +X. "Top", in Split, is the side the plane faces.
+- **A plane moved along its normal:** set the distance under the plane in the inspector, or write `XY + 5 mm`. The
+  inspector says it in words: "XY, 5 mm up", "XZ, 5 mm towards −Y".
+- **A flat face:** pick it in the view and choose **Use for … Plane** in the panel that appears, or choose a Faces node
+  in the plane's list. Mirror a part about its own side, split it along a face, sketch on a face.
+- **A work plane:** a node of its own, named, that several nodes use.
+  [Offset plane](/swarf/reference/operations/planes-and-axes/plane-offset/) is a plane moved along its normal;
+  [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/) is a face's plane, with its origin at
+  the model's origin (as a face given directly has) or at the face's centre.
+
+## What an axis can be
+
+- **A standard axis:** X, Y or Z, through the origin. Positive turns are anticlockwise, seen from the axis's positive
+  end.
+- **A straight edge:** the line it lies on.
+- **A round face:** a cylinder's or a cone's, such as a hole's wall or a boss's side, stands for its axis. Turn a part
+  about a hole, or pattern holes round a boss.
+- **An axis node:** [Axis of an edge](/swarf/reference/operations/planes-and-axes/axis-of-edge/),
+  [Axis of a round face](/swarf/reference/operations/planes-and-axes/axis-of-face/), or
+  [Axis through a point](/swarf/reference/operations/planes-and-axes/axis-through/), which moves an axis, keeping its
+  direction, to pass through a point.
+
+### Which way an axis points
+
+A turn about an axis goes anticlockwise, seen from the axis's tip, for a positive angle. X, Y and Z point along +X, +Y
+and +Z. An axis taken from an edge or a round face points by one rule, never by how the model happened to be built (a
+hole drilled down and one drilled up have the same axis):
+
+- **up**, the way along the line that climbs (+Z);
+- for a level line, **towards +X**;
+- for a line along Y, **towards +Y**.
+
+The inspector says which way: "the axis of the cylinder face of bore, pointing up (+Z)". To turn the other way, give a
+negative angle: Rotate, Revolve and Pattern round a circle all take one.
+
+What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
+circle's edge where an axis goes, a flat face where an axis goes.
+
+## How a face stands for a plane
+
+A plane has an origin and directions in it, X and Y, as well as a normal: a sketch placed on it is drawn in them. Swarf
+gives every face the same frame, by one rule, so a sketch lands where you expect and stays there when the model changes:
+
+- **The normal** is the face's, out of the solid.
+- **The origin** is the model's origin dropped straight onto the face's plane. A sketch drawn about the origin sits
+  over it.
+- On a face **nearer flat than upright** (within 45° of level), **X** is the model's X dropped onto the face.
+- On **any other face**, **Y** is the model's Z dropped onto the face, so a sketch on a side face stands upright.
+
+So a box's top, front and right faces are XY, XZ and YZ, moved out to the faces. Making the face bigger or smaller, or
+rounding its edges, doesn't move its frame: only moving the face's plane does. A face tilted a little stays on the
+first rule; the frame changes rule only where a face crosses 45°. A face at 45° itself, such as a chamfer's, is taken
+as nearer flat, so resizing the chamfer never turns a sketch on it. If a change upstream makes a face cross 45°, the
+selector of the face warns that its frame has turned; if it makes the face face another way (flipped over, or tipped by
+more than 30°), it warns of that.
+
+For a sketch at the face's own centre instead, put a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/)
+with its Origin at **The face's centre** between them.

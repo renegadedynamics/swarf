@@ -76,10 +76,10 @@ public sealed class TargetsInBlocksTests
     private static (AppState State, NodeId Loop, NodeId Placed) PlacedInALoop()
     {
         var (s, _, loop, sketch) = InALoop(Flow.Sketch);
-        s = Commands.AddInto(s, Registry, "sketch.on-face", loop, "body");
+        s = Commands.AddInto(s, Registry, "sketch.place", loop, "body");
         var placed = s.Graph[loop].Blocks[0].Nodes[1].Id;
         Assert.Equal(Ref(sketch), s.Graph[placed].Arguments["sketch"]);
-        s = Commands.SetArgument(s, placed, "face", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(loop)));
+        s = Commands.SetArgument(s, placed, "plane", Selectors.Inline(SelectorOf.Faces, Selectors.Top, Ref(loop)));
         return (Commands.Select(s, placed), loop, placed);
     }
 
