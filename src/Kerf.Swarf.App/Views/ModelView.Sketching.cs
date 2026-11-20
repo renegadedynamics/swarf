@@ -17,6 +17,13 @@ public sealed partial class ModelView
     private string? DimensionAt(System.Numerics.Vector3 point) =>
         Session.NoteAt(point) is { } note && note < _sketchNoteSources.Count ? _sketchNoteSources[note].Dimension : null;
 
+    /// <summary>The pointer put at a point of the sketch, as moving it there does (the guide's scenes).</summary>
+    internal void Point(System.Numerics.Vector3 at)
+    {
+        _pointer = at;
+        ShowPreview();
+    }
+
     /// <summary>Whether Alt is held, so the preview infers nothing, as a click then infers nothing (C15: Alt draws exactly
     /// where you click). Kept from the window's keys, as a pointer's move doesn't say which keys are held.</summary>
     public bool AltHeld

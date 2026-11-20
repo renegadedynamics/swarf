@@ -362,7 +362,7 @@ is done, what is under way and what is still to do. The phases below say what ea
 |---|---|
 | F5, a selector is an argument that knows its shape | #176: built and reviewed in two halves; the reviews' fixes being made (how a selector's memory is filled, steps left behind in silence, a step's fields as arguments) |
 | Desktop packages for Linux (an AppImage) and for Intel Macs | #177: built and reviewed; the review's fixes being made. Tried only by the release's own checks until the owner tries real machines |
-| Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | being built |
+| Editing a sketch in the view: a dimension changed where it is, sizes typed while drawing, inference, every constraint from the canvas, what is still free, a legend | built, its conventions (C15, C17, C20) proposed for the directing session; in review |
 | Kerf: a hole with no depth goes through | being built |
 
 **Still to do in format 4**, in order ([format-4.md](format-4.md) has each): F7 the new selector rules, what a selector selected element by element, and no selection chosen for the maker;

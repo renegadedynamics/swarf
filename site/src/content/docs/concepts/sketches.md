@@ -66,12 +66,42 @@ polygon's sides equal) for you to size and place. Points that aren't constructio
 beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores
 them. A tangent arc starts at the end of a line or an arc and leaves it smoothly: click the end, then where the arc
 should finish, and it's joined and held tangent there. It carries on from its own end, so a run of lines and arcs can
-be drawn in one go; click the same point twice to stop. Select geometry, and the toolbar beside it offers the
-constraints that fit, such as horizontal, parallel, tangent, equal or midpoint, and a dimension for what you've
-selected. A click near a line's end selects just that point, to fix it, join it to another point or dimension the
-distance between two points; deleting a selected end deletes its line. With the select tool you can drag points and
-lines, and the rest moves as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to
-put its label somewhere clearer: the dimension line follows it, and the place is saved with the graph.
+be drawn in one go; click the same point twice to stop.
+
+**What a click is held to.** As the pointer nears an end, a centre, a point, the middle of a line or an arc, the
+origin, or a line or a curve, a click snaps to it and the new point is held there: joined, at the middle, at the
+origin, or on the line. A line you draw is made horizontal or vertical when it's nearly so, or perpendicular, parallel
+or tangent to the line or arc it starts from, or to a line nearby. Before you click, the view shows what will be added,
+a mark and a word beside the pointer such as **M Midpoint** or **⊥ Perpendicular**, and the click adds just that, so
+it holds afterwards. Nothing is offered that would over-constrain the sketch. Hold **Alt** (**Option** on a Mac) to
+draw exactly where you click. Drag a point onto another and let go, and they're joined the same way.
+
+![A line drawn from the end of a slanted line, the view saying Perpendicular beside it before the click.](../../../assets/generated/screens/sketch-inference.png)
+
+**Drawing at a size.** Once a line, rectangle, circle or arc has its first click, type its size: a line's length, a
+rectangle's width (then **Tab** and its height), a circle's diameter, an arc's radius. It shows beside the pointer, with
+the shape drawn at that size; **Enter** places it towards the pointer and adds the dimension that holds it. Once you've
+started typing, letters are part of the size (`25 mm`, `1 in`), not tools. **Esc** lets go of the size, then the shape.
+
+![A line being drawn from a corner of the rectangle, its length typed beside the pointer.](../../../assets/generated/screens/sketch-size.png)
+
+**Constraints from the toolbar.** Select geometry, and the toolbar beside it offers every constraint and dimension
+that fits what you've selected, each with the symbol the view marks it with: horizontal, parallel, tangent, equal,
+symmetric, midpoint and the rest, a length, a distance across or up, a radius, an angle, an arc's angle. They're all in
+the palette too (**Constrain: Parallel**, **Dimension: Radius**), so the keyboard reaches each. One that can't be added
+says why in the bar above the view: what it needs selected, or that it would clash with what's there, or that it
+already holds. A dimension of a size the sketch already holds is added **driven**, in brackets: it measures. A click
+near a line's end selects just that point, to fix it, join it to another point or dimension the distance between two
+points; deleting a selected end deletes its line. With the select tool you can drag points and lines, and the rest moves
+as the constraints allow; the sketch's faces follow as you drag. Drag a dimension's value to put its label somewhere
+clearer: the dimension line follows it, and the place is saved with the graph.
+
+**Changing a dimension where it is.** Double-click a dimension's value, or click it and press **Enter**: a box opens on
+it, its value selected. Type a number (in the document's unit unless you type one), a number's name or a sum, just as
+in the inspector, and press **Enter**; **Esc** leaves it as it was. If the sketch can't be solved with the new value,
+the box says why, and nothing changes.
+
+![The rectangle's bottom length being typed over in its box, where it's drawn.](../../../assets/generated/screens/sketch-dimension.png)
 
 **Dimensions take values from anywhere.** A dimension's value can be typed, or any number it can see: a Number in the
 sketch, one above it (`inputs.width`), or another dimension. **Name a dimension** and it's one of the sketch's sizes:
@@ -89,10 +119,21 @@ grow. Each of those is a **degree of freedom**. Each constraint or dimension tak
 **fully constrained** when nothing is left free, so its shape and place are settled.
 
 A sketch that isn't fully constrained still gives a result, but its node **warns**, saying how many degrees of freedom
-are left and what's free, such as an arc whose radius nothing fixes. In the view, fixed geometry is drawn in the text
-colour and free geometry in blue, and each line or arc in the graph says what of it is free. That matters because an
-under-constrained sketch can look right today and slide into a different shape when you change a dimension. Add
-constraints or dimensions, and **fix** one point, until the warning goes.
+are left and what's free, such as an arc whose radius nothing fixes. In the view, geometry that's held is drawn heavy
+in the text colour and free geometry lighter and in blue, and each line or arc in the graph says what of it is free.
+That matters because an under-constrained sketch can look right today and slide into a different shape when you change
+a dimension. Add constraints or dimensions, and **fix** one point, until the warning goes.
+
+In sketch mode the bar above the view says how many are left, such as **2 free**, or **Fully constrained**. Click it to
+select what can still move: an arrow at each of its points shows which ways Kerf says it can move, so you can see what
+to dimension next. Kerf says each way on its own, so a point that can only slide along a slanted line shows both arrows.
+
+![The rectangle with its width free: 1 free clicked, what can move selected with arrows across, and the legend.](../../../assets/generated/screens/sketch-free.png)
+
+**The legend.** The view's bottom left says what each kind of line drawn means, with a short line drawn the same way
+beside each: held, free, construction (dashed), in conflict, worth a look (dashed), selected (with small squares at its
+points), a dimension's lines, and what the next click makes (dotted). Each is drawn at a weight or with dashes of its
+own, so colour is never all that tells them apart.
 
 Constraints that can't all hold are the sketch's **error**, and each of them is red, in the graph and in the view;
 select one and press **Delete** to remove it. A constraint that adds nothing (it's already implied by others) is a

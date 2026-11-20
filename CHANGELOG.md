@@ -233,6 +233,31 @@ how to use it all.
   with **Go to round** to select it. Messages wrap and can be selected and copied, and **Copy** takes the whole of one,
   Kerf's words and its code too, for a bug report. Kerf's words fold away under their label.
 
+### Editing a sketch in the view
+
+- **Change a dimension where it is.** Double-click a dimension's value in sketch mode, or click it and press Enter: a
+  box opens on it with its value selected. What you type is read just as the inspector reads it (a number, with its
+  unit or in the document's, a number's name, a sum) and kept with its unit. A value the sketch can't be solved with
+  is said in the box, and nothing changes.
+- **Type a size while drawing.** After a line's, rectangle's, circle's or arc's first click, type its length, width
+  (Tab, then height), diameter or radius; it shows beside the pointer, and Enter places the shape at that size with the
+  dimension that holds it. While a size is typed, letters are part of it, never a tool's key.
+- **Clicks snap to more, and say so first.** As well as ends and centres, a click snaps to a line's or an arc's middle,
+  the origin, and any point along a line or a curve, and a line is held perpendicular, parallel or tangent to what it
+  starts from or a line nearby, as well as level or upright. A mark and a word beside the pointer say what the click
+  will add, and it adds exactly that. Nothing that would over-constrain the sketch is offered. A point dragged onto
+  another is joined to it when let go. Alt still draws exactly where you click, and the preview now agrees.
+- **Every constraint from the drawing.** The toolbar beside the selection offers every constraint and dimension the
+  solver has, each with its symbol: symmetric, a horizontal or vertical distance, an arc's angle and a midpoint on an
+  arc were only reachable by typing the drawing. The palette lists them all while you draw. One that can't be added
+  says why in the bar above the view, and a dimension of a size already held is added driven, rather than warned of.
+- **"2 free" is a button.** Sketch mode's bar says how many degrees of freedom are left, or that the sketch is fully
+  constrained; click it to select what can still move, with arrows showing which ways.
+- **A legend for the sketch's lines.** The view says what each kind of line means, and each is drawn at a weight or with
+  dashes of its own (free lines lighter, construction dashed, what's selected with small squares at its points), so
+  colour is never all that tells them apart.
+- **A sketch whose dimension is a sum** (`width / 2`) is drawn in sketch mode. It showed nothing there before.
+
 ### Keeping your work
 
 - **Autosave and recovery on the desktop.** While a graph has unsaved changes, Swarf keeps a recovery copy of it (never
