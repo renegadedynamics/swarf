@@ -88,8 +88,9 @@
                   "types": [
                     "plane"
                   ],
-                  "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
-                  "elements": [{"type": "plane", "at": [0, 0, 10], "size": [30, 20, 0]}
+                  "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0.6, 0, 5]},
+                  "elements": [
+                    {"type": "plane", "at": [3, 0, 10], "size": [30, 20, 0], "measure": 571.7257, "facing": [[0, 0, 1]]}
                   ],
                   "frame": {
                     "x": [
@@ -113,8 +114,12 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 5], "size": [30, 20, 10]},
-            "elements": [{"type": "line", "at": [-15, 0, 10], "size": [0, 20, 0]},{"type": "line", "at": [0, -10, 10], "size": [30, 0, 0]},{"type": "line", "at": [0, 10, 10], "size": [30, 0, 0]},{"type": "line", "at": [15, 0, 10], "size": [0, 20, 0]}
+            "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0.6, 0, 5]},
+            "elements": [
+              {"type": "line", "at": [-15, 0, 10], "size": [0, 20, 0], "measure": 20, "facing": [[-1, 0, 0], [0, 0, 1]]},
+              {"type": "line", "at": [0, -10, 10], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]},
+              {"type": "line", "at": [0, 10, 10], "size": [30, 0, 0], "measure": 30, "facing": [[0, 0, 1], [0, 1, 0]]},
+              {"type": "line", "at": [15, 0, 10], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]}
             ]
           }
         },

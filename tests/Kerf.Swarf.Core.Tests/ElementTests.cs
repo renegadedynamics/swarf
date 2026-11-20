@@ -313,6 +313,12 @@ public sealed class ElementTests
             Warns(then, Of(after, Selects.Edges, RowRims(after, length, [k])), saying: "may not be what was chosen");
         }
 
+        // Marked: where the hole was, and each hole the change fits, which was meant not being told.
+        var rim = RowRims(after, length, [picks[0]]);
+        var places = then.Where(Of(after, Selects.Edges, rim), [after.Edges()[rim[0]].AsShape()], "edges");
+        Assert.Single(places, p => p.Source == Values.PlaceSource.WasSelected);
+        Assert.Equal(picks.Length, places.Count(p => p.Source == Values.PlaceSource.Candidate)); // the holes each frame names
+
         // The whole row is told: only the left end carries all twelve onto holes.
         Quiet(Of(before, Selects.Edges, RowRims(before, 200, Enumerable.Range(1, 12))), Of(after, Selects.Edges, RowRims(after, length, Enumerable.Range(1, 12))));
     }

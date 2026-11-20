@@ -418,7 +418,7 @@ public sealed class EditSweepTests
         Assert.Equal(3, Selectors.All(graph).Count());
         Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
         // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.At);
+        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.Centre);
     }
 
     [Fact]

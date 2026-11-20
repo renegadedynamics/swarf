@@ -108,7 +108,7 @@ public sealed class RulesAndRememberingUiTests
 
         var warning = Assert.Single(view.Store.State.ResultOf(fillet.Id)!.Warnings);
         Assert.Equal(BuiltIn.SelectionChanged, warning.Code);
-        Assert.Contains("in place of the one at", warning.Message); // what is selected in place of what, never "moved"
+        Assert.Contains("in place of the one through", warning.Message); // what is selected in place of what, never "moved"
         Assert.Equal(4, warning.Where.Count(p => p.Source == PlaceSource.WasSelected));
         Assert.Equal(4, warning.Where.Count(p => p.Source == PlaceSource.NowSelected));
 

@@ -174,8 +174,12 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 2.5], "size": [60, 30, 5]},
-            "elements": [{"type": "line", "at": [-30, -15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [-30, 15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [30, -15, 2.5], "size": [0, 0, 5]},{"type": "line", "at": [30, 15, 2.5], "size": [0, 0, 5]}
+            "shape": {"centre": [0, 0, 2.5], "size": [60, 30, 5], "mean": [0, 0, 2.5]},
+            "elements": [
+              {"type": "line", "at": [-30, -15, 2.5], "size": [0, 0, 5], "measure": 5, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-30, 15, 2.5], "size": [0, 0, 5], "measure": 5, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [30, -15, 2.5], "size": [0, 0, 5], "measure": 5, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [30, 15, 2.5], "size": [0, 0, 5], "measure": 5, "facing": [[0, 1, 0], [1, 0, 0]]}
             ]
           }
         },

@@ -51,8 +51,9 @@
             "types": [
               "plane"
             ],
-            "shape": {"at": [0, 0, 10], "size": [40, 30, 20]},
-            "elements": [{"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0]}
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, 1]]}
             ],
             "frame": {
               "x": [

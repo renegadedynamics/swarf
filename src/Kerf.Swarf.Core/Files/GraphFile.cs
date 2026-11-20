@@ -405,7 +405,9 @@ public static class GraphFile
                 w.WriteStartArray("elements");
                 foreach (var e in elements)
                 {
-                    w.WriteRawValue($"{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
+                    // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
+                    // before a raw one.
+                    w.WriteRawValue($"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
                                     $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}");
                 }
 

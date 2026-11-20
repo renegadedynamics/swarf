@@ -51,8 +51,12 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 5], "size": [10, 10, 10]},
-            "elements": [{"type": "line", "at": [-5, -5, 5], "size": [0, 0, 10]},{"type": "line", "at": [-5, 5, 5], "size": [0, 0, 10]},{"type": "line", "at": [5, -5, 5], "size": [0, 0, 10]},{"type": "line", "at": [5, 5, 5], "size": [0, 0, 10]}
+            "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "line", "at": [-5, -5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-5, 5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [5, -5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [5, 5, 5], "size": [0, 0, 10], "measure": 10, "facing": [[0, 1, 0], [1, 0, 0]]}
             ]
           }
         },

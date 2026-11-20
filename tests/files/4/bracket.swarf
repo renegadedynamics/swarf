@@ -49,8 +49,12 @@
             "types": [
               "line"
             ],
-            "shape": {"at": [0, 0, 4], "size": [80, 50, 8]},
-            "elements": [{"type": "line", "at": [-40, -25, 4], "size": [0, 0, 8]},{"type": "line", "at": [-40, 25, 4], "size": [0, 0, 8]},{"type": "line", "at": [40, -25, 4], "size": [0, 0, 8]},{"type": "line", "at": [40, 25, 4], "size": [0, 0, 8]}
+            "shape": {"centre": [0, 0, 4], "size": [80, 50, 8], "mean": [0, 0, 4]},
+            "elements": [
+              {"type": "line", "at": [-40, -25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-40, 25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [40, -25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [40, 25, 4], "size": [0, 0, 8], "measure": 8, "facing": [[0, 1, 0], [1, 0, 0]]}
             ]
           }
         },
@@ -150,8 +154,9 @@
                   "types": [
                     "plane"
                   ],
-                  "shape": {"at": [0, 0, 9], "size": [80, 50, 18]},
-                  "elements": [{"type": "plane", "at": [0, 0, 18], "size": [26, 26, 0]}
+                  "shape": {"centre": [0, 0, 9], "size": [80, 50, 18], "mean": [2, 0, 5.4]},
+                  "elements": [
+                    {"type": "plane", "at": [7, 0, 18], "size": [26, 26, 0], "measure": 376.9911, "facing": [[0, 0, 1]]}
                   ],
                   "frame": {
                     "x": [
@@ -175,8 +180,9 @@
             "types": [
               "circle"
             ],
-            "shape": {"at": [0, 0, 9], "size": [80, 50, 18]},
-            "elements": [{"type": "circle", "at": [0, 0, 18], "size": [26, 26, 0]}
+            "shape": {"centre": [0, 0, 9], "size": [80, 50, 18], "mean": [2, 0, 5.4]},
+            "elements": [
+              {"type": "circle", "at": [-13, 0, 18], "size": [26, 26, 0], "measure": 81.6814, "facing": [[-1, 0, 0], [0, 0, 1]]}
             ]
           }
         },
