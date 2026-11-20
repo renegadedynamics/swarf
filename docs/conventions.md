@@ -246,10 +246,15 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     What an if or a loop works on is a shape, never a number above it. Edges or faces that aren't the lead (a
     fillet's) are selected from the lead's solid, so the two can't part.
   - **Add, a Boolean's target** (rule 2, `Chains.Target`): a Join, a Cut and an Intersect lead from their **tool**
-    (C11), and their target is the nearest solid above the node that isn't on the tool's own chain: the tool, its
-    base, that node's base, and so on. Only the chain is left out; a solid the tool merely refers to is a fine
-    target. The inspector offers **Swap** (`Commands.Swap`), which changes only that node. The sketch Booleans, which
-    D12 merges into these, follow the same rule.
+    (C11), and their target is the nearest solid above the node that isn't on the tool's own chain (the tool, its
+    base, that node's base, and so on) nor a later version of the tool (a node whose own chain runs back through it:
+    a moved copy of the pin is never what the pin is cut from). Only those are left out; a solid the tool merely
+    refers to is a fine target. With the tool given from further up (an assistant's), the walk still starts at the
+    Cut, not at the tool, as tools are often made first. The inspector offers **Swap** (`Commands.Swap`): what took
+    the old target's place below the node (rule 3) goes back to it, where it is still as the add left it (found in
+    the add's account, `Told`, on screen or kept in the history), the new target's place is taken, and that is said
+    as an add is ("1 input now uses cut1: lifted. 1 input goes back to pin: moved."). The sketch Booleans, which D12
+    merges into these, follow the same rule.
   - **Add, the timeline** (rule 3, `Chains.TakePlace`): a node with a base (C11) takes its base's place for everything
     below it: every plain reference to the base in the nodes after it in its block, and in whatever is nested in
     them, becomes a reference to it (targets, tools, leads, a selector's solid, From). Never changed: a path into the
@@ -257,8 +262,11 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     or a function's input. A node with no base changes nothing below it, ever (rule 5).
   - **Said, not asked** (rule 4, `Told`, `Telling`): "2 inputs now use fillet1: boss's face, part's target." A node is
     named alone where its lead changed, else with the input; a selector of the same solid as a changed lead is the
-    same change. Each can be put back from the message (`Commands.PutBack`, an undo step of its own); the changed
-    nodes are marked in their rows until the next edit; and "Nothing uses fillet1." is said of a new node that
+    same change. Each can be put back from the message (`Commands.PutBack`, an undo step of its own) while it is still
+    as the message left it, and its button says "changed since" once it isn't (`Commands.Applies`). The message and
+    its rows' marks stay until it is dismissed or another edit that says something replaces it: a selection, a change
+    of view or an edit that says nothing leaves it (the review of F3b). Undo and redo bring back the account of the
+    graph they go to (`Step`). "Nothing uses fillet1." is said of a new node that
     nothing uses and that isn't the last of its block. One undo step. **A node a message names is named** (names on
     demand), in the same step.
   - **Delete** (`Deleting.Plan`, `Commands.DeleteNode`): a node nothing uses is deleted at once. Otherwise it is asked
@@ -267,12 +275,29 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     Plain references to it become its base, where it has one and the kind fits: its target, not its tool. Every
     other use (a path into it, a use its base doesn't fit, any use of a node with no base) is taken away, and that
     input says what it needs. Where a default would otherwise stand in unseen, or the input may be left out (From),
-    it becomes a **missing input** (`Missing`): what it was and what was deleted, always its node's own error
+    or the node is a sketch's (a dimension with no value measures, so a value left out would stop driving the sketch
+    in silence; `Deleting.Keeps`), it becomes a **missing input** (`Missing`): what it was and what was deleted,
+    always its node's own error (a sketch with one fails, naming the dimension)
     (`swarf.missing-input`: "Length needs a length: plate was deleted."), never the default. An expression goes
     whole; a vector keeps its other numbers; a selector keeps its steps and what it selected, without its solid.
     Afterwards, what only the deleted node used is said: "Nothing uses cylinder1." With "Don't ask again", all of it
     is said afterwards instead. **A reference to a node that isn't there is never left in the graph** (C13), by this
-    or by removing a switch's case or a function's input, which take uses away the same way.
+    or by removing a switch's case or a function's input, which take uses away the same way. The question is worked
+    out again when it is answered (`MainView.AskThenApplyAsync`): if an edit came meanwhile (a live assistant's) and
+    the delete would now do something else, it is asked again.
+  - **A switch's case** (the review of F3b): removing one is asked (`Deleting.PlanCase`), as one delete of its nodes
+    with one account of every input handed on or left missing, and what the switch then gives for that value: "Remove
+    switch1's case a? for a, switch1 will give its default instead." Adding one is said ("switch1 has a new case b:
+    for b it now gives what switch1 is given (plate), not its default."). An empty case beside an empty default
+    changes nothing, and neither is asked or said.
+  - **A function's input removed** (`Commands.PlanFunction`): said, naming each use in the body left missing and
+    each call that gave it ("2 inputs are missing, as Hole's input radius was removed: …"); asked first where a call
+    gives it, since the maker chose what that call is given.
+  - **No edit leaves a graph that can't be saved** (the review of F3b): the store checks every edit's graph as
+    reading a file would (`GraphFile.Fault`) before making it, and refuses one that would turn a graph that saves into
+    one that doesn't, saying so as a fault in Swarf (`AppStore.Refused`); the tests' stores throw instead
+    (`AppStore.Strict`). It costs about 0.1 ms on the largest example, so a drag's many edits can afford it. The
+    assistants' tools check the graph a call would leave the same way, and refuse the call with the check's words.
   - **The last node of a block is its owner's result** (the review of F3a): an if's branch, a loop's body or
     condition, a function, a group's shape; and every node of a list is an item. Adding one is said ("eased's then
     branch now gives fillet1."), deleting one is asked ("… will give what eased is given (plate) instead."), and a
@@ -675,7 +700,9 @@ written inline in an argument.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F3b, 20 November 2026): **what
   an edit changed besides its own node is part of the state** (`AppState.Told`): the inputs that now use an added
   step, what a delete handed on or left missing, what a block's owner now gives, what nothing uses. A command that
-  adds, deletes or duplicates sets it, in the same undo step as its edit; every other edit, undo and redo clear it.
+  adds, deletes or duplicates sets it, in the same undo step as its edit, as do Swap, Put back, adding or removing a
+  switch's case and removing a function's input; an edit that says nothing leaves it (the review of F3b), and the
+  history keeps each graph with its account (`Step`), so undo and redo bring back the one that goes with the graph.
   The views say it (the main view, in a place of its own, never in the banner an error or a question uses), mark its
   rows, and put a change back by a command (`Commands.PutBack`); the assistants' tools reply with it. It holds no
   words: `Telling` writes them from the graph as it stands. A delete's question is the same record worked out
@@ -1082,9 +1109,12 @@ Claude comes to them through an app the maker already has:
   (rounded)'s shape was plate, is bored; …", "Left missing (1 input): 2 (pin)'s radius was size", what a block's owner
   now gives, and what nothing uses. `add` takes the place of the base its arguments give, after they are set, not the
   one a new node would have guessed. A Join, Cut or Intersect given only its tool finds its target as a maker's does
-  (the nearest solid above it that isn't on the tool's chain); given only its target, the node before is its tool
+  (the nearest solid above it that isn't on the tool's chain, nor a later version of the tool); given only its target, the node before is its tool
   unless that is the target. **`duplicate` is a new tool** (`swarf duplicate FILE NODE`): this once said "No tool is
-  renamed", and none is. The descriptions, the MCP instructions and the skill say all this.
+  renamed", and none is. The descriptions, the MCP instructions and the skill say all this. **No call may leave a graph
+  that can't be saved** (the review of F3b): `input(name)` is refused where it is read unless the node is in a
+  function that has that input, and every call's graph is checked as reading a file would before it is made; one
+  that fails is refused with the check's words, and nothing changes.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D17 and D19, pull request F8, 20 November 2026):
   `check` and `describe` give each error and warning with its code in brackets, then indented lines an assistant can
   act on: `Try:` (what to do), `Where:` (the edges or faces by number and place, "edge 9, a 40 mm line at (0, -15,
