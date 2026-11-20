@@ -43,8 +43,10 @@ public sealed class ProgramStateTests
         Assert.Equal(body[1].Id, s.Selected);
         Assert.Equal(2, s.Graph.Nodes.Count); // nothing was added at the top level
 
-        // The cut's target is the node above: in the body, the cylinder.
-        Assert.IsType<Above>(body[1].Arguments["target"]);
+        // The cut's target is the node before it, by id: in the body, the cylinder. The loop was given the box before
+        // it to work on: its From (D3 of docs/format-4.md).
+        Assert.Equal(new NodeReference(body[0].Id), body[1].Arguments["target"]);
+        Assert.Equal(new NodeReference(s.Graph.Nodes[0].Id), loop.Arguments["from"]);
 
         s = Commands.Select(s, body[0].Id);
         s = Commands.AddNode(s, Registry, "op.move");
@@ -56,7 +58,7 @@ public sealed class ProgramStateTests
     {
         var (s, _, loop) = Loop();
         var body = loop.Block("body")!.Nodes;
-        s = Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State; // the cut takes the node above, so this re-links it
+        s = Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State; // the cut works on the node before it, so this re-links it
         Assert.Equal(["op.cut", "part.cylinder"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
         Assert.Same(s, Moves.Step(s, body[1].Id, -1, MoveMode.Relink).State); // already first in its block
 
@@ -76,7 +78,7 @@ public sealed class ProgramStateTests
         var moved = s.Selected!.Value;
         Assert.False(Moves.Out(s, moved, MoveMode.Relink).Moved); // not in a block
 
-        // The move takes the node above, and becomes the loop's last: what it and the loop use changes, so this re-links.
+        // The move works on the node before it, and becomes the loop's last: what it and the loop use changes, so this re-links.
         Assert.False(Moves.In(s, moved, MoveMode.Carry).Moved);
         s = Moves.In(s, moved, MoveMode.Relink).State;
         Assert.Equal(["part.cylinder", "op.cut", "op.move"], s.Graph[loop.Id].Block("body")!.Nodes.Select(r => r.Operation));
@@ -115,7 +117,8 @@ public sealed class ProgramStateTests
 
         var visible = Tree.Visible(s.Graph, cut.Id);
         Assert.Equal([(loop.Block("body")!.Nodes[0].Id, false), (loop.Id, true), (box.Id, false)], visible.Select(v => (v.Node.Id, v.Owner)));
-        Assert.Equal(box.Id, Tree.Above(s.Graph, loop.Block("body")!.Nodes[0].Id)); // a block's first node starts from above its owner
+        Assert.Equal(loop.Id, Tree.Before(s.Graph, loop.Block("body")!.Nodes[0].Id)); // a loop's first node has the loop before it: its running result
+        Assert.Equal(box.Id, Tree.Before(s.Graph, loop.Id));
         Assert.Equal([loop.Id], Tree.Loops(s.Graph, cut.Id).Select(r => r.Id));
     }
 

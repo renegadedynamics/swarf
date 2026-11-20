@@ -63,15 +63,19 @@ public static class Commands
     public static Operation? OperationOf(Graph graph, Registry registry, string id) =>
         id.StartsWith(Function.Prefix, StringComparison.Ordinal) && graph.Function(id) is { } f ? Functions.AsOperation(f) : registry.Find(id);
 
-    /// <summary>A new node of an operation, filled in as a maker would expect: the node above where the operation takes it,
-    /// a selector of the top edges or faces where it needs some, and the parameters' defaults; and a flow node's blocks.
-    /// A part it can't guess (a Boolean's tool) is left for the user, and shows as missing.</summary>
-    private static Node NewNode(Operation op, ValueKind? above, bool hasAbove)
+    /// <summary>A new node of an operation, filled in as a maker would expect: its lead a reference to the node before it
+    /// (D1 of docs/format-4.md: a default when the node is made, stored by id like any input), a selector of that node's
+    /// top edges or faces where it needs some, and the parameters' defaults; and a flow node's blocks. A part it can't
+    /// guess (a Boolean's tool) is left for the user, and shows as missing.</summary>
+    /// <param name="op">The operation.</param>
+    /// <param name="before">The node before the new one (<see cref="Tree.Before"/>), if there is one.</param>
+    /// <param name="gives">The kind of value that node gives.</param>
+    private static Node NewNode(Operation op, NodeId? before, ValueKind? gives)
     {
         var arguments = new List<(string, Argument)>();
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(p, above, hasAbove) is { } argument)
+            if (DefaultArgument(p, before, gives) is { } argument)
             {
                 arguments.Add((p.Name, argument));
             }
@@ -92,16 +96,21 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.SelectedNode is { } selected)
         {
-            var node = NewNode(op, OperationOf(s.Graph, registry, selected.Operation)?.Output, hasAbove: true);
-            return ExpandNew(Edit(s, WithTarget(s.Graph.InsertAfter(selected.Id, node), registry, node.Id, keepResult: false), node.Id), node);
+            var node = NewNode(op, selected.Id, OperationOf(s.Graph, registry, selected.Operation)?.Output);
+            return ExpandNew(Edit(s, Added(s.Graph.InsertAfter(selected.Id, node), registry, node.Id), node.Id), node);
         }
 
         var nodes = Tree.Nodes(s);
-        var last = nodes.Count > 0 ? OperationOf(s.Graph, registry, nodes[^1].Operation)?.Output : null;
-        var added = NewNode(op, last, nodes.Count > 0);
+        var last = nodes.Count > 0 ? nodes[^1] : null;
+        var added = NewNode(op, last?.Id, last is null ? null : OperationOf(s.Graph, registry, last.Operation)?.Output);
         var graph = s.Editing is { } f ? s.Graph.InsertIntoFunction(f, nodes.Count, added) : s.Graph.Append(added);
-        return ExpandNew(Edit(s, WithTarget(graph, registry, added.Id, keepResult: false), added.Id), added);
+        return ExpandNew(Edit(s, Added(graph, registry, added.Id), added.Id), added);
     }
+
+    // A graph with a new node in it, finished: its target filled in where its faces or sketch lead back to a solid
+    // (C22), and any node named that now needs a name. A node put between two others leaves the one after it referring
+    // to a node no longer directly before it, which its row must now name (D1): nothing else about that node changes.
+    private static Graph Added(Graph graph, Registry registry, NodeId id) => Names.OnDemand(WithTarget(graph, registry, id, keepResult: false), registry);
 
     /// <summary>
     /// Adds a starter sketch (docs/sketch-nodes.md, part 3): a sketch node holding a rectangle, circle, polygon (of so many
@@ -131,42 +140,115 @@ public static class Commands
             return s;
         }
 
+        // The node before the new one: the block's last node; or, in an empty block, what the block starts from: the
+        // owner itself in an if, a switch or a loop (what it works on, D3), else the node before the owner.
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
-        var aboveId = nodes.Count > 0 ? nodes[^1].Id : Tree.Above(s.Graph, owner);
-        var above = aboveId is { } a ? OperationOf(s.Graph, registry, s.Graph[a].Operation)?.Output : null;
-        var node = NewNode(op, above, aboveId is not null);
-        return ExpandNew(Edit(s, WithTarget(s.Graph.InsertInto(owner, block, nodes.Count, node), registry, node.Id, keepResult: false), node.Id), node);
+        var before = nodes.Count > 0 ? nodes[^1].Id : Tree.Start(s.Graph, place.Node);
+        var gives = before is { } b ? OperationOf(s.Graph, registry, s.Graph[b].Operation)?.Output : null;
+        var node = NewNode(op, before, gives);
+        return ExpandNew(Edit(s, Added(s.Graph.InsertInto(owner, block, nodes.Count, node), registry, node.Id), node.Id), node);
     }
 
-    private static Argument? DefaultArgument(Parameter p, ValueKind? above, bool hasAbove)
+    private static Argument? DefaultArgument(Parameter p, NodeId? before, ValueKind? gives)
     {
         switch (p.Kind)
         {
-            case ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Boolean when p.Lead && hasAbove:
-                return Above.Instance;
-            case ValueKind.Edges or ValueKind.Faces when p.Lead && above == p.Kind:
-                return Above.Instance;
-            case ValueKind.Edges or ValueKind.Faces when hasAbove:
+            // The lead, from the node before, whatever that gives: one that doesn't suit says so on the new node.
+            // What an if or a loop works on (From) is of any kind.
+            case ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Boolean or ValueKind.Any
+                when p.Lead && before is { } b:
+                return new NodeReference(b);
+            case ValueKind.Edges or ValueKind.Faces when p.Lead && gives == p.Kind && before is { } b:
+                return new NodeReference(b);
+            case ValueKind.Edges or ValueKind.Faces when before is { } b:
                 var steps = p.DefaultSteps is { } given ? Core.Selection.SelectorSteps.Parse(given) : Selectors.Top;
-                return Selectors.Inline(Selectors.Of(p.Kind), steps, Above.Instance);
+                return Selectors.Inline(Selectors.Of(p.Kind), steps, new NodeReference(b));
             default:
                 return p.Default is { } d ? Literals.Of(d) : null;
         }
     }
 
-    public static AppState DeleteNode(AppState s, NodeId id)
+    /// <summary>
+    /// Deletes a node, with its blocks. Inputs are references by id (D1 of docs/format-4.md), so no other node comes to
+    /// use something else: the node after it is not handed the node before it, as "the node above" once handed it. An
+    /// input of another node that used what is deleted is taken away, where that leaves its node saying what it needs
+    /// ("Fillet needs Shape."): an input with no default, which is every solid, sketch and selection, and From.
+    /// <para>
+    /// An input with a default (a number, a vector, a condition) is not taken away: it would fall back to the default
+    /// without a word, which is a result quietly shown as right. It keeps its reference, and its node says that what it
+    /// used isn't in the graph, as it has until now. The delete of D2 (asked first, saying what becomes of every input)
+    /// replaces both with F3b.
+    /// </para>
+    /// </summary>
+    public static AppState DeleteNode(AppState s, NodeId id, Registry? registry = null)
     {
         if (s.Graph.Find(id) is not { } place)
         {
             return s;
         }
 
+        registry ??= Registry.Default;
+        var gone = new HashSet<NodeId>();
+        void Collect(Node node)
+        {
+            gone.Add(node.Id);
+            foreach (var inner in node.Blocks.SelectMany(b => b.Nodes))
+            {
+                Collect(inner);
+            }
+        }
+
+        Collect(place.Node);
+        var graph = s.Graph.Remove(id);
+        foreach (var user in Tree.AllNodes(graph))
+        {
+            var arguments = Without(OperationOf(graph, registry, user.Operation), user.Arguments, gone, registry);
+            if (!ReferenceEquals(arguments, user.Arguments))
+            {
+                graph = graph.Replace(user with { Arguments = arguments });
+            }
+        }
+
         // The next node in the same block, or the one before, or the block's owner.
         NodeId? next = place.Index + 1 < place.Nodes.Count ? place.Nodes[place.Index + 1].Id
             : place.Index > 0 ? place.Nodes[place.Index - 1].Id
             : place.Owners.Count > 0 ? place.Owners[^1].Owner.Id : null;
-        return Edit(s, s.Graph.Remove(id), next) with { Selected = next };
+        return Edit(s, graph, next) with { Selected = next };
     }
+
+    // Arguments without those that use a deleted node and have no default to fall back to quietly. A selector written
+    // into an argument loses its own shape in the same way, and stays; an expression is one input, kept or taken whole.
+    private static ISchematiqDictionary<string, Argument> Without(Operation? operation, ISchematiqDictionary<string, Argument> arguments,
+                                                                 HashSet<NodeId> gone, Registry registry)
+    {
+        var result = arguments;
+        foreach (var (name, argument) in arguments)
+        {
+            if (argument is Call call && Selectors.OfOperation(call.Operation) is not null)
+            {
+                var inner = Without(registry.Find(call.Operation), call.Arguments, gone, registry);
+                if (!ReferenceEquals(inner, call.Arguments))
+                {
+                    result = result.SetItem(name, call with { Arguments = inner });
+                }
+            }
+            else if (operation?.Parameter(name) is { Default: null } && Uses(argument, gone))
+            {
+                result = result.Remove(name);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool Uses(Argument argument, HashSet<NodeId> nodes) => argument switch
+    {
+        NodeReference r => nodes.Contains(r.Node),
+        LoopVariable v => nodes.Contains(v.Loop),
+        PathReference p => Uses(p.Root, nodes),
+        Call c => c.Arguments.Values.Any(a => Uses(a, nodes)),
+        _ => false,
+    };
 
     // Moving a node, within a block or into and out of one, is Moves': no move leaves the graph invalid, and
     // references are written again to keep working.
@@ -233,7 +315,8 @@ public static class Commands
             ? node with { Arguments = node.Arguments.Remove(parameter) }
             : node.WithArgument(parameter, argument);
         var graph = s.Graph.Replace(changed);
-        return Edit(s, registry is null ? graph : WithTarget(graph, registry, id, keepResult: true));
+        // A node the new input refers to is named if the row must name it (D1 of docs/format-4.md), in this step.
+        return Edit(s, Names.OnDemand(registry is null ? graph : WithTarget(graph, registry, id, keepResult: true), registry ?? Registry.Default));
     }
 
     // ----- Joining, cutting or intersecting (Extrude, Extrude sketch and Revolve: owner, 16 November 2026)
@@ -257,7 +340,10 @@ public static class Commands
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
         var from = node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
-        if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid || !Tree.Visible(graph, id).Any(v => v.Node.Id == solid && !v.Owner))
+        // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
+        // the target follows a later change of From and, in a loop, is each pass's running result.
+        if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
+            !Tree.Visible(graph, id).Any(v => v.Node.Id == solid && (!v.Owner || Flow.TakesFrom(v.Node.Operation))))
         {
             return graph;
         }
@@ -308,7 +394,12 @@ public static class Commands
         return graph.Equals(s.Graph) ? s : Edit(s, graph);
     }
 
-    /// <summary>The node whose solid an argument of node <paramref name="at"/> comes from, if it comes from one.</summary>
+    /// <summary>
+    /// The node whose solid an argument of node <paramref name="at"/> comes from, if it comes from one, as a reference
+    /// from <paramref name="at"/> names it. That is an if, a switch or a loop holding <paramref name="at"/> where the
+    /// argument refers to it and it works on a solid: it means its From, or a loop's running result, and the node its
+    /// From names would be only the first pass's solid (D3 of docs/format-4.md).
+    /// </summary>
     private static NodeId? SolidBehind(Graph graph, Registry registry, NodeId at, Argument argument, int depth)
     {
         if (depth > 20)
@@ -319,14 +410,33 @@ public static class Commands
         return argument switch
         {
             Call c when Selectors.OfOperation(c.Operation) is not null && c.Arguments.TryGetValue("shape", out var shape) => SolidBehind(graph, registry, at, shape, depth + 1),
-            Above => Tree.Above(graph, at) is { } above ? SolidOf(above) : null,
+            NodeReference r when graph.Find(r.Node) is { } place && Flow.TakesFrom(place.Node.Operation) && References.Holds(graph, r.Node, at) => Owner(r.Node),
             NodeReference r when graph.Find(r.Node) is not null => SolidOf(r.Node),
             _ => null,
         };
 
+        // An owner's From is followed only to learn what it works on (Tree.Meant): a solid, and the owner is the answer;
+        // faces or a sketch, and the solid behind them, outside the owner, is. With no From, nothing is known.
+        NodeId? Owner(NodeId owner)
+        {
+            if (Tree.Meant(graph, at, owner) is not { } meant || SolidOf(meant) is not { } solid)
+            {
+                return null;
+            }
+
+            return IsSolid(meant) ? owner : solid;
+        }
+
+        bool IsSolid(NodeId source) =>
+            graph.Find(source)?.Node is { } node && (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part || node.Operation == Flow.Group);
+
         NodeId? SolidOf(NodeId source)
         {
-            var node = graph[source];
+            if (graph.Find(source)?.Node is not { } node)
+            {
+                return null; // a reference to a node that isn't in the graph: its node says so
+            }
+
             if (OperationOf(graph, registry, node.Operation)?.Output == ValueKind.Part)
             {
                 return source;
@@ -356,11 +466,11 @@ public static class Commands
             return s;
         }
 
-        var stem = OperationOf(s.Graph, registry, s.Graph[target].Operation)?.NameStem ?? "node";
-        var graph = s.Graph.EnsureNamed(target, stem);
+        // The target is named if the node's row will have to name it (Names.OnDemand): always for a path into it, and
+        // for a plain reference unless it is the node before, in an input the rail shows.
         Argument reference = path is { Count: > 0 } ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target);
-        var node = graph[id].WithArgument(parameter, reference);
-        return Edit(s, graph.Replace(node));
+        var node = s.Graph[id].WithArgument(parameter, reference);
+        return Edit(s, Names.OnDemand(s.Graph.Replace(node), registry));
     }
 
     // ----- Parameters, cases and functions (C8)
@@ -661,13 +771,13 @@ public static class Commands
 
     // ----- Selectors from picks (C14)
 
-    /// <summary>The argument for a solid, seen from a node: the node above if it is that, else a reference (naming the
-    /// solid's node, C7).</summary>
+    /// <summary>The argument for a solid, seen from a node: a reference to its node, which is named first (C7) unless
+    /// it is the node before, which a row doesn't need to name (D1 of docs/format-4.md).</summary>
     private static (Graph Graph, Argument Argument) SolidFrom(Graph graph, Registry registry, NodeId source, NodeId node)
     {
-        if (Tree.Above(graph, node) == source)
+        if (Tree.Before(graph, node) == source)
         {
-            return (graph, Above.Instance);
+            return (graph, new NodeReference(source));
         }
 
         var named = graph.EnsureNamed(source, OperationOf(graph, registry, graph[source].Operation)?.NameStem ?? "node");
@@ -676,9 +786,10 @@ public static class Commands
 
     /// <summary>
     /// Adds a node of an operation that works on a selection (a fillet, a chamfer, an extrusion, or a selector node
-    /// itself) straight after the node whose solid the picks were made on, selecting with these steps. Inserted there,
-    /// it takes that node's solid as the node above, and the nodes that worked on it work on the new node's result, as
-    /// inserting a step in a chain should.
+    /// itself) straight after the node whose solid the picks were made on, selecting with these steps. It works on that
+    /// node's solid, by reference. The node that came straight after and worked on that solid then works on the new
+    /// node's result instead, where its input can take what the new node gives, as inserting a step in a chain should:
+    /// that one node, on purpose, and no other (the timeline of D2 in docs/format-4.md is F3b's).
     /// </summary>
     public static AppState AddForSelection(AppState s, Registry registry, string operation, SelectorOf of, SelectorSteps steps, string fingerprint, NodeId source)
     {
@@ -691,7 +802,7 @@ public static class Commands
         Node node;
         if (Selectors.OfOperation(operation) is not null)
         {
-            node = Node.Create(op.Id, op.Version, ("shape", Above.Instance), ("steps", new Literal(new TextValue(steps.ToString()))),
+            node = Node.Create(op.Id, op.Version, ("shape", new NodeReference(source)), ("steps", new Literal(new TextValue(steps.ToString()))),
                              ("fingerprint", new Literal(new TextValue(fingerprint))));
         }
         else
@@ -702,11 +813,11 @@ public static class Commands
                 // Its own kind or one it also takes: a sweep's path is a curve or edges.
                 if (p.Kind != ValueKind.Any && p.Accepts(of == SelectorOf.Edges ? ValueKind.Edges : ValueKind.Faces))
                 {
-                    arguments.Add((p.Name, Selectors.Inline(of, steps, Above.Instance, fingerprint)));
+                    arguments.Add((p.Name, Selectors.Inline(of, steps, new NodeReference(source), fingerprint)));
                 }
                 else if (p.Kind == ValueKind.Part && p.Lead)
                 {
-                    arguments.Add((p.Name, Above.Instance));
+                    arguments.Add((p.Name, new NodeReference(source)));
                 }
                 else if (p.Default is { } d)
                 {
@@ -717,7 +828,34 @@ public static class Commands
             node = Node.Create(op.Id, op.Version, [.. arguments]);
         }
 
-        return Edit(s, WithTarget(s.Graph.InsertAfter(source, node), registry, node.Id, keepResult: false), node.Id);
+        var graph = s.Graph.InsertAfter(source, node);
+
+        // The one node below: where it worked on the solid picked on, as the node before it, it works on the new node.
+        var place = graph.Find(node.Id)!;
+        if (place.Index + 1 < place.Nodes.Count)
+        {
+            graph = Following(graph, registry, place.Nodes[place.Index + 1], source, node.Id, op.Output);
+        }
+
+        return Edit(s, Added(graph, registry, node.Id), node.Id);
+    }
+
+    // A node whose joining inputs referred to one node, referring to another, where the input can take what that gives:
+    // edges are never handed to an input that works on a solid. A group, a list or a sketch works on the node before
+    // it through its first node (Tree.Joined), so that follows too.
+    private static Graph Following(Graph graph, Registry registry, Node node, NodeId was, NodeId now, ValueKind gives)
+    {
+        var follows = Tree.WithLeads(graph, registry, node, (r, p) => r.Node == was && p.Accepts(gives) ? new NodeReference(now) : r);
+        graph = ReferenceEquals(follows, node) ? graph : graph.Replace(follows);
+        if (!Flow.TakesFrom(node.Operation))
+        {
+            foreach (var block in node.Blocks.Where(b => b.Nodes.Count > 0))
+            {
+                graph = Following(graph, registry, block.Nodes[0], was, now, gives);
+            }
+        }
+
+        return graph;
     }
 
     /// <summary>Uses a selection for one of a node's parameters: an inline selector of the solid the picks were made on.</summary>
@@ -728,9 +866,8 @@ public static class Commands
             return s; // a node can only use a solid it can see (C7)
         }
 
-        var (graph, shape) = SolidFrom(s.Graph, registry, source, node);
-        var changed = graph[node].WithArgument(parameter, Selectors.Inline(of, steps, shape, fingerprint));
-        return Edit(s, graph.Replace(changed));
+        var changed = s.Graph[node].WithArgument(parameter, Selectors.Inline(of, steps, new NodeReference(source), fingerprint));
+        return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
     }
 
     /// <summary>Gives a selector (a selector node's, or an inline one in a parameter) new steps and fingerprint.</summary>

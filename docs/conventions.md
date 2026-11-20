@@ -38,11 +38,13 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Outline, the kind and the category; `outline.helix` | **Curve**, `ValueKind.Curve`, the Curves category; `curve.helix`. A sketch of open curves reads "sketch, 3 open curves", not "path" | C10, C20 |
 | Repeat's id `flow.for` | `flow.repeat` | C8 |
 | "Takes the row above"; `Parameter.TakesAbove` | the operation's **lead**, `Parameter.Lead` | C7, C11 |
+| "The row above", "the node above" (an input); `Above` | a reference to the node, by id (`NodeReference`): **the node before**, where it is the default or the one the rail joins (`Tree.Before`, `Tree.Joined`) | C7, C8, C11 (F3a) |
+| What a block "starts from" | **From** (`from`), the input of an if, a switch and the loops | C8 (F3a) |
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
 
 *Not yet renamed, as they go with later changes in format-4.md: the merged operations (Union all, Sketch union, Sketch
 cut, Sketch intersection, Extrude sketch, Move sketch, Offset sketch, Place on a plane and on a face: D12, F9 and F10),
-"the node above" as an input (D1, F3a), a plane's offset (D10, F9) and selector and selection (D4, F5).*
+a plane's offset (D10, F9) and selector and selection (D4, F5).*
 
 ## The project
 
@@ -187,6 +189,38 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   as names. (This note uses the old words, as above: an object is now a group, a row a node.)
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **"the row above is part of the structure" is
+  reversed.** Every input that is another node's result is a reference by that node's id, and the model has no "node
+  above" (the `Above` argument is gone from the model, the evaluator, the file and the export). The argument kinds are
+  a literal, a reference to a node, a path from one, an inline call, a loop's variable and a function's input. What
+  remains of "the node above":
+  - **A default.** A new node's lead (C11) is given the node before it: the one it is added after; or, as the first
+    node of a block, the block's owner where that is an if, a switch or a loop (C8), else the node before the owner
+    (`Tree.Before`). Adding a node changes nothing else: nothing is re-linked. (`AddForSelection` still moves the one
+    node below onto the step added, where its input can take what that step gives. That an added step takes its base's
+    place for everything below, said, is D2's, with F3b.)
+  - **A display.** Where a node's lead, or another solid or sketch it takes, refers to the node directly before it, the
+    list joins the two by its rail (`Tree.Joined`, `Tree.Joins`). Only the lead is left out of the node's text; every
+    other input, and any path, is written, and where an operation takes two shapes each is labelled with its
+    parameter's name (`Cut: tool cyl`; `Cut: target cyl, tool plate`), so two rows that read alike use the same nodes
+    in the same places. An unnamed node before reads "the node before", never its place (`joined to the node before`),
+    and a selector whose solid was taken away reads `top edges of (no solid)`. The inspector always names the input, with an arrow at the node before; it
+    has no "The node above" source. A run is adjacent nodes joined so, read from the references, and moves together.
+    The rail is for the lead and for solids and sketches, not the lead alone as D1 has it, until each operation's lead
+    is the right one (F3b, F5): a Cut's tool, and a selector's solid, are joined today and stay so.
+  - **Names on demand.** A reference to the node directly before, in an input the rail shows, needs no name: the row
+    writes it "the node before". When an
+    edit leaves any other reference to an unnamed node, the node is named in the same undo step (`Names.OnDemand`).
+  - **Delete** hands nothing on: each input that used the deleted node is taken away, and its node says what it needs.
+    An input whose parameter has a default would then use the default unseen, so that input keeps its reference, and
+    its node says the node it used isn't in the graph, until D2's delete (asked first, handing on: F3b). A reference
+    to a node that isn't there can therefore still be made, and the file still reads and saves one (C13).
+  - **Moving a node on its own** (Shift; the assistants' move) keeps its meaning until F4's splice: the inputs that
+    work on the node before follow the new order, asked about first. A reference to the node directly before can no
+    longer be told from what was "the row above", so one made by name follows too.
+  This reverses a choice that was deliberate when written (how a recipe reads, and build123d's builders): the default
+  keeps the recipe, and the wiring, once made, is recorded, so nothing changes meaning unless an edit changes it and
+  says so.
 
 **C8. Control flow and functions map one-to-one to C#.** *Settled* as a goal and in the detail below (owner, 15
 November 2026: the detail in roadmap step 3, loop semantics, lists and objects at the start of step 9). Built later (roadmap step 9), but the model allows for it from the start:
@@ -247,6 +281,16 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): **a group's id is `value.group`**, its kind `ValueKind.Group` and its value a `GroupValue` of its
   named nodes' results; 0.1's files no longer open, so nothing holds the old id. **Repeat's id is `flow.repeat`**,
   after its name. The Offset node is **Vector** (`value.vector`), and a function's input of that kind is a `vector`.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D3, pull request F3a): **an if, a switch and the loops take From**
+  (`from`: any value, optional, their lead), where what their blocks "start from" was found by the node's place. From
+  is what an empty branch gives and what a loop's first pass works on, so **the running result's first pass is From**,
+  not "the row above the loop". Inside the blocks, a reference to the owner means what the block works on: From, or
+  in a loop the running result; that reference is what the app writes for a block's first node. With no From, an
+  empty branch is the error it was with nothing above it, and a reference to the owner is an error saying so. From
+  isn't waited for with the node's own inputs, so a From that failed stops only the nodes that use it ("is error"
+  still lets an if try something else). **Groups, lists and sketches have no From:** their nodes refer to the nodes
+  outside directly, and a reference from inside one to itself is an error. A call's first input is its lead, given the
+  node before it when the call is added, by id.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D9, pull request F6): **a function input's default
   is any argument that refers to nothing** (a number with its unit, an expression of numbers, an inline vector), not
   only a literal, so a Vector input can have one, `(0, 0, 5 mm)`. A default that names a node, an input or a loop's
@@ -256,6 +300,12 @@ November 2026: the detail in roadmap step 3, loop semantics, lists and objects a
 One row is one statement (`var topEdges = …;`), one block is one C# block, one function is one method. Names become C#
 identifiers. It must compile, and must give the same result as the sheet; tests check both. Importing C# into a sheet
 isn't a goal.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D3, pull request F3a): **every input is written by the name of
+the node it refers to**; nothing is taken from the statement before by its place. A loop's running variable starts as
+its From, and an empty branch is assigned its owner's From. A loop with no From isn't exported (as one with nothing
+above it wasn't), nor is an empty branch with none. The rule stands, checked over every kept file and the programs in
+the tests: it compiles and gives the graph's result.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -380,6 +430,11 @@ lists operations of its own. A function defined in a sheet registers like any ot
   gone. A version rises only from 1.0, when an operation's meaning changes, with a migration (C13).
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the input a new node fills from the node before is the operation's **lead**
   (`Parameter.Lead`, at most one), where it was `TakesAbove`. Only the name has changed; D1 (F3a) changes what it does.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **the lead is filled with a reference by id**
+  to the node before the new node (C7), where it was given "the row above"; it is then an input like any other. An if,
+  a switch and the loops have a lead, From (C8). **A parameter may be optional with no default** (`Parameter.Optional`:
+  From is the first): left out, the operation does without it, and nothing says it is missing. The base, the input
+  whose shape a result carries on, is D1's too but isn't in the code yet: it comes with F3b, which is the first to use it.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -444,6 +499,13 @@ each older format version is kept, with tests.
   save says which node and why, so a fault in Swarf can't cost a maker a file. Left to the node's own error, since
   ordinary edits can still make them: a reference to a node, loop or input that isn't there (until D2), a number of
   the wrong dimension (until D8), and a literal of a kind a function's changed input no longer takes.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **draft 4 (F6 took 3). The file holds no `"above"`:** every
+  argument is an object, an input that is another node's result is `{"node": "<id>"}`, and a file holding `"above"` is
+  refused as anything unknown is, naming the place. An if's, a switch's and a loop's From is an argument like any
+  other. A reference to a node the file doesn't hold is still read, and saved, and is its node's own error: deleting a
+  node can still leave one in an input that has a default (C7), and a save is never refused for what the app can make.
+  When D2's delete can leave none (F3b), reading and saving can refuse them. The kept files were written again: 60
+  files, and no recorded result changed.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -884,6 +946,12 @@ Claude comes to them through an app the maker already has:
   line's help, the MCP instructions and the skill use the new words and ids (the glossary at the top): `op.join` with
   `target`, `value.group`, `sketch.drawn`, `flow.repeat`, `curve.helix`, Move's `by`, a drawing's `arc-angle`, and a
   function input's kinds `vector` and `group` (no longer `offset` or `object`). No tool is renamed.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1 and D19, pull request F3a): **`above` is a shorthand** in an
+  argument's text: the node before the one the argument is for (C7), read when it is given and stored as a reference to
+  that node; a selector that names no solid selects from that node likewise. With no node before, it is refused, saying
+  so. What `show` and `describe` print names every input, the node before too (a node with no name by its place).
+  `delete` hands no node another input (C7), and its reply counts the errors it leaves. `move` up and down still
+  re-links, as before, until F4. The instructions and the skill say all this, and how From works.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D17 and D19, pull request F8, 20 November 2026):
   `check` and `describe` give each error and warning with its code in brackets, then indented lines an assistant can
   act on: `Try:` (what to do), `Where:` (the edges or faces by number and place, "edge 9, a 40 mm line at (0, -15,

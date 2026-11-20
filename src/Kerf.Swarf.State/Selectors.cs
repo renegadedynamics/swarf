@@ -29,13 +29,20 @@ public static class Selectors
         new(OperationOf(of), 1, Node.Args(
             ("shape", shape), ("steps", new Literal(new TextValue(steps.ToString()))), ("fingerprint", new Literal(new TextValue(fingerprint)))));
 
-    /// <summary>A new inline selector for a node's edges or faces, as the inspector's "A selector" makes it: the node
-    /// above's top ones, with what they select now remembered (C14), in the selectors' current form.</summary>
+    /// <summary>A new inline selector for a node's edges or faces, as the inspector's "A selector" makes it: the top
+    /// ones of the node before it, by reference (D1 of docs/format-4.md), with what they select now remembered (C14).
+    /// With no node before it, it has no solid to select from yet, and says so.</summary>
     public static Call New(AppState s, NodeId node, ValueKind kind)
     {
         var of = Of(kind);
-        var fingerprint = Shown.SolidOf(s, node, Above.Instance) is { } input ? FingerprintOf(input.Part, of, Top) : "";
-        return Inline(of, Top, Above.Instance, fingerprint);
+        if (Tree.Before(s.Graph, node) is not { } before)
+        {
+            return new Call(OperationOf(of), 1, Node.Args(("steps", new Literal(new TextValue(Top.ToString()))), ("fingerprint", new Literal(new TextValue("")))));
+        }
+
+        var shape = new NodeReference(before);
+        var fingerprint = Shown.SolidOf(s, node, shape) is { } input ? FingerprintOf(input.Part, of, Top) : "";
+        return Inline(of, Top, shape, fingerprint);
     }
 
     /// <summary>The fingerprint of what some steps select from a solid (C14), as the selector stores it; empty if the

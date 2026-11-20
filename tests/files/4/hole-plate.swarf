@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -95,6 +95,9 @@
       "arguments": {
         "count": {
           "node": "dq3u2f2s5v"
+        },
+        "from": {
+          "node": "7ed8b4zkq7"
         }
       },
       "blocks": [
@@ -139,14 +142,18 @@
               "id": "2x6bjjfuau",
               "operation": "value.vector",
               "arguments": {
-                "x": "above"
+                "x": {
+                  "node": "rihbpuh87n"
+                }
               }
             },
             {
               "id": "pr3t6x9pgb",
               "operation": "fn.hole",
               "arguments": {
-                "at": "above",
+                "at": {
+                  "node": "2x6bjjfuau"
+                },
                 "shape": {
                   "node": "qtw4vfskp4"
                 }
@@ -215,7 +222,9 @@
           "id": "8ivcsjtu76",
           "operation": "op.move",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "4gcpiwtbb3"
+            },
             "by": {
               "input": "at"
             }
@@ -228,7 +237,9 @@
             "target": {
               "input": "shape"
             },
-            "tool": "above"
+            "tool": {
+              "node": "8ivcsjtu76"
+            }
           }
         }
       ]

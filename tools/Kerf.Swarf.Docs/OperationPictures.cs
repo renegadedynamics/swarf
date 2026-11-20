@@ -9,12 +9,12 @@ namespace Kerf.Swarf.Docs;
 
 /// <summary>
 /// A picture for each operation that makes a shape: a new node of it with its defaults, as the palette adds one, after a
-/// 30 × 20 × 10 box, a rectangle or a line where it works on the node above. Drawn by Kerf's own renderer in Swarf's
+/// 30 × 20 × 10 box, a rectangle or a line where it works on the node before it. Drawn by Kerf's own renderer in Swarf's
 /// colours (the assistants' pictures), so no window or GPU is needed and every build draws the same.
 /// </summary>
 public static class OperationPictures
 {
-    /// <summary>What a new node starts from, for an operation whose first input is the node above.</summary>
+    /// <summary>What a new node starts from, for an operation with a lead: an input given the node before it.</summary>
     private static string? Base(Operation op) => op.Parameters.FirstOrDefault(p => p.Lead)?.Kind switch
     {
         ValueKind.Part or ValueKind.Faces or ValueKind.Edges => "part.box",

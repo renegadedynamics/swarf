@@ -20,7 +20,7 @@ the top. The holes go at the points of a sketch placed on the plate's top face.
    middle of the face, so these points are 40 mm apart along the plate and 14 mm across it.
 4. Add **Place on a face**. Its Sketch is the points sketch above. Set its Face to the Faces node from step 2 (choose it
    in the Face input's list).
-5. Add a **Hole**. Its Points are the node above, and because they sit on the plate's face, Swarf fills in Shape with
+5. Add a **Hole**. Its Points are the node before it, and because they sit on the plate's face, Swarf fills in Shape with
    `plate`.
 6. Set Kind to **Counterbored** and Size to **M5**. Ends stays **Through**.
 

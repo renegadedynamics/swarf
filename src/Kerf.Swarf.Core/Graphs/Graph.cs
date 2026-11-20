@@ -28,8 +28,13 @@ public readonly record struct NodeId(string Value)
     public override string ToString() => Value;
 }
 
-/// <summary>What a parameter is given (C7): a literal, another node's result, the node above, an inline call, a loop's
-/// variable or a function's input.</summary>
+/// <summary>
+/// What a parameter is given (C7; D1 of docs/format-4.md): a literal, a reference to another node's result, a path from
+/// one, an inline call, a loop's variable or a function's input. Every input that is another node's result is a
+/// reference by that node's id. There is no "the node above": that is a default when a node is made (its lead is given
+/// the node before it) and a way of showing a reference (the list's rail), and never part of the structure, so no
+/// insert, delete or move changes what a node uses unless it changes the reference and says so.
+/// </summary>
 public abstract record Argument;
 
 /// <summary>
@@ -62,20 +67,27 @@ public sealed record Literal(Value Value) : Argument
 
     /// <summary>This number negated, in the unit it was typed in.</summary>
     public Literal Negated() => Number(-Written.Number, Written.Unit);
-}
 
-/// <summary>Another node's result, by the node's id (shown by its name, so renaming is safe).</summary>
-public sealed record NodeReference(NodeId Node) : Argument;
+    // A record's text lists its properties, and Written throws for a literal that isn't a number: so a yes, a choice or
+    // text printed (in a test's message, a debugger) would throw. It is left out; Unit and Typed say the same.
+    protected override bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Value = ").Append(Value);
+        if (Unit is not null)
+        {
+            builder.Append(", Unit = ").Append(Unit).Append(", Typed = ").Append(Typed?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        return true;
+    }
+}
 
 /// <summary>
-/// The node above, as part of the structure (C7): insert a node between, and this takes the new one. A node that must
-/// keep its input names that input instead. The first node of a block takes what the block starts from: the node above
-/// the block's owner, or in a loop, the previous pass's result (C8).
+/// Another node's result, by the node's id (shown by its name, so renaming is safe). From inside the blocks of an if, a
+/// switch or a loop, a reference to that node means what its blocks work on (D3 of docs/format-4.md): its From, or in
+/// a loop the running result.
 /// </summary>
-public sealed record Above : Argument
-{
-    public static Above Instance { get; } = new();
-}
+public sealed record NodeReference(NodeId Node) : Argument;
 
 /// <summary>An inline call, such as a selector written into an argument (C7, C14): an operation with its arguments.</summary>
 public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
@@ -100,7 +112,7 @@ public sealed record IndexStep(int Position) : PathStep
 }
 
 /// <summary>
-/// A value inside a group or list (C8): a root (a node, the node above, an input) and steps into it, written
+/// A value inside a group or list (C8): a root (a node, an input) and steps into it, written
 /// <c>bracket.width</c> or <c>holes[4]</c>, nested as deep as groups nest: <c>bracket.holes[4].radius</c>.
 /// </summary>
 public sealed record PathReference(Argument Root, ISchematiqList<PathStep> Steps) : Argument

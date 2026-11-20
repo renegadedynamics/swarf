@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -446,7 +446,9 @@
       "name": "hole",
       "operation": "sketch.move",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "txc9a2yg9f"
+        },
         "by": {
           "call": "value.vector",
           "arguments": {
@@ -474,7 +476,9 @@
         "sketch": {
           "node": "a53p5aewkx"
         },
-        "tool": "above"
+        "tool": {
+          "node": "fccp2rtda8"
+        }
       }
     },
     {
@@ -482,7 +486,9 @@
       "name": "link",
       "operation": "op.extrude-sketch",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "zxkii6pr2u"
+        },
         "distance": {
           "number": 8,
           "unit": "mm"
@@ -493,7 +499,9 @@
       "id": "fuyipbuc2v",
       "operation": "select.faces",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "34ja46k4fn"
+        },
         "steps": {
           "text": ".GroupBy(Axis.Z).Last()"
         },
@@ -1187,7 +1195,9 @@
       "id": "2zwjp9qr9i",
       "operation": "sketch.on-face",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "73k6tu5zgd"
+        },
         "face": {
           "node": "fuyipbuc2v"
         }
@@ -1198,7 +1208,9 @@
       "name": "part",
       "operation": "op.extrude-sketch",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "2zwjp9qr9i"
+        },
         "distance": {
           "number": 4,
           "unit": "mm"

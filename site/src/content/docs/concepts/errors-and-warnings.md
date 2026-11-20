@@ -42,9 +42,11 @@ Some you'll meet:
   sections need the same number of edges and holes.
 - **A wrong kind of value**: "needs a length, not a plain number". Give the number a unit, or choose another node.
 - **A number out of range**: a box's length must be more than 0.
-- **A missing input**: "Extrude needs Target." Choose one in the inspector.
-- **A reference that can't work**: the first node has no node above it, or a node refers to one below it, or to a node
-  inside another node's block, which can't be seen from outside.
+- **A missing input**: "Extrude needs Target." Choose one in the inspector. Deleting a node leaves the inputs that used
+  it missing: no node is handed another in its place.
+- **A reference that can't work**: a node refers to one below it, to one that has been deleted, or to a node inside
+  another node's block, which can't be seen from outside; or, inside an If or a loop, to what that works on when it
+  has no From.
 - **A selector that selects nothing**: the edges or faces it describes aren't there any more. Or a **selector step
   that can't be applied**, such as grouping straight edges by radius, which names the step.
 - **A loop that reached its limit**, or a failed pass, which says which pass.

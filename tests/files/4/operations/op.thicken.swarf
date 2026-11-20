@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -33,7 +33,9 @@
         "faces": {
           "call": "select.faces",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "c4ctxyzy73"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },
@@ -52,7 +54,9 @@
         "result": {
           "choice": "join"
         },
-        "target": "above"
+        "target": {
+          "node": "c4ctxyzy73"
+        }
       }
     }
   ]

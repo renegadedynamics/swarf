@@ -27,13 +27,18 @@ Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges o
 `.Numbered(…)` counts them, and where they are) and `Kerf:` (Kerf's own words, which can say more, such as the most a
 fillet can be). `check` lists, under a failure, the nodes not run until it's fixed: fix the failure, not them.
 Watch the volumes too: a cut whose tool misses the shape warns, but a cut of the wrong shape (a cylinder instead of the
-plate) is only visible as a volume that's suddenly far too small. `swarf show` says "the node above" wherever a node uses
-it, so check each node works on what you meant.
+plate) is only visible as a volume that's suddenly far too small. `swarf show` names every input of every node (a node
+with no name by its place, `node 3`), so check each node works on what you meant.
 
 ## The graph
 
-- **Nodes run top to bottom.** Most operations take **the node above** as their shape by default: a box, then a fillet,
-  then a cut is a chain. So add nodes in the order you'd build the part.
+- **Nodes run top to bottom.** A new node is given **the node before it** as what it works on (its shape, its sketch),
+  unless you give that input: a box, then a fillet, then a cut is a chain. So add nodes in the order you'd build the
+  part.
+- **Every input is a reference to a node, kept by the node, not its place.** Adding a node between two others changes
+  what neither uses. Deleting a node leaves each input that used it missing (`ERROR … Fillet needs Shape.`), or, where
+  the input has a default, still referring to it and failing: no node is handed another in its place. Fix each with
+  `swarf set`.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
 - **A node can use only nodes above it** (in its block, or the blocks around it).
@@ -52,12 +57,12 @@ it, so check each node works on what you meant.
 | `(10, 0)` | a point in a sketch, in mm on its plane |
 | `yes`, `no` | yes or no |
 | `Z`, `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
-| `above` | the node above |
+| `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
 | `@plate`, `@3` | another node, by name or place |
 | `@design.plate.length`, `@radii[1]` | a named node in a group, an item of a list (from 0) |
 | `pass(@drilled)` | a loop's pass, counting from 0 |
 | `input(radius)` | a function's input, inside its body |
-| `edges(.GroupBy(Axis.Z).Last())` | a selector of the node above's edges |
+| `edges(.GroupBy(Axis.Z).Last())` | a selector of the edges of the node before (kept as a reference to it) |
 | `faces(@block: .Where(GeomType.Plane))` | a selector of a named solid's faces |
 | `default` | the parameter's default |
 
@@ -105,8 +110,8 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   nodes block, after `inputs` and `derived`. Put them together at the end, outside the groups, so the last node is the
   whole design.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
-  count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node right after a group works on its
-  shape as the node above. A group with no shape (`inputs`) can't be used as one, and says so.
+  count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node added right after a group works
+  on its shape. A group with no shape (`inputs`) can't be used as one, and says so.
 - **Names belong to their group:** each part can have its own `body`, reached from outside as `@lid.body`. Inside a
   group, `@body` is that group's own; outside, a name inside a group is reached only through the group
   (`@lid.body`), and a node to change is addressed the same way (`swarf set F lid.body height="12 mm"`). A node uses only
@@ -199,7 +204,11 @@ radius left = 8 mm                            # or a value written here
   or no) node for one used by name; `< <= = != >= >`, `and`, `or`, `not`, brackets, `yes`, `no`.
 - **Program:** `flow.if`, `flow.switch`, `flow.repeat` (repeat a count of times, each pass on the last pass's result),
   `flow.while`, `flow.until`, `value.group` (a group), `value.list`. Add nodes into a block with `--into 6.body`.
-- **Loops in practice:** the node above the loop is what the first pass starts from. Inside the body, the loop's own
+- **From:** an If, a Switch and each loop has an input `from`, what it works on. A new one is given the node before
+  it; give another with `from=@plate`. An empty branch gives it; inside a branch, the If's own name means it
+  (`shape=@choose`). With no `from`, an empty branch, or a node inside that refers to the If, is an error saying so.
+  Groups and lists have none.
+- **Loops in practice:** the loop's `from` is what the first pass starts from. Inside the body, the loop's own
   name is its running result: name the loop (`--name drilled`), then each pass can `Cut target=@drilled tool=above`;
   `pass(@drilled)` counts the passes from 0. The loop's result is its body's last node, so while the body is half built
   the graph's result may be a number or a lone cylinder: that's expected until the body ends with the shape.

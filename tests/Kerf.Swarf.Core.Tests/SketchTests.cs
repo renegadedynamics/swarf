@@ -33,7 +33,7 @@ public sealed class SketchTests
                 var moved = Node("sketch.move", ("sketch", Up), ("by", Vector(15, 0, 0)));
                 var cut = Node("sketch.cut", ("sketch", Ref(plate)), ("tool", Up));
                 var solid = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(8)));
-                return (Graph.Of(plate, hole, moved, cut, solid), (50 * 20 - Math.PI * 16) * 8);
+                return (Linked(plate, hole, moved, cut, solid), (50 * 20 - Math.PI * 16) * 8);
             }
 
             case "an outline of lines and arcs":
@@ -52,7 +52,7 @@ public sealed class SketchTests
                     coincident left.end bottom.start
                     """);
                 var solid = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(5)));
-                return (Graph.Of(face, solid), (30 * 20 - 100 + Math.PI * 25) * 5);
+                return (Linked(face, solid), (30 * 20 - 100 + Math.PI * 25) * 5);
             }
 
             case "offset and rounded":
@@ -67,7 +67,7 @@ public sealed class SketchTests
                 var union = Node("op.join", ("target", Ref(grownSolid)), ("tool", Up));
                 var grownArea = 400 + 4 * 20 * 2 + Math.PI * 4;
                 var roundedArea = 256 - 4 * (9 - Math.PI * 9 / 4);
-                return (Graph.Of(square, grown, shrunk, rounded, grownSolid, roundedSolid, both, union), grownArea + roundedArea);
+                return (Linked(square, grown, shrunk, rounded, grownSolid, roundedSolid, both, union), grownArea + roundedArea);
             }
 
             case "on a plane, revolved":
@@ -77,7 +77,7 @@ public sealed class SketchTests
                 var face = Node("sketch.move", ("sketch", Up), ("by", Vector(10, 0, 0)));
                 var onXz = Node("sketch.place", ("sketch", Up), ("plane", Choice("xz")), ("offset", Mm(0)));
                 var turned = Node("op.revolve", ("sketch", Up), ("axis", Choice("z")), ("angle", Deg(360)));
-                return (Graph.Of(drawn, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
+                return (Linked(drawn, face, onXz, turned), Math.PI * (12 * 12 - 8 * 8) * 6);
             }
 
             case "on a face":
@@ -89,14 +89,14 @@ public sealed class SketchTests
                 var placed = Node("sketch.on-face", ("sketch", Up), ("face", Ref(top)));
                 var boss = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
                 var joined = Node("op.join", ("target", Ref(box)), ("tool", Up));
-                return (Graph.Of(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);
+                return (Linked(box, top, circle, placed, boss, joined), 9000 + Math.PI * 25 * 4);
             }
 
             case "a polygon, both ways":
             {
                 var hexagon = Sketch(Sketching.Starters.Polygon(6, 10));
                 var solid = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)), ("both", Bool(true)));
-                return (Graph.Of(hexagon, solid), 3 * Math.Sqrt(3) / 2 * 100 * 4 * 2); // the distance each way, as build123d
+                return (Linked(hexagon, solid), 3 * Math.Sqrt(3) / 2 * 100 * 4 * 2); // the distance each way, as build123d
             }
 
             case "sketch Booleans":
@@ -109,7 +109,7 @@ public sealed class SketchTests
                 var other = Node("op.extrude-sketch", ("sketch", Ref(common)), ("distance", Mm(1)));
                 var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 3)));
                 var both = Node("op.join", ("target", Ref(solid)), ("tool", Up));
-                return (Graph.Of(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
+                return (Linked(a, b, joined, common, solid, other, moved, both), 200 + Math.PI * 25);
             }
 
             case "one face of a sketch chosen and extruded":
@@ -121,7 +121,7 @@ public sealed class SketchTests
                 var both = Node("sketch.union", ("sketch", Ref(left)), ("tool", Up));
                 var chosen = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
                 var solid = Node("op.extrude", ("faces", Up), ("distance", Mm(5)));
-                return (Graph.Of(left, right, moved, both, chosen, solid), 10 * 10 * 5);
+                return (Linked(left, right, moved, both, chosen, solid), 10 * 10 * 5);
             }
 
             case "a slot, as a link":
@@ -134,7 +134,7 @@ public sealed class SketchTests
                 var once = Node("sketch.cut", ("sketch", Ref(slot)), ("tool", Ref(right)));
                 var twice = Node("sketch.cut", ("sketch", Up), ("tool", Ref(left)));
                 var link = Node("op.extrude-sketch", ("sketch", Up), ("distance", Mm(4)));
-                return (Graph.Of(slot, hole, right, left, once, twice, link), (50 * 16 + Math.PI * 64 - 2 * Math.PI * 9) * 4);
+                return (Linked(slot, hole, right, left, once, twice, link), (50 * 16 + Math.PI * 64 - 2 * Math.PI * 9) * 4);
             }
 
             case "regions of a divided rectangle, one extruded":
@@ -147,7 +147,7 @@ public sealed class SketchTests
                 var regions = Node("sketch.regions", ("curves", Up));
                 var left = Node("select.faces", ("shape", Up), ("steps", Steps(".GroupBy(Axis.X).First()")), ("fingerprint", Steps("")));
                 var solid = Node("op.extrude", ("faces", Up), ("distance", Mm(5)));
-                return (Graph.Of(curves, regions, left, solid), 25 * 20 * 5);
+                return (Linked(curves, regions, left, solid), 25 * 20 * 5);
             }
 
             default:
@@ -192,7 +192,7 @@ public sealed class SketchTests
         Assert.Single(regions.Warnings); // the tail encloses nothing
 
         // Two crossing circles: the lens where they overlap, and two crescents.
-        var circles = Graph.Of(Node("value.list").WithBlocks(Block.Of("items",
+        var circles = Linked(Node("value.list").WithBlocks(Block.Of("items",
                 Disc(10),
                 Disc(10), Node("sketch.move", ("sketch", Up), ("by", Vector(12, 0, 0))))),
             Node("sketch.regions", ("curves", Up)));

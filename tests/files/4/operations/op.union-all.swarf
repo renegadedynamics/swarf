@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "s9w9v6gq9n",
       "operation": "op.union-all",
       "arguments": {
-        "target": "above"
+        "target": {
+          "node": "2wzv9rycs8"
+        }
       }
     }
   ]

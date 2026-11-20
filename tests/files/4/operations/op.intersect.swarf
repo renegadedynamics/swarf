@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "kyhetrrgq3",
       "operation": "op.intersect",
       "arguments": {
-        "target": "above"
+        "target": {
+          "node": "ipax3jywqc"
+        }
       }
     }
   ]

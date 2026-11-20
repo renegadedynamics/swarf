@@ -328,8 +328,8 @@ public sealed class FileCompatibilityTests
 
         {
             var box = Box();
-            // The loop's body rounds the loop's running result (the box, on the first pass) too far.
-            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))));
+            // The loop's body rounds the loop's running result (the box, its From, on the first pass) too far.
+            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))), ("from", Ref(box)));
             var round = N("op.fillet", ("shape", Ref(loop)), ("edges", Select("select.edges", Ref(loop), "")), ("radius", Mm(50)));
             loop = loop.WithBlocks(Block.Of("body", round));
             yield return ("failure-in-a-loop", Graph.Of(box, loop, N("op.move", ("shape", Ref(loop)), ("by", By(1)))));

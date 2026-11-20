@@ -25,7 +25,7 @@ public sealed class ExpressionExportTests
             ("width", C("math.multiply", ("a", C("math.floor", ("a", C("math.divide", ("a", Ref(inner)), ("b", Mm(7)))))), ("b", Mm(1)))),
             ("height", C("math.add", ("a", Ref(wall)), ("b", Mm(2)))));
         var angled = Node("op.rotate", ("shape", Up), ("axis", Choice("z")), ("angle", C("math.atan2", ("a", Plain(1)), ("b", Plain(1)))));
-        var graph = Graph.Of(wall, inner, box, angled);
+        var graph = Linked(wall, inner, box, angled);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         var part = Assert.IsType<PartValue>(results[angled.Id]).Part;
         Assert.Equal(56 * 8 * 4, part.Volume, 6);
@@ -44,7 +44,7 @@ public sealed class ExpressionExportTests
             ("a", C("math.greater", ("a", Ref(wall)), ("b", Mm(2)))),
             ("b", C("math.not", ("a", C("math.equal", ("a", Ref(wall)), ("b", Mm(5)))))));
         var choose = Node(Operations.Flow.If, ("condition", condition)).WithBlocks(Block.Of("then", Box(10, 10, 10)), Block.Of("else", Box(20, 20, 20)));
-        var graph = Graph.Of(wall, choose);
+        var graph = Linked(wall, choose);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.Equal(volume, Assert.IsType<PartValue>(results[choose.Id]).Part.Volume, 6);
         var code = CSharpExport.Export(graph);

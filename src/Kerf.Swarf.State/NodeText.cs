@@ -6,8 +6,8 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.State;
 
 /// <summary>What depends on what in a graph (vision.md: highlight, don't draw lanes): the nodes a node uses, and the nodes
-/// that use it. "The node above" counts as a use of the node above; a loop's variable as a use of the loop; and a node
-/// with blocks uses each block's last node, since its result comes from there (C8). Functions' bodies count too.</summary>
+/// that use it. A loop's variable counts as a use of the loop; and a node with blocks uses each block's last node,
+/// since its result comes from there (C8). Functions' bodies count too.</summary>
 public sealed class Dependencies
 {
     private readonly Dictionary<NodeId, HashSet<NodeId>> _uses = [];
@@ -15,10 +15,10 @@ public sealed class Dependencies
 
     public Dependencies(Graph graph)
     {
-        Walk(graph.Nodes, null);
+        Walk(graph.Nodes);
         foreach (var f in graph.Functions)
         {
-            Walk(f.Body, null);
+            Walk(f.Body);
         }
 
         foreach (var (id, uses) in _uses)
@@ -33,14 +33,12 @@ public sealed class Dependencies
         }
     }
 
-    private void Walk(IReadOnlyList<Node> nodes, NodeId? start)
+    private void Walk(IReadOnlyList<Node> nodes)
     {
-        for (var i = 0; i < nodes.Count; i++)
+        foreach (var node in nodes)
         {
-            var node = nodes[i];
-            var above = i > 0 ? nodes[i - 1].Id : start;
             var uses = new HashSet<NodeId>();
-            Collect(node.Arguments.Values, above, uses);
+            Collect(node.Arguments.Values, uses);
             foreach (var block in node.Blocks)
             {
                 if (block.Nodes.Count > 0)
@@ -48,22 +46,19 @@ public sealed class Dependencies
                     uses.Add(block.Nodes[^1].Id);
                 }
 
-                Walk(block.Nodes, above);
+                Walk(block.Nodes);
             }
 
             _uses[node.Id] = uses;
         }
     }
 
-    private static void Collect(IEnumerable<Argument> arguments, NodeId? above, HashSet<NodeId> into)
+    private static void Collect(IEnumerable<Argument> arguments, HashSet<NodeId> into)
     {
         foreach (var a in arguments)
         {
             switch (a)
             {
-                case Above when above is { } id:
-                    into.Add(id);
-                    break;
                 case NodeReference r:
                     into.Add(r.Node);
                     break;
@@ -71,10 +66,10 @@ public sealed class Dependencies
                     into.Add(v.Loop);
                     break;
                 case PathReference p:
-                    Collect([p.Root], above, into);
+                    Collect([p.Root], into);
                     break;
                 case Call c:
-                    Collect(c.Arguments.Values, above, into);
+                    Collect(c.Arguments.Values, into);
                     break;
             }
         }
@@ -85,16 +80,18 @@ public sealed class Dependencies
 }
 
 /// <summary>How nodes read in the graph's operation column: "Box: 30 × 20 × 10", "Fillet: top edges, 2 mm",
-/// "Edges › parallel to Z › group by Z › last". References show the node's name; the node above shows as nothing, since
-/// a chain is the usual case and needs no wiring (vision.md).</summary>
+/// "Edges › parallel to Z › group by Z › last". References show the node's name. An input that works on the node before
+/// (<see cref="Tree.Joins"/>) shows as nothing, since the list's rail shows it: a chain is the usual case and needs no
+/// wiring (vision.md; D1 of docs/format-4.md).</summary>
 public static class NodeText
 {
     /// <param name="graph">The graph the node is in.</param>
     /// <param name="registry">The operations.</param>
     /// <param name="node">The node.</param>
-    /// <param name="showAbove">Say "the node above" where an argument is the node above, rather than leaving it out as the
-    /// graph does: for the assistant tools (C21), where an unseen default once hid a cut with the wrong tool.</param>
-    public static string Describe(Graph graph, Registry registry, Node node, bool showAbove = false)
+    /// <param name="nameBefore">Name the node before where an input works on it, rather than leaving it out as the
+    /// graph does, where the rail shows it: for the assistant tools (C21), where an unseen input once hid a cut with the
+    /// wrong tool.</param>
+    public static string Describe(Graph graph, Registry registry, Node node, bool nameBefore = false)
     {
         var op = Commands.OperationOf(graph, registry, node.Operation);
         if (op is null)
@@ -128,12 +125,25 @@ public static class NodeText
         if (op.Category == "Selectors")
         {
             // A selector node reads as its steps, as an inline selector does, not as a list of choices.
-            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments));
+            var text = Selector(graph, registry, node.Id, new Call(node.Operation, node.Version, node.Arguments), nameBefore);
             return char.ToUpperInvariant(text[0]) + text[1..];
         }
 
+        // The node before, which the rail joins this row to where an input works on it (Tree.Joins). Only the lead is
+        // left out of the text when it works on that node, as a chain needs no wiring (vision.md); every other input is
+        // written, so two rows that read alike use the same nodes the same way. Where an operation takes two shapes (a
+        // cut's target and tool), each is labelled with its parameter's name, so neither can be read as the other.
+        var before = Tree.Before(graph, node.Id);
         var parts = new List<string>();
         var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
+        var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
+        var lead = op.Parameters.FirstOrDefault(p => p.Lead);
+        var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
+        {
+            NodeReference r => r.Node == before,
+            Call c when Selectors.OfOperation(c.Operation) is not null => c.Arguments.GetValueOrDefault("shape") is NodeReference r && r.Node == before,
+            _ => false,
+        };
         foreach (var p in op.Parameters)
         {
             if (p.Name == combining || !op.Uses(p, node.Arguments))
@@ -154,7 +164,7 @@ public static class NodeText
                     "join" => "joined to", "cut" => "cut from", "intersect" => "intersected with",
                     _ => (op.Parameter(when.Choice)?.Option(choice)?.Name ?? choice).ToLowerInvariant(),
                 };
-                var to = node.Arguments.TryGetValue(p.Name, out var t) ? (t is Above ? "the node above" : Argument(graph, registry, node.Id, t)) : "no target yet";
+                var to = node.Arguments.TryGetValue(p.Name, out var t) ? BeforeText(graph, before, t, nameBefore) ?? Argument(graph, registry, node.Id, t) : "no target yet";
                 parts.Add($"{how} {to}");
                 continue;
             }
@@ -175,13 +185,22 @@ public static class NodeText
                 continue;
             }
 
-            if (a is Above && showAbove)
+            if (!nameBefore && a is NodeReference r && r.Node == before && p.Lead)
             {
-                parts.Add(p.Kind is ValueKind.Part or ValueKind.Sketch ? $"{p.DisplayName.ToLowerInvariant()}: the node above" : "the node above");
+                continue; // joined by the rail
             }
-            else if (Argument(graph, registry, node.Id, a, p) is { Length: > 0 } text)
+
+            // A selector's solid is left out only where it is the node before and so is what the row's lead works on
+            // ("Fillet: top edges"); otherwise "top edges" could be read as edges of the lead's solid.
+            var text = a is Call call && Selectors.OfOperation(call.Operation) is not null
+                ? Selector(graph, registry, node.Id, call, nameBefore, quiet: p.Lead || leadOnBefore)
+                : BeforeText(graph, before, a, nameBefore) ?? Argument(graph, registry, node.Id, a, p, nameBefore);
+            if (text.Length > 0)
             {
-                parts.Add(text);
+                // What an if or a loop works on reads as that, not as one more value: "If: wide, from plate".
+                parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}"
+                    : labelled && p.OnlyWhen is null && Tree.Joins(p) ? $"{p.DisplayName.ToLowerInvariant()} {text}"
+                    : text);
             }
         }
 
@@ -337,15 +356,14 @@ public static class NodeText
         Math.Abs(x) >= 100 ? x.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : NumberValue.Format(Math.Round(x, 2));
 
     /// <summary>One argument as the graph shows it, written from the node it's for (a name hidden there reads
-    /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>); empty for the node above. A choice reads as its
-    /// option's name where the parameter is given, else as its key.</summary>
-    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument, Parameter? parameter = null) => argument switch
+    /// <c>parent.name</c> or <c>root.name</c>, <see cref="Scopes"/>). A node with no name reads by its place, "node 3".
+    /// A choice reads as its option's name where the parameter is given, else as its key.</summary>
+    public static string Argument(Graph graph, Registry registry, NodeId? from, Argument argument, Parameter? parameter = null, bool nameBefore = false) => argument switch
     {
-        Above => "",
         NodeReference r => graph.Find(r.Node) is { } place
             ? (from is { } at ? Scopes.Write(graph, at, r.Node) : null) ?? place.Node.Name ?? Tree.Label(graph, r.Node)
             : "(a deleted node)",
-        PathReference p => (Argument(graph, registry, from, p.Root) is { Length: > 0 } root ? root : "the node above") + string.Concat(p.Steps.Select(st => st.ToString())),
+        PathReference p => Argument(graph, registry, from, p.Root) + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
@@ -353,16 +371,34 @@ public static class NodeText
         Literal { Value: NumberValue } n => Expressions.Number(n),
         Literal l => l.Value.Summary,
         Call c when Expressions.Is(c) || Literals.IsVector(c) => Expressions.Write(graph, from, c),
-        Call c => Selector(graph, registry, from, c),
+        Call c => Selector(graph, registry, from, c, nameBefore),
         _ => "?",
     };
 
     /// <summary>A selector, as its steps in words ("top edges", "edges › parallel to Z"), of the solid it selects
-    /// from unless that is the node above.</summary>
-    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call)
+    /// from, unless that is the node before, which the rail shows.</summary>
+    /// <param name="quiet">Whether the node before may be left out: where it is what the row's lead works on.</param>
+    public static string Selector(Graph graph, Registry registry, NodeId? from, Call call, bool nameBefore = false, bool quiet = true)
     {
         var of = Selectors.OfOperation(call.Operation) ?? Core.Selection.SelectorOf.Edges;
         var text = Selectors.Describe(Selectors.StepsOf(call.Arguments), of);
-        return call.Arguments.TryGetValue("shape", out var shape) && Argument(graph, registry, from, shape) is { Length: > 0 } s ? $"{text} of {s}" : text;
+        if (!call.Arguments.TryGetValue("shape", out var shape))
+        {
+            return $"{text} of (no solid)"; // taken away when its solid was deleted: it selects nothing, and says so
+        }
+
+        var before = from is { } at ? Tree.Before(graph, at) : null;
+        if (!nameBefore && quiet && shape is NodeReference r && r.Node == before)
+        {
+            return text; // of the node before, which the rail shows
+        }
+
+        return (BeforeText(graph, before, shape, nameBefore) ?? Argument(graph, registry, from, shape)) is { Length: > 0 } s ? $"{text} of {s}" : text;
     }
+
+    // A plain reference to the node before, written where it has no name: "the node before", never its place in the list,
+    // which a node put between would make wrong (D1 of docs/format-4.md gives names on demand to avoid places). The
+    // rail shows which node it is. Null for anything else, which is written as it is.
+    private static string? BeforeText(Graph graph, NodeId? before, Argument argument, bool nameBefore) =>
+        !nameBefore && argument is NodeReference r && r.Node == before && graph.Find(r.Node) is { Node.Name: null } ? "the node before" : null;
 }

@@ -218,15 +218,15 @@ public static class Reference
         return range.Count == 0 ? kind : $"{kind}, {string.Join(" and ", range)}";
     }
 
-    /// <summary>What a new node starts with: as Commands.AddNode fills it in (a selector of the node above's top for edges
-    /// and faces).</summary>
+    /// <summary>What a new node starts with: as Commands.AddNode fills it in (its lead a reference to the node before it,
+    /// and a selector of that node's top for edges and faces).</summary>
     private static string Default(Parameter p) => p switch
     {
         { Default: { } value } => p.Shown(value),
-        { Lead: true } => "the node above",
-        { DefaultSteps: { } steps } => $"the node above's {(p.Kind == ValueKind.Edges ? "edges" : "faces")} by `{steps}`",
-        { Kind: ValueKind.Edges } => "the top edges of the node above",
-        { Kind: ValueKind.Faces } => "the top faces of the node above",
+        { Lead: true } => "the node before it",
+        { DefaultSteps: { } steps } => $"the {(p.Kind == ValueKind.Edges ? "edges" : "faces")} of the node before it by `{steps}`",
+        { Kind: ValueKind.Edges } => "the top edges of the node before it",
+        { Kind: ValueKind.Faces } => "the top faces of the node before it",
         { OnlyWhen: not null } => "found for you",
         _ => "none: give one",
     };

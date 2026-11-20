@@ -13,14 +13,14 @@ namespace Kerf.Swarf.Core.Tests;
 public sealed class GroupShapeTests
 {
     private static async Task<IReadOnlyDictionary<NodeId, Value>> Run(params Node[] nodes) =>
-        await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
 
     private static Node Group(string name, params Node[] nodes) => Node("value.group").Named(name).WithBlocks(Block.Of("nodes", nodes));
 
     private static PathReference Path(Node root, string name) => new(Ref(root), SchematiqList.Create<PathStep>(new NameStep(name)));
 
     [Fact]
-    public async Task A_group_is_its_last_shape_by_name_and_as_the_node_above()
+    public async Task A_group_is_its_last_shape_wherever_a_shape_goes_and_its_names_still_reach_inside()
     {
         // The lid: a smaller box cut from a box, then its wall, a number, which isn't its shape.
         var hole = Box(10, 10, 20).Named("hole");

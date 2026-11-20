@@ -65,22 +65,26 @@ public sealed class CommandsTests
         var box = s.Graph.Nodes[0];
         Assert.Equal(new Literal(new NumberValue(10, Dimension.Length)), box.Arguments["length"]);
 
+        // Its lead is the node before it, by id (D1 of docs/format-4.md): a default when the node is made, then an input
+        // like any other. The box needs no name for it: the row is joined to it by the rail.
         var fillet = s.Graph.Nodes[1];
-        Assert.IsType<Above>(fillet.Arguments["shape"]);
-        var edges = Assert.IsType<Call>(fillet.Arguments["edges"]); // the top edges of the node above
+        Assert.Equal(new NodeReference(box.Id), fillet.Arguments["shape"]);
+        var edges = Assert.IsType<Call>(fillet.Arguments["edges"]); // the top edges of the node before
         Assert.Equal("select.edges", edges.Operation);
+        Assert.Equal(new NodeReference(box.Id), edges.Arguments["shape"]);
         Assert.Equal(new Literal(new TextValue(".GroupBy(Axis.Z).Last()")), edges.Arguments["steps"]);
+        Assert.Null(box.Name);
 
         var join = Commands.AddNode(s, Registry, "op.join").Graph.Nodes[2];
-        Assert.IsType<Above>(join.Arguments["target"]);
+        Assert.Equal(new NodeReference(fillet.Id), join.Arguments["target"]);
         Assert.False(join.Arguments.ContainsKey("tool")); // left for the user, and shown as missing
     }
 
     [Fact]
     public void Extrude_after_a_faces_node_takes_it_and_after_a_solid_selects_its_top_faces()
     {
-        var afterFaces = Add(AppState.Empty, "part.box", "select.faces", "op.extrude").Graph.Nodes[2];
-        Assert.IsType<Above>(afterFaces.Arguments["faces"]);
+        var withFaces = Add(AppState.Empty, "part.box", "select.faces", "op.extrude").Graph;
+        Assert.Equal(new NodeReference(withFaces.Nodes[1].Id), withFaces.Nodes[2].Arguments["faces"]);
         var afterSolid = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
         Assert.Equal("select.faces", Assert.IsType<Call>(afterSolid.Arguments["faces"]).Operation);
     }
@@ -88,10 +92,12 @@ public sealed class CommandsTests
     [Fact]
     public void A_new_extrusion_joins_the_solid_its_faces_came_from()
     {
-        // Its top faces, inline: the box is the node above, so the target is too.
-        var inline = Add(AppState.Empty, "part.box", "op.extrude").Graph.Nodes[1];
+        // Its top faces, inline: the box is the node before, so the target refers to it, and it needs no name.
+        var graph = Add(AppState.Empty, "part.box", "op.extrude").Graph;
+        var inline = graph.Nodes[1];
         Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(inline.Arguments["result"]).Value);
-        Assert.IsType<Above>(inline.Arguments["target"]);
+        Assert.Equal(new NodeReference(graph.Nodes[0].Id), inline.Arguments["target"]);
+        Assert.Null(graph.Nodes[0].Name);
 
         // Through a faces node: the box, two nodes up, named so the reference shows its name (C7).
         var s = Add(AppState.Empty, "part.box", "select.faces", "op.extrude");
@@ -132,7 +138,7 @@ public sealed class CommandsTests
             Selectors.Inline(Kerf.Swarf.Core.Selection.SelectorOf.Faces, Selectors.Top, new NodeReference(box)));
         var hole = Add(s, "op.hole").Graph.Nodes[^1];
         Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
-        Assert.Equal(Above.Instance, hole.Arguments["sketch"]);
+        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["sketch"]); // its lead: the placed sketch before it
 
         var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.hole").Graph.Nodes[^1];
         Assert.False(free.Arguments.ContainsKey("shape"));
@@ -163,7 +169,7 @@ public sealed class CommandsTests
         await store.Settle();
         var shell = store.State.Graph.Nodes[1];
         Assert.Equal("op.shell", shell.Operation);
-        Assert.IsType<Above>(shell.Arguments["shape"]);
+        Assert.Equal(new NodeReference(box), shell.Arguments["shape"]);
         Assert.Equal("select.faces", Assert.IsType<Call>(shell.Arguments["openings"]).Operation);
         // The new node's 10 mm box, walls 2 mm in, open at the top.
         Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
@@ -183,7 +189,7 @@ public sealed class CommandsTests
         store.Dispatch(s => Commands.AddForSelection(s, Registry, "op.draft", of, sides, "", box));
         await store.Settle();
         var draft = store.State.Graph.Nodes[1];
-        Assert.IsType<Above>(draft.Arguments["shape"]);
+        Assert.Equal(new NodeReference(box), draft.Arguments["shape"]);
         Assert.Equal("select.faces", Assert.IsType<Call>(draft.Arguments["faces"]).Operation);
         var t = Math.Tan(3 * Math.PI / 180);
         Assert.Equal(1000 + 4 * t * t * 250 / 3, ((PartValue)store.State.ResultOf(draft.Id)!).Part.Volume, 6);
@@ -196,6 +202,13 @@ public sealed class CommandsTests
         Assert.Equal("op.thicken", thicken.Operation);
         Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(thicken.Arguments["result"]).Value);
         Assert.Equal(10 * 10 * 12, ((PartValue)store.State.ResultOf(thicken.Id)!).Part.Volume, 6);
+
+        // The draft came straight after the box and worked on it, so it now works on the thickened box: that one node,
+        // on purpose, its solid and its selector's alike.
+        var drafted = store.State.Graph.Nodes[2];
+        Assert.Equal(draft.Id, drafted.Id);
+        Assert.Equal(new NodeReference(thicken.Id), drafted.Arguments["shape"]);
+        Assert.Equal(new NodeReference(thicken.Id), Assert.IsType<Call>(drafted.Arguments["faces"]).Arguments["shape"]);
     }
 
     [Fact]
@@ -239,7 +252,8 @@ public sealed class CommandsTests
         {
             var node = Add(AppState.Empty, "part.box", op).Graph.Nodes[1];
             Assert.Equal(new ChoiceValue("join"), Assert.IsType<Literal>(node.Arguments["result"]).Value);
-            Assert.IsType<Above>(node.Arguments["target"]);
+            Assert.Equal(node.Arguments["shape"], node.Arguments["target"]); // the box before it, by id
+            Assert.IsType<NodeReference>(node.Arguments["target"]);
         }
     }
 
@@ -293,16 +307,30 @@ public sealed class CommandsTests
     }
 
     [Fact]
-    public void Referring_to_an_unnamed_node_names_it_in_the_same_step()
+    public void Referring_to_an_unnamed_node_names_it_in_the_same_step_unless_it_is_the_node_before()
     {
         var s = Add(AppState.Empty, "part.box", "part.cylinder", "op.cut");
         var (box, cylinder, cut) = (s.Graph.Nodes[0].Id, s.Graph.Nodes[1].Id, s.Graph.Nodes[2].Id);
-        s = Commands.SetArgument(s, cut, "shape", new NodeReference(box));
         var before = s.Graph;
-        s = Commands.Reference(s, Registry, cut, "tool", cylinder);
-        Assert.Equal("cylinder1", s.Graph[cylinder].Name);
-        Assert.Equal(new NodeReference(cylinder), s.Graph[cut].Arguments["tool"]);
+        s = Commands.Reference(s, Registry, cut, "target", box);
+        Assert.Equal("box1", s.Graph[box].Name); // further away than directly before: the row must name it
+        Assert.Equal(new NodeReference(box), s.Graph[cut].Arguments["target"]);
         Assert.Same(before, Commands.Undo(s).Graph); // one step
+
+        // The node directly before, in an input the rail shows, needs no name (D1 of docs/format-4.md).
+        s = Commands.Reference(s, Registry, cut, "tool", cylinder);
+        Assert.Null(s.Graph[cylinder].Name);
+        Assert.Equal(new NodeReference(cylinder), s.Graph[cut].Arguments["tool"]);
+
+        // A path into it is one of its values, written by name however near it is.
+        s = Add(s, "value.group");
+        var group = s.Graph.Nodes[^1].Id;
+        s = Commands.AddInto(s, Registry, "value.number", group, "nodes");
+        s = Commands.Rename(s, s.Graph[group].Blocks[0].Nodes[0].Id, "size");
+        s = Commands.Select(s, group);
+        s = Add(s, "part.box");
+        s = Commands.Reference(s, Registry, s.Graph.Nodes[^1].Id, "length", group, [new NameStep("size")]);
+        Assert.Equal("group1", s.Graph[group].Name);
     }
 
     [Fact]
@@ -439,9 +467,15 @@ public sealed class NodeTextTests
         string Text(int i) => NodeText.Describe(graph, Registry.Default, graph.Nodes[i]);
         Assert.Equal("Box: 80 × 50 × 8 mm", Text(0));
         Assert.Equal("Fillet: edges › parallel to Z, 6 mm", Text(1));
-        Assert.Equal("Join: fillet1, moved1", Text(4).Replace("node 2", "fillet1").Replace("node 4", "moved1"));
+        // The tool is the node before, joined by the rail; only the lead is left out of the text, and a Join's lead is
+        // its target, so both are written, labelled, and the unnamed node before isn't written by its place.
+        Assert.Equal("Join: target node 2, tool the node before", Text(4));
         Assert.Equal("Fillet: top edges, 1.5 mm", Text(7));
-        Assert.Equal("Cut: node 8, node 10", Text(10));
+        Assert.Equal("Cut: target node 8, tool the node before", Text(10));
+
+        // For the assistants every input is named: an unseen one once hid a cut with the wrong tool.
+        Assert.Equal("Cut: target node 8, tool node 10", NodeText.Describe(graph, Registry.Default, graph.Nodes[10], nameBefore: true));
+        Assert.Equal("Fillet: plate, edges › parallel to Z of plate, 6 mm", NodeText.Describe(graph, Registry.Default, graph.Nodes[1], nameBefore: true));
     }
 
     [Fact]

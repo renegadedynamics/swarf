@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -30,7 +30,9 @@
       "id": "7pfuhbaxw6",
       "operation": "op.move",
       "arguments": {
-        "shape": "above",
+        "shape": {
+          "node": "km52nuwiew"
+        },
         "by": {
           "call": "value.vector",
           "arguments": {

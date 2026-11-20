@@ -34,7 +34,7 @@ public sealed class ProgramTests
         var moved = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 5)));
         var cut = Node("op.cut", ("target", Ref(box)), ("tool", Up));
         var test = Node("flow.if", ("condition", Bool(condition))).WithBlocks(Block.Of("then"), Block.Of("else", half, moved, cut));
-        var results = await Run(Graph.Of(box, test));
+        var results = await Run(Linked(box, test));
         Assert.Equal(volume, VolumeOf(results[test.Id]), 6);
         if (condition)
         {
@@ -50,7 +50,7 @@ public sealed class ProgramTests
         var box = Box(30, 20, 10);
         var fillet = Node("op.fillet", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)));
         var test = Node("flow.if", ("condition", Ref(wide))).WithBlocks(Block.Of("then", fillet), Block.Of("else"));
-        var results = await Run(Graph.Of(width, wide, box, test));
+        var results = await Run(Linked(width, wide, box, test));
         Assert.True(VolumeOf(results[test.Id]) < 6000);
     }
 
@@ -64,7 +64,7 @@ public sealed class ProgramTests
             var bevel = Node("op.chamfer", ("shape", Up), ("edges", TopOf("select.edges", Up)), ("length", Mm(2)));
             var pick = Node("flow.switch", ("value", Text(choice)))
                 .WithBlocks(Block.Of(Flow.CasePrefix + "round", round), Block.Of(Flow.Default, bevel));
-            return VolumeOf(await Last(Graph.Of(box, pick)));
+            return VolumeOf(await Last(Linked(box, pick)));
         }
 
         var rounded = await With("round");
@@ -86,7 +86,7 @@ public sealed class ProgramTests
         var placed = Node("op.move", ("shape", Up), ("by", Ref(vector)));
         var cut = Node("op.cut", ("target", Ref(loop)), ("tool", Up)); // the loop itself: its running result
         loop = loop.WithBlocks(Block.Of("body", x, minus, vector, hole, placed, cut));
-        var results = await Run(Graph.Of(plate, loop));
+        var results = await Run(Linked(plate, loop));
 
         var expected = 80 * 20 * 5 - 4 * Math.PI * 4 * 5;
         Assert.Equal(expected, VolumeOf(results[loop.Id]), 3);
@@ -102,7 +102,7 @@ public sealed class ProgramTests
         var push = Node("list.push", ("list", Ref(loop)), ("item", Up));
         loop = loop.WithBlocks(Block.Of("body", square, push));
         var count = Node("list.count", ("list", Up));
-        var results = await Run(Graph.Of(empty, loop, count));
+        var results = await Run(Linked(empty, loop, count));
 
         var list = Assert.IsType<ListValue>(results[loop.Id]);
         Assert.Equal([0.0, 1, 4], list.Items.Select(NumberOf));
@@ -122,7 +122,7 @@ public sealed class ProgramTests
         loop = loop.WithBlocks(Block.Of("body", x, vector, hole, placed, push));
         var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
         var cut = Node("op.cut-all", ("target", Up), ("tools", Ref(loop)));
-        Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Graph.Of(empty, loop, plate, cut))), 3);
+        Assert.Equal(60 * 20 * 5 - 3 * Math.PI * 5, VolumeOf(await Last(Linked(empty, loop, plate, cut))), 3);
     }
 
     private static PathReference Path(Argument root, params object[] steps) =>
@@ -138,7 +138,7 @@ public sealed class ProgramTests
         var bracket = Node("value.group").Named("bracket").WithBlocks(Block.Of("nodes", width, height, area));
         var useWidth = Calc(Path(Ref(bracket), "width"), "+", Mm(1));
         var missing = Calc(Path(Ref(bracket), "depth"), "+", Mm(1));
-        var results = await Run(Graph.Of(bracket, useWidth, missing));
+        var results = await Run(Linked(bracket, useWidth, missing));
 
         Assert.Equal("a group: height, scaled, width", results[bracket.Id].Summary);
         Assert.Equal(new NumberValue(31, Dimension.Length), results[useWidth.Id]);
@@ -154,7 +154,7 @@ public sealed class ProgramTests
             Node("part.cylinder", ("radius", Mm(3)), ("height", Mm(10)))));
         var third = Node("op.move", ("shape", Path(Ref(holes), 2)), ("by", Vector(0, 0, 0)));
         var past = Node("op.move", ("shape", Path(Ref(holes), 3)), ("by", Vector(0, 0, 0)));
-        var results = await Run(Graph.Of(holes, third, past));
+        var results = await Run(Linked(holes, third, past));
         Assert.Equal(Math.PI * 9 * 10, VolumeOf(results[third.Id]), 6);
         Assert.Contains("no item 3: the list has 3", Assert.IsType<ErrorValue>(results[past.Id]).Message);
     }
@@ -171,7 +171,7 @@ public sealed class ProgramTests
         var radius = Calc(Path(Ref(design), "holes", 1, "radius"), "×", Plain(2));
         var size = Calc(Path(Ref(design), "plate", "size"), "+", Mm(0));
         var wrong = Calc(Path(Ref(design), "plate", 0), "+", Mm(0));
-        var results = await Run(Graph.Of(design, radius, size, wrong));
+        var results = await Run(Linked(design, radius, size, wrong));
         Assert.Equal(new NumberValue(6, Dimension.Length), results[radius.Id]);
         Assert.Equal(new NumberValue(40, Dimension.Length), results[size.Id]);
         Assert.Equal("swarf.bad-path", Assert.IsType<ErrorValue>(results[wrong.Id]).Code);
@@ -182,7 +182,7 @@ public sealed class ProgramTests
     {
         var bad = Calc(Mm(1), "+", Deg(1)).Named("mixed");
         var thing = Node("value.group").WithBlocks(Block.Of("nodes", bad));
-        Assert.Contains("Its node \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Graph.Of(thing))).Message);
+        Assert.Contains("Its node \"mixed\" failed", Assert.IsType<ErrorValue>(await Last(Linked(thing))).Message);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class ProgramTests
         var smaller = Node("op.fillet", ("shape", Ref(box)), ("edges", TopOf("select.edges", Ref(box))), ("radius", Mm(2)));
         var keep = Node("op.move", ("shape", Ref(fillet)), ("by", Vector(0, 0, 0)));
         var choose = Node("flow.if", ("condition", Up)).WithBlocks(Block.Of("then", smaller), Block.Of("else", keep));
-        var results = await Run(Graph.Of(box, fillet, failed, choose));
+        var results = await Run(Linked(box, fillet, failed, choose));
         Assert.Equal(new BooleanValue(true), results[failed.Id]);
         Assert.True(VolumeOf(results[choose.Id]) < 6000);
     }
@@ -210,11 +210,11 @@ public sealed class ProgramTests
             return loop.WithBlocks(Block.Of("condition", test), Block.Of("body", doubled));
         }
 
-        Assert.Equal(128, NumberOf(await Last(Graph.Of(Number(1), While("flow.while", "<")))));
-        Assert.Equal(128, NumberOf(await Last(Graph.Of(Number(1), While("flow.until", "≥")))));
-        Assert.Equal(1, NumberOf(await Last(Graph.Of(Number(1), While("flow.while", ">"))))); // false at once: no passes
+        Assert.Equal(128, NumberOf(await Last(Linked(Number(1), While("flow.while", "<")))));
+        Assert.Equal(128, NumberOf(await Last(Linked(Number(1), While("flow.until", "≥")))));
+        Assert.Equal(1, NumberOf(await Last(Linked(Number(1), While("flow.while", ">"))))); // false at once: no passes
 
-        var forever = await Last(Graph.Of(Number(1), While("flow.while", "≠", limit: 5)));
+        var forever = await Last(Linked(Number(1), While("flow.while", "≠", limit: 5)));
         Assert.Equal("swarf.loop-limit", Assert.IsType<ErrorValue>(forever).Code);
         Assert.Contains("limit of 5 passes", ((ErrorValue)forever).Message);
     }
@@ -227,20 +227,20 @@ public sealed class ProgramTests
         var r = Calc(new LoopVariable(loop.Id), "×", Mm(2));
         var fillet = Node("op.fillet", ("shape", Ref(loop)), ("edges", TopOf("select.edges", Ref(loop))), ("radius", Up));
         loop = loop.WithBlocks(Block.Of("body", r, fillet));
-        var error = Assert.IsType<ErrorValue>(await Last(Graph.Of(box, loop)));
+        var error = Assert.IsType<ErrorValue>(await Last(Linked(box, loop)));
         Assert.StartsWith("Pass 1:", error.Message); // a radius of 0 on the first pass
     }
 
     [Fact]
-    public async Task No_passes_pass_the_node_above_through()
+    public async Task No_passes_give_what_the_loop_was_given()
     {
         var box = Box(30, 20, 10);
         var moved = Node("op.move", ("shape", Up), ("by", Vector(1, 0, 0)));
         var loop = Node("flow.repeat", ("count", Plain(0))).WithBlocks(Block.Of("body", moved));
-        var results = await Run(Graph.Of(box, loop));
+        var results = await Run(Linked(box, loop));
         Assert.Equal(6000, VolumeOf(results[loop.Id]), 6);
         Assert.Equal("swarf.no-passes", Assert.IsType<ErrorValue>(results[moved.Id]).Code);
-        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Graph.Of(box, Node("flow.repeat", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
+        Assert.Equal("swarf.bad-count", Assert.IsType<ErrorValue>(await Last(Linked(box, Node("flow.repeat", ("count", Plain(1.5))).WithBlocks(Block.Of("body")))) ).Code);
     }
 
     [Fact]
@@ -250,11 +250,11 @@ public sealed class ProgramTests
         var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Up));
         var function = new Function("fn.hole", "Hole",
             SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, new Literal(new NumberValue(3, Dimension.Length)))),
-            SchematiqList.Create(hole, cut));
+            Body(hole, cut));
         var box = Box(30, 20, 10);
         var call = Graphs.Node.Create("fn.hole", 1, ("shape", Up), ("radius", Mm(2)));
         var standard = Graphs.Node.Create("fn.hole", 1, ("shape", Ref(box)));
-        var graph = Graph.Of(box, call, standard) with { Functions = SchematiqList.Create(function) };
+        var graph = Linked(box, call, standard) with { Functions = SchematiqList.Create(function) };
         var results = await Run(graph);
         Assert.Equal(6000 - Math.PI * 4 * 10, VolumeOf(results[call.Id]), 3);
         Assert.Equal(6000 - Math.PI * 9 * 10, VolumeOf(results[standard.Id]), 3); // the radius's default
@@ -267,7 +267,7 @@ public sealed class ProgramTests
         var peek = Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0)));
         var function = new Function("fn.peek", "Peek", SchematiqList.Empty<FunctionInput>(), SchematiqList.Create(peek));
         var call = Graphs.Node.Create("fn.peek", 1);
-        var error = Assert.IsType<ErrorValue>(await Last(Graph.Of(box, call) with { Functions = SchematiqList.Create(function) }));
+        var error = Assert.IsType<ErrorValue>(await Last(Linked(box, call) with { Functions = SchematiqList.Create(function) }));
         Assert.StartsWith("In Peek:", error.Message);
         Assert.Equal("swarf.not-visible", error.Code);
     }
@@ -279,7 +279,7 @@ public sealed class ProgramTests
         var inner = Node("op.move", ("shape", Ref(box)), ("by", Vector(1, 0, 0))).Named("inner");
         var test = Node("flow.if", ("condition", Bool(true))).WithBlocks(Block.Of("then", inner), Block.Of("else"));
         var after = Node("op.move", ("shape", Ref(inner)), ("by", Vector(0, 0, 0)));
-        var results = await Run(Graph.Of(box, test, after));
+        var results = await Run(Linked(box, test, after));
         Assert.IsType<PartValue>(results[inner.Id]); // inside sees the node above its block
         Assert.Equal("swarf.not-visible", Assert.IsType<ErrorValue>(results[after.Id]).Code); // outside can't see in
     }
@@ -291,7 +291,7 @@ public sealed class ProgramTests
     public async Task Calculating_keeps_units_and_refuses_ones_it_cant(string op, int aLength, int bLength, string? error)
     {
         Literal A(double x, int length) => length == 1 ? Mm(x) : Deg(x);
-        var v = await Last(Graph.Of(Calc(A(10, aLength), op, op == "+" ? Deg(5) : bLength == 1 ? Mm(4) : Plain(4))));
+        var v = await Last(Linked(Calc(A(10, aLength), op, op == "+" ? Deg(5) : bLength == 1 ? Mm(4) : Plain(4))));
         if (error is not null)
         {
             Assert.Equal(error, Assert.IsType<ErrorValue>(v).Code);

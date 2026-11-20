@@ -83,7 +83,7 @@ it in Swarf afterwards.
 ## Step 3, the file way: install the Swarf skill
 
 With this, Claude Code runs `swarf` commands on `.swarf` files, as it would any other program. The **Swarf skill**
-teaches it how: nodes and the node above, names and references, selectors, blocks and functions, and the habit of
+teaches it how: nodes and what each works on, names and references, selectors, blocks and functions, and the habit of
 checking and drawing the model after every few edits. The skill helps the live way too.
 
 1. Get the skill: it's in the desktop app's install, in `cli/skill/swarf`, and each

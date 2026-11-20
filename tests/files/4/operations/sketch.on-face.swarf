@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 3,
+  "draft": 4,
   "settings": {
     "units": {
       "length": "mm"
@@ -282,11 +282,15 @@
       "id": "z76aq8932f",
       "operation": "sketch.on-face",
       "arguments": {
-        "sketch": "above",
+        "sketch": {
+          "node": "dnbtqqq6yt"
+        },
         "face": {
           "call": "select.faces",
           "arguments": {
-            "shape": "above",
+            "shape": {
+              "node": "dnbtqqq6yt"
+            },
             "steps": {
               "text": ".GroupBy(Axis.Z).Last()"
             },

@@ -61,7 +61,7 @@ public sealed class NumberFileTests
             Node("op.move", ("shape", Up), ("by", Literals.Vector(Literal.Number(1, NumberUnit.Inch), new NodeReference(new NodeId("x")), Mm(0)))),
             sketch,
         };
-        var graph = Graph.Of(nodes) with { Settings = new Settings(NumberUnit.Inch) };
+        var graph = Linked(nodes) with { Settings = new Settings(NumberUnit.Inch) };
         var json = GraphFile.Write(graph);
         Assert.Contains("\"number\": 0.1,\n", json.Replace("\r", "", StringComparison.Ordinal));
         Assert.Contains("\"point\": [", json); // the sketch's corners, where they were drawn
@@ -117,7 +117,7 @@ public sealed class NumberFileTests
         var moved = Node("op.move", ("shape", Up), ("by", new Input("at")));
         var function = new Function("fn.cube", "Cube",
             SchematiqList.Create(new FunctionInput("size", ValueKind.Number, Dimension.Length, size), new FunctionInput("at", ValueKind.Vector, null, at)),
-            SchematiqList.Create(cube, moved));
+            Body(cube, moved));
         return Graph.Of(Node("fn.cube")) with { Functions = SchematiqList.Create(function) };
     }
 

@@ -14,7 +14,7 @@ public sealed class ShapingTests
 {
     private static async Task<Value> Last(params Node[] nodes)
     {
-        var results = await new Evaluator().Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken);
+        var results = await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken);
         return results[nodes[^1].Id];
     }
 
@@ -126,7 +126,7 @@ public sealed class ShapingTests
         var plate = ThickenNode(Up, 2, "in");
         var skin = ThickenNode(FacesOf(drafted, ".GroupBy(Axis.Z).Last()"), 1, "both-ways", "join", drafted);
         var halves = Node("op.split", ("shape", Ref(skin)), ("plane", Choice("yz")), ("offset", Mm(3)), ("keep", Choice("both")));
-        var graph = Graph.Of(box, drafted, circle, plate, skin, halves);
+        var graph = Linked(box, drafted, circle, plate, skin, halves);
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         var code = CSharpExport.Export(graph);
         Assert.Contains("Draft(", code);
@@ -135,7 +135,7 @@ public sealed class ShapingTests
         Assert.Equal(PartOf(results[halves.Id]).Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
 
         // The plate, a sketch thickened, exports too: on its own as the graph's last node.
-        var plateGraph = Graph.Of(circle, plate);
+        var plateGraph = Linked(circle, plate);
         var plateResult = PartOf((await new Evaluator().Evaluate(plateGraph, TestContext.Current.CancellationToken))[plate.Id]);
         Assert.Equal(plateResult.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(plateGraph))).Volume, 9);
     }
