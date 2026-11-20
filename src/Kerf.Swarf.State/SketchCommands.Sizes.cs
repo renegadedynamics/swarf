@@ -1,0 +1,277 @@
+using Kerf.Geometry;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using SketchDrawing = Kerf.Swarf.Core.Sketching.Drawing;
+
+namespace Kerf.Swarf.State;
+
+public static partial class SketchCommands
+{
+    // ----- Sizes typed while drawing (C20, editing a sketch in the view)
+
+    /// <summary>
+    /// The size a key typed now would set, in the words the app speaks of it, or null if the tool isn't drawing a shape
+    /// that takes one: a line's Length once it has started; a rectangle's Width, then (after Tab) its Height, once it has
+    /// its first corner; a circle's Diameter (as the Circle starter and the palette size one) once it has its centre; an
+    /// arc's Radius once it has its centre.
+    /// </summary>
+    public static string? SizeField(SketchMode m) => (m.Tool, m.Clicks.Count) switch
+    {
+        (SketchTool.Line, 1) => "Length",
+        (SketchTool.Rectangle, 1) => m.Size is { Kept.Count: > 0 } ? "Height" : "Width",
+        (SketchTool.Circle, 1) => "Diameter",
+        (SketchTool.Arc, 1) => "Radius",
+        _ => null,
+    };
+
+    /// <summary>What a typed size's box says before it: the field, and a rectangle's width once it's kept.</summary>
+    public static string? SizeLabel(SketchMode m) =>
+        SizeField(m) is not { } field ? null : m.Size is { Kept: [var width] } ? $"Width {width} · {field}" : field;
+
+    /// <summary>Text typed while a shape is drawn: a size started (it starts only on a number, so a tool's letter still
+    /// chooses the tool until one is typed), or carried on (then letters are part of it: 25 mm, 1 in).</summary>
+    public static AppState SizeType(AppState s, string typed)
+    {
+        if (s.Sketching is not { } m || SizeField(m) is null)
+        {
+            return s;
+        }
+
+        var size = m.Size is { } going ? going with { Text = going.Text + typed, Problem = null } : new SketchSize(typed, []);
+        return s with { Sketching = m with { Size = size, Said = null } };
+    }
+
+    /// <summary>A typed size's text as it now stands, from the text box it's typed into (the app's, out of sight); emptied,
+    /// back to no size, as Backspace takes it, or to a rectangle's width kept with its height empty.</summary>
+    public static AppState SizeText(AppState s, string text) => s.Sketching is { Size: { } size } m && size.Text != text
+        ? s with { Sketching = m with { Size = text.Length == 0 && size.Kept.Count == 0 ? null : size with { Text = text, Problem = null } } }
+        : s;
+
+    /// <summary>A typed size let go of, the shape still being drawn (the focus gone elsewhere).</summary>
+    public static AppState SizeDrop(AppState s) => s.Sketching is { Size: not null } m ? s with { Sketching = m with { Size = null } } : s;
+
+    /// <summary>Whether a key's text starts a size while a shape is drawn: a figure, or a decimal point.</summary>
+    public static bool StartsSize(SketchMode m, string typed) =>
+        SizeField(m) is not null && typed.Length == 1 && (char.IsAsciiDigit(typed[0]) || typed[0] is '.' or ',');
+
+    /// <summary>Backspace in a typed size: its last character gone; when it's empty, back to a rectangle's width kept, or
+    /// no size at all.</summary>
+    public static AppState SizeBack(AppState s) => s.Sketching is { Size: { } size } m
+        ? s with
+        {
+            Sketching = m with
+            {
+                Size = size.Text.Length > 1 || size.Text.Length == 1 && size.Kept.Count > 0 ? size with { Text = size.Text[..^1], Problem = null }
+                    : size.Kept.Count > 0 ? new SketchSize(size.Kept[^1], [.. size.Kept.SkipLast(1)])
+                    : null,
+            },
+        }
+        : s;
+
+    /// <summary>Tab in a rectangle's width: kept, and its height typed next.</summary>
+    public static AppState SizeTab(AppState s) => s.Sketching is { Tool: SketchTool.Rectangle, Size: { Kept.Count: 0 } size } m && size.Text.Trim().Length > 0
+        ? s with { Sketching = m with { Size = new SketchSize("", [size.Text]) } }
+        : s;
+
+    /// <summary>
+    /// Enter in a typed size: the shape placed at that size, towards the pointer (a line along it, squared if it's
+    /// nearly level or upright, as a click would be; a rectangle's corner on the pointer's side; a circle's rim and an
+    /// arc's start that way), and the dimension that holds each size typed added with it, its value as typed (read as the
+    /// inspector reads a value, Typing), so what was typed stays true. An arc's radius waits for its last click. What
+    /// can't be read, or isn't more than nothing, is said beside the pointer and nothing is drawn.
+    /// </summary>
+    public static AppState SizeApply(AppState s, Point2D pointer, double tolerance, bool snapping)
+    {
+        if (s.Sketching is not { Size: not null } m)
+        {
+            return s;
+        }
+
+        var (at, held, problem) = Sized(s, m, pointer, snapping);
+        if (problem is not null || at is not { } point)
+        {
+            return s with { Sketching = m with { Size = m.Size with { Problem = problem } } };
+        }
+
+        var going = m with { Size = null, Held = [.. m.Held, .. held], Said = null };
+        return Place(s with { Sketching = going }, going, SketchView.Of(s, m.Node), new SketchClick(point, null), tolerance, snapping, typed: true);
+    }
+
+    /// <summary>Where the typed size puts the next point, for the preview to draw the shape at that size; null while
+    /// nothing that can be read is typed.</summary>
+    public static Point2D? SizedPoint(AppState s, SketchMode m, Point2D pointer, bool snapping) =>
+        m.Size is null ? null : Sized(s, m, pointer, snapping).At;
+
+    // Where a typed size puts the next point, and the dimensions it's held by; or why it can't be taken.
+    private static (Point2D? At, IReadOnlyList<(string Kind, Argument Value)> Held, string? Problem) Sized(AppState s, SketchMode m, Point2D pointer, bool snapping)
+    {
+        if (m.Size is not { } size || SizeField(m) is not { } field || m.Clicks.Count == 0)
+        {
+            return (null, [], null);
+        }
+
+        var texts = size.Text.Trim().Length == 0 && size.Kept.Count > 0 ? size.Kept : [.. size.Kept, size.Text];
+        var read = new List<(Argument Argument, double Millimetres)>();
+        for (var i = 0; i < texts.Count; i++)
+        {
+            var name = m.Tool == SketchTool.Rectangle ? (i == 0 ? "Width" : "Height") : field;
+            var (argument, value, problem) = Length(s, m.Node, texts[i]);
+            if (problem is not null)
+            {
+                return (null, [], $"{name}: \"{texts[i]}\" can't be read: {problem}");
+            }
+
+            if (value <= 0)
+            {
+                return (null, [], $"{name} must be more than nothing: {texts[i]} isn't.");
+            }
+
+            read.Add((argument!, value));
+        }
+
+        var from = m.Clicks[0].At;
+        var (dx, dy) = (pointer.X - from.X, pointer.Y - from.Y);
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        var d = length > 1e-12 ? new Point2D(dx / length, dy / length) : new Point2D(1, 0);
+        if (snapping && m.Tool == SketchTool.Line && Square(from, pointer) is { } square)
+        {
+            d = square == "horizontal" ? new Point2D(Math.Sign(dx) is 0 ? 1 : Math.Sign(dx), 0) : new Point2D(0, Math.Sign(dy) is 0 ? 1 : Math.Sign(dy));
+        }
+
+        Point2D Along(double by) => new(from.X + d.X * by, from.Y + d.Y * by);
+        switch (m.Tool)
+        {
+            case SketchTool.Line:
+                return (Along(read[0].Millimetres), [("length@0", read[0].Argument)], null);
+            case SketchTool.Circle:
+                return (Along(read[0].Millimetres / 2), [("diameter@0", read[0].Argument)], null);
+            case SketchTool.Arc:
+                return (Along(read[0].Millimetres), [("radius@0", read[0].Argument)], null);
+            default:
+            {
+                // A rectangle: its corner on the pointer's side, its height the pointer's until one is typed.
+                var (sx, sy) = (dx < 0 ? -1 : 1, dy < 0 ? -1 : 1);
+                var height = read.Count > 1 ? read[1].Millimetres : Math.Abs(dy);
+                if (height < 1e-6)
+                {
+                    return (null, [], "Move the pointer to where the height goes, or press Tab and type it.");
+                }
+
+                IReadOnlyList<(string, Argument)> held = read.Count > 1 ? [("length@0", read[0].Argument), ("length@1", read[1].Argument)] : [("length@0", read[0].Argument)];
+                return (new Point2D(from.X + sx * read[0].Millimetres, from.Y + sy * height), held, null);
+            }
+        }
+    }
+
+    // A length typed, read as the inspector reads a dimension's value (Typing), seen from the end of the sketch where the
+    // dimension will go: its argument as typed, and what it comes to in millimetres; or why it can't be read.
+    private static (Argument? Argument, double Millimetres, string? Problem) Length(AppState s, NodeId sketch, string text)
+    {
+        var nodes = s.Graph.Find(sketch) is { } place ? SketchNodes.NodesOf(place.Node) : null;
+        var parsed = Typing.Read(s.Graph, nodes is { Count: > 0 } ? nodes[^1].Id : sketch, Core.Values.Dimension.Length, text);
+        if (parsed.Argument is not { } argument)
+        {
+            return (null, 0, parsed.Problem);
+        }
+
+        return Expressions.Value(s, argument) switch
+        {
+            NumberValue { Dimension: Core.Values.Dimension.Length } n => (argument, n.Number, null),
+            null => (null, 0, "what it names isn't worked out yet."),
+            ErrorValue e => (null, 0, e.Message),
+            _ => (null, 0, "it isn't a length."),
+        };
+    }
+
+    /// <summary>
+    /// A size typed that's far bigger than makes sense for the document, said beside the pointer in the warning colour (a
+    /// slip of the keys: 1e9 is a line a thousand kilometres long), though the maker can still go on: bigger than the
+    /// printer's bed (<paramref name="bed"/>, its largest side, when it's shown), else a hundred times as big as what's drawn
+    /// (or a metre, for a sketch with next to nothing in it). Null for a size that makes sense, or one that can't be read
+    /// (that's said as a problem).
+    /// </summary>
+    public static string? SizeWarning(AppState s, SketchMode m, double? bed = null)
+    {
+        if (m.Size is not { } size)
+        {
+            return null;
+        }
+
+        var largest = 0.0;
+        foreach (var text in size.Kept.Append(size.Text).Where(t => t.Trim().Length > 0))
+        {
+            var (_, value, problem) = Length(s, m.Node, text);
+            if (problem is not null)
+            {
+                return null;
+            }
+
+            largest = Math.Max(largest, value);
+        }
+
+        var settings = s.Graph.Settings;
+        if (bed is { } b && b > 0)
+        {
+            return largest > b ? $"That's {settings.ShowLength(largest)}: bigger than the printer's bed, whose largest side is {settings.ShowLength(b)}. Press Enter if you meant it." : null;
+        }
+
+        var extent = Extent(SketchView.Of(s, m.Node));
+        var bound = Math.Max(100 * extent, 1000);
+        return largest > bound
+            ? $"That's {settings.ShowLength(largest)}: far bigger than {(extent > 0 ? $"what's drawn ({settings.ShowLength(extent)} across)" : "a first shape usually is")}. Press Enter if you meant it."
+            : null;
+    }
+
+    // How far across what's drawn reaches, the larger of its width and its height, in millimetres: none for nothing drawn.
+    private static double Extent(SketchView? view)
+    {
+        var points = view is null ? [] : Points(view).Select(p => p.At).ToList();
+        if (view is not null)
+        {
+            foreach (var c in view.Solution.Entities.OfType<Kerf.Sketching.SketchCircle>())
+            {
+                points.Add(new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius));
+                points.Add(new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius));
+            }
+        }
+
+        return points.Count < 2 ? 0 : Math.Max(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y));
+    }
+
+    /// <summary>The unit a bare number typed as a size is in, to show beside it; none once it has its own, or is a name.</summary>
+    public static string? SizeUnit(AppState s, string text) =>
+        text.Trim().Length > 0 && text.Trim().All(c => char.IsAsciiDigit(c) || c is '.' or ',') ? s.Graph.Settings.Length.Written.Trim() : null;
+
+    // A shape's lines, with a dimension for each size typed for it (kind@n: of the shape's nth entity), each dimension's
+    // value set to what was typed: one undo step, so what was typed is held by the drawing.
+    private static AppState AddHeld(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
+    {
+        var entities = lines.Select(l => l.Split(' ')).Where(w => w.Length > 1 && SketchDrawing.Entities.Contains(w[0])).Select(w => w[1]).ToList();
+        var dimensions = held.Select(h => h.Kind.Split('@') is [var kind, var n] && int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) < entities.Count
+            ? $"{kind} {entities[int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)]}"
+            : null).ToList();
+        if (held.Count == 0 || dimensions.Any(d => d is null))
+        {
+            return Change(s, node, [], lines);
+        }
+
+        return Edit(s, node, (sketch, _) =>
+        {
+            if (SketchNodes.Add(sketch, [.. lines, .. dimensions!], SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Sketch is not { } added)
+            {
+                return sketch;
+            }
+
+            var nodes = SketchNodes.NodesOf(added);
+            var first = nodes.Count - dimensions.Count;
+            for (var i = 0; i < dimensions.Count; i++)
+            {
+                var value = held[i].Value;
+                added = SketchNodes.With(added, nodes[first + i].Id, n => n.WithArgument("value", value));
+            }
+
+            return added;
+        });
+    }
+}

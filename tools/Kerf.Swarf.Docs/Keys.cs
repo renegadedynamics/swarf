@@ -98,7 +98,18 @@ public static class Keys
                 H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("C", "Circle"), H("A", "Arc"),
                 H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"), H("U", "Rounded rectangle"),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
-                H("Esc", "Step back: forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode."),
+                H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),
+                H("Enter", "In a dimension's box: keep what you typed, read as the inspector reads a value (a number, with its unit or in the document's, a name, a sum)."),
+                H("Esc", "In a dimension's box: leave it as it was. A click anywhere but the box does the same; a click in the box puts the caret there."),
+                H("Left or Right or Home or End or Shift or Delete or Backspace or Ctrl+A or Ctrl+V", "In a dimension's box, or a size being typed: as in any text box, move along it, select with Shift, delete either way, select all, paste.", mac: "Left or Right or Home or End or Shift or Delete or fn+Delete or Cmd+A or Cmd+V"),
+                H("Ctrl+Z or Ctrl+Y", "In a dimension's box, or a size being typed: close it, keeping nothing, then undo or redo.", mac: "Cmd+Z or Cmd+Shift+Z"),
+                H("0 to 9", "While a line, rectangle, circle or arc is drawn: type its size (a line's length, a rectangle's width, a circle's diameter, an arc's radius), beside the pointer. Once you've started, letters are part of it (25 mm, 1 in), not tools."),
+                H("Tab", "While a rectangle's width is typed: keep it, and type its height."),
+                H("Enter", "While a size is typed: place the shape at that size, towards the pointer, with the dimension that holds it."),
+                H("Esc", "While a size is typed: let go of the size; again, of the shape."),
+                H("Backspace", "While a rectangle's height is typed and empty: back to its width.", mac: "Delete"),
+                H("Alt", "Held while drawing or dragging: infer nothing, so the point goes exactly where you click.", mac: "Option"),
+                H("Esc", "Step back: dismiss why something wasn't done; forget the clicks so far; then go back to Select; then let go of the selection; then leave sketch mode. A passing note in the bar goes with whichever comes next."),
             ],
             "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +
             "click. **Shift**+click adds to the selection or takes from it. In sketch mode **Ctrl+C**, **Ctrl+X**, " +
@@ -221,6 +232,7 @@ public static class Keys
         "Palette.cs" => ["In the palette"],
         "ProblemsPanel.cs" => ["In the problems list"],
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
+        "ModelView.Sketching.cs" => ["Sketch mode"],
         _ => null,
     };
 
@@ -296,6 +308,7 @@ public static class Keys
         "OemOpenBrackets" => "[",
         "OemCloseBrackets" => "]",
         "LeftShift" or "RightShift" => "Shift",
+        "LeftAlt" or "RightAlt" => "Alt",
         "D5" or "NumPad5" => "5",
         _ => key,
     };

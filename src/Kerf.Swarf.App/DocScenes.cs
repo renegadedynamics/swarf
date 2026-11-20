@@ -87,6 +87,47 @@ public static class DocScenes
         },
         ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), nodes: 3, select: 3),
 
+        // Editing a sketch in the view (concepts/sketches): a dimension typed over where it's drawn; a size typed while a
+        // line is drawn; what a click will infer; what's still free, selected, with the legend.
+        ["sketch-dimension"] = async v =>
+        {
+            await Script(v, "sketch.drawn");
+            v.Store.Dispatch(s => SketchCommands.Enter(s, s.Graph.Nodes[0].Id));
+            await Settled(v);
+            var bottom = SketchView.Of(v.Store.State, v.Store.State.Graph.Nodes[0].Id)!.Constraints.Single(c => c.Line.StartsWith("length bottom", StringComparison.Ordinal)).Id;
+            v.Store.Dispatch(s => SketchCommands.EditType(SketchCommands.EditType(SketchCommands.EditDimension(s, v.Store.Registry, bottom), "5"), "5"));
+        },
+        ["sketch-size"] = async v =>
+        {
+            await Script(v, "sketch.drawn");
+            v.Store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, s.Graph.Nodes[0].Id), SketchTool.Line));
+            await Settled(v);
+            v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(40, 20), 0.5, snapping: true, adding: false));
+            await Settled(v);
+            v.Store.Dispatch(s => SketchCommands.SizeType(SketchCommands.SizeType(s, "1"), "5"));
+            v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3(-5, -5, 0), new System.Numerics.Vector3(60, 35, 0)), animate: false);
+            v.Model.Point(new System.Numerics.Vector3(52, 31, 0));
+        },
+        ["sketch-inference"] = async v =>
+        {
+            await Script(v, "sketch.drawn | drawing=\"line a (0, 0) (30, 30)\nfix a\" | guide");
+            v.Store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, s.Graph.Nodes[0].Id), SketchTool.Line));
+            await Settled(v);
+            v.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(30, 30), 0.5, snapping: true, adding: false));
+            await Settled(v);
+            v.Model.Session.Fit(new Bounds(new System.Numerics.Vector3(-5, -5, 0), new System.Numerics.Vector3(50, 35, 0)), animate: false);
+            v.Model.Point(new System.Numerics.Vector3(42, 18.3f, 0));
+        },
+        ["sketch-free"] = async v =>
+        {
+            await Script(v, "sketch.drawn");
+            var sketch = v.Store.State.Graph.Nodes[0];
+            var free = string.Join('\n', Core.Sketching.SketchNodes.Text(sketch).Text.Split('\n').Where(line => !line.Trim().StartsWith("length bottom", StringComparison.Ordinal)));
+            v.Store.Dispatch(s => SketchCommands.Enter(Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.WithText(sketch, free).Sketch!), s.Selected), sketch.Id));
+            await Settled(v);
+            v.Store.Dispatch(SketchCommands.ShowFree);
+        },
+
         // Tutorial 4, make it parametric (Examples.Spacer).
         ["spacer"] = v => Example(v, Examples.Spacer(), nodes: 6, select: 6),
         ["spacer-longer"] = async v =>
@@ -475,6 +516,7 @@ public static class DocScenes
     private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
     {
         "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
+        "sketch-dimension", "sketch-size", "sketch-free",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;

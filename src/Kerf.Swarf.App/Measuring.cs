@@ -309,14 +309,14 @@ public static class Measuring
                 }
 
                 readings.Add(new Reading(whole ? "Circumference" : "Length", L(length)));
-                return new Measurement($"{title}, {(whole ? "a circle" : "an arc")}", readings, $"{Capital(r.Name)}: ⌀{L(2 * r.Radius)}");
+                return new Measurement($"{title}, {(whole ? "a circle" : "an arc")}", readings, $"{Capital(r.Name)}: {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}");
             }
 
             case Round r:
             {
                 var face = r.Shape.As<Face>();
                 return new Measurement($"{title}, a cylinder", [new("Diameter", L(2 * r.Radius)), new("Radius", L(r.Radius)), new("Area", Area(settings, face.Area))],
-                                       $"{Capital(r.Name)}: ⌀{L(2 * r.Radius)}");
+                                       $"{Capital(r.Name)}: {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)}");
             }
 
             case Flat f:
@@ -591,7 +591,7 @@ public static class Measuring
 
         return new Measurement(title,
             [new(SharedAxis, [], "they share an axis: no distance along it is given, as a cylindrical face has no one place on it"), diameters, nearestReading],
-            $"On one axis, ⌀{L(2 * r.Radius)} and ⌀{L(2 * q.Radius)}")
+            $"On one axis, {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * r.Radius)} and {Kerf.Swarf.State.SketchView.DiameterMark}{L(2 * q.Radius)}")
         {
             Mark = nearestLine,
         };

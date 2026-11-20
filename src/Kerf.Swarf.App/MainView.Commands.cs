@@ -155,6 +155,7 @@ public sealed partial class MainView
                     Store.Dispatch(s => SketchCommands.Enter(s, node));
                 }
             }),
+            .. SketchConstraintCommands(),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
@@ -231,6 +232,32 @@ public sealed partial class MainView
         return items;
     }
 
+    /// <summary>
+    /// In sketch mode, every constraint and dimension the solver supports (C20), each by its symbol and name, put on what's
+    /// selected in the sketch: so each is reachable from the keyboard (the palette, then its name) as well as from the
+    /// toolbar beside the selection. One that doesn't fit what's selected says what it needs, in the bar above the view.
+    /// </summary>
+    private IEnumerable<PaletteItem> SketchConstraintCommands()
+    {
+        if (Store.State.Sketching is null)
+        {
+            yield break;
+        }
+
+        foreach (var r in SketchCommands.Relations)
+        {
+            var id = r.Id;
+            yield return new PaletteItem($"{(r.IsDimension ? "Dimension" : "Constrain")}: {r.Name}", "Sketch", Icons.PenLine,
+                () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, id)),
+                // Its name, not its symbol: the palette's text is the app's typeface, which hasn't got ⊥ or ∥ (the view draws
+                // those as lines).
+                Description: $"{r.Name}, on {r.Needs} selected in the sketch.");
+        }
+
+        yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
+            Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).");
+    }
+
     /// <summary>The keys for the next problem and the previous, as the palette shows them: F8, and Ctrl+' for a Mac's
     /// keyboard, where F8 is a media key unless fn is held.</summary>
     internal const string NextProblemKeys = "F8 or Ctrl+'", PreviousProblemKeys = "Shift+F8 or Ctrl+Shift+'";
@@ -285,6 +312,7 @@ public sealed partial class MainView
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
+        Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
         if (_graph.Dragging && e.Key is Key.LeftShift or Key.RightShift)
         {
@@ -302,6 +330,16 @@ public sealed partial class MainView
 
         var selected = Store.State.Selected;
         var sketching = Store.State.Sketching is not null;
+        // Sketch mode's typing in the view (a dimension typed over, a size while drawing) goes into a text box of its own
+        // (ModelView.EntryKey), which takes the keys a text box takes; the few it doesn't (Enter, Esc, Tab for a
+        // rectangle's height, undo) are taken here first. Where the view has the keys, a figure starts a size
+        // (ModelView.SketchKey).
+        if (sketching && Model.EntryFocused ? Model.EntryKey(e) : sketching && !typing && Model.SketchKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         var keeps = FocusKeeps();
         var nodeKeys = keeps != FocusKeys.All;
         var pressKeys = keeps == FocusKeys.None;
@@ -312,6 +350,8 @@ public sealed partial class MainView
             // the node's in sketch mode, and neither is the sketch's where the focused control keeps it (FocusKeeps).
             (Key.Escape, false, _, _, false) when sketching => () => Store.Dispatch(SketchCommands.Escape),
             (Key.Delete or Key.Back, false, _, _, false) when sketching && nodeKeys => () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "delete")),
+            // Enter with one dimension selected opens its value to type over, where it's drawn.
+            (Key.Enter, false, false, false, false) when sketching && pressKeys && Model.DimensionSelected => Model.EditSelectedDimension,
             (Key.S, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select)),
             (Key.L, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line)),
             (Key.R, false, false, false, false) when sketching => () => Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Rectangle)),
