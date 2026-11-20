@@ -180,7 +180,11 @@ public static partial class BuiltIn
     /// </summary>
     private static ErrorValue? NoFaces(Sketch sketch, string doing) =>
         sketch.Faces().Count == 0
-            ? new ErrorValue("swarf.no-faces", $"The sketch has no faces{(Holes.PointsOf(sketch).Count > 0 ? ", only points (where holes go)" : Paths.LooseOf(sketch).Count > 0 ? ", only open curves (a path, to sweep along)" : "")}, so there's nothing to {doing}.")
+            ? new ErrorValue("swarf.no-faces", sketch.Edges().Count == 0 && Holes.PointsOf(sketch).Count == 0
+                // Nothing drawn yet (D11): a new sketch starts empty, so what to do is draw.
+                ? $"The sketch is empty: nothing is drawn in it yet, so there's nothing to {doing}. Draw a closed shape in it first (open it in sketch mode, " +
+                  "or add a starter shape to it)."
+                : $"The sketch has no faces{(Holes.PointsOf(sketch).Count > 0 ? ", only points (where holes go)" : Paths.LooseOf(sketch).Count > 0 ? ", only open curves (a path, to sweep along)" : "")}, so there's nothing to {doing}.")
             : null;
 
     /// <summary>

@@ -126,6 +126,8 @@ public sealed class SketchTakesTests
         var extruded = Assert.IsType<ErrorValue>(await Last(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)),
                                                                 Node("op.extrude", ("profile", Up), ("distance", Mm(4)))));
         Assert.Equal("swarf.no-faces", extruded.Code);
+        Assert.Contains("The sketch is empty", extruded.Message, StringComparison.Ordinal);
+        Assert.Contains("Draw a closed shape in it first", extruded.Message, StringComparison.Ordinal);
     }
 
     [Fact]
