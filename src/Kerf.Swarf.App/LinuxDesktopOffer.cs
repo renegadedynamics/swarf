@@ -66,9 +66,65 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
         }
     }
 
-    /// <summary>The preference that remembers the maker chose to keep the entry starting another copy: that copy's path.
-    /// While the entry still starts it, this copy doesn't ask again; if it comes to start a third, it does.</summary>
+    /// <summary>The preference that remembers each "keep that one": which copy was asked, and which copy the entry
+    /// started, as a JSON list of pairs ([["/this/Swarf.AppImage", "/that/Swarf.AppImage"]]). While the entry still starts
+    /// that copy, the copy that said no isn't asked again; any other copy is (the preferences are shared by every copy,
+    /// and the answer was only ever this copy's). Once the entry starts something else, the pair is no longer true, and
+    /// it goes the next time an answer is kept.</summary>
     public const string KeptPreference = "linux.applications-menu.kept";
+
+    /// <summary>The kept answers (<see cref="KeptPreference"/>). An older Swarf kept one path alone, for whichever copy
+    /// asked: that's read as nothing kept, so each copy is asked once more.</summary>
+    private List<(string This, string That)> KeptAnswers()
+    {
+        var kept = new List<(string, string)>();
+        if (view.Preferences?.Get(KeptPreference) is not { Length: > 0 } json || !json.StartsWith('['))
+        {
+            return kept;
+        }
+
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            foreach (var pair in document.RootElement.EnumerateArray())
+            {
+                if (pair.ValueKind == System.Text.Json.JsonValueKind.Array && pair.GetArrayLength() == 2 &&
+                    pair[0].GetString() is { } asked && pair[1].GetString() is { } started)
+                {
+                    kept.Add((asked, started));
+                }
+            }
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidOperationException)
+        {
+            // Not readable: nothing is kept, and this copy asks; the answer it gets is written afresh.
+        }
+
+        return kept;
+    }
+
+    /// <summary>Keeps this copy's "keep that one" for the copy the entry starts, dropping answers that are no longer
+    /// true (about a copy the entry no longer starts) and this copy's older one.</summary>
+    private void Keep(string started)
+    {
+        var kept = KeptAnswers().Where(k => k.That == started && k.This != entry.AppImage).Append((entry.AppImage, started)).ToList();
+        using var buffer = new MemoryStream();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartArray();
+            foreach (var (asked, that) in kept)
+            {
+                writer.WriteStartArray();
+                writer.WriteStringValue(asked);
+                writer.WriteStringValue(that);
+                writer.WriteEndArray();
+            }
+
+            writer.WriteEndArray();
+        }
+
+        view.Preferences?.Set(KeptPreference, System.Text.Encoding.UTF8.GetString(buffer.ToArray()));
+    }
 
     private async Task KeepRightAsync()
     {
@@ -95,9 +151,9 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
                     $"Swarf's menu entry starts {points ?? "no AppImage"}, which is no longer there, and couldn't be moved to this one ({entry.AppImage})");
                 return;
             case LinuxDesktopEntry.Standing.OtherCopy:
-                // Another copy is still there and owns the entry: asked, never taken. "No" is remembered for as long as
-                // the entry starts that copy.
-                if (view.Preferences?.Get(KeptPreference) == points)
+                // Another copy is still there and owns the entry: asked, never taken. "No" is remembered for this copy,
+                // for as long as the entry starts that one.
+                if (KeptAnswers().Contains((entry.AppImage, points!)))
                 {
                     return;
                 }
@@ -110,7 +166,7 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
                 }
                 else
                 {
-                    view.Preferences?.Set(KeptPreference, points!);
+                    Keep(points!);
                     view.ShowMessage($"Swarf's menu entry still starts the copy at {points}. This copy won't ask again while it does; the palette's \"{AddTitle}\" points it here whenever you like.", error: false);
                 }
 

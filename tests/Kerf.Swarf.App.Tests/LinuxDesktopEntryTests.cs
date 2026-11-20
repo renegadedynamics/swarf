@@ -325,6 +325,40 @@ public sealed class LinuxDesktopEntryTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task One_copys_no_leaves_a_third_copy_still_asked()
+    {
+        // The preferences are shared by every copy: copy B's "keep that one" is B's, and copy C is asked for itself.
+        var (view, preferences, window) = Open();
+        var a = AppImage("a/Swarf.AppImage");
+        new LinuxDesktopEntry(DataHome, a).Write(Icon, DocumentIcon);
+        var b = new LinuxDesktopEntry(DataHome, AppImage("b/Swarf.AppImage"));
+        var asking = new LinuxDesktopOffer(view, b, () => Task.FromResult<string?>(null)).StartAsync();
+        Click(Find<Button>(view, "BannerNo"));
+        await asking;
+
+        var (third, _, thirdWindow) = Open();
+        third.UsePreferences(preferences);
+        var c = new LinuxDesktopEntry(DataHome, AppImage("c/Swarf.AppImage"));
+        var cAsks = new LinuxDesktopOffer(third, c, () => Task.FromResult<string?>(null)).StartAsync();
+        Assert.Equal($"Swarf's menu entry starts the copy at {a}. Start this one instead, at {c.AppImage}?", Banner(third));
+        Click(Find<Button>(third, "BannerNo"));
+        await cAsks;
+
+        // Both answers kept, each for its own copy: neither asks again while the entry starts A.
+        foreach (var copy in new[] { b, c })
+        {
+            var (again, _, againWindow) = Open();
+            again.UsePreferences(preferences);
+            await new LinuxDesktopOffer(again, copy, () => Task.FromResult<string?>(null)).StartAsync();
+            Assert.DoesNotContain(again.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible);
+            againWindow.Close();
+        }
+
+        window.Close();
+        thirdWindow.Close();
+    }
+
+    [AvaloniaFact]
     public async Task An_entry_another_copy_owns_is_taken_only_on_yes()
     {
         var (view, preferences, window) = Open();
