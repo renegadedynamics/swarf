@@ -77,6 +77,12 @@ internal static class Program
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
 
+        // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
+        if (Rosetta.Translated())
+        {
+            view.ShowMessage(Rosetta.Warning, error: false, warning: true);
+        }
+
         // The release workflow's start-up check (StartupCheck): it watches, then quits. It doesn't look for updates, so a
         // check's answer never depends on GitHub.
         if (StartupCheck.Report is { } report)
