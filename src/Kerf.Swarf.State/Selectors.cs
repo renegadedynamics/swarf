@@ -15,8 +15,9 @@ namespace Kerf.Swarf.State;
 /// describing their steps in words.
 /// <para>
 /// <b>Remembering, in one place.</b> A selector with a rule and nothing remembered is <i>owed</i> what it selects
-/// (<see cref="Selector.Owed"/>). It is paid by the earliest graph, in the order graphs were made, in which it gives a
-/// good selection, from that graph's own evaluation (<see cref="Payments"/>): never worked out a second time here, so
+/// (<see cref="Selector.Owed"/>). It is paid by the graph it first appears in, from that graph's own evaluation, or,
+/// where that graph can't pay it, by the first shown graph to settle with a good selection for it (<see
+/// cref="Payments"/>; the store's queue, <see cref="AppStore"/>): never worked out a second time here, so
 /// a selector in a loop's body is paid its last pass's, which is the one the maker sees. Paying is <i>filling</i>:
 /// it is not an edit. <b>Remembering anew</b> (<see cref="Commands.Remember"/>) is the maker's or an assistant's own
 /// act, and the only thing that replaces what a selector already remembers.
@@ -217,21 +218,22 @@ public static class Selectors
 
     /// <summary>
     /// What a graph's own evaluation pays the selectors in it that are owed: each one that gave a good selection
-    /// there, with that selection as it is remembered. One whose shape failed, whose rule fails or selects nothing, or
-    /// that no evaluation reached (a function's body that nothing calls and that has no defaults) is paid nothing, and
-    /// stays owed by the next graph. A debt two selectors share (a copy and its original) is paid once, by the first.
+    /// there, with that selection as it is remembered, by where it is written. One whose shape failed, whose rule fails
+    /// or selects nothing, or that no evaluation reached (a function's body that nothing calls and that has no
+    /// defaults) is paid nothing. Two places holding one debt (a copy and its original, in the same graph) are each
+    /// paid from their own selection: a copy whose shape is another solid remembers what it selects, never what the
+    /// original did.
     /// </summary>
     /// <param name="graph">The graph that was evaluated.</param>
     /// <param name="selection">What the selector at a place gave in that evaluation, or null if it wasn't reached.</param>
-    public static IReadOnlyList<KeyValuePair<Owed, Expectation>> Payments(Graph graph, Func<SelectorPlace, Value?> selection)
+    public static IReadOnlyList<(SelectorPlace Place, Owed Owed, Expectation Expect)> Payments(Graph graph, Func<SelectorPlace, Value?> selection)
     {
-        var payments = new List<KeyValuePair<Owed, Expectation>>();
+        var payments = new List<(SelectorPlace, Owed, Expectation)>();
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && payments.All(p => !ReferenceEquals(p.Key, selector.Owed)) &&
-                selection(place) is SelectionValue { NoRule: false, Now: { } now })
+            if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now })
             {
-                payments.Add(new(selector.Owed, now));
+                payments.Add((place, selector.Owed, now));
             }
         }
 
@@ -240,14 +242,15 @@ public static class Selectors
 
     /// <summary>
     /// A graph with every selector that is owed something <paramref name="paid"/> holds given it, wherever it is
-    /// written. The same graph if none is. This is a fill: the selector is the same selector, now remembering.
+    /// written: <paramref name="paid"/> is asked with the debt and the place, so two places sharing a debt can be paid
+    /// differently. The same graph if none is. This is a fill: the selector is the same selector, now remembering.
     /// </summary>
-    public static Graph Filled(Graph graph, Func<Owed, Expectation?> paid)
+    public static Graph Filled(Graph graph, Func<Owed, SelectorPlace, Expectation?> paid)
     {
         var filled = graph;
         foreach (var (place, selector) in All(graph))
         {
-            if (selector.IsOwed && paid(selector.Owed) is { } expect)
+            if (selector.IsOwed && paid(selector.Owed, place) is { } expect)
             {
                 // The node as it is now in the graph being built: its blocks may hold nodes filled before it.
                 filled = filled.Replace(SelectorPlace.With(filled[place.Node], place.Path, owed => owed.Paid(expect)));
@@ -265,7 +268,7 @@ public static class Selectors
     /// those of the graph they were worked out for, which the filled graph is. What the last edit said is untouched
     /// (<see cref="Commands.Applies"/> knows a filled input for the same input). The same state if nothing is paid.
     /// </summary>
-    public static AppState Filled(AppState s, Func<Owed, Expectation?> paid)
+    public static AppState Filled(AppState s, Func<Owed, SelectorPlace, Expectation?> paid)
     {
         // Each graph once: the shown graph is often the saved one too, and must stay the same object as it.
         var done = new Dictionary<Graph, Graph>(ReferenceEqualityComparer.Instance);
@@ -382,8 +385,8 @@ public static class Selectors
         }
 
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
-        var payments = Payments(graph, evaluation.Selections.GetValueOrDefault);
-        return Filled(graph, owed => payments.FirstOrDefault(p => ReferenceEquals(p.Key, owed)).Value);
+        var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
+        return Filled(graph, (_, place) => payments.GetValueOrDefault(place));
     }
 
     // ----- In words

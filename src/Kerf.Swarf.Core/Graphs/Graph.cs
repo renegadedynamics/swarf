@@ -105,8 +105,8 @@ public sealed record Call(string Operation, int Version, ISchematiqDictionary<st
 /// the assistants' tools and the reader all go through it, so a selector can't be built in an older form.
 /// </para>
 /// <para>
-/// <b>What a selector is owed.</b> A selector with a rule and nothing remembered is owed what it selects by the
-/// earliest graph in which it gives a good selection (D6). <see cref="Owed"/> is that debt's identity, so the app can
+/// <b>What a selector is owed.</b> A selector with a rule and nothing remembered is owed what it selects by the graph
+/// it first appears in, or, where that graph can't pay it, by the first graph to settle with a good selection (D6). <see cref="Owed"/> is that debt's identity, so the app can
 /// pay it to this selector wherever it has since gone, and to no other. It is kept by every change that keeps the
 /// selector (<see cref="Following"/>: a reference followed to where an edit moved it, a copy) and made anew by every
 /// change that makes another selector of it (the constructor, and <c>with</c> on its shape, its steps or what it

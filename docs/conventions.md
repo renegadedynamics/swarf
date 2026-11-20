@@ -810,9 +810,13 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   (`SelectorResult`), each pass of a loop in turn, so the last said is the last pass's, as a node's result is. What
   a step takes from elsewhere (which group, from a number or a loop's pass) is an input given its value where the
   selector is worked out, and the selection is cached by its shape and its rule with those values in.
-- **One edit doesn't always cancel the run before** (the same review): a graph that holds a selector owed what it
-  selects is evaluated whole by a run of its own that no later edit cancels, one such run at a time, in the order
-  the graphs were made (C14, C15). It shares the evaluator, and so its work, with the run that shows results.
+- **One edit doesn't always cancel the run before** (the same review; bounded with its third review, 20 November
+  2026): a graph in which a selector's debt first appears (C14) is evaluated whole by a run of its own that no later
+  edit cancels, one such run at a time, in the order the graphs were made (C15). Only a new debt queues one, so the
+  queue is bounded by new debts, never by edits: a drag queues nothing. It shares the evaluator, and so its work,
+  with the run that shows results. It is cancelled when no graph the state holds needs it, or another document is
+  opened; and once the shown graph has settled it is waited for ten seconds at most (`AppStore.Patience`), then set
+  aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
 
 The text as first proposed:
 
@@ -1028,11 +1032,18 @@ written inline in an argument.
   - **Remembering** (D6, as restated with the review of F5, 20 November 2026; the first build wrote `"unset"` and
     had the store change the graph "at the first good result", which let a changed selection be remembered as the
     right one). A selector with a rule and nothing remembered is **owed** what it selects (`Selector.IsOwed`), and:
-    1. **A fill belongs to the graph it was owed by.** It is paid by the earliest graph, in the order graphs were
-       made, in which it gives a good selection, from that graph's own evaluation, whatever is dispatched before its
-       results arrive (`AppStore`: every graph that becomes the shown one holding an unpaid selector is queued and
-       evaluated whole, in turn, by an evaluation no edit cancels; `Selectors.Payments`). The assistants' tools
-       settle the graph as it stands before each edit. Nothing is worked out by the command that makes a selector:
+    1. **A fill belongs to the graph it was owed by.** It is paid by the graph in which its debt first appeared (a
+       selector, at a place, that no earlier shown graph held owed), from that graph's own evaluation, whatever is
+       dispatched before its results arrive (`AppStore`: only such a graph is queued, and evaluated whole, in turn,
+       by an evaluation no edit cancels; `Selectors.Payments`). A debt its own graph couldn't pay **floats**: it is
+       paid by the first shown evaluation to finish with a good selection for it (the third review of F5, 20
+       November 2026), since there was no right answer for an edit to overtake, and the graphs a maker drags through
+       aren't ones they settled on. So the queue is bounded by new debts, not by edits. It is dropped when another
+       document is opened; an evaluation whose debts no graph the state holds any longer is cancelled; and once the
+       shown graph has settled, the head of the queue is waited for ten seconds at most (`AppStore.Patience`), then
+       set aside to run on: what it pays is paid when it answers, and meanwhile nothing waits for it, and each
+       selector still owed says that nothing is remembered, with *Remember this selection* beside it (D6). The
+       assistants' tools settle the graph as it stands before each edit. Nothing is worked out by the command that makes a selector:
        it is made owed, unless a pick says what it selects (`Commands.AddForSelection`, `UseSelection`, `SetSteps`
        with what the picks panel found), since a pick is made on the solid in the view.
     2. **Filling is not an edit.** No undo step; the document is no more changed than it was (`AppState.Dirty`: the
@@ -1147,7 +1158,8 @@ written inline in an argument.
   save whose dialogue was open) asks that, never whether the graph is the same object. `AppState.Selections` holds
   what each selector gave when the graph was last worked out, by where it is written, beside `Results`. And the
   store keeps a ledger of what each selector was paid, and a queue of graphs still owed an evaluation that no
-  edit cancels; `AppStore.Idle` finishes when the run that shows results has finished and nothing is owed one.
+  edit cancels, one for each graph that brought a new debt (C14); `AppStore.Idle` finishes when the run that shows
+  results has finished and nothing queued is still waited for (one set aside, patience being out, isn't).
   What the last edit said (`Told`) is not touched by a fill; `Commands.Applies` reads a filled input as the same
   input.
 - *Added* (pull request #175, 20 November 2026, as the session directing it asked): **whose keys are whose.** The

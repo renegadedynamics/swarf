@@ -403,15 +403,37 @@ change the graph "at the first good result", which let a changed selection be re
 file the maker only opened count as changed, flashed a warning after routine edits, brought back dismissed messages
 and refused a drag). A selector with a rule and nothing remembered is **owed** what it selects. The rules:
 
-1. **A fill belongs to the graph it was owed by.** The selector is paid by the earliest graph, in the order graphs
-   were made, in which it gives a good selection, from that graph's own evaluation; an edit never gets in ahead. A
-   block, a bore and a fillet of `edges(@block: .GroupBy(Axis.Z).Last())` with nothing remembered; a Cut of the bore
-   from the block added after the bore. The Cut takes the block's place (D2.3), the fillet now selects five edges,
-   the hole's rim among them, and it warns, "5 edges instead of 4", because the four it selected before the edit
-   are what it remembers. So the assistants' tools settle the graph as it stands before applying an edit; and the
-   app's store queues every graph that holds an unpaid selector when it becomes the one shown, evaluates each whole
-   and in turn, by an evaluation no later edit cancels, and pays from the head of the queue. A graph that can't pay
-   (the selector's shape failed there) passes the debt to the next.
+1. **A fill belongs to the graph it was owed by.** The selector is paid by the graph in which its debt first
+   appeared, from that graph's own evaluation; an edit never gets in ahead. A block, a bore and a fillet of
+   `edges(@block: .GroupBy(Axis.Z).Last())` with nothing remembered; a Cut of the bore from the block added after the
+   bore. The Cut takes the block's place (D2.3), the fillet now selects five edges, the hole's rim among them, and it
+   warns, "5 edges instead of 4", because the four it selected before the edit are what it remembers. So the
+   assistants' tools settle the graph as it stands before applying an edit; and the app's store gives one
+   evaluation that no later edit cancels **only to a graph in which a debt first appears** (a selector, at a place,
+   that no earlier shown graph held owed). That evaluation answers one question: could the selector's own graph pay
+   it? If it can, that is what is remembered, whatever was dispatched since.
+
+   **A debt its own graph could not pay floats** (the third review of F5, 20 November 2026; the rule before passed
+   it to the next graph made, which queued every edit's graph). It is paid by the first ordinary, shown evaluation
+   (the one that draws the model, cancelled by the next edit) to finish with a good selection for it. There is no
+   earlier right answer for a later edit to overtake, and the graphs a maker drags through on the way to mending a
+   failed shape are not ones they settled on. So a drag, or any run of edits that makes no new debt, queues
+   nothing: **the queue is bounded by new debts, not by edits.** A body's selector floats only to a shown
+   evaluation that previewed its function with the call it is always paid from (below), so which call the maker is
+   looking at never decides what is remembered.
+
+   What ends a queued evaluation besides its answer: **another document** (the queue is dropped, and what runs is
+   cancelled, when `AppState.Document` changes); **nothing needing it** (one whose debts no graph the state still
+   holds carries, shown, saved, undo or redo, is cancelled and dropped; a graph bringing the debt back is owed
+   anew); and **patience**. Nothing waits for ever on an evaluation of a graph the maker has left: once the shown
+   graph has settled, the store waits for the evaluation at the head of the queue at most ten seconds more
+   (`AppStore.Patience`). Then it is set aside: it runs on, and it is still the only evaluation that may pay its
+   debts, so a slow answer is never overtaken, and what it pays when it answers is paid then, as a fill. But
+   nothing waits for it: the queue moves on, the store is idle (so an assistant's tool call returns), and the
+   results held back while the answer was on its way are shown, each selector still owed warning that nothing is
+   remembered (`swarf.selection-not-remembered`), with *Remember this selection* beside it. That is what the maker
+   and the assistant are told, because it is what is so; if the answer comes, the warning goes, or becomes that the
+   selection changed.
 2. **Filling is not an edit.** It makes no undo step, and it does not mark the document changed: no mark in the
    title, no autosave or recovery copy, no question on closing, no unsaved-changes guard in the browser, for a file
    the maker only opened. It is saved with the next save. Nor does it look like an edit to anything else: what the
@@ -423,7 +445,8 @@ and refused a drag). A selector with a rule and nothing remembered is **owed** w
    back an unset selector to be filled again from a later, different graph.
 4. **No warning while the answer is on its way.** A selector waiting for its own graph's results is shown as being
    worked out, like any stale result. `swarf.selection-not-remembered` is shown only once the graph has settled and
-   the selector still has nothing remembered (its shape failed, nothing reaches it).
+   the selector still has nothing remembered (its shape failed, nothing reaches it), or once the store has stopped
+   waiting for an answer that is slow to come (rule 1's patience).
 5. **Remembering anew is a deliberate act with its own name.** *Remember this selection* in the app; the tool
    `remember` for an assistant, whose reply says what changed: "remembered anew: 5 edges where it remembered 4".
    Nothing else replaces what a selector remembers. Setting a selector whose `of` and steps are unchanged changes

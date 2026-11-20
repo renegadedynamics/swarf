@@ -13,8 +13,9 @@ namespace Kerf.Swarf.App.Tests;
 /// What a selector that remembers nothing is owed, and how the store pays it (D6 of docs/format-4.md; the review of
 /// F5). The rules, each held here by a test that fails without it:
 /// <list type="number">
-/// <item>A fill belongs to the graph it was owed by: the earliest graph in which the selector gives a good selection
-/// pays it, from its own evaluation, whatever is dispatched before its results arrive.</item>
+/// <item>A fill belongs to the graph it was owed by: the graph in which the debt first appeared pays it, from its own
+/// evaluation, whatever is dispatched before its results arrive; one it couldn't pay floats, and the first shown graph
+/// to settle with a good selection pays it.</item>
 /// <item>Filling is not an edit: no undo step, the document no more changed than it was, the count of edits untouched,
 /// what the last edit said left as it was.</item>
 /// <item>Undo and redo never undo a fill: it reaches the selector in every graph the history holds.</item>
@@ -22,6 +23,8 @@ namespace Kerf.Swarf.App.Tests;
 /// warns only once its graph has settled without paying it.</item>
 /// <item>Remembering anew is a deliberate act: nothing else replaces what a selector remembers.</item>
 /// <item>In a loop's body, the last pass.</item>
+/// <item>The queue is bounded by new debts, not by edits; it goes with the document, and with the last graph that
+/// needs it; and nothing waits for ever on an evaluation of a graph the maker has left.</item>
 /// </list>
 /// The store's posted work is run by hand (<see cref="PumpedStore"/>), so "before the results arrive" is exact: no
 /// result has reached the state until the test runs the queue.
@@ -213,28 +216,43 @@ public sealed class SelectorFillTests
     }
 
     [Fact]
-    public async Task Fills_are_paid_in_the_order_the_graphs_were_made_each_from_the_earliest_that_gives_a_good_selection()
+    public async Task A_debt_its_own_graph_couldnt_pay_floats_and_is_paid_by_the_graph_that_settles_never_one_passed_through()
     {
-        // A fillet too large fails, so a chamfer of its top edges is owed and can't be paid by the graph as opened.
+        // Rewritten with the third review of F5, which replaced "the earliest graph that gives a good selection pays"
+        // for a debt its own graph couldn't pay: such a debt has no earlier right answer for an edit to overtake, and
+        // the graphs a maker passes through on the way to mending it aren't ones they settled on. So it floats, and the
+        // first shown evaluation to finish with a good selection pays it. A fillet too large fails, so a chamfer of its
+        // top edges is owed and can't be paid by the graph as opened.
         var plate = Box("plate");
         var bore = Bore("bore");
         var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("eased");
         var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5))).WithName("bevelled");
+        var cut = N("op.cut", ("target", Ref(tooLarge)), ("tool", Ref(bore))).WithName("drilled");
+        AppState Mend(AppState s) => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2));
+        AppState Drill(AppState s) => Commands.TakePlace(Commands.Edit(s, s.Graph.InsertAfter(tooLarge.Id, cut)), Registry, cut.Id);
+
+        // Mended, then a Cut of the bore put between before the mend's results: the chamfer moves onto the cut (nine
+        // edges, with the hole's rim). Neither edit makes a new debt, so neither queues anything; the graph that
+        // settles is the cut's, and it pays.
         var store = Open(plate, bore, tooLarge, chamfer);
         await store.Settle();
         Assert.True(Sel.In(Named(store.State, "bevelled")).IsOwed);
-
-        // Two edits, the second before the first's results: the fillet mended (the chamfer now selects the eight top
-        // edges of the eased plate), then a Cut of the bore from it put between, which takes its place below (D2, rule
-        // 3), so the chamfer moves onto the cut (nine, with the hole's rim).
-        store.Dispatch(s => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(2)));
-        var cut = N("op.cut", ("target", Ref(tooLarge)), ("tool", Ref(bore))).WithName("drilled");
-        store.Dispatch(s => Commands.TakePlace(Commands.Edit(s, s.Graph.InsertAfter(tooLarge.Id, cut)), Registry, cut.Id));
-        Assert.Equal(Ref(cut), Sel.Of(Named(store.State, "bevelled")));
+        store.Dispatch(Mend);
+        store.Dispatch(Drill);
+        Assert.Equal(0, store.Store.Queued);
         await store.Settle();
+        Assert.Equal(9, Sel.In(Named(store.State, "bevelled")).Expect!.Count);
+        Assert.Null(Changed(store.State, "bevelled"));
 
-        var remembered = Sel.In(Named(store.State, "bevelled")).Expect;
-        Assert.Equal(8, remembered!.Count); // the mended graph's, the earliest that could pay: never the cut's nine
+        // Where the mended graph does settle, it pays (eight), and the cut after it warns.
+        store = Open(plate, bore, tooLarge, chamfer);
+        await store.Settle();
+        store.Dispatch(Mend);
+        await store.Settle();
+        Assert.Equal(8, Sel.In(Named(store.State, "bevelled")).Expect!.Count);
+        store.Dispatch(Drill);
+        await store.Settle();
+        Assert.Equal(8, Sel.In(Named(store.State, "bevelled")).Expect!.Count);
         Assert.Contains("9 edges instead of 8", Changed(store.State, "bevelled"), StringComparison.Ordinal);
     }
 
@@ -462,6 +480,169 @@ public sealed class SelectorFillTests
         store.Dispatch(s => Commands.Remember(s, chamfer.Id, "edges"));
         Assert.Equal([36, 26, 0], Sel.In(Named(store.State, "eased")).Expect!.Size); // the last pass's, as the maker sees it
         await store.Settle();
+    }
+
+    // ----- 7. The queue is bounded by new debts, not by edits; and nothing waits for ever
+
+    /// <summary>An operation for tests that gives 10 mm, and, given 1, first waits until <see cref="Open"/> is set (or
+    /// its run is cancelled): an evaluation that is stuck for as long as a test wants, with no clock.</summary>
+    private sealed class Gate : IDisposable
+    {
+        public ManualResetEventSlim Open { get; } = new(false);
+
+        public Registry Registry => new(BuiltIn.All.Append(new Operation
+        {
+            Id = "test.gate", DisplayName = "Gate", Category = "Test", NameStem = "gate",
+            Parameters = [new Parameter("shut", "Shut", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
+            Output = ValueKind.Number,
+            Chain = Chain.None,
+            Export = e => e["shut"],
+            Evaluate = i =>
+            {
+                if (i["shut"] is NumberValue { Number: 1 })
+                {
+                    Open.Wait(Kerf.Cancellation.Current);
+                }
+
+                return new NumberValue(10, Dimension.Length);
+            },
+        }));
+
+        public static Node Node(double shut) => N("test.gate", ("shut", new Literal(new NumberValue(shut, Dimension.None)))).WithName("gate");
+
+        public void Dispose()
+        {
+            Open.Set(); // whatever the test did, nothing is left waiting
+            Open.Dispose();
+        }
+    }
+
+    // A function whose body rounds its input, with no call and no default: its body is reached by no evaluation, so
+    // what its selector is owed can never be paid.
+    private static Function Unreachable() =>
+        new("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Any)],
+            [N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1))).WithName("eased")]);
+
+    [Fact]
+    public async Task Six_edits_with_a_debt_that_can_never_be_paid_queue_no_more_than_the_first_graph()
+    {
+        // Confirmed by running: each edit queued a whole evaluation that nothing cancelled, six for six quick edits.
+        var plate = Box("plate");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(plate) with { Functions = [Unreachable()] }, "ease.swarf"));
+        Assert.Equal(1, store.Store.Queued); // the debt is new here: this graph is asked whether it can pay
+        foreach (var height in new[] { 11.0, 12, 13, 14, 15, 16 })
+        {
+            store.Dispatch(s => Commands.SetArgument(s, plate.Id, "height", Mm(height)));
+        }
+
+        Assert.Equal(1, store.Store.Queued); // none of the six made a new debt
+        await store.Settle();
+        Assert.Equal(0, store.Store.Queued);
+        Assert.True(Sel.In(store.State.Graph.Functions[0].Body[0]).IsOwed); // and still owed: nothing reaches it
+    }
+
+    [Fact]
+    public async Task A_drag_over_a_failed_shape_queues_nothing_and_its_debt_is_paid_by_the_graph_it_settles_on()
+    {
+        // A fillet too large fails, so a chamfer of it is owed and its own graph can't pay. The maker drags the radius
+        // down to mend it: each step is a graph, sharing nothing downstream with the last, and none is one the maker
+        // settled on. None queues anything, nothing is said while the drag goes on, and the graph it ends on pays.
+        var plate = Box("plate");
+        var tooLarge = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), Ref(plate), new Expectation(4, ["line"], [0, 0, 0], [40, 30, 10]))), ("radius", Mm(50))).WithName("eased");
+        var chamfer = N("op.chamfer", ("edges", Sel.Edges(Ref(tooLarge), ".GroupBy(Axis.Z).Last()")), ("length", Mm(0.5))).WithName("bevelled");
+        var store = Open(plate, tooLarge, chamfer);
+        await store.Settle();
+        Assert.True(Sel.In(Named(store.State, "bevelled")).IsOwed);
+        Assert.True(WarnsNotRemembered(store.State.ResultOf(chamfer.Id)) || store.State.ResultOf(chamfer.Id) is ErrorValue);
+
+        var warned = false;
+        store.Store.Changed += (_, after) => warned |= WarnsNotRemembered(after.ResultOf(chamfer.Id));
+        foreach (var radius in new[] { 40.0, 30, 20, 10, 5, 2 })
+        {
+            store.Dispatch(s => Commands.SetArgument(s, tooLarge.Id, "radius", Mm(radius)));
+            Assert.Equal(0, store.Store.Queued);
+        }
+
+        await store.Settle();
+        Assert.Equal(8, Sel.In(Named(store.State, "bevelled")).Expect!.Count); // the eased plate's eight top edges
+        Assert.Empty(Assert.IsType<PartValue>(store.State.ResultOf(chamfer.Id)).Warnings);
+        Assert.False(warned);
+    }
+
+    [Fact]
+    public async Task Opening_another_document_empties_the_queue()
+    {
+        var block = Box("block");
+        var store = Open(block, Fillet(block));
+        Assert.Equal(1, store.Store.Queued);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(Box("other")), "other.swarf"));
+        Assert.Equal(0, store.Store.Queued); // nothing owed to the last document is wanted, nor waited for
+        await store.Settle();
+        Assert.Equal("other", Assert.Single(store.State.Graph.Nodes).Name);
+    }
+
+    [Fact]
+    public async Task An_evaluation_owed_to_a_debt_no_graph_holds_any_longer_is_abandoned()
+    {
+        // A fillet added and undone before its results arrive is still held by the redo step, so its evaluation is still
+        // wanted; an edit then clears the redo history, and nothing holds the debt: the evaluation goes.
+        var block = Box("block");
+        var store = Open(block);
+        await store.Settle();
+        store.Dispatch(s => Commands.AddNode(s, Registry, "op.fillet"));
+        Assert.Equal(1, store.Store.Queued);
+        store.Dispatch(Commands.Undo);
+        Assert.Equal(1, store.Store.Queued);
+        store.Dispatch(s => Commands.SetArgument(s, block.Id, "height", Mm(12)));
+        Assert.False(store.State.CanRedo);
+        Assert.Equal(0, store.Store.Queued);
+        await store.Settle();
+    }
+
+    [Fact]
+    public async Task An_owed_evaluation_that_never_answers_blocks_nothing_once_patience_is_out_and_still_pays_if_it_does()
+    {
+        // A plate whose height comes from a gate, shut: the graph as opened can't be worked out until the gate opens.
+        // The fillet's debt is new there, so that graph's evaluation, which nothing cancels, is the one to pay it. The
+        // maker opens the gate's input (an edit), and the shown graph settles; the evaluation owed is still stuck.
+        using var gate = new Gate();
+        var time = new ManualTime();
+        var store = new PumpedStore(gate.Registry, time);
+        var shut = Gate.Node(1);
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Ref(shut))).WithName("plate");
+        var fillet = Fillet(plate);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(shut, plate, fillet), "gate.swarf"));
+        store.Dispatch(s => Commands.SetArgument(s, shut.Id, "shut", new Literal(new NumberValue(0, Dimension.None))));
+
+        // Settled, but for what it waits on: the fillet held as being worked out, and not idle; patience is running.
+        await store.Until(() => time.Armed);
+        Assert.Null(store.State.ResultOf(fillet.Id));
+        Assert.NotNull(store.State.ResultOf(plate.Id));
+        Assert.False(store.Store.Idle.IsCompleted);
+
+        // Patience out: set aside, and nothing waits for it. Idle, so an assistant's call returns; and the fillet shown
+        // as it is, saying that nothing is remembered.
+        time.Fire();
+        await store.Settle();
+        Assert.Equal((0, 1), (store.Store.Queued, store.Store.SetAside));
+        Assert.True(Sel.In(Named(store.State, "rounded")).IsOwed);
+        Assert.True(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
+        Assert.False(store.State.Evaluating);
+
+        // A later debt is paid while it is still stuck: nothing queued behind it waits on it.
+        store.Dispatch(s => Commands.AddNode(s with { Selected = fillet.Id }, Registry, "op.chamfer"));
+        var chamfer = store.State.Selected!.Value;
+        await store.Settle();
+        Assert.NotNull(Sel.In(store.State.Graph[chamfer]).Expect);
+        Assert.True(Sel.In(Named(store.State, "rounded")).IsOwed);
+
+        // And when it does answer, what it pays is paid then: it is still the one graph that may pay that debt.
+        gate.Open.Set();
+        await store.Until(() => store.Store.SetAside == 0);
+        await store.Settle();
+        Assert.Equal(TopEdges, Sel.In(Named(store.State, "rounded")).Expect);
+        Assert.False(WarnsNotRemembered(store.State.ResultOf(fillet.Id)));
     }
 
     // ----- What an edit leaves with nothing using it (D2, rule 4, for every edit)

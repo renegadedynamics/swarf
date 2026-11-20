@@ -15,11 +15,14 @@ internal sealed class PumpedStore
     // Released once for each action posted, so settling waits for the store's own work and never for the clock.
     private readonly SemaphoreSlim _posted = new(0);
 
-    public PumpedStore() => Store = new AppStore(action =>
+    /// <param name="registry">The operations, if not the usual ones.</param>
+    /// <param name="time">The store's clock: by default one that never moves, so that nothing the store times (how
+    /// long it waits for an earlier graph's evaluation) happens unless a test makes it.</param>
+    public PumpedStore(Registry? registry = null, ManualTime? time = null) => Store = new AppStore(action =>
     {
         _queue.Enqueue(action);
         _posted.Release();
-    });
+    }, registry, time: time ?? new ManualTime());
 
     public AppStore Store { get; }
     public AppState State => Store.State;
@@ -35,6 +38,25 @@ internal sealed class PumpedStore
         while (_queue.TryDequeue(out var action))
         {
             action();
+        }
+    }
+
+    /// <summary>Runs posted work until a condition holds, waiting on the store's own posts, never on time (the minute is
+    /// only so a store that never gets there fails the test).</summary>
+    public async Task Until(Func<bool> condition)
+    {
+        while (true)
+        {
+            Pump();
+            if (condition())
+            {
+                return;
+            }
+
+            if (!await _posted.WaitAsync(TimeSpan.FromSeconds(60)))
+            {
+                throw new TimeoutException("It never came to pass.");
+            }
         }
     }
 
@@ -54,6 +76,69 @@ internal sealed class PumpedStore
             {
                 throw new TimeoutException("The evaluation didn't finish.");
             }
+        }
+    }
+}
+
+/// <summary>A clock for a store that moves only when a test says: a timer it makes goes off when <see cref="Fire"/> is
+/// called, never by itself.</summary>
+internal sealed class ManualTime : TimeProvider
+{
+    private readonly List<Timer> _timers = [];
+
+    /// <summary>Whether a timer is set and hasn't gone off or been stopped.</summary>
+    public bool Armed
+    {
+        get
+        {
+            lock (_timers)
+            {
+                return _timers.Any(t => !t.Stopped);
+            }
+        }
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new Timer(callback, state);
+        lock (_timers)
+        {
+            _timers.Add(timer);
+        }
+
+        return timer;
+    }
+
+    /// <summary>Sets off every timer that is set, as though its time had come.</summary>
+    public void Fire()
+    {
+        List<Timer> due;
+        lock (_timers)
+        {
+            due = [.. _timers.Where(t => !t.Stopped)];
+        }
+
+        foreach (var timer in due)
+        {
+            timer.Stopped = true;
+            timer.Callback(timer.State);
+        }
+    }
+
+    private sealed class Timer(TimerCallback callback, object? state) : ITimer
+    {
+        public TimerCallback Callback { get; } = callback;
+        public object? State { get; } = state;
+        public bool Stopped { get; set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period) => !Stopped;
+
+        public void Dispose() => Stopped = true;
+
+        public ValueTask DisposeAsync()
+        {
+            Stopped = true;
+            return ValueTask.CompletedTask;
         }
     }
 }
