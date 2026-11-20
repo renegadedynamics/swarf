@@ -48,7 +48,7 @@ line follows it, and it stays there.
 
 6. In the graph, select the new **Length** node, the last in the sketch. Set its
    **Value** to `length`: type the name in the box. The sketch is now 50 mm wide. Name it `width` if
-   you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside.
+   you'd like to use it elsewhere: it's one of the sketch's sizes then, `outline.width` from outside if the sketch is named `outline`.
 7. Click **Finish**, then add an **Extrude sketch**, **Distance** `4`.
 
 Now select `length`, at the top, and change it to `70`: the sketch and the solid follow.
