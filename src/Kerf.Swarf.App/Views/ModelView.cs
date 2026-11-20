@@ -448,7 +448,7 @@ public sealed class ModelView : UserControl
         var marks = new List<MeasureMark>();
         var pins = Measures.Pinned.Where(p => p.State == PinState.Current).ToList();
         if (Measures.Current is { Mark: { } current } && Measures.CurrentOf is { } of &&
-            !pins.Any(p => p.Node == of.Node && p.Picks.SequenceEqual(of.Picks) && ReferenceEquals(p.Shape, of.Shape)) &&
+            !pins.Any(p => p.Node == of.Node && ViewMeasures.SamePicks(p.Picks, of.Picks) && ReferenceEquals(p.Shape, of.Shape)) &&
             Placed(of.Node, of.Shape, current) is { } drawn)
         {
             marks.Add(drawn);

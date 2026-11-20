@@ -61,6 +61,8 @@ public sealed partial class MainView : UserControl
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
+        // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
+        Model.Measures.Failed += message => ShowMessage(message);
         Model.Problems.Home = () => _graph.Focus();
         Chat = Chats?.Invoke(this);
 

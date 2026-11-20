@@ -84,6 +84,45 @@ public sealed class MeasureUiTests
             Run(i);
             Complete(i);
         }
+
+        /// <summary>Releases the piece being waited for, and each that follows it, until nothing is being measured. A
+        /// piece cancelled before it ran ends cancelled, as Task.Run's would. Throws rather than waits if measuring isn't
+        /// done and nothing is left to release.</summary>
+        public void Drain(ViewMeasures measures)
+        {
+            while (!measures.Idle.IsCompleted)
+            {
+                var (_, done, token) = _held[^1];
+                if (done.Task.IsCompleted)
+                {
+                    throw new Xunit.Sdk.XunitException("Measuring isn't done, yet nothing is left to measure.");
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    done.SetCanceled(token);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                else
+                {
+                    Release(_held.Count - 1);
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether anything on screen still says it's being measured: a pin, the current readout, the sidebar or
+    /// the status line.</summary>
+    private static void NothingSaysBeingMeasured(MainView view)
+    {
+        Assert.All(view.Model.Measures.Pinned, p =>
+        {
+            Assert.NotEqual(PinState.Working, p.State);
+            Assert.DoesNotContain("being measured", p.Measured.Problem ?? "", StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.False(view.Model.Measures.Current?.Pending ?? false);
+        Assert.DoesNotContain("being measured", Find<TextBlock>(view, "ViewStatus").Text ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("being measured", Text(Find<MeasurePanel>(view, "Measure")), StringComparison.OrdinalIgnoreCase);
     }
 
     private static T Find<T>(Visual root, string name) where T : Control =>
@@ -443,6 +482,131 @@ public sealed class MeasureUiTests
         pin = Assert.Single(view.Model.Measures.Pinned);
         Assert.Equal("0.984252 in centre to centre", pin.Measured.Headline);
         Assert.Null(pin.Was);
+    }
+
+    [AvaloniaFact]
+    public async Task A_pin_being_measured_again_is_measured_even_if_the_model_goes_back_to_what_it_was_before_the_result_comes()
+    {
+        // The evaluator's cache gives back the very same results on undo, so after the plate is made thicker and the edit
+        // undone, each pin's node has the result it was last measured against. A pin said to be being measured again
+        // must be measured all the same: its earlier work was overtaken, and its result dropped.
+        var view = await Scene("measure-pinned");
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+        view.Store.Dispatch(s => Commands.SetArgument(s, Node(view, "plate").Id, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        await view.Store.Idle;
+        Dispatcher.UIThread.RunJobs();
+        view.Store.Dispatch(Commands.Undo);
+        await view.Store.Idle;
+        Dispatcher.UIThread.RunJobs();
+
+        held.Drain(view.Model.Measures);
+        var pins = view.Model.Measures.Pinned;
+        Assert.All(pins, p => Assert.Equal(PinState.Current, p.State));
+        Assert.Equal(["25 mm centre to centre", "17.5 mm from the axis", "10 mm apart, parallel"], pins.Select(p => p.Measured.Headline));
+        NothingSaysBeingMeasured(view);
+    }
+
+    [AvaloniaFact]
+    public async Task Once_measuring_is_done_nothing_is_left_saying_it_is_being_measured_however_results_were_dropped()
+    {
+        var view = await Scene("measure-pinned");
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+        var plate = Node(view, "plate").Id;
+        var picked = view.Store.State.Picked;
+        async Task Evaluated()
+        {
+            await view.Store.Idle;
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // Edits, undo and redo, quick and slow, picks changed, and work worked out but handed back only after the state
+        // has moved on: every kind of result that's dropped.
+        view.Store.Dispatch(s => Commands.SetArgument(s, plate, "height", new Literal(new NumberValue(14, Dimension.Length))));
+        Assert.Equal(1, held.Count);
+        held.Run(0); // worked out against the graph before its results came, and handed back after they did
+        await Evaluated();
+        held.Complete(0);
+        view.Store.Dispatch(Commands.Undo);
+        view.Store.Dispatch(Commands.Redo);
+        await Evaluated();
+        view.Store.Dispatch(Commands.Undo);
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef>()));
+        await Evaluated();
+        view.Store.Dispatch(s => Commands.Pick(s, picked));
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Millimetre));
+        await Evaluated();
+
+        held.Drain(view.Model.Measures);
+        NothingSaysBeingMeasured(view);
+        Assert.Equal(["25 mm centre to centre", "17.5 mm from the axis", "10 mm apart, parallel"], view.Model.Measures.Pinned.Select(p => p.Measured.Headline));
+    }
+
+    [AvaloniaFact]
+    public async Task A_result_whose_showing_fails_says_measuring_failed_and_the_next_change_is_measured()
+    {
+        var view = await Scene("measure-holes");
+        var holes = view.Store.State.Picked;
+        var node = holes.First().Item;
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+
+        // Something showing the result throws, once: said where the number would be and in the message bar, never left
+        // saying it's being measured, and measuring carries on.
+        var armed = false;
+        view.Model.Measures.Changed += () =>
+        {
+            if (armed)
+            {
+                armed = false;
+                throw new InvalidOperationException("Showing it went wrong.");
+            }
+        };
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef> { new(node, ElementKind.Face, 0) }));
+        armed = true;
+        held.Release(0);
+        var failed = view.Model.Measures.Current!;
+        Assert.False(failed.Pending);
+        Assert.Empty(failed.Readings);
+        Assert.Contains("Measuring failed: Showing it went wrong.", failed.Problem, StringComparison.Ordinal);
+        Assert.Null(view.Model.Measures.CurrentOf);
+        Assert.Contains("Measuring failed", Text(Find<TextBlock>(view, "Measure.problem")), StringComparison.Ordinal);
+        Assert.Contains("Measuring failed", Find<TextBlock>(view, "BannerText").Text, StringComparison.Ordinal);
+        NothingSaysBeingMeasured(view);
+
+        view.Store.Dispatch(s => Commands.Pick(s, holes));
+        Assert.Equal(2, held.Count);
+        held.Release(1);
+        Assert.Equal("25 mm centre to centre", view.Model.Measures.Current!.Headline);
+    }
+
+    [AvaloniaFact]
+    public async Task With_nothing_picked_the_size_stays_shown_until_something_that_can_change_it_changes()
+    {
+        var view = await Scene("measure-holes");
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef>()));
+        await Settle(view);
+        var size = view.Model.Measures.Current!;
+        Assert.Equal("60 × 30 × 10 mm", size.Headline);
+        var held = new Held();
+        view.Model.Measures.Scheduler = held.Schedule;
+
+        // The results published again, the very same ones (as each evaluation publishes): nothing to measure again, so
+        // the number stays rather than flickering to "being measured".
+        view.Store.Dispatch(s => s with { Results = new Dictionary<NodeId, Value>(s.Results) });
+        Assert.Equal(0, held.Count);
+        Assert.Same(size, view.Model.Measures.Current);
+        Assert.NotNull(view.Model.Measures.CurrentOf);
+
+        // The unit changed: the answer can change, so it's measured again, and no number meanwhile.
+        view.Store.Dispatch(s => Commands.SetLengthUnit(s, NumberUnit.Inch));
+        await view.Store.Idle;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(view.Model.Measures.Current!.Pending);
+        held.Drain(view.Model.Measures);
+        Assert.Equal("2.362205 × 1.181102 × 0.393701 in", view.Model.Measures.Current!.Headline);
     }
 
     [AvaloniaFact]

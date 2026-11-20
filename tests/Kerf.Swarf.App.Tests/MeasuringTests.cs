@@ -349,6 +349,28 @@ public sealed class MeasuringTests
     }
 
     [Fact]
+    public void Picks_found_again_under_new_numbers_are_kept_in_order()
+    {
+        // Both faces are the very same faces in the new shape, under numbers in the other order: kept sorted, as a fresh
+        // pick is, each with its own element, so the pin is the same measurement as picking them again.
+        Part was = new Box(40, 30, 20);
+        Part now = new Box(40, 30, 20);
+        var found = Views.ViewMeasures.Refind(PinOn(was, (0, now.Faces()[3]), (1, now.Faces()[0])), now);
+        Assert.NotNull(found);
+        Assert.Equal([0, 3], found.Value.Picks.Select(p => p.Index));
+        Assert.True(found.Value.Elements[0].IsSame(now.Faces()[0]));
+        Assert.True(found.Value.Elements[1].IsSame(now.Faces()[3]));
+    }
+
+    [Fact]
+    public void A_failed_measurement_is_titled_as_what_it_measured()
+    {
+        Measurement Throws() => throw new InvalidOperationException("no");
+        Assert.Equal("Size of plate (node 1)", Views.ViewMeasures.Safely([], "plate (node 1)", Throws).Title);
+        Assert.Equal("Picks on plate (node 1)", Views.ViewMeasures.Safely([new("1", ElementKind.Face, 0)], "plate (node 1)", Throws).Title);
+    }
+
+    [Fact]
     public void Two_picks_that_would_land_on_one_face_are_not_found()
     {
         // The first pick's face is the very same face in the new shape, but under the second's number; the second was

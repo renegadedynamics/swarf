@@ -103,10 +103,18 @@ public sealed class ViewMeasures
     // The Kerf elements of CurrentOf's picks, found off the UI thread with the measurement, for a pin to find again.
     private IReadOnlyList<Kerf.Topology.Shape> _currentElements = [];
 
+    // What Current is the measured answer to, and in which settings: null while it's being measured, or when it's said
+    // without measuring or measuring failed (measured again at the next change, as there's no answer to keep).
+    private (ToMeasure Measure, Settings Settings)? _measured;
+
     public IReadOnlyList<Pin> Pinned => _pins;
 
     /// <summary>What's measured or pinned changed.</summary>
     public event Action? Changed;
+
+    /// <summary>Showing a measurement failed unexpectedly (a fault in Swarf, not in what was measured): the message to
+    /// give the maker, as the app gives any unexpected failure. The numbers it was to give already say so.</summary>
+    public event Action<string>? Failed;
 
     /// <summary>Where measuring runs: off the UI thread. A test may set its own to decide the order work finishes in.</summary>
     public MeasureScheduler Scheduler { get; set; } = (work, token) => Task.Run(work, token);
@@ -142,19 +150,37 @@ public sealed class ViewMeasures
 
         // What can be said without Kerf is said now; the rest is measured off the UI thread, said meanwhile to be so.
         var plan = Plan(s, exploded);
-        (Current, CurrentOf, _currentElements) = (plan.Said, null, []);
+        var measure = plan.Measure;
+        if (measure is not null && _measured is { } last && Same(measure, last.Measure) && Equals(s.Graph.Settings, last.Settings))
+        {
+            // What's shown was measured on the very same shape, picks, label and unit: the answer can't have changed, so
+            // it stays, rather than flickering to "being measured" at each publish of the results or change of focus.
+            measure = null;
+        }
+        else
+        {
+            (Current, CurrentOf, _currentElements, _measured) = (plan.Said, null, [], null);
+        }
+
         var stale = new List<Pin>();
         for (var i = 0; i < _pins.Count; i++)
         {
             var pin = _pins[i];
             if (!Seen.By(s, pin.Node).Matches(pin.Against))
             {
-                _pins[i] = pin with { Measured = Measurement.Cannot(pin.Measured.Title, "Being measured again: no number until it is."), State = PinState.Working };
+                // A pin shown as being measured is always in the next request: its placeholder is measured against
+                // nothing, so it's stale whatever the state becomes. Otherwise, were the state to go back to what it was
+                // last measured against (an undo gives back the very same results) before its result came, it would no
+                // longer look stale, its result would be dropped as overtaken, and nothing would measure it again.
+                _pins[i] = pin with
+                {
+                    Measured = Measurement.Cannot(pin.Measured.Title, "Being measured again: no number until it is."), State = PinState.Working, Against = null,
+                };
                 stale.Add(_pins[i]);
             }
         }
 
-        _wanted = plan.Measure is not null || stale.Count > 0 ? new Request(_generation, s, plan.Measure, stale) : null;
+        _wanted = measure is not null || stale.Count > 0 ? new Request(_generation, s, measure, stale) : null;
         if (_wanted is not null && !_busy)
         {
             _ = Run();
@@ -168,6 +194,17 @@ public sealed class ViewMeasures
 
     /// <summary>A measurement to make: picks on a node's shape (none: its overall size), named, with a note.</summary>
     private sealed record ToMeasure(NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape, string Of, string? Note, bool Pinnable);
+
+    /// <summary>Whether two measurements to make have the very same answer: the same node, picks, shape (by reference: a
+    /// changed result is a new shape), label, note and pinnability. Anything else differing, they're measured afresh.</summary>
+    private static bool Same(ToMeasure a, ToMeasure b) =>
+        a.Node == b.Node && ReferenceEquals(a.Shape, b.Shape) && SamePicks(a.Picks, b.Picks) && a.Of == b.Of && a.Note == b.Note && a.Pinnable == b.Pinnable;
+
+    /// <summary>Whether two lists of picks are the same picks, in whatever order.</summary>
+    internal static bool SamePicks(IReadOnlyList<ElementRef> a, IReadOnlyList<ElementRef> b) => a.Count == b.Count && a.ToHashSet().SetEquals(b);
+
+    /// <summary>What a measurement is titled when it can't be given: the node's size, or picks on it.</summary>
+    private static string TitleOf(IReadOnlyList<ElementRef> picks, string of) => picks.Count == 0 ? $"Size of {of}" : $"Picks on {of}";
 
     private static Planned Plan(AppState s, bool exploded)
     {
@@ -269,9 +306,7 @@ public sealed class ViewMeasures
                 {
                     // Measuring itself failed: said in place of every number it was to give, never left saying "being
                     // measured" for ever.
-                    var why = $"Measuring failed: {e.Message}";
-                    outcome = new Outcome(request.Measure is { } m ? Measurement.Cannot(m.Picks.Count == 0 ? $"Size of {m.Of}" : $"Picks on {m.Of}", why) : null, [],
-                                          [.. request.Pins.Select(p => (p, p with { Measured = Measurement.Cannot(p.Measured.Title, why), State = PinState.Gone, Against = Seen.By(request.State, p.Node) }))]);
+                    outcome = Failure(request, $"Measuring failed: {e.Message}");
                 }
                 finally
                 {
@@ -280,7 +315,7 @@ public sealed class ViewMeasures
 
                 if (outcome is not null && request.Generation == _generation)
                 {
-                    Apply(request, outcome);
+                    Show(request, outcome);
                 }
             }
         }
@@ -298,7 +333,7 @@ public sealed class ViewMeasures
         IReadOnlyList<Kerf.Topology.Shape> elements = [];
         if (r.Measure is { } m)
         {
-            current = Safely(m.Of, () => MeasureOf(m.Shape, m.Picks, r.State.Graph.Settings, m.Of)) with { Note = m.Note };
+            current = Safely(m.Picks, m.Of, () => MeasureOf(m.Shape, m.Picks, r.State.Graph.Settings, m.Of)) with { Note = m.Note };
             elements = [.. m.Picks.Select(p => Measuring.Element(m.Shape, p.Kind, p.Index)).OfType<Kerf.Topology.Shape>()];
         }
 
@@ -313,7 +348,7 @@ public sealed class ViewMeasures
     }
 
     /// <summary>Kerf's measuring, any failure of it said in place of a number rather than lost.</summary>
-    private static Measurement Safely(string of, Func<Measurement> measure)
+    internal static Measurement Safely(IReadOnlyList<ElementRef> picks, string of, Func<Measurement> measure)
     {
         try
         {
@@ -321,30 +356,72 @@ public sealed class ViewMeasures
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return Measurement.Cannot($"Picks on {of}", $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(TitleOf(picks, of), $"Kerf couldn't measure this: {e.Message}");
         }
     }
 
-    private void Apply(Request r, Outcome outcome)
+    /// <summary>A failure said in place of every number a request was to give, never left saying "being measured" for
+    /// ever. Each pin is measured against the state it was asked for, so it's tried again when that changes, not at once
+    /// (which would fail the same way, again and again).</summary>
+    private static Outcome Failure(Request r, string why) =>
+        new(r.Measure is { } m ? Measurement.Cannot(TitleOf(m.Picks, m.Of), why) : null, [],
+            [.. r.Pins.Select(p => (p, p with { Measured = Measurement.Cannot(p.Measured.Title, why), State = PinState.Gone, Against = Seen.By(r.State, p.Node) }))]);
+
+    /// <summary>
+    /// A result applied and shown; or, if that throws (a fault in Swarf: in applying it, or in what shows it), the failure
+    /// said in place of its numbers and to the maker, as the app says any unexpected failure. Caught here, as this runs
+    /// in a task nobody awaits: a throw would otherwise be lost, and the loop would stop with newer work still wanted.
+    /// </summary>
+    private void Show(Request r, Outcome outcome)
+    {
+        try
+        {
+            Apply(r, outcome);
+            Changed?.Invoke();
+            return;
+        }
+        catch (Exception e)
+        {
+            var why = $"Measuring failed: {e.Message}";
+            Apply(r, Failure(r, why), outcome);
+            Failed?.Invoke($"{why} The measurement says so in place of its numbers.");
+        }
+
+        try
+        {
+            Changed?.Invoke();
+        }
+        catch (Exception e)
+        {
+            // Showing even the failure failed: the maker is still told, and measuring carries on.
+            Failed?.Invoke($"Measuring failed, and so did showing that it had: {e.Message}");
+        }
+    }
+
+    /// <summary>A result taken in: what's measured now, and each pin still kept. <paramref name="tried"/>, when a result
+    /// was partly applied before it failed, says what its pins were replaced with, so the failure finds them.</summary>
+    private void Apply(Request r, Outcome outcome, Outcome? tried = null)
     {
         if (r.Measure is { } m && outcome.Current is { } current)
         {
             Current = current;
             CurrentOf = current.Problem is null && m.Pinnable ? (m.Node, m.Picks, m.Shape) : null;
-            _currentElements = outcome.Elements;
+            _currentElements = current.Problem is null ? outcome.Elements : [];
+            // Kept while nothing that could change the answer changes; a failure or a problem is measured again.
+            _measured = current.Problem is null ? (m, r.State.Graph.Settings) : null;
         }
 
         // Pins removed while they were measured stay removed; any kept are replaced by what they measure now.
-        foreach (var (was, now) in outcome.Pins)
+        for (var k = 0; k < outcome.Pins.Count; k++)
         {
-            var i = _pins.FindIndex(p => ReferenceEquals(p, was));
+            var (was, now) = outcome.Pins[k];
+            var replaced = tried is not null && k < tried.Pins.Count ? tried.Pins[k].Now : null;
+            var i = _pins.FindIndex(p => ReferenceEquals(p, was) || (replaced is not null && ReferenceEquals(p, replaced)));
             if (i >= 0)
             {
                 _pins[i] = now;
             }
         }
-
-        Changed?.Invoke();
     }
 
     // ----- Pins
@@ -377,7 +454,7 @@ public sealed class ViewMeasures
             return "This can't be pinned: only one node's own shape, or what's picked on it, can be. Select one shape.";
         }
 
-        var existing = _pins.FindIndex(p => p.Node == of.Node && p.Picks.SequenceEqual(of.Picks) && p.State == PinState.Current && ReferenceEquals(p.Shape, of.Shape));
+        var existing = _pins.FindIndex(p => p.Node == of.Node && SamePicks(p.Picks, of.Picks) && p.State == PinState.Current && ReferenceEquals(p.Shape, of.Shape));
         if (existing >= 0 && !_pins[existing].Followed)
         {
             return "That measurement is pinned already.";
@@ -452,7 +529,7 @@ public sealed class ViewMeasures
         var settings = s.Graph.Settings;
         var of = seen.Of;
         string? Said((ModelShape Shape, IReadOnlyList<ElementRef> Picks)? measured) =>
-            measured is { } e && Safely(of, () => MeasureOf(e.Shape, e.Picks, settings, of)) is { Problem: null } m ? m.Headline : null;
+            measured is { } e && Safely(e.Picks, of, () => MeasureOf(e.Shape, e.Picks, settings, of)) is { Problem: null } m ? m.Headline : null;
 
         if (Problem(s, pin.Node, of) is { } problem)
         {
@@ -468,7 +545,7 @@ public sealed class ViewMeasures
         var shape = Shown.ShapeOf(seen.Result)!;
         if (ReferenceEquals(shape, pin.Shape))
         {
-            var again = Safely(of, () => MeasureOf(shape, pin.Picks, settings, of));
+            var again = Safely(pin.Picks, of, () => MeasureOf(shape, pin.Picks, settings, of));
             return pin with
             {
                 Measured = again, State = again.Problem is null ? PinState.Current : PinState.Gone, Was = Said(pin.Earlier), Against = seen,
@@ -485,7 +562,7 @@ public sealed class ViewMeasures
             };
         }
 
-        var measured = Safely(of, () => MeasureOf(shape, found.Value.Picks, settings, of));
+        var measured = Safely(found.Value.Picks, of, () => MeasureOf(shape, found.Value.Picks, settings, of));
         if (measured.Problem is not null)
         {
             return pin with { Measured = measured, State = PinState.Gone, Was = Said((pin.Shape, pin.Picks)), Against = seen };
@@ -493,7 +570,7 @@ public sealed class ViewMeasures
 
         // "Was" is what it read before the change that last altered it, measured in the unit now: compared by what's
         // measured, never by the text a change of unit alters.
-        var before = Safely(of, () => MeasureOf(pin.Shape, pin.Picks, settings, of));
+        var before = Safely(pin.Picks, of, () => MeasureOf(pin.Shape, pin.Picks, settings, of));
         var same = ReadSame(measured, before);
         return pin with
         {
@@ -546,7 +623,9 @@ public sealed class ViewMeasures
             followed = true;
         }
 
-        var picks = pin.Picks.Select((p, i) => p with { Index = found[i] }).ToList();
+        // Sorted as fresh picks are (the very same elements can come back under numbers in another order), so a pin is
+        // the same measurement, in the same order, as picking them again, and is known for the same one when pinned.
+        var picks = pin.Picks.Select((p, i) => p with { Index = found[i] }).OrderBy(p => p.Kind).ThenBy(p => p.Index).ToList();
         if (picks.Distinct().Count() != picks.Count)
         {
             return null;
