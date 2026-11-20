@@ -42,12 +42,20 @@ Most computers from the last several years have it. If the app doesn't start, or
 Without WebGL 2, Swarf says so on a page of its own rather than starting with a blank view.
 
 The web app is **slower than the desktop app** at Kerf's work: every change is worked out in your browser, and that
-takes many times longer than on the desktop. Small parts are fine; large graphs may take seconds after each change.
+takes three to five times longer than on the desktop. Small parts are fine; large graphs may take seconds after each
+change. Its first visit downloads about 21 MB; later visits use your browser's copy until the next release.
 For bigger designs, use the desktop app.
 
 In the web app, Swarf keeps a copy of a graph with unsaved changes in your browser, and offers it back the next time
 you open the app; closing the tab with unsaved changes asks first. That copy is a safety net, not a file: save your
-graph to keep it.
+graph to keep it. The desktop app keeps one too ([If Swarf closes without saving](/swarf/concepts/files/#if-swarf-closes-without-saving)).
+
+## Swarf says its preferences couldn't be read
+
+Swarf keeps your choices (the theme, the window's place, recent files) in `preferences.json` beside its recovery
+folder. If that file is damaged, Swarf starts with the defaults, moves the damaged file aside as
+`preferences.unreadable-` followed by the date and time, and says where. Nothing else is lost; choose the theme again
+and the rest comes back as you use Swarf.
 
 ## A fillet or chamfer refuses
 

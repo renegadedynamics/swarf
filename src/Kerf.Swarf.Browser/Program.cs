@@ -16,7 +16,15 @@ internal static class Program
 
         // ?scene=window: a scene for the guide's screenshots (DocScenes), run once the view exists. main.js passes the
         // page's address as the only argument.
-        var query = args.Length > 0 && Uri.TryCreate(args[0], UriKind.Absolute, out var address) ? address.Query : "";
+        var address = args.Length > 0 && Uri.TryCreate(args[0], UriKind.Absolute, out var page) ? page : null;
+        var query = address?.Query ?? "";
+        // The site carries the licence texts as plain files at its root, /basic/ included (tools/web/site.mjs): About
+        // links to them there (C2).
+        if (address is not null)
+        {
+            About.Site = new Uri(address, "/");
+        }
+
         if (Query(query, "scene") is { } scene)
         {
             SwarfApp.Browser = view => _ = DocScenes.Run(view, scene);

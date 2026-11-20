@@ -95,13 +95,14 @@ public sealed class SwarfApp : Application
         return new WindowIcon(stream);
     }
 
-    /// <summary>The desktop's window, opening a graph given on the command line. Closing it with unsaved changes asks
-    /// first.</summary>
+    /// <summary>The desktop's window, where the maker last left it, opening a graph given on the command line. Closing
+    /// it with unsaved changes asks whether to save them first.</summary>
     public static Window MainWindow(string? open = null)
     {
         var view = new MainView();
         Desktop?.Invoke(view);
         var window = new Window { Title = "Swarf", Width = 1440, Height = 900, Content = view, Icon = Icon() };
+        WindowPlacement.Restore(window, view.Preferences);
         if (open is not null)
         {
             window.Opened += (_, _) => _ = view.OpenPathAsync(open);
@@ -110,18 +111,29 @@ public sealed class SwarfApp : Application
         var confirmed = false;
         window.Closing += async (_, e) =>
         {
-            if (confirmed || !view.Store.State.Dirty)
+            if (confirmed)
             {
                 return;
             }
 
+            if (!view.Store.State.Dirty)
+            {
+                _ = view.ConfirmCloseAsync(); // nothing to ask: any recovery copy goes
+                return;
+            }
+
             e.Cancel = true;
-            if (await view.ConfirmDiscardAsync("close Swarf"))
+            // The copy made current before asking: a shut-down or log-out the system won't hold for the answer then loses
+            // nothing since the last keystroke.
+            view.FlushRecovery();
+            if (await view.ConfirmCloseAsync())
             {
                 confirmed = true;
                 window.Close();
             }
         };
+        // After the question above, which cancels the first close while it asks: the place is kept as the window goes.
+        WindowPlacement.Remember(window, () => view.Preferences);
         return window;
     }
 }

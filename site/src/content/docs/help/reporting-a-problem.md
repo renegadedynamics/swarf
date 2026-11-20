@@ -22,7 +22,7 @@ The more of these a report has, the quicker it can be fixed:
 
 1. **The version of Swarf**: open the palette and choose **About Swarf**. It shows Swarf's version, the commit it was
    built from, and Kerf's version, as text you can copy, with a **Report a problem** button that opens the issues
-   page.
+   page. It also links to the source at that commit, to Kerf's source at its version, and to the licences.
 2. **Your platform**: Windows, macOS or Linux, and its version; for the web app, which browser and its version.
 3. **The `.swarf` file**, if the problem is with a graph. GitHub doesn't accept every kind of file, so either zip it,
    or add `.txt` to its name (`bracket.swarf.txt`) before attaching it. The file holds only your graph's nodes, which
