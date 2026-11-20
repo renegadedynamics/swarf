@@ -797,6 +797,14 @@ public static class Commands
             return $"\"{name.Trim()}\" can't be a name: references start from it, to reach out of a group.";
         }
 
+        // Inside a sketch, origin is the sketch's own origin (D11): its constraints name it so, and a point of the maker's
+        // by that name would be two things by one name.
+        if (string.Equals(name.Trim(), Core.Sketching.SketchNodes.Origin, StringComparison.OrdinalIgnoreCase) &&
+            graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Sketch)
+        {
+            return $"\"{name.Trim()}\" can't be a name in a sketch: it's the sketch's own origin, the point (0, 0) on its plane, which its constraints hold things to.";
+        }
+
         return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
     }
 

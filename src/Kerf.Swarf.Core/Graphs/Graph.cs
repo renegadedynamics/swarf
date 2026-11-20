@@ -217,6 +217,22 @@ public sealed record LoopVariable(NodeId Loop) : Argument;
 public sealed record Input(string Name) : Argument;
 
 /// <summary>
+/// A part of a sketch's own frame, named from inside the sketch (D11 of docs/format-4.md): its origin, the point (0, 0) on
+/// its plane, which every sketch has and no node is. Written <c>{"sketch": "origin"}</c> in the file, and <c>origin</c> in
+/// the sketch's text form. It isn't a reference to a node, so nothing that follows references (what uses what, a delete,
+/// a step taking another's place, a copy) sees it: a sketch holding a circle to its origin doesn't use itself, and a
+/// copy carries it as it is. The form leaves room for the sketch's own X and Y axes, which aren't built.
+/// </summary>
+public sealed record SketchFrame(string Part) : Argument
+{
+    /// <summary>What the origin is called, in the file and in the text form.</summary>
+    public const string OriginName = "origin";
+
+    /// <summary>The sketch's origin.</summary>
+    public static SketchFrame Origin { get; } = new(OriginName);
+}
+
+/// <summary>
 /// An input whose source has gone (D2 of docs/format-4.md): the node, or the function's input, that it used was deleted,
 /// and nothing could be handed to it in its place. It keeps what the input was, as the maker read it
 /// (<c>plate.length</c>), and what was deleted, and it always works out to its node's own error, "Length needs a length:

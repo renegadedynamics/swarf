@@ -790,6 +790,9 @@ public sealed class Evaluator
                     return (Select(selector, scope, index, path), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
+                case SketchFrame:
+                    // A sketch's origin is held to by its constraints in the solve, never worked out as a value (D11).
+                    return (Fail("swarf.sketch-origin", $"{parameter.DisplayName} takes a value, and the sketch's origin is a point its constraints hold things to, not a value."), "");
                 case PathReference reached:
                 {
                     // The walk says why a step fails; a failed root says it didn't run, as any failed input does.

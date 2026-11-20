@@ -147,17 +147,43 @@ public sealed class SketchTakesTests
         Assert.Equal(0, centre.X, 9);
         Assert.Equal(0, centre.Y, 9);
 
-        // In the file, the origin is a reference to the sketch itself, from inside it: what follows references follows it.
+        // In the file, the origin is an argument of its own, {"sketch": "origin"}: no node's id, so nothing that follows
+        // references meets it. In the text form it is the name origin.
         var coincident = SketchNodes.NodesOf(held).Single(n => n.Operation == "constraint.coincident");
-        Assert.Equal(new NodeReference(held.Id), coincident.Arguments["b"]);
+        Assert.Same(SketchFrame.Origin, coincident.Arguments["b"]);
         Assert.Equal("circle c (3, 4) 5\ncoincident c.center origin\nradius c = 5 mm", SketchNodes.Text(held).Text);
-        var read = GraphFile.Read(GraphFile.Write(Graph.Of(held)));
-        Assert.Equal(GraphFile.Write(Graph.Of(held)), GraphFile.Write(read));
+        var written = GraphFile.Write(Graph.Of(held));
+        Assert.Contains("\"sketch\": \"origin\"", written, StringComparison.Ordinal);
+        Assert.DoesNotContain($"\"node\": \"{held.Id.Value}\"", written, StringComparison.Ordinal);
+        Assert.Equal(written, GraphFile.Write(GraphFile.Read(written)));
 
         // A sketch that doesn't use it is given to the solver as before: no origin among its entities.
         var (input, _, _) = SketchInput.Of(Sketch("circle c (3, 4) 5\nfix c.center\nradius c = 5 mm"));
         Assert.False(input!.UsesOrigin);
         Assert.DoesNotContain("origin", input.Build(new Dictionary<string, Value>()).Sketch!.Entities.Select(e => e.Id));
+    }
+
+    [Fact]
+    public void The_origin_is_read_strictly_and_its_old_form_is_refused_saying_what_it_is_now()
+    {
+        var held = Sketch("circle c (3, 4) 5\ncoincident c.center origin\nradius c = 5 mm");
+        var written = GraphFile.Write(Graph.Of(held));
+        var form = System.Text.RegularExpressions.Regex.Match(written, "\\{\\s*\"sketch\": \"origin\"\\s*\\}").Value;
+        Assert.NotEmpty(form);
+
+        // Format 4's tenth draft wrote it as a reference to the sketch itself, from inside it.
+        var old = written.Replace(form, $"{{\"node\": \"{held.Id.Value}\"}}", StringComparison.Ordinal);
+        var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(old));
+        Assert.Contains("{\"sketch\": \"origin\"} now", refused.Message, StringComparison.Ordinal);
+
+        // The sketch's own axes aren't in this version's files; nor is anything else by that word, or another field beside it.
+        Assert.Contains("the only one is \"origin\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"x\"}", StringComparison.Ordinal))).Message,
+            StringComparison.Ordinal);
+        Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"origin\", \"node\": \"a\"}", StringComparison.Ordinal)));
+
+        // Outside a sketch's geometry, constraints and dimensions there is no origin to name.
+        var box = Node("part.box", ("length", SketchFrame.Origin));
+        Assert.Contains("a sketch's origin", Assert.Throws<GraphFileException>(() => GraphFile.Write(Graph.Of(box))).Message, StringComparison.Ordinal);
     }
 
     [Fact]

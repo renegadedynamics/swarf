@@ -921,6 +921,8 @@ public static class CSharpExport
                     return context.Inputs?.TryGetValue(i.Name, out var input) == true
                         ? input
                         : throw new ExportException($"{where}: takes the input \"{i.Name}\" outside a function that has it.");
+                case SketchFrame:
+                    throw new ExportException($"{where}: takes a sketch's origin, which only its constraints hold things to.");
                 case PathReference p:
                 {
                     var (expression, shape) = Value(p.Root, false, context, nodes, index, where);

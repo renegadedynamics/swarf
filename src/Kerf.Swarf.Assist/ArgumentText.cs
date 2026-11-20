@@ -65,6 +65,13 @@ public static partial class ArgumentText
             return PlaneOrAxis(graph, p, t, from);
         }
 
+        // The sketch's own origin (D11), which a sketch's constraints hold things to: named as the text form names it.
+        if (t.TrimStart('@') == Core.Sketching.SketchNodes.Origin && from is { } held && graph.Find(held)?.Node is { } constraint &&
+            Core.Sketching.SketchNodes.InSketchOnly(constraint.Operation) && p.Name is not ("value" or "label"))
+        {
+            return new Given(SketchFrame.Origin);
+        }
+
         // A number's expression (docs/expressions.md): anything but a plain number or a single @reference (which may be a
         // place, @3) is read as one, from the node it's for.
         var form = Call().Match(t) is { Success: true } m && m.Groups[1].Value.ToLowerInvariant() is "pass" or "input" or "edges" or "faces";

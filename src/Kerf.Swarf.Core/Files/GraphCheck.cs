@@ -98,6 +98,11 @@ internal static class GraphCheck
         private HashSet<string>? _visible;
         private IReadOnlySet<string> _loops = Scope.Top.Loops;
 
+        // The sketch whose block is being checked, if it is one's; and whether the node being checked is one of its
+        // geometry, constraints or dimensions, the only nodes that name its origin.
+        private string? _sketch;
+        private bool _constraint;
+
         /// <param name="nodes">The nodes of one block.</param>
         /// <param name="prefix">Where the block is, for messages.</param>
         /// <param name="inSketch">Whether the block is a sketch's.</param>
@@ -132,7 +137,16 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
                 }
 
+                // The sketch's own origin has the name (D11): a point of the maker's called origin would be two things by
+                // one name, and the text form couldn't tell them apart.
+                if (inSketch && SketchNodes.IsGeometry(node) && node.Name == SketchFrame.OriginName)
+                {
+                    throw new GraphFileException($"{where}: \"{SketchFrame.OriginName}\" is the sketch's own origin, the point (0, 0) on its plane: " +
+                                                 $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
+                }
+
                 (_visible, _loops) = (above, scope.Loops);
+                _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
                 _visible = null;
                 var inside = new Scope(new HashSet<string>(above, StringComparer.Ordinal) { node.Id.Value },
@@ -152,7 +166,10 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
+                    var outer = _sketch;
+                    _sketch = operation.Id == Flow.Sketch ? node.Id.Value : null;
                     Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside);
+                    _sketch = outer;
                 }
 
                 above.Add(node.Id.Value);
@@ -270,6 +287,14 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: it refers to a node, \"{reference.Node.Value}\", that isn't in the file.");
                     }
 
+                    // A sketch's origin was written so in format 4's tenth draft; it has a form of its own now. Nothing in
+                    // a sketch can use the sketch itself, whose result it is part of, so this is never anything else.
+                    if (inSketch && reference.Node.Value == _sketch)
+                    {
+                        throw new GraphFileException($"{where}: it refers to the sketch it is in. The sketch's origin is written {{\"sketch\": \"{SketchFrame.OriginName}\"}} now, " +
+                                                     "not as a reference to the sketch.");
+                    }
+
                     if (_visible is not null && !_visible.Contains(reference.Node.Value))
                     {
                         throw new GraphFileException(
@@ -303,6 +328,15 @@ internal static class GraphCheck
                     if (!inputs.Contains(input.Name))
                     {
                         throw new GraphFileException($"{where}: it takes the input \"{input.Name}\", which its function doesn't have.");
+                    }
+
+                    break;
+                case SketchFrame:
+                    // The sketch's origin (D11) is a point its geometry, constraints and dimensions can be held to: nothing
+                    // else has one to name.
+                    if (!inSketch || !_constraint)
+                    {
+                        throw new GraphFileException($"{where}: it names a sketch's origin, which only a sketch's geometry, constraints and dimensions can.");
                     }
 
                     break;
