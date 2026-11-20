@@ -95,7 +95,7 @@ public sealed record SketchView(
         }
 
         var dimensions = SketchText.Values(s, node);
-        if (drawing.Build(dimensions) is not ({ } sketch, _))
+        if (drawing.Build(dimensions) is not ({ } sketch, _, _))
         {
             return null;
         }
@@ -112,12 +112,19 @@ public sealed record SketchView(
         var selected = s.Sketching is { } mode && mode.Node == id ? mode.Selected.ToHashSet(StringComparer.Ordinal)
             : s.Selected is { } chosen && SketchText.Ids(s.Graph, node).FirstOrDefault(kv => kv.Value == chosen).Key is { } kerf ? new HashSet<string>(StringComparer.Ordinal) { kerf }
             : [];
-        return Make(drawing, sketch, solution!, failed, solved.Error?.Message, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
+        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length) with { Solution = solution!, Drawing = drawing };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
     public static SketchView OfDrag(SketchDrawing drawing, SketchSolution solution, IReadOnlySet<string> selected, NumberUnit? length = null) =>
         Make(drawing, solution.Sketch, solution, false, null, selected, length ?? NumberUnit.Millimetre) with { Solution = solution, Drawing = drawing };
+
+    // A failed solve in Swarf's words, Kerf's after them as the detail (D17), for the line under the sketch.
+    private static string Said(Kerf.Result<SketchSolution> solved)
+    {
+        var e = Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(solved));
+        return e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message;
+    }
 
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
                                    IReadOnlySet<string> selected, NumberUnit length)

@@ -69,7 +69,10 @@ public sealed class LoftTests
         var hole = Disc(3);
         var holed = Node("sketch.cut", ("sketch", Ref(square)), ("tool", Ref(hole)));
         var value = await Last(square, hole, holed, Sections(At(holed, 0), At(square, 10)), LoftNode());
-        Assert.StartsWith("The sections can't be lofted:", Assert.IsType<ErrorValue>(value).Message);
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("The sections can't be lofted.", error.Message);
+        Assert.NotNull(error.Try);
+        Assert.NotNull(error.Detail); // Kerf's words, kept under the message
     }
 
     [Fact]

@@ -1,0 +1,57 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "2hkract4ew",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "vdij627ibb",
+      "operation": "op.shell",
+      "arguments": {
+        "shape": {
+          "node": "2hkract4ew"
+        },
+        "openings": {
+          "call": "select.faces",
+          "arguments": {
+            "shape": {
+              "node": "2hkract4ew"
+            },
+            "steps": {
+              "text": ".GroupBy(Axis.Z).Last()"
+            }
+          }
+        },
+        "thickness": {
+          "number": 16,
+          "unit": "mm"
+        },
+        "side": {
+          "choice": "inside"
+        }
+      }
+    }
+  ]
+}

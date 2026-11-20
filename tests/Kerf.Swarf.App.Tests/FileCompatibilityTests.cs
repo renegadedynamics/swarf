@@ -18,7 +18,7 @@ namespace Kerf.Swarf.App.Tests;
 /// format, each example and a graph for every operation as a new node makes it, each beside its recorded results: every
 /// top-level node's kind and measures. Every build opens every one and must get the same model: the same kinds and counts
 /// of solids, faces and edges exactly; volumes, areas and bounds to a part in a million (bounds to 1e-6 mm at least);
-/// errors by their codes, and the same number of warnings.
+/// errors by their codes and causes, and warnings by their codes.
 /// <para>
 /// Until format 4 is released, the current format's files are written again from the build, never merged by hand: run
 /// this test with <c>SWARF_REWRITE_CORPUS=1</c>. A file in the current format must also be written exactly as this build
@@ -60,6 +60,83 @@ public sealed class FileCompatibilityTests
         Assert.True(count > 0, "No kept files were found.");
         Assert.True(failures.Count == 0,
             $"{failures.Count} of {count} kept files differ (if the change is meant, run this test with {RewriteSwitch}=1):\n{string.Join("\n", failures)}");
+    }
+
+    [Fact]
+    public async Task Kerfs_words_are_never_the_message_in_any_kept_file()
+    {
+        // The rule (D17) at run time: every kept file (the examples, every operation, and the failures and warnings
+        // kept in problems/) worked out, and every error and warning on every node, nested ones too. Kerf's words are
+        // only ever the detail, and every one whose code is Kerf's (not swarf.*) keeps them.
+        var problems = new List<string>();
+        var files = Directory.EnumerateFiles(Path.Combine(Root(), Current), "*.swarf", SearchOption.AllDirectories).ToList();
+        foreach (var path in files)
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+            var values = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+            foreach (var (id, value) in values)
+            {
+                var said = new List<(string Code, string Message, string? Detail)>();
+                if (value is ErrorValue e)
+                {
+                    said.Add((e.Code, e.Message, e.Detail));
+                }
+
+                said.AddRange(value.Warnings.Select(w => (w.Code, w.Message, w.Detail)));
+                foreach (var (code, message, detail) in said)
+                {
+                    if (detail is not null && message.Contains(detail, StringComparison.Ordinal))
+                    {
+                        problems.Add($"{Path.GetFileName(path)}, {id}: Kerf's words in the message: {message}");
+                    }
+
+                    if (!code.StartsWith("swarf.", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(detail))
+                    {
+                        problems.Add($"{Path.GetFileName(path)}, {id}: {code} has no detail");
+                    }
+                }
+            }
+        }
+
+        Assert.True(files.Count > 60, $"Only {files.Count} kept files.");
+        Assert.True(problems.Count == 0, string.Join("\n", problems));
+    }
+
+    [Fact]
+    public void The_kept_problems_record_causes_and_warnings_by_code()
+    {
+        // The kept results' checks have something to check (D17): a "not run" with its cause, and warnings by code.
+        var folder = Path.Combine(Root(), Current, "problems");
+        string Read(string name) => File.ReadAllText(Path.Combine(folder, name + ".results.json"));
+        using var chain = JsonDocument.Parse(Read("fillet-and-what-waits"));
+        Assert.Equal("2", chain.RootElement.GetProperty("2").GetProperty("cause").GetString());
+        Assert.Equal(ErrorValue.NotRunCode, chain.RootElement.GetProperty("4").GetProperty("code").GetString());
+        Assert.Equal("2", chain.RootElement.GetProperty("4").GetProperty("cause").GetString());
+        using var apart = JsonDocument.Parse(Read("join-apart"));
+        Assert.Equal("swarf.join-apart", apart.RootElement.GetProperty("4").GetProperty("warnings")[0].GetString());
+        using var font = JsonDocument.Parse(Read("font-not-installed"));
+        Assert.Equal("font.substituted", font.RootElement.GetProperty("1").GetProperty("warnings")[0].GetString());
+        using var call = JsonDocument.Parse(Read("failure-in-a-function"));
+        Assert.Equal("2", call.RootElement.GetProperty("3").GetProperty("cause").GetString());
+        using var loop = JsonDocument.Parse(Read("failure-in-a-loop"));
+        Assert.Equal("inside", loop.RootElement.GetProperty("3").GetProperty("cause").GetString()); // the fillet in its body
+    }
+
+    [Fact]
+    public void Every_not_run_in_the_kept_results_names_its_cause()
+    {
+        // Wrong must be loud (D17): a node that didn't run always says which failure it waits on.
+        foreach (var path in Directory.EnumerateFiles(Path.Combine(Root(), Current), "*.results.json", SearchOption.AllDirectories))
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path));
+            foreach (var node in document.RootElement.EnumerateObject())
+            {
+                if (node.Value.TryGetProperty("code", out var code) && code.GetString() == ErrorValue.NotRunCode)
+                {
+                    Assert.True(node.Value.GetProperty("cause").GetString() != "none", $"{Path.GetFileName(path)}, node {node.Name}: a not run with no cause.");
+                }
+            }
+        }
     }
 
     [Fact]
@@ -187,6 +264,13 @@ public sealed class FileCompatibilityTests
             return;
         }
 
+        // Failures and warnings kept as files (D17), so causes, warnings by code and Kerf's words are compared too.
+        Directory.CreateDirectory(Path.Combine(folder, "problems"));
+        foreach (var (name, graph) in Problems())
+        {
+            await Save(folder, Path.Combine("problems", name), graph);
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
@@ -208,6 +292,92 @@ public sealed class FileCompatibilityTests
             s = Commands.AddNode(s, registry, op.Id);
             await Save(folder, Path.Combine("operations", op.Id), s.Graph);
         }
+    }
+
+    /// <summary>
+    /// Graphs that fail or warn as makers' do (D17): a failure with what waits on it, solids that don't touch, a warning
+    /// of Kerf's on a result that worked, a failure inside a loop and inside a function, and the failures makers hit.
+    /// </summary>
+    public static IEnumerable<(string Name, Graph Graph)> Problems()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Deg(double x) => new(new NumberValue(x, Dimension.Angle));
+        static Literal Text(string x) => new(new TextValue(x));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
+        static Call Select(string selector, Argument of, string steps) => new(selector, 1, Node.Args(("shape", of), ("steps", Text(steps))));
+        static Node Box() => N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(20)));
+        static Argument By(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 0);
+
+        {
+            var box = Box();
+            var fillet = N("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), "")), ("radius", Mm(20)));
+            var moved = N("op.move", ("shape", Ref(fillet)), ("by", By(1)));
+            var turned = N("op.rotate", ("shape", Ref(moved)), ("angle", Deg(90)));
+            yield return ("fillet-and-what-waits", Graph.Of(box, fillet, moved, turned));
+        }
+
+        {
+            var box = Box();
+            var pin = N("part.cylinder", ("radius", Mm(1)), ("height", Mm(5)));
+            var far = N("op.move", ("shape", Ref(pin)), ("by", By(100)));
+            yield return ("join-apart", Graph.Of(box, pin, far, N("op.join", ("target", Ref(box)), ("tool", Ref(far)))));
+        }
+
+        yield return ("font-not-installed", Graph.Of(N("sketch.text", ("text", Text("Swarf")), ("size", Mm(10)), ("font", Text("No Such Font Anywhere")))));
+
+        {
+            var box = Box();
+            // The loop's body rounds the loop's running result (the box, on the first pass) too far.
+            var loop = N("flow.repeat", ("count", new Literal(new NumberValue(2, Dimension.None))));
+            var round = N("op.fillet", ("shape", Ref(loop)), ("edges", Select("select.edges", Ref(loop), "")), ("radius", Mm(50)));
+            loop = loop.WithBlocks(Block.Of("body", round));
+            yield return ("failure-in-a-loop", Graph.Of(box, loop, N("op.move", ("shape", Ref(loop)), ("by", By(1)))));
+        }
+
+        {
+            var shape = new Input("shape");
+            var round = N("op.fillet", ("shape", shape), ("edges", Select("select.edges", shape, "")), ("radius", Mm(50)));
+            var function = new Function("fn.round", "Round", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+                                        Schematiq.Collections.SchematiqList.Create(round));
+            var box = Box();
+            var call = Node.Create("fn.round", 1, ("shape", Ref(box)));
+            yield return ("failure-in-a-function", Graph.Of(box, call, N("op.move", ("shape", Ref(call)), ("by", By(1)))) with
+            {
+                Functions = Schematiq.Collections.SchematiqList.Create(function),
+            });
+        }
+
+        {
+            var box = Box();
+            yield return ("chamfer-too-large", Graph.Of(box, N("op.chamfer", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), "")), ("length", Mm(20)))));
+        }
+
+        {
+            var box = Box();
+            yield return ("shell-too-thick", Graph.Of(box, N("op.shell", ("shape", Ref(box)), ("openings", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")),
+                                                             ("thickness", Mm(16)), ("side", new Literal(new ChoiceValue("inside"))))));
+        }
+
+        {
+            var ball = N("part.sphere", ("radius", Mm(5)));
+            yield return ("draft-a-sphere", Graph.Of(ball, N("op.draft", ("shape", Ref(ball)), ("faces", Select("select.faces", Ref(ball), "")), ("angle", Deg(5)))));
+        }
+
+        {
+            var box = Box();
+            yield return ("selector-by-radius", Graph.Of(box, N("select.edges", ("shape", Ref(box)), ("steps", Text(".GroupBy(ShapeKey.Radius).Last()")))));
+        }
+
+        {
+            var box = Box();
+            var first = N("op.fillet", ("shape", Ref(box)), ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(8)));
+            var second = N("op.fillet", ("shape", Ref(first)), ("edges", Select("select.edges", Ref(first), ".Where(GeomType.Line).ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(6)));
+            var third = N("op.fillet", ("shape", Ref(second)), ("edges", Select("select.edges", Ref(second), ".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")), ("radius", Mm(4)));
+            yield return ("three-fillets-at-a-corner", Graph.Of(box, first, second, third));
+        }
+
+        yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
     }
 
     private static async Task Save(string folder, string name, Graph graph)
@@ -315,11 +485,15 @@ public sealed class FileCompatibilityTests
                     break;
                 case ErrorValue e:
                     r["code"] = e.Code;
+                    // The node whose failure is the root (D17): by its place from 1 at the top level, or "inside" a
+                    // block; a "not run" must always name one.
+                    r["cause"] = e.Cause is { } cause ? graph.Nodes.ToList().FindIndex(n => n.Id == cause) is var at and >= 0
+                        ? (at + 1).ToString(CultureInfo.InvariantCulture) : "inside" : "none";
                     break;
             }
 
-            // Warnings by their number for now: they gain codes, to compare by, with errors as data (D17).
-            r["warnings"] = value.Warnings.Count;
+            // Warnings by their codes, in order (D17).
+            r["warnings"] = value.Warnings.Select(w => w.Code).ToArray();
             results[(i + 1).ToString(CultureInfo.InvariantCulture)] = r.ToDictionary(x => x.Key, x => JsonSerializer.SerializeToElement(x.Value));
         }
 
@@ -359,6 +533,7 @@ public sealed class FileCompatibilityTests
                 "volume" or "area" or "number" => Close(a.GetDouble(), b.GetDouble(), absolute: 0),
                 "bounds" or "vector" => a.GetArrayLength() == b.GetArrayLength() &&
                                         a.EnumerateArray().Zip(b.EnumerateArray()).All(p => Close(p.First.GetDouble(), p.Second.GetDouble(), absolute: 1e-6)),
+                "warnings" => a.EnumerateArray().Select(w => w.GetString()).SequenceEqual(b.EnumerateArray().Select(w => w.GetString())), // by code, in order
                 _ => a.GetRawText() == b.GetRawText(),
             };
             if (!same)

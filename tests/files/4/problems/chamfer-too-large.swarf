@@ -1,0 +1,54 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 3,
+  "settings": {
+    "units": {
+      "length": "mm"
+    }
+  },
+  "nodes": [
+    {
+      "id": "zg2a6nyf3q",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "4sicaej4py",
+      "operation": "op.chamfer",
+      "arguments": {
+        "shape": {
+          "node": "zg2a6nyf3q"
+        },
+        "edges": {
+          "call": "select.edges",
+          "arguments": {
+            "shape": {
+              "node": "zg2a6nyf3q"
+            },
+            "steps": {
+              "text": ""
+            }
+          }
+        },
+        "length": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

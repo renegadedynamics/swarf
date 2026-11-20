@@ -1,0 +1,470 @@
+using System.Globalization;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Topology;
+
+namespace Kerf.Swarf.Core.Values;
+
+/// <summary>
+/// The one table (D17 of docs/format-4.md) that turns a code of Kerf's, for a given operation, into Swarf's message and
+/// what to try. Kerf's own words are never the message: they stay as the detail, shown under it. A code the table doesn't
+/// know reads plainly, "Kerf couldn't build this fillet", with Kerf's words as the detail, so a new code of Kerf's is never
+/// worse than said plainly.
+/// </summary>
+/// <remarks>
+/// Kerf's codes are read, never its sentences: a number Kerf says only in words (the most a fillet's radius can be)
+/// stays in the detail until Kerf gives it as data (docs/kerf-requests.md). The codes Kerf's <c>main</c> has gained
+/// since 0.8.0 (<c>modeling.no-faces</c>, <c>modeling.mixed-dimensions</c>, <c>modeling.foreign-selection</c> and the
+/// warning <c>modeling.no-history</c>) are in the table already, so they read well when Swarf takes 0.9.0.
+/// </remarks>
+public static class Explain
+{
+    /// <summary>A Kerf error's message before it is said for its operation.</summary>
+    public const string General = "Kerf couldn't do this.";
+
+    /// <summary>A Kerf warning's message before it is said for its operation.</summary>
+    public const string GeneralWarning = "Kerf warns about this result.";
+
+    /// <summary>The code of a warning Kerf raised without one Swarf can read (Kerf 0.8.0 keeps a scope's codes to
+    /// itself: <c>WarningScope.Raised</c> is internal).</summary>
+    public const string KerfWarning = "swarf.kerf-warning";
+
+    // What the operations make, as a maker says it: "Kerf couldn't build this fillet".
+    private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
+    {
+        ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
+        ["op.loft"] = "loft", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion", ["op.extrude-sketch"] = "extrusion",
+        ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join", ["op.union-all"] = "join",
+        ["op.cut"] = "cut", ["op.cut-all"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
+        ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern",
+        ["op.move"] = "move", ["op.rotate"] = "rotation", ["curve.helix"] = "helix", ["sketch.text"] = "text",
+        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.offset"] = "offset",
+        ["sketch.union"] = "join of sketches", ["sketch.cut"] = "cut of sketches", ["sketch.intersect"] = "intersection of sketches",
+        [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["sketch.on-face"] = "placed sketch", ["sketch.move"] = "moved sketch",
+        ["export"] = "export",
+    };
+
+    /// <summary>What an operation makes, as "Kerf couldn't build this …" says it.</summary>
+    public static string Noun(string operation, string? display = null) =>
+        Nouns.TryGetValue(operation, out var noun) ? noun
+        : operation.StartsWith("part.", StringComparison.Ordinal) && display is not null ? display.ToLowerInvariant()
+        : display?.ToLowerInvariant() ?? "result";
+
+    /// <summary>What Swarf knows about one failure: the operation, its inputs where they're known, and the error.</summary>
+    private sealed record Case(string Operation, string Noun, Operations.Inputs? Inputs, IReadOnlyList<Place> Where, IReadOnlyList<string> Codes)
+    {
+        public bool Has(string code) => Codes.Any(c => Matches(code, c));
+
+        public double? Number(string name)
+        {
+            try
+            {
+                return Inputs?[name] is NumberValue n ? n.Number : null;
+            }
+            catch (KeyNotFoundException)
+            {
+                return null;
+            }
+        }
+
+        public string Mm(string name) => Number(name) is { } x ? $"{NumberValue.Format(Math.Abs(x))} mm" : "this";
+
+        public int Count(string name)
+        {
+            try
+            {
+                return Inputs?[name] switch { EdgesValue e => e.Edges.Count, FacesValue f => f.Faces.Count, _ => 0 };
+            }
+            catch (KeyNotFoundException)
+            {
+                return 0;
+            }
+        }
+    }
+
+    // A code in the table matches a code given exactly, or as a family: "offset.*" matches "offset.too-large".
+    private static bool Matches(string pattern, string code) =>
+        pattern.EndsWith(".*", StringComparison.Ordinal) ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : pattern == code;
+
+    /// <summary>One row: for these operations (any, if empty), when Kerf gave one of these codes, Swarf's message and what to try.</summary>
+    private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)> Say);
+
+    private static readonly string[] Booleans = ["op.join", "op.union-all", "op.cut", "op.cut-all", "op.intersect", "op.split", "op.hole",
+                                                 "op.mirror", "op.pattern-line", "op.pattern-circle", "op.extrude", "op.extrude-sketch",
+                                                 "op.revolve", "op.loft", "op.sweep", "op.thicken"];
+
+    private static readonly string[] Sketches = ["sketch.union", "sketch.cut", "sketch.intersect"];
+
+    private static readonly string[] Faceless = ["op.extrude", "op.extrude-sketch", "op.revolve", "op.sweep", "op.thicken", "op.loft"];
+
+    // The errors, first match first: the specific codes before their families, the operations' own before any.
+    private static readonly Row[] Errors =
+    [
+        // A selection from another copy of the solid (Kerf 0.9.0).
+        new(["op.fillet", "op.chamfer", "op.draft", "op.shell"], ["modeling.foreign-selection"], c =>
+            ($"The {c.Noun}'s {(c.Operation is "op.fillet" or "op.chamfer" ? "edges" : "faces")} aren't this solid's own: they were selected from another copy of it.",
+             "Select them again, from the solid this node works on.")),
+
+        // A fillet or chamfer too large for its edges: Kerf names them.
+        new(["op.fillet", "op.chamfer"], ["fillet.too-large"], c =>
+            ($"{(c.Operation == "op.fillet" ? $"A fillet of radius {c.Mm("radius")}" : $"A chamfer of {c.Mm("length")}")} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
+             $"Make the {(c.Operation == "op.fillet" ? "radius" : "length")} smaller: no more than the width of the narrowest face beside the edges. Kerf's words below say the most that fits.")),
+        new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
+            ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
+             "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
+        new(["op.fillet", "op.chamfer", "sketch.round-corners"], ["modeling.mixed-dimensions"], c =>
+            ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
+             "Make the points and open curves construction, or round a sketch of the faces alone.")),
+
+        // A shell or thickening that can't be made.
+        new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
+            ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
+             "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
+             "filleting, or try the other side.")),
+        new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
+            ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
+             "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
+        new(["sketch.offset"], ["modeling.offset-failed", "offset.*"], c =>
+            ($"The sketch couldn't be offset by {c.Mm("distance")}.",
+             "Offset by less: inwards, the outline can't shrink past its narrowest part.")),
+
+        // A draft.
+        new(["op.draft"], ["modeling.draft-failed", "draft.*", "feature.*"], c =>
+            ($"The draft can't tilt {Of(c.Where, c.Count("faces"), "face")} by {(c.Number("angle") is { } a ? $"{NumberValue.Format(a)}°" : "this angle")}{Unnamed(c.Where)}.",
+             "Draft only flat faces and the sides of cylinders and cones, by a smaller angle, about a neutral plane that crosses them.")),
+
+        // A loft or sweep.
+        new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
+            ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
+        new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
+            ("The profile can't be swept along this path.",
+             "Make the profile smaller than the path's tightest bend, and start the path at the profile, square to it.")),
+
+        // Nothing with faces given (Kerf 0.9.0).
+        new(Faceless, ["modeling.no-faces"], c =>
+            ($"There's nothing to make the {c.Noun} from: what it was given has no faces.",
+             "Close the sketch's outline so it encloses a face: a sketch of points or open curves has none.")),
+
+        // The Booleans, and the features and patterns that join, cut or intersect.
+        new(Booleans, ["boolean.*"], c =>
+            ($"Kerf couldn't {Verb(c.Operation)} these solids.",
+             "Booleans fail most where faces only just touch or lie exactly on each other: move the tool a little (0.01 mm will do) so the faces clearly cross or clearly part.")),
+        new(Sketches, ["boolean.*"], c =>
+            ($"Kerf couldn't make the {c.Noun}.",
+             "Move the tool sketch a little, so its edges clearly cross the sketch's or clearly part from them.")),
+
+        // The sketch's solve.
+        new([Operations.Flow.Sketch], ["sketching.conflicting"], c =>
+            ($"The sketch's constraints can't all hold{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))} conflict" : "")}.",
+             "Remove or change one of the constraints named, or make one of the dimensions driven.")),
+        new([Operations.Flow.Sketch], ["sketching.not-converged", "numerics.not-converged"], _ =>
+            ("The sketch couldn't be solved from where it's drawn.", "Draw the geometry nearer to what the dimensions say, then try again.")),
+        new([Operations.Flow.Sketch], ["sketching.unsatisfied"], c =>
+            ($"Some of the sketch's constraints aren't met{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Check the dimensions can all be true at once.")),
+        new([Operations.Flow.Sketch], ["sketching.degenerate"], c =>
+            ($"Part of the sketch has shrunk to nothing{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Give each line a length and each arc a radius more than 0.")),
+        new([Operations.Flow.Sketch, "sketch.regions"], ["modeling.no-regions", "modeling.curves-enclose-nothing"], c =>
+            ($"The {c.Noun}'s curves enclose nothing.", "Close the outline: each line or arc must end where the next begins.")),
+
+        // Text.
+        new(["sketch.text"], ["text.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
+        new(["sketch.text"], ["text.empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
+        new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
+
+        // A value Kerf refused, in any operation.
+        new([], ["kernel.invalid-argument", "input.invalid"], c =>
+            ($"Kerf refused one of the {c.Noun}'s values.", "Check each size is more than 0, and that the inputs are the right nodes.")),
+    ];
+
+    // The warnings, as the errors.
+    private static readonly Row[] Warnings =
+    [
+        new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
+        new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
+        new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
+        new([], ["modeling.curves-left-out"], c =>
+            ($"Some curves enclose nothing and were left out of the {c.Noun}.", "Close the gap in the outline they belong to, or make them construction.")),
+        new([], ["modeling.loop-touches-itself"], _ => ("An outline touches itself, so it bounds no single face.", "Draw it as two outlines, or use a Regions node.")),
+        new([], ["font.substituted"], _ => ("The font asked for isn't installed, so another was used.", "Choose a font that's installed.")),
+        new([], ["modeling.no-history"], _ =>
+            ("Swarf can't tell which operation made this shape, so what it made new selects nothing.", "Select by position or kind instead.")),
+        new([], ["sketching.redundant"], c =>
+            ($"A constraint repeats what others already fix{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Remove it, or make the dimension driven.")),
+        new([], ["sketching.flipped"], c =>
+            ($"The solve flipped part of the sketch to the other side{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Check the sketch is the way round you meant; a constraint on the side holds it.")),
+        new([], ["sketching.ambiguous"], c =>
+            ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
+             "Add a constraint that says which.")),
+        new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
+        new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
+    ];
+
+    /// <summary>
+    /// An error said for the operation it came from: Swarf's message and what to try, if it is still Kerf's general one;
+    /// and its places numbered against the operation's inputs, so "edge 7" is the input's own edge 7.
+    /// </summary>
+    public static ErrorValue Error(string operation, string? display, Operations.Inputs? inputs, ErrorValue error)
+    {
+        var where = Numbered(error.Where, inputs);
+        if (!error.Unexplained)
+        {
+            return ReferenceEquals(where, error.Where) ? error : error with { Where = where };
+        }
+
+        // Kerf's words number a fillet's or chamfer's edges among those it was given; Swarf's, in the solid.
+        var countsGiven = where.Count > 0 && operation is "op.fillet" or "op.chamfer" && error.Detail is not null;
+
+        // Where Kerf names nothing, a fillet's, chamfer's or draft's places are the edges or faces it was given, marked
+        // as given: Swarf knows those, but not that they're the ones at fault, and says so (the view mustn't draw them as
+        // the failure).
+        if (where.Count == 0 && Selected(operation, inputs) is { Count: > 0 } given)
+        {
+            where = [.. Numbered(Place.Of(given), inputs).Select(p => p with { Source = PlaceSource.Given })];
+        }
+
+        var codes = error.KerfCodes.Count > 0 ? error.KerfCodes : [error.Code];
+        var noun = Noun(operation, display);
+        var said = Say(Errors, new Case(operation, noun, inputs, where, codes)) ?? ($"Kerf couldn't build this {noun}.", null);
+        return error with { Message = said.Message, Try = said.Try, Where = where, DetailCountsGiven = countsGiven, Unexplained = false };
+    }
+
+    // The edges or faces an operation that works on a selection was given.
+    private static List<Shape>? Selected(string operation, Operations.Inputs? inputs)
+    {
+        try
+        {
+            return (operation, inputs) switch
+            {
+                ("op.fillet" or "op.chamfer", { } i) when i["edges"] is EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
+                ("op.draft", { } i) when i["faces"] is FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                _ => null,
+            };
+        }
+        catch (KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Warnings said for the operation they came from, as <see cref="Error"/> says an error.</summary>
+    public static IReadOnlyList<Notice> Notices(string operation, string? display, Operations.Inputs? inputs, IReadOnlyList<Notice> notices)
+    {
+        if (notices.Count == 0)
+        {
+            return notices;
+        }
+
+        var noun = Noun(operation, display);
+        return
+        [
+            .. notices.Select(n =>
+            {
+                var where = Numbered(n.Where, inputs);
+                if (!n.Unexplained)
+                {
+                    return ReferenceEquals(where, n.Where) ? n : n with { Where = where };
+                }
+
+                var said = Say(Warnings, new Case(operation, noun, inputs, where, [n.Code])) ?? ($"Kerf warns about this {noun}.", null);
+                return n with { Message = said.Message, Try = said.Try, Where = where, Unexplained = false };
+            }),
+        ];
+    }
+
+    /// <summary>A value whose error or warnings are said for the operation that made it.</summary>
+    public static Value Value(string operation, string? display, Operations.Inputs? inputs, Value value)
+    {
+        var said = value is ErrorValue e ? Error(operation, display, inputs, e) : value;
+        var notices = Notices(operation, display, inputs, said.Warnings);
+        return ReferenceEquals(notices, said.Warnings) ? said : said with { Warnings = notices };
+    }
+
+    private static (string Message, string? Try)? Say(Row[] rows, Case c)
+    {
+        foreach (var row in rows)
+        {
+            if ((row.Operations.Length == 0 || row.Operations.Contains(c.Operation, StringComparer.Ordinal)) &&
+                row.Codes.Any(pattern => c.Codes.Any(code => Matches(pattern, code))))
+            {
+                return row.Say(c);
+            }
+        }
+
+        return null;
+    }
+
+    private static string Verb(string operation) => operation switch
+    {
+        "op.cut" or "op.cut-all" or "op.hole" => "cut",
+        "op.intersect" => "intersect",
+        "op.split" => "split",
+        _ => "join",
+    };
+
+    // "edges 0, 4 and 7", "12 of its 14 edges", "its 3 edges"; and where Kerf named none, "the 4 edges it was given
+    // (edges 1, 5, 9 and 11)", never as if those were the ones at fault.
+    private static string Of(IReadOnlyList<Place> where, int total, string kind)
+    {
+        var numbered = where.Where(p => p.Number is not null).Select(p => p.Number!.Value).Order().ToList();
+        if (where.Count == 0)
+        {
+            return total switch { 0 => $"its {kind}s", 1 => $"its {kind}", _ => $"its {total} {kind}s" };
+        }
+
+        if (where.All(p => p.Source == PlaceSource.Given))
+        {
+            var given = where.Count == 1 ? $"the {kind} it was given" : $"the {where.Count} {kind}s it was given";
+            return numbered.Count == 0 ? given : $"{given} ({(numbered.Count == 1 ? kind : kind + "s")} {Numbers(numbered)})";
+        }
+
+        var count = where.Count == 1 ? $"1 {kind}" : $"{where.Count} {kind}s";
+        var of = total > 0 ? where.Count == total ? (total == 1 ? $"its {kind}" : $"all {total} of its {kind}s") : $"{where.Count} of its {total} {kind}s" : count;
+        if (numbered.Count == 0)
+        {
+            return of;
+        }
+
+        return $"{of} ({(numbered.Count == 1 ? kind : kind + "s")} {Numbers(numbered)})";
+    }
+
+    // Where the places are only what the node was given, the message says Kerf didn't say which failed.
+    private static string Unnamed(IReadOnlyList<Place> where) =>
+        where.Count > 0 && where.All(p => p.Source == PlaceSource.Given) ? "; Kerf didn't say which failed" : "";
+
+    private static string Numbers(List<int> numbered) => numbered.Count <= 6
+        ? Join(numbered.Select(n => n.ToString(CultureInfo.InvariantCulture)))
+        : $"{string.Join(", ", numbered.Take(5).Select(n => n.ToString(CultureInfo.InvariantCulture)))} and {numbered.Count - 5} more";
+
+    private static string Join(IEnumerable<string> items)
+    {
+        var list = items.ToList();
+        return list.Count <= 1 ? string.Concat(list) : $"{string.Join(", ", list.Take(list.Count - 1))} and {list[^1]}";
+    }
+
+
+    // ----- Places
+
+    /// <summary>
+    /// The places numbered against the inputs' solids and sketches: a shape Kerf names is found among the first input's
+    /// edges (or faces, or corners) that has it, and takes its number there. Where the operation has more than one shape
+    /// input, the place says which: "the tool's edge 7".
+    /// </summary>
+    private static IReadOnlyList<Place> Numbered(IReadOnlyList<Place> places, Operations.Inputs? inputs)
+    {
+        if (inputs is null || places.All(p => p.Number is not null || p.Shape is null))
+        {
+            return places;
+        }
+
+        var shapes = inputs.All.Select(v => (v.Key, Shape: v.Value switch { PartValue p => (ModelShape?)p.Part, SketchValue k => k.Sketch, _ => null }))
+                           .Where(x => x.Shape is not null).ToList();
+        var named = shapes.Count > 1;
+
+        // Each input's edges, faces or corners, listed once however many places look in them.
+        var lists = new Dictionary<(string Input, string Kind), List<Shape>>();
+        List<Shape> All(string input, ModelShape shape, string kind)
+        {
+            if (!lists.TryGetValue((input, kind), out var all))
+            {
+                lists[(input, kind)] = all = kind switch
+                {
+                    "edge" => [.. shape.Edges().Select(e => e.AsShape())],
+                    "face" => [.. shape.Faces().Select(f => f.AsShape())],
+                    "vertex" => [.. shape.Vertices().Select(v => v.AsShape())],
+                    _ => [],
+                };
+            }
+
+            return all;
+        }
+
+        Place Number(Place place)
+        {
+            if (place.Number is not null || place.Shape is not { } shape)
+            {
+                return place;
+            }
+
+            foreach (var (input, of) in shapes)
+            {
+                var at = All(input, of!, place.Kind).FindIndex(s => s.IsSame(shape));
+                if (at >= 0)
+                {
+                    return Describe(shape, at, named ? input : null) with { Source = place.Source };
+                }
+            }
+
+            return place;
+        }
+
+        return [.. places.Select(Number)];
+    }
+
+    /// <summary>
+    /// A shape of Kerf's as a place: "edge 7, a 12 mm line at (0, 5, 10)", "face 2, a flat face of 1200 mm² at (0, 0,
+    /// 20)", or without its number where it isn't one of an input's.
+    /// </summary>
+    public static Place Describe(Shape shape, int? number, string? input = null)
+    {
+        var whose = input is null ? "" : $"the {input}'s ";
+        try
+        {
+            if (shape.TryAs<Edge>(out var edge))
+            {
+                var at = edge.Center();
+                var what = edge.GeomType switch
+                {
+                    GeomType.Line => $"a {Mm(edge.Length)} line",
+                    GeomType.Circle => $"an arc of radius {Mm(edge.Radius)}, {Mm(edge.Length)} long",
+                    var t => $"a {Mm(edge.Length)} {Words(t)} edge",
+                };
+                return new Place($"{(number is { } n ? $"{whose}edge {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "edge", Number = number, At = at, Input = input };
+            }
+
+            if (shape.TryAs<Face>(out var face))
+            {
+                var at = face.Center();
+                var what = face.GeomType switch
+                {
+                    GeomType.Plane => $"a flat face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
+                    GeomType.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
+                    var t => $"a {Words(t)} face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
+                };
+                return new Place($"{(number is { } n ? $"{whose}face {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "face", Number = number, At = at, Input = input };
+            }
+
+            if (shape.TryAs<Vertex>(out var vertex))
+            {
+                var at = vertex.Center();
+                return new Place($"{(number is { } n ? $"{whose}corner {n} " : "a corner ")}at {Point(at)}") { Shape = shape, Kind = "vertex", Number = number, At = at, Input = input };
+            }
+
+            var centre = shape.Center();
+            return new Place($"a shape at {Point(centre)}") { Shape = shape, At = centre };
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            // A shape Kerf can't measure is still a place: the view can draw it, though the words can't say more.
+            return new Place(number is { } n ? $"{whose}shape {n}" : "a shape Kerf named") { Shape = shape, Number = number, Input = input };
+        }
+    }
+
+    /// <summary>A sketch's entity or constraint, by the name the sketch gives it.</summary>
+    public static Place Sketch(string name) => new(name) { Kind = "sketch" };
+
+    private static string Words(GeomType type) => type switch
+    {
+        GeomType.BSpline => "spline",
+        GeomType.Bezier => "Bézier",
+        var t => t.ToString().ToLowerInvariant(),
+    };
+
+    private static string Mm(double x) => $"{NumberValue.Format(Math.Round(x, 2))} mm";
+
+    private static string Point(Point3D p) =>
+        $"({NumberValue.Format(Math.Round(p.X, 2))}, {NumberValue.Format(Math.Round(p.Y, 2))}, {NumberValue.Format(Math.Round(p.Z, 2))})";
+}

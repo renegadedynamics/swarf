@@ -279,12 +279,14 @@ public sealed partial class MainView
             {
                 var label = Tree.Label(s.Graph, file.Node);
                 var message = $"Exported {label}'s result as {name}.";
-                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} Kerf warns: {string.Join(" ", file.Warnings)}", error: false, warning: file.Warnings.Count > 0);
+                // Kerf's warnings in Swarf's words, Kerf's own after them (D17).
+                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} {string.Join(" ", file.Warnings.Select(w => w.Detail is { } d ? $"{w.Message} Kerf: {d}" : w.Message))}",
+                            error: false, warning: file.Warnings.Count > 0);
             }
         }
         catch (ShapeExportException e)
         {
-            ShowMessage(e.Message);
+            ShowMessage(e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message);
         }
         catch (Exception e)
         {
