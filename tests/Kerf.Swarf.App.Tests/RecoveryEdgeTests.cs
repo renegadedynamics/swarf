@@ -56,7 +56,6 @@ public sealed class RecoveryEdgeTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "swarf-tests", Guid.NewGuid().ToString("N"));
     private readonly List<FileRecoveryStore> _stores = [];
-    private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(150);
 
     public void Dispose()
     {
@@ -102,18 +101,6 @@ public sealed class RecoveryEdgeTests : IDisposable
 
     private static void Hide(MainView view) => Find<Border>(view, "Banner").IsVisible = false;
 
-    private static async Task Pump(TimeSpan time)
-    {
-        var until = DateTime.UtcNow + time;
-        while (DateTime.UtcNow < until)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
-        Dispatcher.UIThread.RunJobs();
-    }
-
     private string[] Copies() => Directory.Exists(RecoveryFolder) ? Directory.GetFiles(RecoveryFolder, "*.swarf-recovery") : [];
 
     private string Write(string name, byte[] data)
@@ -133,7 +120,7 @@ public sealed class RecoveryEdgeTests : IDisposable
     {
         string? refuse = "the node box1 can't be written";
         var (_, view) = Open(new DiskFiles());
-        view.UseRecovery(Run(), Delay, g => refuse is { } why ? throw new GraphFileException(why) : GraphFile.Write(g));
+        view.UseRecovery(Run(), new ManualTimer(), g => refuse is { } why ? throw new GraphFileException(why) : GraphFile.Write(g));
         AddBox(view);
         view.FlushRecovery(); // the first write of a new graph fails: told, and there's no copy (no key)
         Assert.Contains("the node box1 can't be written", Banner(view));
@@ -204,7 +191,7 @@ public sealed class RecoveryEdgeTests : IDisposable
         running.Write(running.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
         running.Write(running.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
         var (_, view) = Open(new DiskFiles());
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         Assert.Contains("2 kept copies are in use by another Swarf", Banner(view));
     }
 
@@ -224,9 +211,9 @@ public sealed class RecoveryEdgeTests : IDisposable
         var (_, view) = Open(files);
         await view.OpenAsync(); // another document open, with its path
         files.Refuse = true;
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         Click(Find<Button>(view, "RecoveryRestore"));
-        await Pump(Delay);
+        Dispatcher.UIThread.RunJobs(); // the restore's work, all queued on the UI thread
         Assert.Null(files.CurrentPath);
         Assert.Contains("bracket.swarf couldn't be opened", Banner(view));
         Assert.True(view.Store.State.Dirty);
@@ -243,9 +230,9 @@ public sealed class RecoveryEdgeTests : IDisposable
 
         var files = new DiskFiles();
         var (_, view) = Open(files);
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         Click(Find<Button>(view, "RecoveryRestore"));
-        await Pump(Delay);
+        Dispatcher.UIThread.RunJobs(); // the restore's work, all queued on the UI thread
         Assert.Null(files.CurrentPath); // Save asks where: the unreadable file isn't written over unasked
         Assert.Contains("can't be read", Banner(view));
         Assert.Equal("{ not a graph", File.ReadAllText(original));
@@ -259,7 +246,7 @@ public sealed class RecoveryEdgeTests : IDisposable
         var old = Write("old.swarf", Bracket());
         var files = new DiskFiles { CurrentPath = old };
         var (_, view) = Open(files);
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         await view.OpenAsync();
         AddBox(view);
         view.FlushRecovery();
@@ -289,7 +276,7 @@ public sealed class RecoveryEdgeTests : IDisposable
         var files = new DiskFiles { CurrentPath = path };
         var (_, before) = Open(files);
         var crashed = Run();
-        before.UseRecovery(crashed, Delay);
+        before.UseRecovery(crashed, new ManualTimer());
         await before.OpenAsync();
         Assert.Equal(Examples.Bracket().Nodes.Count, before.Store.State.Graph.Nodes.Count); // it opened
         AddBox(before);
@@ -298,7 +285,7 @@ public sealed class RecoveryEdgeTests : IDisposable
         crashed.Dispose();
 
         var (_, view) = Open(new DiskFiles());
-        view.UseRecovery(Run(), Delay);
+        view.UseRecovery(Run(), new ManualTimer());
         Assert.True(Has(view, "RecoveryText"));
         Assert.False(Has(view, "RecoveryNote"));
     }
@@ -325,7 +312,7 @@ public sealed class RecoveryEdgeTests : IDisposable
         var here = Run();
         here.LocksWorkHere = false;
         var (_, view) = Open(new DiskFiles());
-        view.UseRecovery(here, Delay);
+        view.UseRecovery(here, new ManualTimer());
         Assert.Contains("can't lock files", Banner(view));
 
         // Here, they can: nothing to say.
