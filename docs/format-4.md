@@ -230,17 +230,26 @@ copy: it's a branch until the maker uses it.
     never crosses its block's edge: inside a group, a loop or an if it is that block's own, and the node holding the
     block isn't in it, though the block's first node is anchored to what the block starts from. A run that is the
     whole of a block moves out of it whole, and what the block then gives is asked about as any such move's is.
-  - **One step out of a run** is the splice (Shift, with a drag or Alt+arrows): the node alone, taken out of its
-    chain and put in where it lands, asked first. A plain move of one node out of a run could only ever split it
-    (up, it carries the steps it works on; down, it pushes the steps working on it), so what a maker means by taking
-    one step out is the splice. While dragging, the rows lifted show which: the whole run, or with Shift the one
-    row; and the legend says so ("holding the whole run of 3: Shift for this node alone, spliced").
+  - **One node without its run** can be moved two ways. **As it is** (Ctrl+Shift, Cmd+Shift on a Mac, with a drag
+    or the arrows: `MoveMode.Carry`, the plain move of the one node, as the assistants' `move` is): nothing is
+    re-linked, what it uses is carried up and what uses it pushed down, so the run may be left split, its rail broken
+    where it is, with every input as it was. **Spliced** (Shift with a drag, Alt+Shift with the arrows): taken out of
+    its chain and put in where it lands, asked first. A maker may want either, so both stay; the whole run is only
+    the plain move's default. While dragging, the rows lifted show which is about to move (the whole run, or the one
+    row), and the legend names all three ("holding the whole run of 3: Ctrl+Shift for this node alone, as it is;
+    Shift for it alone, spliced"). The modifier is *proposed* (C15).
+  - **A step passes a whole run** (the review of #186): a plain step of a run, or of a node in none, passes the whole
+    of the next run in its way rather than one node of it, so no step leaves another run split; only where part of
+    that run is what the nodes moved need above them, or needs them below, does it pass the one node, as a node alone
+    would. A run dropped in the middle of another lands past the whole of it.
   - **Alt+Up and Alt+Down** do what a drag does, the whole run a step; **Alt+Right** and **Alt+Left** take the run
     into the block above its head, or out of its block.
   - **What is said:** where more than the node held moved, how many and which: "Moved 3 nodes, the whole run eased is
-    in: plate, eased, softened. To move eased on its own, hold Shift to splice it." (the last sentence only where it
-    can be spliced), and "Moved 3 nodes: the run eased is in (plate, eased) and, with it, size." where something was
-    carried too.
+    in: plate, eased, softened. To move eased without its run: Ctrl+Shift with the arrows or as you drag moves it as
+    it is; Shift splices it." (the splice only where it can be spliced), and "Moved 3 nodes: the run eased is in
+    (plate, eased) and, with it, size." where something was carried too, a drop saying the same as the steps it took.
+    The question asked first, where what a block gives changes, names the run: "Move 2 nodes, the whole run eased is
+    in (plate, eased)? parts's shape will be eased instead."
   - **The assistants' `move`** stays a move of the one node it names, carrying only what the order requires, and its
     reply says what came with it. An assistant names nodes, not what the list draws, and nothing moves for it that it
     didn't ask for or isn't told of.

@@ -120,10 +120,14 @@ how to use it all.
   (Until now such moves were refused without Shift, and a group's shape changed with no word.)
 - **A run moves whole.** Grab a run of joined steps (a plate, its fillet, its chamfer) by any of its rows, or move one
   of them with Alt and the arrows, and the whole run goes, head and tail, in its order, still changing no input; before,
-  a run dragged by its middle left its head behind. While dragging, every row of the run lifts, and the legend says
-  "holding the whole run of 3: Shift for this node alone, spliced". Afterwards Swarf says how many moved: "Moved 3
-  nodes, the whole run eased is in: plate, eased, softened. To move eased on its own, hold Shift to splice it." The run
-  is what the rail joins, inside its own block. The assistants' `move` still moves the one node it names.
+  a run dragged by its middle left its head behind. A step that meets another run passes the whole of it, so no run is
+  left split on the way. While dragging, every row of the run lifts, and the legend says "holding the whole run of 3:
+  Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced". Afterwards Swarf says how many moved, and
+  how to move one alone: "Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased without its
+  run: Ctrl+Shift with the arrows or as you drag moves it as it is; Shift splices it." The run is what the rail joins,
+  inside its own block. The assistants' `move` still moves the one node it names.
+- **Ctrl+Shift moves one node as it is** (Cmd+Shift on a Mac): with the arrows, or held while dragging, the node goes
+  alone, nothing re-linked, every input as it was, even where that leaves its run split.
 - **Shift splices.** In place of moving a node on its own, re-linking whatever worked on the node before, Shift takes
   the node out of its chain as deleting it would (what used it is handed what it worked on) and puts it in where it
   lands as adding it there would (it works on the node before its new place and takes that node's place below). It is

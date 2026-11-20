@@ -210,22 +210,30 @@ different function under the same name, the copied one comes too, under a free n
 Select a node and press **Alt+Up** or **Alt+Down** (**Option** on a Mac) to move it within its block. If it's part of
 a **run** (nodes joined by the rail, each working on the one before), the **whole run** moves with it, head and tail,
 in its order: what you see as one thing moves as one thing, whichever of its nodes you move it by. Swarf says so:
-"Moved 3 nodes, the whole run eased is in: plate, eased, softened."
+"Moved 3 nodes, the whole run eased is in: plate, eased, softened. To move eased without its run: Ctrl+Shift with the
+arrows or as you drag moves it as it is; Shift splices it."
 
 A move never changes what any node uses: every input stays as it was. A node can't sit above what it uses, so what
 has to move with it comes too: going up, it collects the nodes it uses as it passes them; going down, it pushes along
-the nodes that use it. The rail is only a picture of which nodes work on the one before: move a node between two that
-it joins, and the rail between them goes while the lower node's input stays what it was, now named in its row.
+the nodes that use it. The rail is only a picture of which nodes work on the one before: put a node between two that
+it joins (alone, as it is: below), and the rail between them goes while the lower node's input stays what it was, now
+named in its row.
 
 What counts as the run is exactly what the rail joins, inside the node's own block. A Number between two steps breaks
 it, as the rail shows, and so does a second node working on the same one as the first. Inside a group, a loop or an
 If, a run is that block's own: the node holding the block stays where it is.
 
-**To move one node out of its run on its own**, splice it: hold **Shift** (below).
+A step that meets another run passes the whole of it, so moving never leaves another run split on the way, unless
+part of that run is what yours needs above it (or needs yours below it); then it passes only the node in its way.
+
+**To move one node without its run**, there are two ways. Add **Ctrl+Shift** (**Cmd+Shift** on a Mac) to the arrows,
+or hold it while dragging, to move the node **as it is**: nothing is re-linked, so the run it leaves may be split,
+its rail broken where the node was, while every input stays as it was. Or **splice** it, with **Shift** (below), so
+the chain closes behind it.
 
 What a block gives is its last node (an If's branch, a loop's body, a function), its last shape (a group), or its
 items in order (a list). A move that changes that asks first, naming it: "Move box2? test's then branch will give
-eased instead."
+eased instead." Moving a run, it names the run: "Move 2 nodes, the whole run eased is in (plate, eased)? …"
 
 **Splicing.** Add **Shift** (**Alt+Shift+Up** and **Alt+Shift+Down**) to **splice** the node instead: take it alone
 out of its run and its chain, and put it into the chain where it lands. Taken out, what used it is handed what it worked on, as deleting
@@ -247,7 +255,8 @@ on another solid, change edges1's Of." Do that, in the Edges node's inspector, o
 
 You can also **drag** a node, and it pushes its way through the graph as you go: the nodes it passes slide the other
 way, and whatever has to come with it comes along, so what you see is what you'll get when you let go. Grab any row of
-a run and the **whole run lifts** and moves together; the legend under the graph says "holding the whole run of 3".
+a run and the **whole run lifts** and moves together; the legend under the graph says "holding the whole run of 3",
+and names the keys that take the node alone instead.
 It takes a little push to get past each node. While you drag, the nodes it's related to are tinted: **blue** for what
 else it uses, **green** for what uses it, fainter when that's through other nodes. A block whose result would change turns **amber**, and Swarf asks about it when you let go. If it can't
 go further, the node in the way turns red and a note at the bottom says why.
@@ -264,12 +273,12 @@ go further, the node in the way turns red and a note at the bottom says why.
 
 Hold **Shift** while dragging (you can press or let go of it at any point) to take the node you grabbed out of its run
 on its own and splice it where you let go: only its row stays lifted, the rest of the run drops back into place, the
-nodes whose input would change turn **amber**, and Swarf asks about them when you let go. Let go of Shift and the
-whole run lifts again.
+nodes whose input would change turn **amber**, and Swarf asks about them when you let go. Hold **Ctrl+Shift**
+(**Cmd+Shift**) instead to take the node alone as it is, nothing re-linked. Let go and the whole run lifts again.
 
 **Alt+Right** moves a node, with its run, into the block of the node above the run, at the end, and **Alt+Left** moves
 it out of its block, to just after the node that held it; nodes that use it in that block come out after it. Add **Shift** to splice it
-in or out instead. References keep working: a node moved into a group is reached from outside as `group.node` (Swarf
+in or out instead, or use **Ctrl+Shift+Right** and **Ctrl+Shift+Left** to take the node in or out alone, as it is. References keep working: a node moved into a group is reached from outside as `group.node` (Swarf
 names it, if it had no name), one moved into a list as `list[2]`, and moving it out makes them plain again. Inside an
 If or a loop there's no way to reach a node from outside, so a plain move that would leave a node outside unable to
 reach it is refused, saying which; splice it in instead, and what used it is handed what it worked on.
