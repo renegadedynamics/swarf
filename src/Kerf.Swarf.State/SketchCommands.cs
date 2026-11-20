@@ -13,11 +13,24 @@ public static partial class SketchCommands
     // How near a line must be to horizontal or vertical to be made so, as it's drawn.
     private const double SquareWithin = 4;
 
-    /// <summary>Starts sketch mode on a sketch node, selecting it.</summary>
+    /// <summary>Starts sketch mode on a sketch node, selecting it. A sketch with nothing drawn in it yet (a new one, D11 of
+    /// docs/format-4.md) says what to do first, as nothing is there to select.</summary>
     public static AppState Enter(AppState s, NodeId node) =>
-        s.Graph.Find(node) is { Node.Operation: Flow.Sketch }
-            ? s with { Selected = node, Sketching = new SketchMode(node, SketchTool.Select, [], [], false), Picked = new HashSet<ElementRef>(), Inspecting = null }
+        s.Graph.Find(node) is { Node: { Operation: Flow.Sketch } sketch }
+            ? s with
+            {
+                Selected = node,
+                Sketching = new SketchMode(node, SketchTool.Select, [], [], false)
+                {
+                    Said = Core.Sketching.SketchNodes.NodesOf(sketch).Any(n => Core.Sketching.SketchNodes.InSketchOnly(n.Operation)) ? null : new SketchSaid(EmptyHint, false),
+                },
+                Picked = new HashSet<ElementRef>(), Inspecting = null,
+            }
             : s;
+
+    /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start.</summary>
+    public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line (L), Rectangle (R), Circle (C), Arc (A), Point (P) or another " +
+                                    "on the bar; click the origin to start from it. Or add a starter shape (Rectangle, Circle, Slot) from the palette.";
 
     /// <summary>
     /// The sketch to draw for the selected node: the node itself if it's a sketch, the sketch a node
@@ -44,6 +57,50 @@ public static partial class SketchCommands
     }
 
     public static AppState Exit(AppState s) => s.Sketching is null ? s : s with { Sketching = null };
+
+    /// <summary>
+    /// The plane a sketch is drawn on (D11 of docs/format-4.md), where its own XY is in the model: what sketch mode draws
+    /// on and looks square at, and where the view draws the sketch's marks. As its last result put it, where it has one;
+    /// else from its plane argument as it stands (a standard plane, moved or not; a face, by its frame; a plane node), so a
+    /// sketch whose solve failed is still drawn where it is. XY where nothing can be worked out yet (the node's own error
+    /// then says why).
+    /// </summary>
+    public static Kerf.Modeling.Plane Frame(AppState s, NodeId sketch)
+    {
+        if (s.ResultOf(sketch) is Core.Values.SketchValue { Frame: { } frame })
+        {
+            return frame;
+        }
+
+        if (s.Graph.Find(sketch)?.Node is not { } node)
+        {
+            return Kerf.Modeling.Plane.XY;
+        }
+
+        return FrameOf(node.Arguments.GetValueOrDefault("plane")) ?? Kerf.Modeling.Plane.XY;
+
+        Kerf.Modeling.Plane? FrameOf(Core.Graphs.Argument? argument)
+        {
+            Core.Values.Value? value = argument switch
+            {
+                null => Core.Values.PlaneValue.Named("XY"),
+                Core.Graphs.Literal { Value: var v } => v,
+                Core.Graphs.Selector selector => Selectors.Selection(s, sketch, selector),
+                Core.Graphs.NodeReference r => s.ResultOf(r.Node),
+                Core.Graphs.Call { Operation: PlaneArguments.Offset } c when c.Arguments.GetValueOrDefault("plane") is var inner &&
+                    FrameOf(inner) is { } start && c.Arguments.GetValueOrDefault("distance") is { } distance &&
+                    Literals.Value(distance, Registry.Default) is Core.Values.NumberValue d =>
+                    new Core.Values.PlaneValue(start.Offset(d.Number)),
+                _ => null,
+            };
+            return value switch
+            {
+                Core.Values.PlaneValue p => p.Plane,
+                Core.Values.FacesValue f => (Planes.PlaneOf(f.Faces, "Plane") as Core.Values.PlaneValue)?.Plane,
+                _ => null,
+            };
+        }
+    }
 
     /// <summary>
     /// What's selected in the view, and so in the graph (docs/sketch-nodes.md: two ways into the same thing): the node of

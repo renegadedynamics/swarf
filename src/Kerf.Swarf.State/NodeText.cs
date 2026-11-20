@@ -184,7 +184,7 @@ public static class NodeText
 
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
-            if (p.Name is "origin" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
+            if (p.Name is "align" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
             {
                 if (placed.Choice != (p.Default as ChoiceValue)?.Choice)
                 {

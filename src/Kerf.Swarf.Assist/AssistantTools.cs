@@ -263,6 +263,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 break;
             }
 
+            case SketchValue k when k.Sketch.Bounds().IsEmpty:
+                // Nothing drawn yet (D11): no bounds to give.
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: {k.Summary}, nothing drawn in it yet.");
+                break;
             case SketchValue k:
             {
                 var b = k.Sketch.Bounds();

@@ -130,10 +130,9 @@ public static class Commands
 
         var version = op.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) ? 1 : op.Version;
         var node = Node.Create(op.Id, version, [.. arguments]);
-        node = Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
-
-        // A new sketch starts as a 40 × 20 rectangle, fully constrained, to draw over (docs/sketch-nodes.md).
-        return op.Id == Flow.Sketch && Core.Sketching.SketchNodes.WithText(node, Core.Sketching.Drawing.Rectangle) is ({ } sketch, null) ? sketch : node;
+        // A new sketch starts empty (D11 of docs/format-4.md): nothing is drawn for the maker, and sketch mode says what to
+        // do first. (It started as a 40 × 20 rectangle, to delete.)
+        return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
     }
 
     /// <summary>
@@ -1491,6 +1490,12 @@ public static class Commands
         if (BuiltIn.IsSelectorNode(operation))
         {
             node = Node.Create(op.Id, op.Version, ("select", selector));
+        }
+        else if (op.Id == Flow.Sketch && of == Selects.Faces)
+        {
+            // A sketch on the face picked (D11 of docs/format-4.md): the face is its plane, by the face's frame, and it
+            // starts empty. A sketch has no base, so nothing below changes (D2 rule 5).
+            node = Node.Create(op.Id, op.Version, ("plane", selector)).WithBlocks([.. Flow.BlocksOf(op.Id).Select(b => Block.Of(b))]);
         }
         else
         {

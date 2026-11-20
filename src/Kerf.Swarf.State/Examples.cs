@@ -101,10 +101,10 @@ public static class Examples
         var boss = Node("part.cylinder", ("diameter", Mm(26)), ("height", Mm(18))).WithName("boss");
         var body = Node("op.join", ("target", Ref(corners)), ("tool", Ref(boss)));
         // Centred on the origin, so it reaches below the bed as far as above: a tool that goes right through (D13).
-        var bore = Node("part.cylinder", ("diameter", Mm(14)), ("height", Mm(60)), ("origin", Centred)).WithName("bore");
+        var bore = Node("part.cylinder", ("diameter", Mm(14)), ("height", Mm(60)), ("align", Centred)).WithName("bore");
         var bored = Node("op.cut", ("target", Ref(body)), ("tool", Ref(bore)));
         var rounded = Node("op.fillet", ("edges", Edges(bored, Selectors.Top)), ("radius", Mm(1.5)));
-        var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("origin", Centred)).WithName("slot");
+        var slot = Node("part.box", ("length", Mm(40)), ("width", Mm(6)), ("height", Mm(20)), ("align", Centred)).WithName("slot");
         var placed = Node("op.move", ("shape", Ref(slot)), ("by", Literals.Vector(0, -18, 0)));
         var bracket = Node("op.cut", ("target", Ref(rounded)), ("tool", Ref(placed))).WithName("bracket");
         return Made(nameof(Bracket), Graph.Of(plate, corners, boss, body, bore, bored, rounded, slot, placed, bracket));
@@ -112,7 +112,8 @@ public static class Examples
 
     /// <summary>
     /// Sketching (C20; docs/sketch-nodes.md, part 3): a link from the palette's starter sketches, a slot with a circle cut
-    /// at one end, extruded; then a rounded rectangle placed on its top face and joined, as a boss.
+    /// at one end, extruded; then a rounded rectangle drawn on its top face (D11: the face is the sketch's plane) and joined,
+    /// as a boss.
     /// </summary>
     public static Graph SketchedLink()
     {
@@ -125,13 +126,13 @@ public static class Examples
         var cut = Node("op.cut", ("target", Ref(outline)), ("tool", Ref(hole))).WithName("profile");
         var link = Node("op.extrude", ("profile", Ref(cut)), ("distance", Mm(8))).WithName("link");
         var top = Node(BuiltIn.SelectFaces, ("select", Selectors.Make(Selects.Faces, Selectors.Top, Ref(link))));
-        var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithName("boss");
-        // On the link's top face, by its frame (D10): over the model's origin, which is the slot's middle.
-        var onTop = Node("sketch.place", ("sketch", Ref(boss)), ("plane", Ref(top)));
+        // Drawn on the link's top face, by the face's frame (D10, D11): its origin over the model's origin, which is the
+        // slot's middle.
+        var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.RoundedRectangle(14, 10, 3)).WithArgument("plane", Ref(top)).WithName("boss");
         // The boss, joined to the link in the same node.
-        var raised = Node("op.extrude", ("profile", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
+        var raised = Node("op.extrude", ("profile", Ref(boss)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))),
                          ("target", Ref(link))).WithName("part");
-        return Made(nameof(SketchedLink), Graph.Of(outline, circle, hole, cut, link, top, boss, onTop, raised));
+        return Made(nameof(SketchedLink), Graph.Of(outline, circle, hole, cut, link, top, boss, raised));
     }
 
     /// <summary>
@@ -189,7 +190,7 @@ public static class Examples
         var plate = Node("part.box", ("length", Of(inputs, "length")), ("width", Of(inputs, "width")), ("height", Of(inputs, "thickness"))).WithName("plate");
         var corners = Node("op.fillet", ("edges", Edges(plate, Upright)), ("radius", Of(inputs, "corner")));
         // Centred, and longer than the plate is thick, so it goes right through.
-        var bore = Node("part.cylinder", ("diameter", Of(inputs, "hole")), ("height", Of(derived, "bore_length")), ("origin", Centred)).WithName("bore");
+        var bore = Node("part.cylinder", ("diameter", Of(inputs, "hole")), ("height", Of(derived, "bore_length")), ("align", Centred)).WithName("bore");
         var spacer = Node("op.cut", ("target", Ref(corners)), ("tool", Ref(bore))).WithName("spacer");
         return Made(nameof(Spacer), Graph.Of(inputs, derived, plate, corners, bore, spacer));
     }
@@ -206,7 +207,7 @@ public static class Examples
         static Node Number(string name, Argument value) => Node("value.number", ("value", value)).WithName(name);
 
         // The function: cut a hole of a radius from a shape, moved by a vector.
-        var cylinder = Node("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30)), ("origin", Centred));
+        var cylinder = Node("part.cylinder", ("diameter", new Input("diameter")), ("height", Mm(30)), ("align", Centred));
         var moved = Node("op.move", ("shape", Ref(cylinder)), ("by", new Input("at")));
         var cut = Node("op.cut", ("target", new Input("shape")), ("tool", Ref(moved)));
         var hole = new Function("fn.hole", "Hole",
