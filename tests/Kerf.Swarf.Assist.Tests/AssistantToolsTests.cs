@@ -107,6 +107,28 @@ public sealed class AssistantToolsTests
     }
 
     [Fact]
+    public async Task Check_and_describe_give_the_code_what_to_try_where_and_what_waits()
+    {
+        // D17: in a form an assistant can act on. The fillet's error, its code, what to try, the edges by number and
+        // place, Kerf's words marked as Kerf's, and the node that waits on it.
+        var (_, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40"), ("width", "30"), ("height", "20")), cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges()"), ("radius", "20 mm")), name: "round", cancellationToken: Token);
+        await tools.Add("op.move", Args(("by", "(1, 0, 0)")), name: "moved", cancellationToken: Token);
+        var check = (await tools.Check(Token)).Split('\n');
+        Assert.StartsWith("ERROR at 2 (round): A fillet of radius 20 mm is too large for all 12 of its edges", check[0]);
+        Assert.EndsWith("(modeling.fillet-failed)", check[0].TrimEnd());
+        Assert.StartsWith("  Try: Make the radius smaller", check[1]);
+        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0);", check[2]);
+        Assert.StartsWith("  Kerf: The fillet with a radius of 20 is too large", check[3]);
+        Assert.Equal("  Not run until it's fixed: 3 (moved).", check[4].TrimEnd());
+
+        var described = await tools.Describe("round", Token);
+        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10).", described);
+        Assert.Contains("  Kerf: The fillet with a radius of 20", described);
+    }
+
+    [Fact]
     public async Task Nodes_are_found_by_name_or_by_place_in_blocks_and_functions()
     {
         var w = new FileWorkspace(Examples.HolePlate());
