@@ -417,7 +417,7 @@ public static class McpTools
         {
             var of = kinds[0] == ElementKind.Edge ? Selects.Edges : Selects.Faces;
             var shape = Shown.ShapeOf(s.ResultOf(from))!;
-            var found = SelectorSearch.Suggest(shape, of, numbers, count: 3);
+            var found = Selectors.MadeByFirst(s, from, shape, of, numbers, SelectorSearch.Suggest(shape, of, numbers, count: 3));
             var word = of == Selects.Edges ? "edges" : "faces";
             lines.Add(found.Count == 0
                 ? $"No selector picks exactly these; by number (which Swarf warns about): {word}(@{Addresses.Of(s.Graph, from)}: .Numbered({string.Join(", ", numbers)}))."

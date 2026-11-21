@@ -423,7 +423,7 @@ public static class NodeText
     /// <param name="quiet">Whether the node before may be left out: where it is what the row's lead works on.</param>
     public static string Selector(Graph graph, Registry registry, NodeId? from, Selector selector, bool nameBefore = false, bool quiet = true)
     {
-        var text = Selectors.Describe(selector.Steps, selector.Selects);
+        var text = Selectors.Describe(selector.Steps, selector.Selects, graph);
         var shape = selector.Of;
         var before = from is { } at ? Tree.Before(graph, at) : null;
         if (!nameBefore && quiet && shape is NodeReference r && r.Node == before)

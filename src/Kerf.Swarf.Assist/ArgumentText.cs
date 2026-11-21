@@ -326,6 +326,14 @@ public static partial class ArgumentText
         }
 
         var given = Parse(graph, parameter, text, from);
+        if (ReferenceEquals(parameter, SelectorStep.MakerParameter))
+        {
+            // A made-by step names what made the faces, which only a node is (F14): never a path into one, nor an input.
+            return given is { Target: { } maker, Path: null or { Count: 0 } }
+                ? new NodeReference(maker)
+                : throw new AssistException($"The step .MadeBy(…) names a node, as @cut1; not \"{text}\".");
+        }
+
         return given.Target is { } target
             ? given.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
             : given.Argument ?? throw new AssistException(ReferenceEquals(parameter, SelectorStep.TakeParameter)

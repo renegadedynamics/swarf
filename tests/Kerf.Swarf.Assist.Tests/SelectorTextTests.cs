@@ -120,6 +120,10 @@ public sealed class SelectorTextTests
         { "rounded", "edges", "edges(@block: .Near(15, 0, 5))", "edges(@block: .Near(15 mm, 0 mm, 5 mm))" },
         { "rounded", "edges", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))" },
         { "eased", "edges", "edges(@stepped: .ParallelTo(@pivot))", "edges(@stepped: .ParallelTo(@pivot))" },
+        // What a node made (F14), the node by name, before another step and after one.
+        { "rounded", "edges", "edges(@block: .MadeBy(@block))", "edges(@block: .MadeBy(@block))" },
+        { "rounded", "edges", "edges(@block: .MadeBy( @block ).ParallelTo(Axis.Z))", "edges(@block: .MadeBy(@block).ParallelTo(Axis.Z))" },
+        { "hollow", "openings", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))" },
         // No steps, which is all of them; and no rule yet, which is none, and never the same thing.
         { "rounded", "edges", "edges(@block)", "edges(@block)" },
         { "rounded", "edges", "edges(@block:)", "edges(@block)" },
@@ -271,7 +275,20 @@ public sealed class SelectorTextTests
         Assert.Contains("Radius", await Refused("rounded", "radius", "edges(@block: .ParallelTo(Axis.Z))"));
         // An Edges node holds a selector, not another node's selection.
         Assert.Contains("holds a selector", await Refused("uprights", "select", "@block"));
+        // A made-by step names a node (F14): not a path into one, nor a function's input.
+        Assert.Contains("The step .MadeBy(…) names a node, as @cut1; not \"@design.body\"", await Refused("rounded", "edges", "edges(@design.body: .MadeBy(@design.body))"));
+        Assert.Contains("names a node", await Refused("softened", "edges", "edges(input(shape): .MadeBy(input(shape)))"));
         Assert.Same(before, w.State.Graph);
+    }
+
+    [Fact]
+    public async Task What_a_made_by_step_can_t_say_is_the_node_s_error_in_the_tools_reply()
+    {
+        // Of the block, naming the bore: another shape, which Swarf can't yet follow, said as the node's error.
+        var (_, tools) = await Scene(NumberUnit.Millimetre);
+        var said = await tools.Set("rounded", Args(("edges", "edges(@block: .MadeBy(@bore))")), Token);
+        Assert.Contains("swarf.made-by-elsewhere", await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Contains("Swarf can't yet follow the edges bore made", said + await tools.Check(Token), StringComparison.Ordinal);
     }
 
     [Fact]
