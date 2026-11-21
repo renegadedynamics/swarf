@@ -88,12 +88,29 @@ public static partial class SketchCommands
         }
 
         var join = at is { } point ? DropJoin(s, grab, point, tolerance, snapping) : null;
-        return Edit(s, grab.Node, (sketch, ids) =>
+        string? unjoined = null;
+        var done = Edit(s, grab.Node, (sketch, ids) =>
         {
             var moved = SketchNodes.WithPositions(sketch, grab.Solution, ids);
-            return join is not { Line: { } line } ? moved
-                : SketchNodes.Add(moved, [line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
+            if (join is not { Line: { } line })
+            {
+                return moved;
+            }
+
+            var added = SketchNodes.Add(moved, [line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length);
+            unjoined = added.Sketch is null ? added.Problem ?? "the sketch wouldn't take it as it is" : null;
+            return added.Sketch ?? moved;
         });
+
+        // A join the sketch won't take (a file's point called origin, two things of one name) is never dropped in silence:
+        // the move is kept, and why it isn't joined is said, as a shape that isn't drawn is (AddHeld).
+        if (unjoined is { } refusal && done.Sketching is { } mode && !ReferenceEquals(done.Graph, s.Graph))
+        {
+            var cause = System.Text.RegularExpressions.Regex.Replace(refusal, @"^Line \d+: ", "").TrimEnd('.');
+            return Said(done, mode, $"Moved, but not joined: {cause}.", problem: true);
+        }
+
+        return done;
     }
 
     /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it; or,

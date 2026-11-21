@@ -377,6 +377,8 @@ public sealed partial class SketchSolveTests
     // gone that nothing is held to, and a hole left on the other side of an edge, at (-30, 0) with the edge at x = -20), and checked by hand: the hole 10 mm in from a 60 × 30 plate's left and
     // front edges at (-20, -5); the ring about the boss's rim at (5, 3); the circle 10 mm from the box's left bottom edge
     // at x = -10; and each failure by its code.)
+    // (21 November 2026: Kerf's warning that curves enclose nothing, in a drawn sketch, is said in Swarf's words with what
+    // to do; the three cases holding it were given those words by hand, nothing else changed.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

@@ -197,6 +197,11 @@ public static class Explain
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
+        // A drawn sketch's open curves beside its faces (Kerf names them; ConstrainedSketches keeps them as open curves): a
+        // helper line, or a gap in an outline.
+        new([Operations.Flow.Sketch], ["modeling.curves-enclose-nothing"], _ =>
+            ("Some of the sketch's curves enclose nothing, so they make no face.",
+             "If one is a helper line, make it Construction (select it and choose Construction). If it's meant to be part of an outline, close the outline: join its ends to the curves next to it.")),
         new([], ["modeling.curves-left-out"], c =>
             ($"Some curves enclose nothing and were left out of the {c.Noun}.", "Close the gap in the outline they belong to, or make them construction.")),
         new([], ["modeling.loop-touches-itself"], _ => ("An outline touches itself, so it bounds no single face.", "Draw it as two outlines, or use a Regions node.")),

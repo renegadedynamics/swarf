@@ -46,7 +46,8 @@ to it. Join ends that are apart (drag one onto the other); trim back to a crossi
 a Regions node, below, to take the areas the curves enclose as they are.
 
 **Curves that cross where they aren't joined**, in a sketch with faces, are warned about too: a sketch's faces are the
-areas its curves enclose between the crossings, so an outline dragged through itself becomes those pieces. If that's
+areas its curves enclose between the crossings (where only an open helper line crosses, they're as drawn), so an outline
+dragged through itself becomes those pieces. If that's
 what you want, leave it; else move the curves apart, make a helper line Construction, or trim away the piece you don't
 want. Construction lines may cross anything, and curves that only touch say nothing.
 
