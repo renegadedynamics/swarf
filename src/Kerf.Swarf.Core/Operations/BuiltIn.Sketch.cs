@@ -104,6 +104,7 @@ public static partial class BuiltIn
             {
                 Documentation = "The plane the text is on: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face, by " +
                                 "the face's frame, as a Sketch's.",
+                PassesWarnings = true, // its warnings are the text's (OnPlane)
             },
         ],
         Output = ValueKind.Sketch,

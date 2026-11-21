@@ -2048,6 +2048,13 @@ with no version-1 files left to read. The kept files are in `tests/files/0.2`.
 - **Every operation's version is 1**, and code for older versions goes. `version` is written only when it isn't 1.
 - **Read strictly.** An unknown field, operation, parameter, choice key or step is an error naming it and where. A
   newer format is refused, as now. Nothing is skipped quietly.
+- **Two limits on nesting** (21 November 2026, not a change of form): blocks inside each other at most as deep as the
+  evaluator works them out (32; a function's body 31), and the file's JSON at most 256 levels (`GraphFile.MaxDepth`),
+  which a long expression meets (a sum of 125 terms alone; 85 inside twenty groups). Both counted by the walk that writes
+  the file, with nothing written (`GraphFile.Depths`), which the check every edit passes uses, so an edit past either
+  is refused, saying where and what to do, and nothing the store fills in takes a graph past them. A save also reads
+  back what it writes. A file whose blocks go deeper opens and says so; one whose JSON does is refused on opening. The
+  reader had JSON's default of 64, which the check never saw, so groups fifteen deep saved and then wouldn't open.
 - A parameter node is `"parameter": {}`, an object, so ranges, steps and labels for a customiser can be added to it.
 - New at the top: `"settings"` (D8's units, D18's export) and `"tables"` (D18). Not the versions of Swarf and Kerf
   that wrote the file: that would make every save after an upgrade a change to every file under version control.

@@ -217,17 +217,35 @@ public sealed class AppStore
         // and the assistants' alike (a state whose last undo step is the graph before it), before it is made. It is a
         // fault in Swarf if it happens, so it is refused and said, never made and found later when saving fails. A graph
         // put in whole (opened, or built by a test) isn't an edit, and one already refused stays editable: the rule is
-        // that an edit never turns a graph that saves into one that doesn't. It costs well under a millisecond on the
-        // largest example (EditCheckTests), so even a drag's many edits can afford it.
+        // that an edit never turns a graph that saves into one that doesn't. It is what reading checks, and the depths,
+        // counted by the walk that writes the file (GraphFile.Problem), so what saves is what opens. Nesting deeper than a
+        // file holds, or blocks deeper than Swarf works out, is the one refusal that isn't a fault: a maker can build it,
+        // and is told what to do instead. It costs well under a millisecond on the largest example (EditCheckTests), so
+        // even a drag's many edits can afford it.
+        if (!IsEdit(before, after) && edited && after.History.Undo.Count == 0 && Core.Files.GraphFile.AlreadyTooDeep(after.Graph, Registry) is { } deep)
+        {
+            // A graph put in whole (a file opened) that nests more deeply than Swarf works out: it opens, as nothing in it
+            // is lost, and says so once, here; the node where it is too deep says so too, once.
+            Noticed?.Invoke($"This model can't all be worked out as it is. {deep}");
+        }
+
         if (IsEdit(before, after))
         {
-            if (Core.Files.GraphFile.Fault(after.Graph, Registry) is not { } fault)
+            if (Core.Files.GraphFile.Problem(after.Graph, Registry) is not { } fault)
             {
                 _good = after.Graph;
             }
             else if (ReferenceEquals(_good, before.Graph) || Core.Files.GraphFile.Fault(before.Graph, Registry) is null)
             {
-                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault} This is a fault in Swarf; please report it.";
+                if (fault.IsLimit)
+                {
+                    // A limit of the file's that a maker can reach (nested too deeply to save): not a fault, so refused and
+                    // said plainly, with what to do.
+                    Refused?.Invoke($"Swarf didn't make that change: {fault.Message}");
+                    return null;
+                }
+
+                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault.Message} This is a fault in Swarf; please report it.";
                 if (Strict)
                 {
                     throw new InvalidOperationException(said);
@@ -455,8 +473,39 @@ public sealed class AppStore
     /// </summary>
     public Graph Filled(Graph graph) => Paid(graph);
 
-    // A graph with everything this store has paid given to it: what selectors are owed, and what sketches are.
-    private Graph Paid(Graph graph) => Core.Sketching.Snapshot.Filled(Selectors.Filled(graph, PaidAt), SnapshotAt);
+    // A graph with everything this store has paid given to it: what selectors are owed, and what sketches are. Never
+    // deeper than a file holds (GraphFile.Fits), as no edit may be: where all of it would be, each is given alone where
+    // it fits, and the rest is left owed (said as any memory not yet given is), so nothing the store does can make a
+    // document it couldn't save. A graph already too deep (put in whole) is given all of it, as it makes nothing worse.
+    private Graph Paid(Graph graph)
+    {
+        var all = Core.Sketching.Snapshot.Filled(Selectors.Filled(graph, PaidAt), SnapshotAt);
+        if (ReferenceEquals(all, graph) || Core.Files.GraphFile.Fits(all, Registry) || !Core.Files.GraphFile.Fits(graph, Registry))
+        {
+            return all;
+        }
+
+        var paid = graph;
+        foreach (var (place, _) in Selectors.All(graph).Where(s => s.Selector.IsOwed).ToList())
+        {
+            var one = Selectors.Filled(paid, (g, at, selector) => at == place ? PaidAt(g, at, selector) : null);
+            if (!ReferenceEquals(one, paid) && Core.Files.GraphFile.Fits(one, Registry))
+            {
+                paid = one;
+            }
+        }
+
+        foreach (var sketch in Core.Sketching.Snapshot.Owing(graph).Select(k => k.Id).ToList())
+        {
+            var one = Core.Sketching.Snapshot.Filled(paid, n => n.Id == sketch ? SnapshotAt(n) : null);
+            if (!ReferenceEquals(one, paid) && Core.Files.GraphFile.Fits(one, Registry))
+            {
+                paid = one;
+            }
+        }
+
+        return paid;
+    }
 
     // ----- What sketches are owed: their snapshots (D11, C20; Core.Sketching.Snapshot)
     //
@@ -1210,6 +1259,14 @@ public sealed class AppStore
                 }
 
                 Publish(finished: true);
+
+                // And said as the fault it is, through the fault boundary (C23), where it is logged with its stack: a fault
+                // in Swarf's own code (a sketch's solve, say) is never only a value on the nodes. Where nothing listens, the
+                // nodes still say it.
+                if (Faulted is { } faulted)
+                {
+                    _post(() => faulted(new SwarfFault(e, FaultDuring.Results, _time.GetUtcNow())));
+                }
             }
         });
     }

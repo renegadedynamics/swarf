@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -8,7 +9,12 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Files;
 
 /// <summary>A <c>.swarf</c> file that can't be read, saying where and why.</summary>
-public sealed class GraphFileException(string message) : Exception(message);
+public sealed class GraphFileException(string message) : Exception(message)
+{
+    /// <summary>Whether it is a limit of the file's, not a fault: what is nested more deeply than a file holds
+    /// (<see cref="GraphFile.MaxDepth"/>). A maker can build it; the edit that would is refused, saying what to do.</summary>
+    public bool IsLimit { get; init; }
+}
 
 /// <summary>
 /// The <c>.swarf</c> file (C13): JSON, UTF-8, readable and friendly to version control. It holds the format's version,
@@ -22,7 +28,7 @@ public sealed class GraphFileException(string message) : Exception(message);
 /// converted (owner, 19 November 2026).
 /// </para>
 /// </summary>
-public static class GraphFile
+public static partial class GraphFile
 {
     public const string Format = "swarf";
 
@@ -36,27 +42,55 @@ public static class GraphFile
     /// </summary>
     public const int Draft = 15;
 
+    /// <summary>
+    /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
+    /// other, together. A guard: the reader, the checks and the evaluator walk a graph by recursion, and a file nested
+    /// without end (made by hand, or hostile) would overflow the stack and end the app with no word said. Blocks meet
+    /// their own, lower limit first (<see cref="Evaluator.MaxBlocks"/>), so it is expressions that meet this. Counted by
+    /// the walk that writes a file (<see cref="Depths"/>), so the check every edit passes, the writer and the reader agree.
+    /// </summary>
+    public const int MaxDepth = 256;
+
+    // The writer's own limit is JSON's default: the walk refuses anything past MaxDepth before the writer would.
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+
+    private static readonly JsonDocumentOptions ReaderOptions = new() { MaxDepth = MaxDepth };
 
     // ----- Checking
 
     /// <summary>
-    /// Why the graph's file would be refused on opening (<see cref="GraphCheck"/>), or null if it wouldn't: for an edit
-    /// to be checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be
-    /// saved.
+    /// Why the graph's file couldn't be saved or would be refused on opening, or null if neither: for an edit to be
+    /// checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be saved and
+    /// opened again. It is what reading checks (<see cref="GraphCheck"/>), and the depths, counted by the walk that writes
+    /// the file (<see cref="Depths"/>): nested deeper than a file holds, or blocks deeper than the evaluator runs. A save
+    /// writes the file and reads it back as well, as the last line of defence.
     /// </summary>
-    public static string? Fault(Graph graph, Registry? registry = null)
+    public static string? Fault(Graph graph, Registry? registry = null) => Problem(graph, registry)?.Message;
+
+    /// <summary>The same as <see cref="Fault"/>, as the exception that says it: whether it is a limit
+    /// (<see cref="GraphFileException.IsLimit"/>) that a maker can reach, not a fault in Swarf.</summary>
+    public static GraphFileException? Problem(Graph graph, Registry? registry = null)
     {
+        registry ??= Registry.Default;
+        if (TooDeepIn(graph, registry) is { } deep)
+        {
+            return deep;
+        }
+
         try
         {
-            GraphCheck.Check(graph, registry ?? Registry.Default);
+            GraphCheck.Check(graph, registry);
             return null;
         }
         catch (GraphFileException e)
         {
-            return e.Message;
+            return e;
         }
     }
+
+    /// <summary>Whether the graph is within the depths a file holds and the evaluator runs (<see cref="Depths"/>): what a
+    /// fill must keep it to, as an edit must.</summary>
+    public static bool Fits(Graph graph, Registry? registry = null) => TooDeepIn(graph, registry ?? Registry.Default) is null;
 
     // ----- Writing
 
@@ -87,7 +121,44 @@ public static class GraphFile
                 $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it.");
         }
 
-        using var w = new Utf8JsonWriter(stream, WriterOptions);
+        // Written whole first, so a graph nested too deeply to save leaves the stream as it was, never half a file; then
+        // read back by the reader that opens files, so that Swarf never saves one it would refuse. Either refusal writes
+        // nothing; the second would be a fault in Swarf, said as one.
+        var bytes = Unchecked(graph, registry);
+        try
+        {
+            ReadChecked(bytes, registry);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new GraphFileException(
+                $"The graph wasn't saved, as Swarf couldn't open again what it would write: {e.Message} This is a fault in Swarf; please report it.");
+        }
+
+        stream.Write(bytes.Span);
+    }
+
+    // The graph's file, unchecked but for its depths: nested deeper than a file holds is refused, naming where.
+    private static ReadOnlyMemory<byte> Unchecked(Graph graph, Registry registry)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            try
+            {
+                WriteGraph(new Sink(json), graph, registry);
+            }
+            catch (TooDeep deep)
+            {
+                throw TooDeepToSave(deep);
+            }
+        }
+
+        return stream.GetBuffer().AsMemory(0, (int)stream.Length);
+    }
+
+    private static void WriteGraph(Sink w, Graph graph, Registry registry)
+    {
         w.WriteStartObject();
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
@@ -135,14 +206,35 @@ public static class GraphFile
                     if (input.Default is { } value)
                     {
                         w.WritePropertyName("default");
-                        WriteArgument(w, value, registry);
+                        try
+                        {
+                            WriteArgument(w, value, registry);
+                        }
+                        catch (Exceeded e)
+                        {
+                            throw new TooDeep([$"{Places.Function(f.Name, graph.Functions.ToList().IndexOf(f) + 1)}, input \"{input.Name}\", its default"], e.Blocks, e.Limit);
+                        }
                     }
 
                     w.WriteEndObject();
                 }
 
                 w.WriteEndArray();
-                WriteNodes(w, "nodes", f.Body, registry);
+                // A body is worked out one level in, its call's: so its blocks may go one fewer deep.
+                w.BlockLimit = Evaluator.MaxBlocks - 1;
+                try
+                {
+                    WriteNodes(w, "nodes", f.Body, registry);
+                }
+                catch (TooDeep inner)
+                {
+                    throw inner.In(Places.Function(f.Name, graph.Functions.ToList().IndexOf(f) + 1));
+                }
+                finally
+                {
+                    w.BlockLimit = Evaluator.MaxBlocks;
+                }
+
                 w.WriteEndObject();
             }
 
@@ -157,7 +249,7 @@ public static class GraphFile
     /// row by its key, each figure a number with the unit it was written in, and where the row comes from.
     /// <code>{"screws": {"M3": {"clearance": {"number": 3.4, "unit": "mm"}, …, "source": "ISO 273 medium; …"}}}</code>
     /// </summary>
-    private static void WriteTables(Utf8JsonWriter w, IEnumerable<Table> tables)
+    private static void WriteTables(Sink w, IEnumerable<Table> tables)
     {
         w.WriteStartObject();
         foreach (var table in tables)
@@ -188,7 +280,7 @@ public static class GraphFile
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
         {
-            WriteTables(w, tables);
+            WriteTables(new Sink(w) { Limited = false }, tables);
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
@@ -218,10 +310,64 @@ public static class GraphFile
         return ReadTables(reader.ReadToEnd());
     }
 
-    private static void WriteNodes(Utf8JsonWriter w, string property, IEnumerable<Node> nodes, Registry registry)
+    private static void WriteNodes(Sink w, string property, IEnumerable<Node> nodes, Registry registry)
     {
         w.WriteStartArray(property);
+        var position = 0;
         foreach (var node in nodes)
+        {
+            position++;
+            try
+            {
+                WriteNode(w, node, registry);
+            }
+            catch (Exceeded e)
+            {
+                throw new TooDeep([Places.Node(node.Name, position)], e.Blocks, e.Limit);
+            }
+            catch (TooDeep inner)
+            {
+                throw inner.In(Places.Node(node.Name, position));
+            }
+        }
+
+        w.WriteEndArray();
+    }
+
+    // One node: counted, where only counting, by what it counted to before if it has been (a node is immutable, so its
+    // depths below where it starts are its own); and a node with blocks is a level of blocks to the evaluator.
+    private static void WriteNode(Sink w, Node node, Registry registry)
+    {
+        if (w.Counting && w.Remember && Counts.TryGetValue(node, out var known))
+        {
+            w.Reach(w.Depth + known.Json, w.Blocks + known.Blocks);
+            return;
+        }
+
+        var (depth, blocks, deepest, deepestBlocks) = (w.Depth, w.Blocks, w.Deepest, w.DeepestBlocks);
+        (w.Deepest, w.DeepestBlocks) = (depth, blocks + (Evaluator.MaxBlocks - w.BlockLimit));
+        var flow = registry.Find(node.Operation) is { } operation && Flow.HasBlocks(operation);
+        if (flow)
+        {
+            w.IntoBlocks();
+        }
+
+        WriteNodeItself(w, node, registry);
+        if (flow)
+        {
+            w.OutOfBlocks();
+        }
+
+        var counted = new Counted(w.Deepest - depth, w.DeepestBlocks - (blocks + (Evaluator.MaxBlocks - w.BlockLimit)));
+        (w.Deepest, w.DeepestBlocks) = (Math.Max(deepest, w.Deepest), Math.Max(deepestBlocks, w.DeepestBlocks));
+        if (w.Counting && w.Limited)
+        {
+            Counts.AddOrUpdate(node, counted);
+        }
+    }
+
+    private static void WriteNodeItself(Sink w, Node node, Registry registry)
+    {
         {
             w.WriteStartObject();
             w.WriteString("id", node.Id.Value);
@@ -261,13 +407,11 @@ public static class GraphFile
 
             w.WriteEndObject();
         }
-
-        w.WriteEndArray();
     }
 
     // Every operation is at version 1 in format 4, so a version is written only when one has risen (D16): a file
     // doesn't repeat what every node says.
-    private static void WriteVersion(Utf8JsonWriter w, int version)
+    private static void WriteVersion(Sink w, int version)
     {
         if (version != 1)
         {
@@ -276,7 +420,7 @@ public static class GraphFile
     }
 
     // Arguments in the parameters' order where the operation is known, else by name, so files diff well.
-    private static void WriteArguments(Utf8JsonWriter w, string operation, ISchematiqDictionary<string, Argument> arguments, Registry registry)
+    private static void WriteArguments(Sink w, string operation, ISchematiqDictionary<string, Argument> arguments, Registry registry)
     {
         var order = registry.Find(operation)?.Parameters.Select(p => p.Name).ToList() ?? [];
         var names = arguments.Keys.OrderBy(n => order.IndexOf(n) is var i and >= 0 ? i : int.MaxValue).ThenBy(n => n, StringComparer.Ordinal);
@@ -290,7 +434,7 @@ public static class GraphFile
         w.WriteEndObject();
     }
 
-    private static void WriteArgument(Utf8JsonWriter w, Argument argument, Registry registry)
+    private static void WriteArgument(Sink w, Argument argument, Registry registry)
     {
         switch (argument)
         {
@@ -380,7 +524,7 @@ public static class GraphFile
     ///  "expect": {"count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0], "size": [30, 20, 10], "mean": [0, 0, 0]},
     ///  "elements": [{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}, …]}}</code>
     /// </summary>
-    private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
+    private static void WriteSelector(Sink w, Selector selector, Registry registry)
     {
         w.WriteStartObject();
         w.WriteString("select", selector.Selects == Selection.Selects.Edges ? "edges" : "faces");
@@ -490,7 +634,8 @@ public static class GraphFile
             if (expect.Shape is { } shape)
             {
                 w.WritePropertyName("shape");
-                w.WriteRawValue(expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape));
+                // {"centre": […], "size": […], "mean": […]}: two levels.
+                w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
             }
 
             if (expect.Elements is { } elements)
@@ -500,8 +645,9 @@ public static class GraphFile
                 {
                     // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
                     // before a raw one.
-                    w.WriteRawValue($"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
-                                    $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}");
+                    // {"type": …, "at": […], …, "facing": [[…], …]}: three levels.
+                    w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
+                                          $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}", 3);
                 }
 
                 w.WriteEndArray();
@@ -510,7 +656,7 @@ public static class GraphFile
             if (expect.Box is { } box)
             {
                 w.WritePropertyName("box");
-                w.WriteRawValue(Compact(box));
+                w.WriteRawValue(() => Compact(box), 2);
             }
 
             if (expect.Pass is { } pass)
@@ -544,7 +690,7 @@ public static class GraphFile
 
     private static string Number(double x) => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
+    private static void WriteNumbers(Sink w, string name, double[] numbers)
     {
         w.WriteStartArray(name);
         foreach (var x in numbers)
@@ -555,7 +701,7 @@ public static class GraphFile
         w.WriteEndArray();
     }
 
-    private static void WriteLiteral(Utf8JsonWriter w, Literal literal)
+    private static void WriteLiteral(Sink w, Literal literal)
     {
         w.WriteStartObject();
         switch (literal.Value)
@@ -657,6 +803,28 @@ public static class GraphFile
         }
     }
 
+    // Whether JSON nests more deeply than a file may (MaxDepth): read token by token, which takes no stack however deep it
+    // goes. JSON that is invalid before it gets so deep isn't.
+    private static bool Deeper(ReadOnlySpan<byte> utf8)
+    {
+        var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && reader.CurrentDepth >= MaxDepth)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return false;
+    }
+
     // A UTF-8 byte-order mark, which some editors (Notepad, older Visual Studio) put at the start of a file they save.
     private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
@@ -672,7 +840,16 @@ public static class GraphFile
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(utf8);
+            document = JsonDocument.Parse(utf8, ReaderOptions);
+        }
+        catch (JsonException) when (Deeper(utf8.Span))
+        {
+            throw new GraphFileException(
+                $"This file is nested more deeply than Swarf opens: expressions, selectors and blocks inside each other may go {MaxDepth} levels " +
+                "into a Swarf file, and this one goes further.")
+            {
+                IsLimit = true,
+            };
         }
         catch (JsonException e)
         {

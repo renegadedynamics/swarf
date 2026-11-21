@@ -381,10 +381,7 @@ checks on every platform come before anything else is built on it.
 | Keeping the work sound | A rename rewrites every path that names the node, in the same undo step, and says what it can't follow | `fix/a-rename-rewrites-paths` |
 | Phase 2 | A key is the focused control's first, by one rule and one table; deleting in sketch mode asks as any delete does; a waiting question is kept true | `fix/keys-go-where-the-focus-is` |
 | Keeping the work sound | An edit's cost on a large graph grows with the graph, not its cube: a rename at 1,600 nodes in milliseconds, where it took seconds | `fix/an-edits-cost-on-large-graphs` |
-
-**Under way** (not yet merged): `fix/a-sketch-is-not-worked-out-twice`. A sketch's solve served from the evaluator's
-cache, so that an edit no longer works out everything after a sketch again; and one limit of depth shared by the
-file's writer, reader and edit check, so that no document can be saved that can't be opened.
+| Keeping the work sound | A sketch's solve is served from the cache, so an edit no longer works out everything after a sketch (at 1,222 nodes, 404 operations and 64 s became 2 and under a second), with warnings in every key; one count of depth, by the writer's walk, for the edit check, fills and saves, so no document saves that won't open | `fix/a-sketch-is-not-worked-out-twice` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 15.
 
@@ -464,9 +461,7 @@ machines.
   body. The ghost goes while a result is worked out and comes back when it's done (honest, though it flickers; kept).
 - Edits: paste's cost grows with the square of the paste's size (each pasted node lists what it can see). On a graph
   holding an id twice, which no file can, a move can loop for ever (`Moves.To`) and setting an argument throws. Each
-  thread keeps the lookups of the last eight graphs it asked about, and the graphs, until it asks about eight others. A
-  file of groups nested sixteen deep saves and won't open, and every node after a sketch is worked out again on every
-  edit: both being mended (under way, above).
+  thread keeps the lookups of the last eight graphs it asked about, and the graphs, until it asks about eight others.
 - Tests: the drags in `MoveTests` and `RunMoveTests` press at points worked out from the layout, as the inspector's
   checkbox test did until the safety net's work mended it (`Pointing.On` is the remedy); one guide picture, the sketch
   tools' extend, has not been looked at. A test that failed once under load

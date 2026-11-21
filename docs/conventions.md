@@ -1066,6 +1066,38 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   with the run that shows results. It is cancelled when no graph the state holds needs it, or another document is
   opened; and once the shown graph has settled it is waited for ten seconds at most (`AppStore.Patience`), then set
   aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
+- **A sketch's solve is cached like an operation** (*proposed*, 21 November 2026, fixing every node after a sketch
+  being worked out again at every edit anywhere): it was run afresh at every run, giving a new Kerf sketch each time, so
+  everything that took it missed the cache. Its key is everything the solve reads: the sketch's node whole (its
+  geometry, constraints and dimensions as written, its model edges with where they were stored, its plane as written,
+  what its selectors remember), the value each dimension takes from elsewhere, each model edge's projection with what
+  it says, the names of the nodes its dimensions refer to, and the plane it is put on. The plane's warnings are added
+  after the cache, as nothing in the solve reads them. A selector remembered anew in the sketch changes its node, so
+  that one edit solves it once more.
+- **A key holds everything the work reads, and warnings are read** (*proposed*, 21 November 2026, after the branch's
+  review): every value in a key is compared by its equality (a shape by its Kerf object) and, besides, its warnings in
+  order with where each was raised (`RaisedAt`), a sketch's plane (`Frame`, which a Revolve checks its axis against) and
+  named values, and a list's items and a group's values each so, whatever the kind. An operation is given its inputs
+  *without* their warnings (the evaluator says each input's after the cache), but for an input whose warnings it passes
+  on as its own (`Parameter.PassesWarnings`: a Text's plane): so no operation can read a warning its key doesn't hold,
+  and a selection remembered anew works nothing out again. A sketch's solve reads its model edges' warnings and carries
+  them on with `RaisedAt`, so they are in its key: a loop's passes that see the same edge but whose selector says
+  different things at each are solved each for itself (the review found pass 2 served pass 1's solve, and a changed
+  selection never said). An evaluator that caches nothing at all (`Caches = false`, for tests) is what the soak and the
+  tests compare against, node by node and each function's body for each call.
+- **A warning is on the node that owns it** (*proposed*, 21 November 2026, for the owner's eye; the rule `Value.Warnings`
+  always stated): a node using a value doesn't carry its warnings, and one that must be seen downstream is raised to
+  travel (`RaisedAt`), which the evaluator gives on, after the cache, to every node given a value carrying it. Since
+  inputs reach an operation without their warnings, a Number, a Yes or no or a Choice node no longer echoes the
+  warnings of the value it takes, as it did by returning its input as it was: a sketch's dimension `extra` that is
+  redundant says `sketching.redundant`, but a Number `n1` taking `sk.extra`, and a Number `n2` taking `n1`, now say
+  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`).
+- **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
+  solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
+  raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
+  once a run, not again for each loop pass the cache serves alike.
+- The evaluator counts what it works out (`Computations`) and what the cache serves (`CacheHits`); tests count, never
+  time.
 - **The store's work on the UI thread passes the store's fault boundary** (*settled*, 21 November 2026, by the session
   directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026; C23): a fault
   in Swarf's code while results arrive or a fill is given is said, not left to end the app, and once the run that
@@ -1339,6 +1371,22 @@ again: every file's draft is 15 and nothing else in them changed, every recorded
 new, `selectors/made-by` (a drilled plate's two rims rounded by what the cut made, narrowed to circles) and under
 `problems/` `made-by-a-step-before`, `made-by-a-move`, `made-by-a-shell` and `made-by-nothing`, one for each way the
 step says it can't answer.
+
+*Changed* (21 November 2026, after the branch's review; *proposed*): **two limits on nesting, and one count of it.**
+Blocks (groups, lists, loops, ifs, switches, sketches) nest at most as deep as the evaluator works them out
+(`Evaluator.MaxBlocks`, 32; a function's body one fewer, as its call is one), and a file's JSON at most 256 levels
+(`GraphFile.MaxDepth`), which long expressions meet. Both are counted by the walk that writes the file, run with
+nothing written (`GraphFile.Depths`; raw parts, a selector's remembered elements, by the depth each is made with; a
+node counted once is known by what it is, so an edit counts only what it made): the check every edit passes
+(`GraphFile.Fault`, by the app's store and the assistants' tools alike, so a paste, a move into a group or a tool's add
+too) uses that count with `GraphCheck`, and a test holds the count to the written JSON's for every kept file and a
+hundred made ones. What the store fills in (selectors' memory, sketches' snapshots) is kept within the limits too: a
+fill that would go over isn't made, and the selector stays owed. A save writes the file and reads it back by the reader
+that opens files, writing nothing if they ever disagree, which would be a fault in Swarf. An edit over a limit is
+refused in a sentence naming the outermost node and where inside it, and what to do; a file over the blocks' limit
+opens, says so once, and the node where it is too deep says so once; one over the JSON limit is refused on opening,
+saying so. The reader's limit had been JSON's default, 64, which the check (then `GraphCheck` alone) never saw: groups
+fifteen deep saved and wouldn't open. Not a change of form (`docs/format-4.md`, D16).
 
 ## Selectors
 
@@ -2134,7 +2182,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     so forgetting to listen is loud. Two such stores are made outside the tests: the app's (`MainView` says each fault
     in the banner and the log) and a workspace on a file (`FileWorkspace`, for the command line and `swarf mcp` without
     the app), which keeps each fault and throws it to the tool, from opening the graph, from each command and from
-    settling, and once it has met one is never saved (C21).
+    settling, and once it has met one is never saved (C21). *Changed* (21 November 2026, *proposed*): the store now
+    raises any failure of the evaluator through `Faulted` too (a fault in a sketch's solve, say, where before only the
+    nodes said it), so on a file such a failure is now the reply, and the file isn't saved. A workspace on a file lives
+    for one command or tool call: the next opens the file afresh, as it was, so a session on a file recovers by itself at
+    its next call; the app's own store, which isn't marked broken, carries on with its next run.
   - **What the maker sees:** in the banner, in the error colour, waiting until dismissed (above): what they were doing
     didn't happen (or was made, but what's shown may be out of date), that it's a fault in Swarf and not something they
     did, what became of their model, and how to report it. The exception's type, message and stack are under
