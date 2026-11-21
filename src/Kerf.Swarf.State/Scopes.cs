@@ -20,7 +20,7 @@ public static class Scopes
 
     /// <summary>The nearest node called <paramref name="name"/> that a node can see, if any.</summary>
     public static NodeId? Nearest(Graph graph, NodeId from, string name) =>
-        Tree.Visible(graph, from).FirstOrDefault(v => string.Equals(v.Node.Name, name, StringComparison.OrdinalIgnoreCase)).Node?.Id;
+        Tree.Seen(graph, from).FirstOrDefault(v => string.Equals(v.Node.Name, name, StringComparison.OrdinalIgnoreCase)).Node?.Id;
 
     /// <summary>
     /// Where names are looked up from, after the leading <c>parent</c> and <c>root</c> words of a reference written at

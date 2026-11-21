@@ -129,15 +129,18 @@ public static class Tree
     /// The nodes a node can see (C7), each with how it is named: nodes above it in its block, then nodes above each block
     /// around it, and the blocks' owners themselves (meaning what their block works on). Nearest first.
     /// </summary>
-    public static IReadOnlyList<(Node Node, bool Owner)> Visible(Graph graph, NodeId id)
+    public static IReadOnlyList<(Node Node, bool Owner)> Visible(Graph graph, NodeId id) => [.. Seen(graph, id)];
+
+    /// <summary><see cref="Visible"/>'s nodes, nearest first, one at a time: for a question the nearest few answer (the
+    /// nearest of a name), which then costs what it looks at, not the whole of what can be seen.</summary>
+    public static IEnumerable<(Node Node, bool Owner)> Seen(Graph graph, NodeId id)
     {
-        var result = new List<(Node, bool)>();
         var place = graph.Find(id);
         while (place is not null)
         {
             for (var i = place.Index - 1; i >= 0; i--)
             {
-                result.Add((place.Nodes[i], false));
+                yield return (place.Nodes[i], false);
             }
 
             if (place.Owners.Count == 0)
@@ -146,11 +149,69 @@ public static class Tree
             }
 
             var owner = place.Owners[^1].Owner;
-            result.Add((owner, true));
+            yield return (owner, true);
             place = graph.Find(owner.Id);
         }
+    }
 
-        return result;
+    /// <summary>
+    /// Whether one node can see another (C7): whether <paramref name="target"/> is among <see cref="Visible"/>'s nodes
+    /// for <paramref name="from"/>, or among those that aren't owners, as asked, without making the list. For a check of
+    /// many nodes against one graph (a move's, a delete's), a <see cref="Sight"/> made once answers each in time that
+    /// doesn't grow with the size of the blocks.
+    /// </summary>
+    public sealed class Sight(Graph graph)
+    {
+        // Where each id first stands in a list of nodes (a block), by the list itself.
+        private readonly Dictionary<IReadOnlyList<Node>, Dictionary<NodeId, int>> _first = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The graph it sees in.</summary>
+        public Graph Graph => graph;
+
+        /// <summary>Whether <paramref name="target"/> is one of the nodes <see cref="Visible"/> gives for
+        /// <paramref name="from"/>: with the blocks' owners, or only those that aren't.</summary>
+        public bool Sees(NodeId from, NodeId target, bool owners)
+        {
+            // The walk Visible makes: the nodes above it in its block, then its block's owner, then the nodes above that
+            // in its block, and so on out.
+            var place = graph.Find(from);
+            while (place is not null)
+            {
+                if (First(place.Nodes).TryGetValue(target, out var at) && at < place.Index)
+                {
+                    return true;
+                }
+
+                if (place.Owners.Count == 0)
+                {
+                    break;
+                }
+
+                var owner = place.Owners[^1].Owner;
+                if (owners && owner.Id == target)
+                {
+                    return true;
+                }
+
+                place = graph.Find(owner.Id);
+            }
+
+            return false;
+        }
+
+        private Dictionary<NodeId, int> First(IReadOnlyList<Node> nodes)
+        {
+            if (!_first.TryGetValue(nodes, out var first))
+            {
+                _first[nodes] = first = [];
+                for (var i = 0; i < nodes.Count; i++)
+                {
+                    first.TryAdd(nodes[i].Id, i);
+                }
+            }
+
+            return first;
+        }
     }
 
     /// <summary>The sketch a node is part of (its geometry, a constraint, a number in it), if any; for showing the sketch
