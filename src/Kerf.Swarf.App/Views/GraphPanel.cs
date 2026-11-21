@@ -586,29 +586,47 @@ public sealed partial class GraphPanel : UserControl
         {
             if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
-                // A double-click on the name names it. Checked on the row, as the first click selects and rebuilds it.
+                // A double-click on the name names it; anywhere else on a sketch's row, or one of its nodes', it enters sketch
+                // mode on the sketch, as the inspector's Draw does, that node selected in it (C20). Checked on the row, as
+                // the first click selects and rebuilds it.
                 var x = e.GetPosition(grid).X;
-                if (x >= NumberWidth && x < NumberWidth + NameWidth)
+                var onName = x >= NumberWidth && x < NumberWidth + NameWidth;
+                var now = DateTime.UtcNow;
+                var within = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
+                if (_lastNamePress is { } last && last.Node == node.Id && now - last.At <= within && last.OnName == onName &&
+                    (onName || Sketches(node.Id)))
                 {
-                    var now = DateTime.UtcNow;
-                    var within = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
-                    if (_lastNamePress is { } last && last.Node == node.Id && now - last.At <= within)
+                    _lastNamePress = null;
+                    _press = null;
+                    if (onName)
                     {
-                        _lastNamePress = null;
-                        _press = null;
                         EditName(node.Id);
-                        e.Handled = true;
-                        return;
+                    }
+                    else
+                    {
+                        _store.Dispatch(st => SketchCommands.EnterAt(st, node.Id));
                     }
 
-                    _lastNamePress = (node.Id, now);
+                    e.Handled = true;
+                    return;
                 }
+
+                _lastNamePress = (node.Id, now, onName);
 
                 _press = (node.Id, e.GetPosition(_nodes));
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
         return border;
+    }
+
+    // Whether a double-click on a node's row (not its name) enters sketch mode: a Sketch's row, or one of its own nodes',
+    // where that sketch isn't the one being drawn in already (there, the click selects, as any does).
+    private bool Sketches(NodeId id)
+    {
+        var s = _store.State;
+        var sketch = s.Graph.Find(id)?.Node.Operation == Flow.Sketch ? id : Tree.SketchOf(s.Graph, id);
+        return sketch is { } k && s.Sketching?.Node != k;
     }
 
     /// <summary>Every node inside a node's blocks, at any depth.</summary>

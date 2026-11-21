@@ -1629,9 +1629,13 @@ public sealed class ViewerSession
             else if (DoubleClickFaces && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
                      Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
             {
-                // A double-click: the first click picked; the second turns to face the surface rather than pick again.
+                // A double-click: the first click picked; the second is the host's if it takes it (what's under it, of
+                // any kind: sketch mode entered on a sketch's lines), else it turns to face the surface rather than pick again.
                 _lastClick = null;
-                FaceOn(x, y);
+                if (DoubleClickTaken?.Invoke(PickAt(x, y, ElementKinds.All)) != true)
+                {
+                    FaceOn(x, y);
+                }
             }
             else
             {
@@ -1649,6 +1653,12 @@ public sealed class ViewerSession
     /// Off while a click is wanted for itself each time: choosing edges or faces, where a second click on one picked
     /// takes it away again, and must never be taken for half of a double-click.</summary>
     public bool DoubleClickFaces { get; set; } = true;
+
+    /// <summary>A host command: whether a double-click on the model (with <see cref="DoubleClickFaces"/> on) is the host's,
+    /// given everything under it, nearest first, of every kind whatever the filter. True, and the view doesn't turn to face
+    /// the surface: the host has done something with it (Swarf enters sketch mode on a sketch's lines). Unset, or false,
+    /// and a double-click faces the surface, as it always has.</summary>
+    public Func<PickResult, bool>? DoubleClickTaken { get; set; }
 
     /// <summary>How soon a second click makes a double-click.</summary>
     public static readonly TimeSpan DoubleClick = TimeSpan.FromMilliseconds(400);

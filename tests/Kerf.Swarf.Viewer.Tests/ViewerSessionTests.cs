@@ -503,6 +503,42 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_double_click_the_host_takes_doesnt_turn_the_view_and_one_it_leaves_faces_the_surface()
+    {
+        // The host is asked first, with what is under the pointer (Swarf enters sketch mode on a sketch's lines); only
+        // where it doesn't take it does the view face the surface, as a double-click always has.
+        var asked = new List<PickResult>();
+        var take = true;
+        _session.DoubleClickTaken = pick =>
+        {
+            asked.Add(pick);
+            return take;
+        };
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        var before = _session.Camera.Pose;
+        void DoubleClick()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+                _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+            }
+        }
+
+        DoubleClick();
+        Assert.Equal(1, picks); // the first click picked; the second was the double-click's
+        Assert.Equal(ElementKind.Face, Assert.Single(asked).Top!.Value.Element.Kind);
+        Assert.Equal(before, _session.Camera.Pose);
+
+        take = false;
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        DoubleClick();
+        Assert.Equal(2, asked.Count);
+        Assert.NotEqual(before, _session.Destination);
+    }
+
+    [Fact]
     public void With_double_clicks_off_a_quick_second_click_picks_again_and_doesnt_turn_the_view()
     {
         // Choosing edges in the app turns double-clicks off: a second click on one picked takes it away.
