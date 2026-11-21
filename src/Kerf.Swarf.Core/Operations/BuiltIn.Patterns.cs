@@ -39,9 +39,10 @@ public static partial class BuiltIn
             return result is PartValue && OntoItself(shape, mirrored)
                 ? result with
                 {
+                    // That the mirror is the solid itself is the news; that joining it to itself added nothing follows.
                     Warnings =
                     [
-                        .. result.Warnings,
+                        .. result.Warnings.Where(w => w.Code != JoinNothing),
                         new Notice(MirrorSame, $"The mirror is the solid itself: the plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, cuts it into " +
                                                "two halves that mirror each other, so mirroring changes nothing.")
                         {
@@ -92,9 +93,11 @@ public static partial class BuiltIn
 
             var step = i.Vector("step");
             var shape = i.Part("shape");
-            var copies = Enumerable.Range(1, (int)i.Number("count") - 1)
-                                   .Select(n => (Shape)(new Location(new Vector3D(n * step.X, n * step.Y, n * step.Z)) * shape).Shape);
-            return Patterned(i, shape, copies, "Give a Step that moves each copy clear of the last: (0, 0, 0) leaves every copy where the solid is.");
+            var places = Enumerable.Range(1, (int)i.Number("count") - 1).Select(n => new Location(new Vector3D(n * step.X, n * step.Y, n * step.Z))).ToList();
+            return Patterned(i, shape, places, [.. places.Select(p => (Shape)(p * shape).Shape)],
+                "Give a Step that moves each copy clear of the last: (0, 0, 0) leaves every copy where the solid is.",
+                "Check Count and Step against the target: the copies run from the solid itself, a Step apart, and each must meet the target to " +
+                "do anything to it. Give a smaller Count or Step, or make the target bigger.");
         },
         Export = e => Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
     };
@@ -139,9 +142,14 @@ public static partial class BuiltIn
             var step = AngleStep(i.Number("angle"), count);
             var shape = i.Part("shape");
             var axis = i.Axis("axis");
-            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotate(axis, n * step).Shape);
-            return Patterned(i, shape, copies, "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
-                                               "Move the solid off the axis first, or choose another Axis.");
+            // The copies as they always were; their places, the same turns, only to tell where each is (Missed).
+            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotate(axis, n * step).Shape).ToList();
+            var places = Enumerable.Range(1, count - 1).Select(n => (Location)new Rotation(axis, n * step)).ToList();
+            return Patterned(i, shape, places, copies,
+                "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
+                "Move the solid off the axis first, or choose another Axis.",
+                "Check Count, Angle and Axis against the target: the copies turn from the solid itself about the Axis, and each must meet the " +
+                "target to do anything to it. Move the solid nearer the Axis, give a smaller Angle, or make the target bigger.");
         },
         Export = e =>
         {
@@ -178,9 +186,10 @@ public static partial class BuiltIn
     // solid alone, and copies that all land on it (a round part turned about its own axis) add nothing. Either result is
     // given as it is, since a count driven by a number may be 1 on purpose, but never in silence. A Boolean that fails
     // here proves nothing, so says nothing, as Mirror's check.
-    private static Value Patterned(Inputs i, Part shape, IEnumerable<Shape> copies, string same)
+    // Each copy's place (the solid itself is the first, where it is) is given beside the copy, so where a copy lies can be
+    // told by moving points and boxes, not shapes (Missed).
+    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit)
     {
-        var list = copies.ToList();
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
         var result = Combined(i, "pattern", joined);
         if (result is not PartValue)
@@ -197,7 +206,123 @@ public static partial class BuiltIn
             : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
                 ? new Notice(PatternSame, "Every copy lands on the solid itself, so the pattern adds nothing to it.") { Try = same }
                 : null;
-        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
+        if (warning is not null)
+        {
+            // That the pattern adds nothing to the solid is the news; that joining it to the solid added nothing follows.
+            return result with { Warnings = [.. result.Warnings.Where(w => w.Code != JoinNothing), warning] };
+        }
+
+        return Missed(i, shape, places, list, (PartValue)result, fit) is { Count: > 0 } missed ? result with { Warnings = [.. result.Warnings, .. missed] } : result;
+    }
+
+    /// <summary>
+    /// Which of a pattern's count did nothing to its target (the soak, 21 November 2026: the guide's row of holes given a
+    /// Count of 5 cut four, the fifth off the plate, said nowhere), as an item of a list of tools is said
+    /// (<see cref="Combine"/>): numbered as the maker counts them, the solid itself the first, by its verb's code.
+    /// <para>
+    /// How it is told, cheaply, as every pattern with a target pays it: no copy is Booleaned on its own. Cut or
+    /// intersected, a copy meets the target where its centre, inside the solid, is inside the target (one point's
+    /// classification, which is every hole in a plate); else it meets nothing where its box, the solid's box moved with
+    /// it, is clear of the target's, or its distance from the target is more than a hair. Joined, the copies' volume
+    /// against what the join added says whether any lies inside the target, and the solids the result has whether any is
+    /// apart: only then is each looked at, by its box, then its distance, or a join of it alone for one inside. A copy
+    /// only touching the target counts as meeting it. Nothing is said where the whole did nothing, which the whole says
+    /// (<see cref="Checked"/>), or where the target is the solid copied, which the pattern's own checks cover.
+    /// </para>
+    /// </summary>
+    private static List<Notice> Missed(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, PartValue result, string fit)
+    {
+        var choice = i.Choice("result");
+        if (choice == NewSolid || i.Part("target") is var target && (ReferenceEquals(target, shape) || target.Shape.IsSame(shape.Shape)))
+        {
+            return [];
+        }
+
+        var code = choice switch { "cut" => CutNothing, "join" => JoinNothing, _ => IntersectNothing };
+        if (result.Warnings.Any(w => w.Code == code || (choice == "join" && w.Code == JoinApart)))
+        {
+            return [];
+        }
+
+        var count = copies.Count + 1;
+        Shape Item(int n) => n == 0 ? shape.Shape : copies[n - 1];
+        Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDir * p.X + f.YDir * p.Y + f.ZDir * p.Z : p;
+        var own = shape.Shape.Bounds();
+        var box = target.Shape.Bounds();
+        BoundingBox BoxOf(int n)
+        {
+            var (a, b) = (own.Min, own.Max);
+            return BoundingBox.Of([.. from x in new[] { a.X, b.X } from y in new[] { a.Y, b.Y } from z in new[] { a.Z, b.Z } select Moved(n, new Point3D(x, y, z))]);
+        }
+
+        bool Apart(int n) => BoxOf(n).Disjoint(box, Holes.OnFace) || Item(n).DistanceTo(target.Shape) > Holes.OnFace;
+
+        var found = new List<Notice>();
+        if (choice is "cut" or "intersect")
+        {
+            var centre = shape.Center();
+            var held = shape.IsInside(centre);
+            var idle = Enumerable.Range(0, count).Where(n => !(held && target.IsInside(Moved(n, centre))) && Apart(n)).ToList();
+            if (idle.Count > 0)
+            {
+                var one = idle.Count == 1;
+                found.Add(new Notice(code, choice == "cut"
+                    ? $"{Of(idle, count)} {(one ? "cuts" : "cut")} nothing: {Which(idle, count)}, clear of the target."
+                    : $"{Of(idle, count)} {(one ? "shares" : "share")} nothing with the target, so {(one ? "adds" : "add")} nothing to what is kept: " +
+                      $"{Which(idle, count)}.") { Try = fit });
+            }
+
+            return found;
+        }
+
+        var after = result.Part;
+        if (after.Solids().Count > target.Solids().Count)
+        {
+            var apart = Enumerable.Range(0, count).Where(Apart).ToList();
+            if (apart.Count > 0)
+            {
+                found.Add(new Notice(JoinApart, $"{Of(apart, count)} {(apart.Count == 1 ? "doesn't" : "don't")} touch the target: {Which(apart, count)}, " +
+                                                $"so the result is {after.Solids().Count} separate solids.") { Try = fit });
+            }
+        }
+
+        // Every copy's whole volume added (less what they share with each other) means none lies inside the target.
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
+        if (after.Volume - target.Volume < count * shape.Volume * (1 - 1e-9))
+        {
+            var inside = Enumerable.Range(0, count).Where(n => BoxOf(n).Within(box, Holes.OnFace) &&
+                                                               target.Add(Item(n)).TryGetValue(out var with) && Same(with.Volume, target.Volume)).ToList();
+            if (inside.Count > 0)
+            {
+                found.Add(new Notice(JoinNothing, $"{Of(inside, count)} add{(inside.Count == 1 ? "s" : "")} nothing: {Which(inside, count)}, wholly inside the target.")
+                {
+                    Try = fit,
+                });
+            }
+        }
+
+        return found;
+    }
+
+    // "1 of the pattern's 5", "2 of the pattern's 5".
+    private static string Of(IReadOnlyList<int> idle, int count) => $"{idle.Count} of the pattern's {count}";
+
+    // Which, as the maker counts them, the solid itself the first: "the last", "the last 2", "the first", "numbers 2, 3 and 6".
+    private static string Which(IReadOnlyList<int> idle, int count)
+    {
+        var m = idle.Count;
+        string Span(int from, int to) => to == from + 1 ? $"numbers {from} and {to}" : $"numbers {from} to {to}";
+        if (idle.SequenceEqual(Enumerable.Range(count - m, m)))
+        {
+            return m == 1 ? $"the last, number {count}" : $"the last {m}, {Span(count - m + 1, count)}";
+        }
+
+        if (idle.SequenceEqual(Enumerable.Range(0, m)))
+        {
+            return m == 1 ? "the first, the solid itself" : $"the first {m}, {Span(1, m)}, the solid itself the first";
+        }
+
+        return m == 1 ? $"number {idle[0] + 1}" : $"numbers {string.Join(", ", idle.Take(m - 1).Select(n => n + 1))} and {idle[^1] + 1}";
     }
 
     // Whether every copy lies where the solid is, copy by copy, to the modelling tolerance a point on a face is judged by

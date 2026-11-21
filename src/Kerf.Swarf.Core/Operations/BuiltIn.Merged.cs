@@ -274,7 +274,7 @@ public static partial class BuiltIn
         var result = Checked(id, start, most, new PartValue(part), "tool", "target", hint);
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
-            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is "swarf.cut-nothing" or "swarf.join-apart"))],
+            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or JoinNothing or IntersectNothing or JoinApart))],
         };
     }
 
@@ -285,17 +285,22 @@ public static partial class BuiltIn
         _ => a.Common(b),
     };
 
-    // What an item of a list of tools did that a maker wouldn't mean: a cut that removed nothing, a join that touched
-    // nothing (each a warning), or an intersection that left nothing (the error, naming the item).
+    // What an item of a list of tools did that a maker wouldn't mean, by the codes the whole uses (Checked): a cut that
+    // removed nothing, a join that added nothing or touched nothing, an intersection that kept all of what was left (each
+    // a warning), or an intersection that left nothing (the error, naming the item).
     private static (string Code, string Said, bool Error)? Missed(string id, Part before, Part tool, Part after)
     {
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         return id switch
         {
-            "op.cut" when Same(after.Volume, before.Volume) => ("swarf.cut-nothing", "cut nothing: it doesn't touch what is left of the target", false),
+            "op.cut" when Same(after.Volume, before.Volume) => (CutNothing, "cut nothing: it doesn't touch what is left of the target", false),
             "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
-                ("swarf.join-apart", $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
+                (JoinApart, $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
+            "op.join" when Same(after.Volume, before.Volume) && after.Solids().Count == before.Solids().Count =>
+                (JoinNothing, "adds nothing: it lies wholly inside the target and what is joined to it before it", false),
             "op.intersect" when after.Solids().Count == 0 || Same(after.Volume, 0) => (EmptyIntersection, "", true),
+            "op.intersect" when Same(after.Volume, before.Volume) =>
+                (IntersectNothing, "changes nothing: it holds all of what is left of the target", false),
             _ => null,
         };
     }
@@ -309,9 +314,11 @@ public static partial class BuiltIn
         const string fill = "A loop that ran no passes, or a list whose items made nothing, gives an empty list: check its count, or what it holds.";
         return id switch
         {
-            "op.intersect" => new ErrorValue("swarf.intersect-nothing", $"{why}: there is nothing to intersect the target with.") { Try = fill },
-            "op.cut" => target with { Warnings = [new Notice("swarf.cut-nothing", $"{why}: nothing was cut.") { Try = fill }] },
-            _ => target with { Warnings = [new Notice("swarf.join-nothing", $"{why}: nothing was joined.") { Try = fill }] },
+            // Its code is the error of an intersection with nothing to keep, as swarf.intersect-nothing is the warning of
+            // an intersection that changes nothing (the soak's review of the family, 21 November 2026).
+            "op.intersect" => new ErrorValue(EmptyIntersection, $"{why}: there is nothing to intersect the target with.") { Try = fill },
+            "op.cut" => target with { Warnings = [new Notice(CutNothing, $"{why}: nothing was cut.") { Try = fill }] },
+            _ => target with { Warnings = [new Notice(JoinNothing, $"{why}: nothing was joined.") { Try = fill }] },
         };
     }
 
@@ -346,9 +353,16 @@ public static partial class BuiltIn
                 };
             }
 
-            if (listed && id == "op.cut" && Same(next.Sketch.Area, sketch.Area))
+            // By area, as the whole is below: the same codes and words as an item of solids.
+            if (listed && Same(next.Sketch.Area, sketch.Area))
             {
-                warnings.Add(new Notice("swarf.cut-nothing", $"Item {n} of the tool cut nothing: it doesn't touch what is left of the target.") { Try = hint });
+                var said = id switch
+                {
+                    "op.cut" => (CutNothing, "cut nothing: it doesn't touch what is left of the target"),
+                    "op.join" => (JoinNothing, "adds nothing: it lies wholly inside the target and what is joined to it before it"),
+                    _ => (IntersectNothing, "changes nothing: it holds all of what is left of the target"),
+                };
+                warnings.Add(new Notice(said.Item1, $"Item {n} of the tool {said.Item2}.") { Try = hint });
             }
 
             sketch = next.Sketch;
@@ -365,9 +379,13 @@ public static partial class BuiltIn
             return new SketchValue(sketch) { Warnings = warnings };
         }
 
-        return id == "op.cut" && Same(sketch.Area, target.Area)
-            ? new SketchValue(sketch) { Warnings = [new Notice("swarf.cut-nothing", "The tool doesn't touch the target: nothing was cut.") { Try = hint }] }
-            : new SketchValue(sketch);
+        Notice? nothing = !Same(sketch.Area, target.Area) ? null : id switch
+        {
+            "op.cut" => new Notice(CutNothing, "The tool doesn't touch the target: nothing was cut."),
+            "op.join" => new Notice(JoinNothing, "The tool lies wholly inside the target: joining it adds nothing."),
+            _ => new Notice(IntersectNothing, "The tool holds the whole target: intersecting them keeps all of the target, so nothing changes."),
+        };
+        return nothing is null ? new SketchValue(sketch) : new SketchValue(sketch) { Warnings = [nothing with { Try = hint }] };
     }
 
     /// <summary>The Boolean as C#: Kerf's own call on the target, the same for a solid and a sketch; a list of tools folded

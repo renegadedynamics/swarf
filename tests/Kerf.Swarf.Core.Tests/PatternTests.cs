@@ -192,6 +192,89 @@ public sealed class PatternTests
         }
     }
 
+    // ----- Copies that do nothing to the target (the soak, 21 November 2026)
+
+    // The guide's row of holes: an 80 × 20 × 4 plate, a 4 mm pin moved to x = -30, and holes a Step apart.
+    private static async Task<Value> Row(double count, double step, double length = 80)
+    {
+        var plate = Box(length, 20, 4);
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(-30, 0, 0)));
+        return await Last(plate, pin, moved, Node("op.pattern-line", ("shape", Up), ("step", Vector(step, 0, 0)), ("count", Plain(count)),
+            ("result", Choice("cut")), ("target", Ref(plate))));
+    }
+
+    [Fact]
+    public async Task Copies_that_fall_off_the_target_and_cut_nothing_are_said_by_number()
+    {
+        // Count 4 → 5: the fifth hole lands at x = 50, off the plate, which ends at 40. Four holes were cut, said nowhere.
+        Assert.Empty((await Row(4, 20)).Warnings);
+        var five = await Row(5, 20);
+        Assert.Equal(80 * 20 * 4 - 4 * Math.PI * 4 * 4, PartOf(five).Volume, 6);
+        var warning = Assert.Single(five.Warnings);
+        Assert.Equal(BuiltIn.CutNothing, warning.Code);
+        Assert.Equal("1 of the pattern's 5 cuts nothing: the last, number 5, clear of the target.", warning.Message);
+        Assert.StartsWith("Check Count and Step against the target", warning.Try, StringComparison.Ordinal);
+
+        // The step doubled; and the plate halved, which leaves the solid itself, at x = -30, off its end too.
+        Assert.Equal("2 of the pattern's 4 cut nothing: the last 2, numbers 3 and 4, clear of the target.", Assert.Single((await Row(4, 40)).Warnings).Message);
+        Assert.Equal("2 of the pattern's 4 cut nothing: numbers 1 and 4, clear of the target.", Assert.Single((await Row(4, 20, 40)).Warnings).Message);
+
+        // Round a circle: a ring of six on a 40 × 20 plate meets it only at 0° and 180°.
+        var plate = Box(40, 20, 4);
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(15, 0, 0)));
+        var ring = await Last(plate, pin, moved, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("cut")), ("target", Ref(plate))));
+        var round = Assert.Single(ring.Warnings);
+        Assert.Equal("4 of the pattern's 6 cut nothing: numbers 2, 3, 5 and 6, clear of the target.", round.Message);
+        Assert.StartsWith("Check Count, Angle and Axis", round.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Copies_joined_to_a_target_that_add_nothing_or_dont_touch_it_are_said()
+    {
+        // Bosses on a 40 × 20 × 4 plate, from x = -15 a Step of 10 apart: the fifth, at 25, is off its end and floats.
+        var plate = Box(40, 20, 4);
+        var boss = Box(4, 4, 4);
+        var on = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
+        var bosses = await Last(plate, boss, on, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(5)),
+            ("result", Choice("join")), ("target", Ref(plate))));
+        var apart = Assert.Single(bosses.Warnings);
+        Assert.Equal(BuiltIn.JoinApart, apart.Code);
+        Assert.Equal("1 of the pattern's 5 doesn't touch the target: the last, number 5, so the result is 2 separate solids.", apart.Message);
+
+        // Sinking a Step of 2 into a 10 mm plate: the first sticks out, the other three lie wholly inside it.
+        var thick = Box(40, 20, 10);
+        var high = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
+        var sunk = await Last(thick, boss, high, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, -2)), ("count", Plain(4)),
+            ("result", Choice("join")), ("target", Ref(thick))));
+        Assert.Equal(40 * 20 * 10 + 4 * 4 * 1, PartOf(sunk).Volume, 6);
+        var inside = Assert.Single(sunk.Warnings);
+        Assert.Equal(BuiltIn.JoinNothing, inside.Code);
+        Assert.Equal("3 of the pattern's 4 add nothing: the last 3, numbers 2 to 4, wholly inside the target.", inside.Message);
+
+        // All inside: the whole says it, once.
+        var deep = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 0)));
+        var buried = await Last(thick, boss, deep, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+            ("result", Choice("join")), ("target", Ref(thick))));
+        Assert.Equal("The pattern lies wholly inside the target: joining it adds nothing.", Assert.Single(buried.Warnings).Message);
+    }
+
+    [Fact]
+    public async Task Telling_which_copies_cut_nothing_is_cheap_on_a_plate_of_a_hundred_holes()
+    {
+        // Ten by ten 3 mm holes, 10 mm apart, through a 120 × 120 × 5 plate: a pattern of a pattern. What finding the
+        // copies that did nothing costs is measured against the node's whole run; none misses here, so nothing is said.
+        var plate = Box(120, 120, 5);
+        var pin = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(20)), ("align", Choice("centre")));
+        var corner = Node("op.move", ("shape", Up), ("by", Vector(-45, -45, 0)));
+        var row = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(10)), ("result", Choice("new")));
+        var grid = Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 10, 0)), ("count", Plain(10)), ("result", Choice("cut")), ("target", Ref(plate)));
+        var value = await Last(plate, pin, corner, row, grid);
+        Assert.Equal(120 * 120 * 5 - 100 * Math.PI * 1.5 * 1.5 * 5, PartOf(value).Volume, 4);
+        Assert.Empty(value.Warnings);
+    }
+
     [Fact]
     public async Task Copies_cut_from_the_solid_they_copy_are_an_error_not_an_empty_solid()
     {

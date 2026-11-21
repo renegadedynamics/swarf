@@ -186,12 +186,19 @@ public static partial class BuiltIn
             return Empty(id, toolName, targetName, hint);
         }
 
+        // Each way a combining step can do nothing is said by its verb's code (the soak, 21 November 2026: a collar joined
+        // to a post grown round it added nothing, said nowhere): a cut that removes nothing, a join that adds nothing, an
+        // intersection that keeps all of the target. A list's items and a pattern's copies are said by the same codes.
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
-                new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
+                new Notice(CutNothing, $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
+            "op.join" when Same(part.Volume, target.Volume) && part.Solids().Count == target.Solids().Count =>
+                new Notice(JoinNothing, $"The {toolName} lies wholly inside the {targetName}: joining it adds nothing."),
+            "op.intersect" when Same(part.Volume, target.Volume) =>
+                new Notice(IntersectNothing, $"The {toolName} holds the whole {targetName}: intersecting them keeps all of the {targetName}, so nothing changes."),
             "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
-                new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
+                new Notice(JoinApart, $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
             // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
             // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
             "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
@@ -208,6 +215,20 @@ public static partial class BuiltIn
     }
 
     private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+
+    /// <summary>The warning of a cut, an item of its list or some of a pattern's count, that removes nothing.</summary>
+    public const string CutNothing = "swarf.cut-nothing";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that adds nothing: it lies wholly
+    /// inside what it is joined to, or the list is empty.</summary>
+    public const string JoinNothing = "swarf.join-nothing";
+
+    /// <summary>The warning of an intersection that changes nothing (its tool, or an item of its list, holds all of what
+    /// it is intersected with), or some of a pattern's count that share nothing with the target.</summary>
+    public const string IntersectNothing = "swarf.intersect-nothing";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that doesn't touch the target.</summary>
+    public const string JoinApart = "swarf.join-apart";
 
     /// <summary>The warning of a cut that leaves the target in more pieces than it was.</summary>
     public const string CutApart = "swarf.cut-apart";

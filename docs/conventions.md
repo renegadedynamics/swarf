@@ -2982,6 +2982,35 @@ wrong after a change of size is loud.**
   it: points, not a Boolean. The soak found it: the guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm
   holes, said nowhere. Every row of Swarf's table, counterbored and countersunk, is tested on plates thin enough for each
   case.
+- **Every way a combining step can do nothing is said once, by its verb's code**, whether the step is a Join, Cut or
+  Intersect node, a feature's Result, a Mirror or a pattern, or a Hole; for the whole step, for an item of a list of
+  tools (numbered as the list is, from 0), and for some of a pattern's count (numbered as the maker counts them, the
+  solid itself the first: "1 of the pattern's 5 cuts nothing: the last, number 5, clear of the target.", with what to
+  check, Count and Step, or Count, Angle and Axis). Where the whole did nothing, only the whole says so; where a
+  pattern's or a mirror's copies are the solid itself (`swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same`),
+  that is said, and not that joining them added nothing.
+
+  | What did nothing | Code | Is |
+  |---|---|---|
+  | A cut that removes nothing: the tool, an item, some of a pattern's count, clear of the target; an empty list | `swarf.cut-nothing` | warning |
+  | A join that adds nothing: the tool, an item, some of a pattern's count, wholly inside the target; an empty list | `swarf.join-nothing` | warning |
+  | A join whose tool, item or some of a pattern's count doesn't touch the target | `swarf.join-apart` | warning |
+  | An intersection that changes nothing (the tool, or an item, holds all of what is left of the target), or some of a pattern's count that share nothing with the target | `swarf.intersect-nothing` | warning |
+  | An intersection that leaves nothing, the tool or an item clear of the target, or an empty list | `swarf.empty-intersection` | error |
+  | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
+  | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
+
+  *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
+  each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
+  `swarf.join-apart`. **How a pattern's copies are told, cheaply,** as every pattern with a target pays it: no copy is
+  Booleaned on its own where none did nothing. Cut or intersected, a copy meets the target where its centre (the
+  solid's, moved with it, inside the solid) is inside the target, one point's classification, which is every hole in a
+  plate; else where its box is clear of the target's, or its distance from the target more than 10⁻⁵ mm, it met
+  nothing. Joined, the volume the join added against the copies' own says whether any lies inside the target, and the
+  result's solids whether any is apart; only then is each looked at. On a 120 × 120 mm plate with a hundred 3 mm holes
+  through it (a pattern of a pattern), the points took 2 to 4 ms where the join and the cut took about 350 ms (16 ms
+  of 915 ms the first time); a distance for each would have taken about 70 ms. A copy that only touches the target
+  counts as meeting it, so a cut copy that touches without entering is not said.
 
 ## Assistants
 

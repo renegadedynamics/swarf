@@ -1460,6 +1460,9 @@ typing read `OutputFollows`.
   that an intersection shares nothing with is named ("Item 1 of the tool cut nothing"). An empty list, usually a loop
   that ran no passes or a list that made nothing, is said: Join warns (`swarf.join-nothing`), Cut warns
   (`swarf.cut-nothing`), and Intersect is an error (`swarf.intersect-nothing`), never the target passed through.
+  *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C22): that error is now
+  `swarf.empty-intersection`, as an intersection with nothing to keep, and `swarf.intersect-nothing` is the warning of an
+  intersection that changes nothing, one family of codes for a combining step that does nothing.
 - **Text's `plane`** is not part of F10 and is not built: it waits for F11, which owns what a sketch-making operation
   takes. *Built by F11:* Text's `plane`, XY by default, puts its letters on the plane by the same rule as a Sketch's
   (`BuiltIn.OnPlane`).
