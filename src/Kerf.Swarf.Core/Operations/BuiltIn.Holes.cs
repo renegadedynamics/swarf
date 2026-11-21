@@ -60,13 +60,13 @@ public static partial class BuiltIn
             new Parameter("at", "At", ValueKind.Sketch)
             {
                 AlsoAccepts = [ValueKind.Vector, ValueKind.List], Verb = "drill at",
-                Documentation = "Where the holes go: a sketch's points (draw them, and place the sketch on the face to drill), a point, or a list " +
-                                "of points. Each must be on a face of the target.",
+                Documentation = "Where the holes go: a sketch's points (draw them with the Point tool in a sketch whose Plane is the face to " +
+                                "drill), a point, or a list of points. Each must be on a face of the target.",
             },
             Solid("target", "Target") with
             {
                 FilledFromSketch = true, Verb = "drill",
-                Documentation = "The solid to drill. A new node fills it in from the face its points' sketch is placed on.",
+                Documentation = "The solid to drill. A new Hole fills it in from the face its points' sketch is drawn on (the sketch's Plane).",
             },
             ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {
@@ -155,7 +155,7 @@ public static partial class BuiltIn
         var (locations, problem) = Holes.Locations(target, points);
         if (problem is not null)
         {
-            return new ErrorValue("swarf.hole-point", problem);
+            return problem;
         }
 
         var size = SizingOf(i);
@@ -178,8 +178,9 @@ public static partial class BuiltIn
         }
 
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();
-        var result = Checked("op.cut", target, hole, Results.From(target.Subtract(tools)), "hole", "solid",
-                             "Are the points on the solid, and the depth right?");
+        // The target is the target, as the inspector calls it, not "the solid", which could be any solid in the model.
+        var result = Checked("op.cut", target, hole, Results.From(target.Subtract(tools)), "hole", "target",
+                             "Check that the points are on the target's faces, and, for a hole to a depth, its Depth.");
         if (result is not PartValue)
         {
             return result;

@@ -2543,6 +2543,32 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
 
+*Proposed* (21 November 2026, fix/small-loud-fixes; for the directing session to settle): **a pattern that adds
+nothing says so, and a new node works with its defaults or says what it needs.**
+
+- **A pattern's Count of 1 is a warning,** `swarf.pattern-one` ("A count of 1 makes no copies: the pattern is the
+  solid alone."), on both patterns, whatever the Result: the solid alone is still given, combined as the node says,
+  since a count driven by a number may be 1 on purpose, but never in silence. So are copies that all land on the
+  solid (`swarf.pattern-same`: a round part turned about its own axis, a Step of nothing), as Mirror's
+  `swarf.mirror-same` is. A count that isn't whole stays the node's error (`swarf.whole-number`, now "Count must be…",
+  the inspector's word, with what to try); below 1 it is refused before the node runs, as any number out of its range
+  is ("Count must be at least 1; it is 0."). Repeat's count is not a pattern's: 0 runs its nodes not at all, as a C#
+  loop does (C8), and stays as it was. A new pattern after a new Box makes copies that show (a bar three boxes long; a
+  star of six), and says nothing.
+- **A new Revolve starts with an axis in its sketch's plane** (`Parameter.StartsInSketchPlane`, `Planes.AxisToTurn`), as
+  a new Split's plane starts through its solid: Z, its default, is square to XY, a new sketch's plane, so a Revolve
+  added straight after a Sketch was an error ("Revolve made a solid with no volume") that read like the maker's
+  mistake. Of X, Y and Z, those in the plane, the plane's own Y first, the first that the sketch lies to one side of
+  (touching is fine); for a sketch with nothing drawn yet, the first in the plane. Worked out from the sketch's result
+  as shown, as an ordinary standard axis the maker sees and can change; where that isn't known, or no standard axis
+  suits (the sketch crosses each), Z stands and the node says plainly what to choose: "The Axis, Z, is square to the
+  sketch's plane, XY, so turning the sketch about it makes no solid. Choose the axis to turn round in the inspector:
+  Y or X, which lie in XY, …" (still `swarf.no-volume`). The parameter's default, and so what a file without the
+  argument means, is unchanged.
+- **A Hole's messages use the inspector's words:** the Target (not "the solid"), At, and a sketch drawn on the face by
+  its own Plane ("select the sketch, pick that face in the view, then Use for Sketch's Plane"), not Place, which a
+  maker drawing points on a face since F11 needn't meet. Place stays, for a finished sketch put on another plane.
+
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **what a
 Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is replaced again for sketches themselves:
 

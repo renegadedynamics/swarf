@@ -183,6 +183,9 @@ public sealed class HoleTests
         var error = Assert.IsType<ErrorValue>(await Last(plate, Rect(40, 20), Node("op.hole", ("at", Up), ("target", Ref(plate)))));
         Assert.Equal("swarf.no-points", error.Code);
         Assert.Contains("no points to put holes at", error.Message);
+        // In the inspector's words: a Sketch's Plane, not Place, which a maker drawing points on a face never meets.
+        Assert.Contains("Use for Sketch's Plane", error.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("Place", error.Message + error.Try, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -192,11 +195,14 @@ public sealed class HoleTests
         var plate = Box(40, 20, 5);
         var inside = Assert.IsType<ErrorValue>(await Last(plate, Sketch(TwoPoints), Node("op.hole", ("at", Up), ("target", Ref(plate)))));
         Assert.Equal("swarf.hole-point", inside.Code);
-        Assert.Contains("Point 1, at (-10, 0, 0), isn't on the solid's surface", inside.Message);
+        Assert.Equal("Point 1, at (-10, 0, 0), isn't on the target's surface, so it can't take a hole.", inside.Message);
+        Assert.Contains("Use for Sketch's Plane", inside.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("Place", inside.Message + inside.Try, StringComparison.Ordinal);
 
         var edge = Assert.IsType<ErrorValue>(await Last(Drilled("point a (0, 0)\npoint b (20, 0)\nfix a\nfix b")));
         Assert.Equal("swarf.hole-point", edge.Code);
         Assert.Contains("Point 2, at (20, 0, 2.5), is on an edge between faces", edge.Message);
+        Assert.Equal("Move it onto one face, clear of the edge.", edge.Try);
     }
 
     [Theory]

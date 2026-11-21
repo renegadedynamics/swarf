@@ -20,6 +20,14 @@ public static class Holes
     /// are within a hair of the face; a point visibly off it isn't on it.</summary>
     public const double OnFace = 1e-5;
 
+    /// <summary>The error of a point that can't take a hole.</summary>
+    public const string HolePoint = "swarf.hole-point";
+
+    // How a maker puts a hole's points on the face to drill, in the inspector's words: a Sketch's Plane, chosen by picking
+    // the face and pressing the inspector's "Use for Sketch's Plane".
+    private const string OnTheFace = "Draw the points in a sketch on the face to drill: select the sketch, pick that face in the view, then " +
+                                     "Use for Sketch's Plane.";
+
     /// <summary>
     /// Where a Hole's points are, from what its At was given: a sketch's points, a point, or a list of points; or the
     /// node's error, saying what it was given that has none.
@@ -33,7 +41,7 @@ public static class Holes
                 return points.Count > 0 ? (points, null)
                     : ([], new ErrorValue("swarf.no-points", "The sketch has no points to put holes at.")
                     {
-                        Try = "Draw them in a sketch (the Point tool), and place it on the face to drill.",
+                        Try = "Draw them with the Point tool. " + OnTheFace,
                     });
             case VectorValue v:
                 return ([new Point3D(v.X, v.Y, v.Z)], null);
@@ -58,7 +66,10 @@ public static class Holes
                         Try = "Check what makes the list: a loop that ran no passes makes none.",
                     });
             default:
-                return ([], new ErrorValue("swarf.no-points", $"At is {Parameter.Describe(at.Kind)}, which has no points to put holes at."));
+                return ([], new ErrorValue("swarf.no-points", $"At is {Parameter.Describe(at.Kind)}, which has no points to put holes at.")
+                {
+                    Try = "Give At a sketch with points, a point, or a list of points.",
+                });
         }
     }
 
@@ -79,9 +90,10 @@ public static class Holes
     /// <summary>
     /// Where each hole goes: at the point, on the face of the solid it's on, Z out of the solid, so a hole (which Kerf
     /// cuts down its own -Z) goes in. Or why a point can't take one: it isn't on the solid's surface, or it's on an edge
-    /// between faces, so which way to drill isn't clear. Points are numbered from 1, as the maker counts them.
+    /// between faces, so which way to drill isn't clear. Points are numbered from 1, as the maker counts them. The words
+    /// are the inspector's: the Target, and a Sketch's Plane, which is where a sketch goes on a face since F11.
     /// </summary>
-    public static (IReadOnlyList<Location>? Locations, string? Problem) Locations(Part shape, IReadOnlyList<Point3D> points)
+    public static (IReadOnlyList<Location>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points)
     {
         var faces = shape.Faces();
         var locations = new List<Location>();
@@ -91,14 +103,19 @@ public static class Holes
             var on = faces.Where(f => f.IsInside(point, OnFace)).ToList();
             if (on.Count == 0)
             {
-                return (null, $"Point {n + 1}, at {Describe(point)}, isn't on the solid's surface, so it can't take a hole. Place the sketch on the face " +
-                              "to drill (Place, with the face as its plane), or move the point onto it.");
+                return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, isn't on the target's surface, so it can't take a hole.")
+                {
+                    Try = OnTheFace + " Or move the point onto the face.",
+                });
             }
 
             var normal = on[0].NormalAt(point);
             if (on.Skip(1).Any(f => f.NormalAt(point).Dot(normal) < 1 - 1e-9))
             {
-                return (null, $"Point {n + 1}, at {Describe(point)}, is on an edge between faces, so which way to drill isn't clear. Move it onto one face.");
+                return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, is on an edge between faces, so which way to drill isn't clear.")
+                {
+                    Try = "Move it onto one face, clear of the edge.",
+                });
             }
 
             locations.Add(on[0].LocationAt(point));
