@@ -59,8 +59,9 @@ public sealed partial class Inspector : UserControl
     // while Swarf runs.
     private readonly List<Border> _placeRows = [];
 
-    // Whether More options is open: kept while Swarf runs, so it stays open as the inspector is built again.
-    private bool _moreOpen;
+    // The nodes whose More options the maker opened: each node's own, closed for any other, kept while Swarf runs so it
+    // stays open for its node as the inspector is built again.
+    private readonly HashSet<NodeId> _moreOpen = [];
     private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
     private readonly HashSet<int> _placed = [];
     private static bool s_kerfFolded;
@@ -277,12 +278,12 @@ public sealed partial class Inspector : UserControl
             var more = new Expander
             {
                 Header = Ui.Text("More options", Tokens.TextSmall, Tokens.Muted), Content = tucked, Name = "MoreOptions",
-                HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _moreOpen,
+                HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _moreOpen.Contains(node.Id),
             };
             Avalonia.Automation.AutomationProperties.SetName(more, "More options");
             // Kept open across rebuilds (an edit, a result arriving), as a maker who opened it is still using it.
-            more.Expanded += (_, _) => _moreOpen = true;
-            more.Collapsed += (_, _) => _moreOpen = false;
+            more.Expanded += (_, _) => _moreOpen.Add(node.Id);
+            more.Collapsed += (_, _) => _moreOpen.Remove(node.Id);
             _parameters.Children.Add(more);
         }
 

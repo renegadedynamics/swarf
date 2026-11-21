@@ -91,6 +91,29 @@ public sealed class FeatureDepthUiTests
     }
 
     [AvaloniaFact]
+    public async Task More_options_is_open_for_the_node_it_was_opened_for_only()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.extrude"));
+        var first = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.extrude"));
+        var second = view.Store.State.Selected!.Value;
+        await Settle(view);
+
+        // Opened for the second, it is open for the second, and closed for the first.
+        Expander More() => view.GetVisualDescendants().OfType<Expander>().Single(e => e.Name == "MoreOptions");
+        More().IsExpanded = true;
+        view.Store.Dispatch(s => Commands.Select(s, first));
+        await Settle(view);
+        Assert.False(More().IsExpanded);
+        view.Store.Dispatch(s => Commands.Select(s, second));
+        await Settle(view);
+        Assert.True(More().IsExpanded);
+    }
+
+    [AvaloniaFact]
     public async Task A_chamfers_kind_reveals_its_second_figure_and_first_face()
     {
         var (_, view) = Open();

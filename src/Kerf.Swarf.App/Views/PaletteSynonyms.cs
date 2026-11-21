@@ -45,7 +45,7 @@ public static class PaletteSynonyms
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
         ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],

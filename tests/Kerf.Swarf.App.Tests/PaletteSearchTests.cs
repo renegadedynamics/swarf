@@ -252,6 +252,17 @@ public sealed class PaletteSearchTests
     }
 
     [AvaloniaFact]
+    public void Taper_finds_the_draft_and_the_extrude_each_said_by_its_own_words()
+    {
+        // Draft tilts faces a solid has; an Extrude's Taper leans the sides it makes. Both are found, each with its own
+        // description, so a maker can tell the two apart.
+        var found = Find("taper").Found.Select(f => f.Item).ToList();
+        Assert.Contains(found, i => i.Title == "Draft");
+        var extrude = Assert.Single(found, i => i.Title == "Extrude");
+        Assert.Contains("taper leans the sides", extrude.Description, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
     public void Typing_towards_a_real_word_isnt_taken_for_an_absent_one()
     {
         Assert.Null(Find("spli").Absent); // Split, not "spline"
