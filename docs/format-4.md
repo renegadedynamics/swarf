@@ -1083,9 +1083,10 @@ nothing more of the format than this.
   radii pass (the review's case), and there no step size tells them apart. The side check below is the net for that.
   The smallest step is 2⁻²⁴ of the way. **The bound: 512 solves.** A straight move or growth of any size takes a few
   dozen, as each step may be twice the last (the two-edge hole moved 15 mm, 7; grown tenfold, 11; a sketch of 40 entities
-  grown tenfold, 14; the most any test needs short of a stop, 18), so 512, many times that, is reached only where the
-  answers keep turning away from their predictions, which no case found does; it bounds the time a sketch can take (a
-  few hundred solves of a sketch, well under a second). All of it is + − × ÷ and √ on the numbers in a fixed order (a
+  grown tenfold, 14; the most any test needs where following gets there, 16; where it stops at the smallest step, 55,
+  as each halving to 2⁻²⁴ is a solve), so 512, many times that, is reached only where the answers keep turning away
+  from their predictions, which no case found does; it bounds the time a sketch can take (a few hundred solves of a
+  sketch, well under a second). All of it is + − × ÷ and √ on the numbers in a fixed order (a
   direction turning is two unit directions mixed and made unit again, never a sine or cosine, which may differ in their
   last bits between machines): the same file gives the same answer on every machine and in the export.
 

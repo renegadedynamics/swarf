@@ -670,11 +670,23 @@ public static class SketchFollow
     private static System.Collections.Generic.Dictionary<string, (double Sign, string[] Geometry)> Turns(ConstrainedSketch s)
     {
         var turns = new System.Collections.Generic.Dictionary<string, (double, string[])>(System.StringComparer.Ordinal);
+        foreach (var (key, sign, geometry) in TurnList(s))
+        {
+            turns[key] = (sign, geometry);
+        }
+
+        return turns;
+    }
+
+    // The same, in the sketch's own order (its arcs, then its constraints), for whatever is said of them to be in that order.
+    private static System.Collections.Generic.List<(string Key, double Sign, string[] Geometry)> TurnList(ConstrainedSketch s)
+    {
+        var turns = new System.Collections.Generic.List<(string, double, string[])>();
         foreach (var e in s.Entities)
         {
             if (e is SketchArc arc && !e.IsReference)
             {
-                turns["arc " + e.Id] = (Bulge(arc.Center, arc.Start, arc.End), [e.Id]);
+                turns.Add(("arc " + e.Id, Bulge(arc.Center, arc.Start, arc.End), [e.Id]));
             }
         }
 
@@ -689,10 +701,10 @@ public static class SketchFollow
             switch (c.Kind)
             {
                 case SketchConstraintKind.Coincident when Corner(s, r[0], r[1]) is { } turn:
-                    turns[c.Id] = (turn, [Head(r[0]), Head(r[1])]);
+                    turns.Add((c.Id, turn, [Head(r[0]), Head(r[1])]));
                     break;
                 case SketchConstraintKind.Horizontal or SketchConstraintKind.Vertical when r.Length == 1 && Line(s, r[0]) is { } l:
-                    turns[c.Id] = (c.Kind == SketchConstraintKind.Horizontal ? l.End.X - l.Start.X : l.End.Y - l.Start.Y, [r[0]]);
+                    turns.Add((c.Id, c.Kind == SketchConstraintKind.Horizontal ? l.End.X - l.Start.X : l.End.Y - l.Start.Y, [r[0]]));
                     break;
                 case SketchConstraintKind.Parallel or SketchConstraintKind.Collinear or SketchConstraintKind.Perpendicular
                     when Line(s, r[0]) is { } a && Line(s, r[1]) is { } b:
@@ -700,15 +712,15 @@ public static class SketchFollow
                     var length = System.Math.Sqrt(vx * vx + vy * vy);
                     if (length > 0)
                     {
-                        turns[c.Id] = ((c.Kind == SketchConstraintKind.Perpendicular ? ux * vy - uy * vx : ux * vx + uy * vy) / length, [r[0], r[1]]);
+                        turns.Add((c.Id, (c.Kind == SketchConstraintKind.Perpendicular ? ux * vy - uy * vx : ux * vx + uy * vy) / length, [r[0], r[1]]));
                     }
 
                     break;
                 case SketchConstraintKind.Tangent when r[0].Contains('.', System.StringComparison.Ordinal) && Joined(s, r[0], r[1]) is { } joined:
-                    turns[c.Id] = (joined, [Head(r[0]), Head(r[1])]);
+                    turns.Add((c.Id, joined, [Head(r[0]), Head(r[1])]));
                     break;
                 case SketchConstraintKind.Symmetric when !r[2].Contains('.', System.StringComparison.Ordinal) && Line(s, r[2]) is not null:
-                    turns[c.Id] = (SideOf(s, r[2], s.Position(r[0])), [Head(r[0]), Head(r[1])]);
+                    turns.Add((c.Id, SideOf(s, r[2], s.Position(r[0])), [Head(r[0]), Head(r[1])]));
                     break;
             }
         }
@@ -721,7 +733,7 @@ public static class SketchFollow
     private static string[] TurnedOver(ConstrainedSketch s, System.Collections.Generic.Dictionary<string, (double Sign, string[] Geometry)> then)
     {
         var over = new System.Collections.Generic.List<string>();
-        foreach (var (key, (sign, geometry)) in Turns(s))
+        foreach (var (key, sign, geometry) in TurnList(s))
         {
             if (then.TryGetValue(key, out var was) && System.Math.Abs(was.Sign) > ConstrainedSketch.Tolerance && System.Math.Abs(sign) > ConstrainedSketch.Tolerance &&
                 was.Sign > 0 != sign > 0)
