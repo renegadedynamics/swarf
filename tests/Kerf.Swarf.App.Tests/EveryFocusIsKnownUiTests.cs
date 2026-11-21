@@ -174,6 +174,20 @@ public sealed class EveryFocusIsKnownUiTests
         await Settle(window, view);
         Walk(window, "the banner, expanded");
 
+        // Two bodies: the sidebar's list of them, each with its eye, and the view's Model switch, the rest of the model shown.
+        Node Made(string op, params (string, Argument)[] arguments) => Node.Create(op, view.Store.Registry.Find(op)!.Version, arguments);
+        var left = Made("part.box").WithName("left");
+        var right = Made("part.box").WithName("right");
+        var moved = Made("op.move", ("shape", new NodeReference(right.Id)), ("by", Core.Operations.Literals.Vector(40, 0, 0)));
+        var pair = Made("op.join", ("target", new NodeReference(left.Id)), ("tool", new NodeReference(moved.Id))).WithName("pair");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(left, right, moved, pair), "pair.swarf") with { Selected = pair.Id });
+        await Settle(window, view);
+        Assert.True(view.Model.BodiesPanel.IsEffectivelyVisible, "The bodies list didn't show for two bodies.");
+        Walk(window, "two bodies listed");
+        view.Store.Dispatch(s => Commands.View(Commands.Select(s, left.Id), v => v with { ModelBehind = true }));
+        await Settle(window, view);
+        Walk(window, "the rest of the model behind a step");
+
         // Recovered work, offered at start.
         var folder = Path.Combine(Path.GetTempPath(), "swarf-walk-" + Guid.NewGuid().ToString("N"));
         try
