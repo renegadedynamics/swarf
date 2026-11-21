@@ -49,6 +49,7 @@ public sealed class GuideServer : IDisposable
 
             _listener = listener;
             _address = new Uri($"http://localhost:{port}/swarf/");
+            // Not awaited: the server runs for the whole run. What it fails at, a browser asking for a page is told (500).
             _ = Task.Run(Serve);
             return _address;
         }

@@ -112,7 +112,7 @@ public sealed class PicksPanel : UserControl
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
         _panel.Children.Add(actions);
         var version = ++_version;
-        _ = Suggest(picks, choices, actions, version);
+        Ui.Observe(Suggest(picks, choices, actions, version));
     }
 
     /// <summary>Works out the suggestions off the UI thread (the search applies selectors to the solid), then shows
@@ -299,7 +299,9 @@ public sealed class PicksPanel : UserControl
             Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(icon, 14), Ui.Text(text) } },
             Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{text}",
         };
-        button.Click += (_, _) => run();
+        // Under the app's last line of defence, as Ui.Button's are: "Sketch on it" searches the face's selectors before it
+        // dispatches, and a fault there is said, not the end of the app.
+        button.Click += (_, _) => Ui.Run(run);
         return button;
     }
 

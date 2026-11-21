@@ -63,6 +63,69 @@ public sealed class ChatUiTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task A_fault_as_the_panel_finishes_is_said_once_and_the_panel_comes_back_to_rest()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-test-key");
+        // Claude adds a box after the first node, above the one the maker has selected: when it finishes, the selection
+        // goes back to the maker's node, and that change is made to meet a fault.
+        _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","after":"1"}}"""));
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Done."}"""));
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles())
+        {
+            KeyStore = keys,
+            EnvironmentKey = () => null,
+            ChatClient = key => new AnthropicClient { ApiKey = key, BaseUrl = _api.Url, MaxRetries = 0 },
+        };
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-tests", Guid.NewGuid().ToString("N"));
+        var log = new FileFaultLog(folder);
+        view.UseFaultLog(log);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        try
+        {
+            view.Store.Dispatch(s => Commands.AddNode(s, Kerf.Swarf.Core.Operations.Registry.Default, "part.box"));
+            view.Store.Dispatch(s => Commands.AddNode(s, Kerf.Swarf.Core.Operations.Registry.Default, "part.box"));
+            var mine = view.Store.State.Graph.Nodes[1].Id;
+            view.Store.Dispatch(s => Commands.Select(s, mine));
+            view.Store.Changed += (before, after) =>
+            {
+                if (after.Selected == mine && before.Selected != mine)
+                {
+                    throw new InvalidOperationException("a seam made to throw");
+                }
+            };
+
+            using (new FaultNet(view).Install(unobserved: false)) // only what this test does: FaultNetTests has why
+            {
+                Click(Find<Button>(view, "ChatToggle"));
+                await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+                Find<TextBox>(view, "ChatInput").Text = "A box, please.";
+                Click(Find<Button>(view, "ChatSend"));
+                await Until(() => _api.Requests.Count == 2 && !view.Chat!.IsWorking);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            // At rest: not working, ready for the next message. And said once, by the store, not again by the net (which
+            // would write it a second time, in other words).
+            Assert.False(view.Chat!.IsWorking);
+            Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
+            var written = File.ReadAllText(log.Path);
+            Assert.Equal(1, written.Split("a seam made to throw").Length - 1);
+            Assert.Contains("During: just after a change", written, StringComparison.Ordinal);
+            Assert.Equal(3, view.Store.State.Graph.Nodes.Count); // Claude's box was made
+        }
+        finally
+        {
+            window.Close();
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task The_key_can_be_changed_or_forgotten_in_the_panel()
     {
         var keys = new MemoryKeyStore();

@@ -76,7 +76,7 @@ internal static class Program
 
         // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
         // were set aside, and Swarf says so.
-        var folder = MakersRows.UserFolder;
+        var folder = DataFolder.ForThisUser();
         var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true, waits: true) };
         view.UsePreferences(preferences);
         if (preferences.Problem is { } problem)
@@ -87,6 +87,10 @@ internal static class Program
         // Recovery copies of unsaved changes beside the preferences, and any an earlier run left offered back. The store
         // lives as long as the process: its locks tell another Swarf that these copies are in use.
         view.UseRecovery(new FileRecoveryStore(Path.Combine(folder, "recovery")));
+
+        // Faults in Swarf's own code are written beside them, in faults.log, for a maker to attach to a report (C23); a
+        // run that ended because of one is said now.
+        view.UseFaultLog(new FileFaultLog(folder));
 
         // The Intel Mac package on Apple silicon: it works, through Rosetta, but it's the wrong one, and said (Rosetta).
         if (Rosetta.Translated())
@@ -127,20 +131,20 @@ internal static class Program
             void Start(object? sender, Avalonia.VisualTreeAttachmentEventArgs e)
             {
                 view.AttachedToVisualTree -= Start;
-                Dispatcher.UIThread.Post(() => _ = offer.StartAsync(), DispatcherPriority.Background);
+                Dispatcher.UIThread.Post(() => Ui.Observe(offer.StartAsync()), DispatcherPriority.Background);
             }
 
             view.AttachedToVisualTree += Start;
         }
 
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
-        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
-        var host = new AssistHost(() => workspace);
+        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action), () => view.Preferences);
+        var host = new AssistHost(() => workspace, dataFolder: folder);
         host.ConnectedChanged += n => Dispatcher.UIThread.Post(() => view.ShowAssistants(n, host.DisconnectAll));
         host.Start();
 
-        view.HeadCommands.Add(new PaletteItem("Add Swarf to Claude Desktop", "Assistants", Icons.Sparkles, () => _ = AddToClaudeDesktop(view)));
-        view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => _ = RemoveFromClaudeDesktop(view)));
+        view.HeadCommands.Add(new PaletteItem("Add Swarf to Claude Desktop", "Assistants", Icons.Sparkles, () => Ui.Observe(AddToClaudeDesktop(view))));
+        view.HeadCommands.Add(new PaletteItem("Remove Swarf from Claude Desktop", "Assistants", Icons.Sparkles, () => Ui.Observe(RemoveFromClaudeDesktop(view))));
         view.HeadCommands.Add(new PaletteItem("Use Swarf in Claude Code", "Assistants", Icons.Sparkles, () =>
         {
             // An AppImage's files are mounted afresh, at a new path, each time it starts, so the command line inside it has

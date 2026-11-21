@@ -9,6 +9,11 @@ public interface IPreferences
     string? Get(string key);
 
     void Set(string key, string value);
+
+    /// <summary>Why the last <see cref="Set"/> couldn't be kept beyond this run (it couldn't be written), or null if it
+    /// was, or if these preferences are only ever for this run. For a caller that must say so, not only the maker's
+    /// banner: the command line, which has no other way to tell.</summary>
+    string? Unsaved => null;
 }
 
 /// <summary>Preferences for this run only: the tests', and a head that can't keep them.</summary>

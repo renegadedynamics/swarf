@@ -33,6 +33,9 @@ public sealed class FilePreferences : IPreferences
     /// <summary>Told, once a run, if the preferences can't be written: they then last for this run only.</summary>
     public Action<string>? Report { get; set; }
 
+    /// <summary>Why the last change couldn't be written to the file, or null if it was.</summary>
+    public string? Unsaved { get; private set; }
+
     private static (Dictionary<string, string>, string?) Read(string file)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -107,9 +110,12 @@ public sealed class FilePreferences : IPreferences
 
                 AtomicFile.Write(_file, Json(_values));
             }
+
+            Unsaved = null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            Unsaved = $"Swarf's preferences couldn't be saved to {_file} ({e.Message})";
             // Kept for this run: a preference isn't worth stopping for, but the maker is told it won't last, once.
             if (!_toldWriteFailed)
             {

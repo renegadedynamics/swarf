@@ -35,7 +35,8 @@ public sealed class McpTests : IDisposable
             Name = "swarf",
             Command = "dotnet",
             Arguments = [Path.Combine(AppContext.BaseDirectory, "swarf.dll"), "mcp"],
-            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe },
+            // Its data folder this test's own, named as a maker would name it: never the maker's own preferences.
+            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe, [State.DataFolder.Variable] = Path.Combine(_folder, "data") },
         }), cancellationToken: Token);
 
     [Fact]
@@ -86,6 +87,23 @@ public sealed class McpTests : IDisposable
         var noFile = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
         Assert.True(noFile.IsError is true);
         Assert.Contains("Swarf isn't open", TextOf(noFile));
+    }
+
+    [Fact]
+    public async Task A_tool_that_cant_keep_your_own_row_replies_that_it_failed()
+    {
+        var file = Path.Combine(_folder, "insert.swarf");
+        await GraphFiles.Save(file, Graph.Empty, Token);
+        File.WriteAllText(Path.Combine(_folder, "not-a-folder"), ""); // where the data folder would be is a file
+        await using var host = new AssistHost(() => null, _pipe, dataFolder: Path.Combine(_folder, "not-a-folder", "data"));
+        host.Start();
+        await using var client = await ConnectToHost();
+        Assert.True((await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["file"] = file }, cancellationToken: Token)).IsError is null or false);
+
+        var kept = await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["mine"] = "keep", ["file"] = file }, cancellationToken: Token);
+
+        Assert.True(kept.IsError is true);
+        Assert.Contains("Your own rows weren't changed: Swarf's preferences couldn't be saved", TextOf(kept), StringComparison.Ordinal);
     }
 
     [Fact]

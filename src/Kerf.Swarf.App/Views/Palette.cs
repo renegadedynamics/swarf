@@ -332,7 +332,7 @@ public sealed class Palette : UserControl
         }
 
         _results.IsVisible = false;
-        item.Run();
+        Ui.Run(item.Run); // under the app's last line of defence: a fault in a command is said, and the palette closes
         Close();
         Done?.Invoke();
     }

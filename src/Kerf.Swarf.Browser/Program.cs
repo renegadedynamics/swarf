@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Browser;
 using Kerf.Swarf.App;
+using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
 using Kerf.Swarf.Viewer.Web;
 
@@ -27,7 +28,7 @@ internal static class Program
 
         if (Query(query, "scene") is { } scene)
         {
-            SwarfApp.Browser = view => _ = DocScenes.Run(view, scene);
+            SwarfApp.Browser = view => Ui.Observe(DocScenes.Run(view, scene));
         }
         else
         {
