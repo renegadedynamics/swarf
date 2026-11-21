@@ -185,6 +185,7 @@ public static class References
         var unfollowed = new List<InputChange>();
         foreach (var node in Tree.AllNodes(graph))
         {
+            var function = graph.Find(node.Id)?.Function;
             var arguments = renamed[node.Id].Arguments;
             foreach (var (parameter, argument) in node.Arguments)
             {
@@ -207,7 +208,8 @@ public static class References
                     {
                         case PathReference p:
                             var (steps, _, unknown) = Follow(graph, p, id, old, name);
-                            lost |= unknown;
+                            lost |= unknown || p.Root is Input input && function is not null && p.Steps.Any(s => s is NameStep n && n.Name == old) &&
+                                MayReach(graph, function, p, input, id, old);
                             return ReferenceEquals(steps, p.Steps) ? p : p with { Steps = steps };
                         case Call or Selector:
                             return Nested.With(a, Again);
@@ -264,16 +266,57 @@ public static class References
     {
         var steps = path.Steps;
         var (reached, stop) = Walked(graph, path);
+        // Only a step that is a name reaches the node by its name: a list's item reached by its number (kit.pins[1]) is
+        // the same item whatever it is called, and its step is never touched.
         var at = reached.FindIndex(n => n.Id == id);
-        if (at >= 0 && name is not null)
+        var byName = at >= 0 && steps[at] is NameStep;
+        if (byName && name is not null)
         {
             steps = steps.SetItem(at, new NameStep(name));
         }
 
         var k = reached.Count;
-        var opaque = path.Root is Input || stop is not null && k < path.Steps.Count &&
+        var opaque = stop is not null && k < path.Steps.Count &&
                      (Flow.TakesFrom(stop.Operation) || stop.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal));
-        return (steps, at >= 0, opaque && path.Steps.Skip(k).Any(s => s is NameStep n && n.Name == old));
+        return (steps, byName, opaque && path.Steps.Skip(k).Any(s => s is NameStep n && n.Name == old));
+    }
+
+    /// <summary>
+    /// Whether a path in a function's body that starts from one of its inputs may reach the node <paramref name="id"/> by
+    /// its old name: some call of the function gives that input something that, followed by the path's steps, reaches
+    /// the node by name; or some call gives what can't be followed before the model runs (another function's input, what
+    /// an if or a call gives). Where every call's input can be followed and none reaches it, the path can't mean it.
+    /// </summary>
+    private static bool MayReach(Graph graph, Function function, PathReference path, Input input, NodeId id, string old)
+    {
+        foreach (var call in graph.EveryNode().Where(n => n.Operation == function.Id))
+        {
+            if (call.Arguments.GetValueOrDefault(input.Name) is not { } given)
+            {
+                continue; // nothing given: its default, a value no path into reaches a node
+            }
+
+            var start = given switch
+            {
+                NodeReference r => new PathReference(r, path.Steps),
+                PathReference p when p.Root is NodeReference => p with { Steps = SchematiqList.Create([.. p.Steps, .. path.Steps]) },
+                _ => null,
+            };
+            if (start is null)
+            {
+                return true;
+            }
+
+            var (_, reaches, unknown) = Follow(graph, start, id, old, null);
+            // A given value the walk can't follow into before it reaches the steps the body adds: unknown too.
+            var (reached, _) = Walked(graph, start);
+            if (reaches || unknown || reached.Count < start.Steps.Count - path.Steps.Count)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -312,7 +355,18 @@ public static class References
     /// that node has in <paramref name="now"/>, so the copy reaches what the original did. The same path where nothing
     /// was renamed, or where the nodes it reached aren't in <paramref name="now"/> (another document's).
     /// </summary>
-    public static PathReference NamedAsNow(Graph from, Graph now, PathReference path)
+    public static PathReference NamedAsNow(Graph from, Graph now, PathReference path) => (PathReference)NamedAsNow(from, now, (Argument)path);
+
+    /// <summary>An argument with every path in it, at any depth, its names brought up to date as
+    /// <see cref="NamedAsNow(Graph, Graph, PathReference)"/> does: the same object where none changes.</summary>
+    public static Argument NamedAsNow(Graph from, Graph now, Argument argument) => argument switch
+    {
+        PathReference path => PathNamedAsNow(from, now, path),
+        Call or Selector => Nested.With(argument, a => NamedAsNow(from, now, a)),
+        _ => argument,
+    };
+
+    private static PathReference PathNamedAsNow(Graph from, Graph now, PathReference path)
     {
         var steps = path.Steps;
         var (reached, _) = Walked(from, path);

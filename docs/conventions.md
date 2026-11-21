@@ -271,7 +271,16 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     before the model runs: where such a path still says the old name, the rename happens, leaves it as it was, and says
     so, in the app's message and the tools' reply (`Told.Unfollowed`, `Telling.Unfollowed`): "1 input still says drilled
     where Swarf can't follow it to bored (…), so it was left as it was: …. If it meant this one, write bored there, or
-    rename it back to drilled." It isn't asked first: a rename takes nothing away, and undo puts it back.
+    rename it back to drilled." It isn't asked first: a rename takes nothing away, and undo puts it back. It is said
+    once, of the rename, and not carried into the edits after it (`Told.Inherited`). A function's body is named only
+    where a call gives the input the renamed node's group, or something that can't be followed (another function's
+    input, what an if or a call gives); where every call can be followed and none does, nothing is said.
+  - **A list's item is reached by its number**, never its name (a list's value is its items in order;
+    `kit.pins.large` is `swarf.bad-path`), so renaming a named item rewrites nothing, and its name may be taken away.
+    Only a step that is a name counts as reaching a node by its name.
+  - **The assistants' marks** (C21): a path rewritten by a rename doesn't touch its node. A maker's rename leaves the
+    mark on an assistant's node whose path followed it, and the tools' `name` marks only the node it renamed
+    (`Marks.Changed` reads a path brought up to the names now, `References.NamedAsNow`, as unchanged).
   - **A name a path reaches the node by can't be taken away** (`Commands.CheckName`): "\"drilled\" can't be taken away:
     moved reaches this node by its name, as feature.drilled. Give it another name instead, or choose moved's input
     again first." A path can name an unnamed node no other way.
@@ -280,8 +289,10 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     reaches the node by the name it has now (`References.NamedAsNow`, by id in the graph it was copied from). A name
     made unique on paste (`boss2`) is the pasted node's own, which no path yet names. Moves into and out of a group (the
     only grouping and ungrouping there is) write paths again by `References.Rewrite`, as before.
-  - **Not covered:** a sketch's drawing set whole from its text form (the assistants' `drawing`), where a name is the
-    entity's identity in the text, so a changed name there is another entity, not a rename.
+  - **Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
+    another added (`sketch_add`), leaves a path from outside that named the first (`outline.upper`) dangling, with
+    nothing said, and the node fails with the misleading `swarf.bad-path` ("Can't take .upper of an empty sketch…"): a
+    sketch's entity removed that way doesn't leave a missing input as a delete does.
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **"the row above is part of the structure" is

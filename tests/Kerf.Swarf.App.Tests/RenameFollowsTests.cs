@@ -244,4 +244,86 @@ public sealed class RenameFollowsTests
         s = Commands.Rename(s, drilled.Id, "bored");
         Assert.Null(s.Told);
     }
+
+    // A group kit holding a list pins of two named boxes; outside, moved takes the second by its number.
+    private static (AppState State, Node Large, Node Moved) Kit()
+    {
+        var small = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2))).WithName("small");
+        var large = N("part.box", ("length", Mm(3)), ("width", Mm(3)), ("height", Mm(3))).WithName("large");
+        var pins = N(Flow.List).WithBlocks(Block.Of("items", small, large)).WithName("pins");
+        var kit = N(Flow.Group).WithBlocks(Block.Of("nodes", pins)).WithName("kit");
+        var moved = N("op.move", ("shape", Path(Ref(kit), "pins", 1)), ("by", Literals.Vector(1, 0, 0))).WithName("moved");
+        return (AppState.Empty with { Graph = Graph.Of(kit, moved) }, large, moved);
+    }
+
+    [Fact]
+    public async Task A_named_list_item_reached_by_its_number_is_untouched_by_its_rename_and_may_lose_its_name()
+    {
+        // A list's item is reached only by its number (a list's value is its items in order; kit.pins.large is
+        // swarf.bad-path), so its name is no path's step.
+        var (s, large, moved) = Kit();
+        s = Commands.Rename(s, large.Id, "big");
+        Assert.Equal("big", s.Graph[large.Id].Name);
+        Assert.Equal(".pins[1]", Steps(s.Graph[moved.Id].Arguments["shape"]));
+        Assert.Equal(27, Assert.IsType<PartValue>(await Result(s, "moved")).Part.Volume, 6);
+        Assert.Null(s.Told);
+        Assert.Null(Commands.CheckName(s.Graph, large.Id, ""));
+        Assert.Empty(References.ByName(s.Graph, large.Id));
+    }
+
+    // feature, and two ifs passing it through; each of two nodes moves what its if gives by the name drilled.
+    private static (AppState State, Node Drilled, Node ViaIf) ThroughIfs()
+    {
+        var (s, drilled, _) = Feature();
+        var feature = Named(s, "feature");
+        Node If(string name) => N(Flow.If, ("condition", new Literal(new BooleanValue(true))), ("from", Ref(feature))).WithBlocks(Block.Of("then"), Block.Of("else")).WithName(name);
+        var cond = If("cond");
+        var other = If("other");
+        var viaif = N("op.move", ("shape", Path(Ref(cond), "drilled")), ("by", Literals.Vector(0, 0, 1))).WithName("viaif");
+        var viaother = N("op.move", ("shape", Path(Ref(other), "drilled")), ("by", Literals.Vector(0, 0, 1))).WithName("viaother");
+        return (s with { Graph = s.Graph.Append(cond).Append(other).Append(viaif).Append(viaother) }, drilled, viaif);
+    }
+
+    [Fact]
+    public void What_was_left_is_said_of_the_rename_in_the_plural_and_not_carried_into_the_next_edit()
+    {
+        var (s, drilled, viaif) = ThroughIfs();
+        s = Commands.Rename(s, drilled.Id, "bored");
+        Assert.Contains("2 inputs still say drilled where Swarf can't follow them to bored", Telling.Text(s.Graph, Registry, s.Told!), StringComparison.Ordinal);
+
+        // Mended as advised: the next edit says nothing of its own, and what the rename said isn't said again.
+        s = Commands.SetArgument(s, viaif.Id, "shape", Path(Ref(Named(s, "cond")), "bored"));
+        Assert.True(s.Told is null || Telling.Text(s.Graph, Registry, s.Told) is not { } said || !said.Contains("still say", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void A_functions_body_is_named_only_where_a_call_gives_it_the_renamed_nodes_group_or_what_cant_be_followed()
+    {
+        // Groups a and b each hold a drilled; lift moves its input's drilled and is called with b alone.
+        var (s, _, _) = Feature();
+        var feature = Named(s, "feature");
+        var a = feature;
+        var bDrilled = N("part.box", ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(5))).WithName("drilled");
+        var b = N(Flow.Group).WithBlocks(Block.Of("nodes", bDrilled)).WithName("b");
+        var body = N("op.move", ("shape", Path(new Input("part"), "drilled")), ("by", Literals.Vector(0, 0, 1)));
+        var function = new Function("fn.lift", "lift", SchematiqList.Create(new FunctionInput("part", ValueKind.Group)), SchematiqList.Create(body));
+        var call = N("fn.lift", ("part", Ref(b))).WithName("lifted");
+        s = s with { Graph = s.Graph.Append(b).Append(call) with { Functions = SchematiqList.Create(function) } };
+
+        var renamedA = Commands.Rename(s, a.Block("nodes")!.Nodes.Single(n => n.Name == "drilled").Id, "bored");
+        Assert.Null(renamedA.Told); // no call gives lift feature: nothing to say
+
+        var renamedB = Commands.Rename(s, bDrilled.Id, "bored");
+        Assert.Equal(body.Id, Assert.Single(renamedB.Told!.Unfollowed).Node);
+    }
+
+    [Fact]
+    public void A_makers_rename_leaves_the_assistants_mark_on_a_node_whose_path_it_rewrote()
+    {
+        var (s, drilled, moved) = Feature();
+        s = s with { Graph = s.Graph.Replace(s.Graph[moved.Id] with { ByAssistant = true }) };
+        s = Commands.Rename(s, drilled.Id, "bored");
+        Assert.Equal(".bored", Steps(s.Graph[moved.Id].Arguments["shape"]));
+        Assert.True(s.Graph[moved.Id].ByAssistant);
+    }
 }

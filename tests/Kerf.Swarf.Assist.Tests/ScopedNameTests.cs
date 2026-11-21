@@ -106,6 +106,18 @@ public sealed class ScopedNameTests
     }
 
     [Fact]
+    public async Task The_tools_rename_marks_the_node_renamed_and_not_the_makers_nodes_whose_paths_follow()
+    {
+        var (w, tools) = await BaseAndLid();
+        await tools.Add("op.move", Args(("shape", "@lid.body"), ("by", "(0, 0, 10)")), name: "raised", cancellationToken: Token);
+        w.Apply(s => s with { Graph = Marks.Set(s.Graph, Marks.Marked(s.Graph), byAssistant: false) }); // the maker looked it all over
+        await tools.Name("lid.body", "cap", Token);
+        var graph = w.State.Graph;
+        Assert.True(graph.EveryNode().Single(n => n.Name == "cap").ByAssistant);
+        Assert.False(graph.EveryNode().Single(n => n.Name == "raised").ByAssistant);
+    }
+
+    [Fact]
     public async Task A_rename_that_a_functions_body_may_still_need_says_so_in_the_reply()
     {
         // lift moves the node called body of the group it is given: a rename of the lid's body can't rewrite that.

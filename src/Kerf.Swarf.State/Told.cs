@@ -142,10 +142,11 @@ public sealed record Told
     public ChoiceKept? Kept { get; init; }
 
     /// <summary>What an edit that says nothing of its own leaves of this: all of it, but that a choice's picks were kept
-    /// by number, which was true of the step that kept them and is not repeated after it (nor by a later pick that
-    /// replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
+    /// by number, and what still said a renamed node's old name (<see cref="Unfollowed"/>): each true of the step that
+    /// said it and not repeated after it (nor, for picks, by a later pick that replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
     /// <see cref="Choose.Failed"/> keeps it) stays; null where nothing else was said.</summary>
-    public Told? Inherited => Kept is null ? this : (this with { Kept = null }) is { Any: true } rest ? rest : null;
+    public Told? Inherited => Kept is null && Unfollowed.Count == 0 ? this
+        : (this with { Kept = null, Renamed = null, Unfollowed = [] }) is { Any: true } rest ? rest : null;
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
@@ -253,7 +254,7 @@ public static class Telling
         var labels = Labels(graph, registry, told.Unfollowed);
         var one = labels.Count == 1;
         var now = graph.Find(renamed)?.Node.Name;
-        return $"{Count(labels.Count, "input")} still {(one ? "says" : "say")} {called} where Swarf can't follow it to {now ?? "this node"} " +
+        return $"{Count(labels.Count, "input")} still {(one ? "says" : "say")} {called} where Swarf can't follow {(one ? "it" : "them")} to {now ?? "this node"} " +
                $"(through a function's input, or what an if, a switch, a loop or a call gives), so {(one ? "it was" : "they were")} left as " +
                $"{(one ? "it was" : "they were")}: {string.Join(", ", labels.Select(l => l.Label))}. If {(one ? "it meant" : "they meant")} this one, " +
                (now is null ? $"give it back its name {called}." : $"write {now} there, or rename it back to {called}.");

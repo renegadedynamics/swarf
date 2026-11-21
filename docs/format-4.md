@@ -65,7 +65,7 @@ inline call (an expression, a vector, a plane); and a selector (D4). What remain
 - **A shorthand** in the assistants' text (`shape=above`), read as the node before at the time of the call and stored
   by id.
 
-**A path names by name** (*as built*, 21 November 2026, `fix/a-rename-rewrites-paths`, where this section had left it
+**A path names by name** (*proposed*, as built 21 November 2026, `fix/a-rename-rewrites-paths`, where this section had left it
 unsaid and D5 recorded the fault it caused). A path's root is a reference by id, or a function's input; its steps
 name what they step into: a group's node or a sketch's geometry or dimension by its name, a list's item by its number.
 This is the design, and the reasons for ids above don't carry over to it: a step goes into a **value** (a group's
