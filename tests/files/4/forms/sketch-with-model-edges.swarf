@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "haiv5qcgst",
+      "id": "ra935tgm3z",
       "operation": "part.box",
       "arguments": {
         "length": {
@@ -37,13 +37,13 @@
       }
     },
     {
-      "id": "pqawd9e6n8",
+      "id": "bzbfa9c3we",
       "operation": "sketch.drawn",
       "arguments": {
         "plane": {
           "select": "faces",
           "of": {
-            "node": "haiv5qcgst"
+            "node": "ra935tgm3z"
           },
           "steps": [
             {
@@ -85,14 +85,14 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "ubn5tz58zg",
+              "id": "rmkzz3gdd5",
               "name": "left",
-              "operation": "geometry.reference",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "haiv5qcgst"
+                    "node": "ra935tgm3z"
                   },
                   "steps": [
                     {
@@ -134,14 +134,14 @@
               }
             },
             {
-              "id": "greywghunu",
+              "id": "rqhcdrgpm8",
               "name": "front",
-              "operation": "geometry.reference",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "haiv5qcgst"
+                    "node": "ra935tgm3z"
                   },
                   "steps": [
                     {
@@ -183,7 +183,7 @@
               }
             },
             {
-              "id": "2suavi9njq",
+              "id": "ndch5kucjn",
               "name": "hole",
               "operation": "geometry.circle",
               "arguments": {
@@ -200,13 +200,13 @@
               }
             },
             {
-              "id": "fxxb5h8z2k",
+              "id": "vvsyktv2n7",
               "operation": "dimension.distance",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "2suavi9njq"
+                      "node": "ndch5kucjn"
                     },
                     "steps": [
                       "center"
@@ -214,7 +214,7 @@
                   }
                 },
                 "b": {
-                  "node": "ubn5tz58zg"
+                  "node": "rmkzz3gdd5"
                 },
                 "value": {
                   "number": 10,
@@ -223,13 +223,13 @@
               }
             },
             {
-              "id": "u4fqxzqddz",
+              "id": "k7fznw75yn",
               "operation": "dimension.distance",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "2suavi9njq"
+                      "node": "ndch5kucjn"
                     },
                     "steps": [
                       "center"
@@ -237,7 +237,7 @@
                   }
                 },
                 "b": {
-                  "node": "greywghunu"
+                  "node": "rqhcdrgpm8"
                 },
                 "value": {
                   "number": 10,
@@ -246,11 +246,11 @@
               }
             },
             {
-              "id": "vu5ia326bf",
+              "id": "kd6iza6g4d",
               "operation": "dimension.diameter",
               "arguments": {
                 "curve": {
-                  "node": "2suavi9njq"
+                  "node": "ndch5kucjn"
                 },
                 "value": {
                   "number": 6,
@@ -263,11 +263,11 @@
       ]
     },
     {
-      "id": "9m8nfjxf8x",
+      "id": "vyi99mwjtk",
       "operation": "op.extrude",
       "arguments": {
         "profile": {
-          "node": "pqawd9e6n8"
+          "node": "bzbfa9c3we"
         },
         "distance": {
           "number": 20,
@@ -280,7 +280,7 @@
           "choice": "cut"
         },
         "target": {
-          "node": "haiv5qcgst"
+          "node": "ra935tgm3z"
         }
       }
     }

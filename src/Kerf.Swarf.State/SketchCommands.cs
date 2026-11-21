@@ -57,7 +57,7 @@ public static partial class SketchCommands
         var (drawn, refused) = Core.Sketching.SketchNodes.Add(sketch, Core.Sketching.Starters.Of(kind, sides).Split('\n'));
         if (drawn is not null)
         {
-            var edited = Commands.Edit(s, s.Graph.Replace(drawn), m.Node);
+            var edited = Commands.Edit(s, s.Graph.Replace(WithModelEdgesStored(s, drawn)), m.Node);
             var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
             return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
         }

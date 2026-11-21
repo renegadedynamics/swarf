@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "7vuefje26k",
+      "id": "e796vje86s",
       "operation": "part.box",
       "arguments": {
         "length": {
@@ -37,13 +37,13 @@
       }
     },
     {
-      "id": "7smird32yd",
+      "id": "4m8myxpwhz",
       "operation": "sketch.drawn",
       "arguments": {
         "plane": {
           "select": "faces",
           "of": {
-            "node": "7vuefje26k"
+            "node": "e796vje86s"
           },
           "steps": [
             {
@@ -85,14 +85,14 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "x6gftdxtpf",
+              "id": "ygpncgebxi",
               "name": "rim",
-              "operation": "geometry.reference",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "7vuefje26k"
+                    "node": "e796vje86s"
                   },
                   "steps": [
                     {
@@ -105,7 +105,7 @@
               }
             },
             {
-              "id": "8xy8yftaja",
+              "id": "5279zjd9mu",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
@@ -118,18 +118,6 @@
                 "radius": {
                   "number": 3,
                   "unit": "mm"
-                }
-              }
-            },
-            {
-              "id": "ecdveugwmz",
-              "operation": "constraint.concentric",
-              "arguments": {
-                "a": {
-                  "node": "8xy8yftaja"
-                },
-                "b": {
-                  "node": "x6gftdxtpf"
                 }
               }
             }

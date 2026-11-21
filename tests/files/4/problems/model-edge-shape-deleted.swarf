@@ -19,45 +19,32 @@
   },
   "nodes": [
     {
-      "id": "4kdt3sgedk",
-      "operation": "part.cylinder",
-      "arguments": {
-        "diameter": {
-          "number": 12,
-          "unit": "mm"
-        },
-        "height": {
-          "number": 20,
-          "unit": "mm"
-        }
-      }
-    },
-    {
-      "id": "f7kgh539ku",
+      "id": "gcm96mg7j2",
       "operation": "sketch.drawn",
-      "arguments": {
-        "plane": {
-          "plane": "XZ"
-        }
-      },
+      "arguments": {},
       "blocks": [
         {
           "name": "nodes",
           "nodes": [
             {
-              "id": "fm7gxgn2ua",
-              "name": "rim",
-              "operation": "geometry.reference",
+              "id": "7edawtnzp3",
+              "name": "left",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "4kdt3sgedk"
+                    "missing": {
+                      "was": "plate",
+                      "deleted": "plate"
+                    }
                   },
                   "steps": [
                     {
-                      "step": "type",
-                      "is": "circle"
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Y"
+                      }
                     },
                     {
                       "step": "group",
@@ -67,23 +54,32 @@
                       "take": {
                         "number": -1
                       }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
                     }
                   ],
                   "expect": {
                     "count": 1,
                     "types": [
-                      "circle"
+                      "line"
                     ],
-                    "shape": {"centre": [0, 0, 10], "size": [12, 12, 20], "mean": [6, 0, 10]},
+                    "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
                     "elements": [
-                      {"type": "circle", "at": [-6, 0, 20], "size": [12, 12, 0], "measure": 37.6991, "facing": [[-1, 0, 0], [0, 0, 1]]}
+                      {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]}
                     ]
                   }
                 }
               }
             },
             {
-              "id": "bbdmj3etvr",
+              "id": "qf9hht83vm",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
@@ -95,6 +91,29 @@
                 },
                 "radius": {
                   "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "nigtdqrxy3",
+              "operation": "dimension.distance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "qf9hht83vm"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "node": "7edawtnzp3"
+                },
+                "value": {
+                  "number": 10,
                   "unit": "mm"
                 }
               }

@@ -1161,59 +1161,76 @@ c geometry.circle: {center=(2.671034838794462E-58, 1.7804630117643026E-58, 0), r
 - constraint.coincident: True
 - dimension.diameter: 10 Length
 results for 3 nodes
-== kept 4/forms/sketch-with-a-circle-referred-to.swarf: sketch 1
+== kept 4/forms/sketch-with-a-circle-held-to-a-model-edge.swarf: sketch 1
 sketch: sketch 1 faces, 1 edges, area 314.1592653589793, "sketch, 1 face, 314.1593 mm²" parts [rim={center=(5, 3, 0), radius=6 Length}, ring={center=(5, 3, 0), radius=10 Length}]
-rim geometry.reference: {center=(5, 3, 0), radius=6 Length}
+rim geometry.model-edge: {center=(5, 3, 0), radius=6 Length}
 ring geometry.circle: {center=(5, 3, 0), radius=10 Length}
 - constraint.concentric: True
 - dimension.diameter: 20 Length
 results for 4 nodes
-== kept 4/forms/sketch-with-references.swarf: sketch 1
-sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [front={end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}, hole={center=(-20, -4.999999999999999, 0), radius=3 Length}, left={end=(-30, -15, 0), length=30 Length, start=(-30, 15, 0)}]
-left geometry.reference: {end=(-30, -15, 0), length=30 Length, start=(-30, 15, 0)}
-front geometry.reference: {end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}
+== kept 4/forms/sketch-with-model-edges.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [front={end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}, hole={center=(-20, -4.999999999999999, 0), radius=3 Length}, left={end=(-30, 15, 0), length=30 Length, start=(-30, -15, 0)}]
+left geometry.model-edge: {end=(-30, 15, 0), length=30 Length, start=(-30, -15, 0)}
+front geometry.model-edge: {end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}
 hole geometry.circle: {center=(-20, -4.999999999999999, 0), radius=3 Length}
 - dimension.distance: 10 Length
 - dimension.distance: 10 Length
 - dimension.diameter: 6 Length
 results for 6 nodes
-== kept 4/problems/reference-changed.swarf: sketch 1
+== kept 4/problems/model-edge-changed.swarf: sketch 1
 sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [c={center=(-10, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)} warnings [swarf.selection-changed "This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]] warnings [swarf.selection-changed "left: This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]
-left geometry.reference: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)} warnings [swarf.selection-changed "This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]
+left geometry.model-edge: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)} warnings [swarf.selection-changed "This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]
 c geometry.circle: {center=(-10, 0, 0), radius=3 Length}
 - dimension.distance: 10 Length
 - constraint.horizontal: True
 - dimension.radius: 3 Length
 results for 5 nodes
-== kept 4/problems/reference-edge-gone.swarf: sketch 1
-sketch: error swarf.selects-nothing "rim: These edges are none: the selector selects nothing." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause  where []
-rim geometry.reference: error swarf.selects-nothing "These edges are none: the selector selects nothing." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause #0 where []
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
-- constraint.concentric: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
+== kept 4/problems/model-edge-edge-on.swarf: sketch 1
+sketch: error swarf.model-edge-ellipse "rim: This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: as a model edge it would mislead. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
+rim geometry.model-edge: error swarf.model-edge-ellipse "This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: as a model edge it would mislead." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
-== kept 4/problems/reference-edge-on.swarf: sketch 1
-sketch: error swarf.reference-ellipse "rim: This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: a reference to it would mislead." try "Refer to a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or to a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
-rim geometry.reference: error swarf.reference-ellipse "This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: a reference to it would mislead." try "Refer to a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or to a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
-results for 2 nodes
-== kept 4/problems/reference-ellipse.swarf: sketch 1
-sketch: error swarf.reference-ellipse "rim: This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet." try "Refer to a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or to a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
-rim geometry.reference: error swarf.reference-ellipse "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet." try "Refer to a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or to a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
-results for 2 nodes
-== kept 4/problems/reference-end-on.swarf: sketch 1
-sketch: error swarf.reference-end-on "corner: This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and a reference to it would be no line at all." try "Refer to an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner with a reference to an edge that ends there." detail "" cause  where [edge a 20 mm line at (-20, -15, 10)]
-corner geometry.reference: error swarf.reference-end-on "This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and a reference to it would be no line at all." try "Refer to an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner with a reference to an edge that ends there." detail "" cause #0 where [edge a 20 mm line at (-20, -15, 10)]
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
-results for 2 nodes
-== kept 4/problems/reference-shape-deleted.swarf: sketch 1
-sketch: error swarf.missing-input "left: The selector's shape needs a solid or a sketch: plate was deleted." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause  where []
-left geometry.reference: error swarf.missing-input "The selector's shape needs a solid or a sketch: plate was deleted." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause #0 where []
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
-- dimension.distance: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
+== kept 4/problems/model-edge-ellipse.swarf: sketch 1
+sketch: error swarf.model-edge-ellipse "rim: This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+rim geometry.model-edge: error swarf.model-edge-ellipse "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
-== kept 4/problems/reference-to-four-edges.swarf: sketch 1
-sketch: error swarf.reference-not-one-edge "top: A reference refers to one edge of the model, and its selector selects 4 edges." try "Choose a rule that selects one edge, or pick one. Each edge is a reference of its own: picking a face in sketch mode makes one for each edge round it." detail "" cause  where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
-top geometry.reference: error swarf.reference-not-one-edge "A reference refers to one edge of the model, and its selector selects 4 edges." try "Choose a rule that selects one edge, or pick one. Each edge is a reference of its own: picking a face in sketch mode makes one for each edge round it." detail "" cause #0 where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
-c geometry.circle: error swarf.not-run "Not run: the sketch's references failed." try "" detail "" cause #0 where []
+== kept 4/problems/model-edge-end-on.swarf: sketch 1
+sketch: error swarf.model-edge-end-on "corner: This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and as a model edge it would be no line at all. c is held to it." try "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner by an end of an edge that ends there." detail "" cause  where [edge a 20 mm line at (-20, -15, 10)]
+corner geometry.model-edge: error swarf.model-edge-end-on "This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and as a model edge it would be no line at all." try "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner by an end of an edge that ends there." detail "" cause #0 where [edge a 20 mm line at (-20, -15, 10)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-gone-held-to-nothing.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [c={center=(0, 0, 0), free="center.x, center.y, radius", radius=3 Length}] warnings [swarf.selects-nothing "rim: These edges are none: the selector selects nothing. Nothing in the sketch is held to it, so the sketch is worked out without it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" where [] ×1; swarf.sketch-free "Not fully constrained: 3 degrees of freedom left. Free: c (center.x, center.y, radius)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch c] ×1]
+rim geometry.model-edge: {} warnings [swarf.selects-nothing "These edges are none: the selector selects nothing. Nothing in the sketch is held to it, so the sketch is worked out without it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" where [] ×1]
+c geometry.circle: {center=(0, 0, 0), free="center.x, center.y, radius", radius=3 Length}
 results for 2 nodes
+== kept 4/problems/model-edge-gone.swarf: sketch 1
+sketch: error swarf.selects-nothing "rim: These edges are none: the selector selects nothing. c is held to it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause  where []
+rim geometry.model-edge: error swarf.selects-nothing "These edges are none: the selector selects nothing." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause #0 where []
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-shape-deleted.swarf: sketch 1
+sketch: error swarf.missing-input "left: The selector's shape needs a solid or a sketch: plate was deleted. c is held to it." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause  where []
+left geometry.model-edge: error swarf.missing-input "The selector's shape needs a solid or a sketch: plate was deleted." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause #0 where []
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- dimension.distance: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-side-lost.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [hole={center=(-30, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}] warnings [swarf.model-edge-side-changed "hole is now on the other side of left from where it was drawn: the model has changed, and the sketch couldn't keep hole on its side." try "Look at hole: if it should be on the side it was, hold it there (a dimension from another edge, or drag it back), or change the model so it fits." detail "" where [sketch hole, sketch left] ×1]
+left geometry.model-edge: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}
+hole geometry.circle: {center=(-30, 0, 0), radius=3 Length}
+- constraint.fix: True
+- dimension.distance: 10 Length
+- dimension.radius: 3 Length
+results for 5 nodes
+== kept 4/problems/model-edge-to-four-edges.swarf: sketch 1
+sketch: error swarf.model-edge-not-one-edge "top: A model edge is one edge of the model, and its selector selects 4 edges. c is held to it." try "Choose a rule that selects one edge, or pick one. Each edge is a model edge of its own: clicking a face in sketch mode with Model edge makes one for each edge round its outside." detail "" cause  where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
+top geometry.model-edge: error swarf.model-edge-not-one-edge "A model edge is one edge of the model, and its selector selects 4 edges." try "Choose a rule that selects one edge, or pick one. Each edge is a model edge of its own: clicking a face in sketch mode with Model edge makes one for each edge round its outside." detail "" cause #0 where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes

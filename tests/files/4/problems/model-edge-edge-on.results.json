@@ -2,23 +2,23 @@
   "1": {
     "kind": "part",
     "solids": 1,
-    "faces": 6,
-    "edges": 12,
-    "volume": 24000,
-    "area": 5200,
+    "faces": 3,
+    "edges": 3,
+    "volume": 2261.9467105846516,
+    "area": 980.1769079200153,
     "bounds": [
-      -20,
-      -15,
+      -6,
+      -6,
       0,
-      20,
-      15,
+      6,
+      6,
       20
     ],
     "warnings": []
   },
   "2": {
     "kind": "error",
-    "code": "swarf.reference-not-one-edge",
+    "code": "swarf.model-edge-ellipse",
     "cause": "2",
     "warnings": []
   }

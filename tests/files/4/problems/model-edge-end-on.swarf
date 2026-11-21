@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "t5gikefny4",
+      "id": "4rsharz426",
       "operation": "part.box",
       "arguments": {
         "length": {
@@ -37,34 +37,74 @@
       }
     },
     {
-      "id": "aye4c3rfhd",
+      "id": "hsyg9dejqw",
       "operation": "sketch.drawn",
-      "arguments": {},
+      "arguments": {
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "4rsharz426"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      },
       "blocks": [
         {
           "name": "nodes",
           "nodes": [
             {
-              "id": "rqvm3y5mct",
-              "name": "left",
-              "operation": "geometry.reference",
+              "id": "qcxr9dh4gj",
+              "name": "corner",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "t5gikefny4"
+                    "node": "4rsharz426"
                   },
                   "steps": [
                     {
                       "step": "parallel",
                       "to": {
-                        "axis": "Y"
+                        "axis": "Z"
                       }
                     },
                     {
                       "step": "group",
                       "along": {
-                        "axis": "Z"
+                        "axis": "X"
                       },
                       "take": {
                         "number": 0
@@ -73,7 +113,7 @@
                     {
                       "step": "group",
                       "along": {
-                        "axis": "X"
+                        "axis": "Y"
                       },
                       "take": {
                         "number": 0
@@ -87,20 +127,20 @@
                     ],
                     "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
                     "elements": [
-                      {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]}
+                      {"type": "line", "at": [-20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]}
                     ]
                   }
                 }
               }
             },
             {
-              "id": "7ef8uksz9k",
+              "id": "fmypu6t5wd",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
                 "center": {
                   "point": [
-                    -10,
+                    0,
                     0
                   ]
                 },
@@ -111,57 +151,21 @@
               }
             },
             {
-              "id": "pvuwcbq7pm",
-              "operation": "dimension.distance",
+              "id": "ipgkqnt7xb",
+              "operation": "constraint.on",
               "arguments": {
-                "a": {
+                "point": {
                   "path": {
                     "root": {
-                      "node": "7ef8uksz9k"
+                      "node": "fmypu6t5wd"
                     },
                     "steps": [
                       "center"
                     ]
                   }
                 },
-                "b": {
-                  "node": "rqvm3y5mct"
-                },
-                "value": {
-                  "number": 10,
-                  "unit": "mm"
-                }
-              }
-            },
-            {
-              "id": "meejv4ekjk",
-              "operation": "constraint.horizontal",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "7ef8uksz9k"
-                    },
-                    "steps": [
-                      "center"
-                    ]
-                  }
-                },
-                "b": {
-                  "sketch": "origin"
-                }
-              }
-            },
-            {
-              "id": "zfmwwufwja",
-              "operation": "dimension.radius",
-              "arguments": {
                 "curve": {
-                  "node": "7ef8uksz9k"
-                },
-                "value": {
-                  "number": 3,
-                  "unit": "mm"
+                  "node": "qcxr9dh4gj"
                 }
               }
             }

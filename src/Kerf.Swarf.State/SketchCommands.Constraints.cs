@@ -735,7 +735,7 @@ public static partial class SketchCommands
         }
 
         var edited = change(place.Node, SketchText.Ids(s.Graph, place.Node));
-        return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);
+        return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(WithModelEdgesStored(s, edited)), s.Selected);
     }
 
     // New geometry, constraints or dimensions, in the text form, added at the end of the sketch.

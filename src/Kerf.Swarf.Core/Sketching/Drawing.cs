@@ -656,12 +656,19 @@ public sealed partial class Drawing
         {
             var w = line.Words;
             string call;
+            if (line.Kind == ModelEdges.Kind)
+            {
+                // An edge of the model, in the sketch's own coordinates, projected by Kerf as the evaluator projects it, a
+                // line's ends by the geometry's rule: the sketch so far given to the helper that adds it.
+                var edge = (reference ?? throw new InvalidOperationException("A sketch with a model edge is written with its edges."))(w[0]);
+                code = new StringBuilder($"SketchModelEdge({code}, {Q(w[0])}, {edge})");
+                continue;
+            }
+
             if (Entities.Contains(line.Kind))
             {
                 call = line.Kind switch
                 {
-                    // An edge of the model, in the sketch's own coordinates, projected by Kerf as the evaluator projects it.
-                    ModelEdges.Kind => $".Project({Q(w[0])}, {(reference ?? throw new InvalidOperationException("A sketch with a model edge is written with its edges."))(w[0])})",
                     "point" => $".Point({Q(w[0])}, {P(w[1])})",
                     "line" => $".Line({Q(w[0])}, {P(w[1])}, {P(w[2])})",
                     "circle" => $".Circle({Q(w[0])}, {P(w[1])}, {N(Literal(w[2])!.Number)})",

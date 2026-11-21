@@ -1046,14 +1046,14 @@ public static partial class SketchNodes
         var nodes = NodesOf(sketch);
         var all = nodes.Where(InSketchOnly).ToList();
         var parts = new Dictionary<NodeId, Value>();
-        Solved Failed(NodeId at, ErrorValue error, string code)
+        Solved Failed(NodeId at, ErrorValue error, string code, string? more = null)
         {
             foreach (var node in all)
             {
                 parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}", Cause = error.IsNotRun ? error.Cause : null }, parts);
+            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
         if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
@@ -1068,7 +1068,7 @@ public static partial class SketchNodes
         var carried = new List<Notice>();
         IReadOnlyList<Notice> Raised(Node edge, IEnumerable<Notice> notices)
         {
-            var own = notices.Select(w => w with { From = w.From ?? edge.Id }).ToList();
+            var own = notices.Select(w => w with { RaisedAt = w.RaisedAt ?? edge.Id }).ToList();
             carried.AddRange(own.Select(w => w with { Message = $"{edge.Name ?? Unnamed(edge)}: {w.Message}" }));
             return own;
         }
@@ -1081,15 +1081,24 @@ public static partial class SketchNodes
         // warning on it, and the sketch solves without it (one hole's rim gone from a face clicked whole stops nothing).
         foreach (var edge in nodes.Where(ModelEdges.Is))
         {
-            if (edges.GetValueOrDefault(edge.Id) is GroupValue)
+            var given = edges.GetValueOrDefault(edge.Id);
+            if (ModelEdges.Projection.From(given) is not null)
             {
                 continue;
             }
 
-            var error = edges.GetValueOrDefault(edge.Id) as ErrorValue ?? new ErrorValue("swarf.internal", "Where its edge is wasn't worked out.");
-            if (HeldBy(nodes, edge) is { Count: > 0 } held)
+            var held = HeldBy(nodes, edge);
+            if (given is GroupValue said && held.Count == 0)
             {
-                return Failed(edge.Id, error with { Message = $"{error.Message} {Listed(held)} {(held.Count == 1 ? "is" : "are")} held to it." }, "model edges");
+                // Already said as a warning, where it was worked out before (the view's, given the results): kept as it is.
+                parts[edge.Id] = said with { Warnings = Raised(edge, said.Warnings) };
+                continue;
+            }
+
+            var error = given as ErrorValue ?? new ErrorValue("swarf.internal", "Where its edge is wasn't worked out.");
+            if (held.Count > 0)
+            {
+                return Failed(edge.Id, error, "model edges", $" {Listed(held)} {(held.Count == 1 ? "is" : "are")} held to it.");
             }
 
             parts[edge.Id] = new GroupValue(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal))
@@ -1114,7 +1123,7 @@ public static partial class SketchNodes
         foreach (var item in input.Items.Where(i => i.Kind == ModelEdges.Kind))
         {
             var edge = nodes.First(n => n.Id == item.Node);
-            var said = Raised(edge, [.. edges[item.Node].Warnings, .. item.Swapped ? [ModelEdges.Swapped(edge.Name ?? Unnamed(edge))] : Array.Empty<Notice>()]);
+            var said = Raised(edge, [.. edges[item.Node].Warnings.Concat(item.Swapped ? [ModelEdges.Swapped(edge.Name ?? Unnamed(edge))] : []).Distinct()]);
             parts[item.Node] = said.Count > 0 ? edges[item.Node] with { Warnings = said } : edges[item.Node] with { Warnings = [] };
         }
 

@@ -17,20 +17,9 @@
     "warnings": []
   },
   "2": {
-    "kind": "sketch",
-    "faces": 1,
-    "edges": 1,
-    "area": 28.274333882308138,
-    "bounds": [
-      -13,
-      -3,
-      0,
-      -7,
-      3,
-      0
-    ],
-    "warnings": [
-      "swarf.selection-changed"
-    ]
+    "kind": "error",
+    "code": "swarf.model-edge-not-one-edge",
+    "cause": "2",
+    "warnings": []
   }
 }

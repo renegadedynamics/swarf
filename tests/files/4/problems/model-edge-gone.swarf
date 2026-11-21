@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "eh49vnxzqj",
+      "id": "vwy8hswdyj",
       "operation": "part.box",
       "arguments": {
         "length": {
@@ -37,13 +37,13 @@
       }
     },
     {
-      "id": "pe54fqri8f",
+      "id": "xtmcwgkkyp",
       "operation": "sketch.drawn",
       "arguments": {
         "plane": {
           "select": "faces",
           "of": {
-            "node": "eh49vnxzqj"
+            "node": "vwy8hswdyj"
           },
           "steps": [
             {
@@ -85,44 +85,27 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "p8wnzkhwmz",
-              "name": "top",
-              "operation": "geometry.reference",
+              "id": "6u9zesjbj4",
+              "name": "rim",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "node": "eh49vnxzqj"
+                    "node": "vwy8hswdyj"
                   },
                   "steps": [
                     {
-                      "step": "group",
-                      "along": {
-                        "axis": "Z"
-                      },
-                      "take": {
-                        "number": -1
-                      }
+                      "step": "type",
+                      "is": "circle"
                     }
                   ],
-                  "expect": {
-                    "count": 4,
-                    "types": [
-                      "line"
-                    ],
-                    "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
-                    "elements": [
-                      {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]},
-                      {"type": "line", "at": [20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, 1], [1, 0, 0]]},
-                      {"type": "line", "at": [0, -15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
-                      {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
-                    ]
-                  }
+                  "expect": "unset"
                 }
               }
             },
             {
-              "id": "jtavartpwn",
+              "id": "zc5bndk46i",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
@@ -135,6 +118,18 @@
                 "radius": {
                   "number": 3,
                   "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "wbdjifp55j",
+              "operation": "constraint.concentric",
+              "arguments": {
+                "a": {
+                  "node": "zc5bndk46i"
+                },
+                "b": {
+                  "node": "6u9zesjbj4"
                 }
               }
             }

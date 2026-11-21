@@ -265,7 +265,7 @@ public sealed partial class ModelView : UserControl
         tools.Children.Add(_construction);
         // The model behind the sketch (F11b), ghosted, to see and to pick edges of: shown unless hidden here.
         _modelBehind = Toggle("SketchModelBehind", "Model", "Show the model behind the sketch, ghosted: the solid it is drawn on and those its model edges are of");
-        _modelBehind.Click += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true }));
+        _modelBehind.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true })));
         tools.Children.Add(_modelBehind);
         var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
         finish.Name = "SketchFinish";

@@ -678,11 +678,11 @@ public sealed class Evaluator
                 }
             }
 
-            // A warning raised to travel (a model edge's changed selection, Notice.From) goes on with what is made from what
+            // A warning raised to travel (a model edge's changed selection, Notice.RaisedAt) goes on with what is made from what
             // carries it, since that may be wrong too: the problems list says it once, where it was raised (C24).
             foreach (var given in values)
             {
-                foreach (var travelling in given?.Warnings.Where(w => w.From is not null) ?? [])
+                foreach (var travelling in given?.Warnings.Where(w => w.RaisedAt is not null) ?? [])
                 {
                     if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling))
                     {

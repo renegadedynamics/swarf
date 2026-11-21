@@ -806,18 +806,18 @@ public sealed class FileCompatibilityTests
             var box = Box();
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
             yield return ("model-edge-end-on", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)),
-                [("corner", Ref(box), ".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()")], "circle c (0, 0) 3")));
-            yield return ("model-edge-to-four-edges", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("top", Ref(box), ".GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3")));
+                [("corner", Ref(box), ".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()")], "circle c (0, 0) 3", "on c.center corner")));
+            yield return ("model-edge-to-four-edges", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("top", Ref(box), ".GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3", "on c.center top")));
             yield return ("model-edge-gone", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("rim", Ref(box), ".Where(GeomType.Circle)")],
                 "circle c (0, 0) 3", "concentric c rim")));
 
             var post = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
             var turned = N("op.rotate", ("shape", Ref(post)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Deg(45)));
             yield return ("model-edge-ellipse", Graph.Of(post, turned, Referring(N(Flow.Sketch), [("rim", Ref(turned), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")],
-                "circle c (0, 0) 3")));
+                "circle c (0, 0) 3", "concentric c rim")));
             var upright = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
             yield return ("model-edge-edge-on", Graph.Of(upright, Referring(N(Flow.Sketch, ("plane", new Literal(PlaneValue.Named("XZ")!))),
-                [("rim", Ref(upright), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3")));
+                [("rim", Ref(upright), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3", "concentric c rim")));
         }
 
         {

@@ -111,7 +111,7 @@ public static partial class SketchCommands
         var plane = new PlaneValue(frame);
         var existing = SketchNodes.NodesOf(place.Node).Where(ModelEdges.Is)
             .Select(n => (n.Name, Selector: n.Arguments.GetValueOrDefault(ModelEdges.Of) as Selector)).ToList();
-        var selectors = new List<Selector>();
+        var selectors = new List<(Selector Selector, ModelEdges.Projection? At)>();
         var refused = new List<string>();
         var already = new List<string>();
         var numbered = 0;
@@ -119,7 +119,8 @@ public static partial class SketchCommands
         {
             // Whether the sketch can hold it, judged as the evaluator will (an edge end-on is a point; a circle at an angle
             // an ellipse): refused now, saying why, rather than made and failing.
-            if (ModelEdges.Project(new EdgesValue(new ShapeList<Edge>([edges[i]]), part), plane) is ErrorValue cant)
+            var projected = ModelEdges.Project(new EdgesValue(new ShapeList<Edge>([edges[i]]), part), plane);
+            if (projected is ErrorValue cant)
             {
                 refused.Add(cant.Message);
                 continue;
@@ -136,7 +137,7 @@ public static partial class SketchCommands
             }
 
             numbered += found.Count == 0 ? 1 : 0;
-            selectors.Add(Selectors.Make(Selects.Edges, steps.Bound(of), of, Selectors.Picked(part, Selects.Edges, steps)));
+            selectors.Add((Selectors.Make(Selects.Edges, steps.Bound(of), of, Selectors.Picked(part, Selects.Edges, steps)), ModelEdges.Projection.From(projected)));
         }
 
         if (selectors.Count == 0)
@@ -148,9 +149,11 @@ public static partial class SketchCommands
 
         var sketch = place.Node;
         var names = new List<string>();
-        foreach (var selector in selectors)
+        foreach (var (selector, at) in selectors)
         {
+            // Stored where it is now, as the drawing's positions are, so a change to the model from here on is followed.
             var (with, made) = ModelEdges.Add(sketch, selector);
+            with = at is null ? with : SketchNodes.With(with, made.Id, n => at.Arguments().Aggregate(n, (e, a) => e.WithArgument(a.Name, a.Value)));
             (sketch, names) = (with, [.. names, made.Name!]);
         }
 
@@ -181,6 +184,24 @@ public static partial class SketchCommands
 
         var said = new SketchSaid(words, Problem: numbered > 0);
         return Selecting(edited with { Sketching = after with { Said = said } }, after with { Said = said }, names);
+    }
+
+    /// <summary>
+    /// A sketch with each model edge that stores nowhere it was stored where the model puts it now (its result), as an
+    /// edit in sketch mode stores where the drawing is: so from this edit on, the sketch can follow it (C20). One that
+    /// stores a place keeps it until the drawing is next stored whole (<see cref="SketchNodes.WithPositions"/>).
+    /// </summary>
+    public static Node WithModelEdgesStored(AppState s, Node sketch)
+    {
+        foreach (var edge in SketchNodes.NodesOf(sketch).Where(n => ModelEdges.Is(n) && ModelEdges.Projection.Stored(n) is null))
+        {
+            if (ModelEdges.Projection.From(s.ResultOf(edge.Id)) is { } now)
+            {
+                sketch = SketchNodes.With(sketch, edge.Id, n => now.Arguments().Aggregate(n, (e, a) => e.WithArgument(a.Name, a.Value)));
+            }
+        }
+
+        return sketch;
     }
 
     private static AppState Said(AppState s, SketchMode m, string words, bool problem) =>

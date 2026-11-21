@@ -44,13 +44,14 @@ public static class ConstrainedSketches
         }
 
         // Solved keeping each piece of geometry on its side of the model edges it is held to (C20), or saying so.
-        var (sketch, refused, solved, sides) = input.Solve(values);
+        var (sketch, refused, solving, sides) = input.Solve(values);
         if (sketch is null)
         {
             return new(new ErrorValue("swarf.drawing", refused!.Problem) { Detail = refused.Detail }, Refused: refused);
         }
 
-        if (!solved!.TryGetValue(out var solution))
+        var solved = solving!.Value;
+        if (!solved.TryGetValue(out var solution))
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;

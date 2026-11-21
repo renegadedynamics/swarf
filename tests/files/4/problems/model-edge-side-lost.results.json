@@ -17,9 +17,20 @@
     "warnings": []
   },
   "2": {
-    "kind": "error",
-    "code": "swarf.reference-end-on",
-    "cause": "2",
-    "warnings": []
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 28.274333882308138,
+    "bounds": [
+      -33,
+      -3,
+      20,
+      -27,
+      3,
+      20
+    ],
+    "warnings": [
+      "swarf.model-edge-side-changed"
+    ]
   }
 }

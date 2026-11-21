@@ -29,7 +29,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// runs, which an unrelated change upstream (a fillet, a chamfer, a step joined) can turn round. So <c>start</c> is the end
 /// with the smaller x in the sketch's own coordinates, and where the two ends differ in x by no more than the tolerance (a
 /// line upright in the sketch), the one with the smaller y. An edge that would project the other way is turned round
-/// first (<see cref="Oriented"/>), here and in the export alike. An arc keeps Kerf's counter-clockwise run about the plane's
+/// round (its two ends' numbers swapped), here and in the export's helper alike. An arc keeps Kerf's counter-clockwise run about the plane's
 /// normal, which is already the geometry's; a circle has no ends.
 /// </para>
 /// <para>
@@ -212,14 +212,6 @@ public static class ModelEdges
         Math.Abs(start.X - end.X) <= ConstrainedSketch.Tolerance ? start.Y > end.Y : start.X > end.X;
 
     /// <summary>
-    /// A straight edge, in the sketch's own coordinates, turned round where its projection would run the wrong way by the
-    /// geometry's rule (<see cref="Backwards"/>), so the projection's start is always the same end of it whichever way the
-    /// model's topology runs the edge; any other edge as it is. The export's helper does exactly this.
-    /// </summary>
-    public static Edge Oriented(Edge local) =>
-        new ConstrainedSketch(Plane.XY).Project(Kind, local).Entities.Single() is SketchLine l && Backwards(l.Start, l.End) ? local.Reversed(true) : local;
-
-    /// <summary>
     /// What a model edge's selection gives the sketch: its one edge projected onto the sketch's plane, as the node's result
     /// (the named values of a line, a circle or an arc, in the sketch's own coordinates), carrying the selector's warnings
     /// (a changed selection, a pick by number); or why it can't, in plain words, saying what would work. A selection of
@@ -265,7 +257,7 @@ public static class ModelEdges
         SketchEntity entity;
         try
         {
-            entity = new ConstrainedSketch(Plane.XY).Project(Kind, Oriented(Local(edge, plane))).Entities.Single();
+            entity = new ConstrainedSketch(Plane.XY).Project(Kind, Local(edge, plane)).Entities.Single();
         }
         catch (ArgumentException e)
         {
@@ -304,7 +296,9 @@ public static class ModelEdges
                     Where = where,
                 };
             case SketchLine l:
-                return Warned(new Projection("line", [l.Start, l.End]), edges);
+                // Its ends by the geometry's rule, whichever way the model's edge runs: given to the solve as a line drawn
+                // so, then made reference geometry, as the export's helper gives it.
+                return Warned(new Projection("line", Backwards(l.Start, l.End) ? [l.End, l.Start] : [l.Start, l.End]), edges);
             case SketchCircle c:
                 return Warned(new Projection("circle", [c.Center], c.Radius), edges);
             case SketchArc a:
@@ -344,24 +338,23 @@ public static class ModelEdges
             Where = [Explain.Sketch(name)],
         };
 
-    /// <summary>The C# export's helper (C9): a model edge's one edge in the sketch's own coordinates, as <see cref="Local"/>
-    /// brings it there and <see cref="Oriented"/> turns it, refusing any other number of edges as the evaluator does.</summary>
+    /// <summary>The C# export's helpers (C9): a model edge's one edge in the sketch's own coordinates, as <see cref="Local"/>
+    /// brings it there, refusing any other number of edges as the evaluator does; and the sketch with it added as the
+    /// evaluator adds it, a line's ends by the geometry's rule.</summary>
     public const string CSharpHelper = """
 
-            /// <summary>A sketch's model edge: its one edge, in the sketch's own coordinates (on XY written in, as it is), a straight
-            /// one turned so its start is the end with the smaller x (the smaller y where it stands upright), whichever way it runs.</summary>
-            private static Edge SketchEdge(ShapeList<Edge> edges, Plane? plane = null)
-            {
-                if (edges.Count != 1)
-                {
-                    throw new InvalidOperationException($"A sketch's model edge is one edge, and its selector selects {edges.Count}.");
-                }
+            /// <summary>A sketch's model edge: its one edge, in the sketch's own coordinates (on XY written in, as it is).</summary>
+            private static Edge SketchEdge(ShapeList<Edge> edges, Plane? plane = null) =>
+                edges.Count != 1 ? throw new InvalidOperationException($"A sketch's model edge is one edge, and its selector selects {edges.Count}.")
+                : plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
 
-                var edge = plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
-                return new ConstrainedSketch(Plane.XY).Project("edge", edge).Entities.Single() is SketchLine l &&
-                       (Math.Abs(l.Start.X - l.End.X) <= ConstrainedSketch.Tolerance ? l.Start.Y > l.End.Y : l.Start.X > l.End.X)
-                    ? edge.Reversed(true) : edge;
-            }
+            /// <summary>A sketch with a model edge added, projected and held where the model puts it: a straight one's start is
+            /// its end with the smaller x (the smaller y where it stands upright), whichever way the edge runs.</summary>
+            private static ConstrainedSketch SketchModelEdge(ConstrainedSketch sketch, string id, Edge edge) =>
+                new ConstrainedSketch(Plane.XY).Project(id, edge).Entities.Single() is SketchLine l &&
+                (Math.Abs(l.Start.X - l.End.X) <= ConstrainedSketch.Tolerance ? l.Start.Y > l.End.Y : l.Start.X > l.End.X)
+                    ? sketch.Line(id, l.End, l.Start).Reference(id)
+                    : sketch.Project(id, edge);
 
         """;
 }

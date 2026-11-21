@@ -177,7 +177,7 @@ public static class Commands
         if (op.Id == Core.Sketching.ModelEdges.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
             (SketchCommands.Behind(s, sketch.Id).FirstOrDefault()?.Node ??
              (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null) ??
-             Tree.Visible(s.Graph, sketch.Id).FirstOrDefault(v => !v.Owner)?.Node.Id) is { } solid)
+             Tree.Visible(s.Graph, sketch.Id).Where(v => !v.Owner).Select(v => (NodeId?)v.Node.Id).FirstOrDefault()) is { } solid)
         {
             arguments.RemoveAll(a => a.Name == Core.Sketching.ModelEdges.Of);
             arguments.Add((Core.Sketching.ModelEdges.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));

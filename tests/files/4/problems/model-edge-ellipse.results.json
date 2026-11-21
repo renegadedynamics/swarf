@@ -35,7 +35,7 @@
   },
   "3": {
     "kind": "error",
-    "code": "swarf.reference-ellipse",
+    "code": "swarf.model-edge-ellipse",
     "cause": "3",
     "warnings": []
   }

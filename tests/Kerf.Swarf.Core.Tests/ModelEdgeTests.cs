@@ -149,7 +149,7 @@ public sealed class ModelEdgeTests
         var turned = Node("op.rotate", ("shape", Ref(post)), ("axis", AxisOf("X")), ("angle", Deg(45))).Named("turned");
         var sketch = ModelEdges.Add(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)),
             Edge(turned, ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
-        var (drawn, _) = SketchNodes.Add(sketch, ["circle c (0, 0) 3"]);
+        var (drawn, _) = SketchNodes.Add(sketch, ["circle c (0, 0) 3", "concentric c rim"]);
         var results = await Results(await Filled(Linked(post, turned, drawn!)));
         var edge = Assert.IsType<ErrorValue>(results[SketchNodes.NodesOf(drawn!).Single(n => n.Name == "rim").Id]);
         Assert.Equal(ModelEdges.Ellipse, edge.Code);
@@ -165,7 +165,7 @@ public sealed class ModelEdgeTests
         var post = Node("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
         var sketch = ModelEdges.Add(Node(Flow.Sketch, ("plane", PlaneOf("XZ"))).WithBlocks(Block.Of(SketchNodes.Nodes)),
             Edge(post, ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
-        var (drawn, _) = SketchNodes.Add(sketch, ["circle c (0, 0) 3"]);
+        var (drawn, _) = SketchNodes.Add(sketch, ["circle c (0, 0) 3", "concentric c rim"]);
         var results = await Results(await Filled(Linked(post, drawn!)));
         var edge = Assert.IsType<ErrorValue>(results[SketchNodes.NodesOf(drawn!).Single(n => n.Name == "rim").Id]);
         Assert.Equal(ModelEdges.Ellipse, edge.Code);
@@ -209,10 +209,10 @@ public sealed class ModelEdgeTests
         var rim = SketchNodes.NodesOf(holes).Single(n => n.Name == "rim");
         var said = Assert.Single(Assert.IsType<GroupValue>(results[rim.Id]).Warnings);
         Assert.Contains("Nothing in the sketch is held to it", said.Message, StringComparison.Ordinal);
-        Assert.Equal(rim.Id, said.From);
+        Assert.Equal(rim.Id, said.RaisedAt);
         var sketch = Assert.IsType<SketchValue>(results[holes.Id]);
         Assert.Equal(Math.PI * 4, sketch.Sketch.Area, 6);
-        var carried = Assert.Single(sketch.Warnings, w => w.From == rim.Id);
+        var carried = Assert.Single(sketch.Warnings, w => w.RaisedAt == rim.Id);
         Assert.StartsWith("rim: ", carried.Message, StringComparison.Ordinal);
     }
 
@@ -239,10 +239,10 @@ public sealed class ModelEdgeTests
         var peg = Node("op.extrude", ("profile", Ref(repointed)), ("distance", Mm(5)));
         var results = await Results(Linked(filled.Nodes[0], block, placed, joined, repointed, peg));
         var warned = results[left.Id].Warnings.Single(w => w.Code == BuiltIn.SelectionChanged);
-        Assert.Equal(left.Id, warned.From);
+        Assert.Equal(left.Id, warned.RaisedAt);
         Assert.NotEmpty(warned.Where);
-        Assert.Contains(results[repointed.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.From == left.Id && w.Message.StartsWith("left: ", StringComparison.Ordinal));
-        Assert.Contains(results[peg.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.From == left.Id);
+        Assert.Contains(results[repointed.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == left.Id && w.Message.StartsWith("left: ", StringComparison.Ordinal));
+        Assert.Contains(results[peg.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged && w.RaisedAt == left.Id);
     }
 
     [Fact]
@@ -343,7 +343,7 @@ public sealed class ModelEdgeTests
     {
         var input = SketchInput.Of(sketch, null, results.GetValueOrDefault).Input!;
         var solving = input.Solve(new Dictionary<string, Value>());
-        Assert.True(solving.Solved!.TryGetValue(out var solution));
+        Assert.True(solving.Solved!.Value.TryGetValue(out var solution));
         var ids = SketchNodes.Names(sketch).ToDictionary(kv => kv.Value, kv => kv.Key);
         return SketchNodes.WithPositions(sketch, solution!, ids);
     }
@@ -418,7 +418,7 @@ public sealed class ModelEdgeTests
         var results = await Results(back);
         var swapped = Assert.Single(results[side.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped);
         Assert.Contains("side's ends have changed places", swapped.Message, StringComparison.Ordinal);
-        Assert.Contains(results[drawn.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped && w.From == side.Id);
+        Assert.Contains(results[drawn.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped && w.RaisedAt == side.Id);
     }
 
     // ----- Geometry keeps its side of a model edge (owner's decision, D11 and C20)

@@ -19,7 +19,25 @@
   },
   "nodes": [
     {
-      "id": "sxq824ibq9",
+      "id": "whaa59rwcb",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ujnzw4b267",
       "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
@@ -27,17 +45,14 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "v6thd8tnbg",
+              "id": "e6299cc7w7",
               "name": "left",
-              "operation": "geometry.reference",
+              "operation": "geometry.model-edge",
               "arguments": {
                 "of": {
                   "select": "edges",
                   "of": {
-                    "missing": {
-                      "was": "plate",
-                      "deleted": "plate"
-                    }
+                    "node": "whaa59rwcb"
                   },
                   "steps": [
                     {
@@ -52,7 +67,7 @@
                         "axis": "Z"
                       },
                       "take": {
-                        "number": -1
+                        "number": 0
                       }
                     },
                     {
@@ -79,13 +94,13 @@
               }
             },
             {
-              "id": "2tsrgaqjuy",
+              "id": "bz8yha8r5w",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
                 "center": {
                   "point": [
-                    0,
+                    -10,
                     0
                   ]
                 },
@@ -96,13 +111,13 @@
               }
             },
             {
-              "id": "tknsh22qkc",
+              "id": "vysjeg4ef3",
               "operation": "dimension.distance",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "2tsrgaqjuy"
+                      "node": "bz8yha8r5w"
                     },
                     "steps": [
                       "center"
@@ -110,10 +125,42 @@
                   }
                 },
                 "b": {
-                  "node": "v6thd8tnbg"
+                  "node": "e6299cc7w7"
                 },
                 "value": {
                   "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "6nmfgfpg82",
+              "operation": "constraint.horizontal",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "bz8yha8r5w"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "wc83vm7ha3",
+              "operation": "dimension.radius",
+              "arguments": {
+                "curve": {
+                  "node": "bz8yha8r5w"
+                },
+                "value": {
+                  "number": 3,
                   "unit": "mm"
                 }
               }
@@ -121,6 +168,19 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ikw98h3bfk",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "ujnzw4b267"
+        },
+        "distance": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
     }
   ]
 }

@@ -427,7 +427,7 @@ public sealed record Notice(string Code, string Message)
     /// problems list says it once, at this node, with the nodes carrying it under it. Null for a warning that stays where
     /// it is, as almost all do. Not part of what the maker sees, so not of equality.
     /// </summary>
-    public Graphs.NodeId? From { get; init; }
+    public Graphs.NodeId? RaisedAt { get; init; }
 
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>

@@ -28,10 +28,10 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     public int Count { get; init; } = 1;
 
     /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did. For a
-    /// warning raised to travel (<see cref="Notice.From"/>), the nodes that carry it: made from what it was raised at.</summary>
+    /// warning raised to travel (<see cref="Notice.RaisedAt"/>), the nodes that carry it: made from what it was raised at.</summary>
     public IReadOnlyList<NodeId> Waiting { get; init; } = [];
 
-    /// <summary>For a warning raised to travel, the node it was raised at (<see cref="Notice.From"/>).</summary>
+    /// <summary>For a warning raised to travel, the node it was raised at (<see cref="Notice.RaisedAt"/>).</summary>
     public NodeId? From { get; init; }
 
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
@@ -142,10 +142,10 @@ public static class Problems
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
         value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
         {
-            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.From,
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt,
         });
 
-    // A warning raised to travel (a model edge's changed selection: Notice.From) is said once, where it was raised, with
+    // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
     // the nodes carrying it under it, as a failure is with what waits on it (C24). Where the node it was raised at doesn't
     // say it (worked out since, or gone), each carrying it says it: never hidden.
     private static IEnumerable<Problem> Travelled(AppState s, List<Problem> warnings)
