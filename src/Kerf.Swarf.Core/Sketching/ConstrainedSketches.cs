@@ -82,7 +82,7 @@ public static class ConstrainedSketches
 
         // Its open curves (decision 2): a sketch of nothing else is a path, kept as its edges with no faces and nothing
         // said; beside faces, they're kept too, and Kerf's warning that they enclose nothing stands, as most often that's
-        // a gap in an outline.
+        // a gap in an outline (said with Swarf's advice, Explain), unless Swarf's warning of crossing helpers already names them.
         var profile = input.Profile;
         var loose = input.Loose;
         var edges = solution.Edges().Where(e => loose.Contains(e.Id)).Select(e => (Shape)e.Edge).ToList();
@@ -92,18 +92,26 @@ public static class ConstrainedSketches
         IEnumerable<Shape> faces = [];
         if (profile.Count > 0 && !profile.All(loose.Contains))
         {
-            var regions = Faces(profile, solution);
+            // The very curves given to Kerf, so a warning of its can be matched to the ones it names (each solve's edges are new).
+            var curves = solution.Edges().Where(e => profile.Contains(e.Id)).ToList();
+            var regions = Faces(curves);
             if (!regions.TryGetValue(out var made))
             {
                 return new(ErrorValue.From(regions), solution);
             }
 
+            IReadOnlySet<string> helpers = new HashSet<string>();
             if (crossings.Count > 0)
             {
-                warnings.Add(Crossed(crossings, made, profile, loose, solution));
+                var (notice, open) = Crossed(crossings, made, profile, loose, solution);
+                warnings.Add(notice);
+                helpers = open;
             }
 
-            warnings.AddRange(Notice.Of(regions.Diagnostics));
+            // Kerf's warning that curves enclose nothing, where Swarf's own (the helper-line form) names every curve it names, is
+            // said once, by Swarf, which says what to do: matched by its code and the curves it names, never by its words.
+            warnings.AddRange(Notice.Of(regions.Diagnostics.Where(d => !(helpers.Count > 0 && d.Code.Value == EncloseNothing &&
+                                                                          Named(d, curves) is { Count: > 0 } named && named.All(helpers.Contains)))));
             if (input.Points.Count == 0 && edges.Count == 0)
             {
                 return new(new SketchValue(made) { Warnings = warnings }, solution);
@@ -141,18 +149,39 @@ public static class ConstrainedSketches
     // be without the open curves (two short lines crossed inside a circle), nothing is said of faces changing; else that the
     // faces are the areas between the crossings. The faces without the open curves are worked out only then: rarely, and
     // only where curves cross.
-    private static Notice Crossed(IReadOnlyList<Crossings.Crossing> crossings, Sketch made, IReadOnlySet<string> profile, IReadOnlySet<string> loose,
-        SketchSolution solution)
+    // The warning, with the open curves it names as helpers (none where it says the faces changed).
+    private static (Notice Notice, IReadOnlySet<string> Helpers) Crossed(IReadOnlyList<Crossings.Crossing> crossings, Sketch made, IReadOnlySet<string> profile,
+        IReadOnlySet<string> loose, SketchSolution solution)
     {
         if (crossings.All(c => loose.Contains(c.A) || loose.Contains(c.B)) &&
             Faces(profile.Where(p => !loose.Contains(p)).ToHashSet(StringComparer.Ordinal), solution).TryGetValue(out var without) &&
             without.Faces().Count == made.Faces().Count &&
             Math.Abs(without.Faces().Sum(f => f.Area) - made.Faces().Sum(f => f.Area)) <= 1e-6 * Math.Max(1, made.Faces().Sum(f => f.Area)))
         {
-            return Crossings.Helper(crossings, loose);
+            return (Crossings.Helper(crossings, loose), Crossings.Helpers(crossings, loose).ToHashSet(StringComparer.Ordinal));
         }
 
-        return Crossings.Cutting(crossings, made.Faces().Count);
+        return (Crossings.Cutting(crossings, made.Faces().Count), new HashSet<string>());
+    }
+
+    // Kerf's code for curves that bound no face, left out of the faces (MakeRegions): its shapes are those curves.
+    private const string EncloseNothing = "modeling.curves-enclose-nothing";
+
+    // The sketch's ids for the curves a diagnostic of Kerf's names, by their shapes among those given it; null where one isn't.
+    private static IReadOnlyList<string>? Named(Diagnostic diagnostic, IReadOnlyList<SketchEdge> edges)
+    {
+        var named = new List<string>();
+        foreach (var shape in diagnostic.Shapes)
+        {
+            if (edges.Where(e => e.Edge.AsShape().IsSame(shape)).Select(e => e.Id).FirstOrDefault() is not { } id)
+            {
+                return null;
+            }
+
+            named.Add(id);
+        }
+
+        return named;
     }
 
     /// <summary>An empty sketch: what a sketch with nothing drawn in it gives (D11).</summary>
@@ -173,7 +202,9 @@ public static class ConstrainedSketches
     /// <summary>The faces a solution's curves enclose, of those in <paramref name="profile"/> (the curves that aren't
     /// construction).</summary>
     public static Result<Sketch> Faces(IReadOnlySet<string> profile, SketchSolution solution) =>
-        Kerf.Modeling.Operations.MakeRegions(solution.Edges().Where(e => profile.Contains(e.Id)).Select(e => (IShape)e.Edge));
+        Faces([.. solution.Edges().Where(e => profile.Contains(e.Id))]);
+
+    private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
 
     /// <summary>The warning on a sketch with freedom left (C20).</summary>
     public const string NotFullyConstrained = "swarf.sketch-free";
