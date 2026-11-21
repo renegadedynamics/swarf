@@ -82,19 +82,22 @@ shows them all again, with the list selected. A shape shown on its own has nothi
 says so.
 
 **The rest of the model, behind the step you've selected.** Select a step in the middle of your model, and the view
-shows what that step makes, solid, as always, and behind it the rest of the model as it finally is (what the graph's
-last node makes, which is what you export), see-through in grey. So you can see where the step is: the pin a cut
+shows what that step makes, solid, as always, and behind it the rest of the model as it finally is (what the last
+node that makes a solid makes), see-through in grey. So you can see where the step is: the pin a cut
 drills with stands solid inside the part, with its hole round it. The grey can't be picked or measured; what you pick
 and measure is the step. **G**, or **Model** under the view, hides it and shows it again. Select the last node and the
 view is the model alone, as before. While the rest is still being worked out, or if it failed, it isn't shown, and the
-line under the view says why, rather than show the model as it was.
+line under the view says why, rather than show the model as it was. A sketch you've started after the last solid
+doesn't count: the model behind it is still the solid.
 
 ![The bracket with its boss selected: the boss solid, and the finished bracket, with its rounded plate and its slot, see-through in grey round it.](../../../assets/generated/screens/view-model-behind.png)
 
 **Bodies.** When what's shown is more than one solid (two parts joined that don't touch, or a list's shapes), each
-is drawn in a colour of its own, and a bar above the view lists them, each with an eye: click one to hide that body,
-and again to show it. Hiding is only the view's: the model, the file and what you export keep every body, and a
-hidden body can't be picked. **Show all** (**A**) shows them all again.
+is drawn in a colour of its own, and the sidebar lists them, each with an eye: click one to hide that body, and again
+to show it. Hiding is only the view's: a hidden body is still part of the model, so it's exported, counted in the
+size and checked against your printer's bed, but it can't be picked, and a measurement pinned on it hides with it.
+Swarf knows a body again after a change by its shape and where it is: if it moves or changes shape, it's shown again,
+and the line under the view says so. **Show all** (**A**) shows them all again.
 
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.

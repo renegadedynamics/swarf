@@ -502,10 +502,10 @@ Beside it, in the lanes it leaves free:
   `check` in the app.
 - **Measure and context:** a measure tool, and the size of the bare selection on the status line; the rest of the
   model ghosted behind the selected node, with a colour and an eye for each body. *The rest of the model and the
-  bodies came on 21 November 2026 (C17, proposed): the graph's result ghosted behind a step in the middle, never
-  picked or measured, and not shown, saying why, while it's worked out or failed; Model and G turn it off; each solid
-  shown its own colour, with an eye in a bar above the view while there are several. Not yet: telling a body across
-  an edit that changes how many solids a result has, which waits for Kerf's history.*
+  bodies came on 21 November 2026 (C17, proposed): the model's end (its last part) ghosted behind a step in the
+  middle, never picked or measured, and not shown, saying why, while it's worked out or failed; Model and G turn it
+  off; each solid shown its own colour, with an eye in the sidebar while there are several, known again by its shape
+  and place. Not yet: knowing a body again after it has moved, which waits for Kerf's history.*
 
 ### Phase 3. Touch and reach
 
