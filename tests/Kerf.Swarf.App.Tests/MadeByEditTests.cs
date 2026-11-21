@@ -258,12 +258,12 @@ public sealed class MadeByEditTests(ITestOutputHelper output)
         Assert.Equal("edges(@boring.drilled: .MadeBy(@boring.drilled).Where(GeomType.Circle))", Selectors.Written(s.Graph, Named(s, "rims").Id, RimsOf(s)));
         Assert.Equal(2, await RimCount(await Reopened(s)));
 
-        // The cut inside renamed: a path names it by its name, and a rename doesn't rewrite paths (for a shape either):
-        // both still say drilled, the same, and the node's error says there is nothing named drilled, loud.
+        // The cut inside renamed: a path names it by its name, so the rename writes both paths again, the shape's and the
+        // maker's, in the same step, and the rims are the same rims.
         s = Commands.Rename(s, Named(s, "drilled").Id, "bored");
-        Assert.Equal("edges(@boring.drilled: .MadeBy(@boring.drilled).Where(GeomType.Circle))", Selectors.Written(s.Graph, Named(s, "rims").Id, RimsOf(s)));
-        Assert.Equal("swarf.no-property", Assert.IsType<ErrorValue>(await Result(s, "rims")) is var e && e.IsNotRun ? "not run" : e.Code);
-        GraphFile.Read(GraphFile.Write(s.Graph));
+        Assert.Equal("edges(@boring.bored: .MadeBy(@boring.bored).Where(GeomType.Circle))", Selectors.Written(s.Graph, Named(s, "rims").Id, RimsOf(s)));
+        Assert.Equal(RimsOf(s).Of, Maker(RimsOf(s)));
+        Assert.Equal(2, await RimCount(await Reopened(s)));
     }
 
     [Fact]
