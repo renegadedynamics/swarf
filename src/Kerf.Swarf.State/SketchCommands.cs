@@ -34,6 +34,43 @@ public static partial class SketchCommands
         });
     }
 
+    /// <summary>
+    /// Starts sketch mode on a sketch from a double-click on it in the view, or on its node's row (C17, C20): as
+    /// <see cref="Enter"/> does, and what was double-clicked selected in it, as a click with the Select tool selects it: a
+    /// point near where it was (a line's end, a centre), else the line, circle or arc under it. At a point of the model
+    /// (where on the sketch, as drawn), within a tolerance (in millimetres of the model); with none, or nothing there, or
+    /// its plane not known yet, nothing is selected in it. Given one of a sketch's own nodes (its row), that node is
+    /// selected, as selecting its row in sketch mode does.
+    /// </summary>
+    public static AppState EnterAt(AppState s, NodeId node, System.Numerics.Vector3? at = null, double tolerance = 0)
+    {
+        var sketch = s.Graph.Find(node)?.Node.Operation == Flow.Sketch ? node : Tree.SketchOf(s.Graph, node);
+        if (sketch is not { } drawn)
+        {
+            return s;
+        }
+
+        var entered = Enter(s, drawn);
+        if (entered.Sketching is not { } m || m.Node != drawn)
+        {
+            return entered;
+        }
+
+        if (node != drawn)
+        {
+            return Commands.Select(entered, node);
+        }
+
+        if (at is not { } point || Frame(entered, drawn) is not { } frame || SketchView.Of(entered, drawn) is not { } view)
+        {
+            return entered;
+        }
+
+        var (dx, dy, dz) = (point.X - frame.Origin.X, point.Y - frame.Origin.Y, point.Z - frame.Origin.Z);
+        var local = new Point2D(dx * frame.XDir.X + dy * frame.XDir.Y + dz * frame.XDir.Z, dx * frame.YDir.X + dy * frame.YDir.Y + dz * frame.YDir.Z);
+        return (PointAt(view, local, tolerance) ?? EntityAt(view, local, tolerance)) is { } hit ? Selecting(entered, m, [hit]) : entered;
+    }
+
     /// <summary>What sketch mode says on a sketch with nothing drawn in it yet: where to start, and what a starter chosen
     /// now does (<see cref="Starter"/>).</summary>
     public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line (L), Rectangle (R), Circle (C), Arc (A), Point (P) or another " +

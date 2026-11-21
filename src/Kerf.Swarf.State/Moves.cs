@@ -76,6 +76,11 @@ public static class Moves
     /// run the node is in now.</summary>
     public static MoveOutcome Step(AppState s, NodeId id, int by, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place || by is not (-1 or 1))
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -118,6 +123,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -172,6 +182,13 @@ public static class Moves
                 break;
             }
 
+            // Each step must take it a place nearer: one that doesn't (a fault, as a graph holding its id twice would make
+            // it, Find answering with the copy that didn't move) would step for ever. Refused, saying so.
+            if (next.Find(id) is not { } then || then.Index == now.Index)
+            {
+                return new MoveOutcome(s, $"{Who(s.Graph, id, held)} couldn't be carried there: a step of the move didn't move it. This is a fault in Swarf; please report it.", []);
+            }
+
             carried.AddRange(with.Where(c => !carried.Contains(c)));
             graph = next;
         }
@@ -202,6 +219,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Dropped(AppState start, NodeId id, Graph preview, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if ((Commands.HeldTwice(start.Graph) ?? Commands.HeldTwice(preview)) is { } twice)
+        {
+            return new MoveOutcome(start, twice, []);
+        }
+
         if (preview.Find(id) is null)
         {
             return new MoveOutcome(start, "There's no such node to move.", []);
@@ -283,6 +305,11 @@ public static class Moves
     /// no path to it, so a node outside using it is refused, saying why; spliced, what uses it is handed its base.</summary>
     public static MoveOutcome In(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         // Its run moved, the block is the one above the run's head, not above the node held.
         var head = s.Graph.Find(id) is { } at && mode != MoveMode.Splice && Span(at, Holding(s.Graph, id, mode, held)) is (int first, _) ? first : (int?)null;
         if (s.Graph.Find(id) is not { } place || (head ?? place.Index) == 0 || place.Nodes[(head ?? place.Index) - 1] is not { Blocks.Count: > 0 } owner)
@@ -298,6 +325,11 @@ public static class Moves
     /// again to keep working, as <see cref="In"/>. Carried, what uses it in the block comes out after it.</summary>
     public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
         {
             return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} isn't in a block.", []);
@@ -319,6 +351,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -908,6 +945,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Splice(AppState s, NodeId id, NodeId? owner, string? block, NodeId? before, string where)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         var graph = s.Graph;
         if (graph.Find(id) is not { } place)
         {

@@ -417,6 +417,55 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_double_clicks_second_click_never_presses_a_toolbar_the_first_made_appear()
+    {
+        // The host shows the toolbar beside what a click picked, as Swarf does: a double-click where its first button then
+        // appears is a double-click (the face is faced), never a press of the button; once the double-click's time has
+        // passed, a click on the button presses it at once, and so does a click on it straight after a click elsewhere.
+        var clicked = new List<string>();
+        var picks = 0;
+        _session.ToolbarClicked += clicked.Add;
+        var anchor = new Vector3(2, 3, 5);
+        _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        var button = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        var (x, y) = (button.X + button.Width / 2, button.Y + button.Height / 2);
+        Assert.Equal(ElementKind.Face, _session.PickAt(x, y, ElementKinds.All).Top?.Element.Kind); // the model is there too
+        _session.SetToolbar([], null);
+        _session.Picked += (_, _) =>
+        {
+            picks++;
+            _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        };
+
+        var before = _session.Camera.Pose;
+        for (var i = 0; i < 2; i++)
+        {
+            _session.PointerDown(x, y, PointerButton.Left);
+            _session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Empty(clicked);
+        Assert.Equal(1, picks);
+        Assert.NotEqual(before, _session.Destination); // faced
+
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        var at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude"], clicked);
+
+        // A click on the model away from it, then straight away a click on the button: pressed, no wait.
+        var away = At(new Vector3(-12, -7, 5));
+        Assert.False(at.Contains(away.X, away.Y));
+        _session.PointerDown(away.X, away.Y, PointerButton.Left);
+        _session.PointerUp(away.X, away.Y, PointerButton.Left, Modifiers.None);
+        at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude", "extrude"], clicked);
+    }
+
+    [Fact]
     public void The_toolbar_sits_beside_its_point_inside_the_view_and_is_drawn()
     {
         var anchor = new Vector3(2, 3, 5);
@@ -500,6 +549,42 @@ public sealed class ViewerSessionTests
         _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
         _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
         Assert.Equal(2, picks.Count);
+    }
+
+    [Fact]
+    public void A_double_click_the_host_takes_doesnt_turn_the_view_and_one_it_leaves_faces_the_surface()
+    {
+        // The host is asked first, with what is under the pointer (Swarf enters sketch mode on a sketch's lines); only
+        // where it doesn't take it does the view face the surface, as a double-click always has.
+        var asked = new List<PickResult>();
+        var take = true;
+        _session.DoubleClickTaken = pick =>
+        {
+            asked.Add(pick);
+            return take;
+        };
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        var before = _session.Camera.Pose;
+        void DoubleClick()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+                _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+            }
+        }
+
+        DoubleClick();
+        Assert.Equal(1, picks); // the first click picked; the second was the double-click's
+        Assert.Equal(ElementKind.Face, Assert.Single(asked).Top!.Value.Element.Kind);
+        Assert.Equal(before, _session.Camera.Pose);
+
+        take = false;
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        DoubleClick();
+        Assert.Equal(2, asked.Count);
+        Assert.NotEqual(before, _session.Destination);
     }
 
     [Fact]

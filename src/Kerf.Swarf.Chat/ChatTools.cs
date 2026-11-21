@@ -61,7 +61,7 @@ public static class ChatTools
             [("node", "string", "The sketch node: its name, or its place.", true)]),
         new("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Checked before they're kept.",
             [("node", "string", "The sketch node.", true), ("lines", "string", "The lines to add, one a line.", true)]),
-        new("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them).",
+        new("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them). What used anything removed (a path from outside, outline.top.length) is left missing, saying it was deleted, and the reply lists it: set it to something else.",
             [("node", "string", "The sketch node.", true), ("id", "string", "The entity's, constraint's or dimension's id.", true)]),
         new("sketch_dimension", "Adds a named dimension, one of the sketch's sizes: what it measures, its name, and its value (40 mm, 30°, or a number it can see, @inputs.width). Other dimensions use it by name; nodes after the sketch reach it as sketch.name.",
             [("node", "string", "The sketch node.", true),

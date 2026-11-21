@@ -398,7 +398,7 @@ checks on every platform come before anything else is built on it.
 - A limit said as a number ("at most 10 mm"), and Kerf's warnings shown by their codes (Kerf #93, request 14), where
   today Swarf shows Kerf's words.
 
-**Still to do beyond format 4:** the rest of phase 2: double-click to enter a sketch; within a sketch, pattern and
+**Still to do beyond format 4:** the rest of phase 2: within a sketch, pattern and
 offset, which want a node of their own to stay live, and ellipses and splines, which are new kinds of entity, so the
 file. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done, and so are
 the keys going where the focus is.) All of phase 3; phase 4 but for the packages, which wait to be tried on real
@@ -426,14 +426,12 @@ machines.
   focus (not fixable without the page calling .NET, which the multithreaded build forbids). On Windows, Ctrl+Shift
   switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet (pressed and let go
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
-  Which keys, the owner's question. A sketch's own problem names only the first dimension a delete left missing.
+  Which keys, the owner's question.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Controls have no names for assistive technology, across the app.
 - Sketches: what a crossing does to faces is said, not prevented (a profile that turns inside out as it follows its
-  model edges warns, and its faces are still Kerf's regions). A sketch's entity removed with the assistants' tool
-  (`sketch_remove`), then another added, leaves a path from outside that named the first dangling, with nothing said,
-  and the misleading `swarf.bad-path` (C7).
+  model edges warns, and its faces are still Kerf's regions).
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
   Kerf 0.9.0; request 22), so what is held to its ends may be at the other end with nothing said; between 135° and
   225° its ends are named the other way round. Free geometry tied equally near to two edges is carried by their mean.
@@ -459,9 +457,10 @@ machines.
 - The view: a body that only moved counts as another body (a hidden one is shown again, said), until Kerf says which
   solid became which (request 30); a change that keeps a body's volume, bounds, counts and balance is taken for the same
   body. The ghost goes while a result is worked out and comes back when it's done (honest, though it flickers; kept).
-- Edits: paste's cost grows with the square of the paste's size (each pasted node lists what it can see). On a graph
-  holding an id twice, which no file can, a move can loop for ever (`Moves.To`) and setting an argument throws. Each
-  thread keeps the lookups of the last eight graphs it asked about, and the graphs, until it asks about eight others.
+- Edits: each thread keeps the lookups of the last eight graphs it asked about, and the graphs, until it asks about
+  eight others. On a graph holding an id twice (which no file can), every edit and move is refused as a fault in Swarf;
+  the assistants' addresses (`Addresses.Find`) then still find one of the two by name, and may say something misleading
+  about it before the refusal.
 - Tests: the drags in `MoveTests` and `RunMoveTests` press at points worked out from the layout, as the inspector's
   checkbox test did until the safety net's work mended it (`Pointing.On` is the remedy); one guide picture, the sketch
   tools' extend, has not been looked at. A test that failed once under load
@@ -537,7 +536,8 @@ Beside it, in the lanes it leaves free:
 
 - **Drawing in context:** the model in view while sketching, ghosted or sliced at the sketch's plane; model edges as
   references; the origin and the grid to snap to; double-click to enter. *The model behind the sketch and model edges
-  came with F11b (21 November 2026, merged only on this machine); not yet: double-click to enter.*
+  came with F11b (21 November 2026, merged only on this machine); double-click to enter on 21 November 2026 too (C15's
+  table: a sketch's lines in the view, or its row; a solid's face is still faced).*
 - **Editing a sketch in the view:** double-click a dimension; sizes typed while drawing; inference for midpoints,
   tangents, perpendiculars and the origin; every constraint reachable from the canvas; a click on "N free" that
   selects what is free; a legend for the sketch's colours. *Done, #179.*

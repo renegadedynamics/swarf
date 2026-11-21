@@ -17,7 +17,7 @@ public sealed partial class GraphPanel
     private string _namingText = "";
     private string? _namingError;
     private bool _rebuilding;
-    private (NodeId Node, DateTime At)? _lastNamePress;
+    private (NodeId Node, DateTime At, bool OnName)? _lastNamePress;
 
     // ----- Naming in place
 

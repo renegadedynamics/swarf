@@ -214,6 +214,10 @@ public sealed class EditCostTests
         store.Dispatch(_ => s0);
         var flip = 0;
         var view = viewed ?? edited;
+        // A group as large as the graph, copied from a document of its own and pasted after the step in the middle: what
+        // each pasted node can see is asked of every one of them.
+        var copied = N(Flow.Group).WithName("pasted").WithBlocks(new Block("nodes", Chain(Tree.AllNodes(graph).Count).Nodes));
+        var clip = new Clip(copied, Graph.Of(copied));
         return
         [
             ("set an argument", () => Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3))),
@@ -222,6 +226,7 @@ public sealed class EditCostTests
             ("add in the middle", () => Commands.AddNode(s0, registry, "op.move")),
             ("delete", () => Commands.DeleteNode(s0, target.Id, registry)),
             ("move", () => Moves.Step(s0, target.Id, -1, MoveMode.Carry)),
+            ("paste a group of the graph's size", () => Commands.Paste(s0, registry, clip)),
             ("undo", () => Commands.Undo(edited)),
             ("redo", () => Commands.Redo(undone)),
             ("select", () => Commands.Select(s0, other)),

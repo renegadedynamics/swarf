@@ -729,6 +729,31 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// <summary>Every node in the graph and its functions' bodies.</summary>
     public IEnumerable<Node> EveryNode() => AllNodes().Concat(Functions.SelectMany(f => All(f.Body)));
 
+    /// <summary>
+    /// The first id the graph holds more than once (in its tree or its functions' bodies, in <see cref="EveryNode"/>'s
+    /// order), or null. No file can hold one (reading refuses it), but code can build such a graph, and a fault could:
+    /// <see cref="Find"/> then always answers with one of the two, so a command that waits for a node to move, or keys a
+    /// table by id, would never finish or would throw. The commands ask this first and refuse, saying so. Worked out once
+    /// for each graph.
+    /// </summary>
+    public NodeId? HeldTwice() => HeldTwiceOf.GetValue(this, static g =>
+    {
+        var seen = new HashSet<NodeId>();
+        foreach (var node in g.EveryNode())
+        {
+            if (!seen.Add(node.Id))
+            {
+                return new Twice(node.Id);
+            }
+        }
+
+        return new Twice(null);
+    }).Id;
+
+    private sealed record Twice(NodeId? Id);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Twice> HeldTwiceOf = new();
+
     /// <summary>The nodes whose names live where a node's does (see <see cref="NameScope"/>), the node included.</summary>
     public IEnumerable<Node> NameNeighbours(NodeId id)
     {

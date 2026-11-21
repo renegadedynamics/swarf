@@ -218,6 +218,12 @@ public static partial class SketchCommands
             return (null, "Nothing was changed: that sketch is no longer in the graph.");
         }
 
+        // A graph holding an id twice: its sketch's tables, keyed by id, can't be built soundly. Swarf's fault, said so.
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return (null, twice);
+        }
+
         var edited = change(node, SketchText.Ids(s.Graph, node));
         if (!SketchNodes.NodesOf(node).Any(ModelEdges.Is) || !WritesPositions(node, edited))
         {

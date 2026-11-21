@@ -63,7 +63,14 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
     /// last is the most specific).</summary>
     internal static IReadOnlyList<NodeId> Changed(AppState before, AppState after)
     {
-        var was = Tree.Flat(before).ToDictionary(r => r.Id);
+        // The first of an id held twice (no file can hold one, but a graph built in code can; every edit of it is refused,
+        // saying so, and this runs after each command, refused or not), never a throw.
+        var was = new Dictionary<NodeId, Node>();
+        foreach (var r in Tree.Flat(before))
+        {
+            was.TryAdd(r.Id, r);
+        }
+
         // Nodes are immutable: a node left alone is the same object after an edit.
         return [.. Tree.Flat(after).Where(r => !was.TryGetValue(r.Id, out var old) || !ReferenceEquals(old, r)).Select(r => r.Id)];
     }

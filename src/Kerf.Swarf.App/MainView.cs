@@ -37,11 +37,12 @@ public sealed partial class MainView : UserControl
     {
     }
 
-    public MainView(AppStore store, IDocumentFiles? files)
+    // The view's clock is the system's but in tests, where a double-click's timing is the test's to move (ModelView).
+    public MainView(AppStore store, IDocumentFiles? files, TimeProvider? time = null)
     {
         Store = store;
         Files = files ?? new StorageFiles(() => TopLevel.GetTopLevel(this));
-        Model = new ModelView(store);
+        Model = new ModelView(store, time);
         _palette = new Palette(PaletteItems, () => Preferences);
         _palette.Done += () => _graph!.Focus();
         _palette.Closed += () => _into = null;
