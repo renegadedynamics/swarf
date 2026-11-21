@@ -417,10 +417,13 @@ for the packages, which wait to be tried on real machines.
   saying why (Kerf's decision 1960 leaves it to the owner); one recipe of chamfers and fillets on a box makes a solid
   whose volume Kerf can't confirm (now a request, which still wants its example); a tilted hole started on a narrow
   flat face, a chamfer's, cuts whatever lies under that face's plane (the owner: leave it).
-- The keys: arrow keys, single-letter shortcuts and F2 still go to the graph whatever has the focus, so a slider's
-  arrows are taken from it; deleting a sketch's Number or dimension in sketch mode doesn't ask first. (A click on the
-  view now takes the focus in the browser too, C15; that is tested headless, not yet in a real browser.) On Windows,
-  Ctrl+Shift switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet.
+- The keys (fixed 21 November 2026, C15: a key is the focused control's first, by one rule, and deleting in sketch mode
+  asks as any delete does). Still open: a click on the view takes the focus in the browser too, tested headless, not
+  yet in a real browser, and there the press reaches the app on the next animation frame, so a key typed within that
+  frame of the click still goes where the focus was. On Windows, Ctrl+Shift switches the keyboard layout where more
+  than one is installed, which a Ctrl+Shift drag may meet (pressed and let go with no key between, as in a drag); the
+  palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it. Which keys, the owner's
+  question.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Controls have no names for assistive technology, across the app.

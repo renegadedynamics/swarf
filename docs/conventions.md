@@ -1837,6 +1837,45 @@ written inline in an argument.
   in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
   dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
   names what its graph hasn't got.
+- *Changed* (21 November 2026, fixing whose keys are whose; *proposed*): **a key is first the focused control's, if it
+  has a use for it, and one rule in one place says so** (`Ui.Keeps`, reading `Ui.Kinds`, the one table of what each
+  kind of control keeps, which the guide's keys page prints). The rule of pull request #175 covered only Delete, a
+  Mac's Backspace, cut, copy, paste and duplicate; every other key the window handles was guarded, if at all, by
+  "is a text box focused" (`Ui.Typing`) or not at all, so a slider's and a closed combo box's arrows moved the graph's
+  selection (the control never saw them, as the window's handler runs on the tunnel phase and marked them handled),
+  F2 on a checkbox, a slider or a combo box began naming the node and took the focus away, and the problems list had
+  an exception of its own in `MainView`. The window still handles its keys before the focused control (a text box's
+  letters come as text, after their key, so a shortcut can't wait to see whether the control took it), but asks the
+  rule first, once, for every key:
+  - **The node's keys** are those that act on the selected node or move which node is selected: Delete and Backspace,
+    cut, copy, paste and duplicate (as before), and now also **the arrows** (with any keys held: select, expand,
+    collapse, move), **F2** and **Enter** (naming the node, keeping a choice's rule, opening a dimension). They act only
+    where the focus is about the node (the graph, the view, a row of the problems list), nowhere, or on a plain push
+    button (Enter and Space excepted, which press it); on any other control they are that control's, used or not.
+  - **Every other key** (the view's letters and figures, Space for the palette, Esc, undo, F8) travels on to the
+    window's shortcuts unless the focused control uses it: Enter and Space press a button, tick a checkbox, a radio
+    button or a toggle, or open a combo box; the arrows, Home, End, Page Up and Page Down move a slider, a list or a
+    combo box; Esc closes an open combo box's list or a list; letters and figures find a choice in a combo box or a
+    list; and a box being typed in (or any kind the rule doesn't know, as it fails safe) keeps every key but the
+    window's chords, Ctrl+K, Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S and F1. A control about the node says what it uses
+    when it is marked (`Ui.AboutTheNode(KeyUse)`): a problems row the arrows, Enter, Space and Esc.
+  - Changed by it: Space opens the palette from wherever the focused control has no use for it (a slider, selectable
+    text), not only from the graph and the view; F2 and the arrows act only where the node's keys do.
+  - **Esc's owners, in order:** a drag in the graph (wherever the focus is, as the pointer is held in it); the box sketch
+    mode's typing goes into; the focused control, if it uses Esc (a text box, an open combo box's list, a problems
+    row, the palette's search); the list of what's under the pointer; choosing (cancel); sketch mode (step back); the
+    view's picks, then its focus. **Enter's:** the sketch's typing box; the focused control (a box keeps what's typed, a
+    button presses, a combo box opens or chooses, a problems row chooses, the palette runs); then, only where the node's
+    keys act, choosing (keep the rule), a selected dimension in sketch mode (open it), naming the node. A banner's
+    buttons are plain push buttons: Esc on one is the window's, and no banner takes Esc for itself.
+  - **Deleting in sketch mode asks as deleting in the graph does** (D2): what goes (what's selected in the sketch, an
+    entity with the constraints and dimensions on it; or, with nothing selected there, the sketch's own Number or
+    Calculate selected in the graph) is worked out as one delete before it is done (`SketchCommands.DeletionOf`, each
+    node through `Deleting.Plan`, the last first), and where anything else uses it (a Number a dimension takes, a named
+    dimension another dimension or a node after the sketch uses) the app asks with the same question and the same
+    "Don't ask again" (`AskThenApplyAsync`); unasked, what it changed is said after. What used it is left missing, never
+    referring to nothing: until now such a delete was refused by the store as a fault in Swarf, and a Number selected
+    in the graph in sketch mode wasn't deleted at all, with nothing said. With nothing to delete, the bar says so.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
