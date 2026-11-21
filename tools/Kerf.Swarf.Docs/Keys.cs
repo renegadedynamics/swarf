@@ -258,9 +258,11 @@ public static class Keys
                     "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
                     "the picks. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
                     "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
-                    "While a question about the document waits in the banner (deleting a node others use, a move, " +
-                    "discarding changes), nothing else changes the document: what would is not done, and the question says " +
-                    "**Answer this question first**. Selecting, the view and the palette's searching still work.\n\n");
+                    "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
+                    "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +
+                    "If its words change, it's shown again with the new ones; if it no longer applies (what it was about has " +
+                    "gone, or another document is open), it's withdrawn, and the banner says so. A new question about the " +
+                    "document withdraws one still waiting.\n\n");
         part.Append("| What you've clicked | Keeps for itself | The node's keys act on the node |\n| --- | --- | --- |\n");
         foreach (var kind in Ui.Kinds.Append(Ui.Unknown))
         {

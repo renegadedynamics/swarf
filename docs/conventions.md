@@ -1932,16 +1932,24 @@ written inline in an argument.
   - **Esc answers a question Cancel**, its safe answer, wherever the focus is, before any other owner of Esc (an
     offer, Later; the file changed on disk, Keep mine); with the focus in the banner, Esc dismisses a message or a fault.
     A second Esc goes on to the next owner. So Esc's order is now: the banner; a drag; the sketch's typing box; the
-    focused control; the list under the pointer; choosing; sketch mode; the picks, then focus.
-  - **While a question about the document waits** (one the maker's action asked: a delete, a move or splice,
-    discarding changes, closing), **nothing changes the document behind it, wherever the focus is**: the store holds
-    every command that would change the graph (`AppStore.HoldsTheDocument`), and nothing that would ask a question of
-    its own is begun; what was held back is not done, and the question shows "Answer this question first: nothing else
-    was changed while it waits." Not done, rather than the question cancelled first: that is the choice that can't lose
-    or duplicate anything, and the maker can't end with a node deleted while the banner asks about another. Selecting,
-    the view, the palette's search and sketch mode's tools still work, as they change no document. The question's own
-    answer is made unheld (`AppStore.Unheld`), as is an assistant's call, which the question doesn't hold back: what the
-    question would do is worked out again when it's answered.
+    focused control; the list under the pointer; choosing; sketch mode; the picks, then focus. A question about the
+    document's graph is answered so wherever the focus is; any other question (an offer, a missing recent file) only
+    with the focus in the banner.
+  - **A question about the document waiting is kept true** (the second review, 21 November 2026, decided by the
+    session directing it; it replaces a hold, proposed and withdrawn the same day, under which the store refused every
+    edit while a question waited: actions that do part of their work outside the store, an open, a new document, a
+    cut, a value committed as the focus left, were refused half-way, and one saved the old graph over the file the
+    maker had opened; a store can refuse only the last step of an action). Nothing is refused because a question
+    waits. Whenever the graph or the document changes while one waits, by the maker from anywhere, an assistant, a
+    reload or an undo, the question is worked out again at once, where it lives (the main view's banner, listening to
+    the store's change; `KeepQuestionsTrue`): the same words, it stays; other words, it is taken down and asked anew
+    with them; no longer applying (what it would remove is gone, nothing uses it now so it needs no question, the
+    document it was about isn't open), it is withdrawn, answered Cancel, and the banner says so in one line
+    ("Withdrawn: \"Delete block? …\" …"). A click on the buttons of words taken down finds the question answered and
+    counts for nothing, and the delete or move is made only as the words the maker answered said (worked out again
+    when answered, as before). A flow that asks a question of its own (a delete, a move, discarding changes, closing)
+    withdraws one still waiting first, said, before it touches anything. A question not about the document's graph (an
+    offer, a missing recent file) is left alone.
   - **A sketch's node is called one way, wherever it's said** (`SketchNodes.Called`, which `Tree.Label` and the
     sketch's own problems use): by its name; an unnamed shape as its drawing writes it; a dimension by what it measures
     ("the length of left", "the distance between a and b"); a constraint by what it holds ("the horizontal constraint on
