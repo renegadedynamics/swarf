@@ -9,15 +9,16 @@ namespace Kerf.Swarf.App.Views;
 
 /// <summary>
 /// Finds the rule a choice's picks make (<see cref="Choose"/>), off the UI thread, since the search applies rules to
-/// the solid: for the picks of the choice under way, and for every choice left while its rule was still being found
-/// (<see cref="AppState.Settling"/>), whose rule is kept with it when it arrives and written in the order the choices
-/// were left (<see cref="Choose.Arrived"/>). One search for a set of picks, however it ended, and never a second: a
-/// search that fails, however it fails, is said in the bar (or in the message after an edit), and the picks are kept by
-/// number; an answer the store won't take is dropped and said, never searched for again.
+/// the solid: only ever for the picks of the choice under way. A choice that has ended has nothing more to come (D7), so
+/// an answer for picks that are no longer the choice's is let go, unsaid. One search for a set of picks, however it
+/// ended, and never a second: a search that fails, however it fails, is said in the bar, and the picks are kept by
+/// number; an answer the store won't take is said by the store, and the picks are kept by number, never searched for
+/// again.
 /// <para>
 /// Faults outside the search itself are the safety net's (C23): the search runs under <see cref="Ui.Observe"/>, its
-/// answer is written through <see cref="AppStore.Dispatch"/>, and what is posted to the UI thread is said by the net if
-/// it throws. Only the search's own failure is caught here, since it has a home of its own: the bar, beside the picks.
+/// answer is written through <see cref="AppStore.DispatchChoosing"/> (a choice's own, so taken while it finishes), and
+/// what is posted to the UI thread is said by the net if it throws. Only the search's own failure is caught here, since
+/// it has a home of its own: the bar, beside the picks.
 /// </para>
 /// </summary>
 public sealed class RuleFinder
@@ -36,7 +37,7 @@ public sealed class RuleFinder
     public RuleFinder(AppStore store)
     {
         _store = store;
-        Write = (s, picks, found) => Choose.Arrived(s, picks, found, _store.Registry);
+        Write = Choose.Arrived;
         store.Changed += (_, after) => Look(after);
     }
 
@@ -73,30 +74,7 @@ public sealed class RuleFinder
         {
             Begin(part, c.Selects, s.Picked);
         }
-
-        foreach (var left in s.Settling)
-        {
-            if (left.Answer is not null || !Wanted(left.Picks))
-            {
-                continue; // answered, and waiting for an earlier choice; or the search under way when it was left answers it
-            }
-
-            if (left.Choice.On is { } on)
-            {
-                Begin(on, left.Choice.Selects, left.Picks);
-            }
-            else
-            {
-                // Left before the shape it was picked on was ever known: there is nothing to find the rule on. Said, and
-                // kept by number.
-                Started(left.Picks);
-                var picks = left.Picks;
-                Post(() => Deliver(picks, new Found([Numbered(picks)], null, "the shape the picks were made on was never worked out")));
-            }
-        }
     }
-
-    private static SelectorSteps Numbered(IReadOnlySet<ElementRef> picks) => SelectorSteps.Numbered(picks.Select(p => p.Index).Order());
 
     private void Started(IReadOnlySet<ElementRef> picks)
     {
@@ -143,16 +121,14 @@ public sealed class RuleFinder
         _running.Remove(picks);
         try
         {
-            _store.Dispatch(s => Write(s, picks, found));
+            _store.DispatchChoosing(s => Write(s, picks, found));
             var now = _store.State;
-            if (now.Settling.Any(u => ReferenceEquals(u.Picks, picks) && u.Answer is null) ||
-                (Choose.Pending(now) && ReferenceEquals(now.Picked, picks)))
+            if (Choose.Pending(now) && ReferenceEquals(now.Picked, picks))
             {
                 // The store didn't take it: it refused the change, or met a fault in Swarf writing it, and said so. It is
-                // never searched again; a choice left with it is dropped, saying so, and the choice under way keeps its
-                // picks by number, saying why, so neither waits for ever.
+                // never searched again, and the choice keeps its picks by number, saying why, so it never waits for ever.
                 _refused.Add(picks);
-                _store.Dispatch(s => Choose.Failed(Choose.Drop(s, picks, _store.Registry), picks, "the rule found couldn't be written into the node"));
+                _store.DispatchChoosing(s => Choose.Failed(s, picks, "the rule found couldn't be written into the node"));
             }
         }
         finally

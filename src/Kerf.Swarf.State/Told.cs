@@ -42,46 +42,11 @@ public sealed record BroughtFunction(string Id, string? Instead);
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 
-/// <summary>Why the rule for a choice left while it was being found couldn't be kept as it was meant
-/// (<see cref="Choose.Settle"/>): each way it can fail has its own reason, said in plain words with what to do next.</summary>
-public enum UnkeptWhy
-{
-    /// <summary>The maker undid the choice (the graph it was left in is to be redone, or was, until an edit let the redo
-    /// line go).</summary>
-    Undone,
-
-    /// <summary>The node's selector was changed on purpose since (in the inspector, by an assistant), so the rule is no
-    /// longer the one for those picks.</summary>
-    Changed,
-
-    /// <summary>The node has been deleted since.</summary>
-    Gone,
-
-    /// <summary>Writing it would have left a graph Swarf can't save, which is a fault in Swarf.</summary>
-    Refused,
-
-    /// <summary>So much was done while it was being found that the graph it was left in has gone from the front of the
-    /// undo history.</summary>
-    Lost,
-
-    /// <summary>Another document was opened, or started, while it was being found.</summary>
-    AnotherDocument,
-
-    /// <summary>Writing it into the node failed (the store wouldn't take it: a fault in Swarf, said when it was met).</summary>
-    Failed,
-
-    /// <summary>Finding the rule failed, unexpectedly (a fault in Swarf): the picks were kept by number.</summary>
-    Fault,
-}
-
-/// <summary>A choice in the view left while the rule for its last picks was still being found, whose rule couldn't be
-/// written as it was meant (fault 1 of the review of V1): the node and its name as the choice knew it (it may have gone
-/// since), what it picks, how many were picked, and why; with what went wrong, for a fault.</summary>
-public sealed record ChoiceUnkept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, UnkeptWhy Why, string? Fault)
-{
-    /// <summary>For <see cref="UnkeptWhy.AnotherDocument"/>: the document it was in, by its file's name.</summary>
-    public string? Document { get; init; }
-}
+/// <summary>A choice in the view whose picks were kept by number while their rule was still being found
+/// (<see cref="Choose.KeepAsPicked"/>): at the maker's asking, because an edit arrived from outside the choice, or
+/// because the search failed (<paramref name="Fault"/>, what went wrong). The node, its name, what it picks and how
+/// many were picked, for the message after the edit to say so once, with how to get a rule later.</summary>
+public sealed record ChoiceKept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, string? Fault);
 
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
@@ -158,11 +123,12 @@ public sealed record Told
     /// step that passed it over already.</summary>
     public IReadOnlyList<NodeId> Passing { get; init; } = [];
 
-    /// <summary>The choices in the view whose rules couldn't be kept as they were meant: said, so no pick is lost unsaid.</summary>
-    public IReadOnlyList<ChoiceUnkept> Unkept { get; init; } = [];
+    /// <summary>A choice in the view whose picks this edit kept by number, their rule still being found: said, so the
+    /// maker knows why the node warns, and how to give it a rule.</summary>
+    public ChoiceKept? Kept { get; init; }
 
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Unkept.Count > 0 || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+    public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
@@ -332,9 +298,9 @@ public static class Telling
             }
         }
 
-        foreach (var unkept in told.Unkept)
+        if (told.Kept is { } kept)
         {
-            sentences.Add(Unkept(unkept));
+            sentences.Add(Kept(kept));
         }
 
         // Never in a question, so said whether or not the edit was asked about.
@@ -351,29 +317,18 @@ public static class Telling
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
     }
 
-    /// <summary>What of a choice in the view couldn't be kept as it was meant, the true reason why, and what to do next
-    /// (<see cref="Choose.Settle"/>).</summary>
-    public static string Unkept(ChoiceUnkept unkept)
+    /// <summary>A choice's picks kept by number while their rule was being found (<see cref="Choose.KeepAsPicked"/>):
+    /// said once, plainly, with why the node warns and how to get a rule later.</summary>
+    public static string Kept(ChoiceKept kept)
     {
-        var name = unkept.Name;
-        var kind = unkept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
-        var noun = unkept.Picked == 1 ? kind[..^1] : kind;
-        var picks = $"the {(unkept.Picked == 1 ? "" : $"{unkept.Picked} ")}{noun} you picked for {name}";
-        var again = $"Select {name} and press Choose in the view to pick them again.";
-        return unkept.Why switch
-        {
-            UnkeptWhy.Undone => $"The rule for {picks} wasn't kept: you undid that choice while its rule was still being found. {again}",
-            UnkeptWhy.Gone => $"The rule for {picks} wasn't kept: it was still being found when you went on, and {name} has been deleted since. " +
-                              $"To pick them again, undo the delete, then select {name} and press Choose in the view.",
-            UnkeptWhy.Refused => $"The rule for {picks} wasn't kept: writing it would have left a graph Swarf couldn't save, which is a fault in Swarf; please report it. {again}",
-            UnkeptWhy.Lost => $"The rule for {picks} wasn't kept: so much was done while it was being found that its step has gone from the undo history. {again}",
-            UnkeptWhy.AnotherDocument => $"The rule for {picks} in {unkept.Document ?? "the document before"} wasn't kept: it was still being found when you went to another document. " +
-                                         $"Open {unkept.Document ?? "it"} again, select {name} and press Choose in the view to pick them again.",
-            UnkeptWhy.Failed => $"The rule for {picks} wasn't kept: writing it into {name} failed, which is a fault in Swarf; please report it. {again}",
-            UnkeptWhy.Fault => $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({unkept.Fault}). " +
-                               $"They are kept by number, so {name} warns: choose a rule for it in the inspector.",
-            _ => $"The rule for {picks} wasn't kept: it was still being found when you went on, and {name}'s {kind} were changed since. {again}",
-        };
+        var name = kept.Name;
+        var kind = kept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+        var noun = kept.Picked == 1 ? kind[..^1] : kind;
+        var picks = $"the {(kept.Picked == 1 ? "" : $"{kept.Picked} ")}{noun} you picked for {name}";
+        var later = $"For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
+        return kept.Fault is { } fault
+            ? $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({fault}). They are kept by number, so {name} warns. {later}"
+            : $"{char.ToUpperInvariant(picks[0])}{picks[1..]} {(kept.Picked == 1 ? "is" : "are")} kept by number, as {(kept.Picked == 1 ? "its" : "their")} rule was still being found, so {name} warns: after a change above, the numbers can mean other {kind}. {later}";
     }
 
     /// <summary>

@@ -22,6 +22,12 @@ public static partial class SketchCommands
             return s;
         }
 
+        // A choice in the view whose rule is still being found finishes first, and then sketch mode begins (Choose.Leaving).
+        if (Choose.Leaving(s, "sketch mode begins", st => Enter(st, node)) is { } held)
+        {
+            return held;
+        }
+
         // With the frame known now kept, so an edit made before the next results come in is still drawn where it is.
         return KeepingFrame(s with
         {
@@ -30,7 +36,7 @@ public static partial class SketchCommands
             {
                 Said = Core.Sketching.SketchNodes.NodesOf(sketch).Any(n => Core.Sketching.SketchNodes.InSketchOnly(n.Operation)) ? null : new SketchSaid(EmptyHint, false),
             },
-            Picked = new HashSet<ElementRef>(), Inspecting = null, Choosing = null, Settling = Choose.Ending(s), // a sketch's clicks are its own
+            Picked = new HashSet<ElementRef>(), Inspecting = null, Choosing = null, // a sketch's clicks are its own
         });
     }
 

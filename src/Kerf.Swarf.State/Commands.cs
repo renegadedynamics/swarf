@@ -81,6 +81,14 @@ public static class Commands
             return s;
         }
 
+        // An edit while the rule for a choice's picks is still being found (another node changed, the node deleted):
+        // the picks are kept by number first, as an edit of their own, then this edit is made on top (D7: nothing about
+        // a choice arrives after it has ended). The message after it says they were kept so.
+        if (Choose.KeptFirst(s, graph) is { } first)
+        {
+            return Edit(first.Kept, first.Graph, select, told is null ? null : told with { Kept = first.Kept.Told?.Kept });
+        }
+
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
@@ -109,9 +117,9 @@ public static class Commands
 
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         // Choosing in the view goes on through an edit of the same node's other inputs (its radius, typed beside the
-        // picks), and ends with any other, keeping the choice (Choose.AfterEdit); the choice's own puts it back
+        // picks), and ends with any other, keeping the rule shown (Choose.AfterEdit); the choice's own puts it back
         // (Choose.Rule).
-        var (choosing, settling) = Choose.AfterEdit(s, graph);
+        var choosing = Choose.AfterEdit(s, graph);
         return s with
         {
             Graph = graph,
@@ -119,7 +127,6 @@ public static class Commands
             Selected = Keep(graph, select ?? s.Selected, editing),
             Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
             Choosing = choosing,
-            Settling = settling,
             Editing = editing,
             Told = told ?? s.Told,
             // What sketch mode holds by Kerf's ids is checked against the sketch as the edit left it.
@@ -1185,7 +1192,9 @@ public static class Commands
     public static AppState EditFunction(AppState s, string? id) =>
         s.Editing == id || (id is not null && s.Graph.Function(id) is null)
             ? s
-            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, Settling = Choose.Ending(s), PreviewWith = null };
+            // A choice in the view whose rule is still being found finishes first (Choose.Leaving).
+            : Choose.Leaving(s, id is null ? "the graph is shown again" : $"{s.Graph.Function(id)!.Name} is opened to edit", st => EditFunction(st, id))
+              ?? s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, PreviewWith = null };
 
     /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
     public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
@@ -1359,6 +1368,12 @@ public static class Commands
     /// </summary>
     public static AppState Reloaded(AppState s, Graph graph)
     {
+        // From outside the choice: picks whose rule is still being found are kept by number first, a step of their own.
+        if (Choose.Pending(s))
+        {
+            s = Choose.KeepAsPicked(s);
+        }
+
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
         return s with
         {
@@ -1368,9 +1383,8 @@ public static class Commands
             Selected = Keep(graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
-            Settling = Choose.Ending(s),
             Editing = editing,
-            Told = null,
+            Told = s.Told?.Kept is { } kept ? new Told { Kept = kept } : null,
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
         };
     }
@@ -1396,6 +1410,14 @@ public static class Commands
             return s;
         }
 
+        // While the rule for a choice's picks is being found, undo waits, saying so: going back now would either lose
+        // the picks or have their rule written into the history after the fact (D7). Esc, or keeping them as picked,
+        // goes on at once.
+        if (Choose.Pending(s))
+        {
+            return Choose.Nudge(s);
+        }
+
         var previous = s.History.Undo[^1];
         var editing = s.Editing is { } f && previous.Graph.Function(f) is null ? null : s.Editing;
         return s with
@@ -1405,8 +1427,6 @@ public static class Commands
             Selected = Keep(previous.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
-            // A choice left in the graph undone is marked so: if its rule then can't be written, that is why.
-            Settling = Choose.Undoing(Choose.Ending(s), s.Graph),
             Editing = editing,
             Told = previous.Told,
             Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
@@ -1420,6 +1440,11 @@ public static class Commands
             return s;
         }
 
+        if (Choose.Pending(s))
+        {
+            return Choose.Nudge(s); // as undo waits
+        }
+
         var next = s.History.Redo[^1];
         var editing = s.Editing is { } f && next.Graph.Function(f) is null ? null : s.Editing;
         return s with
@@ -1429,7 +1454,6 @@ public static class Commands
             Selected = Keep(next.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
-            Settling = Choose.Ending(s),
             Editing = editing,
             Told = next.Told,
             Sketching = SketchCommands.Kept(s.Graph, next.Graph, s.Sketching),
@@ -1443,12 +1467,12 @@ public static class Commands
     public static AppState Select(AppState s, NodeId? id) =>
         s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
             ? s
-            : s with
+            // Selecting another node leaves choosing in the view, keeping the rule shown; one still being found, once it
+            // is: the choice finishes first, and then the node is selected (Choose.Leaving, D7).
+            : Choose.Leaving(s, id is { } other ? $"{Telling.Name(s.Graph, other)} is selected" : "nothing is selected", st => Select(st, id)) ?? s with
             {
                 Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
-                // Selecting another node leaves choosing in the view, keeping the choice (D7): a rule still being found
-                // is written when it arrives.
-                Choosing = null, Settling = Choose.Ending(s),
+                Choosing = null,
                 View = s.View with
                 {
                     Focus = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? null : s.View.Focus,
@@ -1464,7 +1488,11 @@ public static class Commands
     public static AppState Unfocus(AppState s) => s.View.Focus is { } among ? Select(View(s, v => v with { Focus = null }), among) : s;
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
-    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>(), Choosing = null, Settling = Choose.Ending(s) };
+    public static AppState Inspect(AppState s, string? parameter) =>
+        s.Inspecting == parameter
+            ? s
+            : Choose.Leaving(s, parameter is null ? "the view shows the node's result" : $"the view shows what {parameter} selects", st => Inspect(st, parameter))
+              ?? s with { Inspecting = parameter, Picked = new HashSet<ElementRef>(), Choosing = null };
 
     /// <summary>Selects the node a number of places away from the selected one, in reading order, the nodes of expanded
     /// blocks included (the first or last if none is selected).</summary>

@@ -351,10 +351,7 @@ public static class Selectors
             return s;
         }
 
-        // A choice left while its rule was being found knows the graph it was left in by that graph itself (Choose.Settle):
-        // it is told of the filled one.
-        var settling = s.Settling.Select(u => done.TryGetValue(u.At, out var filled) ? u with { At = filled } : u).ToList();
-        return s with { Graph = shown, Saved = saved, ResultsOf = results, History = new History(undo, redo), Settling = settling };
+        return s with { Graph = shown, Saved = saved, ResultsOf = results, History = new History(undo, redo) };
     }
 
     /// <summary>

@@ -28,7 +28,9 @@ public sealed class StoreWorkspace(AppStore store, Action<Action> onUi, Func<IPr
         // the store's work inside the command (results put in the state as the edit is made) is the call's too.
         using var heard = new Heard(store, _ => true);
         SwarfFault? fault = null;
-        onUi(() => fault = store.Dispatch(command));
+        // From outside the maker's choice in the view, if one is under way: picks whose rule is still being found are
+        // kept by number first, so the assistant's edit never comes before what the maker's bar showed (D7).
+        onUi(() => fault = store.DispatchFromOutside(command));
         if ((fault ?? heard.First) is { } met)
         {
             throw new SwarfFaultException(met);

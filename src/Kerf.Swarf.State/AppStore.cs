@@ -72,18 +72,34 @@ public sealed class AppStore
     /// can ignore it, as the fault has been said.
     /// </summary>
     /// <returns>The fault, if the command or what followed it threw; null otherwise.</returns>
-    public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
+    public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false, choosing: false);
+
+    /// <summary>
+    /// Runs one of a choice's own commands in the view (D7; <see cref="Choose"/>): its rule arriving, keeping its picks as
+    /// picked, cancelling it. Only these change anything while a choice finishes (<see cref="Choose.Finishing"/>): any
+    /// other command then has the choice's bar say its line again, and does nothing else.
+    /// </summary>
+    public SwarfFault? DispatchChoosing(Func<AppState, AppState> command) => Dispatch(command, results: false, choosing: true);
+
+    /// <summary>
+    /// Runs a command from outside the maker's choice in the view: an assistant's, a file changed on disk. Where the rule
+    /// for the picks is still being found, finishing or not, the picks are kept by number first, as an edit of their own
+    /// (<see cref="Choose.KeepAsPicked"/>), and the command then runs on that: two steps, in that order, so nothing about
+    /// the choice is left to arrive after the command has changed the graph.
+    /// </summary>
+    public SwarfFault? DispatchFromOutside(Func<AppState, AppState> command) =>
+        Choose.Pending(State) && DispatchChoosing(Choose.KeepAsPicked) is { } fault ? fault : Dispatch(command);
 
     // A fault is worded by what was being done: the store's own putting of results in the state is said as results, and
     // every other dispatch as the change it is, even one made from a handler of that work's Changed (a real edit).
-    private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results)
+    private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results, bool choosing = false)
     {
         var before = State;
         AppState after;
         try
         {
             // Everything that can be worked out before the state changes is, so that a throw anywhere in it changes nothing.
-            if (Next(before, command) is not { } next)
+            if (Next(before, command, held: !results && !choosing) is not { } next)
             {
                 return null;
             }
@@ -144,7 +160,7 @@ public sealed class AppStore
     }
 
     // The next state, and nothing else changed: null if the command changes nothing (or the edit is refused).
-    private AppState? Next(AppState before, Func<AppState, AppState> command)
+    private AppState? Next(AppState before, Func<AppState, AppState> command, bool held)
     {
         // Whatever the command, the selected node stays in sight: a node selected inside a collapsed block, or moved
         // into one, expands what holds it (C8, folding).
@@ -154,11 +170,20 @@ public sealed class AppStore
             return null;
         }
 
-        if (!ReferenceEquals(before.Document, after.Document))
+        // While a choice in the view finishes, nothing changes but how the model is shown, until its rule arrives or the
+        // maker takes one of its two ways out (DispatchChoosing): anything else has the bar say its line again, plainly,
+        // so a click is never swallowed without a word, and does nothing (D7).
+        if (held && Choose.Finishing(before) && !Equals(after, before with { View = after.View }))
         {
-            // Another document, opened or started, by whatever command: a choice in the view whose rule was still being
-            // found can't be written into the one left behind, and the maker is told so (Choose.LeftBehind).
-            after = Choose.LeftBehind(before, after);
+            after = Choose.Nudge(before);
+        }
+
+        if (!ReferenceEquals(before.Document, after.Document) && Choose.Pending(before))
+        {
+            // Every way to another document keeps picks whose rule is being found first, so that the save question is
+            // asked of them (MainView.ConfirmDiscardAsync, DispatchFromOutside): one that doesn't would lose them unsaid.
+            throw new InvalidOperationException(
+                "Swarf was asked to leave the document while the rule for the picks in the view was still being found, without keeping them first. This is a fault in Swarf; please report it.");
         }
 
         var edited = !ReferenceEquals(before.Graph, after.Graph);
@@ -817,12 +842,9 @@ public sealed class AppStore
     private static bool Edited(AppState before, AppState after) =>
         !ReferenceEquals(before.Graph, after.Graph) &&
         ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
-         // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
-         // (Choose.Rule), and a choice left while its rule was being found is written into its own step and those up to
-         // the graph shown when it arrives (Choose.Settle, which checks each graph it writes the way this checks the
-         // graph shown): edits all the same.
-         (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)) ||
-         (ReferenceEquals(before.Document, after.Document) && after.Settling.Count < before.Settling.Count));
+          // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
+         // (Choose.Rule): an edit all the same.
+         (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)));
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections)
