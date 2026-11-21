@@ -29,6 +29,7 @@ public sealed class ModelEdgeTests
     private const string TopLeft = ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()";
     private const string TopFront = ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()";
     private const string BottomBack = ".ParallelTo(Axis.X).GroupBy(Axis.Z).First().GroupBy(Axis.Y).Last()";
+    private const string TopRight = ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()";
 
     /// <summary>A sketch on the plate's top face holding these model edges, then these lines of the text form.</summary>
     private static Node Sketched(Node plate, IEnumerable<(string Name, Selector Edge)> edges, params string[] lines)
@@ -395,30 +396,75 @@ public sealed class ModelEdgeTests
         var sketch = SketchNodes.Add(ModelEdges.Add(PlateOf(made), Edge(made, TopLeft), "left").Sketch, lines).Sketch!.Named("pegs");
         var results = await Results(await Filled(Linked([.. nodes, sketch])));
         Near(x, -20, 10, Centre(results[sketch.Id], "peg"));
-        Assert.DoesNotContain(results[sketch.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped);
+        Assert.DoesNotContain(results[sketch.Id].Warnings, w => w.Code == ModelEdges.EndsUnclear);
+    }
+
+    // A bar 10 × 40 × 5 on XY, turned about Z by an angle, and a sketch on XY written in holding its top left edge as "side",
+    // a peg held to side.start: drawn at 0°, where the edge runs upright from (−5, −20) to (−5, 20), so its start is the lower
+    // end, and stored so (as sketch mode stores it).
+    private static async Task<(Node Bar, Node Turned, Node Pegs, Node Side)> PegOnABar()
+    {
+        var bar = Node("part.box", ("length", Mm(10)), ("width", Mm(40)), ("height", Mm(5))).Named("bar");
+        var turned = Node("op.rotate", ("shape", Ref(bar)), ("axis", AxisOf("Z")), ("angle", Deg(0))).Named("turned");
+        var sketch = SketchNodes.Add(ModelEdges.Add(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)),
+                Edge(turned, ".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).First()"), "side").Sketch,
+            ["circle peg (-5, -20) 1", "coincident peg.center side.start", "radius peg = 1 mm"]).Sketch!.Named("pegs");
+        var graph = await Filled(Linked(bar, turned, sketch));
+        var results = await Results(graph);
+        Near(-5, -20, 0, Centre(results[sketch.Id], "peg"));
+        var drawn = Redrawn(graph.Nodes[2], results);
+        var side = SketchNodes.NodesOf(drawn).Single(n => n.Name == "side");
+        Assert.Equal((-5, -20, -5, 20), Ends(ModelEdges.Projection.Stored(side)!));
+        return (graph.Nodes[0], graph.Nodes[1], drawn, side);
+    }
+
+    private static (double, double, double, double) Ends(ModelEdges.Projection p) =>
+        (Math.Round(p.Points[0].X, 3) + 0.0, Math.Round(p.Points[0].Y, 3) + 0.0, Math.Round(p.Points[1].X, 3) + 0.0, Math.Round(p.Points[1].Y, 3) + 0.0);
+
+    [Fact]
+    public async Task A_hair_of_turn_swaps_no_ends_the_peg_held_to_the_start_stays_where_it_was_and_nothing_is_said()
+    {
+        // The second review's fault 6. Turned by 0.00001°, the edge's upper end is the further left by about 7e-6 mm, so the
+        // rule for a new model edge (smaller x) would make it the start and take the peg to (−5, 20). The stored ends decide:
+        // the lower end is nearer where the start was, so the start stays there, and the peg at (−5, −20), to well within a
+        // thousandth (the turn moves it by about 4e-6 mm). Nothing has changed places, so nothing is said.
+        var (bar, turned, pegs, side) = await PegOnABar();
+        var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(0.00001)), pegs));
+        var centre = Centre(results[pegs.Id], "peg");
+        Assert.True(Math.Abs(centre.X + 5) < 1e-3 && Math.Abs(centre.Y + 20) < 1e-3, $"({centre.X}, {centre.Y})");
+        Assert.DoesNotContain(results[pegs.Id].Warnings, w => w.Code == ModelEdges.EndsUnclear);
+        Assert.DoesNotContain(results[side.Id].Warnings, w => w.Code == ModelEdges.EndsUnclear);
     }
 
     [Fact]
-    public async Task A_line_turned_past_upright_since_the_sketch_was_last_drawn_warns_that_its_ends_have_changed_places()
+    public async Task A_line_turned_past_upright_keeps_its_ends_by_where_they_were_whichever_has_the_smaller_x()
     {
-        // A bar 10 × 40 turned 10° about Z, on XY: its top left edge runs up at 10° from upright, its upper end leftmost,
-        // so that is its start. Drawn so, then turned −10°: its lower end is leftmost, so the start, and the peg held to
-        // the start has gone 40 mm with it. Said, on the model edge and with the sketch.
-        var bar = Node("part.box", ("length", Mm(10)), ("width", Mm(40)), ("height", Mm(5))).Named("bar");
-        var turned = Node("op.rotate", ("shape", Ref(bar)), ("axis", AxisOf("Z")), ("angle", Deg(10))).Named("turned");
-        var sketch = SketchNodes.Add(ModelEdges.Add(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)),
-                Edge(turned, ".GroupBy(Axis.Z).Last().Where(GeomType.Line).GroupBy(Axis.X).First()"), "side").Sketch,
-            ["circle peg (0, 0) 1", "coincident peg.center side.start", "radius peg = 1 mm"]).Sketch!.Named("pegs");
-        var graph = await Filled(Linked(bar, turned, sketch));
-        var drawn = Redrawn(sketch, await Results(graph));
-        var side = SketchNodes.NodesOf(drawn).Single(n => n.Name == "side");
-        Assert.True(ModelEdges.Projection.Stored(side) is { Shape: "line" });
+        // Turned 10° anticlockwise: the lower end (−5, −20) goes to (−5cos10 + 20sin10, −5sin10 − 20cos10) = (−1.451, −20.564),
+        // the upper to (−5cos10 − 20sin10, −5sin10 + 20cos10) = (−8.397, 18.828), now the further left, so the rule for a new
+        // model edge would make it the start. The start is still the end nearer where it was, the lower one, and the peg with
+        // it. (The edge GroupBy X First is still the bar's left side: its middle, (−4.924, −0.868), is the leftmost.)
+        var (bar, turned, pegs, side) = await PegOnABar();
+        var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(10)), pegs));
+        Near(-1.451, -20.564, 0, Round(Centre(results[pegs.Id], "peg")));
+        Assert.Equal((-1.451, -20.564, -8.397, 18.828), Ends(ModelEdges.Projection.From(results[side.Id])!));
+        Assert.DoesNotContain(results[pegs.Id].Warnings, w => w.Code == ModelEdges.EndsUnclear);
+    }
 
-        var back = Linked(graph.Nodes[0], graph.Nodes[1].WithArgument("angle", Deg(-10)), drawn);
-        var results = await Results(back);
-        var swapped = Assert.Single(results[side.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped);
-        Assert.Contains("side's ends have changed places", swapped.Message, StringComparison.Ordinal);
-        Assert.Contains(results[drawn.Id].Warnings, w => w.Code == ModelEdges.EndsSwapped && w.RaisedAt == side.Id);
+    private static VectorValue Round(VectorValue v) => new(Math.Round(v.X, 3) + 0.0, Math.Round(v.Y, 3) + 0.0, Math.Round(v.Z, 3) + 0.0);
+
+    [Fact]
+    public void A_line_whose_ends_cant_be_told_apart_by_where_they_were_is_named_by_the_rule_and_said()
+    {
+        // An edge stored from (0, −20) to (0, 20), now turned a quarter about its middle: from (20, 0) to (−20, 0), each end
+        // as near the stored start as the other. Nearness can't decide, so the rule for a new model edge does (the end with
+        // the smaller x, (−20, 0), is the start), and the model edge says so, loud, naming itself.
+        var stored = new ModelEdges.Projection("line", [new Kerf.Geometry.Point2D(0, -20), new Kerf.Geometry.Point2D(0, 20)]);
+        var edge = Kerf.Topology.Edge.MakeLine(new Kerf.Geometry.Point3D(20, 0, 0), new Kerf.Geometry.Point3D(-20, 0, 0));
+        var value = ModelEdges.Project(new EdgesValue(new Kerf.Modeling.ShapeList<Kerf.Topology.Edge>([edge]), edge), PlaneValue.Named("XY")!, stored, "side");
+        var projected = ModelEdges.Projection.From(value)!;
+        Assert.Equal((-20, 0, 20, 0), Ends(projected));
+        var said = Assert.Single(value.Warnings, w => w.Code == ModelEdges.EndsUnclear);
+        Assert.StartsWith("side's ends can't be told apart", said.Message, StringComparison.Ordinal);
     }
 
     // ----- Geometry keeps its side of a model edge (owner's decision, D11 and C20)
@@ -445,7 +491,7 @@ public sealed class ModelEdgeTests
         var (plate, holes) = await HoleDrawnOnAPlate();
         var results = await Results(Linked(plate.WithArgument("length", Mm(30)).WithArgument("width", Mm(16)), holes));
         Near(-5, 2, 10, Centre(results[holes.Id], "hole"));
-        Assert.DoesNotContain(results[holes.Id].Warnings, w => w.Code == ModelEdges.SideChanged);
+        Assert.DoesNotContain(results[holes.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
     }
 
     [Fact]
@@ -462,7 +508,7 @@ public sealed class ModelEdgeTests
         on = on.WithArgument("plane", ((Selector)on.Arguments["plane"]) with { Of = Ref(moved) });
         var results = await Results(Linked(plate, moved, on));
         Near(-5, -17, 13, Centre(results[on.Id], "hole"));
-        Assert.DoesNotContain(results[on.Id].Warnings, w => w.Code == ModelEdges.SideChanged);
+        Assert.DoesNotContain(results[on.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
     }
 
     [Fact]
@@ -472,7 +518,7 @@ public sealed class ModelEdgeTests
         var (plate, holes) = await HoleDrawnOnAPlate();
         var results = await Results(Linked(plate.WithArgument("length", Mm(100)).WithArgument("width", Mm(80)), holes));
         Near(-40, -30, 10, Centre(results[holes.Id], "hole"));
-        Assert.DoesNotContain(results[holes.Id].Warnings, w => w.Code == ModelEdges.SideChanged);
+        Assert.DoesNotContain(results[holes.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
     }
 
     [Fact]
@@ -488,7 +534,158 @@ public sealed class ModelEdgeTests
         var drawn = Redrawn(graph.Nodes[1], await Results(graph));
         var results = await Results(Linked(graph.Nodes[0].WithArgument("length", Mm(30)), drawn));
         Near(-20, -10, 10, Centre(results[drawn.Id], "hole"));
-        var said = Assert.Single(results[drawn.Id].Warnings, w => w.Code == ModelEdges.SideChanged);
+        var said = Assert.Single(results[drawn.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
         Assert.StartsWith("hole is now on the other side of left", said.Message, StringComparison.Ordinal);
+    }
+    // ----- The second review's cases (the directing session's design after it): one start, one solve, an honest check
+
+    /// <summary>A sketch on a 60 × 40 plate's top holding these model edges and lines, worked out, then stored as sketch mode
+    /// stores it (its snapshot: every position and every model edge's place from that solve).</summary>
+    private static async Task<(Node Plate, Node Sketch)> DrawnOnAPlate(IEnumerable<(string Name, string Steps)> edges, params string[] lines)
+    {
+        var plate = Plate(60, 40);
+        var graph = await Filled(Linked(plate, Sketched(plate, edges.Select(e => (e.Name, Edge(plate, e.Steps))), lines)));
+        var results = await Results(graph);
+        Assert.IsType<SketchValue>(results[graph.Nodes[1].Id]);
+        return (graph.Nodes[0], Redrawn(graph.Nodes[1], results));
+    }
+
+    private static GroupValue Part(Value sketch, string name) => Assert.IsType<GroupValue>(Assert.IsType<SketchValue>(sketch).Parts[name]);
+
+    private static VectorValue At(Value sketch, string name, string point) => Assert.IsType<VectorValue>(Part(sketch, name).Named[point]);
+
+    private static void NoSideChanged(Value sketch) => Assert.DoesNotContain(sketch.Warnings, w => w.Code == ConstrainedSketches.SideChanged);
+
+    [Fact]
+    public async Task A_rectangle_held_to_the_left_edge_and_to_the_origin_keeps_both_when_the_plate_grows()
+    {
+        // Fault 1. On the 60 plate the left edge is at x = −30: the rectangle's left side 10 mm in, at −20; its right side
+        // 5 mm right of the origin, at 5. The plate made 140: the left edge at −70, so the left side starts 40 further left,
+        // at −60, and the right side, held to the origin alone, starts where it was drawn, and stays at 5 (not −5).
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft)],
+            "line b (-20, -10) (5, -10)", "line r (5, -10) (5, 10)", "line t (5, 10) (-20, 10)", "line l (-20, 10) (-20, -10)",
+            "coincident b.end r.start", "coincident r.end t.start", "coincident t.end l.start", "coincident l.end b.start",
+            "horizontal b", "horizontal t", "vertical r", "vertical l",
+            "distance l left = 10 mm", "hdistance origin r.start = 5 mm", "vdistance origin b.start = 10 mm", "length r = 20 mm");
+        var results = await Results(Linked(plate.WithArgument("length", Mm(140)), sketch));
+        var drawn = results[sketch.Id];
+        Near(-60, 10, 10, At(drawn, "l", "start"));
+        Near(5, -10, 10, At(drawn, "r", "start"));
+        NoSideChanged(drawn);
+    }
+
+    [Fact]
+    public async Task A_line_held_parallel_to_an_edge_and_placed_from_the_origin_stays_where_the_origin_puts_it()
+    {
+        // Fault 2. Parallel fixes no position, so nothing is moved by the plate growing to 140: m stays at x = 5.
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft)],
+            "line m (5, -10) (5, 10)", "parallel m left", "hdistance origin m.start = 5 mm", "vdistance origin m.start = 10 mm", "length m = 20 mm");
+        var drawn = (await Results(Linked(plate.WithArgument("length", Mm(140)), sketch)))[sketch.Id];
+        Near(5, -10, 10, At(drawn, "m", "start"));
+        Near(5, 10, 10, At(drawn, "m", "end"));
+        NoSideChanged(drawn);
+    }
+
+    [Fact]
+    public async Task A_rib_whose_ends_are_held_to_two_edges_follows_each_end_to_its_own()
+    {
+        // Fault 4. From (−20, 0) to (20, 0), 10 mm in from the left (−30) and the right (30). The plate made 30 long: the
+        // edges at −15 and 15, so the start starts 15 to the right and the end 15 to the left: (−5, 0) to (5, 0).
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("right", TopRight)],
+            "line rib (-20, 0) (20, 0)", "distance rib.start left = 10 mm", "distance rib.end right = 10 mm", "horizontal rib", "horizontal rib.start origin");
+        var drawn = (await Results(Linked(plate.WithArgument("length", Mm(30)), sketch)))[sketch.Id];
+        Near(-5, 0, 10, At(drawn, "rib", "start"));
+        Near(5, 0, 10, At(drawn, "rib", "end"));
+        NoSideChanged(drawn);
+    }
+
+    [Fact]
+    public async Task A_hole_held_to_two_edges_follows_the_left_one_when_a_step_is_joined_on_the_left()
+    {
+        // A step 20 × 40 × 10 joined against the plate's left end (x from −50 to −30), level with its top: the top face's
+        // left edge is now at x = −50, its front still at y = −20, so the hole 10 mm in from each is at (−40, −10).
+        var (plate, holes) = await HoleDrawnOnAPlate();
+        var step = Node("part.box", ("length", Mm(20)), ("width", Mm(40)), ("height", Mm(10)));
+        var placed = Node("op.move", ("shape", Ref(step)), ("by", Vector(-40, 0, 0)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed))).Named("joined");
+        var results = await Results(Linked(plate, step, placed, joined, Repointed(holes, joined)));
+        Near(-40, -10, 10, Centre(results[holes.Id], "hole"));
+        NoSideChanged(results[holes.Id]);
+    }
+
+    [Fact]
+    public async Task A_point_on_the_left_edge_and_held_from_the_front_follows_both_when_the_plate_shrinks()
+    {
+        // On the left edge, at y = −10 (10 mm from the front). The plate made 30 × 16: on the left edge at x = −15, and 10 mm
+        // from the front, now at −8: (−15, 2). Only the distance moves the start, across the front; on fixes no side.
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("front", TopFront)],
+            "point p (-30, -10)", "on p left", "distance p front = 10 mm");
+        var drawn = (await Results(Linked(plate.WithArgument("length", Mm(30)).WithArgument("width", Mm(16)), sketch)))[sketch.Id];
+        Near(-15, 2, 10, At(drawn, "p", "at"));
+        NoSideChanged(drawn);
+    }
+
+    [Fact]
+    public async Task A_line_at_an_angle_to_the_front_with_its_start_held_to_two_edges_is_loud_where_its_end_starts_behind_it()
+    {
+        // From 10 mm in from the left and front, 10 long at 30° to the front edge: on the 60 × 40 plate from (−20, −10) to
+        // (−20 + 10cos30, −10 + 10sin30) = (−11.340, −5). Grown to 100 × 80, its start starts at (−40, −30), 20 left and 20
+        // down, its end where it was drawn: the line starts running up and to the right still, at atan(25/28.66) = 41°, and
+        // the solve takes it to (−40, −30) to (−31.340, −25).
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("front", TopFront)],
+            "line s (-20, -10) (-11.34, -5)", "distance s.start left = 10 mm", "distance s.start front = 10 mm", "angle front s = 30°", "length s = 10 mm");
+        var grown = (await Results(Linked(plate.WithArgument("length", Mm(100)).WithArgument("width", Mm(80)), sketch)))[sketch.Id];
+        Near(-40, -30, 10, At(grown, "s", "start"));
+        Near(-31.340, -25, 10, Round(At(grown, "s", "end")));
+        NoSideChanged(grown);
+
+        // The second review's case, the plate made 30 × 16: the start starts at (−5, 2), 15 right and 12 up, and only it
+        // (the design moves no other point of the line); the end starts where it was drawn, (−11.340, −5), behind the start,
+        // so the line starts running down to the left, at 228°, nearer 210° than 30°, and the solve meets the angle the
+        // opposite way round. Kerf says so, and the sketch is that error, naming the angle: loud, never the line quietly
+        // reversed. (Where it would be: (−5, 2) to (3.660, 7).)
+        var shrunk = Assert.IsType<ErrorValue>((await Results(Linked(plate.WithArgument("length", Mm(30)).WithArgument("width", Mm(16)), sketch)))[sketch.Id]);
+        Assert.Contains("angle1", shrunk.Message, StringComparison.Ordinal);
+        Assert.Contains("the opposite way round", shrunk.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hole_held_from_the_left_edge_and_from_the_origin_keeps_both_when_the_plate_shrinks()
+    {
+        // 10 mm from the left edge and 25 mm from the origin: on the 60 plate at (−20, −√(25² − 20²)) = (−20, −15). The plate
+        // made 30 long: x = −5, and y = −√(25² − 5²) = −24.495, still below the origin, as a distance between points has no
+        // side and the solve goes from (−5, −15).
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft)],
+            "circle hole (-20, -15) 3", "distance hole.center left = 10 mm", "distance hole.center origin = 25 mm", "radius hole = 3 mm");
+        var drawn = (await Results(Linked(plate.WithArgument("length", Mm(30)), sketch)))[sketch.Id];
+        Near(-5, -24.495, 10, Round(Centre(drawn, "hole")));
+        NoSideChanged(drawn);
+    }
+
+    [Fact]
+    public async Task A_hole_that_goes_across_the_origin_says_so_naming_the_hole_and_the_origin()
+    {
+        // 10 mm from the left edge, level with the origin, measured from it (driven): on the 60 plate at (−20, 0), left of the
+        // origin. The plate made 10 long: its left edge at −5, so the hole is at (5, 0), right of the origin, where nothing
+        // could keep it. Said, with what to do, never quietly shown as the hole the maker drew.
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft)],
+            "circle hole (-20, 0) 3", "distance hole.center left = 10 mm", "horizontal hole.center origin", "hdistance origin hole.center", "radius hole = 3 mm");
+        var drawn = (await Results(Linked(plate.WithArgument("length", Mm(10)), sketch)))[sketch.Id];
+        Near(5, 0, 10, Centre(drawn, "hole"));
+        var said = Assert.Single(drawn.Warnings, w => w.Code == ConstrainedSketches.SideChanged);
+        Assert.StartsWith("hole is now on the other side of the origin from where it was drawn (to its left)", said.Message, StringComparison.Ordinal);
+        Assert.Contains("Look at hole", said.Try, StringComparison.Ordinal);
+    }
+
+    /// <summary>A sketch whose model edges, and whose plane, select of <paramref name="of"/>: the same selectors of another
+    /// node, keeping what they remember, as D2's rule 3 leaves them when a step is added before the sketch.</summary>
+    private static Node Repointed(Node sketch, Node of)
+    {
+        foreach (var edge in SketchNodes.NodesOf(sketch).Where(ModelEdges.Is))
+        {
+            sketch = SketchNodes.With(sketch, edge.Id, e => e.WithArgument(ModelEdges.Of, ((Selector)e.Arguments[ModelEdges.Of]) with { Of = Ref(of) }));
+        }
+
+        return sketch.Arguments.GetValueOrDefault("plane") is Selector plane ? sketch.WithArgument("plane", plane with { Of = Ref(of) }) : sketch;
     }
 }

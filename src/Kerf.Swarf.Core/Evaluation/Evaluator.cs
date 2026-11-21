@@ -387,7 +387,10 @@ public sealed class Evaluator
                             };
                         }
 
-                        edges[block.Nodes[at].Id] = Sketching.ModelEdges.Project(selected, (PlaneValue)values[0]);
+                        // A line's ends named by where they were when the sketch was last drawn, as its node stores it (D11).
+                        var modelEdge = block.Nodes[at];
+                        edges[modelEdge.Id] = Sketching.ModelEdges.Project(selected, (PlaneValue)values[0], Sketching.ModelEdges.Projection.Stored(modelEdge),
+                            modelEdge.Name ?? Sketching.SketchNodes.Names(node).GetValueOrDefault(modelEdge.Id));
                     }
 
                     var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, edges);

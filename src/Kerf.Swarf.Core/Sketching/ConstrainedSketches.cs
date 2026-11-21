@@ -43,7 +43,7 @@ public static class ConstrainedSketches
                                                    "that aren't construction either."));
         }
 
-        // Solved keeping each piece of geometry on its side of the model edges it is held to (C20), or saying so.
+        // Solved from where the sketch keeps its sides, and its sides checked (C20): a side changed is said.
         var (sketch, refused, solving, sides) = input.Solve(values);
         if (sketch is null)
         {
@@ -119,6 +119,11 @@ public static class ConstrainedSketches
 
     /// <summary>The warning on a sketch with freedom left (C20).</summary>
     public const string NotFullyConstrained = "swarf.sketch-free";
+
+    /// <summary>The code of the warning that a relation's side has changed since the sketch was last drawn (C20): a point
+    /// gone to the other side of a model edge, a line or the origin, an angle turning the other way, a tangency from the
+    /// other side.</summary>
+    public const string SideChanged = "swarf.sketch-side-changed";
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
     public static Notice NoticeOf(SketchIssue issue) => new(issue.Code.Value, Explain.GeneralWarning)

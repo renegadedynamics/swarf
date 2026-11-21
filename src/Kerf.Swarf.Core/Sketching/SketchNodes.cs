@@ -71,9 +71,10 @@ public static partial class SketchNodes
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
         [ModelEdges.Kind] = ("Model edge", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
                                            "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
-                                           "changes, and what is held to it moves with it, keeping its side; it isn't part of the sketch's faces. A " +
-                                           "line's start is its end with the smaller x on the sketch's plane (the smaller y, where it stands upright), " +
-                                           "whichever way the model's edge runs."),
+                                           "changes, and what is held at a distance from it keeps its side and its distance; a side the sketch " +
+                                           "couldn't keep is a warning. It isn't part of the sketch's faces. A line's start is the end nearer where " +
+                                           "its start was when the sketch was last drawn, whichever way the model's edge runs; when it is made, its " +
+                                           "end with the smaller x on the sketch's plane (the smaller y, where it stands upright)."),
         ["coincident"] = ("Coincident", "Two points in the same place: joins lines and arcs end to end."),
         ["on"] = ("On", "A point on a line, circle or arc; within its ends if asked."),
         ["horizontal"] = ("Horizontal", "A line horizontal, or two points level."),
@@ -873,8 +874,13 @@ public static partial class SketchNodes
     public static Node With(Node sketch, NodeId id, Func<Node, Node> change) =>
         sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n => n.Id == id ? change(n) : n)]));
 
-    /// <summary>A sketch with every entity drawn where a solution put it (to the thousandth of a millimetre), so it
-    /// solves to the same place next time; <paramref name="ids"/> gives each of the solution's ids its node.</summary>
+    /// <summary>
+    /// The sketch's snapshot written whole (D11, C20): every entity drawn where a solution put it (to the thousandth of a
+    /// millimetre), so it solves to the same place next time, and every model edge's place stored as the same solution had
+    /// it, so the two are of one moment: the sketch as it was last drawn, solved against the model as it then was. The one
+    /// writer of either; a model edge the solution hasn't got (its edge gone, nothing held to it) stores nothing, rather
+    /// than a place from another moment. <paramref name="ids"/> gives each of the solution's ids its node.
+    /// </summary>
     public static Node WithPositions(Node sketch, SketchSolution solution, IReadOnlyDictionary<string, NodeId> ids)
     {
         static Literal P(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
@@ -893,7 +899,8 @@ public static partial class SketchNodes
             })]));
     }
 
-    // A model edge with where it is in a solution stored, in place of whatever it stored before.
+    // A model edge with where it is in a solution stored, in place of whatever it stored before; nothing, where the solution
+    // hasn't got it.
     private static Node Stored(Node edge, SketchEntity? solved)
     {
         ModelEdges.Projection? now = solved switch
@@ -903,13 +910,8 @@ public static partial class SketchNodes
             SketchArc e => new("arc", [e.Center, e.Start, e.End], e.Radius),
             _ => null,
         };
-        if (now is null)
-        {
-            return edge;
-        }
-
         var cleared = edge with { Arguments = ModelEdges.StoredArguments.Aggregate(edge.Arguments, (a, name) => a.Remove(name)) };
-        return now.Arguments().Aggregate(cleared, (n, a) => n.WithArgument(a.Name, a.Value));
+        return now is null ? cleared : now.Arguments().Aggregate(cleared, (n, a) => n.WithArgument(a.Name, a.Value));
     }
 
     // ----- The solve, and each node's result
@@ -1120,11 +1122,11 @@ public static partial class SketchNodes
 
         // A model edge is where the model puts its edge, whatever becomes of the solve: so sketch mode can draw it, and
         // snap to it, while nothing else is drawn or the drawing can't be built. With what its selector says, and whether
-        // its ends have changed places since the sketch was last drawn.
+        // its ends could be told apart by where they were (ModelEdges.Project).
         foreach (var item in input.Items.Where(i => i.Kind == ModelEdges.Kind))
         {
             var edge = nodes.First(n => n.Id == item.Node);
-            var said = Raised(edge, [.. edges[item.Node].Warnings.Concat(item.Swapped ? [ModelEdges.Swapped(edge.Name ?? Unnamed(edge))] : []).Distinct()]);
+            var said = Raised(edge, [.. edges[item.Node].Warnings.Distinct()]);
             parts[item.Node] = said.Count > 0 ? edges[item.Node] with { Warnings = said } : edges[item.Node] with { Warnings = [] };
         }
 

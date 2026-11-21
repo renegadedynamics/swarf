@@ -56,13 +56,6 @@ public sealed partial class SketchInput
         /// <summary>Where a model edge was when the sketch was last drawn, as its node stores it; null where nothing is.</summary>
         public ModelEdges.Projection? Stored { get; init; }
 
-        /// <summary>Whether a model edge's ends have changed places by the geometry's rule since then (<see cref="ModelEdges.Swapped"/>).</summary>
-        public bool Swapped { get; init; }
-
-        /// <summary>The maker's geometry's points where the drawing has them, where the solve starts from elsewhere (moved
-        /// with the model edges it is held to, <see cref="ModelEdgeFollowing"/>); null where it starts from them.</summary>
-        public IReadOnlyList<VectorValue>? Drawn { get; init; }
-
         public bool IsEntity => Drawing.Entities.Contains(Kind);
     }
 
@@ -78,9 +71,9 @@ public sealed partial class SketchInput
     /// </summary>
     /// <param name="edges">Where each model edge is now, by its node: its result (the evaluator's projection, or the
     /// results the view has). Given, the input is the solve's: a model edge that has none and that nothing is held to is
-    /// left out (it is a warning, and stops nothing), and the maker's geometry starts where its model edges have carried
-    /// it (<see cref="ModelEdgeFollowing.Carry"/>). Not given, it is the drawing as stored, for the text form; a model
-    /// edge can then be written, but not built for the solve.</param>
+    /// left out (it is a warning, and stops nothing), and the solve's start and check follow each model edge from where it
+    /// was stored (<see cref="Solve"/>). Not given, it is the drawing as stored, for the text form; a model edge can then be
+    /// written, but not built for the solve.</param>
     public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null,
         Func<NodeId, Value?>? edges = null)
     {
@@ -98,12 +91,7 @@ public sealed partial class SketchInput
             if (item!.Kind == ModelEdges.Kind && edges is not null)
             {
                 var (now, then) = (ModelEdges.Projection.From(edges(node.Id)), ModelEdges.Projection.Stored(node));
-                item = item with
-                {
-                    Projected = now, Stored = then,
-                    Swapped = now is { Shape: "line" } && then is { Shape: "line" } &&
-                              (now.Points[1].X - now.Points[0].X) * (then.Points[1].X - then.Points[0].X) + (now.Points[1].Y - now.Points[0].Y) * (then.Points[1].Y - then.Points[0].Y) < 0,
-                };
+                item = item with { Projected = now, Stored = then };
             }
 
             items.Add(item);
@@ -117,7 +105,7 @@ public sealed partial class SketchInput
 
         // A model edge the model can't give, that nothing is held to, is said on itself and left out of the solve (C20).
         items = [.. items.Where(i => i.Kind != ModelEdges.Kind || i.Projected is not null || HeldTo(items, i.Id))];
-        return (new SketchInput([.. ModelEdgeFollowing.Carry(items).Select((i, k) => ReferenceEquals(i, items[k]) ? i : i with { Drawn = items[k].Points })]), null, null);
+        return (new SketchInput(items), null, null);
     }
 
     /// <summary>Whether anything in the sketch is held to an entity, or to one of its points: a constraint or dimension
@@ -125,17 +113,21 @@ public sealed partial class SketchInput
     public static bool HeldTo(IEnumerable<Item> items, string id) =>
         items.Any(i => !i.IsEntity && i.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal)));
 
-    /// <summary>A sketch solved as the evaluator and the view both solve it: built, solved, and its sides kept (or said).</summary>
-    /// <param name="Sketch">What was solved; null if it couldn't be built.</param>
+    /// <summary>A sketch solved as the evaluator and the view both solve it: built, started where it keeps its sides, solved,
+    /// and its sides checked.</summary>
+    /// <param name="Sketch">What was solved, as drawn (the start's corrections aside); null if it couldn't be built.</param>
     /// <param name="Refused">Why it couldn't be built, and which node.</param>
     /// <param name="Solved">The solve.</param>
-    /// <param name="Sides">A warning for each point that went to the other side of a model edge and couldn't be put back.</param>
+    /// <param name="Sides">A warning for each relation whose side has changed since the sketch was last drawn.</param>
     public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Sides);
 
     /// <summary>
-    /// The sketch built and solved; then, where a point a constraint or dimension relates to a model edge's line is now on
-    /// its other side from where the drawing had it, solved once more from that solution with the geometry put back on
-    /// its side, kept if that keeps more sides, and a warning for each side still lost (<see cref="ModelEdgeFollowing"/>).
+    /// The sketch built and solved once (C20, D11): from the drawing as stored, each point a driving distance holds from a
+    /// model edge's line started across it by as much as the edge has moved since the sketch was last drawn
+    /// (<see cref="SketchSides.Start"/>); then every signed relation's side compared with the snapshot's, each changed one
+    /// a warning (<see cref="SketchSides.Flips"/>). Where no model edge has a place stored there is nothing to follow, and
+    /// nothing can have changed side (every relation that keeps one keeps the side it is drawn on): the drawing is the
+    /// start, and nothing is checked, as before model edges.
     /// </summary>
     public Solving Solve(IReadOnlyDictionary<string, Value> values)
     {
@@ -145,22 +137,32 @@ public sealed partial class SketchInput
             return new Solving(null, refused, null, []);
         }
 
-        var solved = sketch.Solve();
-        if (!solved.TryGetValue(out var solution))
+        var was = Was;
+        if (was.Count == 0)
         {
-            return new Solving(sketch, null, solved, []);
+            return new Solving(sketch, null, sketch.Solve(), []);
         }
 
-        var lost = ModelEdgeFollowing.Sides(Items, solution);
-        if (lost.Count > 0 && new SketchInput(ModelEdgeFollowing.PutBack(Items, solution, lost)) is var again &&
-            again.Build(values) is ({ } retried, null) && retried.Solve() is var second && second.TryGetValue(out var other) &&
-            ModelEdgeFollowing.Sides(Items, other) is var still && still.Count < lost.Count)
-        {
-            (sketch, solved, lost) = (retried, second, still);
-        }
-
-        return new Solving(sketch, null, solved, [.. lost.Select(ModelEdgeFollowing.Warning)]);
+        var solved = SketchSides.Start(sketch, was).Solve();
+        return solved.TryGetValue(out var solution)
+            ? new Solving(sketch, null, solved, [.. SketchSides.Flips(sketch, was, solution).Select(SideChanged)])
+            : new Solving(sketch, null, solved, []);
     }
+
+    // Where each model edge that is where the model puts it now, as the same shape it was stored as, was when the sketch was
+    // last drawn.
+    private List<SketchSides.Was> Was =>
+        [.. Items.Where(i => i.Kind == ModelEdges.Kind && i.Projected is { } now && i.Stored is { } then && now.Shape == then.Shape).Select(i => i.Stored!.Was(i.Id))];
+
+    /// <summary>The warning for a relation whose side has changed since the sketch was last drawn, on the sketch.</summary>
+    private static Notice SideChanged(SketchSides.Flip flip) =>
+        new(ConstrainedSketches.SideChanged, $"{flip.Words}: the solve starts from the sketch as it was last drawn, " +
+                                             $"and {flip.Geometry} couldn't be kept as it was.")
+        {
+            Try = $"Look at {flip.Geometry}: if it should be where it was, hold it there (a dimension from a model edge, or drag it back), or change the " +
+                  "model so it fits.",
+            Where = flip.About == "the origin" ? [Explain.Sketch(flip.Geometry)] : [Explain.Sketch(flip.Geometry), Explain.Sketch(flip.About)],
+        };
 
     // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else by the name of
     // what gives its value, else its kind and a count (horizontal1, horizontal2); the same every time, so a message keeps

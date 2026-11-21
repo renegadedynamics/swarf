@@ -72,10 +72,12 @@ public static class CSharpExport
             code.Append(GroupPlaceCode);
         }
 
-        // A sketch's model edges (F11b), only where the code has one.
+        // A sketch's model edges (F11b), only where the code has one: the edge and the line's ends, and how the sketch keeps
+        // its sides, Swarf's own code (C20).
         if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
         {
             code.Append(Sketching.ModelEdges.CSharpHelper);
+            code.Append(Sketching.SketchSides.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
         // Swarf's own selector steps (D5), only where the code calls one.
@@ -241,6 +243,27 @@ public static class CSharpExport
             _graph.Find(id) is { } place
                 ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "group"))
                 : "";
+
+        // Where a model edge was when the sketch was last drawn, as the exported code holds it (SketchSides.Was): with nothing
+        // stored, its id alone, and nothing is followed.
+        private static string Was(string id, Sketching.ModelEdges.Projection? stored)
+        {
+            static string N(double x)
+            {
+                var t = (x + 0.0).ToString("R", CultureInfo.InvariantCulture);
+                return t.Contains('.', StringComparison.Ordinal) || t.Contains('E', StringComparison.Ordinal) ? t : t + ".0";
+            }
+
+            static string P(Kerf.Geometry.Point2D p) => $"new Point2D({N(p.X)}, {N(p.Y)})";
+            var named = StringLiteral(id);
+            return stored switch
+            {
+                { Shape: "line" } => $"new SketchSides.Was({named}, Start: {P(stored.Points[0])}, End: {P(stored.Points[1])})",
+                { Shape: "circle" } => $"new SketchSides.Was({named}, Center: {P(stored.Points[0])}, Radius: {N(stored.Radius)})",
+                { } arc => $"new SketchSides.Was({named}, Start: {P(arc.Points[1])}, End: {P(arc.Points[2])}, Center: {P(arc.Points[0])}, Radius: {N(arc.Radius)})",
+                null => $"new SketchSides.Was({named})",
+            };
+        }
 
         private string Unique(string stem, bool numberFirst)
         {
@@ -589,8 +612,10 @@ public static class CSharpExport
                 };
 
                 // Each model edge's edge (F11b), as the evaluator takes it: its selector's one edge, in the sketch's own
-                // coordinates, for Kerf's Project.
+                // coordinates, for Kerf's Project; and where it was when the sketch was last drawn, written in beside the
+                // drawing, so the code starts and checks the solve as the app does at any values (C9, C20).
                 var edges = new Dictionary<string, string>(StringComparer.Ordinal);
+                var was = new List<string>();
                 var names = Sketching.SketchNodes.Names(node);
                 for (var i = 0; i < inside.Count; i++)
                 {
@@ -603,6 +628,20 @@ public static class CSharpExport
                     var selected = Argument(modelEdge, modelEdge.Parameter(Sketching.ModelEdges.Of)!, inside[i].Arguments, context with { Owners = ownerAsSeed }, inside, i, where);
                     var items = Items(selected);
                     edges[names[inside[i].Id]] = literal is PlaneValue { Key: "XY" } ? $"SketchEdge({items})" : $"SketchEdge({items}, {Wrapped(plane)})";
+                    was.Add(Was(names[inside[i].Id], Sketching.ModelEdges.Projection.Stored(inside[i])));
+                }
+
+                string? held = null;
+                if (was.Count > 0)
+                {
+                    held = Unique(id + "Was", numberFirst: false);
+                    s.Append(indent).Append("var ").Append(held).AppendLine(" = new SketchSides.Was[]").Append(indent).AppendLine("{");
+                    foreach (var w in was)
+                    {
+                        s.Append(indent).Append("    ").Append(w).AppendLine(",");
+                    }
+
+                    s.Append(indent).AppendLine("};");
                 }
 
                 string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no model edge called {name}.");
@@ -617,13 +656,13 @@ public static class CSharpExport
 
                 if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
                 {
-                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge))).AppendLine(";");
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held))).AppendLine(";");
                     return;
                 }
 
                 // Its points need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
-                s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge)).AppendLine(";");
+                s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
                 s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved))).AppendLine(";");
                 return;
             }

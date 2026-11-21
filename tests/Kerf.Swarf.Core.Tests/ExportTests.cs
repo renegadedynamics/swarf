@@ -257,6 +257,14 @@ public sealed class ExportTests
     /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them) and runs Build().</summary>
     internal static object Run(string code)
     {
+        var build = Compile(code).GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        // Parameters (C8) take their defaults: the graph's own values.
+        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+    }
+
+    /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them), loaded.</summary>
+    internal static System.Reflection.Assembly Compile(string code)
+    {
         var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
@@ -272,9 +280,6 @@ public sealed class ExportTests
         }
 
         stream.Position = 0;
-        var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
-        var build = assembly.GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
-        // Parameters (C8) take their defaults: the graph's own values.
-        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+        return AssemblyLoadContext.Default.LoadFromStream(stream);
     }
 }

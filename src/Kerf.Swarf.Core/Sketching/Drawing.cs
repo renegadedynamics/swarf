@@ -613,8 +613,8 @@ public sealed partial class Drawing
     /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
     /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null) =>
-        $"MakeRegions({Edges(CSharpSolved(node, indent, reference))}).Value";
+    public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null) =>
+        $"MakeRegions({Edges(CSharpSolved(node, indent, reference, was))}).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
@@ -633,8 +633,9 @@ public sealed partial class Drawing
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
     /// written as Kerf's <c>Project</c> of the edge <paramref name="reference"/> gives for its id, in the sketch's own
-    /// coordinates.</summary>
-    public string CSharpSolved(Func<string, string> node, string indent, Func<string, string>? reference = null)
+    /// coordinates, its line's ends named by where it was, which the local <paramref name="was"/> holds; and a sketch with
+    /// one is solved as the app solves it, started and checked by <c>SketchSides.Solve</c> (C9, C20).</summary>
+    public string CSharpSolved(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null)
     {
         static string N(double x)
         {
@@ -661,7 +662,7 @@ public sealed partial class Drawing
                 // An edge of the model, in the sketch's own coordinates, projected by Kerf as the evaluator projects it, a
                 // line's ends by the geometry's rule: the sketch so far given to the helper that adds it.
                 var edge = (reference ?? throw new InvalidOperationException("A sketch with a model edge is written with its edges."))(w[0]);
-                code = new StringBuilder($"SketchModelEdge({code}, {Q(w[0])}, {edge})");
+                code = new StringBuilder($"SketchModelEdge({code}, {Q(w[0])}, {edge}, {was ?? throw new InvalidOperationException("A sketch with a model edge is written with where its edges were.")})");
                 continue;
             }
 
@@ -692,7 +693,9 @@ public sealed partial class Drawing
             code.Append('\n').Append(indent).Append("    ").Append(call);
         }
 
-        return code.Append('\n').Append(indent).Append("    .Solve().Value").ToString();
+        return was is null || !Lines.Any(l => l.Kind == ModelEdges.Kind)
+            ? code.Append('\n').Append(indent).Append("    .Solve().Value").ToString()
+            : $"SketchSides.Solve({code}, {was})";
     }
 
     // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).
