@@ -200,7 +200,20 @@ public sealed partial class Inspector
                 break;
             case Literal { Value: VectorValue }:
             case Call vector when Literals.IsVector(vector):
-                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, SetTo, p.Name));
+                // Made from the input as the state the change is made to holds it: only what was typed is written. One of a
+                // sketch's geometry that can't be stored now beside its model edges (D11) is refused, saying why, as SetTo does.
+                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, make =>
+                {
+                    if (make(_store.State.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } now &&
+                        SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, now) is { } refused)
+                    {
+                        return refused;
+                    }
+
+                    _store.Dispatch(s =>
+                        make(s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } made ? Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry) : s);
+                    return null;
+                }, p.Name));
                 break;
             case Literal { Value: BooleanValue b }:
             {

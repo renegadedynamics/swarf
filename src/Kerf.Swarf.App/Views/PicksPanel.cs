@@ -34,7 +34,8 @@ public sealed class PicksPanel : UserControl
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
         store.Changed += (before, after) =>
         {
-            if (!ReferenceEquals(before.Picked, after.Picked) || before.Selected != after.Selected || !ReferenceEquals(before.Results, after.Results))
+            if (!ReferenceEquals(before.Picked, after.Picked) || before.Selected != after.Selected || !ReferenceEquals(before.Results, after.Results) ||
+                (before.Choosing is null) != (after.Choosing is null))
             {
                 Update();
             }
@@ -83,8 +84,9 @@ public sealed class PicksPanel : UserControl
     private void Update()
     {
         var s = _store.State;
-        IsVisible = s.Picked.Count > 0;
-        if (ReferenceEquals(_shownFor, s.Picked) && _panel.Children.Count > 0)
+        // While the view chooses for a selector, the picks are that selector's, and its bar above the view shows them.
+        IsVisible = s.Picked.Count > 0 && s.Choosing is null;
+        if (!IsVisible || (ReferenceEquals(_shownFor, s.Picked) && _panel.Children.Count > 0))
         {
             return;
         }

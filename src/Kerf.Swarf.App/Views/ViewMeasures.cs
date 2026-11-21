@@ -139,7 +139,7 @@ public sealed class ViewMeasures
             _pins.Clear();
         }
 
-        var key = (s.Picked, s.Results, s.Graph, s.Selected, s.Inspecting, s.View.Focus, s.Sketching is null, s.Evaluating, exploded, s.Document);
+        var key = (s.Picked, s.Results, s.Graph, s.Selected, s.Inspecting, s.View.Focus, s.Sketching is null && s.Choosing is null, s.Evaluating, exploded, s.Document);
         if (Equals(key, _key))
         {
             return;
@@ -209,7 +209,8 @@ public sealed class ViewMeasures
 
     private static Planned Plan(AppState s, bool exploded)
     {
-        if (s.Sketching is not null)
+        // Sketch mode's clicks and choosing's are theirs, not picks to measure (Choose): nothing is measured meanwhile.
+        if (s.Sketching is not null || s.Choosing is not null)
         {
             return new(null, null);
         }

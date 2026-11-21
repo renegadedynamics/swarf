@@ -42,6 +42,11 @@ public sealed record BroughtFunction(string Id, string? Instead);
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 
+/// <summary>A choice in the view whose picks were kept by number because the search for their rule failed
+/// (<see cref="Choose.Failed"/>; <paramref name="Fault"/>, what went wrong): the node, its name, what it picks and how
+/// many were picked, for the message of that step to say so once, with how to get a rule later.</summary>
+public sealed record ChoiceKept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, string Fault);
+
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
 /// a step that carries a shape on takes its base's place for everything below, and that is said, not asked, with the
@@ -123,8 +128,19 @@ public sealed record Told
     /// Said once, by this edit, as what is held to its model edges may have landed on another side of them.</summary>
     public IReadOnlyList<NodeId> Afresh { get; init; } = [];
 
+    /// <summary>A choice in the view whose picks this step kept by number, the search for their rule having failed:
+    /// said, so the maker knows why the node warns, and how to give it a rule. Only ever this step's: an edit after it
+    /// that says nothing of its own leaves the rest of what was said, never this (<see cref="Inherited"/>).</summary>
+    public ChoiceKept? Kept { get; init; }
+
+    /// <summary>What an edit that says nothing of its own leaves of this: all of it, but that a choice's picks were kept
+    /// by number, which was true of the step that kept them and is not repeated after it (nor by a later pick that
+    /// replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
+    /// <see cref="Choose.Failed"/> keeps it) stays; null where nothing else was said.</summary>
+    public Told? Inherited => Kept is null ? this : (this with { Kept = null }) is { Any: true } rest ? rest : null;
+
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+    public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
@@ -294,6 +310,11 @@ public static class Telling
             }
         }
 
+        if (told.Kept is { } kept)
+        {
+            sentences.Add(Kept(kept));
+        }
+
         // Never in a question, so said whether or not the edit was asked about.
         if (Afresh(graph, told) is { } afresh)
         {
@@ -311,6 +332,19 @@ public static class Telling
         }
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
+    }
+
+    /// <summary>A choice's picks kept by number because the search for their rule failed (<see cref="Choose.Failed"/>):
+    /// said once, plainly, with why the node warns and how to get a rule later.</summary>
+    public static string Kept(ChoiceKept kept)
+    {
+        var name = kept.Name;
+        var kind = kept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+        var noun = kept.Picked == 1 ? kind[..^1] : kind;
+        var picks = $"the {(kept.Picked == 1 ? "" : $"{kept.Picked} ")}{noun} you picked for {name}";
+        var them = kept.Picked == 1 ? "It is" : "They are";
+        return $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({kept.Fault}). {them} kept by number, so {name} warns: " +
+               $"after a change above, the numbers can mean other {kind}. For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
     }
 
     /// <summary>

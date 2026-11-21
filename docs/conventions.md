@@ -1595,9 +1595,83 @@ written inline in an argument.
     is known (`SelectorSteps.Bound`, in `Commands.AddForSelection` and `UseSelection`); picks, counts and suggestions
     work a step's faces out on the shape in hand (`SelectorSteps.On`), the graph's evaluation always in its own place.
   - **Not done here:** the view going straight to picking when a node is added with nothing chosen (D7's second
-    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze); the made-by step
-    (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a pick's centre, a
-    point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze; done since, below);
+    the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a
+    pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+
+- *Proposed* (21 November 2026; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to
+  choosing.** No change to the file or to what a selector is.
+  - **When** (decided with the review of V1, 21 November 2026). A node added from the palette that holds a selector
+    with no rule (`Choose.Unchosen`: the operation's lead first, then any other input, found from what the node holds
+    and the operation declares, never a list of names: so Fillet, Chamfer, Shell, Draft, an Extrude or a Thicken of a
+    solid's faces, an Edges or a Faces node); and **Choose in the view** in the inspector, offered for every selector:
+    one with a rule begins with what that rule selects now as the picks, and Enter with them unchanged changes
+    nothing. **Never when a node is merely selected**: the arrow keys walk the graph without the view jumping, and
+    Enter renames and Esc is the node's, as everywhere. Never in sketch mode, never for an assistant (`add` still makes
+    a node with nothing chosen, and says so), and never where nothing can be picked (`Choose.CannotStart`: a selector
+    of a function's input or a loop's running result, a shape no node's result; the inspector says why and offers its
+    rules). Picks made before the node was added are its first picks where they fit; those that don't are named in the
+    bar, with why, and the rest kept.
+  - **What the maker sees.** The shape the selector is of (as the evaluation gave it, `Shown.Chosen`), hovering and
+    picking finding only edges or only faces, and a bar above the view (`ChoosingBar`) saying what to do in the
+    operation's own words (`Parameter.Picking`, else its verb: "Click the edges to round.", "Click the faces to leave
+    open."); then the count and **the rule the picks make, in words** ("2 edges picked, kept as the rule: top edges"),
+    with every other rule that selects exactly the picks to choose from; where only their numbers fit, that they are
+    kept by number ("2 edges picked, kept by number:") and the node will warn, and why; why a click was refused (an
+    icon with it, never colour alone), a click or a box on the other kind (a face's middle, while edges are chosen)
+    included; the node's own failure with the picks so far, in its own message; and, in a
+    function's body previewed with another call, that what the rule selects is remembered from the reference case
+    (D6). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
+    (choosing one is choosing a rule, and ends choosing).
+  - **The rule, not the clicks.** Each click adds an element or takes it away (no Shift). The rule is
+    `SelectorSearch.Suggest`'s first for the picks (the new rules first, by number last), written into the selector
+    with what it selects (`Choose.Rule`), so the node's result follows the choice and what is kept is always the rule
+    shown.
+  - **The rule is found at the pick itself** (*settled*, 21 November 2026, by the session directing V1; D7 of
+    docs/format-4.md says it in full, with the measured times and the history). A click, a Shift+click or a box that
+    changes the picks runs the search there and then (`AppStore.Search`), and the same command returns the state with
+    the picks and their rule both in (`Choose.Click`, `Choose.Box`, `Choose.Added`): one transition, the choice's one
+    undo step. Between two commands the graph holds exactly what the bar shows, so nothing is pending, nothing is run
+    twice, and everything after a pick is as for any rule that is in: any way of leaving keeps the rule shown; an edit
+    of the node's other inputs (its radius) leaves choosing on; an edit elsewhere ends it, the rule kept, and undo
+    takes the two steps back in order; undo and redo are the ordinary ones (a pick after an undo lets the redo line go,
+    as any edit does). The search is found on the shape the picks are on (`Choose.Part`: the evaluation's, else
+    `Choosing.On`, which choosing records as it begins, from the shape the view showed, and every way of picking
+    after, but only from results current for their state, never another preview's still being replaced; it is shown
+    to pick on only until the evaluation has answered for the selector, and from then the answer is, so a click
+    straight after adding counts, and where there is nothing to show the bar says the shape is still being worked
+    out, and a click waits). **Picks are kept by
+    number in two cases**, each one ordinary step, remembered as any selector is: where **no rule selects exactly
+    them** (their numbers, the last resort, with the bar's warning that the node will warn); and where **the search
+    fails** (`Choose.Failed`), the bar saying it is a fault in Swarf with what went wrong (never that no rule fits,
+    which isn't known), and that step's message saying it once (`Told.Kept`, beside the step's other news), never
+    inherited by a later edit or a reload, and taken away by a later pick whose rule is found (`Told.Inherited`).
+    Changing a function's preview ends choosing, the rule kept, as an edit elsewhere does (the sixth review); nothing
+    else changes what a choice picks on while it stays on but the evaluation's answer for it, and where that answer
+    is another shape than the picks were made on, choosing ends, the rule kept, and that is said once (D7 says why). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
+    all its 44 edges included): on a very large solid the app waits for it, which is known and accepted. Earlier the
+    same day the search ran in the background, and a choice whose rule was still being found was, in turn, given a
+    late rule, made to finish first, and found on the spot by the store; each was found by review to fault quietly,
+    only because the search was in the background.
+  - **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else; otherwise Esc or
+    Cancel (`Choose.Cancel`) leaves the selector as choosing found it: as undo would where the choice's step is the
+    last, so redo brings back the rule last shown; by an edit of its own where the node's other inputs were edited
+    between, which undo takes back, to the rule last shown.
+  - **One undo step** for the whole choice, after the add's own: the first change pushes, the rest replace it, and a
+    change back to what the step began with (a pick taken away again) takes the step away, so there is no step where
+    nothing changed. An edit of the node's other inputs between is a step of its own, after which the choice's next
+    change is a step again.
+  - **Who a click belongs to** (the view's three owners, made explicit in `ModelView`): sketch mode's, sent as a click
+    on the drawing plane; else choosing's (`Choose.Click`: on the selector's shape and of its kind, else refused with
+    the reason); else a pick, which is measured (C25). While choosing, nothing is measured and the toolbar beside the
+    picks and the picks panel are hidden. Choosing is a mode of its own, with one entry (`Choose.Start`) and one state
+    (`AppState.Choosing`, not undone), so a later mode (model edges picked while sketching) can sit beside it. While
+    the graph is worked out again, the view keeps the shape picked on, so a click meanwhile counts, and its rule is
+    found on the shape the picks were made on (`Choosing.On`).
+  - **Shift+click** (the review of V1; an older fault of the viewer): Shift held as the button goes down and let go
+    without moving is a click with Shift, which adds to or takes from the picks, as the guide has always said; only a
+    Shift+drag is a box. While choosing, a quick second click takes a pick away and is never half of a double-click
+    (`ViewerSession.DoubleClickFaces`).
 
 ## The app
 
@@ -1607,6 +1681,15 @@ written inline in an argument.
 - **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
   sheets.
 - The camera and hover aren't in the undo history.
+- *Settled* (21 November 2026, by the session directing V1): **only the command that makes a change writes it, into
+  the graph shown, and nothing writes into the history after the fact**; and a command is run once. Choosing in the
+  view keeps to it by finding a pick's rule as part of the pick (C14), so no state is ever half a choice. That
+  settlement replaces three made earlier the same day for a rule found in the background: a *late rule* written into
+  later graphs (proposed, then settled as written into its own step and those up to the one shown); the choice
+  *finishing* first, the store holding back every other command; and the rule *found on the spot* by the store, which
+  ran a command once to see whether it was the choice's and, if not, again on the settled state (so an assistant's
+  selection stopped following its edit and its notes were said twice). So each undo step holds what the maker saw
+  when it was made. Paying a selector what it is owed (D6) fills in what it remembers, and changes nothing else.
 - *As built in step 6:* `AppState` holds the sheet, the selected row, the elements picked in the view, the results and
   the sheet they belong to (so a result is never shown against a sheet it wasn't made from), the history (up to 500
   sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns

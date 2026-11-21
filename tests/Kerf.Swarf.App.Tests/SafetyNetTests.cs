@@ -189,6 +189,62 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Restoring_a_copy_straight_after_a_pick_asks_first_then_restores_the_copy_whole()
+    {
+        var crashed = Run();
+        crashed.Write(crashed.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
+        crashed.Dispose();
+
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick (D7).
+        var (_, view, _) = Open();
+        view.UseRecovery(Run(), new ManualTimer());
+        var registry = view.Store.Registry;
+        AddBox(view);
+        await Idle(view);
+        view.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, registry, "op.fillet"), registry));
+        await Idle(view);
+        var box = view.Store.State.Graph.Nodes[0].Id;
+        var fillet = view.Store.State.Choosing!.Node;
+        view.Store.Dispatch(s => Choose.Click(s, new Scene.ElementRef(box.Value, Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        await Idle(view);
+        var document = view.Store.State.Document;
+        var seen = new List<AppState>();
+        view.Store.Changed += (_, after) => seen.Add(after);
+
+        // Restore asks first (the pick changed the graph), then the copy comes in whole.
+        Click(Find<Button>(view, "RecoveryRestore"));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(seen);
+        Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        Dispatcher.UIThread.RunJobs();
+
+        // The copy, straight away, kept under its own key: nothing of the choice came first.
+        Assert.NotSame(document, seen[0].Document);
+        var s = view.Store.State;
+        Assert.NotSame(document, s.Document);
+        Assert.Null(s.Choosing);
+        Assert.Equal(Examples.Bracket().Nodes.Select(n => n.Name), s.Graph.Nodes.Select(n => n.Name));
+        Assert.Null(s.Graph.Find(fillet));
+        Assert.True(s.Dirty);
+        Assert.Equal("untitled", view.RecoveryKey);
+        Assert.NotEmpty(Copies());
+    }
+
+    // The store idle, with the UI thread's work done, in rounds, not by a clock.
+    private static async Task Idle(MainView view)
+    {
+        for (var i = 0; !view.Store.Idle.IsCompleted || i < 2; i++)
+        {
+            Assert.True(i < 10_000, "The store didn't settle.");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
     public async Task A_copy_discarded_is_gone_and_one_left_for_later_stays()
     {
         var crashed = Run();

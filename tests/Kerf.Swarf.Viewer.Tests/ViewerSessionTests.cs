@@ -481,6 +481,46 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void Shift_held_from_the_press_and_let_go_without_moving_is_a_click_with_shift_not_a_box()
+    {
+        // As a hand does it: Shift goes down first, then the button. The guide's "Shift+click adds or removes" needs a
+        // click, every time; only a Shift+drag is a box.
+        var picks = new List<(PickResult, Modifiers)>();
+        var boxes = 0;
+        _session.Picked += (p, m) => picks.Add((p, m));
+        _session.BoxPicked += (_, _) => boxes++;
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        _session.PointerUp(OnTop.X + 1, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        var (pick, modifiers) = Assert.Single(picks);
+        Assert.Equal(ElementKind.Face, pick.Top!.Value.Element.Kind);
+        Assert.Equal(Modifiers.Shift, modifiers);
+        Assert.Equal(0, boxes);
+
+        // A second Shift+click straight after is a click again, never half of a double-click.
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        Assert.Equal(2, picks.Count);
+    }
+
+    [Fact]
+    public void With_double_clicks_off_a_quick_second_click_picks_again_and_doesnt_turn_the_view()
+    {
+        // Choosing edges in the app turns double-clicks off: a second click on one picked takes it away.
+        _session.DoubleClickFaces = false;
+        var picks = new List<PickResult>();
+        _session.Picked += (p, _) => picks.Add(p);
+        var before = _session.Camera.Pose;
+        for (var i = 0; i < 2; i++)
+        {
+            _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+            _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Equal(2, picks.Count);
+        Assert.Equal(before, _session.Camera.Pose);
+    }
+
+    [Fact]
     public void What_the_section_cuts_away_cant_be_picked_and_the_caps_are_drawn()
     {
         _session.Section = new SectionPlane(Vector3.UnitZ, 0); // keep z <= 0

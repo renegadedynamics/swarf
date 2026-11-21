@@ -126,14 +126,21 @@ public static class Commands
         }
 
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
+        // Choosing in the view goes on through an edit of the same node's other inputs (its radius, typed beside the
+        // picks), and ends with any other, keeping the rule shown (Choose.AfterEdit); the choice's own puts it back
+        // (Choose.Rule).
+        var choosing = Choose.AfterEdit(s, graph);
         return s with
         {
             Graph = graph,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, select ?? s.Selected, editing),
-            Picked = new HashSet<ElementRef>(),
+            Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
+            Choosing = choosing,
             Editing = editing,
-            Told = told ?? s.Told,
+            // An edit that says nothing leaves what the last said, but never that a choice's picks were kept by number:
+            // that is said once, by the step that kept them (Choose.Failed).
+            Told = told ?? s.Told?.Inherited,
             // What sketch mode holds by Kerf's ids is checked against the sketch as the edit left it.
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
         };
@@ -1236,10 +1243,13 @@ public static class Commands
     public static AppState EditFunction(AppState s, string? id) =>
         s.Editing == id || (id is not null && s.Graph.Function(id) is null)
             ? s
-            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), PreviewWith = null };
+            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, PreviewWith = null };
 
-    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
-    public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
+    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>. Choosing in
+    /// the view ends, keeping the rule shown, as an edit elsewhere ends it: the shape it picks on is the preview's, and
+    /// another preview shows another (D7). The picks go with it, as they were on that shape.</summary>
+    public static AppState PreviewWith(AppState s, NodeId? choice) =>
+        s.PreviewWith == choice ? s : s with { PreviewWith = choice, Choosing = null, Picked = new HashSet<ElementRef>() };
 
     /// <summary>
     /// Renames a function, or changes its inputs. Inputs' names are how calls give them and the body uses them, so they
@@ -1418,6 +1428,7 @@ public static class Commands
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = null,
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
@@ -1453,6 +1464,7 @@ public static class Commands
             History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(new Step(s.Graph, s.Told))),
             Selected = Keep(previous.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = previous.Told,
             Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
@@ -1474,6 +1486,7 @@ public static class Commands
             History = new History(s.History.Undo.Push(new Step(s.Graph, s.Told)), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
             Selected = Keep(next.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = next.Told,
             Sketching = SketchCommands.Kept(s.Graph, next.Graph, s.Sketching),
@@ -1487,9 +1500,11 @@ public static class Commands
     public static AppState Select(AppState s, NodeId? id) =>
         s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
             ? s
+            // Selecting another node leaves choosing in the view, keeping the rule shown (D7).
             : s with
             {
                 Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
+                Choosing = null,
                 View = s.View with
                 {
                     Focus = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? null : s.View.Focus,
@@ -1505,7 +1520,10 @@ public static class Commands
     public static AppState Unfocus(AppState s) => s.View.Focus is { } among ? Select(View(s, v => v with { Focus = null }), among) : s;
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
-    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
+    public static AppState Inspect(AppState s, string? parameter) =>
+        s.Inspecting == parameter
+            ? s
+            : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>(), Choosing = null };
 
     /// <summary>Selects the node a number of places away from the selected one, in reading order, the nodes of expanded
     /// blocks included (the first or last if none is selected).</summary>
@@ -1641,6 +1659,10 @@ public static class Commands
             return s;
         }
 
+        // Picked in a function's body previewed with another call than its reference case: what the rule selects is
+        // remembered from the reference case (D6), which the store pays, never from the call shown.
+        expect = Choose.Remembers(s, source) ? expect : null;
+
         // A suggestion's faces (an "of" step) are of the picks' solid, which is this node's.
         var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         Node node;
@@ -1686,6 +1708,8 @@ public static class Commands
         {
             return s; // a node can only use a solid it can see (C7)
         }
+
+        expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
 
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
         var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
@@ -1916,21 +1940,24 @@ public static class Commands
 
     // ----- Results, from the store's evaluation
 
-    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way).</summary>
+    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way). A choice
+    /// in the view is told what they answer for the shape it picks on (<see cref="Choose.Answer"/>).</summary>
     /// <param name="s">The state.</param>
     /// <param name="graph">The graph the results are of.</param>
     /// <param name="results">Each node's result so far.</param>
     /// <param name="evaluating">Whether more are still to come.</param>
     /// <param name="selections">What each selector gave so far (<see cref="AppState.Selections"/>); null keeps what
     /// there was for this graph.</param>
+    /// <param name="stale">Whether they are still, in part, those of before a change being worked out (<see cref="AppState.Stale"/>).</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
-                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
+                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false) =>
         ReferenceEquals(graph, s.Graph)
-            ? SketchCommands.KeepingFrame(s with
+            ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
-                Results = results, ResultsOf = graph, Evaluating = evaluating, Settled = evaluating ? s.Settled : (graph, results),
+                // Settled only by an evaluation that finished of this graph, whose results are all its own (not stale).
+                Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale, Settled = evaluating || stale ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-            }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
+            })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)
