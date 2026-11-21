@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
@@ -228,7 +229,13 @@ public sealed partial class MainView
 
             var said = answers.Select(a => a.Content as string ?? Avalonia.Automation.AutomationProperties.GetName(a)).Where(w => !string.IsNullOrEmpty(w)).ToList();
             Announcer.Say(said.Count == 0 ? message.Text
-                : $"{message.Text} {string.Join(", or ", said)}{(message.Escape is not null ? ": Esc answers " + said[^1] : "")}. Tab goes to the answers.", urgent: true);
+                : $"{message.Text} {string.Join(", or ", said)}{(message.Escape is not null ? ": Esc answers " + said[^1] : "")}. The next Tab goes to the answers.", urgent: true);
+            if (!ReferenceEquals(message, _armedFor))
+            {
+                // A new question arms the one Tab that goes to its answers (Answering); the same question shown again
+                // (with another count waiting behind it) doesn't.
+                (_armedFor, _armed) = (message, true);
+            }
         }
         else
         {
@@ -275,17 +282,34 @@ public sealed partial class MainView
     private static List<Button> Answers(BannerMessage message) =>
         [.. message.Content.GetLogicalDescendants().OfType<Button>().Where(b => b.Name != "BannerDismiss")];
 
+    // The question whose one Tab to its answers is armed (Put), and whether it still is.
+    private BannerMessage? _armedFor;
+    private bool _armed;
+
     /// <summary>
-    /// Tab while a question waits and the focus is outside the banner goes to its first answer, so a maker on the keyboard
-    /// or with a screen reader reaches what to answer first (C26); from there Tab goes on as ever. Nothing moves the focus
-    /// unasked: a key pressed meanwhile (Delete, Enter, Space, typing in a box) does what it did.
+    /// The first Tab after a question appears, from outside the banner, goes to its first answer, so a maker on the
+    /// keyboard or with a screen reader reaches what to answer first (C26). Only that one: once it has, or once the focus
+    /// has been in the banner for this question, Tab and Shift+Tab move in the ordinary order, the answers ordinary stops
+    /// in it, so a question waiting never traps Tab. Shift+Tab is never redirected; a new question arms it again. Nothing
+    /// moves the focus unasked: any other key does what it did.
     /// </summary>
     private bool Answering(KeyEventArgs e)
     {
-        if (e.Key != Key.Tab || e.KeyModifiers != KeyModifiers.None || !_banner.IsVisible || _bannerShown is not { Question: true } shown ||
-            _banner.IsKeyboardFocusWithin || Answers(shown).FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled) is not { } first)
+        if (e.Key != Key.Tab || e.KeyModifiers != KeyModifiers.None || !_armed || !_banner.IsVisible || _bannerShown is not { Question: true } shown)
         {
             return false;
+        }
+
+        _armed = false;
+        if (_banner.IsKeyboardFocusWithin || Answers(shown).FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled) is not { } first)
+        {
+            return false;
+        }
+
+        // As any Tab away does: a choice's list open where the focus was closes.
+        foreach (var open in this.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsDropDownOpen))
+        {
+            open.IsDropDownOpen = false;
         }
 
         first.Focus(NavigationMethod.Tab);

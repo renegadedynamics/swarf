@@ -100,6 +100,8 @@ public sealed partial class MainView : UserControl
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border).Banner(); // the node's keys do nothing in it (Ui.Kinds)
+        // The focus come into the banner, by any way, for the question shown: its one Tab to the answers is spent (C26).
+        _banner.AddHandler(GotFocusEvent, (_, _) => _armed = false, handledEventsToo: true);
 
         // What the last edit changed besides its own node (D2 of docs/format-4.md): its own place, so it never takes
         // the place of an error or a question, nor they its.

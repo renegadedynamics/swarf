@@ -42,7 +42,8 @@ public sealed class NamesUiTests
 
     private static Node Made(MainView view, string op, params (string, Argument)[] arguments) => Node.Create(op, view.Store.Registry.Find(op)!.Version, arguments);
 
-    private static ListRow Row(Visual view, string name) => Find<ListRow>(view, name);
+    // A graph's row as assistive technology holds it: the shell round the row drawn (named NodeN, for tests).
+    private static ListRow Row(Visual view, string name) => (ListRow)Find<Border>(view, name).Parent!;
 
     [AvaloniaFact]
     public async Task A_row_of_the_graph_says_its_node_its_operation_and_its_state_as_a_list_item()
@@ -84,12 +85,12 @@ public sealed class NamesUiTests
         var folding = view.GetVisualDescendants().OfType<ListRow>().First(r => r.IsExpanded is not null);
         var peer = Peer(folding);
         Assert.Equal(ExpandCollapseState.Expanded, peer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
-        var inner = view.GetVisualDescendants().OfType<ListRow>().First(r => r.Name is { } n && n.Count(ch => ch == '.') >= 2);
+        var inner = view.GetVisualDescendants().OfType<ListRow>().First(r => r.Child?.Name is { } n && n.Count(ch => ch == '.') >= 2);
         Assert.Contains("'s ", Peer(inner).GetName(), StringComparison.Ordinal); // "…, in drilled's body"
         Assert.Matches(@", in .+'s \w+", Peer(inner).GetName());
         peer.GetProvider<IExpandCollapseProvider>()!.Collapse();
         await Settle(window, view);
-        Assert.Equal(ExpandCollapseState.Collapsed, Peer(view.GetVisualDescendants().OfType<ListRow>().First(r => r.Name == folding.Name)).GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+        Assert.Equal(ExpandCollapseState.Collapsed, Peer(view.GetVisualDescendants().OfType<ListRow>().First(r => r.Child?.Name == folding.Child?.Name)).GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
         window.Close();
     }
 
@@ -271,6 +272,108 @@ public sealed class NamesUiTests
         window.Close();
     }
 
+    // Tab pressed until it comes back to where it started, from what has the focus: each stop, by name.
+    private static async Task<List<string>> TabOn(Window window, MainView view, bool back = false)
+    {
+        var order = new List<string>();
+        var seen = new HashSet<IInputElement>();
+        for (var i = 0; i < 200; i++)
+        {
+            window.KeyPress(Key.Tab, back ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.Tab, null);
+            await Settle(window, view);
+            if (window.FocusManager!.GetFocusedElement() is not Control focused || !seen.Add(focused))
+            {
+                break;
+            }
+
+            order.Add(focused.Name is { Length: > 0 } name ? name : AutomationProperties.GetName(focused) ?? focused.GetType().Name);
+        }
+
+        return order;
+    }
+
+    private static string Focused(Window window) =>
+        window.FocusManager!.GetFocusedElement() is Control c ? c.Name is { Length: > 0 } n ? n : AutomationProperties.GetName(c) ?? c.GetType().Name : "nothing";
+
+    /// <summary>
+    /// Only the first Tab after a question appears goes to its first answer, from the graph or from a box; after that Tab
+    /// walks the whole window in the ordinary order, the answers ordinary stops in it, never trapped round the banner.
+    /// Shift+Tab is never redirected, and a second question redirects once again.
+    /// </summary>
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_first_Tab_after_a_question_goes_to_its_answers(bool fromABox)
+    {
+        var (window, view, plate, graph) = await UsedPlate();
+        _ = view.AskAsync("A question, as a test asks?", "Yes");
+        await Settle(window, view);
+        // The order Tab goes in with the question waiting and nothing redirected (the answers ordinary stops).
+        _ = await TabOn(window, view); // spends the one redirect wherever the focus is
+        Control start = fromABox ? Find<TextBox>(view, "Edit.length") : graph;
+        start.Focus();
+        var ordinary = await TabOn(window, view);
+
+        // A question asked afresh: its first Tab goes to its first answer, then Tab walks on in the ordinary order.
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(window, view);
+        _ = view.AskAsync("A second question, as a test asks?", "Yes");
+        await Settle(window, view);
+        start = fromABox ? Find<TextBox>(view, "Edit.length") : graph;
+        start.Focus();
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        await Settle(window, view);
+        Assert.Equal("BannerYes", Focused(window));
+        var after = await TabOn(window, view);
+        if (after is [.., "BannerYes"])
+        {
+            after.RemoveAt(after.Count - 1); // round the whole window, back to the answer it started from
+        }
+
+        var at = ordinary.IndexOf("BannerYes");
+        Assert.True(at >= 0, "The answers aren't ordinary stops: " + string.Join(" → ", ordinary));
+        var rotated = ordinary.Skip(at + 1).Concat(ordinary.Take(at)).ToList();
+        Assert.True(rotated.SequenceEqual(after), $"After the first Tab:\n  {string.Join(" → ", after)}\nordinary, from the answer on:\n  {string.Join(" → ", rotated)}");
+        Assert.Contains("ProblemsCount", after); // the view's bar is reached: Tab isn't trapped
+        Assert.Contains(ModelView.ViewName, after);
+
+        // Shift+Tab is never redirected.
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(window, view);
+        _ = view.AskAsync("A third question, as a test asks?", "Yes");
+        await Settle(window, view);
+        graph.Focus();
+        window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, null);
+        await Settle(window, view);
+        var behind = ordinary.IndexOf("The graph") is var g and > 0 ? ordinary[g - 1] : ordinary[^1];
+        Assert.Equal(behind, Focused(window));
+        window.Close();
+    }
+
+    /// <summary>A choice's list open when the redirected Tab is pressed closes, as the focus leaves it for the answer.
+    /// (With no question, headlessly, a Tab with the list open leaves it open, as Avalonia does.)</summary>
+    [AvaloniaFact]
+    public async Task A_choices_list_open_closes_on_the_Tab_to_a_questions_answers()
+    {
+        var (window, view, _, _) = await UsedPlate();
+        var filter = Find<ComboBox>(view, "Filter");
+        filter.Focus();
+        filter.IsDropDownOpen = true;
+        await Settle(window, view);
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        await Settle(window, view);
+
+        filter.Focus();
+        filter.IsDropDownOpen = true;
+        _ = view.AskAsync("A question, as a test asks?", "Yes");
+        await Settle(window, view);
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        await Settle(window, view);
+        Assert.Equal("BannerYes", Focused(window));
+        Assert.False(filter.IsDropDownOpen);
+        window.Close();
+    }
+
     /// <summary>A question asked while a box is being typed in, by the maker's own act (Ctrl+N with unsaved changes) or by
     /// Swarf itself (an offer), leaves the focus in the box: what is half typed is neither committed nor lost, and Esc
     /// answers the question, the focus still there.</summary>
@@ -331,7 +434,7 @@ public sealed class NamesUiTests
         Watch(Peer(view.GetVisualDescendants().OfType<GraphPanel>().Single()), "the graph");
         foreach (var row in view.GetVisualDescendants().OfType<GraphPanel>().Single().GetVisualDescendants().OfType<ListRow>())
         {
-            Watch(Peer(row), row.Name ?? "a row");
+            Watch(Peer(row), row.Child?.Name ?? "a row");
         }
 
         return told;
@@ -348,7 +451,7 @@ public sealed class NamesUiTests
         var post = Made(view, "part.cylinder").WithName("post");
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, post), "told.swarf") with { Selected = plate.Id });
         await Settle(window, view);
-        var row = Find<ListRow>(view, "Node1");
+        var row = Row(view, "Node1");
         var peer = Peer(row);
 
         var told = GraphTold(view);
@@ -359,8 +462,8 @@ public sealed class NamesUiTests
         await Settle(window, view);
         Assert.True(told.Count <= 1, "A number typed: " + string.Join(" | ", told));
         Assert.DoesNotContain(told, t => t.Contains("still being worked out", StringComparison.Ordinal));
-        Assert.Same(row, Find<ListRow>(view, "Node1")); // the same row, and so the same peer
-        Assert.Same(peer, Peer(Find<ListRow>(view, "Node1")));
+        Assert.Same(row, Row(view, "Node1")); // the same item, and so the same peer, round a row drawn anew
+        Assert.Same(peer, Peer(Row(view, "Node1")));
 
         told = GraphTold(view);
         view.Store.Dispatch(s => Commands.Rename(s, plate.Id, "slab"));

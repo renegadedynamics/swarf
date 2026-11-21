@@ -391,6 +391,34 @@ public sealed class ListRow : Border
 
     protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
 
+    // A shell round a row drawn anew each build (the graph's) is drawn above its siblings exactly as that row asks (a
+    // card lifted in a drag): its order among them follows its child's, never a value of its own left from before.
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ChildProperty)
+        {
+            if (change.OldValue is Control was)
+            {
+                was.PropertyChanged -= ChildChanged;
+            }
+
+            if (change.NewValue is Control now)
+            {
+                now.PropertyChanged += ChildChanged;
+                SetCurrentValue(ZIndexProperty, now.ZIndex);
+            }
+        }
+    }
+
+    private void ChildChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property == ZIndexProperty && sender is Control child && ReferenceEquals(child, Child))
+        {
+            SetCurrentValue(ZIndexProperty, child.ZIndex);
+        }
+    }
+
     /// <summary>Gives the row its words. Their change is told to the platform only for the row selected, only once its
     /// words are settled (<paramref name="settled"/>: never "still being worked out"), and never twice for the same words,
     /// so a list built again at every step of an edit says the selected row's new words once, when its result is in.</summary>

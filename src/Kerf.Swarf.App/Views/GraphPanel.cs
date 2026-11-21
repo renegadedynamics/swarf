@@ -113,9 +113,11 @@ public sealed partial class GraphPanel : UserControl
     // of as the arrows move the selection, the keyboard's focus staying on the graph.
     private ListRow? _selectedRow;
 
-    // Each node's row, kept from build to build, and what its pointer handlers read of it now.
+    // Each node's shell for assistive technology, kept from build to build round its row as drawn anew (NodeView).
     private readonly Dictionary<NodeId, ListRow> _rows = [];
-    private readonly Dictionary<NodeId, (bool Selected, Grid Grid)> _rowNow = [];
+
+    // Where a row as drawn is in the list of rows: its shell's place, as the row itself sits at the top of its shell.
+    private static double Y(Control view) => view.Bounds.Y + (view.Parent is ListRow shell ? shell.Bounds.Y : 0);
 
     protected override AutomationPeer OnCreateAutomationPeer() => new ListPeer(this, () => _selectedRow);
 
@@ -177,7 +179,7 @@ public sealed partial class GraphPanel : UserControl
         // Where each row was drawn, to slide the rows from there to their new places (pushing).
         var before = _animate ? _views.ToDictionary(v => v.Key, v => Top(v.Value)) : null;
         _animate = false;
-        var compensate = _compensate && _push is { } held && _views.TryGetValue(held.Node, out var was0) ? was0.Bounds.Y : (double?)null;
+        var compensate = _compensate && _push is { } held && _views.TryGetValue(held.Node, out var was0) ? Y(was0) : (double?)null;
         _compensate = false;
         _rebuilding = true;
         try
@@ -199,18 +201,18 @@ public sealed partial class GraphPanel : UserControl
         {
             foreach (var (id, view) in _views)
             {
-                if (!_dragRun.Contains(id) && before.TryGetValue(id, out var was) && Math.Abs(was - view.Bounds.Y) > 0.5)
+                if (!_dragRun.Contains(id) && before.TryGetValue(id, out var was) && Math.Abs(was - Y(view)) > 0.5)
                 {
-                    Slide(view, was - view.Bounds.Y);
+                    Slide(view, was - Y(view));
                 }
             }
         }
 
         // Folding or opening moved the held row without a push: scroll to keep it under the pointer, and what
         // scrolling can't take up is remembered, so it isn't taken for a push.
-        if (compensate is { } old && _push is { } p && _views.TryGetValue(p.Node, out var row) && Math.Abs(row.Bounds.Y - old) > 0.5)
+        if (compensate is { } old && _push is { } p && _views.TryGetValue(p.Node, out var row) && Math.Abs(Y(row) - old) > 0.5)
         {
-            var delta = row.Bounds.Y - old;
+            var delta = Y(row) - old;
             var max = Math.Max(0, _scroll.Extent.Height - _scroll.Viewport.Height);
             var target = Math.Clamp(_scroll.Offset.Y + delta, 0, max);
             var scrolled = target - _scroll.Offset.Y;
@@ -259,7 +261,6 @@ public sealed partial class GraphPanel : UserControl
         foreach (var gone in _rows.Keys.Where(k => !_views.ContainsKey(k)).ToList())
         {
             _rows.Remove(gone);
-            _rowNow.Remove(gone);
         }
 
         Mark();
@@ -292,10 +293,10 @@ public sealed partial class GraphPanel : UserControl
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
             // Within a block, a row says whose block it is in, so "1. x" in a body isn't heard as the graph's own first node.
             var within = owner is { } holder && s.Graph.Find(holder) is { } of ? $"in {of.Node.Name ?? Tree.Label(s.Graph, holder)}'s {blockName}" : null;
-            var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count, within, nodes.Count);
-            Join((Border)view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.Joined(s.Graph, nodes, 0, _store.Registry));
-            _nodes.Children.Add(view);
-            _views[node.Id] = (Border)view;
+            var (shell, view) = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count, within, nodes.Count);
+            Join(view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.Joined(s.Graph, nodes, 0, _store.Registry));
+            _nodes.Children.Add(shell);
+            _views[node.Id] = view;
             if (!s.Expanded.Contains(node.Id))
             {
                 continue;
@@ -467,7 +468,7 @@ public sealed partial class GraphPanel : UserControl
         }
     }
 
-    private Control NodeView(AppState s, Node node, int index, string path, int depth, int useCount, string? within, int count)
+    private (ListRow Shell, Border Drawn) NodeView(AppState s, Node node, int index, string path, int depth, int useCount, string? within, int count)
     {
         var op = Commands.OperationOf(s.Graph, _store.Registry, node.Operation);
         var grid = new Grid { ColumnDefinitions = Columns(), Margin = new Thickness(depth * Indent, 0, 0, 0) };
@@ -572,74 +573,37 @@ public sealed partial class GraphPanel : UserControl
         _bars.Add((node.Id, bar, hidden));
 
         var selected = s.Selected == node.Id;
-        var id = node.Id;
-        // A list's item to assistive technology: its words, whether it is selected, whether it is open (where it folds),
-        // and its place in its block. The node's row is kept from one build to the next (by its id), its contents and
-        // look made again, so the row a screen reader is on, and its peer, survive an edit (C26). A row whose place has
-        // changed (moved, or a node added above it) is made anew: its name, the place it has for tests, is fixed once
-        // the row is styled.
-        var made = false;
-        if (!_rows.TryGetValue(id, out var border) || border.Name != $"Node{path}")
+        // The row as it is drawn: made anew on every build, with its handlers, exactly as a row always was, so nothing of
+        // an earlier build can be left on it.
+        var border = new Border
         {
-            (border, made) = (new ListRow { Key = id, Name = $"Node{path}" }, true);
-            _rows[id] = border;
-        }
-
-        if (border.Parent is Panel holding)
-        {
-            holding.Children.Remove(border); // still in the panel of a build this one replaces
-        }
-
-        foreach (var drawn in new AvaloniaProperty[] { Border.BackgroundProperty, Border.BoxShadowProperty, ZIndexProperty, RenderTransformProperty })
-        {
-            border.ClearValue(drawn); // as a new row has them: what a drag or a slide set on it last time is gone
-        }
-
-        border.Child = new Panel { Children = { grid, bar } };
-        border.Padding = new Thickness(Tokens.SpaceS, 5);
-        border.Margin = new Thickness(Tokens.SpaceXs, 0);
-        border.CornerRadius = new CornerRadius(Tokens.RadiusM);
-        border.Background = Brushes.Transparent;
-        border.Cursor = new Cursor(StandardCursorType.Hand);
-        border.IsExpanded = node.Blocks.Count > 0 ? expanded : null;
-        border.Choose = () => _store.Dispatch(st => Commands.Select(st, id));
-        border.Fold = () => _store.Dispatch(st => Commands.Toggle(st, id));
-        _rowNow[id] = (selected, grid);
-        // Its words, told only once settled (never "still being worked out"), then its selection, told only as it changes.
-        border.Words(RowWords(s, node, index, text, useCount, hidden, within), settled: s.ResultOf(id) is not null);
-        border.Selected(selected);
-        Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
-        Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, count);
-        if (selected)
-        {
-            _selectedRow = border;
-        }
-
+            Child = new Panel { Children = { grid, bar } },
+            Padding = new Thickness(Tokens.SpaceS, 5),
+            Margin = new Thickness(Tokens.SpaceXs, 0),
+            CornerRadius = new CornerRadius(Tokens.RadiusM),
+            Background = Brushes.Transparent,
+            Name = $"Node{path}",
+            Cursor = new Cursor(StandardCursorType.Hand),
+        };
         if (selected)
         {
             border.Token(Border.BackgroundProperty, Tokens.Selected);
         }
 
         Highlight(border, node.Id);
-        if (!made)
-        {
-            return border; // its handlers are its already, reading the row's state as it is now (_rowNow)
-        }
 
-        // What the pointer does on the row, given once, as the row lives from build to build: what is selected, and the
-        // row's grid, are read as they are now.
         border.PointerEntered += (_, _) =>
         {
-            if (!_rowNow[id].Selected)
+            if (!selected)
             {
                 border.Token(Border.BackgroundProperty, Tokens.Hover);
             }
 
-            SetHovered(id);
+            SetHovered(node.Id);
         };
         border.PointerExited += (_, _) =>
         {
-            if (!_rowNow[id].Selected)
+            if (!selected)
             {
                 border.Background = Brushes.Transparent;
             }
@@ -648,13 +612,12 @@ public sealed partial class GraphPanel : UserControl
         };
         border.PointerPressed += (_, e) =>
         {
-            if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed && _store.State.Graph.Find(id) is { } held)
+            if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
-                var node = held.Node;
                 // A double-click on the name names it; anywhere else on a sketch's row, or one of its nodes', it enters sketch
                 // mode on the sketch, as the inspector's Draw does, that node selected in it (C20). Checked on the row, as
                 // the first click selects and rebuilds it.
-                var x = e.GetPosition(_rowNow[id].Grid).X;
+                var x = e.GetPosition(grid).X;
                 var onName = x >= NumberWidth && x < NumberWidth + NameWidth;
                 var now = DateTime.UtcNow;
                 var within = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);
@@ -682,7 +645,42 @@ public sealed partial class GraphPanel : UserControl
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
-        return border;
+
+        // The list's item assistive technology holds: a thin shell round the drawn row, kept from build to build by the
+        // node's id, so the row a screen reader is on, and its peer, survive an edit. It draws nothing and handles nothing:
+        // all it holds is the item's identity, words, selection and fold, and what it does when assistive technology
+        // selects or folds it (C26).
+        if (!_rows.TryGetValue(node.Id, out var shell))
+        {
+            var id = node.Id;
+            shell = new ListRow
+            {
+                Key = id,
+                // Through assistive technology: only a node still in the graph is selected or folded.
+                Choose = () => _store.Dispatch(st => st.Graph.Find(id) is null ? st : Commands.Select(st, id)),
+                Fold = () => _store.Dispatch(st => st.Graph.Find(id) is null ? st : Commands.Toggle(st, id)),
+            };
+            _rows[id] = shell;
+        }
+
+        if (shell.Parent is Panel holding)
+        {
+            holding.Children.Remove(shell); // still in the panel of a build this one replaces
+        }
+
+        shell.Child = border;
+        shell.IsExpanded = node.Blocks.Count > 0 ? expanded : null;
+        // Its words, told only once settled (never "still being worked out"), then its selection, told only as it changes.
+        shell.Words(RowWords(s, node, index, text, useCount, hidden, within), settled: s.ResultOf(node.Id) is not null);
+        shell.Selected(selected);
+        Avalonia.Automation.AutomationProperties.SetPositionInSet(shell, index + 1);
+        Avalonia.Automation.AutomationProperties.SetSizeOfSet(shell, count);
+        if (selected)
+        {
+            _selectedRow = shell;
+        }
+
+        return (shell, border);
     }
 
     // Whether a double-click on a node's row (not its name) enters sketch mode: a Sketch's row, or one of its own nodes',
