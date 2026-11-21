@@ -532,7 +532,7 @@ public static class Choose
         var what = Plural(c.Selects);
         var line = c.Finishing
             ? $"Finishing: the rule for the {what} picked is still being found, and nothing else can be done until it is. Keep them as picked ({Keys.Keep}) or cancel ({Keys.Cancel}) to go on now."
-            : $"The rule for the {what} picked is still being found: undo and redo wait until it is in. Keep them as picked ({Keys.Keep}) or cancel ({Keys.Cancel}) to go on now.";
+            : $"The rule for the {what} picked is still being found: undo and redo wait until it is in. Cancel ({Keys.Cancel}) puts them back now.";
         return s with { Choosing = c with { Said = line } };
     }
 
