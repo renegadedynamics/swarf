@@ -1215,15 +1215,26 @@ nothing more of the format than this.
   - **A step is trusted by how well it was predicted, measured against the step itself**: it is taken where its answer
     lies within 0.005 mm of its prediction (small in itself) and within a sixteenth of how far the step moved things (the
     drawing from where it was, or the model edges, whichever moved further); the next step may be twice as long where it
-    lies within an eighth of both (within 10⁻⁹ mm is the solve's own rounding, and counts as exact). **Both allow for how
-    accurately the solve can place the sketch** (*added* after the check of the fifth round): where Kerf says it places a
-    sketch only to within so much (`sketching.ambiguous`, "… only within about 0.001265 mm"), that much at the answer, and
-    at each answer the prediction is made from, weighted as the prediction weights them, is taken off how far the answer
-    lies from its prediction before it is judged. A slot with semicircular ends, each arc's start held vertical over its
-    centre, its centres 10 mm in from the left and right edges, which Kerf places only to about 0.0013 mm, followed an
-    edge moved 0.01 mm in 513 solves, half a second, and then had no answer; now 9, and the plate made 30 or 40 long, 20
-    and 19. A sketch Kerf places more loosely than 0.01 mm is said at once to be placed too loosely to follow (the
-    sketch's error, `swarf.sketch-not-followed`). Else, or where the
+    lies within an eighth of both (within 10⁻⁹ mm is the solve's own rounding, and counts as exact). **Loose geometry is
+    left out of the judgement** (*decided* by the directing session after the check of the sixth round, 21 November 2026,
+    replacing an allowance read out of Kerf's words, "… only within about 0.001265 mm", and multiplied by the
+    prediction's weights, whose sizes sum to thousands at doubling steps, so that a thousandth of looseness anywhere
+    switched the trust test off for the whole sketch: the 0.2 mm hole beside a loosely placed slot, the plate turned 89°,
+    landed silently on its other answer). The geometry Kerf's `sketching.ambiguous` issues name, by their code and ids
+    (each entity named, and each entity a named constraint is of; never the words), is left out: its distance from its
+    prediction isn't measured, nor its signs watched (a loosely placed semicircle's bulge flickers either side of
+    nothing). What Kerf can only place loosely can't be held to a prediction, and Kerf's own warning already tells the
+    maker it is loose; everything else is judged exactly as strictly as in a sketch with nothing loose (the hole beside
+    the slot turned 30°, 60° and 89° about the plate's centre, slid 5 and 300, lands on its drawn answer, 24 to 45
+    solves). Where the issues name nothing of the maker's, nothing is left out: judged strictly. Where they name all of
+    it, nothing is left to judge: the step is taken, and following says so when it ends, a warning,
+    `swarf.sketch-follow-unchecked`: "e2, bottom, e1 and top couldn't be held to where following predicted them, as Kerf
+    can place the whole sketch only loosely (its own warning says so): which of its answers it came to as the sketch
+    followed its model edges wasn't checked; look at where it landed" (the reviewer's slot, semicircular ends whose starts
+    are held vertical over their centres, top and bottom horizontal, no tangents, centres 10 mm in from the left and
+    right edges and level with the origin: edges moved 0.01 mm, 9 solves, where it took 513 and then had no answer; the
+    plate made 30 long, 20; made 20 long, the centres meet at the origin, the top and bottom nothing long and the ends
+    one circle of radius 4, which is what its dimensions say, 20 solves, the same warning). Else, or where the
     solve fails, or part of the drawing turns over (Kerf reports `sketching.flipped` against the prediction, or one of the
     signs Kerf keeps for a flip has changed from the step before: an arc's bulge, a corner's turn, a line's run under
     Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's, Symmetric's side; checked
@@ -1241,10 +1252,10 @@ nothing more of the format than this.
   plate turned 30°, 92, 8.3 ms, the path's bend tight against 0.005 mm over hundreds of metres); passing through a turn
   over, each halving to the smallest step a solve and each doubling back another, about 70 to 90 (the rib run the other
   way, 86, the most an ordinary case needs; the arc whose end passes its start, 91; a fold, where two answers meet and
-  end, 117 before it has no answer). So 512 is reached only where the answers keep turning away from their predictions
-  beyond what the solve itself can tell, which no case now found does (the round before, the loosely placed slot did,
-  every step halved and none doubled, which the allowance above ends), and it bounds the time a sketch can take (a few
-  hundred solves, well under a second). All of
+  end, 117 before it has no answer). So 512 is reached only where the answers keep turning away from their predictions;
+  of the cases found, only a sketch whose loose geometry turned the trust test against itself did (the reviewer's slot,
+  every step halved and none doubled, before loose geometry was left out), and it bounds the time a sketch can take (a
+  few hundred solves, well under a second). All of
   it is + − × ÷ and √ on the numbers in a fixed order (a direction turning is two unit directions mixed and made unit
   again, never a sine or cosine, which may differ in their last bits between machines; a value's start is Kerf's own
   measure, which is the same everywhere): the same file gives the same answer on every machine and in the export.
@@ -1281,8 +1292,8 @@ nothing more of the format than this.
   runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length
   went through nothing as the sketch followed its model edges" (the rib held 10 mm in from two edges, the plate made 15
   long); "The corner where a and b meet, at (0, -5), now turns the other way from how it was drawn: the two went through
-  a straight line as the sketch followed its model edges" (the two lines). **Which signs warn**: every one whose turning
-  reverses something, as what is held to it may then not be where it was meant: a line's run under Horizontal or
+  a straight line as the sketch followed its model edges" (the two lines). **Which signs warn**: each of these, when it
+  turns, as what it watches is reversed and what is held to it may then not be where it was meant: a line's run under Horizontal or
   Vertical (its length went through nothing), Parallel's, Collinear's and Perpendicular's (one line went through nothing
   long), a corner's turn (the two lines went through straight), an end-point tangency's (the curve now leaves to the
   other side), Symmetric's (the two points met on the line). **An arc's bulge turns two ways, told apart by the sweep on
@@ -1306,7 +1317,22 @@ nothing more of the format than this.
   maker typed a driving value's sign is not following's news** (*added*): a corner between two lines whose driving angle
   passes 0° or a half turn on its way from what the drawing gives it to what is typed (a horizontal line, another joined
   at its end, `angle a b` typed from 30° to −30°, an edge moved 0.01 mm) says nothing, as a driving angle's own sense
-  isn't side-checked. The earlier loud cases stay loud: the rectangle held 5 mm from two edges with the plate made 6 long warns six
+  isn't side-checked. **Every pass through nothing is said, whether or not a sign watches it** (*decided* by the
+  directing session after the check of the sixth round, 21 November 2026: a rib held only by its ends' distances from
+  the edges, the plate made 15 long, ran the other way silently, where with `horizontal rib` it warned). Following notes,
+  at every step taken, what went through nothing: a line now running nearly against how it ran the step before (more than
+  150° apart: its ends passed each other); an arc whose start, from its centre, now lies against where it lay (the
+  centre passed it); a circle's or an arc's radius that fell and rose again, its least within a step's change of nothing
+  or under 10⁻³ mm (Kerf keeps a radius a hair above nothing); and whatever Kerf's `sketching.degenerate` names in a
+  collapse stepped over. Each is said once when following ends, as it came out, in words for its kind
+  (`swarf.sketch-follow-flipped`): "rib went through no length as the sketch followed its model edges, and now runs the
+  other way, from (2.5, -10) to (-2.5, -10)"; "a closed to nothing as the sketch followed its model edges and has
+  opened again, the other way round: it now runs from (-10, 0) to (-20, 10) about (-20, 0)"; "c's radius went through
+  nothing as the sketch followed its model edges: it is now 10 about (-20, 0)". Where a sign's own warning already says
+  the same of the same thing (a line's run under Horizontal, Vertical, Parallel, Collinear or Perpendicular; an arc's end
+  past its start; a tangency's side gone across), it isn't said twice. The arc closed by a chord, its end 15 mm from the
+  front edge, now warns twice, as two things went through nothing: the arc's end past its start, and the chord, whose
+  ends passed each other with them. The earlier loud cases stay loud: the rectangle held 5 mm from two edges with the plate made 6 long warns six
   times (b and t run the other way; each of its corners turns); the rib between two boxes, one moved past the other,
   runs the other way, said; the fixed hole an edge passes, its side changed, said.
 

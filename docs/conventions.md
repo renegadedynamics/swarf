@@ -2804,9 +2804,13 @@ behind the sketch.** The two bullets just above that F11 left are built:
     curve through them, which carries a turn on nearly as well as a straight move (the two-edge hole on a 500 m plate
     turned 30°: 92 solves, 154 from four, more than 512 from three). **A step is taken where its answer lies within 0.005
     mm of its prediction and within a sixteenth of how far the step moved things** (the drawing or the model edges,
-    whichever moved further), each beyond what the solve can tell (where Kerf says it places the sketch only to within so
-    much, `sketching.ambiguous`, that much carried through the prediction's weights; more loosely than 0.01 mm, said at
-    once), the next twice as long where within an eighth of both; else, or where the solve fails or part of the drawing turns over (Kerf's
+    whichever moved further), the next twice as long where within an eighth of both. ***Decided* (the directing session,
+    after the check of the sixth round): loose geometry is left out of the judgement**: what Kerf's `sketching.ambiguous`
+    issues name, by their code and ids, never their words, is neither measured against its prediction nor its signs
+    watched, and everything else is judged as strictly as in a sketch with nothing loose (replacing an allowance read out
+    of Kerf's words, which switched the trust test off for the whole sketch); where the issues name nothing of the
+    maker's, all is judged; where they name all of it, nothing is left to judge, and following warns so when it ends
+    (`swarf.sketch-follow-unchecked`); else, or where the solve fails or part of the drawing turns over (Kerf's
     `sketching.flipped`, or a sign Kerf keeps for a flip changed from the step before: an arc's bulge, a corner's turn, a
     line's run under Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's,
     Symmetric's side), it is halved and taken again, down to the smallest step. **What is left**: two answers less than
@@ -2831,9 +2835,13 @@ behind the sketch.** The two bullets just above that F11 left are built:
     taken; where a sign Kerf keeps for a flip turned over there, the sketch warns (`swarf.sketch-follow-flipped`, now a
     warning) once following ends, naming what turned over and how it now lies ("rib now runs the other way from how it
     was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length went through nothing as the
-    sketch followed its model edges"). Every sign whose turning reverses something warns (a line's run, Parallel's,
-    Collinear's, Perpendicular's, a corner's turn, an end-point tangency's, Symmetric's), as what is held to it may not be
-    where it was meant. An arc's bulge turns two ways, told apart by the sweep on each side: past a half turn it says
+    sketch followed its model edges"). Each of these signs warns when it turns (a line's run, Parallel's, Collinear's,
+    Perpendicular's, a corner's turn, an end-point tangency's, Symmetric's), as what it watches is reversed and what is
+    held to it may not be where it was meant. ***Decided* (the directing session, after the check of the sixth round):
+    every pass through nothing is said, whether or not a sign watches it**: a line whose ends passed each other, an arc
+    whose centre passed its start, a circle's or arc's radius through nothing, and whatever Kerf's `sketching.degenerate`
+    names in a collapse stepped over, each said once as it came out ("rib went through no length as the sketch followed
+    its model edges, and now runs the other way, …"), but where a sign's own warning already says the same of it. An arc's bulge turns two ways, told apart by the sweep on each side: past a half turn it says
     nothing, as the arc is the same arc, only longer; where its end passes over its start (its sweep through nothing or
     a whole turn) it warns, as a line through no length does ("a now sweeps 36.87°, where it was drawn sweeping 330°: its
     end went past its start, …"). A solve that fails at the smallest step because part of the drawing collapses there
