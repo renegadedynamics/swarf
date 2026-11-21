@@ -2555,6 +2555,1444 @@ nothing says so, and a new node works with its defaults or says what it needs.**
   is ("Count must be at least 1; it is 0."). Repeat's count is not a pattern's: 0 runs its nodes not at all, as a C#
   loop does (C8), and stays as it was. A new pattern after a new Box makes copies that show (a bar three boxes long; a
   star of six), and says nothing.
+  A copy lands on the solid when the volumes agree and each of its corners is a corner of the solid or on it, to the
+  tolerance a point on a face is judged by (`Holes.OnFace`): the volumes alone took three 1 mm pins on a metre-square
+  plate for nothing (the branch's review).
+- **A new Revolve's axis is its sketch plane's own vertical,** the plane's Y through its origin, always (decided by the
+  session directing this work, on the branch's review, 21 November 2026; `Parameter.StartsInSketchPlane`,
+  `Planes.OwnVertical`), as a new Split's plane starts through its solid: Z, its default, is square to XY, a new
+  sketch's plane, so a Revolve added straight after a Sketch was an error that read like the maker's mistake. Written
+  as the maker sees and can change it: a standard axis where it is one (Y on XY, Z on XZ and YZ), else that axis
+  through the plane's origin (`axis.through`: Y through (0, 0, 10) mm on a box's top face, Y through (0, 0, 15) mm on
+  XY + 15 mm). No other axis is chosen by where the sketch lies. Where the sketch isn't known yet, Z stays; on a plane
+  at a slant too, as no axis written in can say its vertical yet (a form of the sketch's own axes, `{"sketch": "y"}`,
+  is left room for in the file but not built: a format decision, not taken here), and the revolution then warns,
+  `swarf.axis-slant`. **Where the sketch's faces cross the axis, the node says so before Kerf is asked,** for any axis
+  in the sketch's plane (`swarf.axis-crosses`: "The sketch crosses the Axis, Y: a shape can only be turned about an
+  axis it lies to one side of.", with the axes in its plane that it lies beside, by name), judged on the faces alone,
+  never a point or an open curve; touching is fine. An axis square to the plane stays `swarf.no-volume` ("The Axis,
+  Z, is square to the sketch's plane (XY), …"), naming the plane only where it has a name the inspector shows. The
+  parameter's default, and so what a file without the argument means, is unchanged; a new node's file holds its axis.
+- **A Hole's messages use the words on screen and a way that works:** the target (not "the solid"), At, and, for a
+  sketch of points off the face, "select the target, click that face in the view and choose Selector node; then select
+  the sketch and choose the new Faces node in its Plane list" (followed headlessly by `HoleAdviceUiTests`), not Place,
+  which a maker drawing points on a face since F11 needn't meet, nor picking the face with the sketch selected, which
+  the view doesn't allow (it shows only the sketch). Where At is a point or a list, the advice is to move that point.
+  The inspector's hint under a Sketch's, a Text's or a Place's Plane says the same way, and Sketch on it for a new
+  sketch. Place stays, for a finished sketch put on another plane.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **draft
+  11** (F11 first took 10 on its branch; F7, merged first, took 10 in `main`). **What a Sketch takes.** A Sketch (`sketch.drawn`) and a Text (`sketch.text`) may hold `plane`, a plane argument as
+  any other (XY when it isn't written); a sketch's geometry, constraints and dimensions may name its origin,
+  `{"sketch": "origin"}` (C20; the review of F11 gave it this form of its own, where the draft first wrote a reference
+  to the sketch from inside it, now refused, saying so); a primitive's `origin` is `align`, and `origin` there is
+  refused, naming it. The kept files were written again
+  at F11's draft: 100 results where there were 96, `forms/sketch-on-a-face`, `forms/sketch-with-its-origin-moved`,
+  `forms/sketch-empty` and `forms/text-on-a-face` new. Every file changed in its draft, a primitive's `align` and a new
+  Sketch's and Text's written `plane`; of the 96 results, 94 are the same to the byte, and two changed as F11 means:
+  `operations/sketch.drawn`, a new Sketch, is now empty (it was the 40 × 20 rectangle); and `sketched-link`, whose boss
+  is drawn on the link's top face where a Place put it, has one node fewer: the boss is the placed sketch it was (its
+  bounds 8 mm up) and the part is exactly what it was (10,414.05 mm³, the same faces, edges and bounds). The graphs a
+  new node of an operation that works on a sketch is added after still hold that rectangle, given by hand, so they are
+  unchanged. *The review of F11* wrote them again in the same draft: eight files changed (the origin's own form in
+  `forms/cut-two-sketches`, `forms/intersect-two-sketches`, `forms/join-two-sketches`,
+  `forms/sketch-with-its-origin-moved`, `problems/tool-of-the-other-kind` and `sketched-link`; and the Rectangle,
+  Slot and Rounded rectangle starters' `centre` point back, held coincident with the origin, in `forms/sketch-on-a-face`
+  and `sketched-link`), and one result: `forms/sketch-on-a-face`, a Rectangle starter on a face, whose bounds' least y
+  is -5.999999999999999 where it was -6, the solver landing a corner a unit in the last place away. Against `main`'s,
+  still 94 results the same to the byte, `operations/sketch.drawn` and `sketched-link` changed as above, and four new.
+  The starters' recorded solves (`SketchSolves.recorded.txt`) differ from `main`'s only in how each is held, their
+  geometry the same to the bit, but for the polygons, whose corners move a few units in the last place (the triangle's
+  area 519.6152422706632 where it was 519.6152422706633). *Merged with F7 at draft 11,* they were written again: against
+  `main`'s then (111 results where `main` had 107), 105 the same to the byte, `operations/sketch.drawn` and
+  `sketched-link` changed as above, and the four new; every file's draft is 11. *F12, merged with F11 at draft 12,*
+  wrote them again: 127 results where `main` had 111, every one of `main`'s the same to the byte and the 16 new
+  F12's own (`holes/`, `operations/value.choice` and four under `problems/`); every file's draft is 12 and holds its
+  `settings`.
+- *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
+  node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
+  every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
+  bounds to a part in a million (bounds to 1e-6 mm at least); errors by code, and the same number of warnings (by
+  their codes once warnings have them, D17). Until format 4 is released, `SWARF_REWRITE_CORPUS=1` on that test writes
+  the current format's files again from the build; they are never merged by hand (`tests/files/README.md`). The
+  promise from 1.0, that every later Swarf opens them all, is written here when format 4 is released.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the document's settings and tables.** `settings` is
+required, and holds the length unit and **`export`**: a `tolerance` (a length, 0.02 mm from the start) and an `angle`
+(15°), each a number with its unit, written out from the moment a document is made, so a later Swarf with other
+defaults exports the same mesh. **`tables`**, written only when the document has rows, holds the rows it uses by kind
+(`screws`), each row by its key with every column of its kind as a number with its unit (`clearance`, `tap`,
+`counterbore`, `counterbore-depth`, `countersink`, `countersink-angle`) and its `source`. Swarf's own rows are a data file,
+`src/Kerf.Swarf.Core/Tables/tables.json`, read as a document's tables are; a document reads only its own. A row is
+copied in by the edit that first names it (`Rows.CopiedIn`, in `Commands.Edit`: a Hole given a size, a Choice node
+offering one, a call whose input reaches a Hole's size), never by opening a file, and a row the document has is never
+replaced but by an edit to it. A size with no row is the Hole's error, `swarf.no-row`, naming it, with the button that
+adds it under it. The reader refuses an unknown table, an unknown or missing column, a figure of the wrong kind or no
+more than nothing, a key that breaks the one rule for keys (`TableKind.KeyRule`: no comma, no " of ", no spaces round
+it, below), and a choice's `of` anywhere but a Choice node's value. Draft 12 (#184, F11, takes 11 and merges first).
+
+*Changed* (owner, with the review of F12, 20 November 2026; `docs/format-4.md`, D15 and D18): **what a document's rows
+are.** A row's **source is true of it**: an edit to a figure makes it say "edited; was …" and from what, in the same
+step. **What is copied carries the rows its nodes name**: a paste brings the copied document's rows where this one
+hasn't them, and where it has the size with other figures its own stands and the paste says so. **An unedited row**
+(Swarf's own, figure for figure and source) that an edit leaves named by nothing goes with that edit; an edited one, or
+the maker's own, stays until removed from the document's table. **One rule for keys**, a row's and a Choice node's
+option alike; keys are stored and compared exactly, and only typing matches them without regard to case. A new Hole's
+first size suits the document's unit (M3; #8-32 in inches or feet).
+
+## Selectors
+
+**C14. Selectors, not indices.** *Settled.* An operation that works on part of a shape stores a selector in
+Kerf.Modeling's selector language, so it exports to C# directly. A selector can be its own row (named, reused) or
+written inline in an argument.
+
+- **Suggestions from a pick:** *Settled.* Candidates are generated and checked against the current geometry. Only
+  those that select exactly the picked set are offered, simplest first.
+- **A wizard:** *Settled.* It builds a selector step by step, with a live count and highlight.
+- **The fingerprint:** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). A selector also stores
+  what it selected when it was made: count, type, and the geometry's rough position and size. After an upstream change,
+  a large difference is a warning on the row (loud, not wrong); the user accepts it or fixes the selector.
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): where a maker reads it,
+  the fingerprint is **what it selected when made** (the parameter shows as Selected when made). The file and the code
+  keep `fingerprint` until it becomes `expect` (D6, F5).
+- **Indices as a last resort:** *Settled* (owner, 15 November 2026). Selectors are strongly preferred, but where no
+  selector selects exactly what was picked, the row may store edge or face numbers, with a warning on the row that
+  they can mean other geometry after an upstream change.
+- *As built in step 7:* a selector (version 2 of `select.edges` and `select.faces`, as a row or inline) stores its
+  steps as Kerf's own text after `Edges()` or `Faces()`, such as `.ParallelTo(Axis.Z).GroupBy(Axis.Z).Last()`: Kerf's
+  `Selector.Step`s, applied by Kerf, exported as written. Picking by number is the step `.Numbered(3, 7)`, alone, which
+  always warns and exports as LINQ. The fingerprint is `n=4;t=Line;c=0,0,5;s=30,20,0`; a different count or geometry
+  type, or a move or resize larger than the selection itself, warns; editing the steps re-remembers it, and "Remember
+  this selection" accepts a change. Warnings are part of a value (`Value.Warnings`), shown on the row, and an inline
+  selector's warnings show on the row it is written in. Suggestions come from a search over Kerf's steps until Kerf's
+  `Selector.For` covers several picks (docs/kerf-requests.md, 6 and 7).
+
+- *Since Kerf 0.7.0:* suggestions from picks are Kerf's own `Selector.For` for a set of picks, ranked by Kerf's cost
+  (end groups and filters before groups further in, distance from the origin last). Swarf's interim search is gone;
+  "select similar" stays Swarf's.
+
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D4, D5's form, D6's "never absent" and D7's "no
+  rule", pull request F5, 20 November 2026): **a selector is an argument that knows its shape.** This replaces "As
+  built in step 7" above but for the warnings, the numbered step and the thresholds, which stand.
+  - **Two words, two things.** A **selector** is what the maker writes and the file stores (`Selector`, an argument
+    of its own kind, C7): what it selects (edges or faces), the shape it selects **of** (`Of`: a reference to a node,
+    to what a block works on, a path or a function's input; never a value written in), its steps, and what it
+    selected when made. A **selection** is what it gives when worked out (`SelectionValue`: `EdgesValue`,
+    `FacesValue`): the edges or faces, and the shape they are of. There is one constructor and one form, in the app,
+    the tools and the file, so a selector can't be made in an older one: the inline call of `select.edges` is refused
+    (C13), and the inspector's "A selector" source, which once built a call the evaluator rejected, goes through
+    `Selectors.Make` like everything else.
+  - **A selection knows its shape,** so an operation that works on one takes no shape besides. Fillet, Chamfer, Shell
+    and Draft have lost theirs (C11); Extrude, Thicken, Place and the planes and axes taken from a face or an edge
+    mean what they did. A group given as the shape stands for its shape, as anywhere.
+  - **The Edges and Faces nodes** hold one selector, in `select`: a named selection, used by reference.
+  - **Steps are Swarf's own, stored as data** (`SelectorSteps`, D5), four kinds, as the file writes them:
+
+    | Step | In the file | In the tools' text and the C# |
+    |---|---|---|
+    | type (`TypeStep`) | `{"step": "type", "is": "line"}` | `.Where(GeomType.Line)` |
+    | parallel (`ParallelStep`) | `{"step": "parallel", "to": {"axis": "Z"}}` | `.ParallelTo(Axis.Z)` |
+    | group (`GroupStep`) | `{"step": "group", "along": {"axis": "Z"}, "take": {"number": -1}}` or `{"step": "group", "by": "length", "take": {"number": 0}}` | `.GroupBy(Axis.Z).Last()`, `.GroupBy(ShapeKey.Length).First()`, `[2]`, `[^2]`, `[pass(@holes)]` |
+    | numbered | `{"step": "numbered", "numbers": [3, 7]}`, alone | `.Numbered(3, 7)` in the tools' text; `.Where((_, i) => i is 3 or 7).ToShapeList()` in the C# |
+
+    No steps selects them all. **What a step is given that a maker might drive is an argument**, written as arguments
+    are anywhere (D5): an axis (`to`, `along`) and which group is taken (`take`). `take` is a plain whole number that
+    counts groups from 0, or from the end when negative (−1 the last); being an argument it may be a Number node, an
+    expression or a loop's pass, so a loop can take the first group, then the second, and it is checked as any
+    argument is (`GraphCheck`: what it refers to must be there and in sight, a pass must be its own loop's, a number
+    written in must be plain and whole). One that isn't a plain whole number when the selector is worked out is the
+    selector's error, saying what it was given; one past the last group selects nothing, which is the error it always
+    was. An axis must for now be a standard axis written in (`{"axis": "Z"}`, C10): `GraphCheck`, the editor and the
+    tools refuse any other, saying so, and taking it from an axis node is F7's. **What is one of a fixed few is a
+    key**, lower case, as a choice is (C11; `SelectorKeys`): a geometry type (`line`, `circle`, `plane`, `cylinder`,
+    …) and a measure (`length`, `radius`, `area`, …). A numbered step's numbers are plain data: places in the solid's
+    own list, the last resort that always warns. The first three kinds are still applied by Kerf's own `Selector`,
+    once every argument has its value, and exported as Kerf's text (C9); suggestions from picks are still Kerf's
+    `Selector.For`, turned into Swarf's steps.
+  - **Everything that walks a graph sees a selector whole** (`Nested`; `Selector.Arguments`, `Selector.Following`):
+    its `of` and every argument its steps hold. So a reference in a step is found by the check that a node uses only
+    nodes before it, by rename, delete (asked, and left as a missing input that says what it was), duplicate and
+    paste (mapped to the copies, or left missing where it can't be seen), moves, "what uses this" and the export,
+    exactly as one written straight into an input is. One traversal differs, by rule: a step taking another's place
+    (C7, D2.3) changes `of` and every plain reference, and leaves alone a node a step names for what it *made*
+    (`SelectorStep.Maker`; F14's made-by step is the first that will).
+  - **The text keeps Kerf's spelling** (D20) and is only the tools' and the export's: the graph and the file never hold
+    it, and the regular expression that read it out of a text parameter is gone. `SelectorSteps.Parse` reads it by
+    hand, a step at a time, where an assistant or the inspector's steps box gives it, and `Write` writes it; what
+    the tools print of a selector they read back to the same selector (C21). Both read by one rule
+    (`Selectors.Read`): `unset`, in any case, is no rule; nothing is every edge or face.
+  - **`expect` is required** (D6: "never absent"). A selector always holds what it selected when made (`Expectation`,
+    which was `Fingerprint`), or says that it holds none:
+
+    ```json
+    "expect": { "count": 1, "types": ["plane"],
+                "box": { "centre": [0, 0, 5], "size": [30, 20, 0] },
+                "frame": { "x": [1, 0, 0], "normal": [0, 0, 1] } }
+    ```
+
+    `count`; `types`, the geometry types' keys, each once, in order; `box`, the box round the whole selection, by its
+    `centre` and `size` in millimetres; and, for a selection of one flat face, `frame`, its frame's `x` and `normal`
+    (C20: the two directions F9 kept as `fx` and `fn`; the plan's example has only an x). It is an object with each
+    part under its own name so that F7 can add what it remembers of each element (`elements`)
+    beside these, and the frame anything more, without changing what is here. The content and the thresholds are
+    still those of the fingerprint: a different count or type, a centre or a size moved by more than the selection's
+    own size (and a millimetre), or a frame turned by more than 30°, warns (`swarf.selection-changed`).
+  - **Remembering** (D6, as restated with the review of F5, 20 November 2026; the first build wrote `"unset"` and
+    had the store change the graph "at the first good result", which let a changed selection be remembered as the
+    right one). A selector with a rule and nothing remembered is **owed** what it selects (`Selector.IsOwed`), and:
+    1. **A fill belongs to the graph it was owed by.** It is paid by the graph in which its debt first appeared (a
+       selector, at a place, that no earlier shown graph held owed), from that graph's own evaluation, whatever is
+       dispatched before its results arrive (`AppStore`: only such a graph is queued, and evaluated whole, in turn,
+       by an evaluation no edit cancels; `Selectors.Payments`). A debt its own graph couldn't pay **floats**: it is
+       paid by the first shown evaluation to finish with a good selection for it (the third review of F5, 20
+       November 2026), since there was no right answer for an edit to overtake, and the graphs a maker drags through
+       aren't ones they settled on. So the queue is bounded by new debts, not by edits. It is dropped when another
+       document is opened; an evaluation whose debts no graph the state holds any longer is cancelled; and once the
+       shown graph has settled, the head of the queue is waited for ten seconds at most (`AppStore.Patience`), then
+       set aside to run on: what it pays is paid when it answers, and meanwhile nothing waits for it, and each
+       selector still owed says that nothing is remembered, with *Remember this selection* beside it (D6). One that
+       fails with an exception floats nothing: its debts stay owed, say so with the failure beside them
+       (`swarf.evaluator-failed`), and wait for the maker or an assistant to remember them. The
+       assistants' tools settle the graph as it stands before each edit. Nothing is worked out by the command that
+       makes a selector: it is made owed, unless a pick says what it selects (`Commands.AddForSelection`,
+       `UseSelection`, `SetSteps` with what the picks panel found), since a pick is made on the solid in the view.
+    2. **Filling is not an edit.** No undo step; the document is no more changed than it was (`AppState.Dirty`: the
+       saved graph is replaced with the filled one wherever the shown one is), so a file only opened shows no mark,
+       keeps no recovery copy and asks nothing on closing; the count of edits is untouched (`AppState.Edits`, which
+       a drag about to be dropped and a save whose dialogue was open ask, never whether the graph is the same
+       object); and what the last edit said is left exactly as it was (`Commands.Applies` knows a filled input for
+       the same input). It is saved with the next save.
+    3. **Undo and redo never undo a fill.** It is applied to every graph the state holds: shown, saved, and each
+       undo and redo step (`Selectors.Filled`). What a selector is owed has an identity in memory (`Selector.Owed`,
+       never in the file and no part of the selector's equality), kept by what keeps the selector (its references
+       followed, a copy) and made anew by what makes another of it (another shape, other steps); the store keeps
+       what each was paid at each place it is written, so a copy and its original in the graph that pays are each
+       paid their own selection. A place first seen while its debt is still waiting, or already paid, at an earlier
+       place, and holding the same selector there (the same `of`, resolving to the same node, and the same steps:
+       a copy or a paste made before the answer, a node pasted from before the fill), waits for that answer and is
+       given its payment, and warns if it selects otherwise; a copy whose `of` was followed to another shape is
+       another selection, owed by its own graph.
+    4. **No warning while the answer is on its way.** While the shown graph waits to be paid, a node whose result
+       would warn `swarf.selection-not-remembered` is shown as being worked out, like any stale result. The warning
+       ("What these edges were when the selector was made isn't recorded, so it can't warn if they change.") is
+       shown only once the graph has settled with the selector still owed (or once the store has stopped waiting for
+       an answer slow to come, rule 1).
+    5. **Remembering anew is a deliberate act**, and the only thing that replaces what a selector remembers:
+       **Remember this selection** in the inspector (`Commands.Remember`, an edit like any other), and the tool
+       `remember` (C21), which remembers all a node's selectors at once, from one state, as one undo step, and says what
+       that did at each (the third review of F5: one after another, the second read the first's stale results,
+       remembered nothing, and was said to have). A selector given again with the `of` and steps it has is the selector
+       it was, and keeps what it remembers (`Selectors.Keeping`, in `Commands.SetArgument`); with another `of` or other
+       steps it is another selector, owed anew.
+    6. **In a loop's body, the pass it was remembered at.** The evaluator says what each selector gave, by where it is
+       written (`SelectorResult`, `SelectorPlace`: a node and the way to the selector through its arguments), for a
+       loop's body each pass in turn; the state keeps the last (`AppState.Selections`). Filling, remembering, the
+       inspector's count and "Show what it selects" all read that, and none works a selector out again from its shape.
+       So a body's selector remembers the last pass, the one shown, and its `expect` says which (`"pass"`, from 0,
+       present only there); it is checked at that pass, or at the last where the loop now runs fewer, and every later
+       pass says what that pass said, naming it ("In pass 2, where it was remembered, …"). Changed with the second
+       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction. A function's
+       reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
+       format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
+       nothing calls it, whichever call is looked at.
+
+    The selection itself is cached by its shape and its rule, not by what it remembers (C12), so filling or
+    remembering works nothing out again. The examples are filled when first made; a command that only reads a file
+    never writes it for this, and says what is so (C21).
+  - **The names** (D14, one word per idea): `Selects` is what a selector selects, edges or faces (it was
+    `SelectorOf`, beside `Selector.Of`, the shape); `SelectionValue.Now` is what a selection is now, in the form
+    one is remembered (it was `Selected`); `Selectors.Filled` fills and `Commands.Remember` remembers anew, and the
+    two words are never used for each other.
+  - **No rule yet** (D7): `"steps": "unset"` (`Steps` null), with `"expect": "unset"`. Not the same as no steps, and
+    not a rule that selects nothing, which stays the error `swarf.selects-nothing`. On Fillet, Chamfer, Shell and
+    Draft, whose base is the selector's shape, the node gives that shape unchanged with the warning
+    `swarf.nothing-chosen` ("No edges chosen yet: nothing is rounded.", `Parameter.NothingChosen`), so it has its
+    place in the chain at once and what follows shows what it showed (worked case 8). So does an Extrude or a Thicken
+    of a solid's faces that carries its target on (joined, cut or intersected: "No faces chosen yet: nothing is
+    extruded."; with the review of F7). Anywhere else it is the missing input it would be with no selector,
+    `swarf.missing-argument` ("Extrude needs Profile: no faces are chosen yet."), an Edges or a Faces node included.
+    An Extrude or a Thicken added after a sketch takes the sketch: no selection is involved.
+  - **A shape that has gone:** deleting what a selector selects of, with nothing to hand on, leaves its `of` a missing
+    input, its steps and what it selected kept (C7); the node's error is `swarf.missing-input`. A shape that failed
+    means the node didn't run, as for any input. A shape that isn't a solid or a sketch is the node's error.
+  - **The inspector** edits a selector as what it is: **Of** (any solid or sketch the node can see, the node before
+    marked; for a Fillet, a Chamfer, a Shell and a Draft, solids only, since a sketch's edges would be the node's
+    error, and "A selector" there is of the nearest solid above), what it selects with the count ("Selects 4
+    edges."), the steps as rows to remove and a list to add from, each showing what it would leave, **Show what it
+    selects** (on the shape the selector was really given: a node's, a path's, a function's input's as previewed, a
+    loop's running result on its last pass), and, where it warns that the selection changed or that nothing is
+    remembered, the warning with **Remember this selection**: the one button that accepts it. A change within what a
+    selector lets pass (a box made taller) asks nothing of the maker and says nothing. The steps can also be typed
+    in the text's form, which is read into steps, never stored; text that can't be read stays in the box, with what
+    was wrong, until it is mended or given up. The editor's controls have names for assistive technology (the Of
+    list, the steps box, each Remove button saying which step); the rest of the app's don't yet. A Fillet whose
+    edges are a named selection says which solid that is, and that it is changed at the Edges node's Of.
+  - **Not yet so** (as F5 left it; each is now done, below): a rule chosen for a new Fillet, Chamfer, Shell and Draft;
+    `expect` as the whole selection's box; a function's body paid from its first call; a step's axis only written in;
+    no marks for the old selection; three of D5's steps. The made-by step is F14's.
+
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's three steps and an axis from a node, D6's
+  elements and reference case, D7; pull request F7, 20 November 2026): **rules, and remembering element by element.**
+  - **Three more steps, Swarf's own,** applied by Swarf over Kerf's topology (`SwarfSteps`), since Kerf 0.9.0's
+    `Selector` has none of them; if it gains them, the export becomes Kerf's text and the file is unchanged:
+
+    | Step | In the file | In the tools' text | In the C# |
+    |---|---|---|---|
+    | of (`OfStep`) | `{"step": "of", "faces": {…a selector of faces…}, "loop": "outer"}`; `loop` is `all`, `outer` or `holes` | `.EdgesOf(faces(…))`, `.OuterEdgesOf(…)`, `.HoleEdgesOf(…)` | `OuterEdgesOf(plate.Edges(), plate.Faces()…)` |
+    | chain (`ChainStep`) | `{"step": "chain"}` | `.Chain()` | `Chain(plate, plate.Edges()…)` |
+    | near (`NearStep`) | `{"step": "near", "point": {…a vector…}, "count": {"number": 1}}` | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(…, 2)` | `Near(plate.Edges(), new Vector3D(…), 1)` |
+
+    **Of** keeps the edges so far that are round its faces, taken together as the region they make (with the review
+    of F7): all their edges, each once; the region's outside boundary; or the edges round its openings. An edge between
+    two of the faces, or a face's seam, is inside the region, in neither of the last two ("the top edges but not the
+    hole's rim" is the top face's outer loop; a box's top and side together have six outer edges, not eight). The
+    loops go by the faces' topology (with the second review of F7, which found shared end points merging a hole that
+    touches the outside at a corner, and 3D boxes calling a hole's bottom rim outside where the top and the hole's wall
+    are taken together): the boundary is the edges just one of the faces has, once; its loops follow shared vertices,
+    two of one face's edges joining only within one of its wires, two of different faces only where those faces meet
+    at the vertex through edges between them; and in each region the loop of greatest extent (the diagonal of the box
+    round it), and any as great, is the outside, the rest openings, whether the region is flat or not. Its faces are **a selector of their own**,
+    an argument like any other, of the same solid (faces of another are the selector's error, not an empty
+    selection): written at its own place within the outer one (`SelectorPlace`, `edges/steps/0/faces`), so it is
+    owed, paid, remembered and checked as any selector is, by every traversal; what it warns is said on the outer one
+    ("Its faces: …"), and *Remember this selection* there remembers both, in one step. **Chain** carries each edge on
+    along every edge of the shape that meets it smoothly: a shared end, left in opposite directions to within 10⁻⁵
+    radian (a cusp, left the same way, is a corner). Kerf 0.9.0 has no test of tangency between edges, so this is
+    Swarf's, and loudly strict: a join a hair off straight is a corner, never quietly carried on. **Near** keeps the
+    nearest to a point (Kerf's distance), as many as its count; where the last kept and the first left are as near as
+    each other (to 10⁻⁶ mm) it is the selector's error, never a coin toss. Of and chain are for edges only: in a
+    selector of faces they are refused by the check and are the selector's error. Each new step's fields that a maker
+    might drive are arguments (D5): the faces, the point (a vector, D9), the count (a plain whole number, 1 or more);
+    the loop is a key.
+  - **A step's axis may be taken from a node** (D5, D10): `to` and `along` take an axis written in or any argument that
+    gives one (an axis node, a path, an inline `axis.through`, a function's input), worked out in the selector's own
+    place and checked as any argument is; an edge or a round face given there stands for its axis, as anywhere an axis
+    goes. Not a selector written into the step: a selection inside a selection's axis is refused. The text reads and
+    writes `.ParallelTo(@pivot)`; the export writes the axis's own C#.
+  - **`expect` remembers each element, and is checked against the shape as it is now** (`Expectation.Elements`,
+    `Element`, `Extent`; as changed with the review of F7, 20 November 2026, which found the first build's margins let a
+    different selection pass four ways and warned at ordinary changes, and again with its second review, which found
+    ambiguity resolved to silence and ordinary feature edits warning). Stored is only what was: the shape, once, as
+    `shape`: its box (`centre`, `size`) and `mean`, the mean of its vertices' places, which turns with the part and so
+    tells which quarter turn it made; and for a selection of up to 256, each element, on a line of its own: its geometry
+    `type`; `at`, a point on it (an edge's midpoint by length; the point of a face nearest the centre of its box);
+    `size`, its box's extent; `measure`, its length or area; and `facing`, a face's outward normal at `at`, or those of
+    the faces an edge lies between (none for a sketch's edge), each once, in order. Throughout `expect`, `centre` is a
+    box's centre, `size` a box's extent, and `at` a point on an element. Beyond 256, no element is held, and `box` (the
+    box round them all, `centre` and `size`) stands in their place; an `expect` holding both, or neither, is refused, as
+    is anything unknown or missing, a facing that isn't directions of length 1, or a face facing other than one way:
+
+    ```json
+    "expect": { "count": 2, "types": ["circle"], "shape": {"centre": [0, 0, 0], "size": [200, 50, 5], "mean": [0, 0, 0]},
+                "elements": [
+                  {"type": "circle", "at": [-3, 0, 2.5], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]},
+                  {"type": "circle", "at": [12, 0, 2.5], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]}
+                ] }
+    ```
+
+    **It warns** (`swarf.selection-changed`) when the count or the types differ, or when the remembered elements
+    aren't given back by the shape as it is now. **Every frame** that could explain the change is worked out: millimetres
+    as they are; fractions of the shape's box; and frames that count only where they carry every element exactly onto
+    one like it, an end, the centre or the fraction of the box kept along each axis. Where the box's sizes are those it
+    had in another order and a quarter turn about its centre carries the vertices' mean too, the part was turned as a
+    whole, and the turns that fit are the only frames. In a frame, an element's best match is, of all the shape's
+    elements **like** it (its type, facing the same ways within 10° once turned with the frame), the one nearest the
+    place it maps to; of several at one place, the nearest in measure. In millimetres as they are size is no veto: a
+    feature resized is still that feature. **An exact frame gives an element back only with its extent** (F11's third
+    round): its `size` carried as the frame carries it (unchanged along a kept end or centre, scaled along a kept
+    fraction, turned with a quarter turn), and a `measure` that agrees, so a 12 mm boss's top where a 60 × 40 plate's top
+    is carried to is another face. **The fractions' frame holds extent along the axes it doesn't stretch** (along a
+    stretched one a hole still keeps its size). A frame **explains** the change where each remembered element's best
+    match is a different element, exactly at its place (the exact frames) or **clear** (the other two: along the line
+    between it and any other like it, the place is less than half as far from it, so what both moved by together, a
+    radius changed, say, doesn't count). If
+    no frame explains it, it differs. If those that do all name the same elements, it is the same exactly when those are
+    what is selected; otherwise it says what is selected in place of what. **If frames that each explain it name
+    different elements, it warns that this may not be what was chosen** ("the part changed in a way that fits more than
+    one of its edges, so which was meant can't be told"), marking each element it could be (`PlaceSource.Candidate`).
+    Ambiguity is loud: a row of holes dimensioned from one end on a plate grown by two pitches warns for every hole
+    picked alone, the true one too, since geometry can't tell which was meant; so does a part the same each way round,
+    turned. Beyond 256, it warns when the box round the selection isn't what it was in any of the frames (to a
+    hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
+    look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
+    length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
+    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
+    of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
+    then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
+    2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
+    costs some 50 ms, and comparing them 60 to 150 ms more; a shape is measured once, and only as far as a comparison
+    looks.
+  - **The old selection's marks:** a changed selection's warning carries where it changed (D17's `Where`): each
+    remembered element the shape now doesn't give back, where it was when made (a point, `PlaceSource.WasSelected`)
+    and the element selected now in its place (Kerf's shape, `NowSelected`). The view draws them
+    as C24 draws a problem's places: what it selects now solid in the warning's colour; where it was, at that point,
+    dashed and quieter; never colour alone, a legend line for each ("…: what its selector selects now, unlike when it
+    was made", "…: where that selection was when its selector was made"), in both themes; the inspector lists them
+    under "Then and now". (C24's marks, and its rule of never colour alone, carry them: `PlaceSource.WasSelected` and
+    `NowSelected` are two more sources beside Named and Given.) Where the change fits more than one reading, each
+    element it could be is marked too, solid (`PlaceSource.Candidate`: "…: what the change fits as well: which was
+    meant can't be told").
+  - **A function's reference case** (D6, settled here, before F13 freezes the format; `Tree.ReferenceCall`): a
+    selector in a function's body is remembered from the function's inputs' defaults where every input has one, and
+    otherwise from its first call in reading order, whichever call is being previewed. Paid from it by
+    `Selectors.Evaluated`, and floated to a shown run only where that run previews it (`Tree.PreviewsReference`). Its
+    warning is shown on the body's node **whichever call is previewed** (as changed with the review of F7, which found
+    the rule "only when the preview is the reference case" hid it in the common case: a function with defaults, called,
+    is previewed with its call): the store works the reference case out beside the preview, and what it says of
+    remembering is said in place of what the call would say, naming the case ("Edges: With Ease's defaults, this
+    selector now selects …", "As Ease is first called, by flat, …"; `Selectors.Relayed`), without marks, which would
+    be of another shape. *Remember this selection* there remembers the reference case's selection
+    (`SelectionValue.ReferenceCase`) and says so beside the button ("It remembers what it selects with Ease's defaults,
+    whichever call is previewed."); the tool `remember` says it in its reply ("remembered anew with Ease's defaults:
+    …"). What the preview shows by default is unchanged (`Tree.PreviewCall`: the first call, else the defaults). A
+    function with no defaults for every input and no call can't be worked out, and its body's selectors stay owed. Nor
+    can one whose first call the graph's run doesn't reach (in a branch not taken, a loop of no passes): it has no
+    inputs, and the defaults, some missing, are another case. That is said on the body's selectors, whichever call is
+    previewed (`swarf.selection-unchecked`: "As Ease is first called, by flat, it can't be worked out …"), they are not
+    checked against what they remember, and nothing is paid or remembered from it (`SelectionValue.Unreached`; the
+    second review of F7 found the defaults worked out and named as the call).
+  - **No selection is chosen for the maker** (D7). A new Fillet, Chamfer, Shell or Draft, a new Edges or Faces node,
+    an input's "A selector", and an assistant's `add` that gives no selector all get a selector of the node before
+    (D2's rule 1) with **no rule**, which F5 already shows as `swarf.nothing-chosen` (or a missing input). A node made
+    from picks takes the picks' rule, as before. `Parameter.DefaultSteps` is gone; `Parameter.Suggestions` holds the
+    rules an input offers first (a Draft's sides), and `Selectors.Suggestions` the rest: for edges, the outer edges of
+    the top faces, the top edges, the upright ones, all of them; for faces, the top, the bottom, the sides, all of
+    them. With no rule chosen, the inspector offers each with what it would select of the shape ("Outer edges of the
+    top faces · 4"), one that would select nothing left out, all of them last. `Selectors.Top` stays a rule a maker or
+    an example may choose, never a default. The bracket example's second fillet is now the boss's outer top edge, not
+    its rim and the bore's mouth together.
+  - **Suggestions from picks** (`SelectorSearch.Suggest`) try Swarf's own rules first: the edges round one face where
+    they are exactly the picks (its outer boundary, its holes, all of them; the face by the simplest of Kerf's rules
+    for it alone), and one pick's own rule carried on by a chain where that is exactly the picks; then Kerf's
+    `Selector.For`; then, for one pick, the nearest its centre, which comes after Kerf's rules because the point is
+    anchored in space: it stays put while the part moves or grows, so after a change above the rule may select
+    another element (Kerf ranks distance last for the same reason). By number stays the last resort, and always warns. Each is
+    proved by applying it. A suggestion's faces select of `SelectorSearch.ThisShape` until the node they are written in
+    is known (`SelectorSteps.Bound`, in `Commands.AddForSelection` and `UseSelection`); picks, counts and suggestions
+    work a step's faces out on the shape in hand (`SelectorSteps.On`), the graph's evaluation always in its own place.
+  - **Not done here:** the view going straight to picking when a node is added with nothing chosen (D7's second
+    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze; done since, below);
+    the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a
+    pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+
+- *Proposed* (21 November 2026; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to
+  choosing.** No change to the file or to what a selector is.
+  - **When** (decided with the review of V1, 21 November 2026). A node added from the palette that holds a selector
+    with no rule (`Choose.Unchosen`: the operation's lead first, then any other input, found from what the node holds
+    and the operation declares, never a list of names: so Fillet, Chamfer, Shell, Draft, an Extrude or a Thicken of a
+    solid's faces, an Edges or a Faces node); and **Choose in the view** in the inspector, offered for every selector:
+    one with a rule begins with what that rule selects now as the picks, and Enter with them unchanged changes
+    nothing. **Never when a node is merely selected**: the arrow keys walk the graph without the view jumping, and
+    Enter renames and Esc is the node's, as everywhere. Never in sketch mode, never for an assistant (`add` still makes
+    a node with nothing chosen, and says so), and never where nothing can be picked (`Choose.CannotStart`: a selector
+    of a function's input or a loop's running result, a shape no node's result; the inspector says why and offers its
+    rules). Picks made before the node was added are its first picks where they fit; those that don't are named in the
+    bar, with why, and the rest kept.
+  - **What the maker sees.** The shape the selector is of (as the evaluation gave it, `Shown.Chosen`), hovering and
+    picking finding only edges or only faces, and a bar above the view (`ChoosingBar`) saying what to do in the
+    operation's own words (`Parameter.Picking`, else its verb: "Click the edges to round.", "Click the faces to leave
+    open."); then the count and **the rule the picks make, in words** ("2 edges picked, kept as the rule: top edges"),
+    with every other rule that selects exactly the picks to choose from; where only their numbers fit, that they are
+    kept by number ("2 edges picked, kept by number:") and the node will warn, and why; why a click was refused (an
+    icon with it, never colour alone), a click or a box on the other kind (a face's middle, while edges are chosen)
+    included; the node's own failure with the picks so far, in its own message; and, in a
+    function's body previewed with another call, that what the rule selects is remembered from the reference case
+    (D6). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
+    (choosing one is choosing a rule, and ends choosing).
+  - **The rule, not the clicks.** Each click adds an element or takes it away (no Shift). The rule is
+    `SelectorSearch.Suggest`'s first for the picks (the new rules first, by number last), written into the selector
+    with what it selects (`Choose.Rule`), so the node's result follows the choice and what is kept is always the rule
+    shown.
+  - **The rule is found at the pick itself** (*settled*, 21 November 2026, by the session directing V1; D7 of
+    docs/format-4.md says it in full, with the measured times and the history). A click, a Shift+click or a box that
+    changes the picks runs the search there and then (`AppStore.Search`), and the same command returns the state with
+    the picks and their rule both in (`Choose.Click`, `Choose.Box`, `Choose.Added`): one transition, the choice's one
+    undo step. Between two commands the graph holds exactly what the bar shows, so nothing is pending, nothing is run
+    twice, and everything after a pick is as for any rule that is in: any way of leaving keeps the rule shown; an edit
+    of the node's other inputs (its radius) leaves choosing on; an edit elsewhere ends it, the rule kept, and undo
+    takes the two steps back in order; undo and redo are the ordinary ones (a pick after an undo lets the redo line go,
+    as any edit does). The search is found on the shape the picks are on (`Choose.Part`: the evaluation's, else
+    `Choosing.On`, which choosing records as it begins, from the shape the view showed, and every way of picking
+    after, but only from results current for their state, never another preview's still being replaced; it is shown
+    to pick on only until the evaluation has answered for the selector, and from then the answer is, so a click
+    straight after adding counts, and where there is nothing to show the bar says the shape is still being worked
+    out, and a click waits). **Picks are kept by
+    number in two cases**, each one ordinary step, remembered as any selector is: where **no rule selects exactly
+    them** (their numbers, the last resort, with the bar's warning that the node will warn); and where **the search
+    fails** (`Choose.Failed`), the bar saying it is a fault in Swarf with what went wrong (never that no rule fits,
+    which isn't known), and that step's message saying it once (`Told.Kept`, beside the step's other news), never
+    inherited by a later edit or a reload, and taken away by a later pick whose rule is found (`Told.Inherited`).
+    Changing a function's preview ends choosing, the rule kept, as an edit elsewhere does (the sixth review); nothing
+    else changes what a choice picks on while it stays on but the evaluation's answer for it, and where that answer
+    is another shape than the picks were made on, choosing ends, the rule kept, and that is said once (D7 says why). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
+    all its 44 edges included): on a very large solid the app waits for it, which is known and accepted. Earlier the
+    same day the search ran in the background, and a choice whose rule was still being found was, in turn, given a
+    late rule, made to finish first, and found on the spot by the store; each was found by review to fault quietly,
+    only because the search was in the background.
+  - **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else; otherwise Esc or
+    Cancel (`Choose.Cancel`) leaves the selector as choosing found it: as undo would where the choice's step is the
+    last, so redo brings back the rule last shown; by an edit of its own where the node's other inputs were edited
+    between, which undo takes back, to the rule last shown.
+  - **One undo step** for the whole choice, after the add's own: the first change pushes, the rest replace it, and a
+    change back to what the step began with (a pick taken away again) takes the step away, so there is no step where
+    nothing changed. An edit of the node's other inputs between is a step of its own, after which the choice's next
+    change is a step again.
+  - **Who a click belongs to** (the view's three owners, made explicit in `ModelView`): sketch mode's, sent as a click
+    on the drawing plane; else choosing's (`Choose.Click`: on the selector's shape and of its kind, else refused with
+    the reason); else a pick, which is measured (C25). While choosing, nothing is measured and the toolbar beside the
+    picks and the picks panel are hidden. Choosing is a mode of its own, with one entry (`Choose.Start`) and one state
+    (`AppState.Choosing`, not undone), so a later mode (model edges picked while sketching) can sit beside it. While
+    the graph is worked out again, the view keeps the shape picked on, so a click meanwhile counts, and its rule is
+    found on the shape the picks were made on (`Choosing.On`).
+  - **Shift+click** (the review of V1; an older fault of the viewer): Shift held as the button goes down and let go
+    without moving is a click with Shift, which adds to or takes from the picks, as the guide has always said; only a
+    Shift+drag is a box. While choosing, a quick second click takes a pick away and is never half of a double-click
+    (`ViewerSession.DoubleClickFaces`).
+
+## The app
+
+**C15. One immutable app state.** *Settled.*
+
+- The whole state (the sheet, the selection, view options) is one immutable record.
+- **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
+  sheets.
+- The camera and hover aren't in the undo history.
+- *Settled* (21 November 2026, by the session directing V1): **only the command that makes a change writes it, into
+  the graph shown, and nothing writes into the history after the fact**; and a command is run once. Choosing in the
+  view keeps to it by finding a pick's rule as part of the pick (C14), so no state is ever half a choice. That
+  settlement replaces three made earlier the same day for a rule found in the background: a *late rule* written into
+  later graphs (proposed, then settled as written into its own step and those up to the one shown); the choice
+  *finishing* first, the store holding back every other command; and the rule *found on the spot* by the store, which
+  ran a command once to see whether it was the choice's and, if not, again on the settled state (so an assistant's
+  selection stopped following its edit and its notes were said twice). So each undo step holds what the maker saw
+  when it was made. Paying a selector what it is owed (D6) fills in what it remembers, and changes nothing else.
+- *As built in step 6:* `AppState` holds the sheet, the selected row, the elements picked in the view, the results and
+  the sheet they belong to (so a result is never shown against a sheet it wasn't made from), the history (up to 500
+  sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns
+  the same state. `AppStore` runs them on the UI thread and re-evaluates after each change to the sheet, cancelling the
+  run before; rows still being worked out show as such.
+- *Step 8 added* `ViewOptions` to the state: the selection filter, the section, hidden edges, whether a Boolean's tool
+  is shown, and peeled faces. They aren't undone. *0.2.0 added* orthographic, a section box, and focus (the list or
+  group whose other shapes are ghosted round the selected one; picking-and-seeing.md), and an exploded view (the list or
+  group drawn apart, and how far). A `SceneModel` holds an offset for each item, which the viewer draws and picks it
+  at; a pick is still the item's own element.
+- *0.2.0 also added* what the view draws round the model (the ground grid, the origin's axes, the printer's bed). These
+  aren't `ViewOptions`: like the theme, they're the maker's preferences, not the document's or the session's, kept
+  between runs through `IPreferences` and never in a `.swarf` file (`Views.Surroundings`).
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D2, pull request F3b, 20 November 2026): **what
+  an edit changed besides its own node is part of the state** (`AppState.Told`): the inputs that now use an added
+  step, what a delete handed on or left missing, what a block's owner now gives, what nothing uses. A command that
+  adds, deletes or duplicates sets it, in the same undo step as its edit, as do Swap, Put back, adding or removing a
+  switch's case and removing a function's input; an edit that says nothing leaves it (the review of F3b), and the
+  history keeps each graph with its account (`Step`), so undo and redo bring back the one that goes with the graph.
+  The views say it (the main view, in a place of its own, never in the banner an error or a question uses), mark its
+  rows, and put a change back by a command (`Commands.PutBack`); the assistants' tools reply with it. It holds no
+  words: `Telling` writes them from the graph as it stands. A delete's question is the same record worked out
+  beforehand (`Deleting.Plan`), so what is asked and what is done can't differ. New commands: `Duplicate`, `Swap`,
+  `PutBack`, `TakePlace` (for the tools, which set a new node's inputs before it takes its place).
+- *Changed* (pull request F4, 20 November 2026): **a move's account is part of the state too.** A splice sets
+  `AppState.Told` (`Told.Moved`) with every input it changes and what blocks' owners now give (`Told.Owners`, as a move
+  can change two: the block it leaves and the one it enters); a plain move sets it only when a block's owner gives
+  something else. A move is worked out as a whole before it is made (`MoveOutcome`, with its question), so what is
+  asked is what is done, and it is worked out again when the answer comes, and asked again if it would now do
+  something else (`MainView.ApplyMoveAsync`). A paste sets it as a duplicate does, with the inputs it took away
+  (`Told.Pasted`). What was copied (`Clip`) is the view's, not the state's: it isn't an edit, and outlives the
+  document.
+- *Changed* (owner, 20 November 2026, with the run moving whole: C7): **the move keys and a drag take the run.**
+  Alt+Up, Alt+Down, Alt+Right and Alt+Left, and a drag, move the whole run the selected node is in (`MoveMode.Run`),
+  one undo step however many nodes go; Shift with any of them still splices the node alone. A run move's
+  `MoveOutcome` lists the run and what was carried (`Carried`) and says so in its `Note`, shown as news; one that
+  stopped short of where it was dropped is marked `Stopped`, and its note is shown as a warning. A drag fixes the run
+  it holds when it starts, so the rows lifted are the rows that move. *Proposed* (the particulars, as C7's).
+  - **Ctrl+Shift moves the one node as it is** (*proposed*, for the owner to rule on; the review of #186): Ctrl+Shift
+    (Cmd+Shift on a Mac) with Up, Down, Right or Left, or held while dragging, moves the selected node alone, nothing
+    re-linked (`MoveMode.Carry`), so the run it leaves may be split. Every arrow chord with a third modifier is some
+    system's: Ctrl+Alt+arrows switch workspaces on GNOME and turn the screen with some Windows graphics drivers,
+    Ctrl+Option+arrows are VoiceOver's on a Mac, Win+Alt and Meta+Alt arrows snap or switch windows on Windows and KDE.
+    So the keys leave Alt out: Ctrl+Shift+arrows are free on all three, and move an item in outliners. A drag takes
+    the same pair, so drag and keys share one idea (Shift is the node alone; Ctrl beside it, as it is), where Alt
+    (Option) while dragging would mean "copy" in most drawing programs and a Ctrl-drag means copy in file managers.
+    Shift alone while dragging still splices.
+- *Changed* (the review of pull request F5, 20 November 2026): **a fill is not an edit, and the state can tell.**
+  Giving a selector what it was owed (C14) replaces graphs in the state without being a command's edit: the shown
+  graph, the saved one and each history step holding that selector, together, so `Dirty` is as it was and undo and
+  redo keep the fill. Three additions make that sound. `AppState.Edits` counts the times a command has changed the
+  graph, which a fill doesn't: whatever asks "was the document edited since?" (a drag about to drop its preview, a
+  save whose dialogue was open) asks that, never whether the graph is the same object. `AppState.Selections` holds
+  what each selector gave when the graph was last worked out, by where it is written, beside `Results`. And the
+  store keeps a ledger of what each selector was paid, and a queue of graphs still owed an evaluation that no
+  edit cancels, one for each graph that brought a new debt (C14); `AppStore.Idle` finishes when the run that shows
+  results has finished and nothing queued is still waited for (one set aside, patience being out, isn't).
+  What the last edit said (`Told`) is not touched by a fill; `Commands.Applies` reads a filled input as the same
+  input.
+- *Added* (pull request #175, 20 November 2026, as the session directing it asked): **whose keys are whose.** The
+  app's shortcuts are handled at the window, before the focused control sees a key, so one rule (`Ui.KeysOf`) says
+  which keys the focused control keeps. The keys that act on the selected node (Delete, a Mac's Backspace, cut, copy,
+  paste, duplicate) are the node's only where the focus is about the node (the graph, the view, a row of the problems
+  list, each marked `Ui.AboutTheNode`), nowhere, or on a plain push button (exactly a `Button`), which holds nothing to
+  delete or copy. On any other control, anywhere in the window, they are that control's and the node is left alone:
+  a text box, selectable text, a checkbox, a radio button, a toggle, a combo box and its open list, a slider, and any
+  kind added later, as the rule is by kind and fails safe (an unknown kind keeps its keys). Enter and Space press a
+  focused button, so they rename the node and open the palette only where the focus is about the node. Sketch mode's
+  Delete and Backspace go to the sketch under the same rule, never to the node.
+- *Proposed* (editing a sketch in the view, 20 November 2026, for the directing session to settle; revised after its
+  review the same day): **sketch mode's typing in the view goes into a text box of its own.** A dimension's value typed
+  over, or a size typed while a shape is drawn, goes into a real text box of the app's (`ModelView.EntryText`), out of
+  sight in sketch mode's bar, which the viewer draws where it belongs (C17's entry box). So `Ui.KeysOf` rules it as any
+  text box: it keeps every key a text box has a use for (the arrows, Home, End, Shift, Delete forwards, Backspace,
+  paste, select all, the keyboard's own text input), and the window's chords it has no use for still act (Save, the
+  palette, F1). The window's handler takes only the few the box doesn't (`ModelView.EntryKey`): **Enter** keeps what's
+  typed, **Esc** leaves it, **Tab** keeps a rectangle's width for its height, Backspace in an empty height goes back to
+  the width, and the platform's **undo** and **redo** close the box first, then undo or redo. The focus going anywhere
+  else closes the box, applying nothing, and the bar says nothing was changed if anything was typed; where a press on
+  the view took the focus, that notice outlasts the click the press begins (`SketchSaid.OutlastsClick`), the commonest
+  way out of the box. A press on the box as it's drawn is the box's: it stays open, its caret put where it was pressed
+  (`ViewerSession.EntryPressed`). Where the view has
+  the keys, a figure or a decimal point starts a size (`ModelView.SketchKey`), so the tools' letters still choose tools
+  until one is typed; its text, if it follows into the box, isn't typed twice. **Enter** with one dimension selected
+  opens it (only where the focus is about the node, as Enter's other uses are). **Esc** steps back through the box, a
+  refusal the bar says (dismissed, so it's been seen), a typed size, then as before; a passing notice in the bar goes
+  with whichever step comes next, never costing a press of its own. **Alt** held infers nothing; the preview reads it
+  from the pointer's own events, as the click does (`ViewerSession.PointerKeys`), a key's press or release changing it
+  until the pointer next moves, and the window losing the focus lets go of it (Alt+Tab's release is never seen).
+- *Proposed* (the second fix round of editing a sketch in the view, 20 November 2026): **what sketch mode takes away
+  waits in the banner.** A constraint taken away because one the maker chose holds what it held is said in the bar,
+  which a click clears, and also handed to the banner (`SketchSaid.Taken`, which `MainView` reads as the state changes),
+  where it waits, as a failure does, until the maker dismisses it, named by what it held, with a button that puts it back
+  (`SketchCommands.PutBack`, pure, one undo step; what it did said in its place). The banner, not the bar, as it's the
+  app's one means of making a message wait (main's queue), and it outlasts sketch mode.
+- *Proposed* (the same): **a press on the view takes the keyboard's focus** to the view, away from any text box, in both
+  heads: the session tells the host of every press (`ViewerSession.Pressed`), as the browser's press reaches only the
+  viewer's canvas, and the browser's viewer is focusable as the desktop's is. This mends the known fault that a click on
+  the view in the browser left the keys with a box elsewhere. What can't be checked without a real browser is whether
+  Chrome, Firefox and Safari then send the keys to Avalonia as the headless platform does.
+- *Proposed* (the sketch tools every rival has, 20 November 2026, for the directing session to settle): **sketch mode's
+  tool keys are one table** (`ModelView.SketchTools`: the bar, the keys and the palette read it, and the keys page's check finds its keys): a
+  tool's first letter, else a letter in its name, and a second way to draw a shape is its letter with Shift (Shift+R a
+  centre rectangle, Shift+A a three-point arc); E fillet, I mirror (I's isolate has nothing to do in a sketch, as A's
+  show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
+  typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
+  polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
+- *Proposed* (the fix round of the sketch tools, 20 November 2026, for the directing session to settle): **sketch mode is
+  kept true of the graph it's shown with.** What it holds by Kerf's ids (a tool's choice and clicks, the selection, the
+  dimension being typed over) refers to one graph, so whatever replaces the graph under it checks it against the new one
+  in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
+  dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
+  names what its graph hasn't got.
+- **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
+  *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
+  without warnings and works in WebAssembly, at about half its desktop speed (spike A).
+
+**C16. Look and feel.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Lucide icons
+confirmed. Avalonia's Fluent theme, restyled through a small set of design tokens (colours, spacing, radii, type). Light
+and dark. One accent. Inter as the typeface (Avalonia ships it). One icon set: Lucide (ISC licence), unless the owner
+prefers another.
+
+- *As built in step 6:* the tokens are in `Kerf.Swarf.Theme.Tokens` (in `Kerf.Swarf.App` until 0.2.0, when they moved to a project of their own, with the icons and `Ui`, for the VS Code viewer): twelve colours, each with a light and a
+  dark value, as Avalonia theme resources (background, surface, hover, selected, border, text, muted, accent, text on
+  the accent, error, and the two dependency marks), and spacing, radii and type sizes. The viewer's colours come from
+  the same tokens. *Since added:* warning, joined, and (0.2.0) the X, Y and Z axes' red, green and blue (each lettered in the
+  view, so colour is never all that tells them apart). The theme follows the system's, and the palette can set light or dark. Lucide's icons are
+  generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
+- *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
+  a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
+  the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
+  .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
+
+**C23. The maker's work and choices are kept.** *Settled* (20 November 2026, with the desktop's safety nets, by the
+session directing "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude
+the day before). What a maker would be upset to lose is kept, in both heads, and losing it is never silent.
+
+- **Autosave writes a recovery copy, never the maker's file.** Saving stays the maker's act. `Autosave` (in the app,
+  shared by both heads) writes a copy of a graph with unsaved changes a second after the last change, under a key of
+  its own for each open document (from its file's path, or "untitled"), and removes it on a clean save, or when the
+  changes are discarded. A save that ends with changes still unsaved (Save as… while the graph changed) writes the copy
+  at once under the new file's key, with its path, and removes the old file's. The store is the head's
+  (`IRecoveryStore`).
+- **On the desktop** (`FileRecoveryStore`) copies are files in `recovery` beside `preferences.json`. A write is a
+  temporary file, flushed to the disk (`F_FULLFSYNC` on a Mac), then moved over the copy, so a kill or a power cut
+  leaves the copy before or the new one, never half of one. A run holds each key by keeping its `key.lock` open and
+  unshared; the system lets go of it when the run ends, however it ends, so a copy whose lock can be taken was left by a
+  run that's gone. Lock files are never deleted (deleting one as it's let go could let two runs hold one key). At start,
+  copies another run holds are counted and said, not offered; temporary files left by a dead run are removed; a
+  folder where an unshared open doesn't keep a second one out (some network folders) is said once, as copies there
+  can't be protected from another Swarf.
+- **In the browser** (`WebRecoveryStore`, over local storage and Web Locks) each tab has an id, holds a Web Lock named
+  for it until the tab closes or crashes, and writes only keys ending with its id, so two tabs never write one copy. A
+  copy whose tab's lock can be taken was left by a closed tab, and the tab offering it takes that lock, so no third tab
+  offers it too. Setting an item is atomic. A browser without Web Locks still keeps each tab's writes apart, but can't
+  tell an open tab's copy from a closed one's, and says so once. The web app's older single copy (`swarf.autosave`)
+  is moved to a key of its own when first found.
+- **A copy left by an earlier run is offered, never restored or discarded unasked:** in a panel of its own at the top
+  of the sidebar (not the banner, where it would wait behind other messages), with the file's name, when it was last changed, and
+  whether the file has changed on disk since or gone (a SHA-256 of the file's bytes as Swarf last read or wrote them).
+  A restored graph's file is the copy's own, or none if that can't be opened or read (said): never the document open
+  before. **Discard** moves the copy aside for 30 days (`discarded` beside the recovery folder; `swarf.discarded.*` in
+  the browser) and says where. A copy that can't be read says why, and on the desktop offers to show its file.
+- **A copy that can't be written** (a graph the file's checks refuse, a full disk, a folder that can't be written)
+  leaves the last good one, and the maker is told, once for each reason, and again when it works. The graph becoming
+  clean starts afresh, so a later failure is never hidden behind an earlier one.
+- **Closing with unsaved changes asks:** Save, Don't save, or Cancel, after making the copy current. On a Mac, Cmd+Q,
+  log-out and shut-down reach the window's Closing (Avalonia's `applicationShouldTerminate`), so they ask too.
+- **Preferences** are one JSON object of strings, written whole and atomically. Each change is made under a short lock
+  to the file as it is then, re-read, so two Swarfs running at once keep each other's changes. One that can't be read
+  is moved aside (`preferences.unreadable-<date>.json`), Swarf starts with the defaults, and says so once; one that
+  can't be written is said once, and lasts for the run. Kept: the theme, the window's place (restored only if it fits
+  a connected screen), the sidebar's width and split, recent files (ten, desktop only), folding (C8), "Don't ask
+  again", and (Linux, as an AppImage) the answer to the applications-menu offer.
+- **A failure said or a question asked in the banner is kept until the maker has dealt with it.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026, by the session directing that work). An error, a warning that
+  reports a failure, a question or an offer waits its turn: what is said meanwhile waits behind it, the banner says how
+  many wait, and the next shows when it's dismissed or answered (`MainView.Messages`). A passing notice ("Copied box1.")
+  is replaced by the next message, as before. A question the maker's own action has just asked for (closing the
+  window, New or Open with unsaved changes, deleting, moving or splicing what others use) doesn't wait, as a click
+  must get a visible answer: it's shown at once, and what it displaces waits at the front, to be shown again once the
+  question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
+  questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
+  update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
+  once dismissed.
+- **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
+  (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
+  owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
+  for the maker, and the uninstaller removing Swarf's own classes whenever they still open this Swarf, whatever Open
+  with says (left, they would open a program that's gone). An update registers it again only where it's still this
+  Swarf's or nothing claims it (`FileTypeClaim`): one the maker has pointed elsewhere since, in Open with or with
+  another program, is left so (before, every update took it back). The registry work is run on Windows in CI
+  (`FileTypeRegistryTests`), and the release workflow installs and uninstalls the real package. Claude Desktop's settings are changed only when
+  asked. On Linux the menu entry, icons and `.swarf` MIME type are offered once at the first run as an AppImage
+  (`LinuxDesktopOffer`), never written unasked, and the palette adds and removes them. Once added they're kept pointing
+  at the AppImage: if the AppImage they start has gone (it moved), they follow this one and say so; if it's still there,
+  it's another copy's, and Swarf asks before taking them ("Swarf's menu entry starts the copy at X. Start this one
+  instead?"), remembering a no for this copy and that copy together while the entry starts that copy (a third copy is
+  still asked). Removed from outside Swarf, they're left removed, and
+  that's said. Swarf counts as an AppImage only when its own program is in `$APPDIR` as Velopack packs it
+  (`RunningAppImage`, comparing real paths, symbolic links followed), never on `$APPIMAGE` alone, which another
+  AppImage's programs pass on; where it looks like one (Velopack's updater beside it) but the test fails, it says so,
+  with the paths, on standard error and in the window.
+- **A fault in Swarf's own code is said, changes nothing it can help, and doesn't end the app.** *Proposed* (20
+  November 2026, with the safety net for faults inside commands; for the directing session to settle). Before it, a
+  command that threw (three found by reviewers in a day, each a lookup by an id gone) went up through whatever
+  dispatched it and ended the app on the desktop, and the page in the browser, with whatever wasn't saved.
+  - **The store is the boundary** (`AppStore.Dispatch`, C12 and C15). Everything a command decides is worked out before
+    the state changes, so a command that throws leaves the state the same object, with no undo step; the fault is
+    raised (`AppStore.Faulted`, a `SwarfFault`: the exception, when, and where in the store's work) and returned, never
+    thrown. What throws just after a change (showing it) leaves the change made, and says so. The store's own work on
+    the UI thread (results arriving, what selectors remember being filled, patience running out) passes the same
+    boundary, and a fault in it never leaves `Idle` waiting for ever. A fault is worded by what was being done: the
+    store's putting results in the state as results, and every other dispatch as the change it is, even one made by a
+    handler of that work. Cancellation and out of memory are never caught. Every way a change is made goes through
+    here once: the interface's commands, an edit applied after its question, undo and redo, results, fills, the
+    assistants' tools (C21).
+  - **A net that tells no one is a fault of its own.** A store that catches faults (any but the tests') must have a
+    listener on `Faulted`; with none, the fault is thrown (an `InvalidOperationException` holding it), never swallowed,
+    so forgetting to listen is loud. Two such stores are made outside the tests: the app's (`MainView` says each fault
+    in the banner and the log) and a workspace on a file (`FileWorkspace`, for the command line and `swarf mcp` without
+    the app), which keeps each fault and throws it to the tool, from opening the graph, from each command and from
+    settling, and once it has met one is never saved (C21).
+  - **What the maker sees:** in the banner, in the error colour, waiting until dismissed (above): what they were doing
+    didn't happen (or was made, but what's shown may be out of date), that it's a fault in Swarf and not something they
+    did, what became of their model, and how to report it. The exception's type, message and stack are under
+    **Details**, folded away, with **Copy the details**; never in the words a maker reads as the message (D17's rule
+    for errors as data, which `ErrorsAsDataTests` guards in the source).
+  - **The log:** `faults.log` in Swarf's own folder (beside `preferences.json`), moved to `faults.old.log` past a
+    megabyte, at most 100 faults a run; in the browser, the page's console. Each entry is when, Swarf's and Kerf's
+    versions, the system, where in the store's work, and the exception whole: nothing about the maker beyond what the
+    exception itself carries. The message says where the log is.
+  - **The last line, outside the store** (`FaultNet`, installed by both heads, never by the tests): work posted to the
+    UI thread (Avalonia's `Dispatcher.UnhandledException`, which otherwise throws it on out of the main loop), the
+    app's buttons (`Ui.Button`, `Ui.IconButton`, the picks panel's actions), text boxes' commits (`Ui.OnCommit`), the
+    window's keys and the palette's commands (`Ui.Run`), and Swarf's own work that nothing awaits (a save, an open, a
+    move begun from a key: `Ui.Observe`, which throws a fault in it on the UI thread). Each is said, the recovery copy
+    made current, and the app carries on. `Ui.Run` only asks, in its exception filter, whether to catch (no side
+    effects there), and says the
+    fault in the catch block, once the code that threw has run its `finally` blocks (a view's guard put back); a net
+    that fails while saying a fault throws both on. A `SwarfFaultException` that reaches the net was said by the store
+    already, and isn't said again. A task's exception that nothing looked at is met only when the collector finalises
+    the task (minutes later, or never) and may be any library's, so it is written to the log and not shown: it isn't
+    known to be Swarf's, nor what it interrupted. *Proposed* (21 November 2026): one fault is one entry in the log. Avalonia
+    keeps a fault in posted work in that work's own task too, so it arrives again when that task is collected: an
+    exception already in the log (said by the net or the store, bare, wrapped, or thrown on to an assistant's call) isn't
+    written again, and one written first and said later isn't either. The net's tests hand it that event themselves,
+    never waiting for the collector. Avalonia passes an exception from
+    an input handler past the dispatcher's event (on a Mac it ends the main loop with it) and has no public way to wrap
+    a window's input, so only those ways in are guarded: a view's own pointer handlers (dragging in the graph and the
+    view) are covered only for what they dispatch. A process that ends anyway (out of memory, a thread of its own)
+    makes the recovery copy current if it's on the UI thread, writes the fault, and the next run says it closed
+    because of one, where the log is, and offers the copy as any.
+  - **In the tests the fault isn't hidden:** their stores are strict (`AppStore.StrictByDefault`, set for each test
+    assembly), so a command that throws throws out of `Dispatch` and fails the test that ran it, as before; the net
+    isn't installed, so a throw in a handler, or in a task given to `Ui.Observe`, does too. The net's own tests make
+    single stores and file workspaces that aren't strict (`Strict = false`), leaving every other test's strict.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the preferences keep the maker's own table
+rows** (`tables`, written as a document's tables are), offered beside Swarf's in every document, theirs in place of
+Swarf's of the same key; a row is kept there by the inspector's "Keep as my own row", and rows that can't be read are
+said, and Swarf's alone offered. *Changed* (owner, with the review of F12): "Forget my own row" is the way back, and
+documents holding the row keep it; and **every way into Swarf reads them from the same place** (`MakersRows`, with the
+preferences now in `Kerf.Swarf.State`): the command line and the MCP tools on a file read the desktop app's preferences
+file, so on one machine the same edit copies the same figures, and the reply says when a row was the maker's own.
+`SWARF_DATA`, where set, names Swarf's data folder in place of the user's. *Changed, proposed* (21 November 2026): the
+folder is read once, by each head as it starts (`DataFolder.ForThisUser()`: the desktop app, the command line's `Main`
+and `swarf mcp`), and handed down from there (`Program.Run`, `GraphFiles.Work`, `McpTools.Options`, `AssistHost`); in
+the app the tools keep the maker's rows in the app's own preferences (`IWorkspace.Makers`). Nothing below a head reads
+the variable, so each test names a data folder of its own, made for it and removed after, and none shares one through
+a variable of the whole process or touches the maker's. A row the tools are asked to keep or forget that can't be
+written to the preferences fails the call, saying so (on the command line, exit 1), never only a note for this run.
+
+**C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
+"Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's
+"Legible failure"; its keys accepted by the owner the same day). On D17's data (C10), in both heads; the command
+line's and the assistants' tools are unchanged but for `check`, which counts as the list does.
+
+- **On the model.** A failed node has no result, so the view shows the input it was given that its message numbers
+  the places in (a fillet's `shape`; a place that names its input, a Boolean's tool, says so in its label), with "the
+  shape it was given". Only if that input can't be shown does it show the nearest shape above that holds the places,
+  saying "which holds these edges", never "the shape it was given"; their numbers are then not this shape's, so they
+  aren't labelled with them and the legend counts them instead. With no places, as before, the nearest shape above.
+  Each place is drawn on it (`ProblemMarks`, C17): an edge heavier, a face tinted, a point marked, labelled as the
+  message numbers it ("edge 9") while there are twelve or fewer. **A place Kerf named** is drawn solid in the error's
+  colour (a warning's in the warning's); **a place only given** to the node is drawn quieter, its edge thinner and
+  dashed (by distance along the edge on screen, so the same at every angle), its face striped, its label's edge
+  dashed, and the legend and the inspector say "given; Kerf didn't say which failed". Never colour alone: a legend
+  line in the view for each kind, its text beside a swatch drawn as the marks are. A place is found in the shape shown
+  by Kerf's own shape, never by its number; one the shape hasn't got is marked at its centre and said to be off the
+  shape; while a new shape is still meshed, no marks. A place on a hidden shape or cut away by the section is neither
+  labelled nor drawn as a point, and the legend says how many are shown and why the rest aren't ("1 of 2 shown: edge 9
+  is cut away by the section"). The view's marks and the inspector's rows are numbered from one list (named places
+  before given, as the inspector lists them), and hovering a mark or its mention shows the other.
+- **One list.** Every error and warning (`Problems`, State), the root cause of each failure first and the nodes
+  waiting on it folded under it ("3 nodes wait on this"): those not run, and a loop, an if, a group or a function's
+  call that failed only because a node inside it did, which isn't a second problem. Errors before warnings, each in
+  reading order, a warning counted once for each warning; a "not run" whose cause can't be found is listed alone, never
+  hidden. It reads only the current graph's results, so a fixed problem goes at once and one still being worked out
+  isn't shown; it's built again only when what it shows changes, and only while it's shown. It lives under the view,
+  opened from the count at the left of the view's status line (not a dialogue; in the browser it can't go over the
+  view). Each entry is reached by keyboard: Enter or Space chooses it, Up and Down move, Right and Left unfold and fold
+  what waits on it, Escape takes the focus back; opened by key, the focus goes to the selected node's entry. **F8** and
+  **Shift+F8** step to the next and previous problem (as in VS Code and Visual Studio; accepted by the owner, 20
+  November 2026). **Ctrl+'** and **Ctrl+Shift+'** (Cmd on a Mac, as Xcode's next issue) do the same, since F8 is a
+  media key on a Mac without fn (accepted by the owner, 20 November 2026). Both are shown in the palette, and neither acts
+  while a text box is typed in. From a node waiting on a failure, either goes to
+  the failure. Choosing selects the node and frames its places. **Check the model** (the palette) is `check` in the
+  app: the list, with the graph's result and the assistant's unaccepted nodes. `check` itself counts exactly as the
+  list does, each failure once at its root with what waits on it under it.
+- **The message,** wherever it's shown: the message, what to try, the places (named, then given, each under a heading
+  that says which), Kerf's words under a "Kerf" label that folds them away (in the list too, so what to try can point
+  to them), and for a "not run", what it waits on by name, with **Go to**. Selectable, wrapping, and copied whole by
+  **Copy**.
+- **The status line** keeps the count, the sentence about what's shown and the options; when the sentence doesn't fit
+  beside the options it has a line of its own above them.
+- *Added* (pull request F7, 20 November 2026; C14, D6): **a changed selection is marked the same way.** Its warning's
+  places are where each changed element was when its selector was made (`PlaceSource.WasSelected`: a point, drawn
+  there, dashed and quieter than a given place) and what is selected now in its place (`NowSelected`: solid, in the
+  warning's colour, found on the shape shown where it is there, else drawn at its point, never said to be off the
+  shape). Each has its legend line ("…: where that selection was when its selector was made", "…: what its selector
+  selects now, unlike when it was made"), and the inspector lists them under "Then and now".
+
+**C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
+*Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
+reported to him; proposed by Claude).
+
+- **No tool to choose:** picking measures (`Measuring`, App). One edge, one face, one corner; two things, saying what
+  kind of distance it is (straight with its X, Y and Z parts; perpendicular between parallel faces or edges, or from a
+  corner to a face's plane or an edge's line; centre to centre between holes or pins with parallel axes, with the
+  nearest distance between their walls; from a hole's axis to a side or an edge beside it; otherwise nearest) and the
+  angle between faces or straight edges, as seen from where they meet and the other way; several things' totals and the
+  box round them; with nothing picked, the shown shape's size, volume and area. From Kerf's exact geometry, never the
+  view's mesh. It names the node whose result it measured.
+- **Never a figure whose meaning can't be known:** two holes or pins on one axis give their diameters and say they
+  share it. Between two circular edges on it, the distance between their planes (a bore's depth); with a cylindrical
+  face in the pair, no distance along the axis, as a face has no one place on it.
+- **Where:** in the sidebar, above the picks panel (`MeasurePanel`), each figure a button that copies it with its unit;
+  in a few words on the view's status line. The status line is one line of small text that already holds the count,
+  what's shown and the options, and can't hold a dozen copyable figures; the sidebar has the room, and is where the
+  picks already are.
+- **Off the UI thread:** Kerf's measuring (the nearest points of two curved faces can take tens of milliseconds) runs
+  by `ViewMeasures.Scheduler`, `Task.Run` as the meshing does, a test's own in tests. Until a measurement is worked out
+  it's said to be, with no number and nothing drawn. Overtaken work is cancelled where it can be and never queued (only
+  the newest state is measured next), and a result that comes back after the picks, the node, the results or the unit
+  have moved on is dropped, never shown. A pin shown as being measured is always in the next request, so every dropped
+  result is followed by work that covers it. What's measured is measured again only when what can change its answer
+  changes (the node, its shape, the picks, the label or the unit); otherwise its number stays, rather than flickering
+  at each publish of the results. A fault in showing a result is said in place of every number it was to give and in
+  the message bar, and measuring carries on.
+- **Units:** the document's length unit, with it: millimetres to four places, inches to six (so a binary fraction of an
+  inch down to 1/64 in reads back exactly; a finer one is rounded like any length, 1/128 in to 0.007812 in); areas and
+  volumes to two; angles in degrees to four.
+- **Pinned** (M or the sidebar's **Pin**; Shift+M clears; at most five): part of the view (`ViewMeasures`), like what
+  was copied, not the app state, the history or the file, and let go when the document is replaced (opened, an example,
+  new: `AppState.Document`); undo and redo keep them. A pin holds its node, its picks (none: the node's overall size,
+  measured again on the node's result) and the Kerf shapes they were. When the node's result changes it is measured
+  again on the new shape, its picks found as the very same faces, edges or corners (Kerf keeps one an operation left
+  alone); otherwise, or while the node is worked out, has failed or is deleted, it says so, shows no number, and isn't
+  drawn. When its figures change it says what it read before, compared by what's measured in the unit now, so a change
+  of unit or settings alone never does.
+- **Followed by number, a warning:** where a pick isn't the very same element, it's followed by its number only if the
+  shape kept its counts of faces, edges and corners, no other pick found as the very same has moved to another number,
+  and the element of that number has the same kind of geometry and the same neighbours by number (a face's edges, an
+  edge's corners, a corner's edges); anything in doubt, or two picks landing on one element, is not found ("pick
+  again", no number). A pin followed so is a warning until it's pinned again or removed: in the sidebar in the warning
+  colour with its icon and the words "check it is still the one you meant", in the view dashed in the warning colour
+  with its label marked "(check)", and counted on the status line. *Still to do:* once the selector work lands (format
+  4's F5 and F7), pins are to find their picks by the selectors' own rule, not by number.
+- **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
+  measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
+  numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+
+## The viewer
+
+**C17. The viewer stands alone, behind a contract.** *Settled* in principle.
+
+- **Inputs:** a scene from `Kerf.Swarf.Scene`. Each item has an id the host chose (Swarf uses row id plus path). Within
+  an item, faces, edges and vertices are numbered as the kernel numbers the subshapes of that result. That numbering is
+  stable for one immutable value, which is all the viewer needs.
+- **Host commands:** set the scene, highlight, ghost, hide, set section planes, move the camera.
+- **Events back:** hover (with the full stack of what is under the cursor), pick, box selection, camera changed.
+- The viewer never sees the sheet. Selectors are worked out by the host from the picked ids.
+- **As built in step 5** (confirmed by the owner, 15 November 2026): a scene is a `SceneModel` of `SceneItem`s,
+  each Kerf's `ShapeMesh` of one result, so faces, edges and vertices keep Kerf's numbering; an element is an
+  `ElementRef` (item id, kind, index). `ViewerSession` holds everything but the drawing calls and is the host's API:
+  set the scene, highlight, hide items, fit, look along a direction; events for hover, pick (a click, not a drag, with
+  the keys held) and camera changes. Ghosting, section planes and box selection come later. *Step 8 added:* ghosts
+  (items drawn translucent in a tint, not picked), peeled faces, a section plane (`SectionPlane`: what is beyond it is
+  cut away, drawn nowhere and picked never) with stencil-filled, hatched caps and a handle, hidden edges dashed, the
+  list of everything under the cursor, and box selection (`BoxPicked`); also `ToolbarClicked` (step 7). The front faces −Y, so
+  the front view looks along +Y with Z up, and the top view has +Y up the screen.
+- *0.2.0 added* the view's surroundings, host commands that are drawn but never part of the scene, so never picked,
+  fitted to, exported or sent as meshes: `ShowGrid` (a grid on Z = 0, spaced in decades by zoom, `GroundGrid`),
+  `ShowOrigin` (the X, Y and Z axes from the origin, a fixed size on screen, lettered, faint through the model) and
+  `Bed` (a `PrinterBed`'s outline and build volume, from printers.tsv by a lasting key or a size of the maker's own,
+  and `BedFit`, by size alone, footprint as it is or turned a quarter turn and height, of the items the host says are
+  `Printed`, drawn in the view as a warning when the model is too big, or a quiet note when it fits only turned). Off
+  until the host turns them on; Swarf's view and the VS Code viewer turn the grid and the origin on, each with a
+  switch.
+  They're placed on screen by a projection wide enough to hold them but take their depth from the scene's, so the
+  scene's near and far planes still hug the model.
+- *Legible failure added* a host command of the same kind (C24): `ProblemMarks`, the places a problem concerns, each an
+  element of the scene (or a point), a colour and whether it was only given, drawn over the model (named solid, given
+  dashed and striped, hidden parts faint, labels over everything) with a `Legend`; `HoveredMark` and `MarkHovered`
+  link a mark with its mention; `FitMarks` frames them. Like the surroundings they're never picked, never in the
+  scene's bounds and never exported; the renderer takes their colours from the host, which takes them from the tokens.
+- *Measuring added* another (C25): `Measures`, each a `MeasureMark` (lines, some dashed, the points measured between,
+  its value in a pill, its colour from the host's tokens), drawn over everything with a halo in the background's colour
+  so it reads on any face in either theme. Never picked, never in the bounds, never exported; its lines built once for
+  a set of marks and freed when the last marks go, its labels' textures freed after the first frame that doesn't draw
+  them (`FrameTextures`), its labels moved down clear of the toolbar beside the picks as they're moved clear of each
+  other.
+- *Proposed* (editing a sketch in the view, 20 November 2026; revised after its review): **an entry box** (`EntryBox`),
+  a host command: text being typed at a point of the scene (or beside it by a pixel offset), with a muted label before
+  it, a unit after it, a caret where the next key goes and what's selected on the accent's tint (each placed by the
+  typeface's own measure, `EntryLayout.Measure`), and under it why it can't be taken in the error colour, or what's worth
+  a look in the warning colour (a colour each the viewer takes from the tokens). The viewer only draws it; the host
+  has the keys and the text (Swarf, in a real text box of its own out of sight, C15). A press in the box as it's drawn
+  (`EntryLayout.Placed`, the rectangle the drawing uses) is the box's alone: the session says where in the text, as the
+  nearest place between characters (`EntryPressed`, `EntryAt`), and tells it as no other press (`Pressed`, a pick, an
+  orbit), so the host can put its caret there and keep the box open; a mouse can't drag a selection within it. It's drawn by the viewer as an Avalonia box over the view would be under the browser's canvas. **A mark's weight
+  and dashes** are the host's (`Mark.Width`, `Dash`, `Along`), drawn in a run for each, so a host never has to tell its
+  marks apart by colour alone; **a legend line's swatch** can be drawn as such a line (`LegendLine.Width`, `Dash`,
+  `Ends` for grips). **A double-click on the drawing plane** is said after its second click (`PlaneDoubleClicked`),
+  timed by the session's clock; **letting go of something grabbed** says the keys held (`PlaneDropped`). **Every press**
+  is said before anything else is done with it (`Pressed`), and **the keys held at the pointer's last event**
+  (`PointerKeys`; a move now reports them in both heads). **The toolbar's buttons** are as wide as their longest label
+  needs (up to 180 pixels) and wrap onto more rows to stay in the view. **Symbols the typeface hasn't got** are drawn
+  by the viewer's labels as lines (`AvaloniaLabels.DrawnSymbols`: ⊥ and ∥), the same in both heads; only the viewer's
+  labels may have them, never the app's own text.
+- **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
+  heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
+  canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
+
+**C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
+point under the cursor and the stack of everything along the line of sight
+come from ray casts against a bounding-volume tree in `Kerf.Swarf.Scene`. That is plain C#, the same on every platform
+and in any renderer. The GPU may add a depth read for speed, but never instead of it.
+
+*As built in step 5* (confirmed by the owner, 15 November 2026): edges and vertices are picked within 6 pixels of the cursor; the top pick is the nearest visible
+vertex, then edge, then face, and faces hide what is behind them even when the selection filter leaves faces out.
+
+*Spike B's evidence:* over 1.2 million triangles a hover pick took 7 µs (median) on the desktop and 30–40 µs in the
+browser, with occasional 1–2 ms spikes there. Building the tree took 0.71 s on the desktop but 8.6 s in the
+browser's interpreted WebAssembly, so a big model's tree must be built off the UI thread, per item, or more cheaply.
+
+**C19. How the viewer draws.** *Settled: candidate A2* (owner, 14 November 2026, after spike B; it was *open*, for
+spike B to decide). The decision and its caveats are at the end of this item; the candidates as first written follow.
+The owner preferred C# on Avalonia, but hadn't ruled out TypeScript.
+
+- **Candidate A:** an Avalonia OpenGL control, using only the part of OpenGL ES 3.0 that matches WebGL2, so the same
+  code draws on the desktop and in the browser. VS Code would then load the viewer's WebAssembly build in a webview.
+- **Candidate B:** a TypeScript viewer over WebGL2 (possibly three.js). It runs natively in VS Code and the browser, but
+  needs a browser control on the desktop.
+- Section caps need a stencil buffer; both candidates have one.
+
+*Spike B's evidence* ([write-up](spikes/b-viewer-drawing.md)), for the owner to decide: candidate A as written
+**fails** in the browser, because Avalonia 12.1.6's browser platform can't give an OpenGL control a context. A variant,
+**A2**, works: `OpenGlControlBase` on the desktop (drawing into a framebuffer of its own, as Avalonia's has no stencil),
+and in the browser a `<canvas>` of the viewer's own, hosted by Avalonia's `NativeControlHost` and driven from C#
+through a thin WebGL2 layer in JavaScript. Shaders, camera, picking and scene are shared; a 19-call drawing interface
+has the two implementations. Both heads drew a 1.2 million-triangle Kerf scene with its edges at 60 fps on an RTX
+5060 Ti, and the browser did on integrated AMD graphics too (the desktop managed 32 fps there). Candidate B wasn't
+built, as A2 met every measure. The same browser build ran in a VS Code webview at 60 fps; webviews aren't
+cross-origin isolated, so the viewer there must be single-threaded.
+
+**The decision: A2.** The viewer is C# on Avalonia, with one small drawing interface and two implementations:
+OpenGL ES (WebGL2's subset) through `OpenGlControlBase` on the desktop, into a framebuffer of the viewer's own with a
+stencil; and WebGL2 through a thin JavaScript layer on a canvas of the viewer's own in the browser and in VS Code.
+Everything else (shaders in GLSL ES 3.00, camera, picking, scene) is shared. Why: it met every measure in spike B,
+keeps one language, and needs no browser control on the desktop or in Bento, which candidate B would; B's advantage,
+running natively in VS Code, went once A2 ran there too. Caveats, none of which changes the decision:
+
+- **Weak GPUs on the desktop.** On integrated AMD graphics the desktop drew 1.2 million triangles at 32 fps where
+  Chrome managed 60; the cost is the extra framebuffer and copy on top of Avalonia's compositing. A typical maker's
+  part was unaffected (57.5 fps). Look at it when the real viewer is built (roadmap step 5).
+- **Airspace:** the viewer draws its own overlays (C17).
+- **Not yet tried:** Firefox, Safari, Linux and macOS, and a laptop that draws on one GPU and shows on another.
+  Continuous integration and step 5 cover them, not another spike.
+- **If Avalonia's browser platform gains OpenGL controls,** the browser could use the desktop's path and the
+  JavaScript layer could go; nothing in A2 stands in the way.
+
+## Sketches
+
+**C20. Construction first, constraints later, one sketch type.** *Settled* in order. Sketches start build123d-style
+(construction from lines, arcs and 2D Booleans). The constraint solver follows. A constrained sketch should still be a
+value that construction operations accept.
+
+*Open:* whether to write the solver or port one. Check every candidate's licence: FreeCAD's planegcs is LGPL, and
+SolveSpace's solver is GPL, which wouldn't suit an Apache-licensed app.
+The candidates, with a recommendation, are in [constraint-solver-options.md](constraint-solver-options.md). *Settled* (owner, 15 November 2026, merging
+PR #28; proposed by Claude at the owner's question): the solver is Kerf's, asked for as request 10, with the requirements in
+[kerf-solver-requirements.md](kerf-solver-requirements.md). Swarf keeps how constraints appear in the sheet and the
+view, dragging, and inferring constraints while drawing.
+
+*As built (roadmap step 10, construction):* (Release 0.2.0 removed the construction nodes below, Rectangle to Close; a
+sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix and Regions stay.)
+
+- **Value kinds:** sketch (Kerf's `Sketch`) and outline. An outline is the segments drawn so far, each one Kerf curve,
+  end to end. Each segment row starts where the last ended, and a tangent arc carries on in its direction.
+- **Close:** adds a line back to the start if the outline doesn't end there (within 1e-6 mm). It exports as the same
+  test, so the C# matches.
+- **Planes:** shapes are drawn centred on the origin in XY, then moved, or placed on a plane or a face. An offset from
+  a plane runs along the plane's normal, and XZ's normal is −Y, as Kerf has it.
+- **Extrude both ways:** goes the distance each way, as build123d does.
+- **Loud failures:** an outline that crosses itself is refused by Kerf, and shows as an error. A polygon must have a
+  whole number of sides. An outline whose face would leave segments out (a tail, say) is an error, since Kerf's
+  `MakeFace` drops them quietly (Kerf request 8).
+- **Regions** (Kerf 0.7.0): a row taking an outline, a sketch (its edges) or a list of them, giving a sketch of every
+  region they enclose, largest first, as Kerf orders them. Curves enclosing nothing are named in a warning. In a list,
+  an outline drawn over several rows contributes its earlier rows too; they lie along it, and Kerf takes them as the
+  same curves. Since Kerf 0.7.0, Close's tails and dividing lines are Kerf's own error, `modeling.curves-left-out`.
+- **Selectors on sketches:** a selector's shape is a solid or a sketch (a parameter can accept more than one kind).
+  Picks on a sketch offer Extrude and the selector actions, not fillet or chamfer, which are for solids.
+
+*As built (constrained sketches, part 1; owner, 16 November 2026: one row for the whole sketch):*
+
+- **The Constrained sketch row** (`sketch.constrained`) keeps its drawing as text, one entity, constraint or
+  dimension a line (`line bottom (0, 0) (40, 0)`, `coincident bottom.end right.start`, `length bottom = width`), in XY,
+  millimetres and degrees; `Kerf.Swarf.Core.Sketching.Drawing` documents every kind. Text saves, compares and can be
+  written by an assistant as it is; sketch mode will edit it for the maker.
+- **Dimensions are rows** in the row's `dimensions` block, named, and values like any other (`40 mm`, `@inputs.width`),
+  so the sheet drives the sketch. A dimension written with a value (`= 40 mm`) is allowed too; one with neither is
+  driven. Their names belong to the sketch, as an object's do (C7).
+- **Its result** is a sketch of every region its curves enclose (Kerf's `MakeRegions`, as the Regions row), construction
+  lines, circles and arcs left out. Drawn in XY, placed as other sketches are.
+- **Points** (release 0.1.0, B11): a point that isn't construction is part of the result too, as a vertex of its own
+  beside the faces, so placing the sketch moves it and a Hole row finds it (the sketch's vertices that end no edge). A
+  sketch may be points alone. A point marked `construction` is a helper only. Extruding, revolving, sweeping,
+  thickening and lofting take the faces; a sketch with no faces is an error there (Kerf's extrude would give an empty
+  solid without a word), and sketch Booleans and Round corners refuse a sketch with points, saying what to do.
+- **Loud:** a drawing that can't be read or built names the line; a failed solve is the row's error in Kerf's words
+  (conflicting constraints named, how far apart); a solve that isn't finished warns, with the degrees of freedom left
+  and what's free; a redundant constraint or a flip warns; so does a dimension row the drawing doesn't use.
+  Constraint ids in messages are a dimension's row name, or the kind and a count (`horizontal2`).
+- **Export:** the dimension rows as locals, then the same calls on Kerf's `ConstrainedSketch`, solved, and `MakeRegions`
+  of the curves that aren't construction (`using Kerf.Sketching` only when a sheet has one). A sketch with points holds
+  the solution in a local, then makes a `Sketch` of the faces and a `Vertex` at each point's `GlobalPoint`.
+- **Seen in the view** (part 2), when its row is shown: the geometry fixed (the text colour) or free (blue), construction
+  lighter, a conflict, or where a failed solve stopped, in red, worth-a-look in amber; a symbol for each constraint
+  (H, V, ∥, ⊥, =, T, ◎, M, S, ∈, ⚓; coincident shows as the join itself); dimensions as lines with their values, a
+  dimension row's name beside its value, a driven one in brackets. The state (`SketchView`, in State) comes from
+  solving the drawing again with the dimension rows' results, which gives the row's own solution bit for bit. The
+  viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
+- **Sketch mode** (part 3): in from the inspector's **Draw in the view** or the palette (the selected sketch, a
+  dimension row's sketch, or the nearest above); the camera turns to look straight down; a bar above the view (not over
+  it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Tangent arc T, Point P), Construction, a hint
+  and Finish. The viewer has a drawing plane: clicks on it are points, not picks, and the pointer's point is reported
+  as it moves. Every tool edits the drawing's text, one undo step: a line chain joins its lines and carries on from
+  its end (the same point twice, or joining a point already there, ends it); a rectangle is four lines, joined,
+  horizontal and vertical; a click within 8 pixels of a point joins it (coincident), and a line within 4° of
+  horizontal or vertical is made so; Alt refuses both. The preview (hover colour) shows the shape to come, the point
+  it would join, and H or V. Selecting hits the solved entities (construction and points too); Shift adds; the
+  toolbar beside the selection offers what fits (horizontal, parallel, tangent, equal, on, midpoint, and so on; a
+  dimension at what it measures, as a new dimension row d1, d2; construction; fix; delete). A constraint or dimension
+  selected in the graph is shown selected, as its symbol or its dimension line, and the toolbar beside what it holds
+  offers only delete (pull request #175; selecting one threw before). Esc steps back (the clicks,
+  the tool, the selection, then sketch mode); Delete deletes what's selected, never the row. The inspector lists
+  every constraint with a × to remove it. Selecting another row leaves sketch mode.
+- **Dragging** (part 4), with the select tool: a press on a point (within 8 pixels) grabs it, else on an entity grabs
+  its points (a line's ends, a circle's centre, an arc's centre and ends), which move together; a press that doesn't
+  move is still a click. Each step solves with Kerf's drag from the last step's solution, the grabbed points as near
+  the pointer as the constraints allow and the rest moving as little as it can; what's held doesn't move. The marks
+  follow the drag; letting go writes every entity's position into the drawing (to the thousandth of a millimetre), one
+  undo step, and the faces are worked out again. The viewer reports the grab (`CanGrab`, `PlaneDragged`,
+  `PlaneDropped`) and doesn't orbit meanwhile.
+
+*As built (sketches as nodes, release 0.2.0; owner, 18 November 2026, [sketch-nodes.md](sketch-nodes.md)):* a sketch
+(`sketch.constrained`, now called Sketch) keeps its drawing as nodes in one block, with any numbers its dimensions use
+(a named dimension is one of its sizes), solved as one, each node given its part of the solution; the drawing's text is now its text form,
+written from the nodes and read back into them. The notes above and below describe 0.1's one-node design, where the
+drawing was the node's `drawing` argument; they're kept as they were, and sketch-nodes.md says what changed.
+
+*As built (the solve from the nodes, format 4's S1, 20 November 2026):* a sketch is solved from its nodes
+(`SketchInput`), in their order, not through its text form; the text form is written from the same reading of the
+nodes, and stays what the tools, the command line and the view's marks read and write.
+
+*As built (sketch mode's rough edges, release 0.1.0 B10):*
+
+- **Notes drawn sharp:** a sketch's notes (constraint symbols, dimension values) are drawn as #47 drew the toolbar's
+  labels: each pill on whole pixels, its texture's cells exactly its size on screen, the text the app's small size
+  (11 px) at medium weight. They were drawn three times too big and shrunk, which left them soft. `NoteLayout`, in the
+  viewer, has the sizes, so the app can tell which note is under the pointer.
+- **A line's end selected by itself:** with the select tool, a click within 8 pixels of a point (a line's or an arc's
+  end, a centre, a point) selects that point (`bottom.end`), as a press there grabs it; further away, the entity. A
+  selected point is drawn as a small square in the selection's colour, and is offered what fits points (coincident,
+  horizontal, vertical, distance, on, midpoint, fix). Deleting it deletes its entity: taking away only the constraints
+  on it would quietly unjoin it, with nothing to see.
+- **A tangent arc from a line's end:** the Tangent arc tool (T). The first click must snap to the end of a line or an
+  arc (else nothing happens); the second is where the arc ends. The arc leaves along the line (an arc's end: on round
+  it), its centre on the square to that direction at the point equidistant from both ends; it's written
+  counter-clockwise as Kerf takes arcs, so one turning right runs from its far end back. Added with `coincident` at the
+  start and `tangent LINE ARC`, joined at the far end if that snapped; the tool carries on from the far end, as a line
+  chain does. A point straight on along the line (within about 0.06°) has no arc, so the click waits. The preview
+  shows the arc to come.
+- **Faces keeping up with a drag:** each drag step's faces are worked out off the UI thread from that step's solution,
+  with the same call the row's result uses (`ConstrainedSketches.Faces`, Kerf's `MakeRegions`), so they're what
+  letting go will give; steps that come while one is being worked out are skipped, not queued. They stand in for the
+  row's faces until the row is worked out again, and are dropped if that starts first. A step whose curves enclose
+  nothing Kerf can make faces of says so on the view's status line, in the error colour, rather than keep showing the
+  last faces as if they were right.
+- **A dimension's label placed by hand:** with the select tool, a press on a dimension's value (its pill, as drawn;
+  before the geometry under it) drags the label, nothing solved; letting go writes `label (dx, dy)` into the
+  dimension's line of the drawing, before any value (`length bottom label (0, -8) = width`), one undo step. The offset
+  is from the middle of what it measures (a circle's or arc's centre), so the label follows the geometry. The
+  dimension line goes with it: along a length or distance, to the label's distance from what it measures, reaching
+  along to it past an end; a horizontal or vertical distance at its level; a radius or diameter pointing at it, out to
+  it beyond the rim. Drawings from before have no labels and read as they did; `label` followed by anything but a
+  bracket is left alone, as it may be an entity's id; a label on what isn't a dimension, or one that isn't an offset,
+  is an error naming the line. The C# export leaves labels out: they're the view's, not Kerf's.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the Sketch's id is **`sketch.drawn`**, as it has been called Sketch since 0.2 (the id was kept
+so 0.1's files would open). An arc's dimension is **Arc angle** (`dimension.arc-angle`, written `arc-angle ARC` in a
+drawing) and an arc's named value its **`angle`**, since Sweep is the feature. Helix is `curve.helix`, in the
+**Curves** category with Regions.
+
+*As built (editing a sketch in the view, the roadmap's phase 2, 20 November 2026; proposed, for the directing session
+to settle):* what a newcomer did in the side panel is done on the drawing. No change to the file or to what a sketch
+takes.
+
+- **A dimension typed over where it's drawn.** Double-click a dimension's value, or select it (a click on its value
+  selects it) and press Enter, or choose **Change value** on the toolbar beside it (or the palette, which says why where
+  no one dimension is selected): a box opens on the value, all of it selected, showing it as the inspector does (a number
+  in the unit a bare number typed there gets, that unit beside it; anything else in full; a driven dimension what it
+  measures as the app shows a computed value elsewhere, as the measure tool does: millimetres and degrees to four
+  places, inches to six, so the solver's noise never shows as a size, and Enter with it unchanged writes nothing). It's typed into a real text box (C15). What's typed is read by the
+  inspector's own path (`Typing`, which the inspector now calls too: `Expressions.ParseField` from the dimension, of its
+  kind), so a number keeps its unit as typed, a bare length is in the document's unit, and a name or a sum is taken
+  where the inspector takes one. Enter keeps it, one undo step; Enter with the text as it opened changes nothing, so a
+  driven dimension opened and closed stays driven. Esc, or the focus anywhere else, leaves it as it was (a click on the
+  view, which closes it, keeps the bar's "Nothing was changed"; a click on the box itself keeps it open, the caret there). What can't be
+  read, or a value the sketch with it would fail with or would hold twice (judged as a constraint is, below: solved
+  with it first, the other results standing in as they are), is said in the box, and the sketch is left as it was. A
+  value typed into a driven dimension makes it drive, and the bar says so.
+- **Sizes typed while drawing.** Once a shape has its first click, a figure typed starts its size, as the app speaks of
+  it: a line's **length**, a rectangle's **width** then (Tab) its **height**, a circle's **diameter** (as the Circle
+  starter and the palette size one), an arc's **radius**; shown beside the pointer, the preview drawn at that size.
+  Enter places it towards the pointer (a line squared as a click would be; a rectangle's corner on the pointer's side,
+  its height the pointer's until one is typed; an arc's start, its radius held when its last click comes) and adds the
+  dimension that holds each size, its value as typed (read as above), in the same undo step, so what was typed stays
+  true; never taken for the same point clicked twice, however small. Esc lets go of the size, then the shape; what can't
+  be read, or nothing or less, is said beside the pointer, and a size bigger than the printer's bed (when it's shown),
+  else a hundred times what's drawn (or a metre), is warned of there, the maker free to go on.
+- **Inference while drawing and dragging.** A click snaps, in this order, to a point within 8 pixels (joined:
+  coincident), a line's or an arc's middle (`midpoint`), the sketch's own origin with no point there
+  (`coincident … origin`, C20; `fix … at (0, 0)` before F11's review), or the nearest point along a line, circle or arc
+  (`on`); a line drawn is made horizontal or vertical within 4° as before, else
+  perpendicular, parallel or tangent (within 4°) to the line or arc whose end it starts from, else perpendicular or
+  parallel to the nearest line within 40 pixels of its end. Each inferred constraint is judged before it's offered, in
+  that order (the joins, then the direction), as inferred (`SketchCommands.Judge`, below): **what Swarf infers is only
+  ever added as it is, and only where it leaves no warning behind.** One that would make a solved sketch fail, that is
+  wholly or partly redundant, that would leave any other warning Kerf didn't give before, or where Kerf can't count the
+  freedoms for certain (below), is neither shown nor added (`SketchCommands.Admitted`, asked once a graph and shape, as
+  where the pointer is doesn't change the answer); nothing is ever substituted for it, and nothing the maker has is
+  taken away for it. The preview shows what the click will add as a note each, a symbol and a word ("● End", "M
+  Midpoint", "On", "+ Origin", "⊥ Perpendicular"), and the click adds exactly those. A single point dragged and let go
+  where a click would snap is held there the same way, in the move's undo step, never snapping to the points joined to it
+  (always where it is), so a polyline's end or a rectangle's corner joins what it's dropped on; where that join isn't
+  clean, the point is only moved, and the preview says so before the drop, a few words where the join would be with why
+  and what to do ("Moved, not joined: part of it holds already. Choose Coincident to add it"; it would clash; it would
+  leave a warning; Kerf can't be sure here), nothing where the join already holds. So a click or a drop adds exactly what
+  its preview showed. **Alt** held infers nothing.
+- **Every constraint from the canvas.** One table (`SketchCommands.Relations`) holds every constraint and dimension
+  Kerf's solver supports that a drawing can say (all but the ellipse's radii, as a drawing has no ellipses), each with
+  every selection Kerf's equations.md gives it (a test lists them itself, kind by kind and selection by selection), its
+  name and the symbol the view marks it with (`SketchView.Symbols`: each in the app's typeface, the only one the browser
+  has, or drawn by the viewer as lines, C17: ◎, ∈, ⚓ and ⌀, which Inter hasn't got and the browser drew as empty boxes,
+  are ○, On, Fix and Ø, and ⊥ and ∥ are drawn; a test keeps every symbol drawable, the measure tool's too); the toolbar
+  beside the selection offers each that fits, as its symbol and its name, and the palette lists them all while a sketch
+  is drawn ("Constrain: Parallel", "Dimension: Arc angle"), by name, which is their keyboard route. Added by this:
+  symmetric (two points about a line or a point), the horizontal and vertical distances, the distance between two lines,
+  On within its ends, the arc angle, a midpoint on an arc. One that doesn't fit what's selected says what it needs.
+  **Distance between two lines** is offered only between lines parallel within the solver's tolerance (each one's far
+  end within `ConstrainedSketch.Tolerance` of the other's line, measured from its start), as Kerf's Distance(L₁, L₂) is
+  L₁'s start from L₂'s infinite line, which between lines that aren't parallel depends on which was picked first and is
+  no gap a maker would know; for lines that aren't, it says they must be and how (choose Parallel, or dimension from an
+  end). Where nothing holds the lines parallel, Parallel is added with it in the same step, and said: a newcomer who
+  asks for the gap between parallel lines expects it to stay a gap.
+  **How one is judged** (`SketchCommands.Judge`): the sketch is solved with it first; one that would make a solved sketch
+  fail, or that is wholly redundant (it takes away no degree of freedom: it already holds), isn't added and says why, in
+  the bar above the view with its icon. **What the maker chooses** (a constraint from the toolbar or the palette) that
+  takes away a freedom is added even where Kerf calls part of it redundant (Kerf's "partly redundant", told only in its
+  message's words, so Swarf tells the two apart by the degrees of freedom). As Kerf would warn of that for as long as the
+  sketch has it, a standing warning for doing the natural thing, what isn't redundant of it is added instead where it can
+  be said (Collinear on lines that share a point is Parallel, which with that point is in line; the bar says what's so,
+  "the lines are joined" or "b.start is already on a"), else a constraint (never a join or a dimension) that it makes
+  wholly redundant is taken away in the same step (the On that a Fix on a point on a fixed line now holds), and only
+  failing both is it added as it is, Kerf's warning standing, the bar saying so and why (what it repeats is a join or a
+  dimension, which is never taken away). **A constraint taken away is named by what it held** ("On: p on l",
+  "Horizontal: a"), never by Kerf's id, which is its kind and a count, so the next of its kind takes the id once it's
+  gone; and it **waits in the banner** until dismissed (C15), with **Put back**, which writes its line back as it was,
+  one undo step, saying whether the sketch then warns of what's held twice, or why it can't (its sketch gone, what it
+  held changed) or needn't (it's there again). No message in sketch mode names a constraint by an id a change has made
+  untrue: refusals quote Kerf of the sketch as it still is, and a partly redundant constraint added quotes Kerf of the
+  sketch it's in. **Under uncertainty, nothing clever:** where the solve before, after or on trial carries Kerf's
+  `sketching.ambiguous` (curves that only just touch, whose freedoms it counts but can't be sure of), Swarf neither
+  substitutes, nor takes away, nor refuses as already holding (nor refuses a dimension's typed value as repeating a size):
+  what was chosen is added as chosen, Kerf's warnings standing, said; for inference, nothing is offered; and the bar's
+  count says "not certain", with Kerf's words. A clash, which fails the solve outright, is refused whatever Kerf can
+  count. A dimension of a size already held is added driven, and said, rather than as a redundant second hold.
+- **"N free" is a button.** The bar says how the sketch stands: "2 free" (its tip: "Not fully constrained: 2 degrees of
+  freedom left"), "Fully constrained", "Nothing drawn yet" (nothing but points held where they are), or "Not solved"
+  with its icon. Clicked, it selects what Kerf says can still move (`SketchSolution.FreeEntities`), drawn still in the
+  free style with only its grips for the selection, and draws a double-headed arrow at each point along each coordinate
+  Kerf says is free (x across, y up and down, a radius out from its centre), a fixed size on screen, drawn again as the
+  camera moves. Kerf gives each free coordinate on its own, not the motions
+  they make together, so a point that can only slide along a slanted line shows both arrows; the bar says so. With
+  nothing free it says so; not solved, it selects the entities in conflict and says the solver's words; a count Kerf
+  made without naming what's free is said as that.
+- **The sketch's lines, never told by colour alone**, in either theme: held heavy (3.5 pixels), free light (1.75),
+  construction dashed long, the preview dotted, a conflict heaviest (5), worth-a-look heavy and dashed, a dimension's
+  lines fine, what's selected heavy with grips at its points. A legend in the view's bottom left, as the problem marks'
+  is (C24), has a line for each kind drawn now, its swatch drawn as those lines are, with its words, and while what's
+  free is shown, what its arrows mean.
+
+*As built (the sketch tools every rival has, the roadmap's phase 2, 20 November 2026; proposed, for the directing
+session to settle):* no change to the file: every tool makes only entities, constraints and dimensions a drawing already
+has, and edits the sketch's nodes directly, one undo step. Each shows what its next click will do in the preview, drawn
+from the lines it would add (`SketchCommands.Outline`), and says in the bar what it added.
+
+- **The tools and their keys** (`ModelView.SketchTools`, one table for the bar, the keys and the palette): a tool's
+  letter is its first, else one in its name; a second way to draw a shape is its letter with Shift. New: **Centre
+  rectangle** (Shift+R), **Three-point arc** (Shift+A), **Fillet** (E), **Mirror** (I), **Trim** (X), **Extend** (D).
+  A tool's letter is taken only where the view has the keys and no size is being typed (`ModelView.SketchKey`, with the
+  sizes), so `MainView.OnKey` no longer lists them. Every tool is in the palette as **Sketch: Fillet** and so on (other
+  programs' words in `PaletteSynonyms`); chosen outside sketch mode, it opens the selected sketch (or the nearest above)
+  first, or says there's none. The bar's tools wrap onto a second line in a narrow view; a tool's own choices (a
+  polygon's sides, which way round its circle; Mirror's axes) are in its second row.
+- **Three-point arc:** start, end, then a point it passes through (Kerf's arcs run counter-clockwise, so the arc is
+  written from whichever end makes that so). Three in line, or the end on the start, has no arc: the click waits. With
+  its ends placed, a typed **Radius** gives the arc of that size through both ends, the shorter way, bulging to the
+  pointer's side, held by a radius dimension; less than half the chord is said, and so is one so large for its ends
+  (over about 125 times the chord) that the arc would be all but straight, with the largest that works.
+- **Centre rectangle:** the centre, then a corner: the rectangle's four lines as a corner rectangle's, a construction
+  point at the centre, and Symmetric of two opposite corners about it, so a width or height dimensioned later keeps it
+  centred. Typed width and height as a corner rectangle's (Tab between). Four freedoms, two once the centre snaps.
+- **Polygon, any number of sides:** 3 to 64 (`SketchMode.Sides`, kept from one polygon to the next), typed before the
+  centre is placed (the size box's **Sides**), stepped with + and −, or set in the bar. Regular, held so by what the
+  maker can see and delete: equal sides, corners On a construction circle. **Round the circle** (`Circumscribed`): the
+  second click is a side's middle, and a second construction circle, Concentric and Tangent to the first side, is the one
+  its sides touch (sides tangent to one circle and equal aren't enough: with an even number of sides they'd lean into a
+  rhombus). A typed size is that circle's **Diameter** (across the corners, or the flats). Four freedoms: where, how
+  big, which way round. Replaces the six-sided polygon the tool drew.
+- **How an editing tool's change is kept** (`SketchCommands.Commit`): its change is written to the nodes (every entity
+  first drawn where the solve put it; new entities placed before the first constraint, so every reference is to a node
+  above it), then solved as the evaluator will (`SketchCommands.EditRefused`, which tests reach directly). One that
+  would leave a solved sketch failing, holding anything twice, with any warning it didn't have, or where Kerf can't
+  count the freedoms for certain, is refused, the sketch as it was: an editing tool never leaves the sketch
+  over-constrained. So is one whose sketch Swarf couldn't build at all: never kept unjudged. **A refusal is in the
+  maker's words:** first what wasn't done and what to do, each constraint named by what it holds (`Tangent: h and
+  arc1`), never by Kerf's id; Kerf's own words are its detail (`SketchSaid.Detail`), shown as the bar's tip.
+- **What a tool holds between clicks** (what Mirror is to copy, Fillet's corner or first line, a drawing tool's
+  clicks, a size typed for the shape, the selection, the dimension being typed over) is checked against the sketch
+  whenever the graph changes under it, by undo, redo, a reload or an edit from the inspector or an assistant
+  (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): kept where Kerf's id still names the
+  same node (a point, where its entity still has that point), else dropped. A tool that loses what it was working on
+  starts again, said in the bar ("Fillet started again: line2 is no longer in the sketch"); Mirror left nothing to copy
+  goes back to selecting. Nothing in sketch mode asks Kerf for an entity or a point by an id held from an earlier
+  sketch without checking it's there (Kerf throws for one it hasn't got).
+- **Fillet:** a corner (a point where exactly two drawn lines end: construction lines ending there, such as one a
+  fillet kept, are helpers and aren't counted unless nothing else ends there) or two lines clicked; then a radius,
+  dragged (as far from the corner as the click, the arc meeting each line that far along) or typed. The arc is joined
+  to both lines and Tangent to each, the lines shortened to meet it, its radius held by a dimension. With the lines
+  joined at the corner before, the sketch keeps the freedoms it had; two lines that weren't joined are joined through
+  the arc, which holds them more. **Nothing is left pointing at the corner that's gone:** what joined the lines there (a
+  Coincident of their ends, or an On of one's end on the other, said) is the arc's join now; anything else on either
+  corner end (a dimension to it, a fix, a join to a point) moves to a construction point where the lines met, named
+  for them (`bottom_right_corner`), On both lines, two that say the same there kept once; and what meant a whole line
+  (its Length, Equal to another line, a Midpoint of it, a point On it within its ends, a Fix of it) moves to a
+  construction line that is the line as it was (`bottom_as_was`), its far end joined to the line's, its corner end where
+  the lines met, which is then the corner point. So a dimension keeps its value and its meaning. What moved is said in
+  the banner, each by what it held, until dismissed (`SketchLost.Account`), with Undo the fillet, as the bar's words go
+  at the next click. A corner already rounded (clicked where it was, on its arc, or by its two lines) says to change
+  that fillet's radius instead. A radius that doesn't fit (the largest is the shorter line's reach times tan of half the
+  angle), lines that are parallel, cross, or run on straight, are refused, saying so; so is a corner where other than
+  two lines end, in words that read ("three lines end here: a, b and c").
+- **Mirror:** what's selected (a line's end stands for its line; nothing selected is refused, saying what to do), about
+  a line clicked or the X or Y axis (a fixed construction line drawn along it). Each copy is held Symmetric to its
+  original about the line: a point by Symmetric; a line by both ends; a circle by its centre and Equal. An arc's copy
+  turns the other way, so it's held by its ends, each Symmetric to the original's other end, and Equal; where Kerf can't
+  hold that cleanly (a half circle, whose centre its ends and radius don't place to first order), by its centre and one
+  end, its sweep left free, and the bar says so. Dimensions and constraints aren't copied: the copies follow the
+  originals. Afterwards the copies are selected, with Select.
+- **Trim:** a click on a line, arc or circle takes away the piece between the places it's cut by the others
+  (construction included), or between a cut and its end. A line or an arc cut on one side of the piece is shortened; on
+  both sides, split, the part beyond a new entity held Collinear (or Concentric and Equal) with it, and Fixed instead
+  if the original was fixed whole; what has its meaning at the far end goes with that end to the new part, a tangency
+  to a curve that ends there included (Kerf holds it at the shared point: a rounded rectangle's side, a slot's). A circle becomes the arc left, the same node (its name, and all that held the circle:
+  none of it was about ends). A curve cut nowhere goes whole. Each new end is joined where it lands: Coincident at
+  another's end (an On that held that end on this curve goes, as the join holds it, said), else On. A curve fixed whole
+  isn't joined (the fix holds its new ends where they are; a join would hold them twice), said. **What can't be kept is
+  taken away and said:** a constraint or dimension on the end that's gone, a Length, an Equal of lines, a Midpoint, an
+  Arc angle, a point On within the piece taken away, a Distance between lines measured from a start that moved; what
+  refers to the end now the new part's is moved to it. Each
+  taken away is named by what it held, its value as written (`Length: h = 40 mm`), never by Kerf's id, in the banner
+  until dismissed (`SketchSaid.Lost`, `MainView.ShowLost`), with **Undo the trim**, which undoes it while it's still
+  the last change and says so otherwise.
+- **Extend:** a line's or an arc's end nearest the click is carried on, along the line or round the circle, to the
+  nearest thing it meets, construction lines included (a centreline is a wall like any other), and joined there
+  (Coincident at an end, else On). The preview draws the extension to where it will stop and says what it stops at,
+  construction or not (`SketchCommands.ExtendStop`). An end something holds, or what depends on where the ends are (a
+  Length, an Equal of lines, a Midpoint, an Arc angle, a Fix of it, a Distance between lines measured from the start
+  carried on), would be parted from, fight, or quietly move what holds it: refused, naming each by what it holds.
+- **What depends on a curve's extent** (Kerf's `sketching/docs/equations.md`), for Trim and Extend: carrying an end
+  along its line or round its circle keeps the line or circle, so On (not within), Horizontal, Vertical, Parallel,
+  Perpendicular, Collinear, Angle, Tangent (a distance from the line or circle), Symmetric about it, a Distance from a
+  point to it, Concentric, Radius and Equal radii hold as they did, and nothing moves. What reads the ends doesn't: a
+  constraint on the end itself; Length and Equal lengths (|B − A|); Midpoint ((A + B)/2, or an arc's bisector of its
+  ends); Arc angle; a Fix of the whole; a Distance between two lines that aren't parallel, which Kerf measures from the
+  first one's start; and a tangency held at a shared end. Extend refuses each; Trim takes each away and says so, or
+  (the far end of a split) moves it with its end; an On within the ends still holds when an end is carried on.
+- **Not built:** pattern and offset within a sketch. A pattern whose count stays live, or an offset held by one
+  dimension, would need a node of their own in the file; without one, a pattern can be held copy by copy (a
+  construction line from each point to its copy, Parallel and Equal to one step line whose length is the spacing, an
+  arc's end left free as Mirror's half circle is), its count fixed once made. Ellipses and splines need new kinds of
+  entity, so new nodes and a new form in the file.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10 and D12, pull request F9, 20 November 2026):
+**one Place, and one frame for a face.** Place on a plane and Place on a face are one **Place** (`sketch.place`): a
+sketch and a plane (C10), which may be a standard plane moved along its normal, a plane node, or a flat face. This
+replaces the bullet "Planes" above: an offset is a plane's Distance (`XY + 5 mm`), and a face is no longer placed at its
+centre, turned as Kerf chooses. **A face's frame** (`Planes.FrameOf`, one function in Core) is the plane Swarf gives Kerf
+wherever a face stands for one, never Kerf's `new Plane(face)`: its normal is the face's, out of the solid; its origin
+the model's origin dropped onto the plane; on a face nearer flat than upright (|n · Z| ≥ cos 45°, less 1e-9, so a face
+at 45°, an ordinary chamfer, is always on this side, whatever its last bit and so whatever the chamfer's size) X is the model's X
+dropped onto the plane and Y = n × X, and on any other Y is the model's Z dropped onto the plane and X = Y × n. A box's
+top, front and right faces are XY, XZ and YZ moved along their normals; every side face stands upright; resizing or
+filleting a face doesn't move its frame, only moving its plane does; there is no knife-edge at a level or upright face,
+and the frame changes rule only where a face crosses 45°. **A frame that turns warns:** a selection of one flat face
+remembers its frame's X and normal with what it selected when made (`fx`, `fn` in the fingerprint, until F5 gives
+`expect` its own form). If the normal has turned by more than 30° (the face flipped over, or tipped), the selector warns
+that the face now faces another way; otherwise, if after the old frame is carried onto the new normal by the smallest
+turn X has turned by more than 30°, it warns that the frame has turned in its plane; either as any changed selection
+does. So **sketches placed on faces land differently** from
+before: over the model's origin, not the face's centre, which Plane of a face's `centre` origin gives where wanted.
+*(F5, 20 November 2026: the frame's two directions are now `expect`'s `frame`, `{"x": […], "normal": […]}`, with the
+same test, C14.)*
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12 and D13, pull request F10, 20 November 2026): the
+bullets **Planes** and **Extrude both ways** above are replaced. Sketches are still drawn about the origin in XY; a
+**solid primitive** (Box, Cylinder, Sphere, Cone, Torus, Wedge) **stands on the XY plane, centred over the origin**,
+its **Origin** `base`, as a part stands on a printer's bed, or is centred on the origin with Origin `centre`, by
+Kerf's own alignment (`Alignment`), which the export writes. Round ones are sized by **diameter**, the size callipers
+measure and screws are named by: a Cylinder's and a Sphere's Diameter, a Cone's Diameter (at the bottom, `diameter`)
+and Tip diameter (`tip`), a Torus's outside Diameter (`diameter`) and Tube diameter (`tube`), a Helix's Diameter. (F10's
+review: the Cone's names were `bottom` and `top`, which were radii before, and the Torus's `ring`, through the tube's
+middle, which no calliper measures.) A new Split's plane starts through the middle of the solid, since XY is the bottom
+of every part on the bed (C11). A fillet's and a rounded corner's stay
+radii, and so do a sketch's circles and arcs, which are where the solver put them (D13). Extrude's Extent is One way or
+Symmetric, the whole distance (C22). Move, Rotate, Join, Cut, Intersect and Offset work on sketches as on solids, one
+operation each (C11).
+
+**C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
+the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
+**Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
+Pattern take the same choice when they arrive. Union, Cut and their "all" forms stay, for combining any solids.
+
+- **The target is an argument you can see, never a guess.** A new row (from the palette, from picks, or added by an
+  assistant) follows its faces or sketch back to a solid, through selectors and sketches placed on a face. If it
+  finds one, that solid is the target and the row joins; if not, it stays a new solid for the maker to choose.
+  Choosing Join, Cut or Intersect on a row with no target fills one in the same way, in the same undo step.
+- **Cut and Intersect go into the material:** against the faces' normals, or the sketch plane's normal (into the
+  face the sketch is on), so the distance is a depth. A negative distance goes the other way, and zero is an error.
+- **Loud:** the Booleans' checks apply, worded for the feature. A join that doesn't touch its target makes separate
+  solids, a cut that removes nothing does nothing, and an intersection can be empty: each is a warning. If the
+  combining fails, the error says the feature itself worked.
+- **Copies** (mirror and patterns): the target a new row finds is the solid it copies, so it joins it: half a part
+  mirrored becomes the whole; a pattern's copies become one part. For holes, Cut with the plate as the target.
+- **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
+  needed and the operations' versions are unchanged.
+- **Export:** the feature's Kerf call combined with the target's, as the row combines them:
+  `box1.Subtract(Extrude(…, -4.0).Value).Value`.
+- **Holes** (release 0.1.0, B11) always cut, so they have no Result; their solid is filled in the same way, from the
+  face their points' sketch is placed on (`Parameter.FilledFromSketch`). Each hole goes into the face of the solid its
+  point lies on, along that face's normal, so no direction is chosen: a point off the solid, or on an edge between
+  faces, is the row's error, naming the point. Standard sizes (M3 to M8) are in one table, `Holes.Screws`, citing the
+  standards; Custom takes them by hand. Sizes that would make another hole than the one asked for (a head no wider
+  than the hole, a counterbore as deep as a blind hole, a countersink cone poking out below one) are refused. The
+  export writes Kerf's hole calls at `HoleLocations(shape, sketch)`, a helper written into the exported class.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D14, pull request F2): the Boolean Union is **Join** (`op.join`), one word for adding a shape to another, as Result
+already says; and the first solid of Join, Cut, Intersect, Union all and Cut all is its **Target** (`target`), the solid
+something is joined to, cut from or intersected with, as a feature's is. Shape stays for what Move, Rotate, Mirror
+and the patterns work on. (Union all, Cut all and the sketch Booleans merge into Join, Cut and Intersect with D12.)
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D13, pull request F3b, 20 November 2026): **a new
+Join, Cut or Intersect takes the right operands:** the node before as its tool, and the nearest solid above the tool
+that isn't on the tool's chain as its target (C7), with Swap in the inspector. It took the node before as its target
+and had no tool. (The empty intersection as an error, also D13's, is F10's.)
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10, pull request F9, 20 November 2026): a new node's
+target is followed back to its solid through a **Place**'s plane where that is a face, and through `plane.offset` and
+`plane.of-face` (`PlaneArguments.Through`), where it went through Place on a face's face. A hole's points placed on a
+face are placed by the face's frame (C20), so a sketch of points drawn about the origin lands over the model's origin.
+Revolve's axis is an axis (C10): X, Y or Z through the origin as before, or an edge, a round face or an axis node.
+
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D12 and D13, pull request F10, 20 November 2026):
+**one Extrude, and Booleans of solids or sketches.** Extrude's `profile` is a sketch or faces (Extrude sketch has
+gone), and its **Extent** is One way (`distance`) or Symmetric (`symmetric`), where Symmetric goes half the distance
+each side, so the solid is the distance long: "Both ways", which went the distance each way as build123d does, has
+gone. Join, Cut and Intersect take two solids or two sketches, and the tool may be a list, folded in one at a time,
+so Union all, Cut all and the sketch Booleans have gone (C11). **An intersection that leaves nothing is an error**,
+`swarf.empty-intersection`, saying what didn't overlap ("The target and the tool don't overlap, so intersecting them
+leaves nothing."), for solids, for sketches and for a feature's Intersect alike, where it was a warning with an empty
+shape passed on; and so is any Boolean of sketches that leaves nothing, as a cut of solids already was. The bullet
+"Loud" above is read with that: an empty intersection is no longer a warning.
+
+*Changed* (owner's decisions on F10's review, 20 November 2026): **what was quiet and wrong after a new Box is loud.** A
+solid with no volume is an error from any operation (`swarf.no-volume`; a circle on XY revolved about Z). A Cut or an
+Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, `swarf.intersect-apart`), as Join's
+`swarf.join-apart` does; so does a Mirror whose copy is the solid itself (`swarf.mirror-same`) and a Split whose plane
+misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
+it isn't read as Extrude's Symmetric.
+
+*Proposed* (21 November 2026, fix/small-loud-fixes; for the directing session to settle): **a pattern that adds
+nothing says so, and a new node works with its defaults or says what it needs.**
+
+- **A pattern's Count of 1 is a warning,** `swarf.pattern-one` ("A count of 1 makes no copies: the pattern is the
+  solid alone."), on both patterns, whatever the Result: the solid alone is still given, combined as the node says,
+  since a count driven by a number may be 1 on purpose, but never in silence. So are copies that all land on the
+  solid (`swarf.pattern-same`: a round part turned about its own axis, a Step of nothing), as Mirror's
+  `swarf.mirror-same` is. A count that isn't whole stays the node's error (`swarf.whole-number`, now "Count must be…",
+  the inspector's word, with what to try); below 1 it is refused before the node runs, as any number out of its range
+  is ("Count must be at least 1; it is 0."). Repeat's count is not a pattern's: 0 runs its nodes not at all, as a C#
+  loop does (C8), and stays as it was. A new pattern after a new Box makes copies that show (a bar three boxes long; a
+  star of six), and says nothing.
 - **A new Revolve starts with an axis in its sketch's plane** (`Parameter.StartsInSketchPlane`, `Planes.AxisToTurn`), as
   a new Split's plane starts through its solid: Z, its default, is square to XY, a new sketch's plane, so a Revolve
   added straight after a Sketch was an error ("Revolve made a solid with no volume") that read like the maker's

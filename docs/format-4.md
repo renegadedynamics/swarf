@@ -1168,6 +1168,14 @@ changes, and found results silent and wrong or empty. Each is now loud, with a c
   XY, its default, is the bottom face of every primitive on the bed, and a split there gave the whole box back. A split
   whose plane doesn't cross the solid warns, `swarf.split-nothing`, naming the plane: when it gives the whole solid back,
   or keeping both, no more pieces than it was given.
+- *Added* (fix/small-loud-fixes, 21 November 2026, proposed in C22's notes): **a new Revolve's axis is its sketch
+  plane's own vertical,** the plane's Y through its origin, on every plane, whatever the sketch is like: `Y` on XY,
+  `Z` on XZ and YZ, `Y through (0 mm, 0 mm, 10 mm)` (an `axis.through`) on a box's top face. Set when the node is made,
+  from the lead's result as it is shown, by the same way in (`Parameter.StartsInSketchPlane`, `Commands.NewNode`);
+  where the sketch isn't known, Z, its default, stands, and on a plane at a slant too, as no axis written in can say
+  that plane's vertical yet. The file holds the axis as given, so no file's meaning rests on the new rule. A sketch
+  whose faces cross the axis is an error before Kerf is asked (`swarf.axis-crosses`), an axis square to its plane is
+  `swarf.no-volume`, and one at a slant warns (`swarf.axis-slant`).
 - **A solid with no volume is an error,** `swarf.no-volume`, from any operation: a circle on XY revolved about Z gave a
   part of volume 0.
 - **A Mirror whose copy is the solid itself warns,** `swarf.mirror-same`: YZ through a box centred over the origin.
