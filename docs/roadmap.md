@@ -380,10 +380,9 @@ the release).
 - **A soak** before the freeze: every example and tutorial put through ordinary parameter changes, counting the
   selector warnings (`swarf.selection-changed` and its kin) and the sketch-following warnings each gives, so the rules
   are judged on real parts before the format is fixed.
-- **A Revolve's axis on a tilted plane.** A new Revolve turns about its sketch plane's own vertical, but on a plane at
-  a slant that vertical lies along no standard axis, and the file can't say it today (`axis.through` takes X, Y or Z;
-  the sketch's own axes, `{"sketch": "y"}`, have room in the file but aren't built). So there the axis stays Z and the
-  result warns `swarf.axis-slant`. Writing it is a format decision, to be taken before the freeze.
+- ~~**A Revolve's axis on a tilted plane.**~~ *Built (F9b, 21 November 2026, draft 14):* an axis can be the sketch's
+  own vertical or horizontal, `{"sketch": "y"}` or `{"sketch": "x"}`, worked out when the node runs, so it follows
+  the sketch onto any plane, a slanted one too; it is the Revolve's default, and `swarf.axis-slant` has gone.
 - **F13, closing the window:** the draft counter goes, the kept files are fixed, the promise is written down. Not to
   be done while GitHub is unavailable: the freeze fixes the kept files, which must first pass on every platform.
 - **F14, the made-by selector step.** Kerf 0.9.0 has the history it is built on (Kerf #88), so it waits on nothing in

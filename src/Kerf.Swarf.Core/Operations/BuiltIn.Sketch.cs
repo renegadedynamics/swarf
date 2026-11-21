@@ -257,9 +257,10 @@ public static partial class BuiltIn
                 return ErrorValue.From(result);
             }
 
-            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong).
+            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong). A sketch's regions lie
+            // where its curves do, on its own plane, which they keep (D10).
             var warnings = Notice.Of(result.Diagnostics);
-            return new SketchValue(sketch) { Warnings = warnings };
+            return new SketchValue(sketch) { Warnings = warnings, Frame = OneFrame(i["curves"]) };
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
@@ -268,6 +269,14 @@ public static partial class BuiltIn
                       "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
                       "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
     };
+
+    // The one plane a sketch, or a list of sketches, lies on (D10): the first's, where every one is on it; none where any
+    // is a curve, has no plane, or lies on another plane.
+    private static Plane? OneFrame(Value given)
+    {
+        var items = given is ListValue list ? list.Items : [given];
+        return items is [SketchValue { Frame: { } first }, ..] && items.All(v => v is SketchValue { Frame: { } other } && Planes.OnePlane(first, other)) ? first : null;
+    }
 
     /// <summary>The curves in a curve (its segments), a sketch (its edges) or a list of them; an error for anything
     /// else, naming it.</summary>
@@ -324,7 +333,8 @@ public static partial class BuiltIn
             }
 
             // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
-            return shape is Sketch s ? new SketchValue(s) : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
+            // Rounded where it lies, so its own plane is the sketch's (D10).
+            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
         Export = e => $"(Sketch)Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]}).Value",
     };
@@ -352,7 +362,12 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch")),
+        // Its own plane goes with it, mapped as its points are (D10): so a Revolve after it turns about its own vertical
+        // where it now is. (Kerf's Location * Plane composes in the other order, right only from XY: the review of F9b.)
+        Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch"))
+        {
+            Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? Planes.Carried(frame, Planes.Placing(i.Plane("plane"))) : null,
+        },
         Export = e => $"new Location({e["plane"]}) * {e["sketch"]}",
     };
 
@@ -439,12 +454,12 @@ public static partial class BuiltIn
             {
                 Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
             },
-            AxisInput("axis", "Axis", "Z") with
+            new Parameter("axis", "Axis", ValueKind.Axis)
             {
-                StartsInSketchPlane = true,
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face. A new " +
-                                "Revolve starts with its sketch plane's own vertical, the plane's Y through its origin: Y on XY, Z on XZ and YZ, and " +
-                                "Y through the face on a box's top face. A sketch that crosses the axis is said, never turned about another.",
+                SketchAxesOf = "sketch", DefaultFrame = Graphs.SketchFrame.Vertical,
+                Documentation = "The axis it turns about: the sketch's vertical (its plane's Y through its origin, the default) or horizontal (X), " +
+                                "which follow the sketch onto any plane; or a fixed one: X, Y or Z through the origin, an axis node, a straight edge, " +
+                                "or a round face. A sketch that crosses the axis is said, never turned about another.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
@@ -455,7 +470,7 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
-                        AtASlant(i, Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
+                        OffThePlane(i, Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 
@@ -465,8 +480,33 @@ public static partial class BuiltIn
     /// <summary>The error of a revolve whose sketch has faces on both sides of its axis, turned past half a turn.</summary>
     public const string AxisBothSides = "swarf.axis-both-sides";
 
-    /// <summary>The warning of a revolve whose axis is at a slant to its sketch's plane.</summary>
-    public const string AxisAtASlant = "swarf.axis-slant";
+    /// <summary>The error of an axis that is a sketch's own (its vertical or horizontal) where the sketch it is given has no
+    /// plane of its own to take one from: sketches on different planes combined, or regions of curves that are no sketch
+    /// (a sketch's plane travels with it everywhere else: D10).</summary>
+    public const string NoSketchPlane = "swarf.no-sketch-plane";
+
+    /// <summary>The warning of a revolve about a fixed axis that doesn't lie in its sketch's plane (at a slant to it, or
+    /// beside it off the plane): the sketch is swept round a line outside it.</summary>
+    public const string AxisOffThePlane = "swarf.axis-off-plane";
+
+    // A revolution about a fixed axis that isn't in the sketch's plane: Kerf makes it, a skewed or hollow solid, which a
+    // maker who chose Y for "up" on a tilted face didn't mean, so it is never made in silence (the review of F9b). The
+    // sketch's own axes are always in its plane; an axis square to it is the no-volume error before this.
+    private static Value OffThePlane(Inputs i, Value made) =>
+        made is PartValue && i["axis"] is AxisValue { Said: null } && i["sketch"] is SketchValue { Frame: { } plane } && !Planes.InPlane(i.Axis("axis"), plane)
+            ? made with
+            {
+                Warnings =
+                [
+                    .. made.Warnings,
+                    new Notice(AxisOffThePlane, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, doesn't lie in the sketch's plane, so the " +
+                                                "sketch is swept round a line outside it.")
+                    {
+                        Try = "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in the inspector, which lie in its plane wherever it is.",
+                    },
+                ],
+            }
+            : made;
 
     // An axis Revolve can't turn the sketch about, said in the inspector's words before Kerf is asked: one square to the
     // sketch's plane turns it only within that plane, so makes no solid (Kerf would give a solid of no volume, which
@@ -480,7 +520,7 @@ public static partial class BuiltIn
         }
 
         var axis = i.Axis("axis");
-        var named = Planes.Describe(axis, NumberUnit.Millimetre);
+        var named = Named(i);
         if (Planes.SquareTo(axis, sketch))
         {
             // The plane by name only where it has one the inspector shows (XY, XY + 10 mm); a face's plane is "its plane".
@@ -510,49 +550,62 @@ public static partial class BuiltIn
             : null;
     }
 
-    // A revolution about an axis at a slant to the sketch's plane: given, as Kerf made it, but never in silence, as no
-    // lathe section means one (a new Revolve on a plane at a slant keeps Z, as no axis written in can say that plane's
-    // own vertical yet).
-    private static Value AtASlant(Inputs i, Value made) =>
-        made is PartValue && i["sketch"] is SketchValue { Frame: { } plane } sketch && Planes.AtASlantTo(i.Axis("axis"), sketch)
-            ? made with
+    /// <summary>
+    /// The error of one of a sketch's own axes where the sketch has no plane of its own (D10): sketches on different
+    /// planes combined, or regions of curves, which lie on no plane a Sketch was drawn on. Said in words true for that,
+    /// with advice that works: where its faces all lie in one plane after all, the fixed axes in it that it lies to one
+    /// side of, worked out from where they lie; where they don't, that a revolution turns a sketch on one plane.
+    /// </summary>
+    public static ErrorValue NoPlaneOfItsOwn(string input, string words, string from, SketchValue sketch)
+    {
+        var faces = sketch.Sketch.Faces();
+        var guess = faces.Count > 0 ? Planes.FrameOf(faces[0]) : null;
+        var flat = guess is { } g && faces.All(f => Planes.FrameOf(f) is { } other && Planes.OnePlane(g, other));
+        var message = $"The {input} is {words}, and {from} has no plane of its own to take it from: it is made " +
+                      (flat ? "of curves or sketches whose own planes aren't kept, so which way is up in it isn't known." : "of sketches on different planes, so it lies on no one plane.");
+        if (!flat)
+        {
+            return new ErrorValue(NoSketchPlane, message)
             {
-                Warnings =
-                [
-                    .. made.Warnings,
-                    new Notice(AxisAtASlant, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, is at a slant to the sketch's plane, " +
-                                             "so the sketch is turned at a slant to it.")
-                    {
-                        Try = ChooseAnother(sketch, plane, i.Axis("axis")),
-                    },
-                ],
-            }
-            : made;
+                Try = "A revolution turns a sketch that lies on one plane: combine only sketches drawn on the same plane, or revolve each sketch on its own.",
+            };
+        }
 
-    // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows;
-    // where none of X, Y and Z will do, the plane's own vertical, which an Axis through a point node gives.
+        var on = sketch with { Frame = guess };
+        var works = Planes.StandardAxesIn(guess!).Where(k => AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, on) && !Planes.BothSides(a, on)).ToList();
+        return new ErrorValue(NoSketchPlane, message)
+        {
+            Try = works.Count > 0
+                ? $"Choose a fixed {input} in the inspector: {string.Join(" or ", works)}, which {(works.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side."
+                : $"Choose a fixed {input} in the inspector that lies in the sketch's plane with the sketch to one side: a straight edge, or an axis node.",
+        };
+    }
+
+    // An axis as the inspector names it: one of the sketch's own by its words ("the sketch's vertical"), any other as it
+    // reads (Y, Z through (5, 0, 0) mm).
+    private static string Named(Inputs i) =>
+        i["axis"] is AxisValue { Said: { } said } ? said : Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre);
+
+    // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows:
+    // the sketch's own first, which follow it onto another plane, then the standard axes that aren't one of those lines.
     private static string ChooseAnother(SketchValue sketch, Plane plane, Axis current, bool lower = false)
     {
         var start = lower ? "choose another Axis in the inspector" : "Choose another Axis in the inspector";
-        var now = Planes.Describe(current, NumberUnit.Millimetre);
-        var beside = Planes.StandardAxesIn(plane).Where(k => k != now && AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch)).ToList();
+        bool Works(Axis a) => !Planes.SameLine(a, current) && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch);
+        var own = new[] { Graphs.SketchFrame.Vertical, Graphs.SketchFrame.Horizontal }.Select(f => (f.Words, Axis: Planes.OwnAxis(plane, f.Part))).ToList();
+        var beside = own.Where(o => Works(o.Axis)).Select(o => o.Words)
+            .Concat(Planes.StandardAxesIn(plane).Where(k => AxisValue.Named(k)!.Axis is var a && Works(a) && !own.Any(o => Planes.SameLine(o.Axis, a))))
+            .ToList();
         if (beside.Count > 0)
         {
             return $"{start}: {string.Join(" or ", beside)}, which {(beside.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side.";
         }
 
-        if (Planes.OwnVertical(plane) is { } vertical)
+        // None the sketch lies beside yet (a circle about its origin): the first of its own that it isn't now, which will
+        // do once the sketch is moved to one side.
+        if (own.FirstOrDefault(o => !Planes.SameLine(o.Axis, current)) is { Words: { } next })
         {
-            var (key, through) = vertical;
-            if (through is null && key != now)
-            {
-                return $"{start}: {key}, which lies in the sketch's plane, once the sketch is to one side of it.";
-            }
-
-            if (through is { } q && $"{key} through ({NumberValue.Format(q.X)}, {NumberValue.Format(q.Y)}, {NumberValue.Format(q.Z)}) mm" is var own && own != now)
-            {
-                return $"{start}: one in the sketch's plane with the sketch to one side, such as {own}, which an Axis through a point node gives.";
-            }
+            return $"{start}: {next}, which lies in the sketch's plane, once the sketch is to one side of it.";
         }
 
         return $"{start}: one in the sketch's plane that the sketch lies to one side of, such as a straight edge or an axis node.";

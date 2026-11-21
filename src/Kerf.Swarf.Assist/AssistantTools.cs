@@ -225,6 +225,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             parts.Add($"default {p.Shown(value)}");
         }
+        else if (p.DefaultFrame is { } frame)
+        {
+            // One of the sketch's own axes (D10): worked out from the sketch's plane when it runs, so it follows the sketch.
+            parts.Add($"default {frame.Text} ({frame.Words}: its plane's {(frame.Part == Core.Graphs.SketchFrame.VerticalName ? "Y" : "X")} through its origin, " +
+                      "on whatever plane the sketch is); sketch vertical and sketch horizontal follow the sketch, X, Y, Z and the rest stay put");
+        }
         else if (p.Lead)
         {
             parts.Add(Chain.IsSelection(p.Kind)
@@ -278,8 +284,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
                 ? NodeText.Argument(Graph, Registry, id, a, p, nameBefore: true)
-                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Optional ? "not given" : "MISSING";
-            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}"
+                : p.DefaultFrame is { } frame ? $"not given: its default, {frame.Text}"
+                : p.Optional ? "not given" : "MISSING";
+            // One of the sketch's own axes says where it is now, as the inspector does (D10), beside what it is given, so
+            // what is given reads back as it is.
+            var now = (a ?? p.DefaultFrame) is SketchFrame { IsAxis: true } own && PlaneArguments.Derived(workspace.State, id, own) is { } line
+                ? $"now {Planes.Describe(line, Graph.Settings.Length)}; "
+                : "";
+            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({now}{ParameterLine(op, p)})");
         }
 
         text.Append(Detail(workspace.State.ResultOf(id)));

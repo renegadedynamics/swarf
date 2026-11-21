@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 13;
+    public const int Draft = 14;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -310,7 +310,8 @@ public static class GraphFile
                 w.WriteEndObject();
                 break;
             case SketchFrame frame:
-                // A sketch's own origin (D11), named from inside it: no node's id, so no walk of references meets it.
+                // A sketch's own origin (D11), named from inside it, or its own axes, named by a node that takes it (D10):
+                // no node's id, so no walk of references meets it.
                 w.WriteStartObject();
                 w.WriteString("sketch", frame.Part);
                 w.WriteEndObject();
@@ -1012,13 +1013,19 @@ public static class GraphFile
 
         if (e.TryGetProperty("sketch", out _))
         {
-            // A part of the sketch's own frame (D11): only its origin so far. Its X and Y axes would be "x" and "y", and
-            // aren't in this version's files, so they are refused as anything unknown is.
+            // A part of the sketch's own frame (D11, D10): its origin, its vertical (its plane's Y) or its horizontal (X).
+            // Where each may go is the check's (GraphCheck): the origin in a sketch's geometry, constraints and
+            // dimensions, the axes in an axis of an operation that takes a sketch.
             Fields(e, where, "sketch");
             var part = String(e, "sketch", where);
-            return part == SketchFrame.OriginName
-                ? SketchFrame.Origin
-                : throw new GraphFileException($"{where}: \"sketch\" names a part of the sketch's own frame, and the only one is \"{SketchFrame.OriginName}\", not \"{part}\".");
+            return part switch
+            {
+                SketchFrame.OriginName => SketchFrame.Origin,
+                SketchFrame.VerticalName => SketchFrame.Vertical,
+                SketchFrame.HorizontalName => SketchFrame.Horizontal,
+                _ => throw new GraphFileException($"{where}: \"sketch\" names a part of the sketch's own frame: \"{SketchFrame.OriginName}\", " +
+                                                  $"\"{SketchFrame.VerticalName}\" (its vertical) or \"{SketchFrame.HorizontalName}\" (its horizontal), not \"{part}\"."),
+            };
         }
 
         if (e.TryGetProperty("node", out _))

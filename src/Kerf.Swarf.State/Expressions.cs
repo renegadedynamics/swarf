@@ -1134,7 +1134,7 @@ public static partial class Expressions
             case Input i:
                 return i.Name;
             case SketchFrame f:
-                return f.Part;
+                return f.Text; // origin, or one of the sketch's own axes as the tools write it (D10, D11)
             case Missing m:
                 return $"(missing: was {m.Was})";
             case LoopVariable v:

@@ -1006,6 +1006,80 @@ all wait on it.
   `new Plane(face)` or `ConstrainedSketch.OnFace(face)`, which choose frames of their own. One function in Core,
   exported as a helper.
 
+*As built (F9b, 21 November 2026; decided by the session directing the work, settled):* **an axis can be one of a
+sketch's own,** the form D11 left room for:
+
+- **`{"sketch": "y"}`, the sketch's vertical, and `{"sketch": "x"}`, its horizontal:** the Y or X of the plane of the
+  sketch the node takes, through that plane's origin, pointing the plane's own way (`SketchFrame.Vertical`,
+  `SketchFrame.Horizontal`, `Planes.OwnAxis`). The spelling is the sketch's origin's (`{"sketch": "origin"}`), one
+  object for the three parts of a sketch's own frame, its key saying whose frame it is; lower case as `origin` is; and
+  `x` and `y` because they are the sketch's own X and Y, which sketch mode draws in and the plane editor and the face's
+  frame (above) name so. It is no reference to a node, so nothing that walks references meets it, and a copy, a paste
+  or a duplicate carries it as it is: it means the copy's own sketch. It is worked out **when the node runs**, from the
+  sketch the node is given as it is then, so an axis given so **follows the sketch** when its plane changes (XY to XZ,
+  onto a face, a face that moves) and a Revolve on a plane at a slant turns about the line up that plane, which no
+  standard axis is.
+- **It is the Revolve's default.** A Revolve whose Axis isn't given turns about its sketch's vertical
+  (`Parameter.DefaultFrame`), and a new Revolve's file holds it written in; Z, the default before, turned a new
+  sketch on XY only within its plane. A fixed axis (X, Y, Z, `axis.through`, an edge, a round face, an axis node) is
+  written as before and stays where it is.
+- **Where it goes:** only in an axis of an operation that takes a sketch as well (`Parameter.SketchAxesOf`, naming
+  that sketch's parameter; the registry checks that it names a sketch of the same operation). The one there is is
+  **Revolve's Axis**. Rotate takes a solid or a sketch as its Shape, and Pattern round a circle a solid, so neither
+  takes a sketch as such; `axis.through`, a selector step's axis and a function's input take none. Anywhere else the
+  form is refused by the check as a file is read ("it names the sketch's vertical, which only an axis of an operation
+  that takes a sketch (a Revolve's Axis) can"), by the evaluator for a graph made some other way (`swarf.sketch-axis`),
+  by the C# export and by the tools, never resolved to another axis. Inside a sketch only the origin is named.
+- **A sketch's plane travels with it wherever that is exact** (*settled*, the session directing the work, on the
+  review of F9b, 21 November 2026; `SketchValue.Frame`). A Sketch's and a Text's result is on its plane. **Kept,
+  unchanged:** by Regions (of one sketch, or a list of sketches all on one plane), Offset, Round corners, and a Join,
+  Cut or Intersect of sketches that all lie on one plane, which keeps the target's. "One plane" is judged by
+  `Planes.OnePlane`: the normals along one line to a part in a billion, and each origin on the other's plane to a
+  millionth of a millimetre. **Carried:** by Move (the plane moved with it), Rotate (turned with it) and Place (put on
+  the new plane). Each is carried by one rule, `Planes.Carried`: the frame's origin and the tips of its X and Y are
+  mapped as the sketch's points are, so the frame stays on the geometry. Its X and Y are where the sketch's own X and
+  Y now point, so its vertical is still the way that was up in it. (Place first wrote `Location(plane) * frame`;
+  Kerf's `Location * Plane` composes in the other order and is right only from XY, so a sketch on XZ placed on YZ
+  turned about its horizontal, called its vertical, in silence. The review found it.) A function's result, a loop's
+  pass, and a list's or a group's node pass the sketch on as any value is passed, with its plane. Mirror and the
+  patterns take solids, so carry no sketch. **None:** only sketches on different planes combined, which lie on no one
+  plane, and regions of curves that are no sketch. An axis of its own is then the node's error,
+  `swarf.no-sketch-plane`, in words true for the case: "… has no plane of its own to take it from: it is made of
+  sketches on different planes, so it lies on no one plane.", or "… of curves or sketches whose own planes aren't
+  kept, so which way is up in it isn't known." Its advice works. Where the faces lie in one plane after all, it names
+  the fixed axes in that plane that the sketch lies to one side of, worked out from where they lie, as
+  `swarf.axis-crosses` works them out. Where they don't, it says that a revolution turns a sketch on one plane: combine
+  only sketches drawn on the same plane, or revolve each on its own.
+- **In the inspector** the Axis list offers **The sketch's vertical** and **The sketch's horizontal** first (the words
+  of the constraints Vertical and Horizontal, which are along the sketch's own Y and X), and the words under it say
+  which line it is now: "the sketch's vertical: Y through (0, 0, 10) mm". The view draws no axis for any axis input, so
+  nothing there changed. **In the tools' text** they are `sketch vertical` and `sketch horizontal` (the inspector's
+  "the sketch's vertical" is read too), printed so they read back, with the line it is now beside them in `describe`;
+  `sketch vertical through (…)` is refused, as moving it through a point would fix it. **The C# export** works it out
+  where the code runs, `SketchAxis(plane, vertical: true)`, from the plane the sketch was put on, so the code turns
+  about the same line as the app at any values of the graph's parameters. It carries the plane as the graph does,
+  through Place, Move, Rotate, Offset, Round corners, Regions, and a Join, Cut or Intersect of two sketches (C9). It
+  also follows a group's or a list's own nodes. Where it can't follow the plane, through a function's input or result,
+  a loop's pass or a branch, it refuses, saying so (*proposed*).
+- **Messages name it in the inspector's words:** "The sketch crosses the Axis, the sketch's vertical: …", and what to
+  choose instead offers the sketch's own axes first ("choose another Axis in the inspector: the sketch's horizontal,
+  which lies in the sketch's plane with the sketch to one side."). An axis square to the plane (`swarf.no-volume`) can
+  only be a fixed one now. **`swarf.axis-slant` is gone,** with what fed it: the add rule (`Parameter.StartsInSketchPlane`,
+  `Commands.InSketchPlane`, `Planes.OwnVertical`), whose axis, worked out once, stayed behind when the sketch moved.
+  *Proposed* (the session directing the work, on the review of F9b, 21 November 2026): **a fixed axis that doesn't lie
+  in the sketch's plane warns,** `swarf.axis-off-plane` ("The Axis, Y, doesn't lie in the sketch's plane, so the sketch
+  is swept round a line outside it."; "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in
+  the inspector, …"). That covers an axis at a slant to the plane, and one parallel to it but off it. Y picked for "up"
+  on a face tilted 30° gave a skewed solid in silence. The sketch's own axes, and a fixed axis in the plane, say
+  nothing. An axis square to the plane is still the `swarf.no-volume` error.
+- **Breaking:** a Revolve with no axis meant Z and means the sketch's vertical; the file is draft 14. Of the kept files
+  only `operations/op.revolve` changed in what it holds (a 40 × 20 rectangle on XY from the origin: `{"sketch": "y"}`
+  where it held `{"axis": "Y"}`, the add rule's, and the same ring, 100,530.96 mm³). No example, tutorial or guide model has a Revolve. The
+  reference's picture of one is now a rectangle drawn on XZ beside its own vertical, turned about its default axis,
+  with a caption that says so. It was a centred rectangle, moved and placed with Z written in. With the plane carried,
+  that rectangle would straddle its own vertical, and say so (`swarf.axis-crosses`, offering Z). The solid is the one
+  it was.
+
 **Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
 circle, `GraphFile.cs`, `CSharpExport.cs`, a plane and an axis editor in the inspector, `ArgumentText` (`XY`,
 `XY + 5 mm`, `Z`, `faces(…)`). **Conventions:** C10, C20 (planes).
@@ -1059,8 +1133,9 @@ nothing more of the format than this.
   for an if, a switch or a loop that reference means "what the block works on", and every walk of the graph counted
   it as a use, so a starter sketch nothing used was used by itself (the review of F11). It is no reference to a node
   now, so nothing that walks references counts it, D2 rule 3 leaves it alone, and a copy or a paste carries it as it
-  is. That form is refused, saying what it is now. **The form allows the sketch's own X and Y axes** to be added
-  later as `{"sketch": "x"}` and `{"sketch": "y"}`, without breaking a file; they aren't built, and are refused. In the
+  is. That form is refused, saying what it is now. **The form allows the sketch's own X and Y axes,** `{"sketch": "x"}`
+  and `{"sketch": "y"}`: *built by F9b* (D10's as built), as an axis of an operation that takes a sketch, and refused
+  inside a sketch, where nothing takes an axis. In the
   text form and the tools it is the name `origin`, which nothing in a sketch may be called (the text form, a rename
   in the graph or the tools, and the reader refuse it). The solve is given it as Kerf's reference geometry, a fixed
   point, only where something holds to it. The starters, a click on the origin in sketch mode and a point let go on
@@ -1702,7 +1777,11 @@ changes, and found results silent and wrong or empty. Each is now loud, with a c
   where the sketch isn't known, Z, its default, stands, and on a plane at a slant too, as no axis written in can say
   that plane's vertical yet. The file holds the axis as given, so no file's meaning rests on the new rule. A sketch
   whose faces cross the axis is an error before Kerf is asked (`swarf.axis-crosses`), an axis square to its plane is
-  `swarf.no-volume`, and one at a slant warns (`swarf.axis-slant`).
+  `swarf.no-volume`, and one at a slant warns (`swarf.axis-slant`). *Replaced by F9b (D10's as built, 21 November
+  2026):* the Revolve's Axis is, by default, its sketch's vertical, `{"sketch": "y"}`, worked out when it runs, so no
+  axis is worked out at the add (the rule, `StartsInSketchPlane` and `swarf.axis-slant` are gone) and the axis follows
+  the sketch onto any plane, a slanted one too. `swarf.axis-crosses` and `swarf.axis-both-sides` stand, naming it as
+  the inspector does.
 - **A solid with no volume is an error,** `swarf.no-volume`, from any operation: a circle on XY revolved about Z gave a
   part of volume 0.
 - **A Mirror whose copy is the solid itself warns,** `swarf.mirror-same`: YZ through a box centred over the origin.
@@ -2146,7 +2225,7 @@ rebases; anything not named there waits.
 | F11b | **Model edges**: `geometry.model-edge` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. *As built:* draft 13; renamed from "reference" before the format froze (D14); a line's ends named by its direction; the drawing and its model edges stored as one snapshot through one writer, a maker never stuck; the sketch following its model edges step by step, as it follows a drag, the export the same at any values; with it the model behind the sketch in sketch mode and the Model edge tool (D11's as built) | D11 (model edges) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind, `SketchFollow`), `SketchNodes`, the export, kept files under `problems/` | F11 | F12 | M | merged locally, 21 November 2026 (`format-4/references-to-edges`, draft 13) |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L | merged locally, 21 November 2026 (`format-4/holes-tables-choices`, draft 12) |
 | Soak | **A soak, before the freeze**: every example and tutorial put through ordinary parameter changes, counting the selector warnings and the sketch-following warnings each gives, so the rules are judged on real parts before F13 fixes the format | D6, D11 | all | none: what it finds is mended by the pull request that owns the files | F11b, F12, V1 | anything | S | to do |
-| F9b | **A Revolve's axis on a tilted plane**: a new Revolve's axis is its sketch plane's own vertical, but on a plane at a slant that vertical is no standard axis, and the file can't write it (`axis.through` takes X, Y or Z; the sketch's own axes, `{"sketch": "y"}`, have room in the file and aren't built), so there it stays Z and warns `swarf.axis-slant`. A form for it, or a decision to leave it so, before F13 | D10, D13 | Core | the axis's file form, `Planes.OwnVertical` | F9 | the soak | S | to do |
+| F9b | **A Revolve's axis on a tilted plane**: a new Revolve's axis is its sketch plane's own vertical, but on a plane at a slant that vertical is no standard axis, and the file can't write it (`axis.through` takes X, Y or Z; the sketch's own axes, `{"sketch": "y"}`, have room in the file and aren't built), so there it stays Z and warns `swarf.axis-slant`. A form for it, or a decision to leave it so, before F13. *As built:* the form, `{"sketch": "y"}` and `{"sketch": "x"}`, the sketch's vertical and horizontal, worked out when the node runs; the Revolve's default; the add rule and `swarf.axis-slant` gone (D10's as built) | D10, D13 | Core | the axis's file form, `Planes.OwnVertical` | F9 | the soak | S | built, 21 November 2026 (`format-4/a-sketchs-own-axes`, draft 14) |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M | to do; not while GitHub is unavailable |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5) | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | to do |
@@ -2154,8 +2233,8 @@ rebases; anything not named there waits.
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then
 F5; then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7,
-and changes no file. *As of 21 November 2026* every row is done but the soak, F9b, F13 and F14, and the file is at
-draft 13; F11b, F12 and V1 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and
+and changes no file. *As of 21 November 2026* every row is done but the soak, F13 and F14, and the file is at
+draft 14 (F9b's); F11b, F12, V1 and F9b are merged only on `integration/offline` (GitHub being unavailable since 20 November), and
 go up as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). K1 is in Kerf 0.9.0,
 so what F14 waited for has come. At most three are open at once, and the Core lane
 (F1, F2, F3a, F3b, F9, F5, F10) is the critical path. Nothing but F14 waits on Kerf. Lanes not named in a row are free
@@ -2169,15 +2248,15 @@ touches none of the files owned above except `MainView.Messages`.
 | C5 | Kerf may be changed by pull request where Swarf needs it (owner, 19 November 2026); requests stay the usual route |
 | C7 | "The row above is part of the structure" is reversed: inputs are references by id; the node above is a default and a display (D1) |
 | C8 | Flow nodes take From; a group's id and kind are Group; Repeat's id; a function input's default is any argument; any top-level value node can be a parameter (D3, D9, D14, D15) |
-| C9 | Selections in the export; helpers for the frame and the new steps; a driven choice as a switch (D4, D5, D10, D15) |
-| C10 | Planes and axes built; numbers stored with their typed unit, never bare; vectors are three expressions; errors and warnings are data; the kind Curve (D8, D9, D10, D14, D17) |
+| C9 | Selections in the export; helpers for the frame and the new steps; a driven choice as a switch; a sketch's own axis worked out from its plane (D4, D5, D10, D15) |
+| C10 | Planes and axes built, an axis that may be a sketch's own (F9b); numbers stored with their typed unit, never bare; vectors are three expressions; errors and warnings are data; the kind Curve (D8, D9, D10, D14, D17) |
 | C11 | Lead replaces "takes the row above", and the base is new; `OutputFollows`; choices by key, and driven; versions back to 1 (D1, D12, D15, D16) |
-| C13 | Format 4, read strictly; settings and tables in the document; the promise from 1.0 and the kept files (D16, D18) |
+| C13 | Format 4, read strictly; settings and tables in the document; the promise from 1.0 and the kept files; `{"sketch": "y"}` and `{"sketch": "x"}` (D10, D16, D18) |
 | C14 | A selector is an argument and its selection knows its shape; steps are Swarf's, as data, with four new rules; `expect` by element (what each is: a point on it, its size, its measure and which ways it faces), checked against the shape as it is now in every frame that explains the change, loud where those disagree, at the pass it was remembered at in a loop, and never absent; no selection chosen for the maker (D4 to D7) |
 | C15, and the rule on asking first | Adding a step is said, with what now uses it, not asked; deleting or splicing what others use is asked (D2) |
 | C20 | A Sketch takes a plane, holds references, has an origin, starts empty; its id; the solve from nodes; shapes no longer "drawn centred on the origin, then moved"; one frame for a face, Swarf's (D10, D11, D13) |
 | C21 | The tools' shorthand `above`; `move` never changes an input; structured errors; units (D19) |
-| C22 | Target for Booleans too; Join; one Extrude; a Hole's size a key into the document's table (D12, D14, D18) |
+| C22 | Target for Booleans too; Join; one Extrude; a Hole's size a key into the document's table; a Revolve turns about its sketch's vertical by default (D10, D12, D14, D18) |
 
 Six of these reverse something the owner chose, and are worth a look before F3a starts: the node above as structure
 (C7, deliberate when written); re-linking moves becoming splices (18 November); primitives no longer centred as

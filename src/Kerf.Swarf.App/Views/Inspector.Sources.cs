@@ -260,11 +260,11 @@ public sealed partial class Inspector
             case null when p.Optional:
                 panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
                 break;
-            case null when p.Default is null:
+            case null when !p.HasDefault:
                 panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
                 break;
             case null:
-                panel.Children.Add(Ui.Text($"Not given: its default, {S.Graph.Settings.Show(p.Default)}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text($"Not given: its default, {(p.DefaultFrame is { } frame ? frame.Words : S.Graph.Settings.Show(p.Default!))}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
                 break;
         }
 

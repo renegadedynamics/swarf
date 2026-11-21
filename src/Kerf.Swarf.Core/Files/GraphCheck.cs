@@ -461,6 +461,17 @@ internal static class GraphCheck
                     }
 
                     break;
+                case SketchFrame { IsAxis: true } axis:
+                    // The sketch's own vertical or horizontal (D10) is an axis of the sketch a node takes, so only an axis of
+                    // an operation that takes a sketch can name one (a Revolve's): anywhere else there is no sketch to take
+                    // it from, and it is refused, never read as some other axis.
+                    if (parameter?.SketchAxesOf is null)
+                    {
+                        throw new GraphFileException($"{where}: it names {axis.Words}, which only an axis of an operation that takes a sketch " +
+                                                     "(a Revolve's Axis) can: there is no sketch here to take it from.");
+                    }
+
+                    break;
                 case SketchFrame:
                     // The sketch's origin (D11) is a point its geometry, constraints and dimensions can be held to: nothing
                     // else has one to name.

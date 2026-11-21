@@ -217,19 +217,61 @@ public sealed record LoopVariable(NodeId Loop) : Argument;
 public sealed record Input(string Name) : Argument;
 
 /// <summary>
-/// A part of a sketch's own frame, named from inside the sketch (D11 of docs/format-4.md): its origin, the point (0, 0) on
-/// its plane, which every sketch has and no node is. Written <c>{"sketch": "origin"}</c> in the file, and <c>origin</c> in
-/// the sketch's text form. It isn't a reference to a node, so nothing that follows references (what uses what, a delete,
-/// a step taking another's place, a copy) sees it: a sketch holding a circle to its origin doesn't use itself, and a
-/// copy carries it as it is. The form leaves room for the sketch's own X and Y axes, which aren't built.
+/// A part of a sketch's own frame (D11 and D10 of docs/format-4.md). <b>Its origin</b>, the point (0, 0) on its plane,
+/// which every sketch has and no node is, named from inside the sketch by its geometry, constraints and dimensions:
+/// <c>{"sketch": "origin"}</c> in the file, <c>origin</c> in the sketch's text form. <b>Its own axes</b>, its vertical
+/// (the plane's Y through its origin, <c>{"sketch": "y"}</c>) and its horizontal (the plane's X, <c>{"sketch": "x"}</c>),
+/// named by an axis of an operation that takes a sketch (a Revolve's Axis, <see cref="Operations.Parameter.SketchAxesOf"/>):
+/// the axes of the plane of the sketch that node takes, worked out when it runs, so they follow the sketch if its plane
+/// changes. None is a reference to a node, so nothing that follows references (what uses what, a delete, a step taking
+/// another's place, a copy) sees one: a sketch holding a circle to its origin doesn't use itself, and a copy carries it as
+/// it is.
 /// </summary>
 public sealed record SketchFrame(string Part) : Argument
 {
     /// <summary>What the origin is called, in the file and in the text form.</summary>
     public const string OriginName = "origin";
 
+    /// <summary>What the sketch's vertical, its plane's Y, is called in the file.</summary>
+    public const string VerticalName = "y";
+
+    /// <summary>What the sketch's horizontal, its plane's X, is called in the file.</summary>
+    public const string HorizontalName = "x";
+
     /// <summary>The sketch's origin.</summary>
     public static SketchFrame Origin { get; } = new(OriginName);
+
+    /// <summary>The sketch's vertical: its plane's Y, through its origin.</summary>
+    public static SketchFrame Vertical { get; } = new(VerticalName);
+
+    /// <summary>The sketch's horizontal: its plane's X, through its origin.</summary>
+    public static SketchFrame Horizontal { get; } = new(HorizontalName);
+
+    /// <summary>The parts there are, in the file's spelling.</summary>
+    public static IReadOnlyList<string> Parts { get; } = [OriginName, VerticalName, HorizontalName];
+
+    /// <summary>Whether this is one of the sketch's own axes, not its origin.</summary>
+    public bool IsAxis => Part is VerticalName or HorizontalName;
+
+    /// <summary>
+    /// As the assistants' text writes it and reads it back: <c>origin</c>, <c>sketch vertical</c>,
+    /// <c>sketch horizontal</c>.
+    /// </summary>
+    public string Text => Part switch
+    {
+        VerticalName => "sketch vertical",
+        HorizontalName => "sketch horizontal",
+        _ => Part,
+    };
+
+    /// <summary>In the inspector's words, for a list and a message: "the sketch's vertical", "the sketch's horizontal",
+    /// "the sketch's origin".</summary>
+    public string Words => Part switch
+    {
+        VerticalName => "the sketch's vertical",
+        HorizontalName => "the sketch's horizontal",
+        _ => "the sketch's origin",
+    };
 }
 
 /// <summary>
