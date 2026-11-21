@@ -343,6 +343,48 @@ Each is short; the branch or convention named has the detail.*
   from what `boss` made: the four walls and the top, trimmed (and, by a choice the caller makes, the four fillet faces
   generated from the boss's edges).
 
+*Requests 28 to 30 were gathered later on 21 November 2026 from the descriptions of the branches merged on this
+machine (`fix/operations-after-the-soak`, `fix/sketch-loud-fixes`, `view/the-model-behind-the-selected-node`). They
+have not yet been checked against Kerf's `main`, as the copy of Kerf here is older than it: check before sending.*
+
+### 28. The fewest constraints that can't hold together, by id, and one finding whatever the drawing
+
+- **What:** when a solve doesn't converge and Kerf has found the fewest constraints it can't meet together, their ids
+  apart from those still unmet (a `Suspects` list on the `SketchIssue`, or an issue of its own); today they are
+  appended to the `sketching.not-converged` issue's ids, after every constraint still more than 10⁻⁷ mm from holding,
+  and only the words tell them apart. And, where those few include dimensions that can't all be true (two tangent arcs
+  of radius r across a gap narrower than 2r), the finding certified as `sketching.conflicting` where it can be.
+- **Why:** Swarf would then name the values that can't both hold ("height and radius can't both be true: the corners
+  don't fit"), as a newcomer needs. Today the same impossible sizes give two different findings by how the sketch was
+  drawn: the starter gives `sketching.not-converged` with 31 constraints named; the tutorial's copy gives
+  `sketching.unsatisfied`, "touches on the other side of the line from the one drawn".
+- **Example:** Swarf's rounded-rectangle starter, 14 × 5 with a 3 mm corner radius (`Starters.RoundedRectangle(14, 5,
+  3)`: four lines, four arcs, tangents and coincidences, `width = 14 mm`, `height = 5 mm`, `radius corner1 = 3 mm`).
+  The fewest set is `coincident1` to `coincident4`, `equal1`, `height`, `horizontal1`, `horizontal2`, `radius`,
+  `tangent2`, `tangent3` and `width`, and it is only in the message.
+  `LoudResultsTests.A_rounded_rectangle_whose_corners_cant_fit_is_the_sketchs_error` pins what Kerf reports today.
+
+### 29. Where a sketch's profile curves cross away from their ends
+
+- **What:** `ConstrainedSketch` or `SketchSolution` to report where its profile's curves cross at a point that is an
+  end of neither: the pairs and the points.
+- **Why:** Swarf warns of such crossings (`swarf.sketch-curves-cross`, C20), as `MakeRegions` then splits the faces
+  there, and works them out itself (`Crossings`). Were it Kerf's, the C# export and Swarf would agree by construction.
+  Not needed: `MakeRegions` already finds the crossings; this would only help.
+- **Example:** a # of four lines, `a` and `b` across, `c` and `d` up: `solution.Crossings(["a", "b", "c", "d"])` →
+  `[("a", "c", (0, 0)), …]`, four crossings.
+
+### 30. Which solid of a new result became which
+
+- **What:** for a result of several solids, which solid of the result before an edit each one came from (or that it is
+  new), carried through the operations as `ModelHistory` carries faces and edges.
+- **Why:** Swarf's view gives each body its own colour and an eye to hide it (C17), and knows a body again across an
+  edit only by its fingerprint (volume, bounds, centre, counts, inertia). A body that only moved matches none, so it
+  is taken for another body: a hidden one is shown again, and its colour may change. A guess would hide the wrong body.
+- **Example:** a 10 mm box patterned along X, a count of 3 and a step of 20 mm, gives one result of three solids apart;
+  the second is hidden in the view; the step changed to 25 mm moves it: it comes back, said, as nothing in the new
+  result says which solid it is.
+
 ## Done
 
 ### 10. A 2D constraint solver
