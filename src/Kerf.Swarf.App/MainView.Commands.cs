@@ -64,7 +64,9 @@ public sealed partial class MainView
             return;
         }
 
-        Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation));
+        // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
+        // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
+        Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry, Store.Search));
     }
 
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
@@ -317,6 +319,14 @@ public sealed partial class MainView
     /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
     private void PinMeasurement()
     {
+        // M while choosing for a selector leaves choosing, keeping the rule shown, and pins nothing: the picks were the selector's, not a measurement. The view is then
+        // the node's again, to measure.
+        if (Store.State.Choosing is not null)
+        {
+            Store.Dispatch(Choose.Leave);
+            return;
+        }
+
         if (Model.PinMeasurement() is { } problem)
         {
             ShowMessage(problem);
@@ -387,8 +397,16 @@ public sealed partial class MainView
         var keeps = FocusKeeps();
         var nodeKeys = keeps != FocusKeys.All;
         var pressKeys = keeps == FocusKeys.None;
+        var choosing = Store.State.Choosing is not null;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
         {
+            // Esc with the list of what is under the pointer open (a long press, L) closes that list, and does nothing
+            // else: never also a choice's cancel, or letting go of the picks.
+            (Key.Escape, false, _, _, false) when Model.Session.StackOpen => Model.Session.CloseStack,
+            // Choosing for a selector (D7): Enter keeps the rule shown, and Esc puts the selector back as choosing found it. Enter only where the focus is about the
+            // node (a focused button takes its own Enter); Esc wherever it isn't typing.
+            (Key.Escape, false, _, _, false) when choosing && !_graph.Dragging => () => Store.Dispatch(Choose.Cancel),
+            (Key.Enter, false, false, false, false) when choosing && pressKeys => () => Store.Dispatch(Choose.Finish),
             // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
             // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs. Neither key is ever
             // the node's in sketch mode, and neither is the sketch's where the focused control keeps it (FocusKeeps).

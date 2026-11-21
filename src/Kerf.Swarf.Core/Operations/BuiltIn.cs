@@ -416,7 +416,7 @@ public static partial class BuiltIn
         [
             new Parameter("openings", "Openings", ValueKind.Faces)
             {
-                Verb = "hollow", NothingChosen = "nothing is hollowed",
+                Verb = "hollow", NothingChosen = "nothing is hollowed", Picking = "to leave open",
                 Documentation = "The faces left open, and so the solid to hollow: the solid's top by default.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },

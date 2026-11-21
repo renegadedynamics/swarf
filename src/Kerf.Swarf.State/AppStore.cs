@@ -74,6 +74,13 @@ public sealed class AppStore
     /// <returns>The fault, if the command or what followed it threw; null otherwise.</returns>
     public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
 
+    /// <summary>
+    /// The search for the rule a choice's picks make in the view, found at the pick itself (<see cref="Choose.Click"/>):
+    /// <see cref="Core.Selection.SelectorSearch.Suggest"/>, but for a test that makes it fail or gives an answer of its own.
+    /// Every way of picking in the app passes this one.
+    /// </summary>
+    public Choose.Search Search { get; init; } = Choose.Suggest;
+
     // A fault is worded by what was being done: the store's own putting of results in the state is said as results, and
     // every other dispatch as the change it is, even one made from a handler of that work's Changed (a real edit).
     private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results)
@@ -176,7 +183,7 @@ public sealed class AppStore
         // put in whole (opened, or built by a test) isn't an edit, and one already refused stays editable: the rule is
         // that an edit never turns a graph that saves into one that doesn't. It costs well under a millisecond on the
         // largest example (EditCheckTests), so even a drag's many edits can afford it.
-        if (Edited(before, after))
+        if (IsEdit(before, after))
         {
             if (Core.Files.GraphFile.Fault(after.Graph, Registry) is not { } fault)
             {
@@ -202,7 +209,7 @@ public sealed class AppStore
 
         // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
         return before.Editing != after.Editing || before.PreviewWith != after.PreviewWith
-            ? Commands.WithResults(after, after.Graph, after.Results, evaluating: true)
+            ? Commands.WithResults(after, after.Graph, after.Results, evaluating: true, stale: true)
             : after;
     }
 
@@ -224,7 +231,7 @@ public sealed class AppStore
         else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
         {
             State = after;
-            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: true);
         }
 
         State = after;
@@ -740,9 +747,10 @@ public sealed class AppStore
             _good = after.Graph; // a selector given what it selects saves as surely as it did without
         }
 
-        after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true);
+        // Still stale where the results it starts from were (a preview being worked out when the fill came).
+        after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true, stale: before.Stale);
         State = after;
-        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
+        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: before.Stale);
         Changed?.Invoke(before, after);
     }
 
@@ -806,12 +814,26 @@ public sealed class AppStore
     // The last graph an edit was checked to leave saveable, so the next edit's check needn't check the graph before it.
     private Graph? _good;
 
-    // Whether a state is an edit of the one before: its graph changed and the graph before is its last undo step.
-    private static bool Edited(AppState before, AppState after) =>
-        !ReferenceEquals(before.Graph, after.Graph) && after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph);
+    /// <summary>
+    /// Whether a state is an edit of the one before, which the store checks leaves a graph that saves: its graph changed
+    /// and the graph before is its last undo step (or, for a node added with picks made before it, the one before that);
+    /// or it is a choice's later change, replacing the choice's own one undo step.
+    /// </summary>
+    public static bool IsEdit(AppState before, AppState after) =>
+        !ReferenceEquals(before.Graph, after.Graph) &&
+        ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
+         // A node added with picks made before it, their rule found as it is added (Choose.Added), is two steps in one
+         // command: the add's, then the choice's.
+         (after.History.Undo.Count > 1 && ReferenceEquals(after.History.Undo[^2].Graph, before.Graph)) ||
+         // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
+         // (Choose.Rule): an edit all the same. Only that: a fill (Selectors.Filled) leaves the history as it was too,
+         // but never the choice, and changes more than the choosing node's selector.
+         (ReferenceEquals(after.History.Undo, before.History.Undo) && Choose.Replaces(before, after)));
 
+    // Stale: the results it starts from are those of before the change it works out (another preview), so what it
+    // publishes is stale until it has finished (AppState.Stale).
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
-                          IReadOnlyDictionary<SelectorPlace, Value>? startSelections)
+                          IReadOnlyDictionary<SelectorPlace, Value>? startSelections, bool stale = false)
     {
         _run?.Cancel();
         var run = new CancellationTokenSource();
@@ -855,7 +877,7 @@ public sealed class AppStore
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected), results: true);
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so
@@ -947,16 +969,19 @@ public sealed class AppStore
             }
             catch (Exception e)
             {
-                // Loud: the evaluator itself failed, so every node says so rather than showing nothing.
+                // Loud: the evaluator itself failed, so every node says so rather than showing nothing. Every node, and
+                // no selection kept: a run that began from another preview's results (stale) would otherwise leave
+                // them standing as if they were this graph's, once it is said to be finished.
                 lock (gate)
                 {
+                    selections.Clear();
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(node.Id, new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
+                        results[node.Id] = new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
                             Detail = e.Message,
-                        });
+                        };
                     }
                 }
 

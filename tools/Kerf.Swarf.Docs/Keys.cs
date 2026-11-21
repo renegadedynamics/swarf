@@ -95,6 +95,17 @@ public static class Keys
             "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
             "surface to look straight at it. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
+        new("Choosing edges or faces",
+            "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
+            "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
+            [
+                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result. **Done** does the same; so does selecting another node."),
+                H("Esc", "Put the edges or faces back as they were when choosing began; what you typed in the node's other boxes stays. If it was a slip, redo brings back the rule last shown (undo does, if you had set those boxes while picking). **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
+            ],
+            "Each click on the solid picks an edge or a face, and a click on one picked takes it away: no **Shift** needed. " +
+            "The rule the picks make is found with each click. Only edges, or only faces, light up under the pointer. " +
+            "**M** leaves choosing, keeping the rule shown. See " +
+            "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
             "of what they do in the view.",
@@ -233,7 +244,7 @@ public static class Keys
     /// doesn't know (a new key handler), which fails the build until it's added here.</summary>
     private static string[]? SectionsFor(string file) => Path.GetFileName(file) switch
     {
-        "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view"],
+        "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view", "Choosing edges or faces"],
         "MainView.cs" or "GraphPanel.Naming.cs" or "GraphPanel.Push.cs" => ["In the graph"],
         "Palette.cs" => ["In the palette"],
         "ProblemsPanel.cs" => ["In the problems list"],

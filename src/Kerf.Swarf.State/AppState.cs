@@ -93,6 +93,12 @@ public sealed record AppState
     /// selects from), or null to show the node's result. Not undone; cleared when the node changes.</summary>
     public string? Inspecting { get; init; }
 
+    /// <summary>Choosing in the view (D7 of docs/format-4.md): the selector the view is picking for, the rule the picks
+    /// make so far and what else they could be; null when the view isn't. While it is, a click in the view is the
+    /// choice's (<see cref="Choose"/>), and the rule the picks make is found as part of each pick. Not undone. Selecting
+    /// another node, an edit to another node and redo or undo end it, keeping the rule shown.</summary>
+    public Choosing? Choosing { get; init; }
+
     /// <summary>How the model is shown. Not undone.</summary>
     public ViewOptions View { get; init; } = new();
 
@@ -110,6 +116,12 @@ public sealed record AppState
     public Graph ResultsOf { get; init; } = Graph.Empty;
 
     public bool Evaluating { get; init; }
+
+    /// <summary>Whether <see cref="Results"/> and <see cref="Selections"/> are still, in part, those of before a change
+    /// the store is working out without clearing them (another call previewed, another function edited): shown
+    /// meanwhile, as they were, but never taken as the shape a choice in the view picks on (<see cref="Choose.Part"/>).
+    /// False once that change is worked out, and after an edit, whose results start afresh.</summary>
+    public bool Stale { get; init; }
 
     /// <summary>What the last edit that changed something besides its own node changed (D2 of docs/format-4.md): the
     /// inputs that now use an added step, what a delete handed on or left missing, what a block's owner now gives. Said

@@ -19,9 +19,11 @@ its top.
    rounded one: Swarf says which, and each can be put back from the message.
 5. Set Radius, say 3 mm.
 6. Add a **Chamfer** from the palette. A Chamfer or Fillet node added from the palette starts with no edges chosen:
-   Swarf never chooses them for you, and until you do it bevels nothing and says so. The inspector offers rules, each
-   with how many edges it would select: choose **Top edges** to bevel the top all round. Set Length to 1 mm: how far
-   the bevel cuts back along each face.
+   Swarf never chooses them for you, and until you do it bevels nothing and says so. The view goes straight to
+   choosing them: the bar above it says **Click the edges to bevel.** Each click picks an edge, and a second click on
+   it takes it away; the bar shows the rule the picks make, and **Enter** keeps it. Or choose a rule in the inspector,
+   where each is offered with how many edges it would select: choose **Top edges** to bevel the top all round. Set
+   Length to 1 mm: how far the bevel cuts back along each face.
 
 A Fillet or a Chamfer has no Shape to set: it works on the solid its edges are selected of. Its **Edges** input says
 both, in the inspector: **Of**, the solid; how many edges it selects; and the selector's steps. To change which edges
@@ -55,7 +57,8 @@ Nodes that use a failed node show "Not run", naming the node that failed, until 
 - **"These edges are none: the selector selects nothing":** after a change above, the selector finds no edges. Edit
   its steps, or pick the edges again.
 - **"No edges chosen yet: nothing is rounded"** (a warning): the selector has a solid but no rule yet, so the node
-  gives the solid unchanged. Pick the edges, or choose steps in the inspector.
+  gives the solid unchanged. Press **Choose in the view** under its edges in the inspector to pick them in the view,
+  or choose steps in the inspector.
 - **"The selector's shape needs a solid or a sketch: plate was deleted":** the solid the edges were selected of has
   gone. Choose another under **Of**, or undo the delete.
 - **"A fillet rounds a solid's edges, and these are a sketch's":** choose a solid under **Of**.

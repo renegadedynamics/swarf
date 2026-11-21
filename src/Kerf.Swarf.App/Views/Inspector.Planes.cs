@@ -45,14 +45,15 @@ public sealed partial class Inspector
         words.Name = $"Words.{p.Name}";
         panel.Children.Add(words);
 
-        // Where it comes from: a standard one, a picked face or edge, or a node that gives one (a work plane).
-        Argument? Keep(Argument chosen) => plane ? PlaneArguments.Join(chosen, distance) : chosen;
+        // Where it comes from: a standard one, a picked face or edge, or a node that gives one (a work plane). A plane keeps
+        // the distance it is moved by as the state the change is made to holds it, never as this editor was built with.
+        Argument Keep(AppState s, Argument chosen) => plane ? PlaneArguments.Join(chosen, Now(s, node.Id, p.Name).Distance) : chosen;
         var sources = new List<Source>();
         var keys = plane ? PlaneValue.Standard.Select(s => s.Key) : AxisValue.Standard.Select(s => s.Key);
         foreach (var key in keys)
         {
             Value standard = plane ? PlaneValue.Named(key)! : AxisValue.Named(key)!;
-            sources.Add(new Source(key, () => Keep(new Literal(standard)), null, null, new Literal(standard)));
+            sources.Add(new Source(key, () => new Literal(standard), null, null, new Literal(standard)));
         }
 
         // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
@@ -88,9 +89,9 @@ public sealed partial class Inspector
 
             _picking.Remove((node.Id, p.Name));
             Argument made = chosen.Node is { } target
-                ? Keep(chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target))!
+                ? chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
                 : chosen.Make!()!;
-            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry));
+            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, Keep(s, made), _store.Registry));
         };
         panel.Children.Add(combo);
 
@@ -127,6 +128,10 @@ public sealed partial class Inspector
         return panel;
     }
 
+    // A plane or an axis input as a state holds it: what it starts from, and the distance a plane is moved by.
+    private static (Argument? Base, Argument? Distance) Now(AppState s, NodeId node, string parameter) =>
+        PlaneArguments.Split(s.Graph.Find(node)?.Node.Arguments.GetValueOrDefault(parameter));
+
     /// <summary>A plane's distance along its normal: a length, a name or an expression, as a number's box takes it; nought
     /// leaves the plane as it starts.</summary>
     private Control DistanceEditor(Node node, Parameter p, Argument? start, Argument? distance)
@@ -155,7 +160,10 @@ public sealed partial class Inspector
             Say(problem, null);
             if (distance is null || !Literals.Same(typed, distance))
             {
-                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, PlaneArguments.Join(start, typed), _store.Registry));
+                // Moved from what the plane starts from as the state the change is made to holds it (its default where
+                // none is written): a face chosen in the view since this box was built is kept, never written back over
+                // by the one it showed then.
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, PlaneArguments.Join(Now(s, node.Id, p.Name).Base ?? start, typed), _store.Registry));
             }
         });
         return new StackPanel { Spacing = 2, Children = { box, problem } };

@@ -97,6 +97,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public string? NothingChosen { get; init; }
 
     /// <summary>
+    /// For edges or faces: what the maker picks them for, in words that follow "Click the edges" when the view goes
+    /// straight to picking for a new node (D7 of docs/format-4.md): "to round", "to leave open". Null where the
+    /// <see cref="Verb"/> says it ("to round" from "round"), or nothing does, and the view says what the input is for.
+    /// </summary>
+    public string? Picking { get; init; }
+
+    /// <summary>
     /// For a solid: a new node fills it with the solid its sketch came from, through a sketch placed on a face, as C22
     /// fills a target (a hole node's solid, from its points' sketch). Never a guess: if the sketch doesn't lead back to a
     /// solid, it's left for the maker.

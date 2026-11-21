@@ -174,6 +174,11 @@ public sealed partial class MainView : UserControl
             ShowState();
             ShowTaken(before, after);
             ShowLost(before, after);
+            // The shape a choice was picking on changed under it as it was worked out: choosing ended, and that is said.
+            if (Choose.Moved(before, after) is { } moved)
+            {
+                ShowMessage(moved, error: false, warning: true, waits: true);
+            }
         };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);

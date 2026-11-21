@@ -117,8 +117,62 @@ needs: "Extrude needs Faces: no faces are chosen yet."
 Edges or a Faces node, and one an assistant adds without saying which, all start like this. The inspector shows "No
 edges chosen yet: pick them in the view, or choose a rule here.", and offers rules, each with how many it would select
 of the solid: "Outer edges of the top faces · 4", "Top edges · 5", "All edges · 15" (a Draft offers the sides first).
-Choose one, choose a first step, or pick in the view and use the picks. One that would select nothing on this solid
-isn't offered.
+Choose one, or choose a first step. One that would select nothing on this solid isn't offered. Or pick them in the
+view, which goes straight to choosing them ([below](#choosing-in-the-view)).
+
+## Choosing in the view
+
+Add a Fillet, a Chamfer, a Shell or a Draft from the palette (or any node whose edges or faces are still to choose,
+an Edges or a Faces node, an Extrude of a solid's faces) and the view goes straight to choosing them. It shows the
+solid they are of, only edges (or only faces) light up under the pointer, and a bar above the view says what to do,
+in the node's own words: "Click the edges to round.", "Click the faces to leave open." Each click picks one; a click
+on one already picked takes it away, so no key needs holding. Before you pick anything, the bar also offers the
+node's rules with how many each would select, as the inspector does: choosing one there chooses it, and you're done.
+
+With each pick, Swarf finds the rule that selects exactly what you've picked, and the bar shows it in words beside the
+count: "2 edges picked, kept as the rule: top edges". That rule, not the clicks, is what the node keeps, so you see
+what will be remembered before you keep it. Where other rules select the same edges, they are listed too, and you can
+choose one: "outer edges of the top faces" rather than "top edges", say, if you'd rather it followed the top face.
+Where no rule fits, the bar says the picks will be kept by number, and that the node will warn about it. The node's
+result follows as you pick; the view shows it once you're done.
+
+![A new fillet choosing its edges: the box's two long top edges picked, and the bar above the view saying "Click the edges to round." and the rule they make.](../../../assets/generated/screens/choosing-edges.png)
+
+- **Enter**, or **Done**, keeps the rule shown.
+- **Esc**, or **Cancel**, puts the node's edges back as they were when you began, at any moment; anything you typed in
+  its other boxes meanwhile stays. If the Esc was a slip, **redo** brings back the rule the bar last showed, if it showed
+  one (or **undo** does, if you had set the node's other values while you picked). (With the list of what's under the
+  pointer open, Esc closes that list first, and nothing else.)
+- Undo after you're done takes the whole choice back in one step, to the node as it was added.
+
+The rule is found as part of each pick, so by the time you see the pick the node already holds its rule, and what the
+node keeps is always what the bar shows. Whatever you do next (select another node, press **M**, undo, save, edit
+another node, or let an assistant edit) happens just as it would with any rule: an edit of another node ends choosing
+and is a step of its own after the choice's, so undo takes it back first; undo straight away takes back what you
+picked. On a very large solid, each pick takes as long as finding its rule does.
+
+If Swarf can't find the rule at all (a fault in Swarf), the bar says so, and the edges you picked are kept by number, so
+the node warns that they are: the message after that step says so too, once. To give them a rule later, select the
+node and press **Choose in the view**.
+
+You can set the node's other values while you pick, such as a fillet's **Radius**: the view stays choosing. If the
+node fails with what you've picked (a radius too big for those edges), the bar says so, in the node's own words.
+
+A click on anything that can't be one of them is refused, and the bar says why: a click on the middle of a face while
+you choose edges says to click an edge, and so does a box (Shift+drag) that catches only faces; a click on another
+shape's edge says whose edges these are. A click on empty space does nothing, so a stray click never loses what
+you've picked. You can pick straight after adding the node: the view shows the solid at once, before the rest of the
+model is worked out again; if it ever has nothing to show yet, the bar says the shape is still being worked out, and a click waits for it. If
+the shape turns out to be another one once it is worked out, after you've picked, choosing ends, keeping the rule,
+and Swarf says so: choose in the view again if the rule no longer fits. Edges picked before you add the node are
+its first picks; any that can't be (a face, an edge of another solid) are named in the bar, with why. Later, press
+**Choose in the view** under its edges in the inspector, and the view chooses for it again, starting from the edges
+its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. In a function, changing what it is **Previewed with** ends
+choosing, keeping the rule, since the shape you were picking on is no longer shown. Measuring
+waits while you choose (pressing **M** ends choosing, keeping the rule), and starting a sketch ends it. Edges of a shape a node
+is given rather than one a node makes (a function's input) can't be picked in the view: the inspector says so, and
+offers its rules. An assistant's node is never chosen for: it is left with nothing chosen, and says so, until you
+choose.
 
 ## When no selector fits
 

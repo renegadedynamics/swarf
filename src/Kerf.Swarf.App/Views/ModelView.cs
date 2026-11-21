@@ -316,9 +316,13 @@ public sealed partial class ModelView : UserControl
         DockPanel.SetDock(bar, Dock.Bottom);
         DockPanel.SetDock(Problems, Dock.Bottom);
         DockPanel.SetDock(_sketchBar, Dock.Top);
+        // Choosing for a selector (Choose): its own bar, above the view as sketch mode's is, shown only while choosing.
+        Choosing = new ChoosingBar(store);
+        DockPanel.SetDock(Choosing, Dock.Top);
         dock.Children.Add(bar);
         dock.Children.Add(Problems);
         dock.Children.Add(_sketchBar);
+        dock.Children.Add(Choosing);
         dock.Children.Add(viewer);
         Content = dock;
 
@@ -331,8 +335,25 @@ public sealed partial class ModelView : UserControl
         Session.HoverChanged += _ => ShowStatus();
         Session.Failed += _ => ShowStatus();
         Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
+        // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing
+        // plane, PlaneClicked, while one is drawn); choosing for a selector's (Choose: each click adds or takes away, and
+        // what isn't on the selector's shape is refused, saying why); otherwise it picks, and what's picked is measured
+        // (ViewMeasures). Sketch mode and choosing never overlap: each ends the other on entering.
         Session.Picked += (pick, modifiers) =>
         {
+            if (_store.State.Choosing is not null)
+            {
+                // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
+                // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
+                // Hovering finds only the kind wanted, so a click on the other kind (the middle of a face, while edges
+                // are chosen) finds nothing: looked at again for any kind, so the bar says what to click instead.
+                var element = pick.Top?.Element ??
+                              (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
+                var on = element is { } clicked ? ShapeClicked(clicked) : null;
+                _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
+                return;
+            }
+
             // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
             // click selects the node it came from instead, where it can be picked on.
             if (_shown is { IsWhole: true } whole)
@@ -349,7 +370,14 @@ public sealed partial class ModelView : UserControl
         };
         Session.BoxPicked += (box, _) =>
         {
-            if (_shown is not { IsWhole: true })
+            if (_store.State.Choosing is not null)
+            {
+                // A box that caught nothing of the kind wanted is looked at again for the other, so that is said.
+                var caught = box.Count == 0 && Session.LastBox is { } last ? Session.InBox(last.Box, last.Inside, ElementKinds.Edges | ElementKinds.Faces) : box;
+                var on = caught.Count > 0 ? ShapeClicked(caught.First()) : null;
+                _store.Dispatch(s => Choose.Box(s, caught, on, _store.Search));
+            }
+            else if (_shown is not { IsWhole: true })
             {
                 _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
             }
@@ -466,7 +494,7 @@ public sealed partial class ModelView : UserControl
                 return;
             }
 
-            if (PicksPanel.Read(_store.State).Picks is { } picks)
+            if (_store.State.Choosing is null && PicksPanel.Read(_store.State).Picks is { } picks)
             {
                 PicksPanel.Act(_store, picks, id);
             }
@@ -489,6 +517,14 @@ public sealed partial class ModelView : UserControl
     }
 
     public ViewerSession Session { get; }
+
+    // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
+    // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
+    private ModelShape? ShapeClicked(ElementRef element) =>
+        _shown is { IsWhole: false } shown && element.Item == shown.Node.Value ? shown.Shape : null;
+
+    /// <summary>The bar shown while the view chooses for a selector (D7 of docs/format-4.md).</summary>
+    public ChoosingBar Choosing { get; }
 
     // ----- Measuring (the roadmap's "Measure and context")
 
@@ -1002,7 +1038,13 @@ public sealed partial class ModelView : UserControl
     private void ApplyView()
     {
         var v = _store.State.View;
-        Session.Filter = v.Filter;
+        // While choosing for a selector, hovering and picking find only what it selects: a newcomer sees only edges
+        // light up under the pointer when edges are wanted. The maker's own filter is kept for afterwards.
+        var choosing = _store.State.Choosing;
+        Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
+        _filter.IsEnabled = choosing is null;
+        // A second click on an edge picked takes it away: never half of a double-click that turns the view.
+        Session.DoubleClickFaces = choosing is null;
         Session.HiddenEdges = v.HiddenEdges;
         Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;
@@ -1164,7 +1206,11 @@ public sealed partial class ModelView : UserControl
 
     private void Update()
     {
+        // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside it),
+        // shows the shape picked on (Shown.Chosen, from Choosing.On), so a click meanwhile counts; once the evaluation has
+        // answered, its answer.
         var shown = State.Shown.For(_store.State);
+
         var tool = Tool(_store.State, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
         var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&
@@ -1484,9 +1530,9 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        if (_store.State.Sketching is not null)
+        if (_store.State.Sketching is not null || _store.State.Choosing is not null)
         {
-            Session.SetToolbar([], null);
+            Session.SetToolbar([], null); // choosing: the picks are a selector's, and its bar says what to do with them
             return;
         }
 
@@ -1669,7 +1715,12 @@ public sealed partial class ModelView : UserControl
         if (_shown is { } shown)
         {
             var label = Tree.Label(s.Graph, shown.Node);
-            if (shown.Inspecting is { } parameter && s.SelectedNode is { } selected)
+            if (shown.Choosing is { } choosing)
+            {
+                var name = s.Graph.Find(choosing.Node)?.Node.Name ?? Tree.Label(s.Graph, choosing.Node);
+                parts.Add($"Choosing the {Choose.Plural(choosing.Selects)} for {name}, on {label}");
+            }
+            else if (shown.Inspecting is { } parameter && s.SelectedNode is { } selected)
             {
                 var op = _store.Registry.Find(selected.Operation);
                 var display = op?.Parameter(parameter)?.DisplayName ?? parameter;

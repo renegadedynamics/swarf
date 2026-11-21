@@ -802,6 +802,103 @@ inspector's "A selector", start with no rule too. The bracket's second fillet is
 going straight to picking for the parameter is not built: the rules are offered in the inspector. It is no change to
 the file, so it is a row of its own in the work table, V1, and may land after the freeze.
 
+*As built in V1* (21 November 2026, with the review of V1 the same day; C14 says it in full): a node added from the
+palette with a selector that has no rule, or **Choose in the view** in the inspector (offered for any selector, with
+a rule or without), puts the view in choosing for that selector: the shape it is of, only its kind lit under the
+pointer, and a bar above the view in the operation's words ("Click the edges to round."). Each click adds an element
+or takes it away; the rule `SelectorSearch.Suggest` proves for the picks is found and written into the selector by
+the same command, and shown in words, with the other rules that select exactly the picks to choose from, and by number
+only as the last resort, said to warn. Enter, Done or selecting another node keeps it; Esc puts the selector back as choosing found it.
+Where this bullet left things open, V1 chose: with nothing picked, the bar offers the operation's rules with what each
+would select ("Outer edges of the top faces · 4"), as the inspector does, and choosing one ends choosing; once
+something is picked, the rules offered are those that select exactly **the picks**; the view shows the shape picked
+on, not the node's result, until choosing ends, since the result's own edges are not the ones picked; the whole choice
+is **one undo step** after the add's; and the assistants' `add` is unchanged.
+
+*Decided with the review of V1* (21 November 2026, by the session directing the work): **what is kept is always the
+rule the maker saw, and nothing they picked is lost without a word.**
+- **The rule is found at the pick itself** (*settled*, 21 November 2026, by the session directing V1). A click, a
+  Shift+click or a box that changes the picks runs the search there and then (`SelectorSearch.Suggest`, through
+  `AppStore.Search`), and the same command returns the state with the picks and their rule both in: one command, one
+  transition, the choice's one undo step (`Choose.Click`, `Choose.Box`; and `Choose.Added` for picks made before a node
+  is added, the add's step and then the choice's). **Between two commands the graph always holds exactly what the bar
+  shows**: there is nothing still to be found, nothing to wait for, and no state in which a choice is half made. So
+  everything after a pick is as for any rule that is in: leaving in any way keeps the rule shown; an edit of the
+  node's other inputs keeps choosing on (a step of its own); an edit elsewhere ends choosing, the rule kept, and undo
+  takes the edit back, then the choice; undo and redo are the ordinary ones (a pick is an edit, and like any edit
+  after an undo it lets the redo line go); a save, an export or a copy reads the state as it is. No command is run
+  twice, held back, swapped or refused because of a choice. Changing a function's preview (the header's "Preview
+  with") ends choosing too, the rule kept, as an edit elsewhere does: the shape picked on is the preview's, and another
+  call shows another (the sixth review). Nothing else changes what a choice picks on while it stays on, but the evaluation's own
+  answer for it (above, under what the search needs): the shape is worked out from the graph, the function edited and
+  the call it is previewed with, and every command that changes
+  the graph (the document's settings and tables among them) is an edit, which ends choosing unless it is of the
+  choosing node's other inputs; editing another function, undo, redo, a reload, New and Open end it; the maker's own
+  rows are the app's, never worked into the document's shapes.
+  - **What the search needs:** the shape the picks are on (`Choose.Part`: the graph's evaluation, else `Choosing.On`,
+    which choosing records as it begins and every way of picking records after: for a node just added, the shape its
+    input had in the view before the add, `Choose.Added`; for a selector with a rule, the shape it selects of; the
+    view's shape for a click or a box). A shape is carried only from results that were current for the state they
+    come from: while the store is still working out a change without clearing its results (another call previewed),
+    nothing is carried (`AppState.Stale`), and a click waits for the shape, the bar saying so. The shape carried is
+    shown to pick on only until the evaluation has answered for the selector (`Shown.Chosen`, `Choose.Part`); from
+    then its answer is shown and picked on, a shape or an error, never the shape carried. So a pick straight after
+    adding, or while the graph is worked out again, finds its rule on what the view showed. Where the answer is
+    another shape than the one picks were already made on (other edges, other numbers), choosing ends, the rule kept,
+    as an edit elsewhere ends it, and the message says once that the shape changed under the choice and to choose
+    again if the rule no longer fits (`Choose.Answer`, `Choose.Moved`); with nothing picked yet, choosing goes on with
+    the shape answered. Where the view truly has nothing to show (choosing asked for while the shape is still worked
+    out), the bar says the shape is still being worked out, so a click isn't silent. Were the shape ever unknown at a
+    pick, that would be a fault in Swarf, and the picks are kept by number, saying so.
+  - **Picks are kept by number in two cases.** Where the search answers and **no rule selects exactly the picks**
+    (their numbers are the last resort, `SelectorSteps.Numbered`): the bar says "kept by number:" with the warning
+    that no rule selects exactly these and that the node will warn. And where **the search fails** (a fault in
+    Swarf): the bar says so, in the fault's own words (which say they are kept by number and that the node warns;
+    never that no rule fits, which isn't known), and the message of that step says it once (`Told.Kept`, beside
+    whatever else the step said, such as what the add before the choice said): later edits, reloads and other steps
+    never inherit or repeat it, and a later pick in the same step whose rule is found takes it away
+    (`Told.Inherited`). Either way they are kept as one ordinary step, the choice's own, with what they select owed
+    and remembered as any selector's is (`swarf.picked-by-number`; `swarf.selection-changed` when a change above
+    makes the numbers mean other elements).
+  - **Known:** a pick takes as long as its search, on the thread the store runs on. Measured once by hand, in Release
+    on the owner's Mac, as the whole command (the store's dispatch: the search, the rule written in, the edit check,
+    the evaluation started), on the example solid with most edges (the bracket's, 44 edges), twelve picks each: one
+    edge 6.5 to 9.9 ms (median 7.3), five edges 5.8 to 8.5 ms (median 6.7), a box of all 44 edges 7.5 to 21.2 ms
+    (median 8.2); the search alone was 3 to 25 ms on the sketched link and the bracket. On a very large solid the pick
+    will take longer, and the app waits with it: accepted, with no timeout, no background search and no progress state.
+  - *History.* The search first ran in the background, so that a pick showed at once and its rule a moment later,
+    which left a moment in which a choice was **pending**. Four settlements in one day tried to make that moment
+    safe: a rule arriving late written into every later graph that held what it held, then into its own step and those
+    up to the one shown (the *late rule*, twice); the choice *finishing* first, the store holding back every other
+    command; and the rule *found on the spot* by the store before any other command, which ran the command once to see
+    whether it was the choice's own and then again. Each review found faults that existed only because the
+    search was in the background (a selection that stopped following an assistant's edit and a note said twice, as the
+    command ran twice; a redo line lost; an unsaved mark with nothing to lose; a guide picture taken on a clock), and the
+    search proved to take milliseconds, so it was moved into the pick itself and all of that taken out.
+- **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else. Otherwise it
+  leaves the selector as choosing found it, always. Where the choice's step is the last and began with that
+  selector, it is taken back as undo takes a step back, so **redo** brings back the rule last shown. Where an edit of the node's other inputs came between (the
+  radius typed), the steps the choice made before and after it stay in the history and the selector is put back by an
+  edit of its own: **undo** takes the cancel back, to the rule last shown, and redo makes it again.
+- **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
+  kept by number (which warns), said in that step's message, and the maker can still press Enter or cancel. No step
+  where nothing changed: a pick taken away again takes the step away.
+- **A click on the other kind** (the middle of a face, while edges are chosen: hovering finds only the kind wanted) is
+  looked at again for any kind, and the bar says what to click ("Fillet1 takes edges: click an edge, not a face."); a
+  Shift+drag box that catches only the other kind says so too ("the box caught 2 faces and no edges").
+- **When:** when a step is added, and when the maker asks (Choose in the view), never when a node is merely selected
+  (the arrow keys walk the graph without the view jumping; Enter renames, Esc is the node's). On a selector with a rule,
+  the picks begin as what it selects now; Enter with them unchanged changes nothing. Not where nothing can be
+  picked (a selector of a function's input or a loop's running result): the inspector says why.
+- **An edit of the same node's other inputs** (the radius, typed beside the picks) leaves choosing on; an edit
+  elsewhere ends it, keeping the rule shown.
+- **Said in the bar:** the node's own failure with the picks so far, in its own words; and picks made before adding
+  that don't fit, named with why, the rest kept.
+- **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In
+  choosing, a quick second click takes a pick away and is never half of a double-click.
+- **In a function's body** previewed with another call than its reference case, what the rule selects is remembered
+  from the reference case (D6), paid by the store, and the bar says so; the picks panel does the same.
+
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
 

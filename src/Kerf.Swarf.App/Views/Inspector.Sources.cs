@@ -189,7 +189,9 @@ public sealed partial class Inspector
                 break;
             case Literal { Value: VectorValue }:
             case Call vector when Literals.IsVector(vector):
-                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, SetTo, p.Name));
+                // Made from the input as the state the change is made to holds it: only what was typed is written.
+                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, make => _store.Dispatch(s =>
+                    make(s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } made ? Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry) : s), p.Name));
                 break;
             case Literal { Value: BooleanValue b }:
             {

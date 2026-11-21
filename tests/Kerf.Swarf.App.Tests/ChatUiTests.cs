@@ -286,6 +286,38 @@ public sealed class ChatUiTests : IDisposable
         Assert.All(s.Graph.Nodes, r => Assert.True(r.ByAssistant));
     }
 
+    [AvaloniaFact]
+    public async Task The_showcase_straight_after_a_pick_asks_first_then_starts_anew_as_asked()
+    {
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick.
+        var (_, view) = Open(new MemoryKeyStore());
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        await Until(() => view.Store.Idle.IsCompleted);
+        view.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, registry, "op.fillet"), registry));
+        await Until(() => view.Store.Idle.IsCompleted);
+        var box = view.Store.State.Graph.Nodes[0].Id;
+        var fillet = view.Store.State.Choosing!.Node;
+        view.Store.Dispatch(s => Choose.Click(s, new Kerf.Swarf.Scene.ElementRef(box.Value, Kerf.Swarf.Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Kerf.Swarf.Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        Assert.True(view.Store.State.Dirty);
+        var document = view.Store.State.Document;
+        var seen = new List<AppState>();
+        view.Store.Changed += (_, after) => seen.Add(after);
+
+        // Asked first, as of any unsaved change; discarded: the new document straight away, nothing of the choice first.
+        var playing = view.ShowcaseAsync(TimeSpan.Zero);
+        await Until(() => view.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        Assert.Empty(seen);
+        Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        await Until(() => playing.IsCompleted);
+        await playing;
+        Assert.NotSame(document, seen[0].Document);
+        Assert.NotSame(document, view.Store.State.Document);
+        Assert.Null(view.Store.State.Graph.Find(fillet));
+        Assert.All(view.Store.State.Graph.Nodes, r => Assert.True(r.ByAssistant)); // the showcase's link, built anew
+    }
+
     /// <summary>
     /// A real conversation through the panel, with Opus 5.5 and the key in the environment: opt-in, as it costs a little
     /// (about ten cents), with SWARF_LIVE_CLAUDE=1. Headless: nothing on screen. Saves a screenshot.

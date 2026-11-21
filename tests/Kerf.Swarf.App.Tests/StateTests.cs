@@ -4,6 +4,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Core.Evaluation;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -20,11 +21,12 @@ internal sealed class PumpedStore
     /// long it waits for an earlier graph's evaluation) happens unless a test makes it.</param>
     /// <param name="strict">Whether the store throws a fault on, as every test's does (<see cref="AppStore.StrictByDefault"/>),
     /// or catches and says it, as the app's does: false only for the tests of that net.</param>
-    public PumpedStore(Registry? registry = null, ManualTime? time = null, bool strict = true) => Store = new AppStore(action =>
+    /// <param name="evaluator">The evaluator, where a test needs its own (to clear its cache).</param>
+    public PumpedStore(Registry? registry = null, ManualTime? time = null, bool strict = true, Evaluator? evaluator = null) => Store = new AppStore(action =>
     {
         _queue.Enqueue(action);
         _posted.Release();
-    }, registry, time: time ?? new ManualTime()) { Strict = strict };
+    }, registry, evaluator, time: time ?? new ManualTime()) { Strict = strict };
 
     public AppStore Store { get; }
     public AppState State => Store.State;
