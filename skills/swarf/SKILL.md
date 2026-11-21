@@ -296,7 +296,7 @@ radius left = 8 mm                            # or a value written here
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
   target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
-  Up to a face); `op.shell` (openings: a selector of the faces left open, which names the solid;
+  Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's

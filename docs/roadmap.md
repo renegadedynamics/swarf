@@ -564,7 +564,8 @@ Beside it, in the lanes it leaves free:
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two
   lengths or a length and an angle, on a first face picked; Scale, the same in every direction (conventions.md, C22's
   notes). *Still to come:* patterns and mirrors about anything and along a path; suppress. Not offered, as Kerf 0.9.0
-  can't do them exactly: both ways with two distances, and scaling along each axis.
+  can't do them exactly: both ways with two distances, and scaling along each axis. A taper of text whose letters are
+  free-form curves (A, B, G, M, N, Q, R, S, W leaning in) waits for Kerf (docs/kerf-requests.md, 31).
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";

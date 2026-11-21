@@ -233,6 +233,107 @@ public sealed class FeatureDepthReviewTests
         Assert.Equal(2, PartOf(await Last([.. two, Distance(two[^1], 0.8, 45)])).Solids().Count);
     }
 
+    // ----- The third round: one judge, with Kerf's own (mitred) corners
+
+    [Fact]
+    public async Task Squares_whose_square_corners_meet_leaning_out_are_refused_at_their_true_limit()
+    {
+        // Four 4 × 4 squares centred at (±3, ±3): 2 apart, so leaning out their mitred sides meet 1 mm out, where rounded
+        // corners would meet only at √2. At 45°, a Distance of 1 is the limit.
+        var parts = new List<Node>();
+        Node? joined = null;
+        foreach (var (x, y) in new[] { (-3.0, -3.0), (3.0, -3.0), (-3.0, 3.0), (3.0, 3.0) })
+        {
+            var square = Rect(4, 4);
+            var moved = Moved(square, x, y, 0);
+            parts.AddRange([square, moved]);
+            if (joined is null)
+            {
+                joined = moved;
+            }
+            else
+            {
+                joined = Node("op.join", ("target", Ref(joined)), ("tool", Ref(moved)));
+                parts.Add(joined);
+            }
+        }
+
+        Node[] With(double distance, double taper) => [.. parts, Distance(joined!, distance, taper)];
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(1.2, -45))).Code);
+        var refused = ErrorOf(await Last(With(1.6, -45)));
+        Assert.Contains("run into each other 1 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most -32°, or the Distance at most 0.99 mm.", refused.Try);
+        Assert.IsType<PartValue>(await Last(With(0.99, -45)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(1.0, -45))).Code);
+        Assert.IsType<PartValue>(await Last(With(1.6, -32)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(1.6, -32.01))).Code);
+    }
+
+    [Fact]
+    public async Task A_turned_hole_whose_point_pierces_the_edge_is_refused_at_its_true_limit()
+    {
+        // A 20 × 20 square with a 4 × 4 hole turned 45°, its point 2 mm from the right edge. Leaning in 45°, the outside
+        // moves in by d and the hole's mitred point out by d√2: they meet at d = 2 / (1 + √2) = 0.8284.
+        var outer = Rect(20, 20);
+        var hole = Rect(4, 4);
+        var turned = Node("op.rotate", ("shape", Ref(hole)), ("axis", AxisOf("Z")), ("angle", Deg(45)));
+        var placed = Moved(turned, 8 - 2 * Math.Sqrt(2), 0, 0);
+        var ring = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(placed)));
+        Node[] With(double distance, double taper) => [outer, hole, turned, placed, ring, Distance(ring, distance, taper)];
+        var refused = ErrorOf(await Last(With(0.9, 45)));
+        Assert.Contains("a hole runs into the edge or another hole 0.83 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most 42.62°, or the Distance at most 0.82 mm.", refused.Try);
+        Assert.IsType<PartValue>(await Last(With(0.82, 45)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(0.83, 45))).Code);
+        Assert.IsType<PartValue>(await Last(With(0.9, 42.62)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(0.9, 42.63))).Code);
+    }
+
+    [Fact]
+    public async Task A_curved_profile_and_the_earlier_cases_accept_what_they_advise_and_refuse_a_hair_more()
+    {
+        // The disc of radius 5 at 45° over 6 (closes at 5); the squares 1 mm apart at -45° (meet at 0.5).
+        var disc = Disc(5);
+        Assert.IsType<PartValue>(await Last(disc, Distance(disc, 4.99, 45)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(disc, Distance(disc, 5, 45))).Code);
+        Assert.IsType<PartValue>(await Last(disc, Distance(disc, 6, 39.8)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(disc, Distance(disc, 6, 39.81))).Code);
+        var two = TwoSquares();
+        Assert.IsType<PartValue>(await Last([.. two, Distance(two[^1], 0.49, -45)]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([.. two, Distance(two[^1], 0.5, -45)])).Code);
+    }
+
+    [Fact]
+    public async Task Faces_named_in_a_refusal_are_told_apart_and_no_figure_reads_minus_nought()
+    {
+        // A ring and the island inside it, leaning out: they share a centre, so each is named by its size too.
+        var (outer, hole, island) = (Disc(10), Disc(4), Disc(2));
+        var ring = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(hole)));
+        var both = Node("op.join", ("target", Ref(ring)), ("tool", Ref(island)));
+        var refused = ErrorOf(await Last(outer, hole, island, ring, both, Distance(both, 3, -45)));
+        Assert.DoesNotContain("-0", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("mm² at (0, 0, 0)", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Text_Kerf_cant_taper_is_said_by_the_faces_it_cant_and_advises_nothing_that_fails()
+    {
+        // Kerf 0.9.0 drafts sides that are lines and arcs, and lofts any other to an offset copy; for most of a font's
+        // curved letters the loft fails, at any taper. "Hi" is lines: it tapers.
+        var alphabet = Node("sketch.text", ("text", new Literal(new TextValue("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))), ("size", Mm(10)));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var refused = ErrorOf(await Last(alphabet, Distance(alphabet, 1, 1)));
+        Assert.Equal("swarf.taper-not-built", refused.Code);
+        Assert.StartsWith("Kerf can't taper ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("free-form curves", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Extrude it straight", refused.Try, StringComparison.Ordinal);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"took {watch.Elapsed}");
+        Assert.IsType<PartValue>(await Last(alphabet, Distance(alphabet, 1, 0)));
+        var hi = Node("sketch.text", ("text", new Literal(new TextValue("Hi"))), ("size", Mm(10)));
+        Assert.IsType<PartValue>(await Last(hi, Distance(hi, 1, 1)));
+        Assert.IsType<PartValue>(await Last(hi, Distance(hi, 1, -0.1)));
+    }
+
     [Fact]
     public async Task Text_leaning_out_until_its_letters_meet_is_refused()
     {
@@ -354,7 +455,7 @@ public sealed class FeatureDepthReviewTests
     public static TheoryData<string> Refusals => new()
     {
         "taper up to a face", "through a join", "scale by -2", "up to a face too small", "up to a face missed", "taper closes", "through misses",
-        "chamfer of two first faces", "chamfer edge off its face", "faces that grow into each other", "a symmetric taper that closes", "a second length too long",
+        "chamfer of two first faces", "chamfer edge off its face", "faces that grow into each other", "a symmetric taper that closes", "a second length too long", "a length too long",
     };
 
     private static Graph Refusing(string name)
@@ -381,6 +482,8 @@ public sealed class FeatureDepthReviewTests
             "chamfer edge off its face" => Linked(box, Chamfer("", ".GroupBy(Axis.Z).Last()")),
             "faces that grow into each other" => Graph.Of([.. two, Distance(two[^1], 0.8, -45)]),
             "a symmetric taper that closes" => Graph.Of([.. ring, Distance(ring[^1], 8, 45, "symmetric")]),
+            "a length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+                ("kind", Choice("two-lengths")), ("length", Mm(25)), ("second", Mm(2)), ("face", Faces(box, ".GroupBy(Axis.Z).Last()")))),
             "a second length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
                 ("kind", Choice("two-lengths")), ("length", Mm(2)), ("second", Mm(25)), ("face", Faces(box, ".GroupBy(Axis.Z).Last()")))),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),

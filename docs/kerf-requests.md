@@ -384,6 +384,20 @@ here is older than it: check them before sending. Each is short; the branch or c
   the second is hidden in the view; the step changed to 25 mm moves it: it comes back, said, as nothing in the new
   result says which solid it is.
 
+### 31. A taper of faces whose sides are free-form curves
+
+- **What:** `Operations.Extrude(faces, amount, new ExtrudeOptions { Taper = t })` to taper a face whose outline holds
+  B-spline or Bézier edges, as a font's letters do. Kerf 0.9.0 drafts sides that are planes, cylinders and cones, and
+  otherwise lofts each outline to an offset copy (`Offset2D` with `Kind.Intersection`); for many letters that offset or
+  that loft fails, at any taper, and Kerf throws "Tapered extrusion of 1 degrees over 1 could not be built. The taper
+  may collapse the profile", which isn't why. A failed `Result` with a code saying the outline couldn't be offset would
+  do, if the taper itself can't be had.
+- **Why:** a maker tapering embossed text for a mould is a likely use. Swarf now says which faces can't be tapered
+  (`swarf.taper-not-built`), counting them from the left, and advises only a straight extrusion.
+- **Example:** `MakeText("A", 10)` (Liberation Sans): its one face, tapered 1° over 1 mm, throws; so do B, G, M, N, Q,
+  R, S and W leaning in, and A, C, G, J, M, Q, S and W leaning out 0.1°. "Hi" tapers. Straight, the alphabet extrudes
+  (382.8528 mm³).
+
 ## Done
 
 ### 10. A 2D constraint solver
