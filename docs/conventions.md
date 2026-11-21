@@ -2102,7 +2102,15 @@ written inline in an argument.
   | A text box | Its own (selects a word), as before |
 
   Leaving is as it was: **Finish**, or **Esc** until out. A sketch made some other way than drawn (an Offset's
-  result) isn't a Sketch to draw in, and its face is faced.
+  result) isn't a Sketch to draw in, and its face is faced. Where a solid's face lies under a sketch's region and both
+  are shown, the nearest thing under the pointer decides, a line before a face: inside the region the solid's face wins
+  and is faced, and on the sketch's line, sketch mode is entered. **The second click of a double-click is the
+  double-click's** (the review, 21 November 2026): a press near a plain click on the model or the drawing plane, within
+  the double-click's time, is never the picks' toolbar's, though the toolbar has appeared under it since the first click
+  (it shows beside what that click picked), so a double-click never adds a node by accident; any other press on the
+  toolbar presses it at once (`ViewerSession.SecondOfDouble`). Judging the press first was chosen over a toolbar that
+  waits (which would feel dead to a deliberate click) and over placing it away from the click (a picked face's centre
+  can be anywhere).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).

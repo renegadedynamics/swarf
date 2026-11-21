@@ -207,6 +207,26 @@ public sealed class SketchDeletingTests
     }
 
     [Fact]
+    public void An_edit_that_removes_and_adds_at_once_keeps_what_it_adds_and_leaves_what_used_what_went_missing()
+    {
+        // As a drawing given whole would be: bottom taken out and a line c drawn in one edit (SketchCommands.Rewritten).
+        var sketch = Sketch().WithName("outline");
+        var span = Node.Create("value.number", 1, ("value", new PathReference(new NodeReference(sketch.Id), [new NameStep("bottom"), new NameStep("length")]))).WithName("span");
+        var s = Commands.Opened(Graph.Of(sketch, span), "sketch.swarf");
+        var bottom = SketchNodes.NodesOf(sketch).Single(n => n.Name == "bottom").Id;
+
+        var (after, refused) = SketchCommands.Rewritten(s, Registry, sketch.Id,
+            k => SketchNodes.Add(SketchNodes.Without(k, bottom), ["line c (0, 40) (40, 40)"]).Sketch!);
+        Assert.Null(refused);
+        var nodes = SketchNodes.NodesOf(after!.Graph[sketch.Id]);
+        Assert.Contains(nodes, n => n.Name == "c"); // what it added is kept
+        Assert.DoesNotContain(nodes, n => n.Name == "bottom");
+        Assert.Contains(nodes, n => n.Name == "right"); // and what it left alone
+        Assert.IsType<Missing>(after.Graph[span.Id].Arguments["value"]);
+        Assert.Contains(after.Told!.Missing, m => m.Node == span.Id);
+    }
+
+    [Fact]
     public async Task With_nothing_to_delete_the_bar_says_so()
     {
         var store = await Sketching();

@@ -107,6 +107,17 @@ public sealed class IdHeldTwiceTests
     }
 
     [Fact]
+    public void An_unnamed_node_held_twice_is_named_as_the_app_names_it_never_by_its_id()
+    {
+        var box = Node.Create("part.box", 1);
+        var graph = Graph.Of(box, box);
+        var said = Commands.HeldTwice(graph);
+        SaysTwice(said);
+        Assert.DoesNotContain(box.Id.Value, said, StringComparison.Ordinal);
+        Assert.Contains($"({Tree.Label(graph, box.Id)})", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_edit_that_would_make_an_id_held_twice_is_refused()
     {
         var box = Node.Create("part.box", 1).WithName("plate");

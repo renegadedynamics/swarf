@@ -238,8 +238,9 @@ public static partial class SketchCommands
         return going;
     }
 
-    // The sketch as drawn (perhaps redrawn where its positions were written afresh), with what the plan took away gone and
-    // what the plan changed in an input changed: an argument the plan left as it was is the drawn one.
+    // The sketch as drawn (perhaps redrawn where its positions were written afresh), with what the plan took away gone (what
+    // the drawing adds kept) and what the plan changed in an input changed: an argument the plan left as it was is the
+    // drawn one.
     private static Node Planned(Node drawn, Node before, Node planned)
     {
         var was = SketchNodes.NodesOf(before).ToDictionary(n => n.Id);
@@ -249,6 +250,13 @@ public static partial class SketchCommands
         {
             if (!now.TryGetValue(node.Id, out var after))
             {
+                // New in what was drawn (an edit that adds as it removes, such as a drawing given whole): kept as drawn,
+                // since the plan, made from the sketch before, never saw it. Only what was there before can be deleted.
+                if (!was.ContainsKey(node.Id))
+                {
+                    kept.Add(node);
+                }
+
                 continue; // deleted
             }
 

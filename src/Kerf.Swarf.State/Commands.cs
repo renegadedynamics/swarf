@@ -76,7 +76,7 @@ public static class Commands
     /// maker's mistake.
     /// </summary>
     public static string? HeldTwice(Graph graph) => graph.HeldTwice() is { } id
-        ? $"Swarf didn't make that change: the graph holds two nodes with one id ({graph.Find(id)?.Node.Name ?? id.Value}), which no file can hold, " +
+        ? $"Swarf didn't make that change: the graph holds two nodes with one id ({Tree.Label(graph, id)}), which no file can hold, " +
           "so nothing that finds a node by its id can be trusted in it. This is a fault in Swarf, not something you did; please report it, and undo " +
           "the last change."
         : null;
