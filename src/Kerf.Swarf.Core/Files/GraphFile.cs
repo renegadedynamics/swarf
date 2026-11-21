@@ -8,7 +8,12 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Files;
 
 /// <summary>A <c>.swarf</c> file that can't be read, saying where and why.</summary>
-public sealed class GraphFileException(string message) : Exception(message);
+public sealed class GraphFileException(string message) : Exception(message)
+{
+    /// <summary>Whether it is a limit of the file's, not a fault: what is nested more deeply than a file holds
+    /// (<see cref="GraphFile.MaxDepth"/>). A maker can build it; the edit that would is refused, saying what to do.</summary>
+    public bool IsLimit { get; init; }
+}
 
 /// <summary>
 /// The <c>.swarf</c> file (C13): JSON, UTF-8, readable and friendly to version control. It holds the format's version,
@@ -36,25 +41,53 @@ public static class GraphFile
     /// </summary>
     public const int Draft = 15;
 
-    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    /// <summary>
+    /// How deep a file's JSON may nest, written and read alike: groups, loops, ifs, switches, sketches and lists inside
+    /// each other, with calls (an expression's operations) and selectors inside a node's arguments, together. A guard: the
+    /// reader, the checks and the evaluator walk a graph by recursion, and a file nested without end (made by hand, or
+    /// hostile) would overflow the stack and end the app with no word said. It is deep enough for every block the
+    /// evaluator runs (it runs blocks 32 inside each other, three levels of the file each) with long expressions in
+    /// them. A graph deeper than this is refused at the edit that would make it (<see cref="Fault"/>), saying where, so
+    /// no document Swarf saves is one it can't open.
+    /// </summary>
+    public const int MaxDepth = 256;
+
+    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true, MaxDepth = MaxDepth };
+
+    // The same, unindented: for the per-edit check, which reads back what a save would write but shows it to nobody. Only
+    // the spaces differ, which the reader takes alike.
+    private static readonly JsonWriterOptions CheckOptions = new() { Indented = false, MaxDepth = MaxDepth };
+
+    private static readonly JsonDocumentOptions ReaderOptions = new() { MaxDepth = MaxDepth };
 
     // ----- Checking
 
     /// <summary>
-    /// Why the graph's file would be refused on opening (<see cref="GraphCheck"/>), or null if it wouldn't: for an edit
-    /// to be checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be
-    /// saved.
+    /// Why the graph's file couldn't be saved or would be refused on opening, or null if neither: for an edit to be
+    /// checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be saved and
+    /// opened again. The graph is written as a save writes it and read back by the very reader that opens files, with the
+    /// same options (and so <see cref="GraphCheck"/>), so the check, the writer and the reader can't disagree.
     /// </summary>
-    public static string? Fault(Graph graph, Registry? registry = null)
+    public static string? Fault(Graph graph, Registry? registry = null) => Problem(graph, registry)?.Message;
+
+    /// <summary>The same as <see cref="Fault"/>, as the exception that says it: whether it is a limit of the file's
+    /// (<see cref="GraphFileException.IsLimit"/>) that a maker can reach, not a fault in Swarf.</summary>
+    public static GraphFileException? Problem(Graph graph, Registry? registry = null)
     {
+        registry ??= Registry.Default;
         try
         {
-            GraphCheck.Check(graph, registry ?? Registry.Default);
+            ReadChecked(Unchecked(graph, registry, CheckOptions), registry);
             return null;
         }
         catch (GraphFileException e)
         {
-            return e.Message;
+            return e;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Not written, or not read back, in a way the checks don't name: said as such, never let through.
+            return new GraphFileException($"Its file couldn't be written and read back: {e.Message}");
         }
     }
 
@@ -87,7 +120,37 @@ public static class GraphFile
                 $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it.");
         }
 
-        using var w = new Utf8JsonWriter(stream, WriterOptions);
+        // Written whole first, so a graph nested too deeply to save leaves the stream as it was, never half a file.
+        var bytes = Unchecked(graph, registry, WriterOptions);
+        stream.Write(bytes.Span);
+    }
+
+    // The graph's file, unchecked but for its depth: nested deeper than a file holds is refused, naming where, from the
+    // outermost node in.
+    private static ReadOnlyMemory<byte> Unchecked(Graph graph, Registry registry, JsonWriterOptions options)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, options))
+        {
+            try
+            {
+                WriteGraph(w, graph, registry);
+            }
+            catch (TooDeep deep)
+            {
+                throw TooDeepToSave(deep.Where);
+            }
+            catch (InvalidOperationException) when (w.CurrentDepth >= MaxDepth)
+            {
+                throw TooDeepToSave("A function's input's default");
+            }
+        }
+
+        return stream.GetBuffer().AsMemory(0, (int)stream.Length);
+    }
+
+    private static void WriteGraph(Utf8JsonWriter w, Graph graph, Registry registry)
+    {
         w.WriteStartObject();
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
@@ -142,7 +205,15 @@ public static class GraphFile
                 }
 
                 w.WriteEndArray();
-                WriteNodes(w, "nodes", f.Body, registry);
+                try
+                {
+                    WriteNodes(w, "nodes", f.Body, registry);
+                }
+                catch (TooDeep inner)
+                {
+                    throw new TooDeep($"{Places.Function(f.Name, graph.Functions.ToList().IndexOf(f) + 1)}, {inner.Where}");
+                }
+
                 w.WriteEndObject();
             }
 
@@ -221,7 +292,45 @@ public static class GraphFile
     private static void WriteNodes(Utf8JsonWriter w, string property, IEnumerable<Node> nodes, Registry registry)
     {
         w.WriteStartArray(property);
+        var position = 0;
         foreach (var node in nodes)
+        {
+            position++;
+            try
+            {
+                WriteNode(w, node, registry);
+            }
+            catch (InvalidOperationException) when (w.CurrentDepth >= MaxDepth)
+            {
+                throw new TooDeep(Places.Node(node.Name, position));
+            }
+            catch (TooDeep inner)
+            {
+                throw new TooDeep($"{Places.Node(node.Name, position)}, {inner.Where}");
+            }
+        }
+
+        w.WriteEndArray();
+    }
+
+    // Where a graph is nested more deeply than a file holds (MaxDepth), named from the outermost node in, as the checks
+    // name a place.
+    private sealed class TooDeep(string where) : Exception
+    {
+        public string Where { get; } = where;
+    }
+
+    private static GraphFileException TooDeepToSave(string where) =>
+        new($"{where}: it is nested too deeply for a file to hold. Groups, loops, ifs, switches, sketches and lists inside each other, " +
+            $"with the calls of an expression inside each other and the selectors in a node's inputs, may go {MaxDepth} levels into a " +
+            "Swarf file together, and this would go deeper. Take something out of a group or a loop, or work part of a long expression " +
+            "out in a Number node of its own and use that.")
+        {
+            IsLimit = true,
+        };
+
+    private static void WriteNode(Utf8JsonWriter w, Node node, Registry registry)
+    {
         {
             w.WriteStartObject();
             w.WriteString("id", node.Id.Value);
@@ -252,7 +361,15 @@ public static class GraphFile
                 {
                     w.WriteStartObject();
                     w.WriteString("name", block.Name);
-                    WriteNodes(w, "nodes", block.Nodes, registry);
+                    try
+                    {
+                        WriteNodes(w, "nodes", block.Nodes, registry);
+                    }
+                    catch (TooDeep inner)
+                    {
+                        throw new TooDeep($"block \"{block.Name}\", {inner.Where}");
+                    }
+
                     w.WriteEndObject();
                 }
 
@@ -261,8 +378,6 @@ public static class GraphFile
 
             w.WriteEndObject();
         }
-
-        w.WriteEndArray();
     }
 
     // Every operation is at version 1 in format 4, so a version is written only when one has risen (D16): a file
@@ -657,6 +772,28 @@ public static class GraphFile
         }
     }
 
+    // Whether JSON nests more deeply than a file may (MaxDepth): read token by token, which takes no stack however deep it
+    // goes. JSON that is invalid before it gets so deep isn't.
+    private static bool Deeper(ReadOnlySpan<byte> utf8)
+    {
+        var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && reader.CurrentDepth >= MaxDepth)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return false;
+    }
+
     // A UTF-8 byte-order mark, which some editors (Notepad, older Visual Studio) put at the start of a file they save.
     private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
@@ -672,7 +809,16 @@ public static class GraphFile
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(utf8);
+            document = JsonDocument.Parse(utf8, ReaderOptions);
+        }
+        catch (JsonException) when (Deeper(utf8.Span))
+        {
+            throw new GraphFileException(
+                $"This file is nested more deeply than Swarf opens: groups, loops, sketches and expressions inside each other may go {MaxDepth} levels " +
+                "into a Swarf file together, and this one goes further. Swarf never saves a file so deep, so it was made or changed by something else.")
+            {
+                IsLimit = true,
+            };
         }
         catch (JsonException e)
         {

@@ -2048,6 +2048,15 @@ with no version-1 files left to read. The kept files are in `tests/files/0.2`.
 - **Every operation's version is 1**, and code for older versions goes. `version` is written only when it isn't 1.
 - **Read strictly.** An unknown field, operation, parameter, choice key or step is an error naming it and where. A
   newer format is refused, as now. Nothing is skipped quietly.
+- **Nested at most 256 levels of JSON** (`GraphFile.MaxDepth`; 21 November 2026, not a change of form): blocks,
+  expressions' calls and selectors inside each other, together. About 62 groups or loops inside each other, or a sum of
+  125 terms, or 41 groups with a sum of 41 terms inside. The writer and the reader hold to the one limit, and the check
+  every edit passes (`GraphFile.Fault`) writes the graph and reads it back by the reader that opens files, so an edit
+  that would go deeper is refused, saying where and what to do, and no file Swarf saves is one it won't open. A file
+  deeper than that, made by something else, is refused on opening, saying so. The reader had JSON's default of 64,
+  which the check never saw, so groups fifteen deep saved and then wouldn't open. A limit stays as a guard: the
+  reader, the checks and the evaluator walk a graph by recursion, and a file nested without end would overflow the
+  stack and end the app with no word.
 - A parameter node is `"parameter": {}`, an object, so ranges, steps and labels for a customiser can be added to it.
 - New at the top: `"settings"` (D8's units, D18's export) and `"tables"` (D18). Not the versions of Swarf and Kerf
   that wrote the file: that would make every save after an upgrade a change to every file under version control.

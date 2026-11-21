@@ -217,17 +217,27 @@ public sealed class AppStore
         // and the assistants' alike (a state whose last undo step is the graph before it), before it is made. It is a
         // fault in Swarf if it happens, so it is refused and said, never made and found later when saving fails. A graph
         // put in whole (opened, or built by a test) isn't an edit, and one already refused stays editable: the rule is
-        // that an edit never turns a graph that saves into one that doesn't. It costs well under a millisecond on the
-        // largest example (EditCheckTests), so even a drag's many edits can afford it.
+        // that an edit never turns a graph that saves into one that doesn't. The graph is written and read back as a save
+        // and an open would (GraphFile.Problem), so what saves is what opens. Nesting deeper than a file holds is the one
+        // refusal that isn't a fault: a maker can build it, and is told what to do instead. It costs under a
+        // millisecond on the largest example (EditCheckTests), so even a drag's many edits can afford it.
         if (IsEdit(before, after))
         {
-            if (Core.Files.GraphFile.Fault(after.Graph, Registry) is not { } fault)
+            if (Core.Files.GraphFile.Problem(after.Graph, Registry) is not { } fault)
             {
                 _good = after.Graph;
             }
             else if (ReferenceEquals(_good, before.Graph) || Core.Files.GraphFile.Fault(before.Graph, Registry) is null)
             {
-                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault} This is a fault in Swarf; please report it.";
+                if (fault.IsLimit)
+                {
+                    // A limit of the file's that a maker can reach (nested too deeply to save): not a fault, so refused and
+                    // said plainly, with what to do.
+                    Refused?.Invoke($"Swarf didn't make that change, as it couldn't then save the model: {fault.Message}");
+                    return null;
+                }
+
+                var said = $"Swarf didn't make that change: it would have left a graph it couldn't save. {fault.Message} This is a fault in Swarf; please report it.";
                 if (Strict)
                 {
                     throw new InvalidOperationException(said);

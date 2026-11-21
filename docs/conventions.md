@@ -1350,6 +1350,13 @@ every recorded result the same to the byte; five are new, `selectors/made-by` (a
 what the cut made, narrowed to circles) and under `problems/` `made-by-a-step-before`, `made-by-a-move`,
 `made-by-a-shell` and `made-by-nothing`, one for each way the step says it can't answer.
 
+*Changed* (21 November 2026; *proposed*): **a file nests at most 256 levels of JSON** (`GraphFile.MaxDepth`), the
+writer and the reader alike, and the check every edit passes writes the graph and reads it back by the reader that
+opens files, with its options, so what Swarf lets a maker build and save it opens. An edit that would go deeper is
+refused, saying where and what to do (not a fault in Swarf); a deeper file made elsewhere is refused on opening, saying
+so. The reader's limit had been JSON's default, 64, which the check (then `GraphCheck` alone) never saw: groups fifteen
+deep saved and wouldn't open. Not a change of form (`docs/format-4.md`, D16).
+
 ## Selectors
 
 **C14. Selectors, not indices.** *Settled.* An operation that works on part of a shape stores a selector in
