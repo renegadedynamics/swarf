@@ -255,7 +255,7 @@ public static class McpTools
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.SketchAdd(node, lines)));
-        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them).",
+        Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them). What used anything removed (a path from outside, outline.top.length) is left missing, saying it was deleted, and the reply lists it: set it to something else.",
             ([Description("The sketch node.")] string node,
              [Description("The entity's, constraint's or dimension's id.")] string id,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
