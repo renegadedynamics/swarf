@@ -250,11 +250,11 @@ public sealed class CommandsTests
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
             Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         var hole = Add(s, "op.hole").Graph.Nodes[^1];
-        Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
-        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["sketch"]); // its lead: the placed sketch before it
+        Assert.Equal(new NodeReference(box), hole.Arguments["target"]);
+        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["at"]); // its lead: the placed sketch before it
 
         var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.hole").Graph.Nodes[^1];
-        Assert.False(free.Arguments.ContainsKey("shape"));
+        Assert.False(free.Arguments.ContainsKey("target"));
     }
 
     [Fact]

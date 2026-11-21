@@ -80,7 +80,7 @@ public sealed class GroupViewTests
         var s = await Evaluated(Graph.Of(list), list.Id);
 
         var whole = Assert.IsType<Shown>(Shown.WholeOf(s, list.Id));
-        var file = ShapeExport.Write(whole.Shape, whole.Node, "the list", ShapeFormat.Stl, TestContext.Current.CancellationToken);
+        var file = ShapeExport.Write(whole.Shape, whole.Node, "the list", ShapeFormat.Stl, Kerf.Swarf.Core.Values.ExportSettings.Default, TestContext.Current.CancellationToken);
         Assert.Equal(list.Id, file.Node);
         Assert.True(file.Data.Length > 84); // a binary STL's header and count, and triangles after them
 
@@ -98,8 +98,8 @@ public sealed class GroupViewTests
 
         var whole = Assert.IsType<Shown>(Shown.WholeOf(s, list.Id));
         Assert.IsType<Sketch>(whole.Shape);
-        var problem = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Stl, TestContext.Current.CancellationToken));
+        var problem = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Stl, Kerf.Swarf.Core.Values.ExportSettings.Default, TestContext.Current.CancellationToken));
         Assert.Contains("STL mesh needs solids", problem.Message);
-        Assert.NotEmpty(ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Step, TestContext.Current.CancellationToken).Data);
+        Assert.NotEmpty(ShapeExport.Write(whole.Shape, whole.Node, "The list", ShapeFormat.Step, Kerf.Swarf.Core.Values.ExportSettings.Default, TestContext.Current.CancellationToken).Data);
     }
 }

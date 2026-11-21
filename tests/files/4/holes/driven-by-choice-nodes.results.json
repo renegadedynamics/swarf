@@ -1,0 +1,46 @@
+{
+  "1": {
+    "kind": "choice",
+    "choice": "countersunk",
+    "warnings": []
+  },
+  "2": {
+    "kind": "choice",
+    "choice": "M5",
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 6400.000000000001,
+    "area": 2560,
+    "bounds": [
+      -20,
+      -10,
+      0,
+      20,
+      10,
+      8
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 8,
+    "edges": 17,
+    "volume": 6115.51857504132,
+    "area": 2632.4364785744056,
+    "bounds": [
+      -20,
+      -10,
+      0,
+      20,
+      10,
+      8
+    ],
+    "warnings": []
+  }
+}

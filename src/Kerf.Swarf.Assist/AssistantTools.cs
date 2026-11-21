@@ -165,15 +165,30 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                   (op.Chain.Base == p.Name ? "; the solid they are selected of is the one this works on" : ""));
         }
 
-        if (p.Choices is { Count: > 0 } choices)
+        if (p.Table is { } table)
+        {
+            // A screw size (D18): a row of the document's table, copied in from Swarf's when first given.
+            parts.Add($"a {table.RowName}, a row of the document's {table.Name} ({string.Join(", ", TableLibrary.Swarf.Rows(table).Select(r => r.Key))} are " +
+                      $"Swarf's, copied in when given), or {p.ChoiceNames()}");
+        }
+        else if (p.Choices is { Count: > 0 } choices)
         {
             parts.Add($"one of {string.Join(", ", choices.Select(o => o.Name))}");
+        }
+        else if (p.Kind == ValueKind.Choice)
+        {
+            parts.Add("the option it holds and the options it offers: M3 of M3, M4");
+        }
+
+        if (p.Kind == ValueKind.Choice && op.Id != BuiltIn.ChoiceNode)
+        {
+            parts.Add("or a Choice node by name (@screw), each of whose options it must have");
         }
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {when.Choice} is {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}; " +
-                      "filled in with the solid the faces or sketch came from when Swarf can tell");
+            parts.Add($"only when {when.Choice} is{(when.Unless ? " not" : "")} {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}" +
+                      (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
         }
         else if (p.Default is { } value)
         {
@@ -655,17 +670,160 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             .Select(e => e.Id)];
     }
 
-    /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>
+    /// <summary>Makes a top-level number or choice one of the graph's parameters (or not): exported as an argument of the C#.</summary>
     public async Task<string> MakeParameter(string node, bool on, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        if (Graph[id].Operation != "value.number" || Graph.Find(id) is not { Owners.Count: 0, Function: null })
+        if (Graph[id].Operation is not ("value.number" or BuiltIn.ChoiceNode) || Graph.Find(id) is not { Owners.Count: 0, Function: null })
         {
-            throw new AssistException("Only a number node at the top of the graph can be a parameter.");
+            throw new AssistException("Only a Number or a Choice node at the top of the graph can be a parameter.");
         }
 
         Edit(s => Commands.SetParameter(s, id, on));
         return await Report(on ? "Made a parameter:" : "No longer a parameter:", id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The document's settings (D8, D18 of docs/format-4.md): its length unit, and what its exports are made to; given
+    /// a tolerance or an angle, they are set first, as one edit the maker can undo. An export from any of Swarf's ways
+    /// (the app, the command line, an assistant) is made to these.
+    /// </summary>
+    public string Settings(string? tolerance = null, string? angle = null)
+    {
+        if (tolerance is not null || angle is not null)
+        {
+            var export = Graph.Settings.Export;
+            Literal Read(string name, string text, Dimension dimension)
+            {
+                var parsed = Expressions.Parse(Graph, null, text, dimension, ArgumentText.BareLengths(Graph));
+                return parsed.Argument is Literal typed && ExportSettings.Problem(name, typed) is null
+                    ? typed
+                    : throw new AssistException($"{name}: \"{text}\" can't be it: {(parsed.Argument is Literal l ? ExportSettings.Problem(name, l) : parsed.Problem ?? "write a number with its unit")}.");
+            }
+
+            if (tolerance is not null)
+            {
+                export = export with { Tolerance = Read("tolerance", tolerance, Dimension.Length) };
+            }
+
+            if (angle is not null)
+            {
+                export = export with { Angle = Read("angle", angle, Dimension.Angle) };
+            }
+
+            Edit(s => Commands.SetExport(s, export));
+        }
+
+        var e = Graph.Settings.Export;
+        return $"Lengths in {Graph.Settings.Length.Name}. Exports (STL and 3MF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
+               $"(no facet further off the true surface) and an angle of {Expressions.Number(e.Angle)} between facets along a curve.";
+    }
+
+    /// <summary>
+    /// The document's screw table (D18): every row it holds, with each figure and where it comes from, and the rows
+    /// Swarf's table has that it hasn't. Given a size and figures, the document's row of that size is set: a row of
+    /// Swarf's (or the maker's) copied in first where the document hasn't one, and changed by the figures given; a new
+    /// size needs every figure and where they come from. One edit, undoable; every hole of the size changes.
+    /// </summary>
+    /// <param name="size">A size, the row's key; null to list the table.</param>
+    /// <param name="figures">Figures to set, by column.</param>
+    /// <param name="source">Where the figures come from, for a new size or anew.</param>
+    /// <param name="mine">"keep" to keep the document's row of the size as one of the maker's own, offered to later
+    /// documents in place of Swarf's; "forget" to forget one of the maker's own (documents holding it keep it).</param>
+    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null, string? mine = null)
+    {
+        var kind = TableKind.Screws;
+        string? kept = null;
+        var notes = new List<string>();
+        if (mine is not null && size is null)
+        {
+            throw new AssistException("Give the size to keep as your own, or to forget.");
+        }
+
+        if (size is not null && (figures is { Count: > 0 } || source is not null || mine is null || Graph.Row(kind, size) is null && mine == "keep"))
+        {
+            if (TableKind.KeyProblem(size) is { } bad)
+            {
+                throw new AssistException($"\"{size}\" can't be a {kind.RowName}: {bad}.");
+            }
+
+            var library = workspace.State.Library;
+            var row = Graph.Row(kind, size) ?? library.Row(kind, size);
+            var values = new Dictionary<string, Literal>(row?.Values ?? new Dictionary<string, Literal>(), StringComparer.Ordinal);
+            foreach (var (name, text) in figures ?? new Dictionary<string, string>())
+            {
+                var column = kind.Column(name.ToLowerInvariant()) ?? throw new AssistException(
+                    $"The {kind.Name} has no column \"{name}\"; its columns are {string.Join(", ", kind.Columns.Select(c => c.Key))}.");
+                var parsed = Expressions.Parse(Graph, null, text, column.Dimension, ArgumentText.BareLengths(Graph));
+                values[column.Key] = parsed.Argument is Literal { Value: NumberValue n } typed && n.Dimension == column.Dimension && n.Number > 0
+                    ? typed
+                    : throw new AssistException($"{column.Key}: \"{text}\" isn't {Parameter.Describe(column.Dimension)} more than nothing{(parsed.Problem is { } p ? $": {p}" : "")}.");
+            }
+
+            if (kind.Columns.FirstOrDefault(c => !values.ContainsKey(c.Key)) is { } missing)
+            {
+                throw new AssistException($"{size} isn't a row of the document's {kind.Name} or of Swarf's, so every figure is needed: {missing.Key} isn't given " +
+                                          $"(columns: {string.Join(", ", kind.Columns.Select(c => c.Key))}).");
+            }
+
+            var made = new TableRow(size, values, source ?? row?.Source ?? throw new AssistException($"Say where {size}'s figures come from, as source."));
+            Edit(s => Commands.SetRow(s, kind, made), rows: true);
+            notes.AddRange(_notes);
+        }
+
+        // The maker's own rows are the app's, kept in Swarf's preferences on this machine, never in a document.
+        if (mine is not null)
+        {
+            if (OperatingSystem.IsBrowser())
+            {
+                throw new AssistException("Your own rows are kept by Swarf on a computer; in the browser, keep or forget them in the inspector.");
+            }
+
+            var library = workspace.State.Library;
+            switch (mine.ToLowerInvariant())
+            {
+                case "keep":
+                    library = MakersRows.Keep(MakersRows.ForThisUser(), library, kind, Graph.Row(kind, size!)!);
+                    kept = $"Kept {size} as your own row: a new hole of that size in a later document takes it in place of Swarf's.";
+                    break;
+                case "forget" when library.IsMakers(kind, size!):
+                    library = MakersRows.Forget(MakersRows.ForThisUser(), library, kind, size!);
+                    kept = $"Forgot your own {size}: a later document is offered {(library.Row(kind, size!) is null ? "no row of that size" : "Swarf's")}. " +
+                           $"Documents that hold your {size} already, this one too, keep it.";
+                    break;
+                case "forget":
+                    throw new AssistException($"{size} isn't one of your own rows.");
+                default:
+                    throw new AssistException($"mine is keep or forget; not \"{mine}\".");
+            }
+
+            workspace.Apply(s => s with { Library = library });
+        }
+
+        var lines = new List<string>();
+        var held = Graph.Table(kind)?.Rows ?? [];
+        lines.Add(held.Count == 0 ? $"This document's {kind.Name} has no rows." : $"This document's {kind.Name}:");
+        foreach (var r in held)
+        {
+            lines.Add($"  {r.Key}: {string.Join(", ", kind.Columns.Select(c => $"{c.Key} {Expressions.Number(r.Values[c.Key])}"))}. From {r.Source}.");
+            // A slip the figures give away (34 typed for 3.4), said with the row: every hole of the size drills to it.
+            lines.AddRange(kind.Doubts(r).Select(d => $"  Warning: {d}"));
+        }
+
+        var app = workspace.State.Library;
+        var more = app.Rows(kind).Where(r => held.All(h => h.Key != r.Key)).Select(r => app.IsMakers(kind, r.Key) ? $"{r.Key} (your own)" : r.Key).ToList();
+        if (more.Count > 0)
+        {
+            lines.Add($"Swarf's table also has {string.Join(", ", more)}: a Hole given one copies it in.");
+        }
+
+        if (kept is not null)
+        {
+            lines.Insert(0, kept);
+        }
+
+        lines.InsertRange(0, notes);
+        return string.Join('\n', lines);
     }
 
     /// <summary>Adds a case to a switch node, before its default.</summary>
@@ -757,7 +915,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ?? throw new AssistException(NoParameter(op, parameter));
             // A selector written again with the shape and steps it has is the selector it was, and keeps what it
             // remembers (Commands.SetArgument): to accept a changed selection an assistant says so, with `remember`.
-            var given = ArgumentText.Parse(s.Graph, p, text, id);
+            var given = ArgumentText.Parse(s.Graph, p, text, id, s.Library);
 
             if (given.Target is { } target)
             {
@@ -946,7 +1104,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // One command, one undo step: the nodes it changes are marked as the assistant's (C21). A mistake anywhere throws
     // before anything changes; so does a call that would leave a graph Swarf can't save (the review of F3b), with the
     // check's own words, so no call can leave a graph that saving would then refuse.
-    private void Edit(Func<AppState, AppState> command, string? mustChange = null)
+    private void Edit(Func<AppState, AppState> command, string? mustChange = null, bool rows = false)
     {
         var changed = false;
         _notes.Clear();
@@ -980,6 +1138,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (!changed)
             {
                 return a;
+            }
+
+            // A call is several commands: a new Hole is made with its default size, then given the one asked for. A row
+            // copied in on the way that nothing names at the end isn't the call's (D18); one the table tool set is.
+            if (!rows)
+            {
+                a = a with { Graph = Rows.Unnamed(s.Graph, a.Graph, Registry) };
+            }
+
+            // A row copied in from the maker's own rows, not Swarf's, is said: its figures are theirs (D18).
+            foreach (var table in a.Graph.Tables)
+            {
+                foreach (var row in table.Rows.Where(r => s.Graph.Row(table.Kind, r.Key) is null && s.Library.IsMakers(table.Kind, r.Key) &&
+                                                          Equals(s.Library.Row(table.Kind, r.Key), r)))
+                {
+                    _notes.Add($"Note: {row.Key} was copied in from your own rows (kept in Swarf's preferences), not from Swarf's table: {row.Source}.");
+                }
             }
 
             // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.

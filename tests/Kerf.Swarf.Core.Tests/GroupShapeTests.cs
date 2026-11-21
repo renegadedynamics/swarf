@@ -81,7 +81,7 @@ public sealed class GroupShapeTests
         // quietly, but named, since nothing in a file is skipped.
         var json = $$"""
             {
-              "format": "swarf", "version": 4, "draft": {{Files.GraphFile.Draft}},
+              "format": "swarf", "version": 4, "draft": {{Files.GraphFile.Draft}}, {{FileSettings.Json}}
               "nodes": [{ "id": "stk5r99fk2", "operation": "value.group",
                           "arguments": { "shows": { "choice": "all" } }, "blocks": [{ "name": "nodes", "nodes": [] }] }]
             }

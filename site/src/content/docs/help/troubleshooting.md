@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: What to do when Swarf won't start, the web app won't run, a fillet or chamfer refuses, or the view is blank.
+description: What to do when Swarf won't start, the web app won't run, a hole has no row for its size, a fillet or chamfer refuses, or the view is blank.
 sidebar:
   order: 1
 ---
@@ -115,7 +115,14 @@ graph to keep it. The desktop app keeps one too ([If Swarf closes without saving
 Swarf keeps your choices (the theme, the window's place, recent files) in `preferences.json` beside its recovery
 folder. If that file is damaged, Swarf starts with the defaults, moves the damaged file aside as
 `preferences.unreadable-` followed by the date and time, and says where. Nothing else is lost; choose the theme again
-and the rest comes back as you use Swarf.
+and the rest comes back as you use Swarf. Your own screw table rows are kept there too: keep them as your own again.
+
+## A hole says its size isn't a row of the screw table
+
+"Size is M5, which isn't a row of this document's screw table": the file names a screw size it has no figures for (a
+file written by hand, say, or a row removed). Select the Hole and click **Add M5 from Swarf's table**, under the error
+or under the Size. Choosing the same size again doesn't add it. See
+[make holes for screws](/swarf/how-to/make-holes-for-screws/).
 
 ## Swarf says it ran into a fault in its own code
 

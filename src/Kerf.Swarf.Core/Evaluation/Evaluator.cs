@@ -665,13 +665,28 @@ public sealed class Evaluator
                 }
             }
 
+            // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
+            // function's input), is worked out first: what is used follows its value, not its literal.
+            var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var deciding in operation.Parameters.Select(p => p.OnlyWhen?.Choice).OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
+                {
+                    var (task, _) = Resolve(driven, decider, scope, index, SelectorPlace.Within(within, decider.Name));
+                    if (await task.ConfigureAwait(false) is ChoiceValue known)
+                    {
+                        chosen[deciding] = known.Choice;
+                    }
+                }
+            }
+
             var values = new Value[operation.Parameters.Count];
             var pending = new Task<Value>[operation.Parameters.Count];
             var sources = new string[operation.Parameters.Count];
             for (var p = 0; p < operation.Parameters.Count; p++)
             {
                 var parameter = operation.Parameters[p];
-                if (!operation.Uses(parameter, arguments))
+                if (!operation.Uses(parameter, arguments, chosen))
                 {
                     // Not needed for this node's choice (a new solid's target): left out, whatever it says.
                     (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
@@ -702,11 +717,6 @@ public sealed class Evaluator
                 if (argument is Missing gone)
                 {
                     return ([], MissingInput(parameter, gone));
-                }
-
-                if (parameter.Kind == ValueKind.Choice && argument is not Literal)
-                {
-                    return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another node."));
                 }
 
                 (pending[p], sources[p]) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(within, parameter.Name));
@@ -772,10 +782,37 @@ public sealed class Evaluator
                 {
                     return ([], new ErrorValue("swarf.wrong-argument", problem));
                 }
+
+                // A choice that names a row of the document's table (a Hole's Size, D18): the row, as the document holds
+                // it, goes with it; one the document hasn't got is this node's error, naming it.
+                if (operation.Parameters[p] is { Table: { } table } rowed && values[p] is ChoiceValue named && rowed.Option(named.Choice) is null)
+                {
+                    if (graph.Row(table, named.Choice) is not { } row)
+                    {
+                        return ([], MissingRow(rowed, table, named.Choice));
+                    }
+
+                    values[p] = named with { Row = row };
+                }
             }
 
             return (values, null);
         }
+
+        // A size the document's table hasn't a row for (D18): said, with where to find one. Never Swarf's own row read in
+        // its place, which would make the file mean something else on a machine whose table differs.
+        private ErrorValue MissingRow(Parameter parameter, TableKind table, string key) =>
+            new(BuiltIn.NoRow, graph.Table(table) is null
+                ? $"{parameter.DisplayName} is {key}, and this document has no {table.Name}."
+                : $"{parameter.DisplayName} is {key}, which isn't a row of this document's {table.Name}.")
+            {
+                // What works: choosing the same size again changes nothing and copies nothing, so it isn't offered.
+                Try = TableLibrary.Swarf.Row(table, key) is not null
+                    ? $"Add {key} from Swarf's table: the button under the error in the inspector does it (an assistant: the table tool, given the size " +
+                      $"{key} alone). Or choose a size the document has."
+                    : $"Add a row for {key} to the document's {table.Name} (an assistant: the table tool, given the size {key}, every figure and where " +
+                      "they come from), or choose a size the document has.",
+            };
 
         // An argument's value, and how to name it if it failed ("" for an inline call, whose own error is shown). `path`
         // is the way to the argument through the node's arguments, by which a selector written there is known.

@@ -146,7 +146,8 @@ public sealed class NumberUnitTests
         var json = GraphFile.Write(graph);
         Assert.Contains("\"length\": \"in\"", json);
         Assert.Contains("\"unit\": \"in\"", json);
-        Assert.DoesNotContain("\"unit\": \"mm\"", json); // every number was typed in inches, and is kept so
+        // Every number was typed in inches, and is kept so; only the export tolerance, a setting of Swarf's start, is in mm.
+        Assert.DoesNotContain("\"unit\": \"mm\"", json[json.IndexOf("\"nodes\"", StringComparison.Ordinal)..]);
         var volume = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[box.Id]).Part.Volume;
         Assert.Equal(2 * 1 * 1.5 * Math.Pow(25.4, 3), volume, 6);
 

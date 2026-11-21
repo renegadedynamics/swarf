@@ -27,9 +27,19 @@ public static class GraphFiles
     /// <param name="path">The file.</param>
     /// <param name="work">The tool's work, giving what it says.</param>
     /// <param name="cancellationToken">Stops it.</param>
-    /// <returns>What the tool said, and what to say besides (<see cref="SaveIfEdited"/>).</returns>
-    public static Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, CancellationToken cancellationToken = default) =>
-        Work(path, work, (graph, name) => new FileWorkspace(graph, name), cancellationToken);
+    /// <returns>What the tool said, and what to say besides (<see cref="SaveIfEdited"/>), with a warning after it if the
+    /// maker's own table rows couldn't be read (<see cref="FileWorkspace.ForFile"/>).</returns>
+    public static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, CancellationToken cancellationToken = default)
+    {
+        // The maker's own rows, as the app reads them, so the same edit copies the same figures (D18).
+        string? rows = null;
+        var (said, note) = await Work(path, work, (graph, name) =>
+        {
+            (var workspace, rows) = FileWorkspace.ForFile(graph, name);
+            return workspace;
+        }, cancellationToken).ConfigureAwait(false);
+        return (said, rows is null ? note : note is null ? $"Warning: {rows}" : $"{note}\nWarning: {rows}");
+    }
 
     /// <param name="path">The file.</param>
     /// <param name="work">The tool's work.</param>

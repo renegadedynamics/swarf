@@ -32,7 +32,13 @@ internal static class GraphCheck
         // Every node there is, by id, with its operation: what a reference may name.
         var nodes = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Operation, StringComparer.Ordinal);
         var called = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
-        var check = new Checker(registry, functions, nodes, called);
+        // What a Choice node offers, by its id: what a choice given by reference to it must fit (D15).
+        var offers = graph.EveryNode().Where(n => n.Operation == BuiltIn.ChoiceNode).GroupBy(n => n.Id.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (g.First().Arguments.GetValueOrDefault("value") as Literal)?.Value is ChoiceValue { Of: { } of } ? of : (IReadOnlyList<string>)[],
+                StringComparer.Ordinal);
+        CheckSettings(graph.Settings);
+        CheckTables(graph);
+        var check = new Checker(registry, functions, nodes, called, offers);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var f = graph.Functions[i];
@@ -82,6 +88,60 @@ internal static class GraphCheck
         }
     }
 
+    // What an export is made to (D18): a tolerance and an angle, each with its unit, of a size a mesh can be made to.
+    private static void CheckSettings(Settings settings)
+    {
+        foreach (var (name, value) in new[] { ("tolerance", settings.Export.Tolerance), ("angle", settings.Export.Angle) })
+        {
+            if (ExportSettings.Problem(name, value) is { } problem)
+            {
+                throw new GraphFileException($"settings, export, \"{name}\": {problem}.");
+            }
+        }
+    }
+
+    // The document's tables (D18), as the reader holds them: kinds Swarf knows, once each; rows with keys a maker can
+    // choose by, once each, and every column of their kind, a number of the column's kind more than nothing.
+    private static void CheckTables(Graph graph)
+    {
+        foreach (var group in graph.Tables.GroupBy(t => t.Kind))
+        {
+            var where = $"the file's tables, \"{group.Key.Key}\"";
+            if (group.Count() > 1)
+            {
+                throw new GraphFileException($"{where}: the table is there twice.");
+            }
+
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in group.First().Rows)
+            {
+                if (TableKind.KeyProblem(row.Key) is { } problem)
+                {
+                    throw new GraphFileException($"{where}: {problem}.");
+                }
+
+                if (!keys.Add(row.Key))
+                {
+                    throw new GraphFileException($"{where}, row \"{row.Key}\": given twice.");
+                }
+
+                foreach (var column in group.Key.Columns)
+                {
+                    if (row.Values.GetValueOrDefault(column.Key) is not { Value: NumberValue n } || n.Dimension != column.Dimension || !(n.Number > 0) ||
+                        !double.IsFinite(n.Number) || column.Dimension == Dimension.Angle && n.Number >= 180)
+                    {
+                        throw new GraphFileException($"{where}, row \"{row.Key}\", \"{column.Key}\": it is {Parameter.Describe(column.Dimension)} more than nothing, written in with its unit.");
+                    }
+                }
+
+                if (row.Values.Keys.FirstOrDefault(k => group.Key.Column(k) is null) is { } extra)
+                {
+                    throw new GraphFileException($"{where}, row \"{row.Key}\": unknown field \"{extra}\".");
+                }
+            }
+        }
+    }
+
     /// <summary>What a block's nodes can see from outside it (C7): the nodes above each block around them, those blocks'
     /// owners, and which of the owners are loops, whose variables they may take.</summary>
     private sealed record Scope(IReadOnlySet<string> Seen, IReadOnlySet<string> Loops)
@@ -89,7 +149,8 @@ internal static class GraphCheck
         public static Scope Top { get; } = new(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
     }
 
-    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names)
+    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names,
+                                 Dictionary<string, IReadOnlyList<string>> offers)
     {
         private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
 
@@ -131,10 +192,11 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
                 }
 
-                // Only a number can be a graph's parameter: it becomes an argument of the exported method (C8).
-                if (node.IsParameter && operation.Id != "value.number")
+                // A graph's parameter becomes an argument of the exported method (C8): a number, or a choice (D15), which a
+                // customiser offers as a list.
+                if (node.IsParameter && operation.Id is not ("value.number" or BuiltIn.ChoiceNode))
                 {
-                    throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
+                    throw new GraphFileException($"{where}: only a Number or a Choice node can be a parameter, not {operation.DisplayName}.");
                 }
 
                 // The sketch's own origin has the name (D11): a point of the maker's called origin would be two things by
@@ -240,10 +302,36 @@ internal static class GraphCheck
                         break;
                     }
 
+                    if (value is ChoiceValue offered && (offered.Of is not null) != (builtIn && parameter.Kind == ValueKind.Choice && parameter.Choices is null && parameter.Table is null))
+                    {
+                        // A choice's options are said only by a Choice node, whose own they are (D15): anywhere else they
+                        // are the parameter's.
+                        throw new GraphFileException(offered.Of is null
+                            ? $"{where}: a Choice node's value says the options it offers: {{\"choice\": \"{offered.Choice}\", \"of\": [\"{offered.Choice}\", …]}}."
+                            : $"{where}: only a Choice node's value says the options it offers (\"of\"); {parameter.DisplayName} has its own.");
+                    }
+
+                    if (value is ChoiceValue own && own.Of is not null && BuiltIn.ChoiceProblem(own) is { } wrong)
+                    {
+                        throw new GraphFileException($"{where}: {wrong}.");
+                    }
+
                     if (value is ChoiceValue c && parameter.Choices is { } choices && parameter.Option(c.Choice) is null)
                     {
-                        throw new GraphFileException(
-                            $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                        // A row of the document's table (a Hole's size, D18) is checked when the node runs, where a row it
+                        // hasn't got is its error, naming it; here only that it could name one.
+                        if (parameter.Table is { } table)
+                        {
+                            if (TableKind.KeyProblem(c.Choice) is { } problem)
+                            {
+                                throw new GraphFileException($"{where}: \"{c.Choice}\" can't be a row of the {table.Name}: {problem}.");
+                            }
+                        }
+                        else
+                        {
+                            throw new GraphFileException(
+                                $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                        }
                     }
 
                     // A number written in of another kind than the parameter's (a plain 20 for a sketch's length) would be
@@ -265,6 +353,11 @@ internal static class GraphCheck
                 case PathReference path:
                     Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch, inputs);
                     break;
+                // A choice taken from elsewhere (D15): from a Choice node, whose options must all be the parameter's, or from
+                // what can only be known when it runs (a function's input, a group's node), checked then. Nothing else
+                // gives a choice.
+                case Call or LoopVariable when builtIn && parameter is { Kind: ValueKind.Choice }:
+                    throw new GraphFileException($"{where}: {parameter.DisplayName} is a choice: one of its options, written in, or a Choice node by name.");
                 case Call call:
                     // A selector is an argument of its own kind (D4), with one form: never a call of a selector node's
                     // operation, which is how format 4's earlier drafts wrote one.
@@ -299,6 +392,22 @@ internal static class GraphCheck
                     {
                         throw new GraphFileException(
                             $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes before it, and before the blocks it is in, and those blocks' owners.");
+                    }
+
+                    if (builtIn && parameter is { Kind: ValueKind.Choice } choosing)
+                    {
+                        if (!offers.TryGetValue(reference.Node.Value, out var options))
+                        {
+                            throw new GraphFileException(
+                                $"{where}: {choosing.DisplayName} is a choice, and {Named(reference.Node.Value)} isn't a Choice node: a choice is taken from one by name.");
+                        }
+
+                        if (choosing.Table is null && choosing.Choices is { } fixedOptions && options.FirstOrDefault(o => choosing.Option(o) is null) is { } stray)
+                        {
+                            throw new GraphFileException(
+                                $"{where}: {Named(reference.Node.Value)} offers \"{stray}\", which isn't one of {choosing.DisplayName}'s choices " +
+                                $"({string.Join(", ", fixedOptions.Select(o => o.Key))}).");
+                        }
                     }
 
                     break;

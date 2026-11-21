@@ -399,6 +399,8 @@ public static class NodeText
         SketchFrame f => f.Part, // the sketch's own origin, as its text form names it (D11)
         // What it used was deleted (D2): the row says so, with what it was, where a value would be.
         Missing m => $"(missing: was {m.Was})",
+        // A Choice node's value says what it offers too (D15), as the tools write it: M3 of M3, M4.
+        Literal { Value: ChoiceValue { Of: { } of } c } => $"{c.Choice} of {string.Join(", ", of)}",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
         // A number as it was typed, in its own unit (D8): "2 in", never what it is in millimetres.
         Literal { Value: NumberValue } n => Expressions.Number(n),

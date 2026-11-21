@@ -49,8 +49,10 @@ public sealed class FileWorkspace : IWorkspace
     /// <param name="registry">The operations.</param>
     /// <param name="evaluator">An evaluator to share, so results already worked out elsewhere (by another workspace on the
     /// same graph) are served from its cache rather than worked out again; a new one if null.</param>
-    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null)
-        : this(graph, fileName, registry, evaluator, AppStore.StrictByDefault)
+    /// <param name="library">The tables a size chosen copies its row from (D18): Swarf's with the maker's own rows, as
+    /// the app has them (<see cref="MakersRows"/>); Swarf's alone if null.</param>
+    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null, TableLibrary? library = null)
+        : this(graph, fileName, registry, evaluator, AppStore.StrictByDefault, library: library)
     {
     }
 
@@ -61,13 +63,25 @@ public sealed class FileWorkspace : IWorkspace
     /// <param name="strict">Whether the store throws a fault's own exception on (the tests' stores, by default) or catches
     /// it and raises it, as on the command line: the tests of that net make one that isn't, without changing the rest.</param>
     /// <param name="open">The command that opens the graph, for those tests to make throw; Swarf's own otherwise.</param>
-    internal FileWorkspace(Graph graph, string? fileName, Registry? registry, Evaluator? evaluator, bool strict, Func<AppState, AppState>? open = null)
+    /// <param name="library">The tables a size chosen copies its row from; Swarf's alone if null.</param>
+    internal FileWorkspace(Graph graph, string? fileName, Registry? registry, Evaluator? evaluator, bool strict, Func<AppState, AppState>? open = null,
+                           TableLibrary? library = null)
     {
         _store = new AppStore(_posted.Enqueue, registry, evaluator) { Strict = strict };
         _store.Faulted += _faults.Add;
-        _store.Dispatch(open ?? (_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName }));
+        _store.Dispatch(open ?? (s => Commands.Opened(graph, fileName ?? "Untitled.swarf", library: library ?? s.Library) with { FileName = fileName }));
         // A graph that couldn't be opened is never left as an empty one for a tool to add to and save over the file.
         ThrowIfFaulted();
+    }
+
+    /// <summary>
+    /// A file's graph, with the maker's own rows read from the desktop app's preferences, as the app would copy them: so
+    /// the same edit writes the same figures whichever way it comes (D18). What couldn't be read is given, to be said.
+    /// </summary>
+    public static (FileWorkspace Workspace, string? Problem) ForFile(Graph graph, string? fileName)
+    {
+        var (library, problem) = MakersRows.ForThisUserRead();
+        return (new FileWorkspace(graph, fileName, library: library), problem);
     }
 
     public Registry Registry => _store.Registry;

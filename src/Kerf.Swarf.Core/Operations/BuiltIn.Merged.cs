@@ -88,6 +88,8 @@ public static partial class BuiltIn
         [("op.intersect", "shape")] = ("target", "one of the two shapes; the tool is the other"),
         [("op.offset", "sketch")] = ("shape", "the sketch to grow or shrink"),
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
+        [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
+        [("op.hole", "shape")] = ("target", "the solid to drill"),
         // F11: a sketch's origin is a point, so how a primitive sits against the origin is its Align.
         [("part.box", "origin")] = ("align", AlignSaid),
         [("part.cylinder", "origin")] = ("align", AlignSaid),

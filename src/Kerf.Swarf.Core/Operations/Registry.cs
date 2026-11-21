@@ -111,7 +111,7 @@ public sealed class Registry
                     throw new ArgumentException($"{operation.Id}, {p.Name}: the name \"{clash.Name}\" is another option's key.", nameof(operation));
                 }
 
-                if (p.Default is Values.ChoiceValue d && p.Option(d.Choice) is null)
+                if (p.Default is Values.ChoiceValue d && p.Option(d.Choice) is null && p.Table is null)
                 {
                     throw new ArgumentException($"{operation.Id}, {p.Name}: the default \"{d.Choice}\" isn't one of its keys.", nameof(operation));
                 }

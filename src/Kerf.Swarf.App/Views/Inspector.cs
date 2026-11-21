@@ -92,9 +92,10 @@ public sealed partial class Inspector : UserControl
         };
         store.Changed += (before, after) =>
         {
-            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above.
+            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above; and when the app's
+            // tables change (a row kept as the maker's own, or forgotten), which the sizes offered and the row's buttons show.
             if (!ReferenceEquals(before.Graph, after.Graph) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
-                (before.Evaluating && !after.Evaluating))
+                (before.Evaluating && !after.Evaluating) || !ReferenceEquals(before.Library, after.Library))
             {
                 BuildParameters();
             }
@@ -121,6 +122,7 @@ public sealed partial class Inspector : UserControl
         if (S.SelectedNode is not { } node)
         {
             _parameters.Children.Add(Ui.Text(Tree.Nodes(S).Count == 0 ? $"Add a node to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a node to see its parameters.", colour: Tokens.Muted));
+            _parameters.Children.Add(DocumentSettings());
             return;
         }
 
@@ -170,9 +172,9 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
-        if (op.Id == "value.number" && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
+        if (op.Id is "value.number" or BuiltIn.ChoiceNode && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
         {
-            // Only a top-level number can be a parameter: it becomes an argument of the exported method (C8).
+            // Only a top-level number or choice can be a parameter: it becomes an argument of the exported method (C8, D15).
             var parameter = new CheckBox { IsChecked = node.IsParameter, Content = Ui.Text("A parameter of the graph"), Name = "Edit.parameter" };
             ToolTip.SetTip(parameter, "Exported as an argument of the C# method, with this value as its default.");
             parameter.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.SetParameter(s, node.Id, parameter.IsChecked == true));
@@ -276,8 +278,11 @@ public sealed partial class Inspector : UserControl
         var argument = node.Arguments.TryGetValue(p.Name, out var a) ? a : null;
         switch (p.Kind)
         {
+            // A Choice node's own options; any other choice offers its options and the Choice nodes that can drive it (D15).
+            case ValueKind.Choice when node.Operation == BuiltIn.ChoiceNode:
+                return ChoiceNodeEditor(node, p, argument);
             case ValueKind.Choice:
-                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
+                return DrivenChoiceEditor(node, p, argument);
             case ValueKind.Number:
                 return ExpressionEditor(node, p, argument);
             case ValueKind.Plane or ValueKind.Axis:
@@ -512,6 +517,12 @@ public sealed partial class Inspector : UserControl
                             _properties.Children.Add(waiting);
                             _properties.Children.Add(go);
                         });
+
+                // A size the document has no row for: the error's own remedy, a button away (D18).
+                if (e.Code == BuiltIn.NoRow)
+                {
+                    AddMissingRows(node);
+                }
 
                 _properties.Children.Add(Property("Code", e.Code));
                 Warnings(node, e); // what Kerf warned before it failed

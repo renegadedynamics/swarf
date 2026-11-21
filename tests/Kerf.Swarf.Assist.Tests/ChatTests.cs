@@ -54,8 +54,9 @@ public sealed class ChatTests : IDisposable
         Assert.Equal("claude-opus-5-5", (string?)second["model"]);
         Assert.Equal("high", (string?)second["output_config"]!["effort"]);
         Assert.Contains(second["messages"]!.AsArray().Last()!["content"]!.AsArray(), b => (string?)b!["type"] == "tool_result" && (string?)b["tool_use_id"] == "toolu_1");
-        // The 20 assistant tools (duplicate came with F3b, remember with F5), and the web search and page read, which the API runs.
-        Assert.Equal(22, second["tools"]!.AsArray().Count);
+        // The 22 assistant tools (duplicate came with F3b, remember with F5, settings and table with F12), and the web search and
+        // page read, which the API runs.
+        Assert.Equal(24, second["tools"]!.AsArray().Count);
         Assert.Contains(second["tools"]!.AsArray(), t => (string?)t!["type"] == "web_search_20260209");
 
         // The cost from usage at Opus 5.5's list prices: (1000 × 4 + 100 × 20) + (2000 × 4 + 50 × 20 + 1500 × 0.2), per million.
@@ -127,7 +128,7 @@ public sealed class ChatTests : IDisposable
         var (_, conversation, _) = Start();
         conversation.Web = false;
         await conversation.Send("Hello.", Token);
-        Assert.Equal(20, _api.Requests[0]["tools"]!.AsArray().Count);
+        Assert.Equal(22, _api.Requests[0]["tools"]!.AsArray().Count);
         Assert.DoesNotContain("search the web", _api.Requests[0]["system"]!.ToJsonString());
     }
 

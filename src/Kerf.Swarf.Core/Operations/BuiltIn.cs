@@ -16,7 +16,7 @@ public static partial class BuiltIn
 {
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
@@ -105,6 +105,58 @@ public static partial class BuiltIn
         Evaluate = i => i["value"],
         Export = e => e["value"],
     };
+
+    /// <summary>The Choice node's operation.</summary>
+    public const string ChoiceNode = "value.choice";
+
+    /// <summary>
+    /// A named choice (D15 of docs/format-4.md), as a Number node is a named number: one of a stated set of options, by
+    /// key, so that a parameter of the graph can drive any choice a node makes ("countersunk or plain", "M3 or M4"). A
+    /// node's choice given by reference to it must be one of that node's options, which the file checks; the value is
+    /// checked again where it arrives.
+    /// </summary>
+    private static Operation Choice() => new()
+    {
+        Id = ChoiceNode, DisplayName = "Choice", Category = "Values", Icon = "list", NameStem = "choice",
+        Documentation = "One of a set of options, such as M3 or M4, or plain or countersunk. Give it to a node's choice by name, and make it a " +
+                        "parameter of the graph, so one change sets every node that uses it.",
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Choice)
+            {
+                Documentation = "Which option it holds, of the options it offers.",
+                Default = new ChoiceValue("yes") { Of = ["yes", "no"] },
+            },
+        ],
+        Output = ValueKind.Choice,
+        Chain = Chain.None,
+        // What it gives is the key alone: the options are the node's own, for checking what it drives.
+        Evaluate = i => i["value"] is ChoiceValue c ? new ChoiceValue(c.Choice) : i["value"],
+        Export = e => e.Literal("value") is ChoiceValue c ? Results.String(c.Choice) : e["value"],
+    };
+
+    /// <summary>Why a Choice node's options can't be its options, or null: at least one, each written, none twice, and the
+    /// one it holds among them.</summary>
+    public static string? ChoiceProblem(ChoiceValue value)
+    {
+        if (value.Of is not { Count: > 0 } of)
+        {
+            return "a Choice node needs at least one option (\"of\")";
+        }
+
+        // The one rule for keys, a row's and an option's alike (TableKind.KeyRule).
+        if (of.FirstOrDefault(k => Graphs.TableKind.KeyRule(k) is not null) is { } bad)
+        {
+            return $"the option \"{bad}\" can't be one: {Graphs.TableKind.KeyRule(bad)}";
+        }
+
+        if (of.GroupBy(k => k, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            return $"the option \"{twice.Key}\" is there twice";
+        }
+
+        return of.Contains(value.Choice, StringComparer.Ordinal) ? null : $"\"{value.Choice}\" isn't one of its options ({string.Join(", ", of)})";
+    }
 
 
     /// <summary>

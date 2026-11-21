@@ -1,0 +1,436 @@
+{
+  "screws": {
+    "M2": {
+      "clearance": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; counterbore from ASME B18.3.1M's drill and counterbore table (DIN 974-1's could not be confirmed for M2); depth: the head's height, 2 mm (ISO 4762), plus 0.4 mm, as DIN 974-1 adds from M3 to M6; ISO 7046 countersink, the head's theoretical sharp diameter (ISO 10642 starts at M3)"
+    },
+    "M2.5": {
+      "clearance": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 2.05,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 5.4,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; counterbore from ASME B18.3.1M's drill and counterbore table (DIN 974-1's could not be confirmed for M2.5); depth: the head's height, 2.5 mm (ISO 4762), plus 0.4 mm, as DIN 974-1 adds from M3 to M6; ISO 7046 countersink, the head's theoretical sharp diameter (ISO 10642 starts at M3)"
+    },
+    "M3": {
+      "clearance": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 2.5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 6.72,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M4": {
+      "clearance": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 3.3,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 8.96,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M5": {
+      "clearance": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 4.2,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 5.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 11.2,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M6": {
+      "clearance": {
+        "number": 6.6,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 6.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 13.44,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M8": {
+      "clearance": {
+        "number": 9,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 6.8,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 15,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 8.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 17.92,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M10": {
+      "clearance": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 8.5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 18,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 10.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 22.4,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M12": {
+      "clearance": {
+        "number": 13.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 10.2,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 20,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 12.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 26.88,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "#4-40": {
+      "clearance": {
+        "number": 0.1285,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.089,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.219,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.128,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.255,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#6-32": {
+      "clearance": {
+        "number": 0.1495,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.1065,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.281,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.154,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.307,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#8-32": {
+      "clearance": {
+        "number": 0.177,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.136,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.18,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.359,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#10-24": {
+      "clearance": {
+        "number": 0.201,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.1495,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.206,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.411,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "1/4-20": {
+      "clearance": {
+        "number": 0.266,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.201,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.4375,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.266,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.531,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "5/16-18": {
+      "clearance": {
+        "number": 0.332,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.257,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.53125,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.328,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.656,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "3/8-16": {
+      "clearance": {
+        "number": 0.397,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.625,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.391,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.781,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    }
+  }
+}

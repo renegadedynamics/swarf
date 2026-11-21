@@ -1,0 +1,129 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 12,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "aanryu8ref",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "7ev5dtvug6",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "38b7nyk8ax",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "7ev5dtvug6"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "6gmp5gkdrt",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "aanryu8ref"
+        },
+        "tool": {
+          "node": "38b7nyk8ax"
+        }
+      }
+    },
+    {
+      "id": "98jgp7p2iz",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 12,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "6gmp5gkdrt"
+        },
+        "size": {
+          "choice": "custom"
+        },
+        "diameter": {
+          "number": 3.4,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -294,7 +294,7 @@ public sealed partial class MainView
 
             _autosave?.Adopt(key, Files.CurrentPath);
             // Unsaved, as it was: against the file as it is on disk, or against nothing, so Save asks where.
-            Store.Dispatch(_ => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph))
+            Store.Dispatch(s => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library)
                 with { FileName = copy.FileName, Saved = saved ?? Core.Graphs.Graph.Empty });
             done();
             Model.FitWhenShown();

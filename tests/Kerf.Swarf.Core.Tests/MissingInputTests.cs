@@ -21,7 +21,7 @@ public sealed class MissingInputTests
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
     private static string File(string nodes, string more = "") =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{more}} "nodes": [ {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Or(more)}} "nodes": [ {{nodes}} ] }""";
 
     [Fact]
     public async Task A_missing_input_is_its_nodes_error_and_never_the_default()

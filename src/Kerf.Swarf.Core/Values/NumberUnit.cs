@@ -69,13 +69,53 @@ public sealed record NumberUnit
 }
 
 /// <summary>
-/// A document's settings (D16, D18 of docs/format-4.md), in the file's <c>settings</c>: for now its length unit (D8),
-/// which is what a bare number typed into a length means, at the moment it is typed, and what lengths are shown in.
-/// Changing it changes no number already in the graph, so it never changes the model.
+/// What a mesh exported from a document is made to (D18 of docs/format-4.md): how far a facet may stand off the true
+/// surface, and how far the facets' directions may turn from one to the next along a curve. Each keeps the unit it was
+/// typed in (D8). Kept in the document, written out, from the moment it is made, so the same file exports the same mesh
+/// whatever a later Swarf's defaults are, and an assistant's export is the maker's.
+/// </summary>
+public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Angle)
+{
+    /// <summary>0.02 mm, a fiftieth of a millimetre, finer than any printer lays down, and 15°.</summary>
+    public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.02, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
+
+    /// <summary>The tolerance in millimetres.</summary>
+    public double Millimetres => ((NumberValue)Tolerance.Value).Number;
+
+    /// <summary>The angle in degrees.</summary>
+    public double Degrees => ((NumberValue)Angle.Value).Number;
+
+    /// <summary>Why a tolerance or an angle can't be one, or null. The tolerance is a length more than nothing and at most
+    /// 10 mm; the angle more than 0° and at most 90°: anything else is no mesh a maker could want.</summary>
+    public static string? Problem(string what, Graphs.Literal value) => (what, value.Value) switch
+    {
+        ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) => t is > 0 and <= 10 && double.IsFinite(t) ? null
+            : $"the tolerance must be more than 0 mm and at most 10 mm; it is {NumberValue.Format(t)} mm",
+        ("tolerance", _) => "the tolerance is a length",
+        ("angle", NumberValue { Dimension: Dimension.Angle, Number: var a }) => a is > 0 and <= 90 ? null
+            : $"the angle must be more than 0° and at most 90°; it is {NumberValue.Format(a)}°",
+        ("angle", _) => "the angle is an angle, in degrees",
+        _ => $"there is no export setting \"{what}\"",
+    };
+
+    public bool Equals(ExportSettings? other) =>
+        other is not null && Operations.Literals.Same(Tolerance, other.Tolerance) && Operations.Literals.Same(Angle, other.Angle);
+
+    public override int GetHashCode() => HashCode.Combine(Millimetres, Degrees);
+}
+
+/// <summary>
+/// A document's settings (D16, D18 of docs/format-4.md), in the file's <c>settings</c>: its length unit (D8), which is
+/// what a bare number typed into a length means, at the moment it is typed, and what lengths are shown in; and what an
+/// export needs (<see cref="ExportSettings"/>). Changing the unit changes no number already in the graph, so it never
+/// changes the model; changing the export settings changes only what an export writes.
 /// </summary>
 public sealed record Settings(NumberUnit Length)
 {
     public static Settings Default { get; } = new(NumberUnit.Millimetre);
+
+    /// <summary>What an export of the document is made to (D18).</summary>
+    public ExportSettings Export { get; init; } = ExportSettings.Default;
 
     /// <summary>A number of a dimension as this document shows it: a length in its unit, an angle in degrees, a plain
     /// number as it is. With a point, always.</summary>

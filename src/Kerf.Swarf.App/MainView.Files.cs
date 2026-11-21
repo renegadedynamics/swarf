@@ -159,7 +159,7 @@ public sealed partial class MainView
         {
             Files.Forget();
             Watch(null);
-            Store.Dispatch(_ => Commands.New());
+            Store.Dispatch(s => Commands.New(s.Library));
         }
     }
 
@@ -175,7 +175,7 @@ public sealed partial class MainView
             if (await Files.OpenAsync() is { } file)
             {
                 var graph = ReadGraph(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
                 Model.FitWhenShown();
@@ -196,7 +196,7 @@ public sealed partial class MainView
             if (await Files.OpenPathAsync(path) is { } file)
             {
                 var graph = ReadGraph(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
                 Model.FitWhenShown();
@@ -231,7 +231,7 @@ public sealed partial class MainView
             Files.Forget();
             Watch(null);
             // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
-            Store.Dispatch(_ => Commands.Opened(graph, name) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
+            Store.Dispatch(s => Commands.Opened(graph, name, library: s.Library) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
             Model.FitWhenShown();
         }
     }
@@ -282,7 +282,7 @@ public sealed partial class MainView
             var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
             var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
             var file = await Task.Run(() =>
-                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format)
+                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format, s.Graph.Settings.Export)
                 : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
                 : ShapeExport.Write(s.Graph, s.Results, format));
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");

@@ -147,12 +147,12 @@ public sealed class DeleteAndDuplicateTests
         // A Hole's points, handed on from a move of them: a sketch fits. Its solid is another input, and untouched.
         var points = N("sketch.drawn").WithName("points");
         var shifted = N("op.move", ("shape", Ref(points)), ("by", Literals.Vector(1, 0, 0))).WithName("shifted");
-        var holes = N("op.hole", ("sketch", Ref(shifted)), ("shape", Ref(plate))).WithName("holes");
+        var holes = N("op.hole", ("at", Ref(shifted)), ("target", Ref(plate))).WithName("holes");
         s = Of(plate, points, shifted, holes);
-        Assert.Equal("Delete shifted? holes's points will be points instead.", Question(s, shifted));
+        Assert.Equal("Delete shifted? holes will drill at points instead.", Question(s, shifted));
         s = Saves(Commands.DeleteNode(s, shifted.Id, Registry));
-        Assert.Equal(Ref(points), Named(s, "holes").Arguments["sketch"]);
-        Assert.Equal(Ref(plate), Named(s, "holes").Arguments["shape"]);
+        Assert.Equal(Ref(points), Named(s, "holes").Arguments["at"]);
+        Assert.Equal(Ref(plate), Named(s, "holes").Arguments["target"]);
     }
 
     [Fact]
