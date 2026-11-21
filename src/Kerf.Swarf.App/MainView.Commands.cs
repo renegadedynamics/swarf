@@ -250,7 +250,10 @@ public sealed partial class MainView
             new("Peel the face under the cursor", "View", Icons.Search, Model.PeelHovered, "H"),
             new("Isolate the picked faces", "View", Icons.Search, Model.IsolatePicked, "I"),
             new("Show all faces and shapes", "View", Icons.Search, () => Store.Dispatch(Commands.ShowAll), "A",
-                Description: "Shows the faces peeled away, and the shapes ghosted round a focused one."),
+                Description: "Shows the faces peeled away, the bodies hidden, and the shapes ghosted round a focused one."),
+            new("The rest of the model, shown or hidden", "View", Icons.Eye, Model.ToggleModelBehind, "G",
+                Description: "Behind a step in the middle of the model, the graph's result as it finally is, ghosted: never picked or measured, " +
+                             "so the step stays what's looked at. Model in the view's bar does the same."),
             new("Focus on the selected shape", "View", Icons.Search, Focus, "Q",
                 Description: "One shape of a list or group solid and picked on, the others ghosted round it; again to show them all. " +
                              "With a list shown, press Q over the shape to focus on."),
@@ -472,6 +475,7 @@ public sealed partial class MainView
             (Key.I, false, false, false, false) => Model.IsolatePicked,
             (Key.A, false, false, false, false) => () => Store.Dispatch(Commands.ShowAll),
             (Key.Q, false, false, false, false) => Focus,
+            (Key.G, false, false, false, false) => Model.ToggleModelBehind,
             // M keeps the measurement on screen; Shift+M clears every one kept (free in sketch mode too, where M is no tool).
             (Key.M, false, false, false, false) => PinMeasurement,
             (Key.M, false, true, false, false) => Model.Measures.Clear,

@@ -143,8 +143,28 @@ public static class Tokens
             Bed = ViewerColour(Muted, variant),
             Warning = ViewerColour(Tokens.Warning, variant),
             Error = ViewerColour(Error, variant),
+            Bodies = BodyColours(variant),
         };
     }
+
+    /// <summary>
+    /// The bodies' colours, where the view shows several (the roadmap's "Measure and context"), in turn: the first is the
+    /// plain face colour, so a model's first body looks as a lone body does. Muted, mid-light tints, each apart from the
+    /// next in hue and lightness, none near the accent's orange (what's picked), the hover's peach, a Boolean's tool's red,
+    /// green or blue at full strength, or the ghosts' grey. Each body's name is beside its swatch in the list too, so its
+    /// colour is never all that tells it.
+    /// </summary>
+    public static IReadOnlyList<Vector3> BodyColours(ThemeVariant variant) => variant == ThemeVariant.Dark
+        ?
+        [
+            new(0.52f, 0.57f, 0.64f), new(0.42f, 0.6f, 0.47f), new(0.66f, 0.57f, 0.4f), new(0.58f, 0.5f, 0.68f),
+            new(0.38f, 0.6f, 0.62f), new(0.68f, 0.48f, 0.52f), new(0.56f, 0.58f, 0.37f), new(0.62f, 0.64f, 0.68f),
+        ]
+        :
+        [
+            new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
+            new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.47f, 0.5f, 0.55f),
+        ];
 
     /// <summary>Swarf's restyling of Fluent's controls: flat icon buttons that show the hover token and fade when
     /// disabled, rather than Fluent's grey boxes.</summary>

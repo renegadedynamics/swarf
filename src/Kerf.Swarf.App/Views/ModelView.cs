@@ -176,6 +176,7 @@ public sealed partial class ModelView : UserControl
         _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
+        MakeContextControls();
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
         // Exploding (docs/picking-and-seeing.md, part 3): shown only while several shapes are, from together to apart.
@@ -235,7 +236,7 @@ public sealed partial class ModelView : UserControl
         {
             Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center,
             ItemsAlignment = WrapPanelItemsAlignment.End,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _modelBehindView, _grid, _origin, _bed, _bedOptions },
         };
         var barContent = new StatusBarPanel { Name = "ViewBar" };
         // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
@@ -329,10 +330,14 @@ public sealed partial class ModelView : UserControl
         // Choosing for a selector (Choose): its own bar, above the view as sketch mode's is, shown only while choosing.
         Choosing = new ChoosingBar(store);
         DockPanel.SetDock(Choosing, Dock.Top);
+        // The bodies shown, an eye each, above the view (not over it, as the browser's canvas would cover it), only while
+        // there are several.
+        DockPanel.SetDock(_bodiesBar, Dock.Top);
         dock.Children.Add(bar);
         dock.Children.Add(Problems);
         dock.Children.Add(_sketchBar);
         dock.Children.Add(Choosing);
+        dock.Children.Add(_bodiesBar);
         dock.Children.Add(viewer);
         Content = dock;
 
@@ -1090,7 +1095,8 @@ public sealed partial class ModelView : UserControl
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
-        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null;
+        _modelBehindView.IsChecked = v.ModelBehind;
+        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || v.HiddenBodies.Count > 0;
         _exploding.IsVisible = BodiesOf(_shown) is not null;
         _showingExplode = true;
         _explode.Value = Explosion();
@@ -1117,7 +1123,8 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        var bodies = scene.Items.Where(i => i.Id != _tool?.Id).ToList();
+        // Not the rest of the model, ghosted behind: it stays where the model is.
+        var bodies = scene.Items.Where(i => i.Id != _tool?.Id && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
         var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount));
         (_explodedScene, _explodedBy) = (exploded, amount);
         if (scene.Moved || exploded.Moved)
@@ -1184,6 +1191,14 @@ public sealed partial class ModelView : UserControl
         if (tool is { } g)
         {
             ghosts[g.Id] = g.Tint;
+        }
+
+        // The rest of the model behind the selected node: never picked, never measured, quieter than the grey round a
+        // focused shape.
+        var context = ContextGrey;
+        foreach (var rest in shown.Context)
+        {
+            ghosts[rest.Id] = context;
         }
 
         return ghosts;
@@ -1255,7 +1270,9 @@ public sealed partial class ModelView : UserControl
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
                            : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape)) &&
                        shown.Others.Count == _shown.Others.Count &&
-                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
+                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape)) &&
+                       shown.Context.Count == _shown.Context.Count &&
+                       shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         _shown = shown;
         _tool = tool;
         if (shown is null && _store.State.Sketching is null)
@@ -1275,9 +1292,14 @@ public sealed partial class ModelView : UserControl
         {
             Shown = Load(shown, tool, ++_version);
         }
-        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key)))
+        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key, StringComparer.Ordinal).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key, StringComparer.Ordinal)))
         {
             Session.Ghosts = ghosts; // the theme changed
+        }
+
+        if (samePart || shown is null)
+        {
+            ShowBodies(shown); // a body hidden or shown, or the theme: what's drawn is the same (a new shape's are shown once it's meshed)
         }
 
         ApplyView();
@@ -1628,6 +1650,8 @@ public sealed partial class ModelView : UserControl
                 ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
             }
 
+            ghosted.AddRange(await ContextScene(shown));
+            await MapBodies(shown);
             if (version != _version)
             {
                 return;
@@ -1640,6 +1664,7 @@ public sealed partial class ModelView : UserControl
             Session.Ghosts = Ghosts(shown, tool);
             // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
             Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+            ShowBodies(shown);
             Explode();
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
@@ -1697,6 +1722,8 @@ public sealed partial class ModelView : UserControl
             items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
         }
 
+        var context = await ContextScene(shown);
+        await MapBodies(shown);
         if (version != _version)
         {
             return;
@@ -1704,9 +1731,10 @@ public sealed partial class ModelView : UserControl
 
         _item = null;
         Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
-        Session.Scene = new SceneModel(items);
-        Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        Session.Scene = new SceneModel([.. items, .. context]);
+        Session.Ghosts = Ghosts(shown, null);
         Session.Underlay = new HashSet<string>();
+        ShowBodies(shown);
         Explode();
         UpdateToolbar();
         if (_fitPending)
@@ -1785,6 +1813,8 @@ public sealed partial class ModelView : UserControl
             {
                 parts.Add($"Focused among the {shown.Others.Count + 1} shapes of {Tree.Label(s.Graph, among)}; Q or Show all shows them all");
             }
+
+            ContextStatus(shown, parts);
             if (shown.Edges.Count > 0)
             {
                 parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
