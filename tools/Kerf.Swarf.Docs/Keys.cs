@@ -99,11 +99,14 @@ public static class Keys
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
             [
-                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result; if it is still being found, as soon as it is. **Done** does the same; so does selecting another node."),
-                H("Esc", "Put the edges or faces back as they were when choosing began; what you typed in the node's other boxes stays. Redo brings the choice back (undo, if you had set those boxes while picking). **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
+                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result. If the rule is still being found, the choice finishes first: the bar says so, and it ends as soon as the rule is found. **Done** does the same; so does selecting another node."),
+                H("K", "While the choice finishes: keep the picks as picked, by number, at once, without waiting for their rule; the node warns that they are kept so. **Keep as picked** does the same."),
+                H("Esc", "Put the edges or faces back as they were when choosing began, finishing or not; what you typed in the node's other boxes stays. If it was a slip, redo brings back the rule last shown (undo does, if you had set those boxes while picking). **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
             ],
             "Each click on the solid picks an edge or a face, and a click on one picked takes it away: no **Shift** needed. " +
-            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the choice. See " +
+            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the rule shown. While " +
+            "the choice finishes, the view still turns, and anything else waits, the bar saying so; undo and redo wait " +
+            "while a rule is being found. See " +
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
@@ -243,7 +246,7 @@ public static class Keys
     /// doesn't know (a new key handler), which fails the build until it's added here.</summary>
     private static string[]? SectionsFor(string file) => Path.GetFileName(file) switch
     {
-        "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view"],
+        "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view", "Choosing edges or faces"],
         "MainView.cs" or "GraphPanel.Naming.cs" or "GraphPanel.Push.cs" => ["In the graph"],
         "Palette.cs" => ["In the palette"],
         "ProblemsPanel.cs" => ["In the problems list"],

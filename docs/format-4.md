@@ -817,39 +817,54 @@ is **one undo step** after the add's; and the assistants' `add` is unchanged.
 
 *Decided with the review of V1* (21 November 2026, by the session directing the work): **what is kept is always the
 rule the maker saw, and nothing they picked is lost without a word.**
-- **Leaving never loses picks.** Leaving while a rule is still being found (another node selected, M, an edit to
-  another node, undo, a sketch) never makes the maker wait: the search under way finishes for the picks as they stood,
-  and its rule is written when it arrives (`Choose.Settle`, by the rule below). Enter while a rule is being found says
-  it is finishing, and finishes when the rule arrives.
-- **The late rule** (*settled*, 21 November 2026, by the session directing V1, in place of the proposed "every later
-  graph that holds what it held"). A rule that arrives after the maker has left choosing is written into **the
-  choice's own step and every graph from it up to and including the one shown**, where each of them still holds for
-  that node and input what the choice left there: **all of them or none**. Never into the redo line, which is let go,
-  as an edit lets it go (a rule found at once would have been an edit, and let it go too). Each graph written is put
-  through the check every edit is (one Swarf can save). **Records settle in the order the choices were left**: a later
-  one's rule that arrives first waits (`Unsettled.Answer`) until every earlier one has been written or dropped, and a
-  later choice left in a graph an earlier one is written into is written after it, into the graphs as written; so the
-  history never depends on which search answered first. Where a rule can't be written whole, nothing is, and the
-  message after an edit says so with **the true reason** and what to do next (`Told.Unkept`, `UnkeptWhy`): the choice
-  was undone (marked as the undo is made, so the reason holds even once an edit has let the redo line go); the
-  selector was changed on purpose since; the node was deleted; writing it would have left a graph Swarf can't save;
-  so much was done that its step has left the undo history; another document was opened or started; or the store
-  wouldn't take it (a fault in Swarf, said when met: the record is dropped and its picks never searched for again).
-- **Choosing the same node again** while its last choice's rule is being found takes that choice over
-  (`Choose.TakeOver`): its picks are shown as picked, its rule as being found, exactly as if the maker had never left,
-  and the record goes, so nothing is written behind the bar's back; the rule arrives into the choice in the ordinary
-  way. What Esc puts back is what the selector held before the first of those picks changed it.
-- **Another document** while a rule is being found: the choice can't be written into a document no longer open, so
-  the new document's message says what was lost, in which document, and how to pick it again (`Choose.LeftBehind`,
-  run by the store whenever the document changes). Saving while a rule is being found saves the rule shown until
-  then; when the new rule lands, the document is unsaved again, as after any edit.
+- **No late rules** (*settled*, 21 November 2026, by the session directing V1, in place of the late rule first
+  proposed and then settled the same day, which wrote a rule arriving after the maker had left into the choice's own
+  step and every graph up to the one shown; three reviews in turn found silent faults and false messages in that
+  machinery, so it was taken out whole). **Nothing about a choice ever arrives after the choice has ended, and nothing
+  is ever written into the undo history after the fact.** A choice ends in one of four ways only, each leaving the
+  graph, at that moment, holding exactly what the bar shows:
+  1. **The rule is in.** Enter, Done, the arrow keys, selecting another node, M, starting another choice, entering
+     sketch mode or an edit elsewhere ends choosing, and the rule shown is what is kept.
+  2. **Leaving while the rule is being found: the choice finishes first** (`Choosing.Finishing`, `Choose.Leaving`).
+     Every way of leaving that isn't an edit (Enter, Done, the arrow keys, selecting another node in the graph or the
+     view, M, Choose in the view for another selector, showing what a selector selects, editing a function or going
+     back to the graph, entering sketch mode) puts the choice into finishing: the bar says the rule for the picks is
+     being found, and offers **Keep as picked** (K) and **Cancel** (Esc). While it finishes the view still turns,
+     pans and zooms, and every other command (edits, undo, redo, selecting, picking, New and Open) does nothing but
+     have the bar say its line again, plainly (`Choose.Nudge`: the store holds back any command but the choice's own,
+     `AppStore.DispatchChoosing`). When the rule arrives it is shown, kept as the choice's own step in the ordinary
+     way, and choosing ends; if the search fails, way 3 happens and says why. **One remembered intention**, never a
+     queue (`Choosing.Then`): selecting another node, showing what a selector selects, editing a function and sketch
+     mode happen by themselves once the choice has finished, the bar saying so ("then box1 is selected"). Starting
+     another choice must be asked again, and the bar says so, since a choice begins from what its selector's rule
+     selects, which is known only once the graph just kept has been worked out again.
+  3. **Kept as picked** (`Choose.KeepAsPicked`). The picks are kept by number, as a failed search keeps them, as one
+     ordinary edit and one undo step (the choice's own), with what they select owed and remembered as any selector's
+     is, so that a later change to the model is loud in the usual way (`swarf.picked-by-number`, and
+     `swarf.selection-changed` when the numbers come to mean other elements). The message after the edit says so
+     once, plainly, with how to get a rule later: select the node and press Choose in the view (`Told.Kept`). This is
+     also what happens, **at once and before the other edit is made**, to an edit that arrives while a rule is being
+     found, finishing or not: an assistant's or an MCP tool's (`AppStore.DispatchFromOutside`, which `StoreWorkspace`
+     uses), the file changed on disk and reloaded, an edit of another node or the node deleted (`Choose.KeptFirst`, in
+     `Commands.Edit`), and New, Open or any other way to another document (`MainView.ConfirmDiscardAsync`, so the
+     document counts as changed and the usual question is asked of it; a way to another document that skipped this
+     would be a fault in Swarf, and the store refuses it, saying so). The edit is then made on top: two steps, in that
+     order. **Undo and redo wait** while a rule is being found, the bar saying why and the two ways out: going back
+     then would either lose picks the maker hadn't given up or need their rule written into the history later.
+  4. **Cancel** (Esc). The selector is always left as choosing found it (`Choosing.Was`), finishing or not; what was
+     typed in the node's other boxes meanwhile stays; the remembered intention is let go; and nothing is said later,
+     because nothing happens later: a rule arriving for a choice that has ended changes nothing.
+
+  The search (`RuleFinder`) is only ever for the choice under way; within it, a newer pick replaces the search under
+  way, and an answer for picks no longer picked is let go. Typing in the node's other inputs (the radius) while the
+  rule is being found keeps choosing on, and the rule then arrives as a step of its own. So choosing the same node
+  again after leaving finds nothing pending: the picks it begins with are what was kept.
 - **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else. Otherwise it
-  leaves the selector as choosing found it, always, and what was typed in the node's other boxes meanwhile stays.
-  Where the choice's step is the last and began with that selector, it is taken back as undo takes a step back, so
-  redo brings it back. Where an edit of the node's other inputs came between (the radius typed), the steps the choice
-  made before and after it stay in the history and the selector is put back by an edit of its own: undo takes the
-  cancel back (to the rule last shown), redo makes it again. A cancel leaves no choice to settle: a rule still being
-  found for it is let go and says nothing when it arrives.
+  leaves the selector as choosing found it, always. Where the choice's step is the last and began with that
+  selector, it is taken back as undo takes a step back, so **redo** brings back the rule last shown (never picks whose
+  rule was still being found, which were never kept). Where an edit of the node's other inputs came between (the
+  radius typed), the steps the choice made before and after it stay in the history and the selector is put back by an
+  edit of its own: **undo** takes the cancel back, to the rule last shown, and redo makes it again.
 - **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
   kept by number (which warns), and the maker can still finish or cancel. No step where nothing changed: a pick taken
   away again takes the step away.
@@ -858,7 +873,7 @@ rule the maker saw, and nothing they picked is lost without a word.**
   the picks begin as what it selects now; finishing with them unchanged changes nothing. Not where nothing can be
   picked (a selector of a function's input or a loop's running result): the inspector says why.
 - **An edit of the same node's other inputs** (the radius, typed beside the picks) leaves choosing on; an edit
-  elsewhere ends it, keeping the choice.
+  elsewhere ends it, keeping the rule shown (or the picks by number first, while their rule is being found).
 - **Said in the bar:** the node's own failure with the picks so far, in its own words; and picks made before adding
   that don't fit, named with why, the rest kept.
 - **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In
