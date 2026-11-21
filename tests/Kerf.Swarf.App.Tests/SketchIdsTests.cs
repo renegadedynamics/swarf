@@ -109,6 +109,39 @@ public sealed class SketchIdsTests
         Assert.NotNull(said);
         Assert.True(said.Problem);
         Assert.StartsWith("Nothing was drawn: Something in the sketch is called origin", said.Text, StringComparison.Ordinal);
+        Assert.EndsWith(". The sketch is as it was.", said.Text, StringComparison.Ordinal); // the cause says what to do; undo wouldn't help
+    }
+
+    [Fact]
+    public async Task A_join_the_sketch_wont_take_when_a_point_is_dropped_is_said_and_the_move_kept()
+    {
+        // An end grabbed and dragged onto the other line's start, where letting go would join it; meanwhile the sketch comes to
+        // hold a point called origin (a file read in its place, as a test makes it: no command of Swarf's names one so), which
+        // takes nothing new until renamed. The move is made; the join that isn't is said, where it was once dropped in silence.
+        var (store, id) = await Opened(SketchNodes.Create("point p (50, 50)\nline a (0, 0) (10, 0)\nline b (20, 0) (30, 0)\n"));
+        store.Dispatch(s => SketchCommands.Enter(s, id));
+        await store.Settle();
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, new Point2D(10, 0), tolerance: 0.5));
+        Assert.Equal(["a.end"], grab.Points);
+        grab = SketchCommands.DragTo(grab, new Point2D(19.9, 0));
+
+        store.Dispatch(s =>
+        {
+            var sketch = s.Graph[id];
+            var nodes = SketchNodes.NodesOf(sketch);
+            var renamed = sketch.WithBlocks(Block.Of(SketchNodes.Nodes, [.. nodes.Select(n => n.Name == "p" ? n.WithName("origin") : n)]));
+            return s with { Graph = s.Graph.Replace(renamed) };
+        });
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Drop(s, grab, new Point2D(19.9, 0), tolerance: 0.5, snapping: true));
+        await store.Settle();
+
+        Assert.Contains("line a (0, 0) (19.9, 0)", Text(store.State, id), StringComparison.Ordinal); // moved
+        Assert.DoesNotContain("coincident", Text(store.State, id), StringComparison.Ordinal); // not joined
+        var said = store.State.Sketching!.Said;
+        Assert.NotNull(said);
+        Assert.True(said.Problem);
+        Assert.StartsWith("Moved, but not joined: Something in the sketch is called origin", said.Text, StringComparison.Ordinal);
     }
 
     [Fact]

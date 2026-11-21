@@ -322,7 +322,8 @@ public static partial class SketchCommands
         var why = SketchNodes.Add(place.Node, lines, SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Problem is { } problem
             ? System.Text.RegularExpressions.Regex.Replace(problem, @"^Line \d+: ", "").TrimEnd('.')
             : "the sketch wouldn't take it as it is";
-        var said = $"Nothing was drawn: {why}. The sketch is as it was; undo what came before, or draw it again.";
+        // The cause says what to do (rename the point called origin); undoing earlier work would be no help, so it isn't offered.
+        var said = $"Nothing was drawn: {why}. The sketch is as it was.";
         return done.Sketching is { } m ? done with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : done with { Refusal = said };
     }
 
