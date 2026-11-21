@@ -158,11 +158,15 @@ node and press **Choose in the view**.
 You can set the node's other values while you pick, such as a fillet's **Radius**: the view stays choosing. If the
 node fails with what you've picked (a radius too big for those edges), the bar says so, in the node's own words.
 
-A click on anything that can't be one of them (another shape's edge) is refused, and the bar says why; a click on
-empty space does nothing, so a stray click never loses what you've picked. Edges picked before you add the node are
+A click on anything that can't be one of them is refused, and the bar says why: a click on the middle of a face while
+you choose edges says to click an edge, and so does a box (Shift+drag) that catches only faces; a click on another
+shape's edge says whose edges these are. A click on empty space does nothing, so a stray click never loses what
+you've picked. You can pick straight after adding the node: the view shows the solid at once, before the rest of the
+model is worked out again; if it ever has nothing to show yet, the bar says the shape is still being worked out. Edges picked before you add the node are
 its first picks; any that can't be (a face, an edge of another solid) are named in the bar, with why. Later, press
 **Choose in the view** under its edges in the inspector, and the view chooses for it again, starting from the edges
-its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. Measuring
+its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. In a function, changing what it is **Previewed with** ends
+choosing, keeping the rule, since the shape you were picking on is no longer shown. Measuring
 waits while you choose (pressing **M** ends choosing, keeping the rule), and starting a sketch ends it. Edges of a shape a node
 is given rather than one a node makes (a function's input) can't be picked in the view: the inspector says so, and
 offers its rules. An assistant's node is never chosen for: it is left with nothing chosen, and says so, until you

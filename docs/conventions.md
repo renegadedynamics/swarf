@@ -1556,7 +1556,8 @@ written inline in an argument.
     open."); then the count and **the rule the picks make, in words** ("2 edges picked, kept as the rule: top edges"),
     with every other rule that selects exactly the picks to choose from; where only their numbers fit, that they are
     kept by number ("2 edges picked, kept by number:") and the node will warn, and why; why a click was refused (an
-    icon with it, never colour alone); the node's own failure with the picks so far, in its own message; and, in a
+    icon with it, never colour alone), a click or a box on the other kind (a face's middle, while edges are chosen)
+    included; the node's own failure with the picks so far, in its own message; and, in a
     function's body previewed with another call, that what the rule selects is remembered from the reference case
     (D6). With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does
     (choosing one is choosing a rule, and ends choosing).
@@ -1573,10 +1574,16 @@ written inline in an argument.
     of the node's other inputs (its radius) leaves choosing on; an edit elsewhere ends it, the rule kept, and undo
     takes the two steps back in order; undo and redo are the ordinary ones (a pick after an undo lets the redo line go,
     as any edit does). The search is found on the shape the picks are on (`Choose.Part`: the evaluation's, else
-    `Choosing.On`, which every way of picking records). **Picks are kept by number only where the search fails**
-    (`Choose.Failed`): one ordinary step, remembered as any selector is, the bar saying it is a fault in Swarf with
-    what went wrong, and that step's message saying it once (`Told.Kept`), never inherited by a later edit or a reload
-    (`Told.Inherited`). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
+    `Choosing.On`, which choosing records as it begins, from the shape the view showed, and every way of picking
+    after; it is shown to pick on until the evaluation gives the shape afresh, so a click straight after adding counts,
+    and where there is truly nothing to show the bar says the shape is still being worked out). **Picks are kept by
+    number in two cases**, each one ordinary step, remembered as any selector is: where **no rule selects exactly
+    them** (their numbers, the last resort, with the bar's warning that the node will warn); and where **the search
+    fails** (`Choose.Failed`), the bar saying it is a fault in Swarf with what went wrong (never that no rule fits,
+    which isn't known), and that step's message saying it once (`Told.Kept`, beside the step's other news), never
+    inherited by a later edit or a reload, and taken away by a later pick whose rule is found (`Told.Inherited`).
+    Changing a function's preview ends choosing, the rule kept, as an edit elsewhere does (the sixth review); nothing
+    else changes what a choice picks on while it stays on (D7 says why). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
     all its 44 edges included): on a very large solid the app waits for it, which is known and accepted. Earlier the
     same day the search ran in the background, and a choice whose rule was still being found was, in turn, given a
     late rule, made to finish first, and found on the spot by the store; each was found by review to fault quietly,

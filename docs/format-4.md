@@ -827,17 +827,31 @@ rule the maker saw, and nothing they picked is lost without a word.**
   node's other inputs keeps choosing on (a step of its own); an edit elsewhere ends choosing, the rule kept, and undo
   takes the edit back, then the choice; undo and redo are the ordinary ones (a pick is an edit, and like any edit
   after an undo it lets the redo line go); a save, an export or a copy reads the state as it is. No command is run
-  twice, held back, swapped or refused because of a choice.
+  twice, held back, swapped or refused because of a choice. Changing a function's preview (the header's "Preview
+  with") ends choosing too, the rule kept, as an edit elsewhere does: the shape picked on is the preview's, and another
+  call shows another (the sixth review). Nothing else changes what a choice picks on while it stays on: the shape is
+  worked out from the graph, the function edited and the call it is previewed with, and every command that changes
+  the graph (the document's settings and tables among them) is an edit, which ends choosing unless it is of the
+  choosing node's other inputs; editing another function, undo, redo, a reload, New and Open end it; the maker's own
+  rows are the app's, never worked into the document's shapes.
   - **What the search needs:** the shape the picks are on (`Choose.Part`: the graph's evaluation, else `Choosing.On`,
-    which every way of picking records: the view's shape for a click or a box, the shape shown before a node was
-    added for the picks made before it). So a pick straight after adding, or while the graph is worked out again,
-    finds its rule on what the view showed. Were that shape ever unknown, that would be a fault in Swarf, and the
-    picks are kept by number, saying so.
-  - **Picks are kept by number in one case only: the search fails.** They are kept so as one ordinary step, the
-    choice's own, with what they select owed and remembered as any selector's is (`swarf.picked-by-number`;
-    `swarf.selection-changed` when a change above makes the numbers mean other elements), and that is said once, in
-    the message of that step and no other (`Told.Kept`, made alone, so a message dismissed before can't come back with
-    it): later edits, reloads and other steps never inherit or repeat it (`Told.Inherited`).
+    which choosing records as it begins and every way of picking records after: for a node just added, the shape its
+    input had in the view before the add, `Choose.Added`; for a selector with a rule, the shape it selects of; the
+    view's shape for a click or a box). That shape is shown to pick on until the evaluation gives it afresh
+    (`Shown.Chosen`), so a pick straight after adding, or while the graph is worked out again, finds its rule on what
+    the view showed. Where the view truly has nothing to show (choosing asked for while the shape is still worked
+    out), the bar says the shape is still being worked out, so a click isn't silent. Were the shape ever unknown at a
+    pick, that would be a fault in Swarf, and the picks are kept by number, saying so.
+  - **Picks are kept by number in two cases.** Where the search answers and **no rule selects exactly the picks**
+    (their numbers are the last resort, `SelectorSteps.Numbered`): the bar says "kept by number:" with the warning
+    that no rule selects exactly these and that the node will warn. And where **the search fails** (a fault in
+    Swarf): the bar says so, in the fault's own words (which say they are kept by number and that the node warns;
+    never that no rule fits, which isn't known), and the message of that step says it once (`Told.Kept`, beside
+    whatever else the step said, such as what the add before the choice said): later edits, reloads and other steps
+    never inherit or repeat it, and a later pick in the same step whose rule is found takes it away
+    (`Told.Inherited`). Either way they are kept as one ordinary step, the choice's own, with what they select owed
+    and remembered as any selector's is (`swarf.picked-by-number`; `swarf.selection-changed` when a change above
+    makes the numbers mean other elements).
   - **Known:** a pick takes as long as its search, on the thread the store runs on. Measured once by hand, in Release
     on the owner's Mac, as the whole command (the store's dispatch: the search, the rule written in, the edit check,
     the evaluation started), on the example solid with most edges (the bracket's, 44 edges), twelve picks each: one
@@ -861,6 +875,9 @@ rule the maker saw, and nothing they picked is lost without a word.**
 - **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
   kept by number (which warns), said in that step's message, and the maker can still press Enter or cancel. No step
   where nothing changed: a pick taken away again takes the step away.
+- **A click on the other kind** (the middle of a face, while edges are chosen: hovering finds only the kind wanted) is
+  looked at again for any kind, and the bar says what to click ("Fillet1 takes edges: click an edge, not a face."); a
+  Shift+drag box that catches only the other kind says so too ("the box caught 2 faces and no edges").
 - **When:** when a step is added, and when the maker asks (Choose in the view), never when a node is merely selected
   (the arrow keys walk the graph without the view jumping; Enter renames, Esc is the node's). On a selector with a rule,
   the picks begin as what it selects now; Enter with them unchanged changes nothing. Not where nothing can be

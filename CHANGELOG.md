@@ -390,7 +390,9 @@ how to use it all.
   were (redo brings back the rule last shown), and undo takes the whole choice back in one step. The rule is found
   with each click, so the node holds what the bar shows from the moment you pick. Edges picked before you add the
   node are its first picks; **Choose in the view** in the inspector chooses again, from what the
-  rule selects now. The node's other values can be set while you pick.
+  rule selects now. The node's other values can be set while you pick. You can click straight after adding the node;
+  a click on a face's middle while choosing edges says to click an edge; picks kept by number say whether no rule
+  fits or Swarf failed to find one.
 - **Shift+click in the view adds to the picks, as the guide said.** It picked nothing: Shift held as the button went
   down began a box, and a box that didn't move selected nothing. Only a Shift+drag is a box now.
 - **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
