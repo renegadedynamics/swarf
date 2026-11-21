@@ -381,9 +381,11 @@ public static class Choose
 
         // The shape the view showed the click on stands in until the evaluation answers, but never from stale results.
         var shown = c with { On = s.Stale ? c.On : on ?? c.On };
-        if (NoShape(s, shown) is { } waiting)
+        if (NoShape(s, shown) is not null)
         {
-            return s with { Choosing = c with { Said = waiting } }; // a click waits for the shape, saying so
+            // A click waits for the shape: the bar's own line says why (ChoosingBar, NoShape), for exactly as long as
+            // there is none, so nothing of the wait is left behind once the shape is answered.
+            return s;
         }
 
         var picked = new HashSet<ElementRef>(s.Picked);
@@ -406,9 +408,9 @@ public static class Choose
         }
 
         var shown = c with { On = s.Stale ? c.On : on ?? c.On };
-        if (NoShape(s, shown) is { } waiting)
+        if (NoShape(s, shown) is not null)
         {
-            return s with { Choosing = c with { Said = waiting } };
+            return s; // as for a click
         }
 
         var fits = box.Where(e => Refusal(s, c, e) is null).ToList();

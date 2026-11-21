@@ -969,16 +969,19 @@ public sealed class AppStore
             }
             catch (Exception e)
             {
-                // Loud: the evaluator itself failed, so every node says so rather than showing nothing.
+                // Loud: the evaluator itself failed, so every node says so rather than showing nothing. Every node, and
+                // no selection kept: a run that began from another preview's results (stale) would otherwise leave
+                // them standing as if they were this graph's, once it is said to be finished.
                 lock (gate)
                 {
+                    selections.Clear();
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
-                        results.TryAdd(node.Id, new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
+                        results[node.Id] = new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")
                         {
                             Try = "This is a fault in Swarf: please report it, with the file.",
                             Detail = e.Message,
-                        });
+                        };
                     }
                 }
 

@@ -1749,11 +1749,14 @@ public sealed class ChoosingUiTests
 
         Assert.Same(graph, view.Store.State.Graph);
         Assert.Empty(view.Store.State.Picked);
-        Assert.Contains("still being worked out", view.Store.State.Choosing!.Said);
+        Assert.True(waiting.IsVisible); // the bar's waiting line says why
 
-        // Worked out: the cylinder is the shape to pick on, and a click on its edge finds its rule there.
+        // Worked out: the cylinder is the shape to pick on, and nothing said of the wait is left behind.
+
         await Settle(view);
         s = view.Store.State;
+        Assert.Null(s.Choosing!.Said);
+        Assert.False(Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Model.Choosing).OfType<StackPanel>().Single(p => p.Name == "ChoosingSaid").IsVisible);
         Assert.Equal(chooser, s.Choosing?.Node);
         var cylinder = Assert.IsAssignableFrom<Part>(Choose.Part(s, s.Choosing!));
         Assert.Equal(3, cylinder.Edges().Count);
@@ -1857,5 +1860,51 @@ public sealed class ChoosingUiTests
         await Settle(view);
         Assert.Equal("", Message(view));
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<Control>(), c => c.Name == "ToldPutBack" && c.IsEffectivelyVisible);
+    }
+
+    [Fact]
+    public async Task Where_the_evaluator_itself_fails_while_another_preview_is_worked_out_no_old_shape_counts_as_current()
+    {
+        // A step in Ease's body that passes its shape on, and, once told to, makes the evaluator itself fail (a cancellation
+        // no run asked for is the one way an operation can).
+        var failing = false;
+        var registry = new Core.Operations.Registry(Core.Operations.BuiltIn.All.Append(new Core.Operations.Operation
+        {
+            Id = "test.pass", DisplayName = "Pass", Category = "Test", NameStem = "passed",
+            Parameters = [new Core.Operations.Parameter("shape", "Shape", ValueKind.Part)],
+            Output = ValueKind.Part,
+            Chain = Core.Operations.Chain.None,
+            Export = e => e["shape"],
+            Evaluate = i => failing ? throw new OperationCanceledException("The test's step failed, as it was asked to.") : i["shape"],
+        }));
+        var passed = N("test.pass", ("shape", new Input("shape"))).WithName("passed");
+        var moved = N("op.move", ("shape", new NodeReference(passed.Id))).WithName("moved");
+        var eased = N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(moved.Id), null, null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part)], [passed, moved, eased]);
+        var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var rod = N("part.cylinder").WithName("rod");
+        var a = N("fn.ease", ("shape", new NodeReference(plate.Id))).WithName("a");
+        var b = N("fn.ease", ("shape", new NodeReference(rod.Id))).WithName("b");
+        var evaluator = new Core.Evaluation.Evaluator(registry);
+        var store = new PumpedStore(registry, evaluator: evaluator);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(plate, rod, a, b) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = a.Id });
+        await store.Settle();
+        Assert.IsAssignableFrom<Part>(State.Shown.ShapeOf(store.State.ResultOf(moved.Id)));
+
+        // The preview switched to b, and the evaluator fails working it out: finished, nothing stale, and nothing of a's.
+        failing = true;
+        evaluator.ClearCache(); // so the step runs again, and fails
+        store.Dispatch(st => Commands.PreviewWith(st, b.Id));
+        await store.Settle();
+        Assert.False(store.State.Evaluating);
+        Assert.False(store.State.Stale);
+        Assert.IsType<ErrorValue>(store.State.ResultOf(moved.Id));
+
+        // Choosing begun now carries no shape of the old preview's, and says there is none to pick on.
+        store.Dispatch(st => Choose.Start(st, registry, eased.Id));
+        var s = store.State;
+        Assert.NotNull(s.Choosing);
+        Assert.Null(Choose.Part(s, s.Choosing!));
+        Assert.Contains("There is no shape to pick on", Choose.NoShape(s, s.Choosing!));
     }
 }
