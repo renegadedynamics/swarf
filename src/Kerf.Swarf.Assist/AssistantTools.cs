@@ -670,6 +670,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.Add(afresh);
         }
 
+        // As the app says it: after a rename, what still says the old name where it couldn't be followed and rewritten.
+        if (Telling.Unfollowed(Graph, Registry, told) is { } unfollowed)
+        {
+            lines.Add(unfollowed);
+        }
+
         return string.Concat(lines.Select(l => l + "\n"));
     }
 

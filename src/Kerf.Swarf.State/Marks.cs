@@ -16,7 +16,7 @@ public static class Marks
         var changed = new HashSet<NodeId>();
         foreach (var node in All(after))
         {
-            if (!old.TryGetValue(node.Id, out var was) || !SaysTheSame(was, node))
+            if (!old.TryGetValue(node.Id, out var was) || !SaysTheSame(was, node, before, after))
             {
                 changed.Add(node.Id);
             }
@@ -52,10 +52,12 @@ public static class Marks
 
     // What a node says, leaving out its blocks' nodes (each is compared for itself) and the mark itself. Field by field,
     // since the collections' own equality isn't relied on: an unchanged argument is the same object, a changed one a new
-    // one that compares as a record.
-    private static bool SaysTheSame(Node a, Node b) =>
+    // one that compares as a record. A path that only follows a rename elsewhere (feature.drilled written again as
+    // feature.bored) says the same: the rename is of the node renamed, not of every node that reaches it by name.
+    private static bool SaysTheSame(Node a, Node b, Graph before, Graph after) =>
         a.Name == b.Name && a.Operation == b.Operation && a.Version == b.Version && a.IsParameter == b.IsParameter &&
         a.Blocks.Select(x => x.Name).SequenceEqual(b.Blocks.Select(x => x.Name)) &&
         a.Arguments.Count == b.Arguments.Count &&
-        a.Arguments.All(kv => b.Arguments.TryGetValue(kv.Key, out var other) && Equals(kv.Value, other));
+        a.Arguments.All(kv => b.Arguments.TryGetValue(kv.Key, out var other) &&
+                              (Equals(kv.Value, other) || Equals(References.NamedAsNow(before, after, kv.Value), other)));
 }

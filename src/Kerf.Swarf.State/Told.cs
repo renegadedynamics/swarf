@@ -128,20 +128,29 @@ public sealed record Told
     /// Said once, by this edit, as what is held to its model edges may have landed on another side of them.</summary>
     public IReadOnlyList<NodeId> Afresh { get; init; } = [];
 
+    /// <summary>After a rename: the node renamed, and what it was called.</summary>
+    public (NodeId Node, string Was)? Renamed { get; init; }
+
+    /// <summary>After a rename: the inputs whose paths still say the old name where Swarf can't follow them to the
+    /// node before the model runs (in a function's body, through its input; or into what an if, a switch, a loop or a
+    /// call gives), so couldn't be rewritten. Said, never left silent: each may now find nothing by that name.</summary>
+    public IReadOnlyList<InputChange> Unfollowed { get; init; } = [];
+
     /// <summary>A choice in the view whose picks this step kept by number, the search for their rule having failed:
     /// said, so the maker knows why the node warns, and how to give it a rule. Only ever this step's: an edit after it
     /// that says nothing of its own leaves the rest of what was said, never this (<see cref="Inherited"/>).</summary>
     public ChoiceKept? Kept { get; init; }
 
     /// <summary>What an edit that says nothing of its own leaves of this: all of it, but that a choice's picks were kept
-    /// by number, which was true of the step that kept them and is not repeated after it (nor by a later pick that
-    /// replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
+    /// by number, and what still said a renamed node's old name (<see cref="Unfollowed"/>): each true of the step that
+    /// said it and not repeated after it (nor, for picks, by a later pick that replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
     /// <see cref="Choose.Failed"/> keeps it) stays; null where nothing else was said.</summary>
-    public Told? Inherited => Kept is null ? this : (this with { Kept = null }) is { Any: true } rest ? rest : null;
+    public Told? Inherited => Kept is null && Unfollowed.Count == 0 ? this
+        : (this with { Kept = null, Renamed = null, Unfollowed = [] }) is { Any: true } rest ? rest : null;
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -230,6 +239,28 @@ public static class Telling
     }
 
     /// <summary>
+    /// After a rename, what still says the old name where Swarf can't follow it to the node before the model runs, so
+    /// couldn't be rewritten (<see cref="Told.Unfollowed"/>), or null: "1 input still says drilled where Swarf can't
+    /// follow it to bored (…), so it was left as it was: node 1 of lift's shape. If it meant this one, write bored there,
+    /// or rename it back to drilled." The app's message and the assistants' reply alike.
+    /// </summary>
+    public static string? Unfollowed(Graph graph, Registry registry, Told told)
+    {
+        if (told is not { Renamed: var (renamed, called), Unfollowed.Count: > 0 })
+        {
+            return null;
+        }
+
+        var labels = Labels(graph, registry, told.Unfollowed);
+        var one = labels.Count == 1;
+        var now = graph.Find(renamed)?.Node.Name;
+        return $"{Count(labels.Count, "input")} still {(one ? "says" : "say")} {called} where Swarf can't follow {(one ? "it" : "them")} to {now ?? "this node"} " +
+               $"(through a function's input, or what an if, a switch, a loop or a call gives), so {(one ? "it was" : "they were")} left as " +
+               $"{(one ? "it was" : "they were")}: {string.Join(", ", labels.Select(l => l.Label))}. If {(one ? "it meant" : "they meant")} this one, " +
+               (now is null ? $"give it back its name {called}." : $"write {now} there, or rename it back to {called}.");
+    }
+
+    /// <summary>
     /// What an edit changed, in a sentence or two, or null if it changed nothing else: "2 inputs now use fillet1: boss's
     /// plane, part's target." "Nothing uses cylinder1." "if1's then branch now gives fillet1."
     /// </summary>
@@ -313,6 +344,13 @@ public static class Telling
         if (told.Kept is { } kept)
         {
             sentences.Add(Kept(kept));
+        }
+
+        // A rename whose old name some path still says: never asked about (a rename takes nothing away, and undo puts it
+        // back), but always said.
+        if (Unfollowed(graph, registry, told) is { } unfollowed)
+        {
+            sentences.Add(unfollowed);
         }
 
         // Never in a question, so said whether or not the edit was asked about.

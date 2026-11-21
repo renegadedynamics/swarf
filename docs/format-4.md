@@ -65,6 +65,21 @@ inline call (an expression, a vector, a plane); and a selector (D4). What remain
 - **A shorthand** in the assistants' text (`shape=above`), read as the node before at the time of the call and stored
   by id.
 
+**A path names by name** (*proposed*, as built 21 November 2026, `fix/a-rename-rewrites-paths`, where this section had left it
+unsaid and D5 recorded the fault it caused). A path's root is a reference by id, or a function's input; its steps
+name what they step into: a group's node or a sketch's geometry or dimension by its name, a list's item by its number.
+This is the design, and the reasons for ids above don't carry over to it: a step goes into a **value** (a group's
+value is its named nodes, `GroupValue.Named`; a sketch's, its named parts), and the value is known by those names
+wherever it goes, through an if, a list or a function's input, where an id couldn't say which node of whichever group
+is given. Names are the value's interface, as a record's fields are. Paths holding inner ids instead was considered
+and left: it would break that for a function's body, change the file, and buy nothing a rewrite doesn't. So **every
+edit that can change a name rewrites the paths that name it**, as one undo step: a rename writes again every path
+that reaches the node by its name (in the graph and in functions' bodies, at any depth); a move into or out of a group
+writes paths again by where the node now is (`References.Rewrite`, as before); a paste of what was copied before a
+rename reaches the node by its name now. A path that can't be followed to the node before the model runs (in a
+function's body through its input, or into what an if or a call gives) is left, and the rename says so; a name a path
+reaches a node by can't be taken away (C7 has the detail). Nothing in the file changes.
+
 **Two inputs, not one.** The first draft's "subject" was doing two jobs, which differ for a Cut (the tool comes from
 the node above; the chain runs through the target). Each operation names:
 
@@ -536,7 +551,7 @@ Where the design above was complete it was built as it says: the step's form (`{
   loop), and named as the inspector shows a path ("made by feature.drilled"). The edits rewrite it as they rewrite the
   shape: moved out of a group by a plain move, both become `@feature.drilled`; by a splice, the shape takes the group
   (whose shape is the same solid) and the maker the path, still the same shape; the group renamed, both follow; the
-  group deleted, the maker is missing and says so. (Before, a node holding a made-by step moved out of its group was
+  node inside renamed, both are written again with its new name (D1); the group deleted, the maker is missing and says so. (Before, a node holding a made-by step moved out of its group was
   given a path the file refused, so the document couldn't be saved.)
 - **A function's input is judged by the shape given, whatever made it** (the last check, N3). A result the nodes inside
   its node made (a loop's, an if's, a switch's, a function call's) carries that mark from where it is produced
@@ -574,9 +589,9 @@ Where the design above was complete it was built as it says: the step's form (`{
   Boolean whose tool is a list node. One thing the code doesn't check: a Boolean that changed nothing (the graph's
   `made-by-nothing` from its warning); its code selects what the tool's record says.
 - **In words:** "made by drilled" in the bar, the inspector and the graph's rows ("edges › made by drilled › circles").
-- **Known, older than this branch:** renaming a node inside a group doesn't rewrite a path that names it, for a
-  selector's shape or a maker alike; the node then fails loudly (`swarf.no-property`, whose advice says to rename it
-  back or choose the input again by its new name).
+- *Fixed (21 November 2026, `fix/a-rename-rewrites-paths`; D1's "a path names by name"):* renaming a node inside a
+  group didn't rewrite a path that named it, for a selector's shape or a maker alike, and the node then failed
+  (`swarf.no-property`). A rename now writes both paths again with the new name, in the same step.
 - **Known, for the owner** (not for this round): a made-by selection that follows rightly still warns
   `selection-changed` when what was made moves or changes (a pocket's floor edges when its depth changes), since that
   is how a selector's memory judges any selection (D6).

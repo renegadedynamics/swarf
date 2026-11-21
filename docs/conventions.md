@@ -57,6 +57,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | "The row above", "the node above" (an input); `Above` | a reference to the node, by id (`NodeReference`): **the node before**, where it is the default or the one the rail joins (`Tree.Before`, `Tree.Joined`) | C7, C8, C11 (F3a) |
 | What a block "starts from" | **From** (`from`), the input of an if, a switch and the loops | C8 (F3a) |
 | (new) | **Lead**: the input a new node fills from the node before. **Base**: the input whose shape a node's result carries on (`Operation.Chain`). A Cut's lead is its tool, its base its target | C7, C11 (F3b) |
+| (new) | A **path** (`PathReference`, `{"path": {"root": …, "steps": […]}}` in the file; `feature.drilled`, `holes[2]`, `outline.width`): a reference by id (or a function's input) and steps into its value: a group's node or a sketch's geometry or dimension by its **name**, a list's item by its number. A rename rewrites every path that names the node (`References.Renaming`) | C7, C13 |
 | A reference to a node that has gone | **A missing input** (`Missing`, `"missing"` in the file): what the input was, and what was deleted | C7, C13 (F3b) |
 | Moving a node on its own, re-linking (`MoveMode.Relink`) | **Splicing** (`MoveMode.Splice`, Shift): out as a delete takes it, in as an add puts it | C7 (F4) |
 | Fingerprint, where a maker reads it | what it selected when made (the file's `fingerprint` becomes `expect` with F5) | C14 |
@@ -254,6 +255,44 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   `parent`, one object out, or `root`, the top, to reach a name the object's own rows hide: `parent.body`. A reference
   is written in the fewest words that can't be mistaken, and read back the same way (`Scopes`); both words are reserved
   as names. (This note uses the old words, as above: an object is now a group, a row a node.)
+- **A path names what it steps to; a rename rewrites it** (*proposed*, 21 November 2026, fixing D5's known point in
+  `docs/format-4.md`). A reference to a node is by id, so a rename never touches it. A **path** steps into a value by
+  its parts: a group's node or a sketch's geometry or dimension by its **name** (`feature.drilled`, `outline.width`), a
+  list's item by its number. That is by design, not a gap: a group's value is its named nodes and a sketch's parts its
+  named entities, known by name wherever the value goes (through an if, a list, a function's input, where no id could
+  say which node of whichever group is given), so names are the value's interface, as a record's fields are. So
+  **every rename rewrites, in the same undo step, every path that reaches the node by its name**, at any depth (a
+  selector's shape, a made-by step's maker, an expression's operand, a step's number), in the graph and in functions'
+  bodies, walked as the graph was before (`References.Renaming`, from `Commands.Rename`, the one command every rename
+  goes through: the graph's name box and F2, the assistants' `name` and the MCP's). A rename of the group itself, or of
+  any node reached by id, changes only how the path reads. Nested paths follow at every level (`assembly.part.base`).
+  - **What can't be rewritten is said, never silent.** A path in a function's body through its input (`@part.drilled`)
+    means whatever group the call gives, and a path into what an if, a switch, a loop or a call gives can't be followed
+    before the model runs: where such a path still says the old name, the rename happens, leaves it as it was, and says
+    so, in the app's message and the tools' reply (`Told.Unfollowed`, `Telling.Unfollowed`): "1 input still says drilled
+    where Swarf can't follow it to bored (…), so it was left as it was: …. If it meant this one, write bored there, or
+    rename it back to drilled." It isn't asked first: a rename takes nothing away, and undo puts it back. It is said
+    once, of the rename, and not carried into the edits after it (`Told.Inherited`). A function's body is named only
+    where a call gives the input the renamed node's group, or something that can't be followed (another function's
+    input, what an if or a call gives); where every call can be followed and none does, nothing is said.
+  - **A list's item is reached by its number**, never its name (a list's value is its items in order;
+    `kit.pins.large` is `swarf.bad-path`), so renaming a named item rewrites nothing, and its name may be taken away.
+    Only a step that is a name counts as reaching a node by its name.
+  - **The assistants' marks** (C21): a path rewritten by a rename doesn't touch its node. A maker's rename leaves the
+    mark on an assistant's node whose path followed it, and the tools' `name` marks only the node it renamed
+    (`Marks.Changed` reads a path brought up to the names now, `References.NamedAsNow`, as unchanged).
+  - **A name a path reaches the node by can't be taken away** (`Commands.CheckName`): "\"drilled\" can't be taken away:
+    moved reaches this node by its name, as feature.drilled. Give it another name instead, or choose moved's input
+    again first." A path can name an unnamed node no other way.
+  - **Copies.** A duplicate's or a paste's inner nodes of a group or a sketch keep their names (D2), so a path inside
+    the copy, or from outside to the original, still names what it named; one copied before a rename and pasted after
+    reaches the node by the name it has now (`References.NamedAsNow`, by id in the graph it was copied from). A name
+    made unique on paste (`boss2`) is the pasted node's own, which no path yet names. Moves into and out of a group (the
+    only grouping and ungrouping there is) write paths again by `References.Rewrite`, as before.
+  - **Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
+    another added (`sketch_add`), leaves a path from outside that named the first (`outline.upper`) dangling, with
+    nothing said, and the node fails with the misleading `swarf.bad-path` ("Can't take .upper of an empty sketch…"): a
+    sketch's entity removed that way doesn't leave a missing input as a delete does.
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **"the row above is part of the structure" is
