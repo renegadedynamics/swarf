@@ -958,7 +958,7 @@ nothing more of the format than this.
 - **Empty** means no geometry, constraint or dimension: a sketch of Numbers alone is empty too; one of construction
   alone stays the error it was ("no lines, circles or arcs that aren't construction").
 - **"Its id becomes `sketch.drawn`"** was done by F2. **"The solve is built from the nodes"** was S1's.
-- **References to model edges are not built** (F11 stopped short of them, reported): the second bullet above is still
+- **References to model edges are not built** (F11 stopped short of them, reported; *built by F11b, below*): the second bullet above is still
   to do, as a piece of work of its own (F11b in the table) that adds a node kind and changes nothing stored now.
   Nothing F11 did needs to change for them. Until it exists, a sketch on a face is placed from the model's origin
   dropped onto the face, so "a hole 10 mm from the corner" does not stay at the corner when the part grows;
@@ -968,7 +968,26 @@ nothing more of the format than this.
   sketch's own origin on its plane, and leaving it gives the maker back the view they had. A starter chosen while a
   sketch is open is drawn into it; one chosen with one flat face picked makes its sketch on that face; **Sketch on
   it** is offered for one flat face only. The model behind it, ghosted or sliced at the plane, is the roadmap's
-  "Drawing in context", as this section says, and isn't done.
+  "Drawing in context", as this section says, and isn't done. *(F11b shows it, ghosted: below.)*
+
+*As built (F11b, 21 November 2026), the references F11 left:*
+
+- **The node is `geometry.reference`** (Reference), as this section names it, in a sketch's one block, with one
+  argument, `of`: a selector of edges written as any selector is (D4 to D6), which must select **exactly one edge** of a
+  shape before the sketch; its name is `ref1`, `ref2` when made in sketch mode. One reference is one edge, as this
+  section says (the brief that built it spoke of one entity for each edge of a selector of several; with one edge a
+  node, every reference has one name to hold to, `ref1.start`, and picking a face makes one node for each edge round
+  it). Its result is a line's, a circle's or an arc's named values, in the sketch's own coordinates.
+- **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
+  (`Plane.ToLocalCoords`; on XY written in, the edge as it is), its numbers given to the solve as reference geometry
+  (`Reference`). Kerf 0.9.0 sufficed: nothing was asked of Kerf. An ellipse (a circle at an angle), an edge seen
+  end-on (a point) and a circle seen edge-on (a line that isn't the circle) are refused, each saying what works, as is
+  any other number of edges than one. Its warnings (a changed selection) are said on it and on the sketch.
+- **The model behind the sketch, and Reference (N)**, sketch mode's part of "Drawing in context" that references
+  need, are built (C20's F11b notes): the model ghosted behind the sketch, see-through rather than cut at the plane,
+  with a switch to hide it, and a tool that makes it solid to click an edge or a face of. A click with a drawing tool
+  near a model edge not referred to makes no reference: references are made with Reference, and the tools snap to them.
+- The file is draft 13; nothing stored before changes (C13).
 
 **Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
@@ -1509,7 +1528,7 @@ rebases; anything not named there waits.
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
-| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
+| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so). *As built:* draft 13; with it the model behind the sketch in sketch mode and the Reference tool (D11's as built) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

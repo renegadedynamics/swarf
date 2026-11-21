@@ -67,11 +67,23 @@ face, a point on that face. Its sizes (`base.width`, a line's length) are the sa
 everything is in its own XY.
 
 **On a face, the sketch is placed from the model's origin.** A sketch on a face has its origin where the model's
-origin drops onto the face, not at a corner or an edge of the face. So a hole drawn "10 mm from the corner" is really
-drawn a distance from that dropped origin, and doesn't stay 10 mm from the corner when the part grows. Holding a
-sketch to the face's edges is planned, and not built yet. Meanwhile, if a hole should keep its place on a face as the
-part changes size, sketch on a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/) with its
-**Origin** at the face's **centre**, and draw from there.
+origin drops onto the face, not at a corner or an edge of the face. So a hole held only to that origin, though drawn
+10 mm from the corner, doesn't stay 10 mm from the corner when the part grows. To keep it there, hold it to the part's
+edges, below.
+
+**References to the model's edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you
+can see it through what stands in front of the sketch's plane; **Model** in the bar hides it. Choose **Reference** (N)
+and the model is drawn solid: click one of its edges and the sketch refers to it, as **ref1**, a line, circle or arc
+drawn in long dashes in a colour of its own, where the model puts it. Click a face to refer to each edge round it.
+Then draw as usual: a click near a reference's end or middle, or on it, is held there, and a dimension from it is a
+dimension from the model's edge. When the part changes, the reference moves with the edge and the sketch follows, so
+a hole dimensioned 10 mm from the plate's left and front edges stays 10 mm from them when the plate grows. A reference
+isn't part of the sketch's faces.
+
+A reference remembers the edge it refers to, as every selector does: if a change to the part makes it select another
+edge, it says so on the reference and on the sketch. One the sketch can't hold is refused, saying why and what would
+work: an edge that runs straight towards the sketch's plane (seen on it, it's only a point), and a circle at an angle
+to the plane (seen on it, it's an ellipse, which a sketch can't hold yet) or edge-on to it.
 
 ## Sketches with constraints
 
@@ -90,8 +102,9 @@ Click **Draw in the view** in the inspector. The view looks square at the sketch
 gives you back the view you had when you click **Finish**. A bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
 (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), with Construction for helper lines that aren't part of
-the faces, and **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
+what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Reference (N) for the model's edges, with
+Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
+**Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
 arcs tangent, a polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
 beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores

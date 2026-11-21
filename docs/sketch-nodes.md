@@ -296,3 +296,12 @@ their construction point `centre`; a click on the origin in sketch mode does the
 from outside it (`base.bottom.end`) are where they are in the model, its plane applied; its sizes are what they are;
 inside it, everything is in its own XY, as above. A new sketch starts empty, and a starter chosen while a sketch is open
 is drawn into it.
+
+*References to the model's edges (format 4's F11b, [format-4.md](format-4.md) D11, 21 November 2026):* a sketch's block
+may hold `geometry.reference` nodes, each holding `of`, a selector of one edge of a shape before the sketch. The
+evaluator works the selector out where it is written and projects its edge onto the sketch's plane; the reading of the
+nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf's reference geometry, by its name, so
+constraints and dimensions refer to it and its points as to any entity's. Its result is the edge where the model puts
+it. It is no part of the faces, never construction, and never moved, trimmed, extended or filleted. The text form writes
+`reference ref1` and keeps it by name; it can't make one, as the edge is the graph's selector. Sketch mode makes one with
+Reference (N), a click on an edge of the model shown behind the sketch.
