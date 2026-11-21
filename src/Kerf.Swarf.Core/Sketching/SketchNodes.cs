@@ -366,6 +366,10 @@ public static partial class SketchNodes
                 case NodeReference r when value is null && sketch.FirstOrDefault(d => d.Id == r.Node) is { Name: { } local }:
                     key = local;
                     break;
+                // Its value went with what it used (a Number or a named dimension deleted): said by what it measures, as the
+                // question before the delete said it, and what went.
+                case Missing gone:
+                    return (null, $"{(node.Name is { } own ? own : Capital(Called(sketch, node)))}'s value is missing: {gone.Deleted} {gone.Gone}. Give it a value, or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.");
                 default:
                     return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
@@ -1081,7 +1085,7 @@ public static partial class SketchNodes
                 parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
+            return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
         if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
@@ -1180,7 +1184,7 @@ public static partial class SketchNodes
             }
 
             return new Solved(Carrying(outcome.Result is ErrorValue failure && refused is not null
-                ? failure with { Message = refused.Words is null ? $"{Label(sketch, refused.At)}: {failure.Message}" : $"{Label(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
+                ? failure with { Message = refused.Words is null ? $"{Opening(sketch, refused.At)}: {failure.Message}" : $"{Opening(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
                 : outcome.Result), parts);
         }
 
@@ -1286,7 +1290,7 @@ public static partial class SketchNodes
     /// </summary>
     public static string Called(Node sketch, Node node) => Called(NodesOf(sketch), node);
 
-    private static string Called(ISchematiqList<Node> nodes, Node node)
+    private static string Called(IEnumerable<Node> nodes, Node node)
     {
         if (node.Name is { } name)
         {
@@ -1375,6 +1379,11 @@ public static partial class SketchNodes
 
         return (Key, dimensions);
     }
+
+    // A node as a message about it begins: what it's called, with a capital where that's the sketch's words for it ("The
+    // length of left"), never where it's the node's own name, which keeps its case ("the bottom" stays as it was named).
+    private static string Opening(Node sketch, NodeId? id) =>
+        NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { Name: { } own } ? own : Capital(Label(sketch, id));
 
     private static string Label(Node sketch, NodeId? id) =>
         NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { } node
