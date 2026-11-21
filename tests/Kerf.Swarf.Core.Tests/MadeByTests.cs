@@ -189,7 +189,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(SwarfSteps.MadeByElsewhere, through.Code);
         Assert.Equal("Swarf can't yet follow the faces boss made through the steps after it: these faces are selected of rounded.", through.Message);
         // The advice that works, in words on the screen: splice this node to straight after the boss.
-        Assert.Contains("splice this node up to straight after boss (Shift with the arrows, or Shift as you drag)", through.Try, StringComparison.Ordinal);
+        Assert.Contains("splice this node up to straight after boss (Alt+Shift+Up, or Shift as you drag)", through.Try, StringComparison.Ordinal);
         Assert.DoesNotContain(".MadeBy", through.Message + through.Try, StringComparison.Ordinal);
 
         var own = Assert.IsType<FacesValue>(await Selected(plate, sketch, boss, rounded, Selecting(MadeBy(Selects.Faces, rounded, rounded))));
