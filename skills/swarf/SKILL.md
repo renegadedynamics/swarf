@@ -79,7 +79,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `(10, 0, 5)`, `(@wall * 2, 0, 5 mm)` | a vector: three numbers or expressions, a bare one in the document's unit |
 | `(10, 0)` | a point in a sketch, in mm on its plane |
 | `yes`, `no` | yes or no |
-| `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
+| `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys); or a Choice node, `@screw` |
 | `XY`, `XY + 5 mm`, `XZ - 2 mm` | a plane: a standard one, moved along its normal; or `@plane1`, or a selector of one flat face |
 | `Z`, `X`, `Z through (10 mm, 0 mm, 0 mm)` | an axis through the origin, or moved through a point; or `@axis1`, or a selector of one straight edge or one round face |
 | `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
@@ -278,11 +278,24 @@ radius left = 8 mm                            # or a value written here
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
-- **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
-  `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
-  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a`
-  …) and `sketch.place` it on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies on. Prefer it to a
-  cylinder cut for screw holes: the standard sizes are filled in.
+- **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
+  list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
+  `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; ends `Through` or
+  `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a` …) and `sketch.place` it
+  on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies
+  on. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the
+  document's own:** giving a size copies Swarf's row into the document's screw table, which is all a Hole reads, so the
+  file means the same everywhere; `swarf table FILE` lists them, and `swarf table FILE M3 clearance=3.5mm` changes the
+  document's M3 for every M3 hole (its source then says it was edited, and from what). A size given to a function's
+  call that reaches a Hole inside it copies its row in too. A size the document has no row for is the Hole's error
+  (`swarf.no-row`): `swarf table FILE M5` (the size alone) adds Swarf's row; choosing the size again doesn't. A row
+  whose figures look like a slip (a clearance wider than its counterbore) warns, `swarf.row-figures`. The maker's own
+  rows, kept in Swarf's preferences on this computer, are copied in ahead of Swarf's, and the reply says so;
+  `mine=keep` keeps a document's row as the maker's own, `mine=forget` forgets one. A new Hole starts at M3, or #8-32
+  in an inch document; a size's name and a Choice's options can't hold a comma or " of ", and are matched in any case
+  and written as spelled (`m3` is `M3`). **Kerf 0.9.0's holes cut both ways from their start:** a hole into the inside
+  of one arm of a U goes through the other arm too, and a cross-hole beside a shoulder notches the shoulder; the node
+  warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
   emboss, or `result=Cut` to engrave.
@@ -315,7 +328,9 @@ radius left = 8 mm                            # or a value written here
   fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
   pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE NODE on` makes it a parameter of the
-  graph), `value.boolean` (Yes or no). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
+  graph), `value.boolean` (Yes or no), `value.choice` (a **Choice**: `value="M3 of M3, M4"`, the option it holds and
+  the options it offers; give it to a node's choice by name, `size=@screw` or `kind=@finish`, and make it a parameter,
+  so one change sets every node that uses it; each of its options must be one the node's choice has). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
   `pass` in a loop. Write units on lengths (`wall + 2 mm`). A Number holding a count or an angle says so: `kind=number`,

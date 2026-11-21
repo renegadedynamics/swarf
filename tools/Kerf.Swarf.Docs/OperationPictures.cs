@@ -76,7 +76,7 @@ public static class OperationPictures
             s = Sketch(s, r, "point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b");
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
             s = Add(s, r, "sketch.place", ("plane", top));
-            return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("m5"))));
+            return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("M5"))));
         },
         ["op.sweep"] = r =>
         {

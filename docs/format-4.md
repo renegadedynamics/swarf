@@ -360,8 +360,11 @@ might drive is an **argument**: an axis (`to`, `along`), which group is taken (`
 `of` step takes (a selector), the node a made-by step names. So `take` may be a Number node's value or a loop's pass,
 and a loop can work on the first group, then the second: `.GroupBy(Axis.X)[pass(@holes)]`. A field that is one of a
 fixed few is a **key**, lower case, as a choice is (D15): a geometry type (`is`), a measure (`by`), an `of` step's
-`loop`. Keys are plain data for the reason choices are stored by key; whether a choice may be driven is D15's
-question, and F12's to build, for steps as for parameters. A numbered step's `numbers` are **plain data**: they are
+`loop`. Keys are plain data for the reason choices are stored by key. *Decided (owner, with F12's review, 20 November
+2026):* **a step's keys are not driven.** They stay plain choices, written in; a step's numbers and references are
+arguments (as built in F5 and F7), its keys are not. A Choice node can drive a parameter's choice (D15), never a step's
+type, measure or loop. Accepting a reference in a step's key later would be an addition: it changes nothing stored
+now, since every key in a file today is written in. A numbered step's `numbers` are **plain data**: they are
 places in the solid's own list, written in by a pick, the last resort that always warns, and driving them would make
 the warning mean less. Everything that walks a graph (the check that a node uses only nodes before it, rename, delete,
 duplicate, paste, a step taking another's place, moves, what uses what) reaches every argument a step holds exactly
@@ -1145,6 +1148,29 @@ M4, or between a plain and a countersunk hole: a customiser would be stuck with 
 - Parameters used only for some options (`OnlyWhen`) are decided once the choice's value is known, not from the
   literal. The export writes a driven choice as a `switch` over its value.
 
+*As built (F12, 20 November 2026), where the code differs or this left a particular open:*
+
+- **Only a Number or a Choice node can be a parameter**, not every top-level value node: a Yes or no and a Text have no
+  form in the exported method's signature chosen yet, and making them parameters is an addition that changes no file.
+- **A key is lower case and hyphenated only where Swarf names the options.** A Choice node's options are its own, and a
+  screw size's are the rows of the document's table, named as the standards name them (`M3`, `#8-32`, `1/4-20`): a
+  Hole's `size` holds the row's key as it is (it held `m3` before).
+- **One rule for what a key may be** (owner, with F12's review), a table's row keys and a Choice node's options alike
+  (`TableKind.KeyRule`): something to read, with no spaces round it, no control character, no comma and no " of " (which
+  the tools' text, `M3 of M3, M4`, needs to read back), and at most 40 characters; a row's key also isn't `custom`. So
+  every row can be offered by a Choice node. Keys are **stored and compared exactly**; the tools and the inspector's
+  typing match what is typed to the keys offered without regard to case and write each as it is spelled
+  (`Rows.Spelled`): `m3 of m3, m4` is `M3 of M3, M4`, and `m4` given to a Hole's size is `M4`.
+- **What the file refuses, and what it leaves to the node.** The file refuses a written-in choice the parameter
+  hasn't, a reference to anything but a Choice node, a Choice node offering an option the parameter hasn't, a call or a
+  loop's variable where a choice goes, and `of` anywhere but a Choice node's value. A choice that can only be known as
+  it runs (a function's input, a group's node by path) is checked where it arrives; one not among the options, or not a
+  choice at all, is that node's error, `swarf.wrong-argument`. A screw size isn't checked against the table by the file:
+  a row the document hasn't is the Hole's error, `swarf.no-row` (D18).
+- **Until a driven choice's value is known, a parameter it decides may be used** (`Operation.Uses` with what is
+  chosen): the inspector shows it, the file keeps it, the export writes each case, and an extrusion whose Result is
+  driven has its target as its base, so D2's rule 3 treats it as carrying the target on.
+
 **Conventions:** C11, C8 (parameters).
 
 ## D16. Versions, and the file
@@ -1287,6 +1313,75 @@ The problems list, the failing edge drawn on the model, and `check` in the app a
 angle of 15°. They are in the document's `settings` from the moment it is made, written out, so a later Swarf with
 other defaults exports the same mesh. Changing them, in the export dialogue or anywhere, is an ordinary edit to the
 document, undoable, and never a side effect of exporting.
+
+*As built (F12, 20 November 2026), where the code differs from the above or the example in D16:*
+
+- **A row's figures keep their units** (D8), and its columns are named as the Hole's own words are, lower case and
+  hyphenated: `{"clearance": {"number": 3.4, "unit": "mm"}, "tap": …, "counterbore": …, "counterbore-depth": …,
+  "countersink": …, "countersink-angle": {"number": 90, "unit": "deg"}, "source": "…"}`. Every column is required. Two
+  are new: **`tap`**, the tapping drill, which a Hole's new **Fit** (Clearance or Tapping) reads, as a hole for a thread
+  is the other hole a screw size needs; and **`countersink-angle`**, since imperial flat heads are 82°, not 90°.
+- **Swarf's table** is `src/Kerf.Swarf.Core/Tables/tables.json`, embedded, read as a document's tables are: M2, M2.5,
+  M3 to M6, M8, M10 and M12, and #4-40, #6-32, #8-32, #10-24, 1/4-20, 5/16-18 and 3/8-16, in their own units. M3 to M8
+  keep the figures `Holes.Screws` had.
+- **A row is copied in by the edit that first names it** (`Rows.CopiedIn`, in `Commands.Edit`), followed to where the
+  size is used (`Rows.Named`, `Rows.Reached`): a Hole given a size, or added with its first; a Choice node offering
+  sizes, once a Hole takes it; and a size given to a call of a function whose input reaches a Hole's size inside it
+  (`fn.drill(size="M5")`), written in or by a Choice node. Never by opening a file, so a file with a size missing keeps
+  its error, `swarf.no-row`, until the maker adds the row: the button under the error, or under the Hole's size, "Add
+  M5 from Swarf's table", which the inspector offers for the size the Hole has *now*, however it arrives (written in,
+  from a Choice node, or through the call the function is previewed with: `Rows.Now`); for an assistant, the `table`
+  tool given the size alone. (Choosing the same size again, which the first build's hint said, changes nothing and
+  copies nothing.) A row the document has is never replaced but by an edit to it. The assistants' tools take out a row
+  copied in on the way through a call that nothing names at its end.
+- **A new Hole's first size suits the document's unit** (owner, with F12's review): M3 in millimetres, centimetres or
+  metres; #8-32 in inches or feet. The operation's own default stays M3.
+- **A row nothing names doesn't stay for ever, unless it is the maker's work** (owner, with F12's review). An edit that
+  leaves a row of Swarf's own, unedited (figure for figure and source), named by nothing drops it in the same step,
+  and undo brings it back (`Rows.Dropped`): the M3 a Hole was first given, its size changed since. An edited row, or one
+  of the maker's own, stays until the maker removes it: the document's table, with no node selected, offers "Remove"
+  for each row nothing names (`Commands.RemoveRow`).
+- **A row's source is true after an edit** (owner, with F12's review). Editing a figure, in the inspector, by the
+  `table` tool, or keeping a row as one's own, makes the source say so and from what, "edited; was ISO 273 medium
+  clearance; …", in the same step as the edit (`Rows.Marked`). Said once: a row edited again keeps the first account. A
+  source the edit gives anew is the maker's words, kept.
+- **What is copied carries the rows its nodes name** (owner, with F12's review: a pasted size took its row from the
+  app's table, so an M3 opened to 3.6 mm in one document became 3.4 mm pasted into another). Pasting into a document
+  that hasn't the row brings it as it was where it was copied (`Rows.Brought`). Where the document has a row of that key
+  with other figures, the document's stands, since a size means one thing in a document, and the message after the
+  paste says so, naming each figure that differs ("its clearance hole is 3.4 mm here and 3.6 mm in the copy"), with a
+  button that keeps the copied figures for the pasted holes as typed (Custom) sizes (`Rows.KeepCopied`). The assistants
+  have no paste (they duplicate, within one document), so there is no reply to say it in.
+- **The maker's own rows** are kept in the preferences under `tables`, as a document writes its tables
+  (`MakersRows`), and every way into Swarf reads them from there: the app, and the command line and the MCP tools on a
+  file, from the desktop app's preferences file. So on one machine the same edit writes the same figures, and a tool's
+  reply says when a row was copied from the maker's own rows. "Keep as my own row" has its way back beside it, "Forget
+  my own row" (the `table` tool's `mine=keep` and `mine=forget`); documents that hold the row keep it.
+- **A row's figures are checked against each other** (`TableKind.Doubts`): a clearance hole no wider than the tapping
+  hole, or a counterbore or countersink no wider than the clearance hole, is a slip the figures give away (34 typed for
+  3.4). The Hole drills as written and warns, `swarf.row-figures`; the inspector says it under the row, and the `table`
+  tool in its reply.
+- **Swarf's figures were checked one by one** against published tables of the standards their sources name (with F12's
+  review), and a test pins each to the value and source it was checked against (`ScrewTableTests`). #4-40's clearance is
+  #30, 0.1285 in (the 0.136 in first written is #29, #8-32's tapping drill). The inch counterbores are the head's height
+  and 1/64 in, Swarf's own allowance, as the column says, not the head's height exactly. Every inch countersink is ASME
+  B18.3's 82° socket flat head, its theoretical sharp diameter, as the source now says (B18.6.3's machine-screw flat
+  heads are smaller, and sit just below flush in it). M2's and M2.5's counterbores are ASME B18.3.1M's, 4.4 and 5.4
+  mm, and their depths say how they were made, since DIN 974-1's figures couldn't be confirmed there.
+- **The export of a driven size** is a switch whose cases hold each row's numbers, which is the "small table".
+- **The tolerance is met by Kerf 0.9.0's exporters as they are**, whose deflection is relative to the size of what is
+  meshed, not a distance: Swarf gives them the tolerance over the shape's largest size, so no facet stands further off
+  than the tolerance. **The cost, kept knowingly** (owner, with F12's review): small features are meshed far finer than
+  they need, a Ø3 hole's rim on a 1 m part to about 250 segments, and a large part with small holes makes an STL or a
+  3MF five to ten times larger than a tolerance in millimetres would. The guide's export page says so. A request to
+  Kerf for a deflection in millimetres is in F12's pull request, for the owner. The export settings are in the
+  inspector when no node is selected, and in the tools' `settings`; there is no dialogue before an export, which
+  writes the file at once, as before.
+- **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
+  Swarf's defaults.
+- **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:
+  a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
+  F7's "near" step; a point typed or worked out serves meanwhile.
 
 **Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
 `ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.

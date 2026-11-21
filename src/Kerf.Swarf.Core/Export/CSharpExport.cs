@@ -287,9 +287,17 @@ public static class CSharpExport
             var signature = new List<string>();
             foreach (var p in _graph.Nodes.Where(r => r.IsParameter))
             {
+                // A Choice node's key, as text: what the cases of a driven choice switch over (D15).
+                if (p.Operation == BuiltIn.ChoiceNode && p.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue chosen })
+                {
+                    signature.Add($"string {_ids[p.Id]} = {Results.String(chosen.Choice)}");
+                    _shapes[p.Id] = new Shape(ValueKind.Choice);
+                    continue;
+                }
+
                 if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue } n)
                 {
-                    throw new ExportException($"{Describe(p)}: only a number written in its node can be a parameter.");
+                    throw new ExportException($"{Describe(p)}: only a number or a choice written in its node can be a parameter.");
                 }
 
                 signature.Add($"double {_ids[p.Id]} = {Literal(n, Describe(p))}"); // in mm, with what was typed beside it
@@ -813,6 +821,14 @@ public static class CSharpExport
                 return of.Shape.Kind == ValueKind.Part ? of.Expression : $"(Part){Wrapped(of.Expression)}";
             }
 
+            // A choice taken from a Choice node or an input (D15): what the node does depends on its value, which the C#
+            // knows only as it runs, so each case is written as the node with that choice written in, in a switch.
+            if (operation.Id != BuiltIn.ChoiceNode &&
+                operation.Parameters.FirstOrDefault(p => p.Kind == ValueKind.Choice && arguments.GetValueOrDefault(p.Name) is { } a and not Graphs.Literal) is { } driven)
+            {
+                return Switch(operation, driven, arguments, context, nodes, index, where, out makes);
+            }
+
             var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
             var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -823,7 +839,14 @@ public static class CSharpExport
                                (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
                 if (argument is Literal literal)
                 {
-                    literals[parameter.Name] = literal.Value;
+                    // A row of the document's table (a Hole's size, D18) goes with its key: its figures are written as numbers.
+                    literals[parameter.Name] = parameter.Table is { } table && literal.Value is ChoiceValue key && parameter.Option(key.Choice) is null
+                        ? key with
+                        {
+                            Row = _graph.Row(table, key.Choice) ?? throw new ExportException(
+                                $"{where}: {parameter.DisplayName} is {key.Choice}, which isn't a row of the document's {table.Name}."),
+                        }
+                        : literal.Value;
                 }
 
                 var (given, used) = Given(operation, parameter, arguments, context, nodes, index, where);
@@ -843,6 +866,33 @@ public static class CSharpExport
             }
 
             return operation.Export(new ExportInputs(expressions, literals, shapes, kinds));
+        }
+
+        /// <summary>
+        /// A node whose choice is driven (D15), as a switch over the choice's value: each case the node with that option
+        /// written in, and anything else thrown, as the node's error would be. The cases are the Choice node's own options,
+        /// where it comes from one, else every option the parameter has (and every row of the document's table it reads).
+        /// </summary>
+        private string Switch(Operation operation, Parameter driven, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes,
+                              int index, string where, out ValueKind makes)
+        {
+            var argument = arguments[driven.Name];
+            var choice = Value(argument, false, context, nodes, index, where);
+            IReadOnlyList<string> cases = argument is NodeReference r && _graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } chooser &&
+                                          chooser.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } }
+                ? of
+                : [.. driven.Choices?.Select(o => o.Key) ?? [], .. driven.Table is { } table ? _graph.Table(table)?.Rows.Select(row => row.Key) ?? [] : []];
+            makes = operation.Output;
+            var arms = new List<string>();
+            foreach (var key in cases)
+            {
+                var one = arguments.ToDictionary(a => a.Key, a => a.Key == driven.Name ? new Literal(new ChoiceValue(key)) : a.Value, StringComparer.Ordinal);
+                arms.Add($"{Results.String(key)} => {Expression(operation, one, context, nodes, index, $"{where} (when {driven.DisplayName} is {key})", out var made)}");
+                makes = made;
+            }
+
+            arms.Add($"_ => throw new ArgumentException($\"{driven.DisplayName} must be {string.Join(", ", cases)}; it is {{{choice.Expression}}}.\")");
+            return $"({choice.Expression} switch {{ {string.Join(", ", arms)} }})";
         }
 
         private (string Expression, Shape Shape) Argument(Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments,
@@ -1065,6 +1115,7 @@ public static class CSharpExport
         ValueKind.Number => "double",
         ValueKind.Boolean => "bool",
         ValueKind.Text => "string",
+        ValueKind.Choice => "string",
         ValueKind.Vector => "Vector3D",
         ValueKind.Part => "Part",
         ValueKind.Sketch => "Sketch",

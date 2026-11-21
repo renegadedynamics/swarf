@@ -57,7 +57,7 @@ public sealed partial class MainView : UserControl
         var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => _ = OpenGuideAsync(page), AskFirst = (plan, apply) => _ = AskThenApplyAsync(plan, apply), FrameProblem = Model.FrameProblem,
-            HoverPlace = Model.HoverPlace,
+            HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow,
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;
@@ -234,7 +234,7 @@ public sealed partial class MainView : UserControl
         }
 
         Files.Forget();
-        Store.Dispatch(_ => Commands.New());
+        Store.Dispatch(s => Commands.New(s.Library));
         Chat.IsVisible = true;
         await Chat.PlayShowcase(pause ?? TimeSpan.FromMilliseconds(900));
         Model.FitAll();
@@ -356,6 +356,50 @@ public sealed partial class MainView : UserControl
 
     private const string WelcomeSeen = "welcome-seen";
 
+    /// <summary>
+    /// The maker's own rows, from the preferences, added to Swarf's for every document (D18): what a size chosen copies
+    /// in, read as the command line and the tools read them (<see cref="MakersRows"/>). Rows that can't be read are said,
+    /// and Swarf's alone are used: never some of them quietly.
+    /// </summary>
+    private void RestoreRows()
+    {
+        var (library, problem) = MakersRows.Read(Preferences);
+        Store.Dispatch(s => s with { Library = library });
+        if (problem is not null)
+        {
+            ShowMessage(problem, error: false, warning: true);
+        }
+    }
+
+    /// <summary>Keeps a row of the document's as one of the maker's own (the inspector's "Keep as my own row"): in the
+    /// preferences, and offered from now on. The document is unchanged.</summary>
+    private void KeepRow(Core.Graphs.TableKind kind, Core.Graphs.TableRow row)
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var library = MakersRows.Keep(preferences, Store.State.Library, kind, row);
+        Store.Dispatch(s => s with { Library = library });
+        ShowMessage($"{row.Key} is kept as your own row: a new hole of that size in another document takes it in place of Swarf's.", error: false);
+    }
+
+    /// <summary>Forgets one of the maker's own rows (the inspector's "Forget my own row"): later documents are offered
+    /// Swarf's again. Documents that hold the row already keep it, this one too.</summary>
+    private void ForgetRow(Core.Graphs.TableKind kind, string key)
+    {
+        if (Preferences is not { } preferences)
+        {
+            return;
+        }
+
+        var library = MakersRows.Forget(preferences, Store.State.Library, kind, key);
+        Store.Dispatch(s => s with { Library = library });
+        ShowMessage($"Your own {key} is forgotten: a new hole of that size in another document takes " +
+                    $"{(library.Row(kind, key) is null ? "no row, until you add one" : "Swarf's")}. Documents that hold your {key} already, this one too, keep it.", error: false);
+    }
+
     /// <summary>Keeps preferences, puts back the theme and the panels' sizes as the maker left them, and shows the
     /// welcome if this is the first run.</summary>
     public void UsePreferences(IPreferences preferences)
@@ -365,6 +409,7 @@ public sealed partial class MainView : UserControl
         Recent = OperatingSystem.IsBrowser() ? null : new RecentFiles(preferences);
         RestoreTheme();
         RestorePanels();
+        RestoreRows();
         Model.UsePreferences(preferences);
         if (preferences.Get(WelcomeSeen) != "yes")
         {

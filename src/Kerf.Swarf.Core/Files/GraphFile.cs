@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 11;
+    public const int Draft = 12;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -92,12 +92,26 @@ public static class GraphFile
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
         w.WriteNumber("draft", Draft);
-        // Written out in full, so a file says what its lengths are shown in (D8, D16).
+        // Written out in full, so a file says what its lengths are shown in (D8, D16), and what its exports are made to
+        // (D18): a later Swarf with other defaults then exports the same mesh.
         w.WriteStartObject("settings");
         w.WriteStartObject("units");
         w.WriteString("length", graph.Settings.Length.Key);
         w.WriteEndObject();
+        w.WriteStartObject("export");
+        w.WritePropertyName("tolerance");
+        WriteLiteral(w, graph.Settings.Export.Tolerance);
+        w.WritePropertyName("angle");
+        WriteLiteral(w, graph.Settings.Export.Angle);
         w.WriteEndObject();
+        w.WriteEndObject();
+        if (graph.Tables.Count > 0)
+        {
+            // The rows the document uses (D18), only where it has any: a file with no holes says nothing of screws.
+            w.WritePropertyName("tables");
+            WriteTables(w, graph.Tables);
+        }
+
         WriteNodes(w, "nodes", graph.Nodes, registry);
         if (graph.Functions.Count > 0)
         {
@@ -136,6 +150,72 @@ public static class GraphFile
         }
 
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Tables (D18), as the document's <c>"tables"</c> and Swarf's own data file write them: each kind by its key, each
+    /// row by its key, each figure a number with the unit it was written in, and where the row comes from.
+    /// <code>{"screws": {"M3": {"clearance": {"number": 3.4, "unit": "mm"}, …, "source": "ISO 273 medium; …"}}}</code>
+    /// </summary>
+    private static void WriteTables(Utf8JsonWriter w, IEnumerable<Table> tables)
+    {
+        w.WriteStartObject();
+        foreach (var table in tables)
+        {
+            w.WriteStartObject(table.Kind.Key);
+            foreach (var row in table.Rows)
+            {
+                w.WriteStartObject(row.Key);
+                foreach (var column in table.Kind.Columns)
+                {
+                    w.WritePropertyName(column.Key);
+                    WriteLiteral(w, row.Values[column.Key]);
+                }
+
+                w.WriteString("source", row.Source);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>Tables as text, as a document writes them: for the maker's own rows, kept in the preferences (D18).</summary>
+    public static string WriteTables(IReadOnlyList<Table> tables)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            WriteTables(w, tables);
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>Tables written as a document writes them (the maker's own rows, from the preferences), or why they can't
+    /// be read: checked as a document's are.</summary>
+    public static IReadOnlyList<Table> ReadTables(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return Tables(document.RootElement, "the tables");
+        }
+        catch (JsonException e)
+        {
+            throw new GraphFileException($"The tables aren't valid JSON ({e.Message}).");
+        }
+    }
+
+    /// <summary>Swarf's own tables, from the data file it ships (<c>Tables/tables.json</c>), read as a document's are.</summary>
+    internal static IReadOnlyList<Table> ShippedTables()
+    {
+        using var stream = typeof(GraphFile).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Tables.tables.json")
+                           ?? throw new InvalidOperationException("Swarf's own tables aren't in its assembly.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return ReadTables(reader.ReadToEnd());
     }
 
     private static void WriteNodes(Utf8JsonWriter w, string property, IEnumerable<Node> nodes, Registry registry)
@@ -490,8 +570,20 @@ public static class GraphFile
                 w.WriteString("text", t.Text);
                 break;
             case ChoiceValue c:
-                // By its key, never the words shown, so rewording a label changes no file (D15).
+                // By its key, never the words shown, so rewording a label changes no file (D15); a Choice node's with the
+                // options it offers, so what it drives can be checked against them.
                 w.WriteString("choice", c.Choice);
+                if (c.Of is { } of)
+                {
+                    w.WriteStartArray("of");
+                    foreach (var option in of)
+                    {
+                        w.WriteStringValue(option);
+                    }
+
+                    w.WriteEndArray();
+                }
+
                 break;
             case PlaneValue { Key: { } plane }:
                 // A standard plane, by its key (D10): any other plane is a result, or a call that makes one.
@@ -620,7 +712,7 @@ public static class GraphFile
                     "Open it in the build that made it.");
             }
 
-            Fields(root, "the file", "format", "version", "draft", "settings", "nodes", "functions");
+            Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions");
             var graph = Graph(root);
             // What the file says, checked as a graph: by the same checks every save makes (GraphCheck).
             GraphCheck.Check(graph, registry);
@@ -632,7 +724,12 @@ public static class GraphFile
     /// What the fields mean (operations, parameters, choices) is <see cref="GraphCheck"/>'s.</summary>
     private static Graph Graph(JsonElement root)
     {
-        var read = root.TryGetProperty("settings", out var settings) ? Settings(settings) : Values.Settings.Default;
+        // Never left to a default (D16, D18): a file without its settings would export as whatever this Swarf's defaults
+        // are, which a later one may change.
+        var read = root.TryGetProperty("settings", out var settings)
+            ? Settings(settings)
+            : throw new GraphFileException("the file: \"settings\" is missing: a document says its length unit and what its exports are made to.");
+        var tables = root.TryGetProperty("tables", out var t) ? Tables(t, "the file's tables") : [];
 
         var functions = new List<Function>();
         if (root.TryGetProperty("functions", out _))
@@ -649,12 +746,13 @@ public static class GraphFile
             }
         }
 
-        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList(), Settings = read };
+        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList(), Settings = read, Tables = tables.ToSchematiqList() };
     }
 
     /// <summary>
-    /// The document's settings (D16): none yet. Each later setting is read here, by name, and anything else is refused,
-    /// so a file holding a setting this Swarf doesn't have never opens as if it hadn't.
+    /// The document's settings (D16): its units (D8) and what its exports are made to (D18), both required. Each is read
+    /// here, by name, and anything else is refused, so a file holding a setting this Swarf doesn't have never opens as if
+    /// it hadn't.
     /// </summary>
     private static Settings Settings(JsonElement settings)
     {
@@ -663,24 +761,102 @@ public static class GraphFile
             throw new GraphFileException("the file: \"settings\" must be an object.");
         }
 
-        Fields(settings, "settings", "units");
-        var read = Values.Settings.Default;
-        if (settings.TryGetProperty("units", out var units))
-        {
-            // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
-            if (units.ValueKind != JsonValueKind.Object)
-            {
-                throw new GraphFileException("settings: \"units\" must be an object.");
-            }
+        Fields(settings, "settings", "units", "export");
+        // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
+        var units = Property(settings, "units", "settings", JsonValueKind.Object);
+        Fields(units, "settings, units", "length");
+        var key = String(units, "length", "settings, units");
+        var length = Values.NumberUnit.DocumentLengths.FirstOrDefault(u => u.Key == key) ?? throw new GraphFileException(
+            $"settings, units: a document's length unit is {string.Join(" or ", Values.NumberUnit.DocumentLengths.Select(u => u.Key))}, not \"{key}\".");
 
-            Fields(units, "settings, units", "length");
-            var key = String(units, "length", "settings, units");
-            var length = Values.NumberUnit.DocumentLengths.FirstOrDefault(u => u.Key == key) ?? throw new GraphFileException(
-                $"settings, units: a document's length unit is {string.Join(" or ", Values.NumberUnit.DocumentLengths.Select(u => u.Key))}, not \"{key}\".");
-            read = new Settings(length);
+        // What an export is made to (D18): a tolerance and an angle, each a number with its unit.
+        var export = Property(settings, "export", "settings", JsonValueKind.Object);
+        Fields(export, "settings, export", "tolerance", "angle");
+        Literal Setting(string name)
+        {
+            var here = $"settings, export, \"{name}\"";
+            var value = Argument(Property(export, name, "settings, export", JsonValueKind.Object), here);
+            return value is Literal literal && ExportSettings.Problem(name, literal) is null
+                ? literal
+                : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Problem(name, l) : "it is a number written in, with its unit")}.");
         }
 
-        return read;
+        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")) };
+    }
+
+    /// <summary>
+    /// Tables (D18): kinds Swarf knows, each row with a key a maker can choose by, every column of its kind as a number of
+    /// the column's kind, more than nothing, and where it comes from. Anything else is refused, naming it.
+    /// </summary>
+    private static List<Table> Tables(JsonElement e, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: tables are an object, each kind by its key, such as \"screws\".");
+        }
+
+        var tables = new List<Table>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var t in e.EnumerateObject())
+        {
+            if (!seen.Add(t.Name))
+            {
+                throw new GraphFileException($"{where}: the table \"{t.Name}\" is given twice.");
+            }
+
+            var kind = TableKind.Find(t.Name) ?? throw new GraphFileException(
+                $"{where}: unknown table \"{t.Name}\" (Swarf's tables are {string.Join(", ", TableKind.All.Select(k => k.Key))}).");
+            if (t.Value.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}, \"{t.Name}\": a table is an object, each row by its key.");
+            }
+
+            var rows = new List<TableRow>();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var r in t.Value.EnumerateObject())
+            {
+                var here = $"{where}, \"{t.Name}\", row \"{r.Name}\"";
+                if (TableKind.KeyProblem(r.Name) is { } problem)
+                {
+                    throw new GraphFileException($"{where}, \"{t.Name}\": {problem}.");
+                }
+
+                if (!keys.Add(r.Name))
+                {
+                    throw new GraphFileException($"{here}: given twice.");
+                }
+
+                if (r.Value.ValueKind != JsonValueKind.Object)
+                {
+                    throw new GraphFileException($"{here}: a row is an object, each column by its key, and its \"source\".");
+                }
+
+                Fields(r.Value, here, [.. kind.Columns.Select(c => c.Key), "source"]);
+                var values = new Dictionary<string, Literal>(StringComparer.Ordinal);
+                foreach (var column in kind.Columns)
+                {
+                    var at = $"{here}, \"{column.Key}\"";
+                    var value = Argument(Property(r.Value, column.Key, here, JsonValueKind.Object), at);
+                    if (value is not Literal { Value: NumberValue n } literal || n.Dimension != column.Dimension || !(n.Number > 0))
+                    {
+                        throw new GraphFileException($"{at}: it is {Parameter.Describe(column.Dimension)} more than nothing, written in with its unit.");
+                    }
+
+                    if (column.Dimension == Dimension.Angle && n.Number >= 180)
+                    {
+                        throw new GraphFileException($"{at}: an angle less than 180°.");
+                    }
+
+                    values[column.Key] = literal;
+                }
+
+                rows.Add(new TableRow(r.Name, values, String(r.Value, "source", here)));
+            }
+
+            tables.Add(new Table(kind, rows.ToSchematiqList()));
+        }
+
+        return [.. tables.OrderBy(t => TableKind.All.ToList().IndexOf(t.Kind))];
     }
 
     private static ISchematiqList<FunctionInput> Inputs(JsonElement f, string where)
@@ -911,8 +1087,20 @@ public static class GraphFile
 
         if (e.TryGetProperty("choice", out _))
         {
-            Fields(e, where, "choice");
-            return new Literal(new ChoiceValue(String(e, "choice", where)));
+            // A choice by its key (D15); a Choice node's with the options it offers, "of", which GraphCheck holds to that node.
+            Fields(e, where, "choice", "of");
+            var choice = new ChoiceValue(String(e, "choice", where));
+            if (e.TryGetProperty("of", out var of))
+            {
+                choice = choice with
+                {
+                    Of = of.ValueKind == JsonValueKind.Array
+                        ? [.. of.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.String ? o.GetString()! : throw new GraphFileException($"{where}: an option is text, its key."))]
+                        : throw new GraphFileException($"{where}: \"of\" is a list of the options' keys."),
+                };
+            }
+
+            return new Literal(choice);
         }
 
         if (e.TryGetProperty("plane", out _))

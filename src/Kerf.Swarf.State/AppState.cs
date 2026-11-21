@@ -126,6 +126,13 @@ public sealed record AppState
     /// so it's never shown against another, or against the same file opened again and numbered afresh.</summary>
     public object Document { get; init; } = new();
 
+    /// <summary>
+    /// The app's tables (D18 of docs/format-4.md): Swarf's own and the maker's own rows, which an edit that first names a
+    /// row copies it from into the document (<see cref="Rows.CopiedIn"/>). The app's, not the document's: kept from one
+    /// document to the next, never saved with one, and not undone.
+    /// </summary>
+    public TableLibrary Library { get; init; } = TableLibrary.Swarf;
+
     /// <summary>The open file's name, or null for a new graph.</summary>
     public string? FileName { get; init; }
 

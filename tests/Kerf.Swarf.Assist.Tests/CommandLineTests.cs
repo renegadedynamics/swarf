@@ -164,4 +164,27 @@ public sealed class CommandLineTests : IDisposable
         Assert.Contains("op.fillet", fillet);
         Assert.DoesNotContain("part.box", fillet);
     }
+
+    [Fact]
+    public async Task The_command_line_copies_the_makers_own_rows_as_the_app_does_and_says_so()
+    {
+        // D18: on one machine the same edit writes the same figures, whichever way it comes. The maker's own M3.5, kept
+        // in Swarf's preferences as the app keeps it (a key no other test uses), is what the command line copies in.
+        var own = new Core.Graphs.TableRow("M3.5", Core.Graphs.TableLibrary.Swarf.Row(Core.Graphs.TableKind.Screws, "M3")!.Values, "heat-set insert, my printer");
+        var preferences = State.MakersRows.ForThisUser();
+        State.MakersRows.Keep(preferences, Core.Graphs.TableLibrary.Swarf, Core.Graphs.TableKind.Screws, own);
+        var graph = File("insert.swarf");
+        await Program.Run(["new", graph]);
+        var said = await Program.Run(["table", graph, "M3.5"]);
+        Assert.Contains("Note: M3.5 was copied in from your own rows (kept in Swarf's preferences), not from Swarf's table: heat-set insert, my printer.", said);
+        var read = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
+        Assert.Equal(own, read.Row(Core.Graphs.TableKind.Screws, "M3.5"));
+        // As the app would copy it, from the same preferences.
+        Assert.Equal(own, State.MakersRows.Read(State.MakersRows.ForThisUser()).Library.Row(Core.Graphs.TableKind.Screws, "M3.5"));
+
+        // Forgotten by the tool: later documents aren't offered it; this one keeps it.
+        Assert.Contains("Forgot your own M3.5", await Program.Run(["table", graph, "M3.5", "mine=forget"]));
+        Assert.Null(State.MakersRows.Read(State.MakersRows.ForThisUser()).Library.Row(Core.Graphs.TableKind.Screws, "M3.5"));
+        Assert.NotNull(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken)).Row(Core.Graphs.TableKind.Screws, "M3.5"));
+    }
 }

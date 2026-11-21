@@ -1,57 +1,88 @@
+using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// Holes for screws (release 0.1.0, B11): plain, counterbored or countersunk holes at a sketch's points, cut into the
-/// solid they lie on (Kerf's MakeHole, MakeCounterBoreHole and MakeCounterSinkHole). Sizes for M3 to M8 screws come from
-/// <see cref="Holes.Screws"/>; Custom takes them by hand. Each hole goes into the face its point is on, so a sketch placed
-/// on a face drills into it, and one drawn where the solid starts drills into that.
+/// Holes for screws (release 0.1.0, B11; D12, D13 and D18 of docs/format-4.md): plain, counterbored or countersunk holes
+/// <b>at</b> points, cut into a <b>target</b>, sized by a row of the document's screw table (<c>M3</c>) or by numbers
+/// typed in. Each hole goes into the face its point is on, square to it.
+/// <para>
+/// Its inputs are what Kerf's next hole operations take (<c>Operations.CutHole</c>, <c>CutCounterBoreHole</c> and
+/// <c>CutCounterSinkHole</c>, on Kerf's main branch and not yet released): the part, where each hole starts with its Z
+/// out of the part, the hole's radius and its depth or none for right through, and the head's radius with a depth or an
+/// angle. So when Swarf takes that Kerf, only <see cref="EvaluateHoles"/> and <see cref="ExportHoles"/> change, and no
+/// file does. Until then Kerf 0.9.0's tool cuts both ways from where it starts, and where that takes material away
+/// behind the start face, the node says so (<see cref="CutsBehind"/>).
+/// </para>
 /// </summary>
 public static partial class BuiltIn
 {
     private static ChoiceOption[] HoleKinds => [new("plain", "Plain"), new("counterbored", "Counterbored"), new("countersunk", "Countersunk")];
 
-    private const string CustomSize = "custom";
+    private const string CustomSize = TableKind.Custom;
 
-    // A screw's key is its name in lower case ("m3" for M3), as every choice's key is (D15 of docs/format-4.md).
-    private static ChoiceOption[] HoleSizes => [.. Holes.Screws.Keys.Select(k => new ChoiceOption(k.ToLowerInvariant(), k)), new(CustomSize, "Custom")];
+    // The options that aren't rows of the document's screw table: the rows are the rest (Parameter.Table).
+    private static ChoiceOption[] HoleSizes => [new(CustomSize, "Custom")];
 
-    private static ScrewSize ScrewOf(string key) => Holes.Screws[key.ToUpperInvariant()];
+    private static ChoiceOption[] HoleFits => [new("clearance", "Clearance"), new("tap", "Tapping")];
 
     private const string Through = "through";
 
     private static ChoiceOption[] HoleEnds => [new(Through, "Through"), new("to-depth", "To a depth")];
 
+    /// <summary>The screw size a new Hole is given: a row of Swarf's screw table, copied into the document when it is.</summary>
+    public const string FirstScrew = "M3";
+
+    /// <summary>The warning of a hole whose tool took material away behind the face it starts on (Kerf 0.9.0's holes cut
+    /// both ways from where they start).</summary>
+    public const string HoleCutsBehind = "swarf.hole-cuts-behind";
+
+    /// <summary>The error of a size that isn't a row of the document's table, or a table the document hasn't got.</summary>
+    public const string NoRow = "swarf.no-row";
+
+    /// <summary>The warning of a hole whose row's figures look like a slip (<see cref="TableKind.Doubts"/>): drilled as
+    /// they are, and said, since the figures may be meant.</summary>
+    public const string RowFigures = "swarf.row-figures";
+
     private static Operation Hole() => new()
     {
         Id = "op.hole", DisplayName = "Hole", Category = "Features", Icon = "circle-dot", NameStem = "holes",
-        Documentation = "Holes for screws at a sketch's points, cut into the solid: plain, counterbored for a socket head cap screw, or countersunk " +
-                        "for a countersunk screw. Sizes for M3 to M8 screws (ISO 273 normal clearance; DIN 974-1 counterbores for ISO 4762 " +
-                        "heads; 90° countersinks for ISO 10642 heads), or Custom to give them by hand. Each hole goes into the face its point " +
-                        "is on: draw the points in a sketch and place it on the face to drill.",
+        Documentation = "Holes for screws, cut into a solid at points: plain, counterbored for a socket head cap screw, or countersunk for a " +
+                        "countersunk screw; a clearance hole for the screw to pass, or a tapping hole for a thread. The size is a screw (M3, " +
+                        "#4-40), whose figures come from the document's screw table, or Custom to type them. Each hole goes into the face its " +
+                        "point is on, square to it.",
         Parameters =
         [
-            SketchInput("sketch", "Points") with
+            new Parameter("at", "At", ValueKind.Sketch)
             {
-                Documentation = "A sketch whose points are where the holes go: a sketch's points, each on a face of the solid.",
+                AlsoAccepts = [ValueKind.Vector, ValueKind.List], Verb = "drill at",
+                Documentation = "Where the holes go: a sketch's points (draw them, and place the sketch on the face to drill), a point, or a list " +
+                                "of points. Each must be on a face of the target.",
             },
-            Solid("shape", "Shape") with
+            Solid("target", "Target") with
             {
-                FilledFromSketch = true,
-                Documentation = "The solid to drill. A new node fills it in from the face its sketch is placed on.",
+                FilledFromSketch = true, Verb = "drill",
+                Documentation = "The solid to drill. A new node fills it in from the face its points' sketch is placed on.",
             },
             ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {
                 Documentation = "A plain hole; counterbored, so a socket head cap screw's head sits below the surface; or countersunk, so a " +
                                 "countersunk screw's head sits flush.",
             },
-            ChoiceOf("size", "Size", HoleSizes, "m3") with
+            ChoiceOf("size", "Size", HoleSizes, FirstScrew) with
             {
-                Documentation = "The screw: its clearance hole, counterbore and countersink are filled in from the standards. Custom gives them " +
-                                "by hand.",
+                Table = TableKind.Screws,
+                Documentation = "The screw: its holes are read from the document's screw table, which a size is copied into from Swarf's when " +
+                                "chosen, so the file keeps the figures it was made with. Custom gives them by hand.",
+            },
+            ChoiceOf("fit", "Fit", HoleFits, "clearance") with
+            {
+                OnlyWhen = new UsedWhen("size", [CustomSize]) { Unless = true },
+                Documentation = "A clearance hole, for the screw to pass through; or a tapping hole, the drill for a thread to be cut in it.",
             },
             Length("diameter", "Diameter", 3.4) with
             {
@@ -86,7 +117,7 @@ public static partial class BuiltIn
             },
         ],
         Output = ValueKind.Part,
-        Chain = Chain.Leads("sketch", carriesOn: "shape"),
+        Chain = Chain.Leads("at", carriesOn: "target"),
         Evaluate = EvaluateHoles,
         Export = ExportHoles,
     };
@@ -94,28 +125,34 @@ public static partial class BuiltIn
     /// <summary>A hole's sizes, as Kerf takes them: radii, the counterbore's depth, and the countersink's angle.</summary>
     private sealed record HoleSizing(double Radius, double HeadRadius, double BoreDepth, double Angle);
 
-    private static HoleSizing SizingOf(Inputs i) => i.Choice("size") switch
+    // From the numbers typed in, or the row the evaluator put on the size (the document's own, D18).
+    private static HoleSizing SizingOf(Inputs i)
     {
-        CustomSize => new(i.Number("diameter") / 2, i.Number("head") / 2, i.Number("bore"), i.Number("angle")),
-        var size => ScrewOf(size) is var s
-            ? new(s.Clearance / 2, (i.Choice("kind") == "countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2, s.CounterboreDepth,
-                  Holes.CountersinkAngle)
-            : throw new InvalidOperationException(size),
-    };
+        if (i.Choice("size") == CustomSize)
+        {
+            return new(i.Number("diameter") / 2, i.Number("head") / 2, i.Number("bore"), i.Number("angle"));
+        }
+
+        var row = ((ChoiceValue)i["size"]).Row ?? throw new InvalidOperationException("A screw size reached the Hole without its row.");
+        return SizingOf(row, i.Choice("kind"), i.Choice("fit"));
+    }
+
+    private static HoleSizing SizingOf(TableRow row, string kind, string fit) =>
+        new(row.Number(fit == "tap" ? "tap" : "clearance") / 2,
+            row.Number(kind == "countersunk" ? "countersink" : "counterbore") / 2,
+            row.Number("counterbore-depth"), row.Number("countersink-angle"));
 
     private static Value EvaluateHoles(Inputs i)
     {
-        var sketch = i.Sketch("sketch");
-        var shape = i.Part("shape");
+        var target = i.Part("target");
         var kind = i.Choice("kind");
-        var points = Holes.PointsOf(sketch);
-        if (points.Count == 0)
+        var (points, none) = Holes.PointsOf(i["at"]);
+        if (none is not null)
         {
-            return new ErrorValue("swarf.no-points", "The sketch has no points to put holes at. Draw them in a sketch (the Point tool), " +
-                                                     "and place it on the face to drill.");
+            return none;
         }
 
-        var (locations, problem) = Holes.Locations(shape, points);
+        var (locations, problem) = Holes.Locations(target, points);
         if (problem is not null)
         {
             return new ErrorValue("swarf.hole-point", problem);
@@ -123,7 +160,7 @@ public static partial class BuiltIn
 
         var size = SizingOf(i);
         var through = i.Choice("ends") == Through;
-        var depth = through ? Holes.ThroughDepth(shape) : i.Number("depth");
+        var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
         if (Refused(kind, size, through, depth) is { } refused)
         {
             return refused;
@@ -141,8 +178,123 @@ public static partial class BuiltIn
         }
 
         var tools = locations!.Select(l => (Shape)(l * hole).Shape).ToList();
-        return Checked("op.cut", shape, hole, Results.From(shape.Subtract(tools)), "hole", "solid",
-                       "Are the points on the solid, and the depth right?");
+        var result = Checked("op.cut", target, hole, Results.From(target.Subtract(tools)), "hole", "solid",
+                             "Are the points on the solid, and the depth right?");
+        if (result is not PartValue)
+        {
+            return result;
+        }
+
+        if (CutsBehind(target, hole, locations!, points) is { } behind)
+        {
+            result = result with { Warnings = [.. result.Warnings, behind] };
+        }
+
+        return i["size"] is ChoiceValue { Row: { } row } && TableKind.Screws.Doubts(row) is { Count: > 0 } doubts
+            ? result with
+            {
+                Warnings = [.. result.Warnings, new Notice(RowFigures, string.Join(" ", doubts))
+                {
+                    Try = $"Check {row.Key}'s figures in the document's screw table (select a hole of that size), and mend any typed wrongly.",
+                }],
+            }
+            : result;
+    }
+
+    /// <summary>
+    /// Whether Kerf 0.9.0's hole took material away behind the face a hole starts on, which it does because its tool
+    /// goes as far above its start as below it (Kerf's <c>Hole.HoleDepth</c>: "twice the depth given"): a through hole
+    /// drilled into the inside of one arm of a U goes through the other arm too, and a hole to a depth also cuts that
+    /// depth into whatever stands above its face. Kerf's next hole operations cut one way; until Swarf takes them, a
+    /// result that may be wrong is said (wrong must be loud).
+    /// <para>
+    /// What is measured: the target within the tool's part above each start plane (the tool cut off at the plane), less
+    /// only what lies under the start face's own surface inside the hole's mouth. On a flat face that is nothing. On a
+    /// curved face the surface may rise above its own tangent plane inside the mouth (the inside of a bore), and that
+    /// sliver is the hole's to cut, as Kerf's next holes cut it: it is found as the start face's patch inside the mouth,
+    /// swept down into the part, and left out. Anything else counts, a shoulder or a flange rising from the very rim of
+    /// the mouth among it (the review of F12: an earlier rule left out every piece touching the plane, and missed those).
+    /// Material behind two overlapping holes is counted once. Where the sliver can't be worked out, the whole is
+    /// counted: a warning too many is better than one missed.
+    /// </para>
+    /// </summary>
+    private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    {
+        var box = hole.Shape.Bounds();
+        if (box.Max.Z <= 1e-9)
+        {
+            return null; // a tool that is all below its start: nothing behind (the next Kerf's holes)
+        }
+
+        // The tool above its start plane, in the tool's own frame: a box from the plane up, wider than the tool.
+        var reach = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) + 1;
+        var upper = new Box(2 * reach, 2 * reach, box.Max.Z + 1, align: new Alignment(Align.Center, Align.Center, Align.Min));
+        if (!hole.Common(upper).TryGetValue(out var risen) || risen.Volume < 1e-12)
+        {
+            return null;
+        }
+
+        // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
+        // inside it; and how far down a patch of the start face is swept to reach its tangent plane.
+        var radius = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) / 2;
+        var tb = target.Shape.Bounds();
+        var length = Math.Sqrt(Math.Pow(tb.Max.X - tb.Min.X, 2) + Math.Pow(tb.Max.Y - tb.Min.Y, 2) + Math.Pow(tb.Max.Z - tb.Min.Z, 2)) + box.Max.Z - box.Min.Z + 1;
+        var faces = target.Faces();
+        var holes = new List<int>();
+        var regions = new List<Part>();
+        for (var n = 0; n < locations.Count; n++)
+        {
+            var placed = locations[n] * risen;
+            if (!target.Common(placed).TryGetValue(out var behind) || behind.Volume <= 1e-9)
+            {
+                continue;
+            }
+
+            var starts = faces.Where(f => f.IsInside(points[n], Holes.OnFace)).ToList();
+            var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length);
+            if (region.Volume > 1e-9)
+            {
+                holes.Add(n + 1);
+                regions.Add(region);
+            }
+        }
+
+        if (holes.Count == 0)
+        {
+            return null;
+        }
+
+        // Two holes side by side may reach behind into the same material: it was taken away once, and is counted once.
+        var removed = regions.Count == 1 ? regions[0].Volume
+            : regions[0].Add(regions.Skip(1).Select(r => r.Shape)).TryGetValue(out var all) ? all.Volume
+            : regions.Sum(r => r.Volume);
+        var which = holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
+        return new Notice(HoleCutsBehind,
+            $"{which} also cut{(holes.Count == 1 ? "s" : "")} away {NumberValue.Format(removed)} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: " +
+            "the Kerf this Swarf is built on cuts a hole both ways from where it starts. The next Kerf cuts one way, and Swarf will then cut " +
+            "only into the solid.")
+        {
+            Try = "Look at what is behind the hole's start in the view. If that cut is wrong, drill from the other side, or make the hole " +
+                  "with a Cylinder and a Cut.",
+        };
+    }
+
+    // What was cut behind a hole's start, less what lies under the start face's own surface inside its mouth: the face's
+    // patch within the mouth, swept down along the hole's axis into the part, is the hole's own to cut. Everything, where
+    // that can't be worked out.
+    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Location start, double radius, double length)
+    {
+        try
+        {
+            var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
+            var down = new Plane(start).ZDir * -length;
+            var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
+            return under.Count > 0 && behind.Subtract(under).TryGetValue(out var left) ? left : behind;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            return behind;
+        }
     }
 
     /// <summary>
@@ -174,24 +326,25 @@ public static partial class BuiltIn
         return null;
     }
 
+    // Choices arrive written in: a driven one is written as a switch over its cases, each of which comes here with its own
+    // (CSharpExport.Expression), and a screw size with the document's row on it, whose figures are written as numbers.
     private static string ExportHoles(ExportInputs e)
     {
         string Chosen(string name) => (e.Literal(name) as ChoiceValue)?.Choice ??
-                                      throw new InvalidOperationException($"A hole's {name} must be chosen in the node, not taken from another.");
+                                      throw new InvalidOperationException($"A hole's {name} must be written in by now.");
         var kind = Chosen("kind");
-        var size = Chosen("size");
-        var depth = Chosen("ends") == Through ? $"ThroughDepth({e["shape"]})" : e["depth"];
+        var size = (ChoiceValue)e.Literal("size")!;
+        var depth = Chosen("ends") == Through ? $"ThroughDepth({e["target"]})" : e["depth"];
         string radius, head, bore, angle;
-        if (size == CustomSize)
+        if (size.Choice == CustomSize)
         {
             (radius, head, bore, angle) = ($"{e["diameter"]} / 2", $"{e["head"]} / 2", e["bore"], e["angle"]);
         }
         else
         {
-            var s = ScrewOf(size);
-            (radius, head, bore, angle) = (Results.CSharp(s.Clearance / 2),
-                Results.CSharp((kind == "countersunk" ? s.CountersinkDiameter : s.CounterboreDiameter) / 2), Results.CSharp(s.CounterboreDepth),
-                Results.CSharp(Holes.CountersinkAngle));
+            var row = size.Row ?? throw new InvalidOperationException($"The size {size.Choice} reached the export without its row.");
+            var s = SizingOf(row, kind, Chosen("fit"));
+            (radius, head, bore, angle) = ($"{Results.CSharp(s.Radius)} /* {row.Key} */", Results.CSharp(s.HeadRadius), Results.CSharp(s.BoreDepth), Results.CSharp(s.Angle));
         }
 
         var hole = kind switch
@@ -200,6 +353,6 @@ public static partial class BuiltIn
             "countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle}).Value",
             _ => $"MakeHole({radius}, {depth}).Value",
         };
-        return $"{e["shape"]}.Subtract(HoleLocations({e["shape"]}, {e["sketch"]}).Select(l => (Shape)(l * {hole}).Shape)).Value";
+        return $"{e["target"]}.Subtract(HoleLocations({e["target"]}, {e["at"]}).Select(l => (Shape)(l * {hole}).Shape)).Value";
     }
 }

@@ -247,7 +247,7 @@ public sealed class MergedOperationTests
     [InlineData("sketch.offset", "Offset", "op.offset")]
     public void A_file_holding_an_operation_that_went_is_refused_naming_the_one_that_stayed(string old, string name, string now)
     {
-        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{old}}", "arguments": {} } ] }""";
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "{{old}}", "arguments": {} } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal($"node 1: the operation \"{old}\" is gone: {name} (\"{now}\") does its work now.", e.Message);
     }
@@ -263,7 +263,7 @@ public sealed class MergedOperationTests
     {
         // A size that changed its meaning changed its name (F10's review), so a file or text holding the old one is
         // refused, never read as half the size.
-        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Contains($"has no parameter \"{old}\". {said}", e.Message, StringComparison.Ordinal);
     }

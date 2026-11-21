@@ -39,10 +39,22 @@ public sealed class FileWorkspace : IWorkspace
     /// <param name="registry">The operations.</param>
     /// <param name="evaluator">An evaluator to share, so results already worked out elsewhere (by another workspace on the
     /// same graph) are served from its cache rather than worked out again; a new one if null.</param>
-    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null)
+    /// <param name="library">The tables a size chosen copies its row from (D18): Swarf's with the maker's own rows, as
+    /// the app has them (<see cref="MakersRows"/>); Swarf's alone if null.</param>
+    public FileWorkspace(Graph graph, string? fileName = null, Registry? registry = null, Evaluator? evaluator = null, TableLibrary? library = null)
     {
         _store = new AppStore(_posted.Enqueue, registry, evaluator);
-        _store.Dispatch(_ => Commands.Opened(graph, fileName ?? "Untitled.swarf") with { FileName = fileName });
+        _store.Dispatch(s => Commands.Opened(graph, fileName ?? "Untitled.swarf", library: library ?? s.Library) with { FileName = fileName });
+    }
+
+    /// <summary>
+    /// A file's graph, with the maker's own rows read from the desktop app's preferences, as the app would copy them: so
+    /// the same edit writes the same figures whichever way it comes (D18). What couldn't be read is given, to be said.
+    /// </summary>
+    public static (FileWorkspace Workspace, string? Problem) ForFile(Graph graph, string? fileName)
+    {
+        var (library, problem) = MakersRows.ForThisUserRead();
+        return (new FileWorkspace(graph, fileName, library: library), problem);
     }
 
     public Registry Registry => _store.Registry;

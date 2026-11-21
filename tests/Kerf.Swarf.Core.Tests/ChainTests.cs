@@ -33,8 +33,8 @@ public sealed class ChainTests
         // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
         ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
         ["op.loft"] = ("sections", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
-        // Hole: the points lead, the solid is carried on.
-        ["op.hole"] = ("sketch", "shape", "-"),
+        // Hole: where it goes leads, the target is carried on (D1's table).
+        ["op.hole"] = ("at", "target", "-"),
         // If, Switch, the loops: From.
         ["flow.if"] = ("from", "from", "-"), ["flow.switch"] = ("from", "from", "-"), ["flow.repeat"] = ("from", "from", "-"),
         ["flow.while"] = ("from", "from", "-"), ["flow.until"] = ("from", "from", "-"),
@@ -46,7 +46,7 @@ public sealed class ChainTests
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),
-        ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
+        ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),

@@ -1,0 +1,103 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 12,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "screws": {
+      "#8-32": {
+        "clearance": {
+          "number": 0.177,
+          "unit": "in"
+        },
+        "tap": {
+          "number": 0.136,
+          "unit": "in"
+        },
+        "counterbore": {
+          "number": 0.3125,
+          "unit": "in"
+        },
+        "counterbore-depth": {
+          "number": 0.18,
+          "unit": "in"
+        },
+        "countersink": {
+          "number": 0.359,
+          "unit": "in"
+        },
+        "countersink-angle": {
+          "number": 82,
+          "unit": "deg"
+        },
+        "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3\u0027s drill and counterbore table, its depth the head\u0027s height (ASME B18.3) plus 1/64 in, Swarf\u0027s own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00B0 socket flat head, the head\u0027s theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4vww3qzm6y",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "8mmzr6juns",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "4vww3qzm6y"
+        },
+        "size": {
+          "choice": "#8-32"
+        },
+        "fit": {
+          "choice": "tap"
+        }
+      }
+    }
+  ]
+}

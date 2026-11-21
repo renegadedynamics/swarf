@@ -31,6 +31,45 @@ public static class Commands
             ? s
             : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } }, s.Selected);
 
+    /// <summary>
+    /// Sets what the document's exports are made to (D18 of docs/format-4.md): an edit to the document, undone as any is,
+    /// and never a side effect of exporting. A setting that can't be one (<see cref="ExportSettings.Problem"/>) changes
+    /// nothing; the caller says why.
+    /// </summary>
+    public static AppState SetExport(AppState s, ExportSettings export) =>
+        s.Graph.Settings.Export.Equals(export) || ExportSettings.Problem("tolerance", export.Tolerance) is not null ||
+        ExportSettings.Problem("angle", export.Angle) is not null
+            ? s
+            // Set with nothing selected (the inspector shows them then), and left so: a setting isn't a node to select.
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selected = s.Selected };
+
+    /// <summary>
+    /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary
+    /// edit, undoable, and it changes every node that reads the row: one place to open every M3 hole by a tenth for a
+    /// printer that prints tight.
+    /// </summary>
+    /// <remarks>A figure changed and the source left as it was makes the source say the row was edited, and from what
+    /// (<see cref="Rows.Marked"/>), in the same step.</remarks>
+    public static AppState SetRow(AppState s, TableKind kind, TableRow row)
+    {
+        if ((s.Graph.Row(kind, row.Key) ?? s.Library.Row(kind, row.Key)) is { } was)
+        {
+            row = Rows.Marked(was, row);
+        }
+
+        return Equals(s.Graph.Row(kind, row.Key), row) ? s : Edit(s, s.Graph.WithRow(kind, row), s.Selected);
+    }
+
+    /// <summary>Takes a row out of the document's table (D18): one nothing names, which the maker removes from the
+    /// document's table; a row a node names is left, since its holes would fail. An edit, undoable.</summary>
+    public static AppState RemoveRow(AppState s, TableKind kind, string key) =>
+        s.Graph.Row(kind, key) is null || Rows.Named(s.Graph, Registry.Default).Contains((kind, key)) ? s : Edit(s, s.Graph.WithoutRow(kind, key), s.Selected);
+
+    /// <summary>Copies the app's row of this key into the document's table, where the document hasn't one (a file that
+    /// names a size it has no row for: D18's "Add M5 from Swarf's table"). Nothing if the app hasn't it either.</summary>
+    public static AppState AddRow(AppState s, TableKind kind, string key) =>
+        s.Graph.Row(kind, key) is null && s.Library.Row(kind, key) is { } row ? Edit(s, s.Graph.WithRow(kind, row), s.Selected) : s;
+
     /// <summary>A new graph, one undo step later; the selection kept if its node survives. What the edit changed
     /// besides the node it was about (<see cref="Told"/>) replaces what was said before; an edit that says nothing
     /// leaves what was said, so an account on screen isn't lost to the next click (each of its changes says, when put
@@ -45,6 +84,12 @@ public static class Commands
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
+
+        // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
+        // document from the app's table, in the same step (D18), so the document holds every figure it reads.
+        graph = Rows.CopiedIn(s.Graph, graph, s.Library, Registry.Default);
+        // And an unedited row it leaves named by nothing goes, in the same step: undo brings it back (D18).
+        graph = Rows.Dropped(s.Graph, graph, Registry.Default);
 
         // The exported method takes the graph's parameters as its arguments, in the graph's order (CSharpExport): an edit
         // that puts them in another order changes what the export means, so it is said (the review of F4: moving holes
@@ -114,7 +159,12 @@ public static class Commands
         var arguments = new List<(string Name, Argument Argument)>();
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(op, p, lead) is { } argument)
+            if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
+            {
+                // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).
+                arguments.Add((p.Name, new Literal(new ChoiceValue(Rows.FirstSize(graph.Settings)))));
+            }
+            else if (DefaultArgument(op, p, lead) is { } argument)
             {
                 arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
@@ -703,10 +753,13 @@ public static class Commands
             bool Held(NodeId owner) => References.Holds(clip.From, owner, back[id]);
         }
 
+        // The rows the pasted nodes name come with them, as they were where they were copied (D18); where this document
+        // has the size with other figures, its own stands, and that is said.
+        (graph, var differ) = Rows.Brought(graph, registry, [.. inside, .. brought.SelectMany(f => Tree.Flatten(f.Body)).Select(n => n.Id)], clip.From);
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
-        if (missing.Count > 0 || broughtSaid.Count > 0)
+        if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
         {
-            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid };
+            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
         return (ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy), null);
@@ -900,7 +953,7 @@ public static class Commands
         }
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
-        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
+        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("at") ?? node.Arguments.GetValueOrDefault("shape");
         // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
         // the target follows a later change of From and, in a loop, is each pass's running result.
         if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
@@ -1785,13 +1838,15 @@ public static class Commands
 
     // ----- Files
 
-    /// <summary>A new, empty graph. Undo doesn't reach back into another document.</summary>
-    public static AppState New() => AppState.Empty with { Document = new object() };
+    /// <summary>A new, empty graph. Undo doesn't reach back into another document. The app's tables
+    /// (<paramref name="library"/>) are kept: they are the app's, not the document's.</summary>
+    public static AppState New(TableLibrary? library = null) => AppState.Empty with { Document = new object(), Library = library ?? TableLibrary.Swarf };
 
     /// <summary>A graph opened, with its nodes expanded as they were when it was last looked at (<see cref="Folding"/>);
-    /// collapsed otherwise.</summary>
-    public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null) => AppState.Empty with
+    /// collapsed otherwise. The app's tables (<paramref name="library"/>) are kept.</summary>
+    public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null, TableLibrary? library = null) => AppState.Empty with
     {
+        Library = library ?? TableLibrary.Swarf,
         Document = new object(),
         Graph = graph,
         Saved = graph,

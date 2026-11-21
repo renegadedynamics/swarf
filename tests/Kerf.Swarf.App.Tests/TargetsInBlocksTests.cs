@@ -86,14 +86,14 @@ public sealed class TargetsInBlocksTests
     [Theory]
     [InlineData("op.extrude", "target")]
     [InlineData("op.revolve", "target")]
-    [InlineData("op.hole", "shape")]
+    [InlineData("op.hole", "target")]
     public void In_a_loop_a_node_made_from_a_sketch_on_the_running_results_face_targets_the_running_result(string operation, string target)
     {
         var (s, loop, placed) = PlacedInALoop();
         s = Commands.AddInto(s, Registry, operation, loop, "body");
         var node = s.Graph[s.Selected!.Value];
         Assert.Equal(operation, node.Operation);
-        Assert.Equal(Ref(placed), node.Arguments[operation == "op.extrude" ? "profile" : "sketch"]);
+        Assert.Equal(Ref(placed), node.Arguments[operation switch { "op.extrude" => "profile", "op.hole" => "at", _ => "sketch" }]);
         Assert.Equal(Ref(loop), node.Arguments[target]);
     }
 

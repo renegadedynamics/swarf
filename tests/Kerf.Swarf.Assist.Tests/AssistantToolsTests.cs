@@ -405,7 +405,7 @@ public sealed class AssistantToolsTests
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), cancellationToken: Token);
         var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.split", Args(("keep", "W")), cancellationToken: Token));
-        Assert.Equal("Keep is one of Top, Bottom, Both; not \"W\".", e.Message);
+        Assert.Equal("Keep is one of Top, Bottom, Both, or a Choice node, as @screw; not \"W\".", e.Message);
         Assert.Single(w.State.Graph.Nodes);
     }
 
@@ -446,7 +446,100 @@ public sealed class AssistantToolsTests
         await tools.Add("Sphere", Args(("diameter", "6 mm")), cancellationToken: Token);
 
         // The placed points, given: the solid follows them, not the sphere above that a new node would have guessed.
-        await tools.Add("op.hole", Args(("sketch", "@placed"), ("size", "M4")), cancellationToken: Token);
+        await tools.Add("op.hole", Args(("at", "@placed"), ("size", "m4")), cancellationToken: Token);
         Assert.Equal(40 * 20 * 5 - 2 * Math.PI * 2.25 * 2.25 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+        // M4, written as Swarf's table has it, was copied into the document's table when given (D18 of docs/format-4.md).
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M4"));
+        Assert.Null(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public async Task A_holes_old_inputs_are_refused_naming_what_they_are_now()
+    {
+        var (_, tools) = Empty();
+        await tools.Add("Box", cancellationToken: Token);
+        var e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.hole", Args(("sketch", "above")), cancellationToken: Token));
+        Assert.Contains("sketch is now at", e.Message);
+        e = await Assert.ThrowsAsync<AssistException>(() => tools.Add("op.hole", Args(("shape", "above")), cancellationToken: Token));
+        Assert.Contains("shape is now target", e.Message);
+    }
+
+    [Fact]
+    public async Task A_Choice_node_drives_a_holes_size_and_a_parameter_offers_it()
+    {
+        // countersunk M5 driven by a Choice node, made a parameter: the rows it offers are copied in as it is wired (D18),
+        // and changing the choice changes the hole.
+        var (w, tools) = Empty();
+        await tools.Add("Box", Args(("length", "40 mm"), ("width", "20 mm"), ("height", "5 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("value.choice", Args(("value", "M3 of M3, M5")), name: "screw", cancellationToken: Token);
+        await tools.MakeParameter("screw", true, Token);
+        await tools.Add("op.hole", Args(("at", "(0 mm, 0 mm, 5 mm)"), ("target", "@plate"), ("size", "@screw")), cancellationToken: Token);
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3"));
+        Assert.NotNull(w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M5"));
+        Assert.Equal(40 * 20 * 5 - Math.PI * 1.7 * 1.7 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        await tools.Set("screw", Args(("value", "M5")), Token);
+        Assert.Equal(40 * 20 * 5 - Math.PI * 2.75 * 2.75 * 5, Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part.Volume, 6);
+
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Set("screw", Args(("value", "M4")), Token));
+        Assert.Contains("\"M4\" isn't one of its options (M3, M5)", refused.Message);
+
+        // One rule for keys (D15, D18): typed in any case, a key offered already is written as it is spelled; stored and
+        // compared exactly. m5 is M5, and m3 of m3, m4 is M3 of M3, M4, so no row for "m3" is asked for.
+        await tools.Set("screw", Args(("value", "m5")), Token);
+        Assert.Equal("M5", ((ChoiceValue)((Literal)w.State.Graph.Nodes.First(n => n.Name == "screw").Arguments["value"]).Value).Choice);
+        await tools.Set("screw", Args(("value", "m3 of m3, m4")), Token);
+        var held = (ChoiceValue)((Literal)w.State.Graph.Nodes.First(n => n.Name == "screw").Arguments["value"]).Value;
+        Assert.Equal("M3", held.Choice);
+        Assert.Equal(["M3", "M4"], held.Of!);
+        Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id));
+
+        // A row's key and an option alike: no comma, no " of ".
+        Assert.Contains("it has a comma in it", Assert.Throws<AssistException>(() => tools.Table("M3,5", new Dictionary<string, string> { ["clearance"] = "3.9 mm" })).Message);
+    }
+
+    [Fact]
+    public async Task The_settings_and_the_table_tools_say_what_the_document_holds_and_change_it()
+    {
+        var (w, tools) = Empty();
+        Assert.Contains("a tolerance of 0.02 mm", tools.Settings());
+        Assert.Contains("a tolerance of 0.05 mm", tools.Settings(tolerance: "0.05 mm"));
+        Assert.Equal(0.05, w.State.Graph.Settings.Export.Millimetres);
+        Assert.Throws<AssistException>(() => tools.Settings(angle: "120°"));
+
+        Assert.Contains("has no rows", tools.Table());
+        var said = tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "3.5 mm" });
+        Assert.Contains("M3: clearance 3.5 mm", said);
+        Assert.Equal(3.5, w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Number("clearance"));
+        Assert.StartsWith("edited; was ISO 273 medium clearance;", w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M3")!.Source);
+        var unknown = Assert.Throws<AssistException>(() => tools.Table("M7", new Dictionary<string, string> { ["clearance"] = "7.6 mm" }));
+        Assert.Contains("every figure is needed", unknown.Message);
+
+        // What the no-row error tells an assistant to do: the size alone adds Swarf's row.
+        tools.Table("M5");
+        Assert.Equal(Core.Graphs.TableLibrary.Swarf.Row(Core.Graphs.TableKind.Screws, "M5"), w.State.Graph.Row(Core.Graphs.TableKind.Screws, "M5"));
+
+        // 34 typed for 3.4: set, as asked, and the reply warns.
+        Assert.Contains("Warning: M3's counterbore, 6.5 mm, isn't wider than its clearance hole, 34 mm.",
+                        tools.Table("M3", new Dictionary<string, string> { ["clearance"] = "34 mm" }));
+    }
+
+    [Fact]
+    public async Task A_size_given_to_a_calls_input_that_reaches_a_Hole_is_a_size_and_copies_its_row_in()
+    {
+        // drill(shape, size): a Hole into the shape, sized by the input. Given m5, in any case, the call's size is M5, as
+        // the Hole's own would be, and M5's row is copied in (D18).
+        var registry = Core.Operations.Registry.Default;
+        Node N(string op, params (string, Argument)[] a) => Node.Create(op, registry.Find(op)?.Version ?? 1, a);
+        var mm = (double x) => new Literal(new NumberValue(x, Dimension.Length));
+        var hole = N("op.hole", ("at", Core.Operations.Literals.Vector(0, 0, 5)), ("target", new Input("shape")), ("size", new Input("size")));
+        var function = new Function("fn.drill", "drill", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("size", ValueKind.Choice)], [hole]);
+        var plate = N("part.box", ("length", mm(40)), ("width", mm(20)), ("height", mm(10))).WithName("plate");
+        var call = N("fn.drill", ("shape", new NodeReference(plate.Id))).WithName("drilled");
+        var w = new FileWorkspace(Graph.Of(plate, call) with { Functions = [function] });
+        var tools = new AssistantTools(w);
+        await tools.Set("drilled", Args(("size", "m5")), Token);
+        Assert.Equal("M5", ((ChoiceValue)((Literal)w.State.Graph.Nodes[1].Arguments["size"]).Value).Choice);
+        Assert.Equal(TableLibrary.Swarf.Row(TableKind.Screws, "M5"), w.State.Graph.Row(TableKind.Screws, "M5"));
     }
 }

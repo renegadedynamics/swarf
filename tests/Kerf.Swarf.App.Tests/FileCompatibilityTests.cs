@@ -126,6 +126,18 @@ public sealed class FileCompatibilityTests
         Assert.Equal("2", call.RootElement.GetProperty("3").GetProperty("cause").GetString());
         using var loop = JsonDocument.Parse(Read("failure-in-a-loop"));
         Assert.Equal("inside", loop.RootElement.GetProperty("3").GetProperty("cause").GetString()); // the fillet in its body
+        // Holes, tables and driven choices (D15, D18): a size with no row, a choice not among the Hole's, a number where a
+        // choice goes, and Kerf 0.9.0's hole cutting behind its start, each by its code.
+        using var noRow = JsonDocument.Parse(Read("hole-size-with-no-row"));
+        Assert.Equal(BuiltIn.NoRow, noRow.RootElement.GetProperty("2").GetProperty("code").GetString());
+        foreach (var name in new[] { "hole-kind-not-an-option", "hole-kind-not-a-choice" })
+        {
+            using var wrong = JsonDocument.Parse(Read(name));
+            Assert.Equal("swarf.wrong-argument", wrong.RootElement.GetProperty("2").GetProperty("code").GetString());
+        }
+
+        using var behind = JsonDocument.Parse(Read("hole-cuts-behind-its-start"));
+        Assert.Equal(BuiltIn.HoleCutsBehind, behind.RootElement.GetProperty("5").GetProperty("warnings")[0].GetString());
     }
 
     [Fact]
@@ -287,6 +299,12 @@ public sealed class FileCompatibilityTests
         foreach (var (name, graph) in Forms())
         {
             await Save(folder, Path.Combine("forms", name), graph);
+        }
+
+        Directory.CreateDirectory(Path.Combine(folder, "holes"));
+        foreach (var (name, graph) in Holes())
+        {
+            await Save(folder, Path.Combine("holes", name), graph);
         }
 
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
@@ -535,6 +553,76 @@ public sealed class FileCompatibilityTests
     }
 
     /// <summary>
+    /// Holes, tables and driven choices (D15, D18 of docs/format-4.md): a hole in each kind sized by a row of the
+    /// document's screw table and by numbers typed in, a tapping hole, holes at a list of points, a Choice node that is
+    /// the graph's parameter driving a hole's kind and size, a document with a row of the maker's own, and one whose
+    /// exports are made to settings of its own.
+    /// </summary>
+    public static IEnumerable<(string Name, Graph Graph)> Holes()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
+        static Node Plate() => N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(8)));
+        static Argument At(double x) => Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 8);
+        static Graph Rows(Graph graph, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, k)!));
+
+        foreach (var (kind, size) in new[] { ("plain", "M4"), ("counterbored", "M5"), ("countersunk", "M3") })
+        {
+            var plate = Plate();
+            yield return ($"{kind}-{size.ToLowerInvariant()}", Rows(Graph.Of(plate, N("op.hole", ("at", At(-10)), ("target", Ref(plate)), ("kind", Choice(kind)),
+                                                                                       ("size", Choice(size)))), size));
+        }
+
+        foreach (var kind in new[] { "plain", "counterbored", "countersunk" })
+        {
+            var plate = Plate();
+            yield return ($"{kind}-custom", Graph.Of(plate, N("op.hole", ("at", At(10)), ("target", Ref(plate)), ("kind", Choice(kind)), ("size", Choice("custom")),
+                                                              ("diameter", Mm(5)), ("head", Mm(9)), ("bore", Mm(3)), ("ends", Choice("to-depth")), ("depth", Mm(6)))));
+        }
+
+        {
+            var plate = Plate();
+            yield return ("tapping-an-imperial-size", Rows(Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("size", Choice("#8-32")),
+                                                                                ("fit", Choice("tap")))), "#8-32"));
+        }
+
+        {
+            var plate = Plate();
+            var points = N(Flow.List).WithBlocks(Block.Of("items", N("value.vector", ("x", Mm(-12)), ("z", Mm(8))), N("value.vector", ("z", Mm(8))),
+                                                                   N("value.vector", ("x", Mm(12)), ("z", Mm(8)))));
+            yield return ("at-a-list-of-points", Rows(Graph.Of(plate, points, N("op.hole", ("at", Ref(points)), ("target", Ref(plate)))), "M3"));
+        }
+
+        {
+            // The graph's parameters choose the finish and the screw (D15): countersunk M5 as written, the export a switch.
+            var finish = N(BuiltIn.ChoiceNode, ("value", new Literal(new ChoiceValue("countersunk") { Of = ["plain", "countersunk"] }))).WithName("finish") with
+            {
+                IsParameter = true,
+            };
+            var screw = N(BuiltIn.ChoiceNode, ("value", new Literal(new ChoiceValue("M5") { Of = ["M3", "M5"] }))).WithName("screw") with { IsParameter = true };
+            var plate = Plate();
+            yield return ("driven-by-choice-nodes", Rows(Graph.Of(finish, screw, plate,
+                N("op.hole", ("at", At(0)), ("target", Ref(plate)), ("kind", Ref(finish)), ("size", Ref(screw)))), "M3", "M5"));
+        }
+
+        {
+            // The maker's printer prints tight: the document's M3 opened by a tenth, which every M3 hole reads.
+            var plate = Plate();
+            var opened = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", Mm(3.5)) with { Source = "ISO 273 medium, opened 0.1 mm for my printer" };
+            yield return ("a-makers-own-row", Graph.Of(plate, N("op.hole", ("at", At(0)), ("target", Ref(plate)))).WithRow(TableKind.Screws, opened));
+        }
+
+        // A document whose exports are made coarser than Swarf's start (D18).
+        yield return ("export-settings", Graph.Of(Plate()) with
+        {
+            Settings = Settings.Default with { Export = new ExportSettings(Literal.Number(0.004, NumberUnit.Inch), new Literal(new NumberValue(10, Dimension.Angle))) },
+        });
+    }
+
+    /// <summary>
     /// Graphs that fail or warn as makers' do (D17): a failure with what waits on it, solids that don't touch, a warning
     /// of Kerf's on a result that worked, a failure inside a loop and inside a function, and the failures makers hit.
     /// </summary>
@@ -688,6 +776,45 @@ public sealed class FileCompatibilityTests
             var xy = new Literal(PlaneValue.Named("XY")!);
             yield return ("split-nothing", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("top"))))));
             yield return ("split-into-one-piece", Graph.Of(box, N("op.split", ("shape", Ref(box)), ("plane", xy), ("keep", new Literal(new ChoiceValue("both"))))));
+        }
+
+        {
+            // A size the document's table hasn't a row for (D18): the Hole's error names it, and Swarf's row isn't read in its place.
+            var plate = Box();
+            yield return ("hole-size-with-no-row", Graph.Of(plate, N("op.hole", ("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", Ref(plate)),
+                                                                 ("size", new Literal(new ChoiceValue("M5"))))));
+        }
+
+        foreach (var (name, kind, given) in new[]
+                 {
+                     // A choice that arrives not among the Hole's (D15), and a number where a choice goes: each through a
+                     // function's input, as only a value known when it runs can be (the file refuses either written in).
+                     ("hole-kind-not-an-option", ValueKind.Choice, (Argument)new Literal(new ChoiceValue("drilled"))),
+                     ("hole-kind-not-a-choice", ValueKind.Number, new Literal(new NumberValue(2, Dimension.None))),
+                 })
+        {
+            var hole = N("op.hole", ("at", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)), ("target", new Input("shape")), ("kind", new Input("kind")),
+                         ("size", new Literal(new ChoiceValue("custom"))));
+            var function = new Function("fn.drill", "Drill",
+                Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("kind", kind)),
+                Schematiq.Collections.SchematiqList.Create(hole));
+            var box = Box();
+            yield return (name, Graph.Of(box, Node.Create("fn.drill", 1, ("shape", Ref(box)), ("kind", given))) with
+            {
+                Functions = Schematiq.Collections.SchematiqList.Create(function),
+            });
+        }
+
+        {
+            // Kerf 0.9.0's hole cuts both ways from its start: into the inside of one arm of a U, it cuts the other arm
+            // too, and says so (swarf.hole-cuts-behind) until the next Kerf cuts one way.
+            var outer = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(20)));
+            var inner = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(20)));
+            var raised = N("op.move", ("shape", Ref(inner)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 5)));
+            var channel = N("op.cut", ("target", Ref(outer)), ("tool", Ref(raised)));
+            yield return ("hole-cuts-behind-its-start", Graph.Of(outer, inner, raised, channel,
+                N("op.hole", ("at", Kerf.Swarf.Core.Operations.Literals.Vector(-10, 0, 12)), ("target", Ref(channel)), ("size", new Literal(new ChoiceValue("custom"))),
+                  ("diameter", Mm(3.4)))));
         }
 
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));

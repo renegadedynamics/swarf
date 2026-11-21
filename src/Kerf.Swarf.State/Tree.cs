@@ -303,7 +303,7 @@ public static class Tree
     /// <summary>The nodes the graph shows, in reading order: a collapsed node's blocks left out (C8, folding).</summary>
     public static IReadOnlyList<Node> Showing(AppState s) => [.. Flatten(Nodes(s), r => s.Expanded.Contains(r.Id))];
 
-    private static IEnumerable<Node> Flatten(IEnumerable<Node> nodes, Func<Node, bool>? open = null)
+    internal static IEnumerable<Node> Flatten(IEnumerable<Node> nodes, Func<Node, bool>? open = null)
     {
         foreach (var node in nodes)
         {

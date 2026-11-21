@@ -48,7 +48,7 @@ public sealed class WhatANodeCanUseTests
         Assert.Contains("a node can use only nodes before it, in its block or the blocks around it.", refused.Message, StringComparison.Ordinal);
 
         var file = $$"""
-            { "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [
+            { "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [
               { "id": "a", "name": "moved", "operation": "op.move", "arguments": { "shape": { "node": "b" } } },
               { "id": "b", "name": "plate", "operation": "part.box", "arguments": {} } ] }
             """;

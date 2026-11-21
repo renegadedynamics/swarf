@@ -40,7 +40,9 @@ public static partial class ArgumentText
                                    "input(radius), edges(@plate: .GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
-    public static Given Parse(Graph graph, Parameter p, string text, NodeId? from = null)
+    /// <param name="library">The app's tables, whose rows' keys a size typed in another case is spelled as (D18); Swarf's
+    /// alone if null.</param>
+    public static Given Parse(Graph graph, Parameter p, string text, NodeId? from = null, TableLibrary? library = null)
     {
         var t = text.Trim();
         // A Number node's value is of the kind the node says (owner's ruling on #158): a bare number there is of it.
@@ -114,12 +116,18 @@ public static partial class ArgumentText
             }
         }
 
+        // A point written in where one is taken as well as something else (a Hole's At: a sketch's points, or a point).
+        if (p.Kind != ValueKind.Vector && p.AlsoAccepts.Contains(ValueKind.Vector) && t.StartsWith('('))
+        {
+            return new Given(Vector(graph, t, p, from));
+        }
+
         return p.Kind switch
         {
             ValueKind.Number => new Given(Number(graph, t, p)),
             ValueKind.Vector => new Given(Vector(graph, t, p, from)),
             ValueKind.Boolean => new Given(new Literal(Boolean(t, p))),
-            ValueKind.Choice => new Given(new Literal(Choice(t, p))),
+            ValueKind.Choice => new Given(new Literal(Choice(graph, t, p, from, library ?? TableLibrary.Swarf))),
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(TryNumber(graph, t, null) ?? new Literal(new TextValue(Unquote(t)))),
             ValueKind.Edges or ValueKind.Faces => throw new AssistException(
@@ -583,11 +591,62 @@ public static partial class ArgumentText
         _ => throw new AssistException($"{p.DisplayName} takes yes or no; not \"{text}\"."),
     };
 
-    // By its name or its key, either way (D15 of docs/format-4.md): "New solid" or new. Stored by the key.
-    private static ChoiceValue Choice(string text, Parameter p) =>
-        p.OptionNamed(Unquote(text)) is { } match
-            ? new ChoiceValue(match.Key)
-            : throw new AssistException($"{p.DisplayName} is one of {string.Join(", ", (p.Choices ?? []).Select(o => o.Name))}; not \"{text}\".");
+    // By its name or its key, either way (D15 of docs/format-4.md): "New solid" or new. Stored by the key. A screw size
+    // (a Hole's, D18) is a row of the document's table, or of Swarf's, matched in any case, or a new key as written, which
+    // the node then says it has no row for. A Choice node's value is "M3 of M3, M4": the option it holds, and the options
+    // it offers; or the option alone, where the node offers it already.
+    // By its name or its key, either way (D15 of docs/format-4.md): "New solid" or new. Stored by the key. A screw size
+    // (a Hole's, D18) is a row of the document's table or of the app's, matched in any case and written as that row is
+    // spelled, or a new key as written, which the node then says it has no row for. A Choice node's value is "M3 of M3,
+    // M4": the option it holds, and the options it offers, each spelled as a key already offered where it is one in
+    // another case (m3 of m3, m4 is M3 of M3, M4); or the option alone, matched to the options the node offers already.
+    private static ChoiceValue Choice(Graph graph, string text, Parameter p, NodeId? from, TableLibrary library)
+    {
+        var t = Unquote(text);
+        if (p.OptionNamed(t) is { } match)
+        {
+            return new ChoiceValue(match.Key);
+        }
+
+        // A call's choice input: where it reaches a parameter that reads a table inside the function (a Hole's size), it is
+        // a size as that parameter's is (D18); else any key, by the one rule for keys.
+        var node = from is { } here ? graph.Find(here)?.Node : null;
+        if (p.Choices is null && node is not null && node.Operation != BuiltIn.ChoiceNode)
+        {
+            if (State.Rows.Reached(graph, Registry.Default, node.Operation, p.Name) is { Table: not null } reads)
+            {
+                return Choice(graph, text, reads, null, library);
+            }
+
+            var plain = Unquote(text);
+            return TableKind.KeyRule(plain) is { } bad ? throw new AssistException($"{p.DisplayName}: \"{text}\" can't be a choice: {bad}.") : new ChoiceValue(plain);
+        }
+
+        if (p.Table is { } table)
+        {
+            var key = State.Rows.Spelled(graph, library, Registry.Default, t, [.. graph.Table(table)?.Rows.Select(r => r.Key) ?? [], .. library.Rows(table).Select(r => r.Key)]);
+            return TableKind.KeyProblem(key) is { } problem
+                ? throw new AssistException($"{p.DisplayName} is a {table.RowName} (such as {string.Join(", ", TableLibrary.Swarf.Rows(table).Take(3).Select(r => r.Key))}) " +
+                                            $"or {p.ChoiceNames()}; not \"{text}\": {problem}.")
+                : new ChoiceValue(key);
+        }
+
+        if (p.Choices is null)
+        {
+            // A Choice node's own options.
+            var held = from is { } at && graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) is Literal { Value: ChoiceValue { Of: { } of } } ? of : null;
+            var parts = t.Split(" of ", 2, StringSplitOptions.TrimEntries);
+            IReadOnlyList<string>? options = parts.Length == 2
+                ? [.. parts[1].Split(',', StringSplitOptions.TrimEntries).Select(o => State.Rows.Spelled(graph, library, Registry.Default, Unquote(o)))]
+                : held;
+            var chosen = options is null ? null : new ChoiceValue(State.Rows.Spelled(graph, library, Registry.Default, Unquote(parts[0]), options)) { Of = options };
+            return chosen is null
+                ? throw new AssistException($"{p.DisplayName} is the option it holds and the options it offers, as M3 of M3, M4; not \"{text}\".")
+                : BuiltIn.ChoiceProblem(chosen) is { } wrong ? throw new AssistException($"{p.DisplayName}: {wrong}.") : chosen;
+        }
+
+        throw new AssistException($"{p.DisplayName} is one of {string.Join(", ", p.Choices.Select(o => o.Name))}, or a Choice node, as @screw; not \"{text}\".");
+    }
 
     private static string Unquote(string text) => text.Length >= 2 && text[0] == '"' && text[^1] == '"' ? text[1..^1] : text;
 

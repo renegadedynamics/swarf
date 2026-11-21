@@ -1,12 +1,12 @@
 using System.Text;
 
-namespace Kerf.Swarf.App;
+namespace Kerf.Swarf.State;
 
 /// <summary>
 /// Writes a file so that a crash part-way can't leave it half-written: the text goes to a temporary file beside it,
 /// flushed to the disk, which is then moved over the old one in one step. Until the move, the old file is untouched.
 /// </summary>
-internal static class AtomicFile
+public static class AtomicFile
 {
     /// <param name="beforeMove">For tests: runs between writing the temporary file and moving it into place, where a
     /// crash would stop it.</param>

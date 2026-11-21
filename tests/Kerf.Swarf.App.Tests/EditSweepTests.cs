@@ -68,11 +68,13 @@ public sealed class EditSweepTests
     /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
     /// that take one; and, since F5, each of the four whose base is the shape its selection is of (D4): Fillet, Chamfer,
     /// Shell and Draft, the last two by faces; and, since F10's review, Join, Intersect and Offset, whose result's kind
-    /// follows what they are given.</summary>
+    /// follows what they are given; and, since F12, a Hole, whose lead is where it goes and whose base is its target, and
+    /// a Choice node.</summary>
     private static readonly string[] Kinds =
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
+        "op.hole", "value.choice",
     ];
 
     /// <summary>The graphs whose runs can't move, and why: the sweep says so of them rather than pass by counting moves
@@ -85,10 +87,12 @@ public sealed class EditSweepTests
         ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
     };
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
+                                                "holed"];
 
     private static Graph GraphOf(string name) => name switch
     {
+        "holed" => Holed(),
         "planed" => Planed(),
         "sketched" => Sketched(),
         "merged" => Merged(),
@@ -223,6 +227,44 @@ public sealed class EditSweepTests
                                                                            N("op.move", ("shape", Ref(circle)), ("by", Literals.Vector(6, 0, 0)))));
         var perforated = N("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))).WithName("perforated");
         return Graph.Of(outline, circle, moved, turned, profile, grown, slab, plate, pin, pins, drilled, common, raised, studded, bounds, trimmed, holes, perforated);
+    }
+
+    /// <summary>
+    /// Holes and driven choices (D12, D15, D18; pull request F12): a Hole in each form, at a point sized by a row of the
+    /// document's table, at a placed sketch's points by numbers typed in, and at a list of points with its kind and size
+    /// driven by two Choice nodes, the graph's parameters; and an extrusion whose Result a third Choice node drives, so its
+    /// base is decided by a value. Each Hole works on the one before it, its target the chain.
+    /// </summary>
+    public static Graph Holed()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static Literal Offering(string key, params string[] of) => new(new ChoiceValue(key) { Of = of });
+
+        var finish = N(BuiltIn.ChoiceNode, ("value", Offering("counterbored", "plain", "counterbored"))).WithName("finish") with { IsParameter = true };
+        var screw = N(BuiltIn.ChoiceNode, ("value", Offering("M4", "M3", "M4"))).WithName("screw") with { IsParameter = true };
+        var how = N(BuiltIn.ChoiceNode, ("value", Offering("join", "join", "new"))).WithName("how");
+        var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
+        var first = N("op.hole", ("at", Literals.Vector(-20, 0, 8)), ("target", Ref(plate)), ("size", Choice("M3"))).WithName("first");
+        var points = Core.Sketching.SketchNodes.Create("point a (-5, 0)\npoint b (5, 0)\nfix a\nfix b").WithName("points");
+        var top = Sel.Faces(Ref(first), ".GroupBy(Axis.Z).Last()");
+        var placed = N("sketch.place", ("sketch", Ref(points)), ("plane", top)).WithName("placed");
+        var second = N("op.hole", ("at", Ref(placed)), ("target", Ref(first)), ("size", Choice("custom")), ("diameter", Mm(2)), ("ends", Choice("to-depth")),
+                       ("depth", Mm(3))).WithName("second");
+        var spots = N(Flow.List).WithName("spots").WithBlocks(Block.Of("items", N("value.vector", ("x", Mm(18)), ("z", Mm(8))),
+                                                                       N("value.vector", ("x", Mm(24)), ("z", Mm(8)))));
+        var third = N("op.hole", ("at", Ref(spots)), ("target", Ref(second)), ("kind", Ref(finish)), ("size", Ref(screw))).WithName("third");
+        var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("disc");
+        var boss = N("op.extrude", ("profile", Ref(disc)), ("distance", Mm(12)), ("result", Ref(how)), ("target", Ref(third))).WithName("boss");
+        var graph = Graph.Of(finish, screw, how, plate, first, points, placed, second, spots, third, disc, boss);
+        foreach (var key in new[] { "M3", "M4" })
+        {
+            graph = graph.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, key)!);
+        }
+
+        return graph;
     }
 
     /// <summary>

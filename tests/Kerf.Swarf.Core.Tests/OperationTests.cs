@@ -32,7 +32,22 @@ public sealed class OperationTests
         {
             foreach (var p in op.Parameters.Where(p => p.Kind == ValueKind.Choice))
             {
+                // A Choice node's options are its own (D15), said in its value; a screw size's are the rows of the
+                // document's table and Custom (D18), and its default is a row of Swarf's.
+                if (op.Id == "value.choice")
+                {
+                    Assert.Null(p.Choices);
+                    Assert.Null(Kerf.Swarf.Core.Operations.BuiltIn.ChoiceProblem((ChoiceValue)p.Default!));
+                    continue;
+                }
+
                 Assert.True(p.Choices is { Count: > 0 }, $"{op.Id}'s {p.Name} has no choices");
+                if (p.Table is { } table)
+                {
+                    Assert.NotNull(Kerf.Swarf.Core.Graphs.TableLibrary.Swarf.Row(table, ((ChoiceValue)p.Default!).Choice));
+                    continue;
+                }
+
                 Assert.NotNull(p.Option(((ChoiceValue)p.Default!).Choice));
             }
         }
