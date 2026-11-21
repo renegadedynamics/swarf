@@ -2966,6 +2966,23 @@ slip (a clearance no wider than the tapping hole, a head no wider than the clear
 Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
 figure and source.
 
+*Proposed* (21 November 2026, fix/operations-after-the-soak, from the soak of the shipped models): **what was quiet and
+wrong after a change of size is loud.**
+
+- **A counterbore or a countersink leaves a shoulder for the head.** The seat ends at the counterbore's depth, or where
+  the countersink's cone narrows to the hole. Where it reaches the far side of the target, whether the size is a row
+  of the table or Custom, the hole through or blind, the node's error is `swarf.hole-size`, as other sizes that make
+  another hole than the one asked for are ("The counterbore is 5.4 mm deep, and reaches the far side of the target at
+  holes 1 and 2, so it leaves no shoulder for the screw's head to sit on: each would be a plain hole as wide as the
+  head, not the one asked for."), with what works: a thicker target (by how much), a shallower Custom counterbore for a
+  screw with a lower head, a smaller Size, or Kind Plain. Less than **1 mm** under the head (`BuiltIn.LeastShoulder`),
+  anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but may not hold: a millimetre is
+  four or five layers of a print, and about the least a plastic shoulder takes tightening on. Told by probing the target
+  at eight points round each hole, half way between the hole and the head, just under the seat and a millimetre under
+  it: points, not a Boolean. The soak found it: the guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm
+  holes, said nowhere. Every row of Swarf's table, counterbored and countersunk, is tested on plates thin enough for each
+  case.
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed

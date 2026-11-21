@@ -276,6 +276,79 @@ public sealed class HoleTests
         Assert.Contains(expected, error.Message);
     }
 
+    // ----- A shoulder for the head (the soak, 21 November 2026)
+
+    /// <summary>A plate of the thickness, two points on its top, and a Hole of the kind and size there.</summary>
+    private static Node[] Thin(double thickness, string kind, string size, params (string, Argument)[] more)
+    {
+        var plate = Box(40, 20, thickness);
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+        return [plate, Sketch(TwoPoints), placed, Node("op.hole", [("at", Up), ("target", Ref(plate)), ("kind", Choice(kind)), ("size", Choice(size)), .. more])];
+    }
+
+    [Fact]
+    public async Task A_counterbore_from_the_table_that_reaches_the_far_side_is_an_error_not_a_plain_hole_as_wide_as_the_head()
+    {
+        // The guide's screw holes with the plate made 4 mm thick: M5's counterbore is 5.4 mm deep, so it cut right through
+        // and left plain 10 mm holes, said nowhere.
+        var error = Assert.IsType<ErrorValue>(await Last(Thin(4, "counterbored", "M5")));
+        Assert.Equal("swarf.hole-size", error.Code);
+        Assert.Equal("The counterbore is 5.4 mm deep, and reaches the far side of the target at holes 1 and 2, so it leaves no shoulder for the screw's " +
+                     "head to sit on: each would be a plain hole as wide as the head, not the one asked for.", error.Message);
+        Assert.Equal("To keep the counterbore, make the target at least 6.4 mm thick there; or choose Size Custom and a shallower Counterbore depth, " +
+                     "for a screw with a lower head; or choose a smaller Size; or choose Kind Plain.", error.Try);
+
+        // Blind, and custom, alike: a 3 mm counterbore in a 2.5 mm plate, the hole 2.8 mm deep.
+        var blind = Assert.IsType<ErrorValue>(await Last(Thin(2.5, "counterbored", "custom", ("diameter", Mm(3)), ("head", Mm(6)), ("bore", Mm(3)),
+            ("ends", Choice("to-depth")), ("depth", Mm(3.5)))));
+        Assert.StartsWith("The counterbore is 3 mm deep, and reaches the far side", blind.Message);
+    }
+
+    [Fact]
+    public async Task A_shoulder_thinner_than_a_millimetre_drills_and_warns()
+    {
+        // 6 mm of plate under a 5.4 mm counterbore leaves 0.6 mm.
+        var value = await Last(Thin(6, "counterbored", "M5"));
+        Assert.IsType<PartValue>(value);
+        var warning = Assert.Single(value.Warnings);
+        Assert.Equal(BuiltIn.HoleShoulder, warning.Code);
+        Assert.Equal("Holes 1 and 2 leave less than 1 mm of the target under the screw's head, as the counterbore is 5.4 mm deep: a shoulder that thin " +
+                     "may break when the screw is tightened.", warning.Message);
+
+        // A countersink's seat ends where its cone narrows to the hole: for M5, (11.2 − 5.5) / 2 = 2.85 mm down.
+        var sunk = await Last(Thin(3.5, "countersunk", "M5"));
+        Assert.Equal("Holes 1 and 2 leave less than 1 mm of the target under the screw's head, as the countersink is 2.85 mm deep to where it narrows " +
+                     "to the hole: a shoulder that thin may break when the screw is tightened.", Assert.Single(sunk.Warnings).Message);
+        Assert.StartsWith("The countersink is 2.85 mm deep to where it narrows to the hole, and reaches the far side of the target at holes 1 and 2",
+            Assert.IsType<ErrorValue>(await Last(Thin(2.5, "countersunk", "M5"))).Message);
+    }
+
+    public static TheoryData<string, string> EveryRow() =>
+        [.. TableLibrary.Swarf.Shipped.Single(t => t.Kind == TableKind.Screws).Rows.SelectMany(r => new[] { (r.Key, "counterbored"), (r.Key, "countersunk") })];
+
+    [Theory]
+    [MemberData(nameof(EveryRow))]
+    public async Task Every_row_of_the_table_says_when_a_plate_is_too_thin_for_its_head(string size, string kind)
+    {
+        // Each row's seat, worked from its figures: half a millimetre under it is a thin shoulder, half a millimetre short
+        // of it none, two millimetres under it a good one.
+        // One hole in the middle of a plate wide enough for M12's head.
+        var row = TableLibrary.Swarf.Row(TableKind.Screws, size)!;
+        var seat = kind == "counterbored" ? row.Number("counterbore-depth")
+            : (row.Number("countersink") - row.Number("clearance")) / 2 / Math.Tan(row.Number("countersink-angle") / 2 * Math.PI / 180);
+        Node[] One(double thickness)
+        {
+            var plate = Box(60, 60, thickness);
+            var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+            return [plate, Sketch("point a (0, 0)\nfix a"), placed,
+                    Node("op.hole", ("at", Up), ("target", Ref(plate)), ("kind", Choice(kind)), ("size", Choice(size)))];
+        }
+
+        Assert.Empty((await Last(One(seat + 2))).Warnings);
+        Assert.Equal(BuiltIn.HoleShoulder, Assert.Single((await Last(One(seat + 0.5))).Warnings).Code);
+        Assert.Equal("swarf.hole-size", Assert.IsType<ErrorValue>(await Last(One(Math.Max(seat - 0.5, seat / 2)))).Code);
+    }
+
     // ----- Choices driven by a Choice node (D15)
 
     [Fact]
@@ -481,7 +554,8 @@ public sealed class HoleTests
         var graphs = new[]
         {
             Screwed(Linked(Drilled(TwoPoints))),
-            Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("M5"))))),
+            // M3, not M5, whose 5.4 mm counterbore goes right through this 5 mm plate, now an error (the soak, 21 November 2026).
+            Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("M3"))))),
             Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("M4")), ("ends", Choice("to-depth")), ("depth", Mm(4.5))))),
             Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(6)),
                 ("angle", Deg(82))))),

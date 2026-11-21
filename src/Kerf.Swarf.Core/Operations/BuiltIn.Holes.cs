@@ -166,6 +166,12 @@ public static partial class BuiltIn
             return refused;
         }
 
+        var (noShoulder, thinShoulder) = kind == "plain" ? (null, null) : Shoulders(target, locations!, kind, size);
+        if (noShoulder is not null)
+        {
+            return noShoulder;
+        }
+
         var made = kind switch
         {
             "counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
@@ -184,6 +190,11 @@ public static partial class BuiltIn
         if (result is not PartValue)
         {
             return result;
+        }
+
+        if (thinShoulder is not null)
+        {
+            result = result with { Warnings = [.. result.Warnings, thinShoulder] };
         }
 
         if (CutsBehind(target, hole, locations!, points) is { } behind)
@@ -297,6 +308,94 @@ public static partial class BuiltIn
             return behind;
         }
     }
+
+    /// <summary>The warning of a counterbore or a countersink that leaves less than <see cref="LeastShoulder"/> of the
+    /// target under the screw's head.</summary>
+    public const string HoleShoulder = "swarf.hole-shoulder";
+
+    /// <summary>
+    /// The least thickness of the target, in millimetres, that a counterbore or a countersink should leave under the
+    /// screw's head (proposed, 21 November 2026, C22): a millimetre is four or five layers of a print, and about the least
+    /// a plastic shoulder takes a screw's tightening on; thinner, a head may pull through. That is a judgement, so thinner
+    /// is a warning; none at all is an error, as the hole is then another hole than the one asked for.
+    /// </summary>
+    public const double LeastShoulder = 1;
+
+    /// <summary>
+    /// Whether each counterbore or countersink leaves the target a shoulder under the screw's head (the soak, 21 November
+    /// 2026: an M5 counterbore, 5.4 mm deep, in a plate made 4 mm thick cut right through and left four plain holes as wide
+    /// as the head, said nowhere). The seat ends at the counterbore's depth, or where the countersink's cone narrows to the
+    /// hole; under it, half way between the hole and the head, the target is probed at eight points round the hole, just
+    /// below the seat and <see cref="LeastShoulder"/> below it. A hole with no material just below its seat anywhere round
+    /// it has no shoulder: the node's error, as for a table's size as for a custom one, through or blind. Less than the
+    /// least anywhere round it (thin, or the seat breaking out of a side) is a warning. Probing points costs far less than
+    /// a Boolean; the hole's own cut can't tell, as through it the shoulder is simply missing.
+    /// </summary>
+    private static (ErrorValue? None, Notice? Thin) Shoulders(Part target, IReadOnlyList<Location> locations, string kind, HoleSizing size)
+    {
+        var bored = kind == "counterbored";
+        var seat = bored ? size.BoreDepth : (size.HeadRadius - size.Radius) / Math.Tan(size.Angle / 2 * Math.PI / 180);
+        var radius = (size.Radius + size.HeadRadius) / 2;
+        const int round = 8;
+        var none = new List<int>();
+        var thin = new List<int>();
+        var everywhere = true;
+        for (var n = 0; n < locations.Count; n++)
+        {
+            var frame = new Plane(locations[n]);
+            bool Material(double angle, double depth) =>
+                target.IsInside(frame.Origin + frame.XDir * (radius * Math.Cos(angle)) + frame.YDir * (radius * Math.Sin(angle)) - frame.ZDir * depth);
+            var under = 0;
+            var enough = 0;
+            for (var k = 0; k < round; k++)
+            {
+                var angle = 2 * Math.PI * k / round;
+                if (Material(angle, seat + 1e-3))
+                {
+                    under++;
+                    enough += Material(angle, seat + LeastShoulder) ? 1 : 0;
+                }
+            }
+
+            if (under == 0)
+            {
+                none.Add(n + 1);
+            }
+            else if (enough < round)
+            {
+                thin.Add(n + 1);
+                everywhere &= enough == 0;
+            }
+        }
+
+        string F(double x) => NumberValue.Format(Math.Round(x, 2));
+        var what = bored ? $"counterbore is {F(seat)} mm deep" : $"countersink is {F(seat)} mm deep to where it narrows to the hole";
+        var thicker = $"make the target at least {F(seat + LeastShoulder)} mm thick there";
+        var lower = bored ? "; or choose Size Custom and a shallower Counterbore depth, for a screw with a lower head" : "";
+        if (none.Count > 0)
+        {
+            return (new ErrorValue("swarf.hole-size",
+                $"The {what}, and reaches the far side of the target at {Numbered("hole", none)}, so it leaves no shoulder for the screw's head to sit " +
+                $"on: {(none.Count == 1 ? "the hole would be" : "each would be")} " +
+                $"{(bored ? "a plain hole as wide as the head, not the one asked for" : "wider on the far side than the hole asked for")}.")
+            {
+                Try = $"To keep the {(bored ? "counterbore" : "countersink")}, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
+            }, null);
+        }
+
+        return thin.Count == 0 ? (null, null) : (null, new Notice(HoleShoulder,
+            $"{Capital(Numbered("hole", thin))} leave{(thin.Count == 1 ? "s" : "")} less than {F(LeastShoulder)} mm of the target under " +
+            $"{(everywhere ? "" : "part of ")}the screw's head, as the {what}: a shoulder that thin may break when the screw is tightened.")
+        {
+            Try = $"If the screw must hold, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
+        });
+    }
+
+    // "hole 2", "holes 1, 2 and 4": numbered from 1, as the maker counts them.
+    private static string Numbered(string noun, IReadOnlyList<int> numbers) =>
+        numbers.Count == 1 ? $"{noun} {numbers[0]}" : $"{noun}s {string.Join(", ", numbers.Take(numbers.Count - 1))} and {numbers[^1]}";
+
+    private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>
     /// Sizes that would make a hole other than the one asked for, refused rather than cut (wrong must be loud): a head no
