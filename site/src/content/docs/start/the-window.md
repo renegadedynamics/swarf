@@ -89,7 +89,7 @@ and measure is the step. **G**, or **Model** under the view, hides it and shows 
 view is the model alone, as before. While the rest is still being worked out, or if it failed, it isn't shown, and the
 line under the view says why, rather than show the model as it was.
 
-![The bracket with its boss selected: the boss solid, and the finished bracket, with its plate, bore and slot, see-through in grey round it.](../../../assets/generated/screens/view-model-behind.png)
+![The bracket with its boss selected: the boss solid, and the finished bracket, with its rounded plate and its slot, see-through in grey round it.](../../../assets/generated/screens/view-model-behind.png)
 
 **Bodies.** When what's shown is more than one solid (two parts joined that don't touch, or a list's shapes), each
 is drawn in a colour of its own, and a bar above the view lists them, each with an eye: click one to hide that body,
