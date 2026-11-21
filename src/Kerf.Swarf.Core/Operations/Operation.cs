@@ -29,6 +29,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// this on its parameters: nothing else sets it.</summary>
     public bool Lead { get; init; }
 
+    /// <summary>
+    /// Whether the operation's work reads this input's warnings and passes them on as its own: a Text's plane, whose
+    /// warnings (a face's selection that changed) are the text's too (<see cref="BuiltIn.OnPlane"/>). Every other input
+    /// is given to the operation without its warnings, which the evaluator says after the cache (C12), so no work reads
+    /// what its cache key doesn't hold, and a warning changed elsewhere works nothing out again.
+    /// </summary>
+    public bool PassesWarnings { get; init; }
+
     /// <summary>What the operation does to this input, for a message about a node that is handed another: "round", so
     /// that "fillet1 will round plate instead" (D2 of docs/format-4.md). Null where no one word says it, and the
     /// message names the input: "cut1's tool will be plate instead".</summary>

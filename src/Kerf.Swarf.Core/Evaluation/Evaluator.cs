@@ -80,6 +80,16 @@ public sealed class Evaluator
     /// sketch's solve and a selector's selection count as one each.</summary>
     public long Computations => Interlocked.Read(ref _computations);
 
+    /// <summary>
+    /// Whether results are cached (C12): always, but for tests, which compare against an evaluator that caches nothing at
+    /// all, so every operation, selection and solve is worked out every time it is asked for, within a run too.
+    /// </summary>
+    public bool Caches { get; init; } = true;
+
+    /// <summary>For tests: a fault to throw in a sketch's solve, for the sketch it is asked of (null for none), so as to
+    /// see a fault in Swarf's own code there reach the fault boundary, never cached.</summary>
+    internal Func<Node, Exception?>? SolveFault { get; init; }
+
     /// <summary>How many results have been served from the cache since this evaluator was made.</summary>
     public long CacheHits
     {
@@ -208,7 +218,11 @@ public sealed class Evaluator
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Around, NodeId Loop, SelectorPlace Place), IReadOnlyList<Notice>> _saidAtPass = new();
 
         // Whether each sketch's latest solve was served from the cache, for its node's result to say so.
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<NodeId, bool> _solvedFromCache = new();
+        // By the block it is in, as a function's body called twice at once, or a loop's passes, each have blocks of their own.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Block, NodeId Sketch), bool> _solvedFromCache = new();
+
+        // The snapshot last told for each sketch in this run, so that one served again from the cache isn't told again.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<NodeId, Node> _told = new();
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
@@ -247,7 +261,7 @@ public sealed class Evaluator
             {
                 // A sketch's own work is its solve, which the cache may serve; any other flow node's is its blocks' nodes'.
                 var value = await RunFlow(node, flow, scope, index).ConfigureAwait(false);
-                result = (value, node.Operation == Flow.Sketch && _solvedFromCache.TryGetValue(node.Id, out var cached) && cached);
+                result = (value, node.Operation == Flow.Sketch && _solvedFromCache.TryRemove((scope, node.Id), out var cached) && cached);
             }
             else
             {
@@ -446,9 +460,14 @@ public sealed class Evaluator
                     }
 
                     var (solved, solvedFromCache) = await Solve(node, given, edges, values[0]).ConfigureAwait(false);
-                    _solvedFromCache[node.Id] = solvedFromCache;
-                    if (solved.Snapshot is { } snapshot && scope.Reported)
+                    _solvedFromCache[(scope, node.Id)] = solvedFromCache;
+                    // Told once: a snapshot served again from the cache, the last told for this sketch in this run (a loop's
+                    // passes that all solve it alike), isn't told again. One another pass gave in between is, so the last
+                    // told is still the last pass's.
+                    if (solved.Snapshot is { } snapshot && scope.Reported &&
+                        !(solvedFromCache && _told.TryGetValue(node.Id, out var last) && ReferenceEquals(last, snapshot)))
                     {
+                        _told[node.Id] = snapshot;
                         OnSnapshot?.Invoke(new SnapshotResult(node.Id, snapshot));
                     }
                     foreach (var (id, done) in waiting)
@@ -645,22 +664,22 @@ public sealed class Evaluator
 
             var (result, fromCache) = await evaluator.Compute(new CacheKey(Flow.Sketch, node.Version, [.. key]), "The sketch's solve", () =>
             {
+                if (evaluator.SolveFault?.Invoke(node) is { } fault)
+                {
+                    throw fault;
+                }
+
                 var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges);
                 // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
                 return new SolvedSketch(solved.Result is SketchValue drawn && bare is PlaneValue on ? solved with { Result = BuiltIn.OnPlane(drawn, on) } : solved);
-            }, Number, token, kerfWarnings: false).ConfigureAwait(false);
+            }, Number, token, own: true).ConfigureAwait(false);
 
-            // A solve that failed in a way Swarf doesn't expect is the sketch's error, its nodes not run.
-            if (result is SolvedSketch done)
-            {
-                return done.Solved.Result is SketchValue placed && plane?.Warnings.Count > 0
-                    ? (done.Solved with { Result = placed with { Warnings = [.. placed.Warnings, .. plane!.Warnings] } }, fromCache)
-                    : (done.Solved, fromCache);
-            }
-
-            var notRun = nodes.Where(n => Sketching.SketchNodes.InSketchOnly(n.Operation))
-                              .ToDictionary(n => n.Id, Value (_) => ErrorValue.NotRun("the sketch's solve", result as ErrorValue, node.Id));
-            return (new Sketching.SketchNodes.Solved(result, notRun), fromCache);
+            // A fault in the solve isn't caught (own: it reaches the store's boundary, as it always did, and is never
+            // cached), so what comes back is always a solve.
+            var done = (SolvedSketch)result;
+            return done.Solved.Result is SketchValue placed && plane?.Warnings.Count > 0
+                ? (done.Solved with { Result = placed with { Warnings = [.. placed.Warnings, .. plane!.Warnings] } }, fromCache)
+                : (done.Solved, fromCache);
 
             static IEnumerable<NodeId> References(IEnumerable<Argument> arguments) => arguments.SelectMany(argument => argument switch
             {
@@ -793,7 +812,16 @@ public sealed class Evaluator
                 }
             }
 
-            var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
+            // The operation is given its inputs without their warnings, but for one it passes on as its own (a Text's
+            // plane, Parameter.PassesWarnings): its work then reads nothing its cache key doesn't hold, and a warning
+            // changed elsewhere (a selection remembered anew) works nothing out again. What its inputs warn is said below.
+            var bare = new Value[values.Length];
+            for (var p = 0; p < values.Length; p++)
+            {
+                bare[p] = operation.Parameters[p].PassesWarnings ? values[p] : Bare(values[p]);
+            }
+
+            var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
@@ -830,6 +858,23 @@ public sealed class Evaluator
 
             return inline.Count == 0 ? (value, fromCache) : (value with { Warnings = [.. value.Warnings, .. inline] }, fromCache);
         }
+
+        // A value without its warnings, and so a list's items and a group's values: what an operation is given.
+        private static Value Bare(Value value) => value switch
+        {
+            null => null!,
+            ListValue l when l.Warnings.Count > 0 || l.Items.Any(i => i.Warnings.Count > 0 || i is ListValue or GroupValue) =>
+                l with { Items = l.Items.Select(Bare).ToSchematiqList(), Warnings = [] },
+            GroupValue g when g.Warnings.Count > 0 || g.Shape is not null || g.Named.Values.Any(v => v.Warnings.Count > 0 || v is ListValue or GroupValue) =>
+                g with
+                {
+                    Named = g.Named.ToSchematiqDictionary(p => p.Key, p => Bare(p.Value), StringComparer.Ordinal),
+                    Shape = g.Shape is null ? null : Bare(g.Shape),
+                    Warnings = [],
+                },
+            { Warnings.Count: > 0 } => value with { Warnings = [] },
+            _ => value,
+        };
 
         /// <summary>
         /// A result marked where the record of Kerf's it carries doesn't say what this operation made (D5's made-by step,
@@ -1581,8 +1626,22 @@ public sealed class Evaluator
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
     // selection, which is cached by its shape and its rule as an operation is by its inputs.
     private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
-                                                              Func<Value, Value>? explain = null, bool kerfWarnings = true)
+                                                              Func<Value, Value>? explain = null, bool own = false)
     {
+        if (!Caches)
+        {
+            // For tests: nothing kept, nothing shared, every time worked out.
+            var worked = await _schedule(() =>
+            {
+                Interlocked.Increment(ref _computations);
+                using (Cancellation.Use(token))
+                {
+                    return Safely(what, work, explain, own);
+                }
+            }, token).ConfigureAwait(false);
+            return (worked, false);
+        }
+
         Computation computation;
         lock (_lock)
         {
@@ -1603,7 +1662,7 @@ public sealed class Evaluator
             {
                 computation = new Computation();
                 _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run, kerfWarnings);
+                computation.Task = Start(what, work, explain, key, computation, run, own);
             }
         }
 
@@ -1664,7 +1723,7 @@ public sealed class Evaluator
         }
     }
 
-    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run, bool kerfWarnings)
+    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run, bool own)
     {
         try
         {
@@ -1673,7 +1732,7 @@ public sealed class Evaluator
                 Interlocked.Increment(ref _computations);
                 using (Cancellation.Use(computation.Token))
                 {
-                    return Safely(what, work, explain, kerfWarnings);
+                    return Safely(what, work, explain, own);
                 }
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
@@ -1696,14 +1755,17 @@ public sealed class Evaluator
     }
 
     // An operation's result, with any failure as an error value rather than an exception (C10), and Kerf's codes said
-    // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
-    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain, bool kerfWarnings)
+    // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes. Swarf's own
+    // work (a sketch's solve) is run as it always was: outside Kerf's warning scope (it says its own, from the solution),
+    // and a fault in it thrown, to reach the store's fault boundary (C23), never made an error value and cached.
+    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain, bool own)
     {
-        // Kerf's warnings raised while it works are kept on what it gives, an error too (KerfWarnings), and said for the
-        // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's. A sketch's
-        // solve says its own, from the solution, so it is run as it always was, outside such a scope.
-        Value Around(Func<Value> inner) => kerfWarnings ? KerfWarnings.Around(inner) : inner();
-        var value = Around(() =>
+        if (own)
+        {
+            return work();
+        }
+
+        var value = KerfWarnings.Around(() =>
         {
             try
             {
@@ -1770,21 +1832,23 @@ public sealed class Evaluator
         private int Version => version;
         private object?[] Values => values;
 
-        // Two inputs are the same only if the operation can't tell them apart (C12): equal values (shapes the same Kerf
-        // objects); a plane saying the same warnings, which a Text passes on as its own (BuiltIn.OnPlane: the one operation
-        // that reads its input's warnings; every other input's are said by the evaluator, after the cache); a sketch on the
-        // same plane (what a Revolve checks its axis against); and a list's items and a group's values each so. Never
-        // looser than the values' own equality, which leaves warnings and planes out.
+        // A key holds everything the work reads (C12), and warnings are read: two inputs are the same only if the work
+        // can't tell them apart. Equal values (shapes the same Kerf objects), saying the same warnings in the same order,
+        // each raised at the same node; a sketch on the same plane (what a Revolve checks its axis against) with the same
+        // named values; and a list's items and a group's values each so. Never looser than the values' own equality,
+        // which leaves warnings, planes and named values out. (An operation is given its inputs without their warnings,
+        // but for one it passes on: so for an operation it is that one's warnings that count; for a sketch's solve, its
+        // model edges' and its dimensions'.)
         private static bool Same(object? a, object? b) => ReferenceEquals(a, b) || (a is Value x && b is Value y ? Alike(x, y) : Equals(a, b));
 
         private static bool Alike(Value a, Value b) =>
             ReferenceEquals(a, b) ||
             a.Equals(b) &&
+            a.Warnings.Count == b.Warnings.Count && a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt) &&
             (a, b) switch
             {
-                (PlaneValue, PlaneValue) => a.Warnings.Count == b.Warnings.Count &&
-                                            a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt),
-                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame),
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.Parts.Count == t.Parts.Count &&
+                                                  s.Parts.All(p => t.Parts.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
                 (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&
                                                 g.Named.All(p => h.Named.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),

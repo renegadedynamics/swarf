@@ -1072,11 +1072,22 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   it says, the names of the nodes its dimensions refer to, and the plane it is put on. The plane's warnings are added
   after the cache, as nothing in the solve reads them. A selector remembered anew in the sketch changes its node, so
   that one edit solves it once more.
-- **A key's inputs are compared by all an operation can read** (*proposed*, the same day): their values' equality (a
-  shape by its Kerf object), and besides, a plane's warnings (a Text passes them on as its own, so a Text was left
-  saying a face's selection wasn't remembered after it was), a sketch's plane (`SketchValue.Frame`, which a Revolve
-  checks its axis against), and a list's items and a group's values each so. Never looser than the values' equality.
-  The evaluator counts what it works out (`Computations`) and what the cache serves (`CacheHits`); tests count, never
+- **A key holds everything the work reads, and warnings are read** (*proposed*, 21 November 2026, after the branch's
+  review): every value in a key is compared by its equality (a shape by its Kerf object) and, besides, its warnings in
+  order with where each was raised (`RaisedAt`), a sketch's plane (`Frame`, which a Revolve checks its axis against) and
+  named values, and a list's items and a group's values each so, whatever the kind. An operation is given its inputs
+  *without* their warnings (the evaluator says each input's after the cache), but for an input whose warnings it passes
+  on as its own (`Parameter.PassesWarnings`: a Text's plane): so no operation can read a warning its key doesn't hold,
+  and a selection remembered anew works nothing out again. A sketch's solve reads its model edges' warnings and carries
+  them on with `RaisedAt`, so they are in its key: a loop's passes that see the same edge but whose selector says
+  different things at each are solved each for itself (the review found pass 2 served pass 1's solve, and a changed
+  selection never said). An evaluator that caches nothing at all (`Caches = false`, for tests) is what the soak and the
+  tests compare against, node by node and each function's body for each call.
+- **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
+  solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
+  raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
+  once a run, not again for each loop pass the cache serves alike.
+- The evaluator counts what it works out (`Computations`) and what the cache serves (`CacheHits`); tests count, never
   time.
 - **The store's work on the UI thread passes the store's fault boundary** (*settled*, 21 November 2026, by the session
   directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026; C23): a fault

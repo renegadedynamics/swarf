@@ -21,8 +21,9 @@ namespace Kerf.Swarf.App.Tests;
 /// folder of its own under the temporary folder if unset). <c>SWARF_SOAK_ONLY</c>, if set, soaks only the models whose
 /// names contain it.
 /// <para>
-/// At every change, the model's evaluator, which has seen every change before it, is checked against one with an empty
-/// cache: every node's result must be the same to the bit, warnings and all (C12), or the soak fails, naming where.
+/// At every change, the model's evaluator, which has seen every change before it, is checked against one that caches
+/// nothing at all: every node's result, and every function body's for each call, must be the same to the bit, warnings and
+/// where they were raised included (C12), or the soak fails, naming where.
 /// </para>
 /// <para>
 /// Deterministic: models in a fixed order, numbers in the order the graph holds them and arguments by name, every number
@@ -346,7 +347,11 @@ public sealed class SoakTests
         Dictionary<string, (int Count, string Summary)> Selections,
         Dictionary<string, (int Solids, int Faces, int Edges, double Volume)> Parts,
         IReadOnlyDictionary<NodeId, Value> Values,
-        double Milliseconds);
+        double Milliseconds)
+    {
+        /// <summary>Each call's inputs, for previewing its function's body with them.</summary>
+        public IReadOnlyDictionary<NodeId, CallInputs> Calls { get; init; } = new Dictionary<NodeId, CallInputs>();
+    }
 
     private static string F(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", Invariant);
 
@@ -410,7 +415,8 @@ public sealed class SoakTests
         {
             null => "none",
             PartValue p => $"part {R(p.Part.Volume)} s{p.Part.Solids().Count} f{p.Part.Faces().Count} e{p.Part.Edges().Count} b={Extent(p.Part)}",
-            SketchValue k => $"sketch {R(k.Sketch.Area)} f{k.Sketch.Faces().Count} e{k.Sketch.Edges().Count} b={Extent(k.Sketch)} on {k.Frame}",
+            SketchValue k => $"sketch {R(k.Sketch.Area)} f{k.Sketch.Faces().Count} e{k.Sketch.Edges().Count} b={Extent(k.Sketch)} on {k.Frame} parts " +
+                             string.Join(" ", k.Parts.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}=[{Exactly(kv.Value)}]")),
             ErrorValue e => $"error {e.Code}: {e.Message} | {e.Try} | {e.Detail} | {string.Join("; ", e.Where)}",
             NumberValue n => $"number {R(n.Number)} {n.Dimension}",
             VectorValue v => $"vector {R(v.X)} {R(v.Y)} {R(v.Z)}",
@@ -420,7 +426,7 @@ public sealed class SoakTests
             _ => $"{value.Kind} {value.Summary}",
         };
         return value is null || value.Warnings.Count == 0 ? what
-            : what + " warns " + string.Join(" / ", value.Warnings.Select(w => $"{w.Code}: {w.Message} ({w.Try}) at {string.Join("; ", w.Where)}"));
+            : what + " warns " + string.Join(" / ", value.Warnings.Select(w => $"{w.Code}: {w.Message} ({w.Try}) at {string.Join("; ", w.Where)} raised at {w.RaisedAt}"));
     }
 
     private static string Selection(Value value)
@@ -456,7 +462,8 @@ public sealed class SoakTests
         var keys = Keys(graph);
         var selections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var work = Task.Run(() => evaluator.Evaluate(graph, CancellationToken.None, onSelection: r => selections[r.Place] = r.Value));
+        var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
+        var work = Task.Run(() => evaluator.Evaluate(graph, CancellationToken.None, onSelection: r => selections[r.Place] = r.Value, onCall: c => calls[c.Node] = c));
         var first = await Task.WhenAny(work, Task.Delay(Limit, TestContext.Current.CancellationToken));
         if (first != work)
         {
@@ -505,7 +512,7 @@ public sealed class SoakTests
 
         var chosen = selections.Where(s => keys.ContainsKey(s.Key.Node))
             .ToDictionary(s => $"{keys[s.Key.Node]}|{s.Key.Path}", s => (s.Value is SelectionValue sv ? sv.Count : -1, Selection(s.Value)), StringComparer.Ordinal);
-        return new Outcome(null, nodes, codes, chosen, parts, values, started.Elapsed.TotalMilliseconds);
+        return new Outcome(null, nodes, codes, chosen, parts, values, started.Elapsed.TotalMilliseconds) { Calls = calls };
     }
 
     // ----- The numbers a maker would change
@@ -867,11 +874,32 @@ public sealed class SoakTests
                     var now = await Evaluate(evaluator, changed, abandoned);
                     slowest.Add((now.Milliseconds, $"{model.Name}, {number.Label} {label}"));
 
-                    // The evaluator that has seen every change before this one, and one with an empty cache, must agree on
-                    // every node to the bit (C12): a result served from the cache is the one it would work out.
+                    // The evaluator that has seen every change before this one, and one that caches nothing at all (not even
+                    // within its run), must agree on every node to the bit (C12): a result served from the cache is the one
+                    // it would work out. And so must each function's body, previewed with each call's inputs.
                     if (now.Fault is null)
                     {
-                        var cold = await Evaluate(new Evaluator(scheduler: Evaluator.OneThread), changed, abandoned);
+                        var uncached = new Evaluator(scheduler: Evaluator.OneThread) { Caches = false };
+                        var cold = await Evaluate(uncached, changed, abandoned);
+                        foreach (var call in now.Calls.Values.OrderBy(c => c.Node.Value, StringComparer.Ordinal))
+                        {
+                            if (changed.Function(call.Function) is not { } function)
+                            {
+                                continue;
+                            }
+
+                            var warmBody = await evaluator.Preview(changed, function, call.Inputs, TestContext.Current.CancellationToken);
+                            var coldBody = await uncached.Preview(changed, function, call.Inputs, TestContext.Current.CancellationToken);
+                            foreach (var node in new Graph(function.Body).AllNodes())
+                            {
+                                var (w, c) = (Exactly(warmBody.GetValueOrDefault(node.Id)), Exactly(coldBody.GetValueOrDefault(node.Id)));
+                                if (w != c)
+                                {
+                                    disagreements.Add($"{model.Name}: {number.Label} {label}: {function.Name}'s {node.Name ?? node.Operation}, called at {call.Node}: warm {w}; cold {c}");
+                                }
+                            }
+                        }
+
                         compared++;
                         foreach (var node in changed.AllNodes())
                         {
@@ -1079,7 +1107,7 @@ public sealed class SoakTests
             report.Append(Invariant, $"- {f}\n");
         }
 
-        report.Append(Invariant, $"\n## Warm against cold\n\nAt each of {compared} changes, the evaluator that had seen the changes before it and one with an empty cache: {disagreements.Count} disagreements.\n\n");
+        report.Append(Invariant, $"\n## Warm against cold\n\nAt each of {compared} changes, the evaluator that had seen the changes before it and one that caches nothing: {disagreements.Count} disagreements.\n\n");
         foreach (var d in disagreements)
         {
             report.Append(Invariant, $"- {d}\n");

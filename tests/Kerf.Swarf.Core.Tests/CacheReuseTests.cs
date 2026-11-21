@@ -386,6 +386,131 @@ public sealed class CacheReuseTests
         Assert.Equal(0, (await Checked(evaluator, graph)).Computed);
     }
 
+    // ----- Warnings are in every key (the review of this branch)
+
+    // A plate with one hole through it, or two: their top rims are what the selectors below select.
+    private static Graph Drilled(int holes, out Node drilled)
+    {
+        var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).Named("plate");
+        var hole = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(30)), ("align", Choice("centre"))).Named("hole");
+        var nodes = new List<Node> { plate, hole };
+        Argument tool = Ref(hole);
+        if (holes == 2)
+        {
+            var other = Node("op.move", ("shape", Ref(hole)), ("by", Vector(20, 0, 0))).Named("other");
+            var both = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 0))), other)).Named("holes");
+            nodes.AddRange([both]);
+            tool = Ref(both);
+        }
+
+        drilled = Node("op.cut", ("target", Ref(plate)), ("tool", tool)).Named("drilled");
+        nodes.Add(drilled);
+        return Graph.Of([.. nodes]);
+    }
+
+    private const string Rim = ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()";
+
+    // What the rim selector selected of the plate with two holes, remembered at a pass of a loop (0 for the first).
+    private static async Task<Selection.Expectation> TwoRims(int pass)
+    {
+        var graph = Drilled(2, out var drilled);
+        var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, Token))[drilled.Id]).Part;
+        return Expected(part, Selection.Selects.Edges, Selection.SelectorSteps.Parse(Rim))! with { Pass = pass };
+    }
+
+    // A sketch on the plate's top holding a ring concentric with a rim of a shape.
+    private static Node Ring(Argument of, Selection.Expectation remembered)
+    {
+        var sketch = Node(Flow.Sketch, ("plane", PlaneOf("XY", 10))).WithBlocks(Block.Of(SketchNodes.Nodes));
+        sketch = ModelEdges.Add(sketch, new Selector(Selection.Selects.Edges, of, Selection.SelectorSteps.Parse(Rim), remembered), "rim").Sketch;
+        return SketchNodes.Add(sketch, ["circle ring (0, 0) 9", "concentric ring rim", "diameter ring = 18 mm"]).Sketch!.Named("ring");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_loops_passes_that_solve_a_sketch_alike_each_say_what_their_own_selection_says(int rememberedAt)
+    {
+        // The review's case: a Repeat of two passes holding a sketch with a model edge on a hole's top rim, its selector
+        // remembered at one pass when the plate had two holes (so it selected two rims); it has one now. Every pass sees
+        // the same edge, so the solve's inputs are the same at each but for what the selector says, which differs by
+        // pass: remembered at pass 2, pass 1 isn't checked and pass 2 says the selection changed; remembered at pass 1,
+        // pass 1 says so and pass 2 says what pass 1 said. Served the first pass's solve, the second said only what the
+        // first did.
+        var remembered = await TwoRims(rememberedAt);
+        var graph = Drilled(1, out var drilled);
+        var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(drilled)));
+        var ring = Ring(Ref(drilled), remembered);
+        graph = Graph.Of([.. graph.Nodes, loop.WithBlocks(Block.Of("body", ring))]);
+
+        var run = await Checked(new Evaluator(), graph);
+        Assert.Contains(run.Values[ring.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+    }
+
+    [Fact]
+    public async Task A_functions_body_previewed_with_two_calls_whose_selections_warn_differently_says_each_ones_own()
+    {
+        // A body holding the loop above, its count an input, its selector remembered at pass 2. Called for one pass, its
+        // last pass is one before the one remembered, which can't be checked; called for two, the second pass says the
+        // selection changed. The edge is the same, so each pass's solve has the same inputs but for what is said.
+        var remembered = await TwoRims(1);
+        var plate = Drilled(1, out var drilled);
+        var loop = Node("flow.repeat", ("count", new Input("count")), ("from", new Input("shape")));
+        var ring = Ring(new Input("shape"), remembered);
+        loop = loop.WithBlocks(Block.Of("body", ring));
+        var function = new Function("fn.ring", "Ring",
+            SchematiqList.Create(new FunctionInput("shape", ValueKind.Part), new FunctionInput("count", ValueKind.Number, Dimension.None)), SchematiqList.Create(loop));
+        var graph = Graph.Of([.. plate.Nodes, Graphs.Node.Create("fn.ring", 1, ("shape", Ref(drilled)), ("count", Plain(1))),
+                              Graphs.Node.Create("fn.ring", 1, ("shape", Ref(drilled)), ("count", Plain(2)))]) with { Functions = SchematiqList.Create(function) };
+        var shape = (await new Evaluator().Evaluate(graph, Token))[drilled.Id];
+
+        var evaluator = new Evaluator();
+        foreach (var (count, changed) in new[] { (1, false), (2, true), (1, false) })
+        {
+            var given = new Dictionary<string, Value>(StringComparer.Ordinal) { ["shape"] = shape, ["count"] = new NumberValue(count, Dimension.None) };
+            var warm = await evaluator.Preview(graph, function, given, Token);
+            var cold = await Uncached().Preview(graph, function, given, Token);
+            foreach (var node in new Graph(function.Body).AllNodes())
+            {
+                Assert.Equal(Said(cold.GetValueOrDefault(node.Id)), Said(warm.GetValueOrDefault(node.Id)));
+            }
+
+            Assert.Equal(changed, warm[ring.Id].Warnings.Any(w => w.Code == BuiltIn.SelectionChanged));
+        }
+    }
+
+    [Fact]
+    public async Task A_snapshot_a_loops_passes_give_alike_is_told_once()
+    {
+        // A sketch owing its snapshot (its model edge has no place stored) in a loop of three passes, each solving it alike:
+        // told once, not again for each pass the cache serves.
+        var box = Box(60, 40, 10);
+        var loop = Node("flow.repeat", ("count", Plain(3)), ("from", Ref(box)));
+        var sketch = HeldSketch(box, PlaneOf("XY", 5));
+        var graph = Graph.Of(box, loop.WithBlocks(Block.Of("body", sketch)));
+        var told = new ConcurrentBag<SnapshotResult>();
+        await new Evaluator().Evaluate(graph, Token, onSnapshot: told.Add);
+        Assert.Single(told);
+    }
+
+    [Fact]
+    public async Task A_fault_in_a_solve_is_thrown_to_the_boundary_and_never_cached()
+    {
+        // C23: a fault in Swarf's own code reaches the store's fault boundary, said and logged there, never shown as the
+        // maker's mistake nor kept: the next run tries again.
+        var faults = 0;
+        var evaluator = new Evaluator { SolveFault = _ => Interlocked.Increment(ref faults) == 1 ? new InvalidOperationException("A fault made for the test.") : null };
+        var sketch = Rect(20, 10);
+        var graph = Graph.Of(sketch, Extrude(sketch));
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => evaluator.Evaluate(graph, Token));
+        Assert.Equal("A fault made for the test.", thrown.Message);
+        Assert.Equal(0, evaluator.CachedResults);
+
+        var again = await evaluator.Evaluate(graph, Token);
+        Assert.IsType<PartValue>(again[graph.Nodes[1].Id]);
+        Assert.Equal(2, faults);
+    }
+
     // ----- The shipped files that hold sketches
 
     public static TheoryData<string> SketchFiles() =>
@@ -468,11 +593,15 @@ public sealed class CacheReuseTests
         !node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && !BuiltIn.IsSelectorNode(node.Operation) &&
         (node.Operation == Flow.Sketch || Registry.Default.Find(node.Operation) is not { } op || !Flow.HasBlocks(op));
 
-    // The same, checked against what an evaluator with an empty cache gives: every node's result, to the bit.
+    /// <summary>An evaluator that caches nothing at all: every operation, selection and solve worked out each time it
+    /// is asked for, within a run too. What a cached result must be, to the bit.</summary>
+    public static Evaluator Uncached() => new() { Caches = false };
+
+    // The same, checked against what an evaluator that caches nothing gives: every node's result, to the bit.
     private static async Task<Counted> Checked(Evaluator evaluator, Graph graph, string what = "")
     {
         var warm = await Evaluate(evaluator, graph);
-        var cold = await new Evaluator().Evaluate(graph, Token);
+        var cold = await Uncached().Evaluate(graph, Token);
         foreach (var node in graph.AllNodes())
         {
             Assert.True(Said(cold.GetValueOrDefault(node.Id)) == Said(warm.Values.GetValueOrDefault(node.Id)),
@@ -491,7 +620,8 @@ public sealed class CacheReuseTests
         {
             null => "none",
             PartValue p => $"part {R(p.Part.Volume)} s{p.Part.Solids().Count} f{p.Part.Faces().Count} e{p.Part.Edges().Count}",
-            SketchValue s => $"sketch {R(s.Sketch.Area)} f{s.Sketch.Faces().Count} e{s.Sketch.Edges().Count} on {s.Frame}",
+            SketchValue s => $"sketch {R(s.Sketch.Area)} f{s.Sketch.Faces().Count} e{s.Sketch.Edges().Count} on {s.Frame} parts " +
+                             string.Join(" ", s.Parts.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}=[{Said(p.Value)}]")),
             ErrorValue e => $"error {e.Code}: {e.Message} | {e.Try} | {e.Detail} | {string.Join("; ", e.Where)}",
             NumberValue n => $"number {R(n.Number)} {n.Dimension}",
             VectorValue v => $"vector {R(v.X)} {R(v.Y)} {R(v.Z)}",
@@ -501,7 +631,7 @@ public sealed class CacheReuseTests
             _ => $"{value.Kind} {value.Summary}",
         };
         return value is null || value.Warnings.Count == 0 ? what
-            : what + " warns " + string.Join(" / ", value.Warnings.Select(w => $"{w.Code}: {w.Message} ({w.Try}) at {string.Join("; ", w.Where)}"));
+            : what + " warns " + string.Join(" / ", value.Warnings.Select(w => $"{w.Code}: {w.Message} ({w.Try}) at {string.Join("; ", w.Where)} raised at {w.RaisedAt}"));
     }
 
     private static object? Shape(Value value) => value switch

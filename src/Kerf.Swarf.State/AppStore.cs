@@ -1220,6 +1220,14 @@ public sealed class AppStore
                 }
 
                 Publish(finished: true);
+
+                // And said as the fault it is, through the fault boundary (C23), where it is logged with its stack: a fault
+                // in Swarf's own code (a sketch's solve, say) is never only a value on the nodes. Where nothing listens, the
+                // nodes still say it.
+                if (Faulted is { } faulted)
+                {
+                    _post(() => faulted(new SwarfFault(e, FaultDuring.Results, _time.GetUtcNow())));
+                }
             }
         });
     }
