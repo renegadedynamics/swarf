@@ -141,8 +141,10 @@ public sealed record SketchView(
             return null;
         }
 
-        // As the evaluator solves it (SketchInput.Solve): from the drawing as stored, started where it keeps its sides.
-        if (input.Solve(SketchText.Values(s, node)) is not { Sketch: { } sketch, Refused: null, Solved: { } solved })
+        // As the evaluator solves it (SketchInput.Solve): from the drawing as stored, following its model edges from where
+        // they were when it was last drawn to where the evaluation put them, step by step; the very follow the evaluation
+        // made, where it made one (SketchInput keeps it, keyed by all it depends on), not a second.
+        if (input.Solve(SketchText.Values(s, node)) is not { Sketch: { } sketch, Refused: null, Solved: { } solved } solving)
         {
             return null;
         }
@@ -155,7 +157,10 @@ public sealed record SketchView(
 
         // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
+        // Following that couldn't be finished is said in its own words: what is shown is the drawing as stored solved in one go
+        // with its model edges where they now are (what an edit stores now), drawn as failed, never as the sketch's answer.
+        var error = !failed ? null : solving.Unfinished is { } unfinished ? $"{unfinished.Message} {unfinished.Try}" : Said(solved);
+        return Make(drawing, sketch, solution!, failed, error, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>

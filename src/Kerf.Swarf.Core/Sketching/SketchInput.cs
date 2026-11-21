@@ -117,21 +117,23 @@ public sealed partial class SketchInput
     /// from where they were when it was last drawn to where they are now (<see cref="SketchFollow"/>).</summary>
     /// <param name="Sketch">What was solved, as drawn, its model edges where they are now; null if it couldn't be built.</param>
     /// <param name="Refused">Why it couldn't be built, and which node.</param>
-    /// <param name="Solved">The solve at the last step.</param>
+    /// <param name="Solved">The solve at the last step; where following couldn't be finished, a failure.</param>
     /// <param name="Said">A warning for each thing following met that must be said, and Kerf's from its first step.</param>
     public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Said)
     {
         /// <summary>How many solves it took: one where nothing was followed.</summary>
         public int Solves { get; init; } = 1;
 
-        /// <summary>Following that couldn't be finished, where the solve then failed: why, said with the failure.</summary>
+        /// <summary>Following that couldn't be finished: why, the sketch's error (<see cref="SketchFollow.Followed.Stopped"/>).
+        /// <see cref="Solved"/> is then a failure, whatever it carries to be shown.</summary>
         public Notice? Unfinished { get; init; }
     }
 
     /// <summary>
     /// The sketch built and solved (C20, D11): where any model edge with a place stored is now somewhere else, by following
-    /// it there step by step from the drawing as stored (<see cref="SketchFollow.Follow"/>); else in one solve from the
-    /// drawing, as before model edges. What following met is said, each a warning on the sketch.
+    /// it there step by step from the drawing as stored (<see cref="SketchFollow.Follow(ConstrainedSketch, IReadOnlyList{SketchFollow.Was})"/>);
+    /// else in one solve from the drawing, as before model edges. What following met is said, each a warning on the sketch;
+    /// following that couldn't be finished is the sketch's error.
     /// </summary>
     public Solving Solve(IReadOnlyDictionary<string, Value> values)
     {
@@ -147,11 +149,11 @@ public sealed partial class SketchInput
             return new Solving(sketch, null, sketch.Solve(), []);
         }
 
-        var followed = SketchFollow.Follow(sketch, was);
+        var followed = Followed(sketch, was);
         var said = followed.Troubles.Select(Said).ToList();
-        if (!followed.Solved.TryGetValue(out _))
+        if (followed.Stopped is { } stopped)
         {
-            return new Solving(sketch, null, followed.Solved, []) { Solves = followed.Solves, Unfinished = said.FirstOrDefault(n => n.Code == SketchFollow.NotFollowed) };
+            return new Solving(sketch, null, followed.Solved, said) { Solves = followed.Solves, Unfinished = Stop(stopped) };
         }
 
         return new Solving(sketch, null, followed.Solved, [.. said, .. followed.First.Select(ConstrainedSketches.NoticeOf)]) { Solves = followed.Solves };
@@ -160,6 +162,58 @@ public sealed partial class SketchInput
     // Where each model edge that is where the model puts it now was when the sketch was last drawn.
     private List<SketchFollow.Was> Was =>
         [.. Items.Where(i => i.Kind == ModelEdges.Kind && i.Projected is not null && i.Stored is not null).Select(i => i.Stored!.Was(i.Id))];
+
+    // ----- One follow for one change (C20)
+
+    // The evaluation, the view's solve (SketchMarks) and an edit's snapshot (SketchCommands.Snapshot) each solve the same
+    // sketch against the same model: the sketch is followed once, and the others are given that answer. Kept here, keyed by
+    // the whole of what following is given, compared exactly: the sketch as built (every entity's numbers, every
+    // constraint's references and value, records' equality, so every number to the bit) and every model edge's place in the
+    // snapshot. Following reads nothing else, and is the same arithmetic every time, so an answer kept can't be stale: any
+    // change to what it depends on is another key. A few are kept, the latest first, as the app has one sketch open and a
+    // graph of a few.
+    private static readonly List<(ConstrainedSketch Sketch, SketchFollow.Was[] Was, SketchFollow.Followed Followed)> Kept = [];
+
+    private static SketchFollow.Followed Followed(ConstrainedSketch sketch, List<SketchFollow.Was> was)
+    {
+        lock (Kept)
+        {
+            foreach (var kept in Kept)
+            {
+                if (Same(kept.Sketch, sketch) && kept.Was.SequenceEqual(was))
+                {
+                    return kept.Followed;
+                }
+            }
+        }
+
+        var followed = SketchFollow.Follow(sketch, was);
+        lock (Kept)
+        {
+            Kept.Insert(0, (sketch, [.. was], followed));
+            if (Kept.Count > 16)
+            {
+                Kept.RemoveAt(Kept.Count - 1);
+            }
+        }
+
+        return followed;
+
+        static bool Same(ConstrainedSketch a, ConstrainedSketch b) =>
+            Equals(a.Plane, b.Plane) && a.Entities.SequenceEqual(b.Entities) && a.Constraints.SequenceEqual(b.Constraints);
+    }
+
+    /// <summary>Following that couldn't be finished, as the sketch's error: its words, what to do, the geometry, Kerf's
+    /// words where it had them.</summary>
+    private static Notice Stop(SketchFollow.Trouble stopped) =>
+        new(stopped.Code, stopped.Words + ".")
+        {
+            Try = "Open the sketch and put right what can't be where it is held: a dimension's value, or which model edge it is held to. The next edit there " +
+                  "stores the sketch as it then is, solved afresh in one go against the model as it now is: look at it then, as what is held to its model edges " +
+                  "may land on another side of them.",
+            Where = [.. stopped.Geometry.Select(Explain.Sketch)],
+            Detail = stopped.Detail,
+        };
 
     /// <summary>What following met, as a warning on the sketch, with what to do.</summary>
     private static Notice Said(SketchFollow.Trouble trouble) =>

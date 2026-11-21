@@ -52,27 +52,27 @@ public static class ConstrainedSketches
         }
 
         var solved = solving!.Value;
+        if (followed.Unfinished is { } unfinished)
+        {
+            // Following that couldn't be finished has no answer (C20): the sketch's error, in Swarf's words, with Kerf's where it
+            // had them, and what was met on the way before it stopped. What the failure carries is only for the view.
+            var shown = solved.TryGetInvalid(out var carried) ? carried : null;
+            return new(new ErrorValue(unfinished.Code, unfinished.Message)
+            {
+                Try = unfinished.Try, Detail = unfinished.Detail, Where = unfinished.Where, Warnings = [.. said],
+            }, shown, Failed: true);
+        }
+
         if (!solved.TryGetValue(out var solution))
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
             var named = at?.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal).Select(Explain.Sketch).ToList() ?? [];
-            var error = ErrorValue.From(solved) with { Where = named };
-            if (followed.Unfinished is not { } unfinished)
-            {
-                return new(error, at, Failed: true);
-            }
-
-            // Following that couldn't be finished, and then no answer: said in Swarf's words first, Kerf's as the detail.
-            var kerf = error.Detail is null ? error.Message : $"{error.Message} {error.Detail}";
-            var words = unfinished.Message;
-            return new(error with { Code = unfinished.Code, Message = words, Try = unfinished.Try, Detail = kerf }, at, Failed: true);
+            return new(ErrorValue.From(solved) with { Where = named }, at, Failed: true);
         }
 
         var warnings = new List<Notice>(said);
-        // A turn-over that following met at its last step is said by following, in its words: Kerf's is its detail.
-        var turned = said.Any(n => n.Code == SketchFollow.Flipped);
-        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning && !(turned && i.Code == SketchCodes.Flipped)).Select(NoticeOf));
+        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
         if (!solution.IsFullyConstrained)
         {
             warnings.Add(Free(solution));
@@ -134,8 +134,9 @@ public static class ConstrainedSketches
 
     /// <summary>The codes of what a sketch says of following its model edges (C20, D11; <see cref="SketchFollow"/>): a
     /// relation's side changed on the way (a point gone to the other side of a model edge, a line or the origin, measured
-    /// by a driven dimension; an angle turning the other way); part of it turned over, or jumped, at a step that couldn't be
-    /// made smaller; following not finished (too many solves, or no answer part way).</summary>
+    /// by a driven dimension; an angle turning the other way; a circle touching another now round it, where it was drawn
+    /// inside), a warning; and, each the sketch's error with no answer, part of it turned over, or jumped, at a step that
+    /// couldn't be made smaller, or following not finished (too many solves, or no answer part way).</summary>
     public const string SideChanged = SketchFollow.SideChanged, FollowFlipped = SketchFollow.Flipped, FollowJumped = SketchFollow.Jumped,
                         NotFollowed = SketchFollow.NotFollowed;
 
