@@ -21,6 +21,10 @@ namespace Kerf.Swarf.App.Tests;
 /// folder of its own under the temporary folder if unset). <c>SWARF_SOAK_ONLY</c>, if set, soaks only the models whose
 /// names contain it.
 /// <para>
+/// At every change, the model's evaluator, which has seen every change before it, is checked against one with an empty
+/// cache: every node's result must be the same to the bit, warnings and all (C12), or the soak fails, naming where.
+/// </para>
+/// <para>
 /// Deterministic: models in a fixed order, numbers in the order the graph holds them and arguments by name, every number
 /// written in the invariant culture, and one evaluator on one thread a model. Only the time limit on an evaluation and the
 /// times in the summary read the clock; neither decides anything else.
@@ -397,6 +401,28 @@ public sealed class SoakTests
         return round.Count == 0 ? "" : $" cyl={round.Count}[{string.Join(" ", round.Take(8))}]";
     }
 
+    /// <summary>A result to the bit, as the maker sees it and what takes it reads it: its kind, measures, counts, error and
+    /// every warning in order, for comparing a warm evaluator's with a cold one's.</summary>
+    private static string Exactly(Value? value)
+    {
+        static string R(double x) => x.ToString("R", Invariant);
+        var what = value switch
+        {
+            null => "none",
+            PartValue p => $"part {R(p.Part.Volume)} s{p.Part.Solids().Count} f{p.Part.Faces().Count} e{p.Part.Edges().Count} b={Extent(p.Part)}",
+            SketchValue k => $"sketch {R(k.Sketch.Area)} f{k.Sketch.Faces().Count} e{k.Sketch.Edges().Count} b={Extent(k.Sketch)} on {k.Frame}",
+            ErrorValue e => $"error {e.Code}: {e.Message} | {e.Try} | {e.Detail} | {string.Join("; ", e.Where)}",
+            NumberValue n => $"number {R(n.Number)} {n.Dimension}",
+            VectorValue v => $"vector {R(v.X)} {R(v.Y)} {R(v.Z)}",
+            GroupValue g => "group " + string.Join(" ", g.Named.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}=[{Exactly(kv.Value)}]")) +
+                            (g.Shape is null ? "" : $" shape=[{Exactly(g.Shape)}]"),
+            ListValue l => "list " + string.Join(" ", l.Items.Select(i => $"[{Exactly(i)}]")),
+            _ => $"{value.Kind} {value.Summary}",
+        };
+        return value is null || value.Warnings.Count == 0 ? what
+            : what + " warns " + string.Join(" / ", value.Warnings.Select(w => $"{w.Code}: {w.Message} ({w.Try}) at {string.Join("; ", w.Where)}"));
+    }
+
     private static string Selection(Value value)
     {
         IEnumerable<string> elements = value switch
@@ -710,6 +736,8 @@ public sealed class SoakTests
         var abandoned = new List<Task>();
         var slowest = new List<(double Ms, string What)>();
         var counted = new Dictionary<string, int>(StringComparer.Ordinal);
+        var disagreements = new List<string>();
+        var compared = 0;
         void Count(string what, int by = 1) => counted[what] = counted.GetValueOrDefault(what) + by;
 
         var sources = await Models(root);
@@ -838,6 +866,30 @@ public sealed class SoakTests
                     var changed = Changed(graph, number, value);
                     var now = await Evaluate(evaluator, changed, abandoned);
                     slowest.Add((now.Milliseconds, $"{model.Name}, {number.Label} {label}"));
+
+                    // The evaluator that has seen every change before this one, and one with an empty cache, must agree on
+                    // every node to the bit (C12): a result served from the cache is the one it would work out.
+                    if (now.Fault is null)
+                    {
+                        var cold = await Evaluate(new Evaluator(scheduler: Evaluator.OneThread), changed, abandoned);
+                        compared++;
+                        foreach (var node in changed.AllNodes())
+                        {
+                            var (w, c) = (Exactly(now.Values.GetValueOrDefault(node.Id)), Exactly(cold.Values.GetValueOrDefault(node.Id)));
+                            if (w != c)
+                            {
+                                disagreements.Add($"{model.Name}: {number.Label} {label}: {node.Name ?? node.Operation}: warm {w}; cold {c}");
+                            }
+                        }
+
+                        foreach (var (place, (_, summary)) in cold.Selections)
+                        {
+                            if (!now.Selections.TryGetValue(place, out var warm) || warm.Summary != summary)
+                            {
+                                disagreements.Add($"{model.Name}: {number.Label} {label}: selector {place}: warm {(now.Selections.ContainsKey(place) ? warm.Summary : "(none)")}; cold {summary}");
+                            }
+                        }
+                    }
                     var from = ((NumberValue)number.Literal.Value).Number;
                     string cls, fresh = "", gone = "", flags = "", outcome = "";
                     var heldNow = "";
@@ -1027,6 +1079,12 @@ public sealed class SoakTests
             report.Append(Invariant, $"- {f}\n");
         }
 
+        report.Append(Invariant, $"\n## Warm against cold\n\nAt each of {compared} changes, the evaluator that had seen the changes before it and one with an empty cache: {disagreements.Count} disagreements.\n\n");
+        foreach (var d in disagreements)
+        {
+            report.Append(Invariant, $"- {d}\n");
+        }
+
         report.Append("\n## Slowest evaluations\n\n");
         foreach (var (ms, what) in slowest.OrderByDescending(s => s.Ms).Take(10))
         {
@@ -1036,5 +1094,6 @@ public sealed class SoakTests
         await File.WriteAllTextAsync(Path.Combine(output, "soak-summary.md"), report.ToString(), TestContext.Current.CancellationToken);
         TestContext.Current.TestOutputHelper?.WriteLine($"Soak: {rows.Count} changes of {all.Count} models in {clock.Elapsed.TotalSeconds:0} s, written to {output}.");
         Assert.True(abandoned.Count == 0, $"{abandoned.Count} evaluations ran past {Limit.TotalSeconds} s: see soak-summary.md in {output}.");
+        Assert.True(disagreements.Count == 0, $"A warm evaluator and a cold one disagreed {disagreements.Count} times: see soak-summary.md in {output}. The first: {disagreements.FirstOrDefault()}");
     }
 }
