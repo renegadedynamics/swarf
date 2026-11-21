@@ -38,6 +38,79 @@ public sealed class SketchIdsTests
         await store.Settle();
     }
 
+    private static async Task Draw(PumpedStore store, NodeId sketch, SketchTool tool, params (double X, double Y)[] clicks)
+    {
+        store.Dispatch(s => s.Sketching is null ? SketchCommands.Enter(s, sketch) : s);
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Tool(s, tool));
+        foreach (var (x, y) in clicks)
+        {
+            store.Dispatch(s => SketchCommands.Click(s, new Point2D(x, y), tolerance: 0.5, snapping: false, adding: false));
+            await store.Settle();
+        }
+    }
+
+    private static List<string> Entities(AppState s, NodeId sketch) =>
+        [.. Text(s, sketch).Split('\n').Select(l => l.Split(' ')).Where(w => w.Length > 1 && Core.Sketching.Drawing.Entities.Contains(w[0])).Select(w => w[1])];
+
+    // A tool that makes several ids at once takes each free among everything the sketch has, not the first free and then
+    // counting on into one it has (line2 free, line3 taken).
+    [Theory]
+    [InlineData("rectangle beside line1, line3 and line4", "line line1 (0, 0) (10, 0)\nline line3 (10, 10) (0, 10)\nline line4 (0, 10) (0, 0)\n")]
+    [InlineData("rectangle beside a renamed Line2", "line Line2 (0, 0) (10, 0)\n")]
+    public async Task A_rectangle_drawn_beside_ids_with_gaps_is_drawn_with_ids_all_free(string _, string drawing)
+    {
+        var (store, sketch) = await Opened(SketchNodes.Create(drawing));
+        var before = Entities(store.State, sketch);
+        await Draw(store, sketch, SketchTool.Rectangle, (20, 0), (30, 10));
+        var after = Entities(store.State, sketch);
+        Assert.Equal(before.Count + 4, after.Count);
+        Assert.Equal(after.Count, after.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+    }
+
+    [Fact]
+    public async Task A_polygon_beside_a_line2_is_drawn_with_six_free_ids()
+    {
+        var (store, sketch) = await Opened(SketchNodes.Create("line line2 (0, 0) (10, 0)\n"));
+        await Draw(store, sketch, SketchTool.Polygon, (30, 0), (35, 0));
+        var after = Entities(store.State, sketch);
+        Assert.Equal(7, after.Count(id => id.StartsWith("line", StringComparison.Ordinal)));
+        Assert.Equal(after.Count, after.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public async Task Mirroring_line2_and_line3_gives_copies_with_free_ids()
+    {
+        var (store, sketch) = await Opened(SketchNodes.Create("line axis (0, -20) (0, 20) construction\nfix axis\nline line2 (5, 0) (15, 5)\nline line3 (5, 10) (15, 15)\n"));
+        store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["line2", "line3"]));
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Mirror));
+        store.Dispatch(s => SketchCommands.Click(s, new Point2D(0, 15), tolerance: 1, snapping: true, adding: false));
+        await store.Settle();
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        var after = Entities(store.State, sketch);
+        Assert.Equal(5, after.Count);
+        Assert.Equal(5, after.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+    }
+
+    [Fact]
+    public async Task A_shape_the_sketch_wont_take_is_said_never_dropped_in_silence()
+    {
+        // A file whose sketch has a point called origin (the sketch's own origin's name): nothing can be added to it until it's
+        // renamed, and a line drawn there says so, where it once vanished without a word.
+        var made = SketchNodes.Create("point p (5, 5)\n");
+        var sketch = made.WithBlocks(Block.Of(SketchNodes.Nodes, [SketchNodes.NodesOf(made)[0].WithName("origin")]));
+        var (store, id) = await Opened(sketch);
+        await Draw(store, id, SketchTool.Line, (0, 0), (10, 0));
+        Assert.Single(SketchNodes.NodesOf(store.State.Graph[id]));
+        var said = store.State.Sketching!.Said;
+        Assert.NotNull(said);
+        Assert.True(said.Problem);
+        Assert.StartsWith("Nothing was drawn: Something in the sketch is called origin", said.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_circle_from_the_palette_beside_a_drawn_circle1_never_takes_its_id_and_removing_circle1_removes_the_drawn_one()
     {

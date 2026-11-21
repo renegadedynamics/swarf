@@ -82,19 +82,9 @@ public static partial class SketchCommands
             return new Point2D(2 * foot.X - p.X, 2 * foot.Y - p.Y);
         }
 
-        var drawing = DrawingOf(s, m.Node);
-        var taken = new HashSet<string>(StringComparer.Ordinal) { axis };
-        string Id(string stem)
-        {
-            var id = drawing.NewId(stem);
-            var n = int.Parse(id[stem.Length..], System.Globalization.CultureInfo.InvariantCulture);
-            while (!taken.Add(id))
-            {
-                id = $"{stem}{++n}";
-            }
-
-            return id;
-        }
+        // New ids, each free among everything the sketch has, the axis (drawn first, with them) and every one given here.
+        var naming = DrawingOf(s, m.Node).Namer([axis]);
+        string Id(string stem) => naming.Next(stem);
 
         // Only what the sketch has now (sketch mode keeps its choice true of the sketch, Kept; this is the last guard, as
         // asking Kerf for an entity it hasn't got throws).
