@@ -64,7 +64,11 @@ public sealed class ModelEdgeTests
         var graph = await Filled(Linked(plate, holes));
         var before = await Results(graph);
         Near(-20, -10, 10, Centre(before[holes.Id], "hole"));
-        Assert.Empty(before[holes.Id].Warnings);
+        // Nothing stored yet (as written by hand: the app's store or the tools would fill it from this very evaluation):
+        // solved in one go, checked against nothing, and said. Then stored, as a fill or sketch mode stores it.
+        Assert.Equal(Snapshot.NotRemembered, Assert.Single(before[holes.Id].Warnings).Code);
+        graph = graph with { Nodes = graph.Nodes.SetItem(1, Redrawn(graph.Nodes[1], before)) };
+        Assert.Empty((await Results(graph))[holes.Id].Warnings);
 
         var grown = Linked(graph.Nodes[0].WithArgument("length", Mm(100)).WithArgument("width", Mm(80)), graph.Nodes[1]);
         var after = await Results(grown);

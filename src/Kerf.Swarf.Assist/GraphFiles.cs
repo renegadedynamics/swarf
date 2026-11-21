@@ -88,14 +88,16 @@ public static class GraphFiles
 
         var after = workspace.State.Graph;
         var unset = Selectors.All(before).Count(found => found.Selector.IsOwed);
-        if (workspace.State.CanUndo || !ReferenceEquals(before, after) && unset == 0)
+        // Sketches whose model edges have no place stored (D11): owed their snapshot, filled as a selector is.
+        var undrawn = Core.Sketching.Snapshot.Owing(before).Count();
+        if (workspace.State.CanUndo || !ReferenceEquals(before, after) && unset == 0 && undrawn == 0)
         {
             // Edited; or changed with nothing to fill, which no read does: saved, as any change always was, never dropped.
             await Save(path, after, cancellationToken).ConfigureAwait(false);
             return null;
         }
 
-        if (unset == 0)
+        if (unset == 0 && undrawn == 0)
         {
             return null;
         }
@@ -104,6 +106,22 @@ public static class GraphFiles
         var still = Selectors.All(after).Count(found => found.Selector.IsOwed);
         var filled = unset - still;
         var notes = new List<string>();
+        var stillUndrawn = Core.Sketching.Snapshot.Owing(after).Count();
+        var drawn = undrawn - stillUndrawn;
+        if (drawn > 0)
+        {
+            notes.Add($"NOTE {(drawn == 1 ? "1 sketch in this file holds" : $"{drawn} sketches in this file hold")} model edges with no place stored (where " +
+                      "they were when it was drawn). Where they are now is known here, and is what will be remembered once the file is next edited and saved; " +
+                      $"this command only reads, so the file still holds none, and until it does a change to the model can't be followed surely from {(drawn == 1 ? "it" : "them")}.");
+        }
+
+        if (stillUndrawn > 0)
+        {
+            notes.Add($"NOTE {(stillUndrawn == 1 ? "1 sketch in this file holds" : $"{stillUndrawn} sketches in this file hold")} model edges with no place stored, " +
+                      $"and {(stillUndrawn == 1 ? "it doesn't" : "they don't")} solve as the graph stands ({(stillUndrawn == 1 ? "its node says" : "their nodes say")} why): " +
+                      "where they are is remembered, here or in the file, only once it does.");
+        }
+
         if (filled > 0)
         {
             notes.Add($"NOTE {(filled == 1 ? "1 selector in this file holds" : $"{filled} selectors in this file hold")} nothing of what " +
