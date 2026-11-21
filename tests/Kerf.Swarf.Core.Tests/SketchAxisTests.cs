@@ -142,16 +142,13 @@ public sealed class SketchAxisTests
     }
 
     [Fact]
-    public async Task A_sketch_moved_has_no_plane_of_its_own_and_says_so()
+    public async Task A_sketch_moved_takes_its_plane_with_it()
     {
+        // The review of F9b: a sketch's plane travels with it wherever that is exact; moved, its vertical moves too.
         var sketch = Sketch(Square);
         var moved = Node("op.move", ("shape", Ref(sketch)), ("by", Vector(5, 0, 0)));
         var graph = Linked(sketch, moved, Revolve(Ref(moved), null));
-        var error = Assert.IsType<ErrorValue>((await Results(graph))[graph.Nodes[^1].Id]);
-        Assert.Equal(BuiltIn.NoSketchPlane, error.Code);
-        Assert.StartsWith("The Axis is the sketch's vertical, and ", error.Message, StringComparison.Ordinal);
-        Assert.Contains("a sketch with no plane of its own", error.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Choose another Axis in the inspector", error.Try, StringComparison.Ordinal);
+        Assert.Equal(AboutVertical, Assert.IsType<PartValue>((await Results(graph))[graph.Nodes[^1].Id]).Part.Volume, 6);
     }
 
     [Fact]
@@ -222,11 +219,15 @@ public sealed class SketchAxisTests
     [Fact]
     public void A_sketch_the_export_cant_follow_the_plane_of_is_refused_saying_so()
     {
-        // A sketch moved has no plane of its own in the app either (above): the export says so, never writes another axis.
+        // A sketch out of a function's call: the app has its plane, the export can't follow it there, and says so, never
+        // writing another axis.
+        var function = new Function("fn.same", "Same", Schematiq.Collections.SchematiqList.Create(new FunctionInput("profile", ValueKind.Sketch)),
+            Body(Node("op.move", ("shape", new Input("profile")), ("by", Vector(0, 0, 0)))));
         var sketch = Sketch(Square);
-        var moved = Node("op.move", ("shape", Ref(sketch)), ("by", Vector(5, 0, 0)));
-        var refused = Assert.Throws<ExportException>(() => CSharpExport.Export(Linked(sketch, moved, Revolve(Ref(moved), null))));
-        Assert.Contains("its axis is the sketch's vertical, and the C# export follows a sketch's plane only from a Sketch or a Text", refused.Message, StringComparison.Ordinal);
+        var called = Graphs.Node.Create("fn.same", 1, ("profile", Ref(sketch)));
+        var graph = Linked(sketch, called, Revolve(Ref(called), null)) with { Functions = Schematiq.Collections.SchematiqList.Create(function) };
+        var refused = Assert.Throws<ExportException>(() => CSharpExport.Export(graph));
+        Assert.Contains("its axis is the sketch's vertical, and the C# export can't follow its Sketch's plane here", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

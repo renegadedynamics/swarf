@@ -88,7 +88,7 @@ public static class CSharpExport
 
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
-        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
+        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
         {
             code.Append(Planes.ExportedCode);
         }
@@ -413,18 +413,24 @@ public static class CSharpExport
                 : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
-        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame): a Text's own; a
-        // Place's, its sketch's moved onto its plane; an Offset's or a Round corners', its sketch's. Any other has none.
+        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's own;
+        // a Place's, a Move's or a Rotate's, its sketch's carried as its points are (Planes.Carried, written into the class
+        // as FrameCarried); an Offset's, a Round corners' or a Regions' of one sketch, its sketch's; a Join's, a Cut's or an
+        // Intersect's of sketches, the target's where each tool is on its plane (OnePlane throws where one isn't, as the
+        // graph's result then has none). Any other has none.
         private void KeepFrame(Node node, Operation operation, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
-            string? Of(string input) => node.Arguments.GetValueOrDefault(input) is NodeReference r && _frames.TryGetValue(r.Node, out var f) ? f : null;
-            string Plane() => Argument(operation, operation.Parameter("plane")!, node.Arguments, context, nodes, index, where).Expression;
+            string? Of(string input) => FrameNode(node.Arguments.GetValueOrDefault(input)) is { } id && _frames.TryGetValue(id, out var f) ? f : null;
+            string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var frame = operation.Id switch
             {
-                "sketch.text" => Plane(),
-                "sketch.place" => Of("sketch") is { } f ? $"(new Location({Plane()}) * {f})" : null,
-                "sketch.round-corners" => Of("sketch"),
+                "sketch.text" => Arg("plane"),
+                "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
+                "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
+                "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
+                "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
+                "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
                 _ => null,
             };
             if (frame is not null)
@@ -433,13 +439,58 @@ public static class CSharpExport
             }
         }
 
+        // The node an argument gives a sketch from, where it is one the export has written: a reference, or a path into a
+        // group's or a list's own nodes (@parts.profile, @profiles[1]), which are written in place.
+        private NodeId? FrameNode(Argument? argument)
+        {
+            switch (argument)
+            {
+                case NodeReference r:
+                    return r.Node;
+                case PathReference { Root: NodeReference root } path:
+                {
+                    var at = root.Node;
+                    foreach (var step in path.Steps)
+                    {
+                        var owner = _graph.Find(at)?.Node;
+                        var block = owner?.Operation switch
+                        {
+                            Operations.Flow.Group => owner.Block("nodes")?.Nodes,
+                            Operations.Flow.List => owner.Block("items")?.Nodes,
+                            _ => null,
+                        };
+                        var next = (block, step) switch
+                        {
+                            ({ } b, NameStep n) => b.FirstOrDefault(x => x.Name == n.Name),
+                            ({ } b, IndexStep i) when i.Position >= 0 && i.Position < b.Count => b[i.Position],
+                            _ => null,
+                        };
+                        if (next is null)
+                        {
+                            return null;
+                        }
+
+                        at = next.Id;
+                    }
+
+                    return at;
+                }
+
+                default:
+                    return null;
+            }
+        }
+
         // The plane of the sketch a node is given, as C#, for one of that sketch's own axes; refused, saying so, where the
-        // export can't follow it, rather than written to give another axis.
+        // export can't follow it (a sketch come through a function's input or out of a call, a loop's pass, a branch, a
+        // join of a list of sketches), rather than written to give another axis.
         private string FrameOf(Argument? sketch, Parameter parameter, string where, SketchFrame frame) =>
-            sketch is NodeReference r && _frames.TryGetValue(r.Node, out var plane)
+            FrameNode(sketch) is { } id && _frames.TryGetValue(id, out var plane)
                 ? plane
-                : throw new ExportException($"{where}: its axis is {frame.Words}, and the C# export follows a sketch's plane only from a Sketch or a Text " +
-                                            $"given as its {parameter.DisplayName} (or one placed, offset or rounded from one). Choose a fixed axis to export it.");
+                : throw new ExportException($"{where}: its axis is {frame.Words}, and the C# export can't follow its {parameter.DisplayName}'s plane here: it follows " +
+                                            "a Sketch's or a Text's, through Place, Move, Rotate, Offset, Round corners, Regions and a Join, Cut or Intersect of " +
+                                            "two sketches, and through a group's or a list's own nodes, but not a function's input or result, a loop's pass or " +
+                                            "a branch. Choose a fixed axis to export it.");
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 

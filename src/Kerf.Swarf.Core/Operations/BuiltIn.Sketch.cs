@@ -257,9 +257,10 @@ public static partial class BuiltIn
                 return ErrorValue.From(result);
             }
 
-            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong).
+            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong). A sketch's regions lie
+            // where its curves do, on its own plane, which they keep (D10).
             var warnings = Notice.Of(result.Diagnostics);
-            return new SketchValue(sketch) { Warnings = warnings };
+            return new SketchValue(sketch) { Warnings = warnings, Frame = OneFrame(i["curves"]) };
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
@@ -268,6 +269,14 @@ public static partial class BuiltIn
                       "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
                       "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
     };
+
+    // The one plane a sketch, or a list of sketches, lies on (D10): the first's, where every one is on it; none where any
+    // is a curve, has no plane, or lies on another plane.
+    private static Plane? OneFrame(Value given)
+    {
+        var items = given is ListValue list ? list.Items : [given];
+        return items is [SketchValue { Frame: { } first }, ..] && items.All(v => v is SketchValue { Frame: { } other } && Planes.OnePlane(first, other)) ? first : null;
+    }
 
     /// <summary>The curves in a curve (its segments), a sketch (its edges) or a list of them; an error for anything
     /// else, naming it.</summary>
@@ -353,11 +362,11 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        // Its own plane goes with it, as the sketch's is moved (D10): so a Revolve after it turns about its own vertical
-        // where it now is. A sketch that had none (moved, rotated, joined) gets none: which plane it was drawn in isn't known.
+        // Its own plane goes with it, mapped as its points are (D10): so a Revolve after it turns about its own vertical
+        // where it now is. (Kerf's Location * Plane composes in the other order, right only from XY: the review of F9b.)
         Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch"))
         {
-            Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? new Location(i.Plane("plane")) * frame : null,
+            Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? Planes.Carried(frame, Planes.Placing(i.Plane("plane"))) : null,
         },
         Export = e => $"new Location({e["plane"]}) * {e["sketch"]}",
     };
@@ -461,7 +470,7 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
-                        Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
+                        OffThePlane(i, Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 
@@ -475,6 +484,29 @@ public static partial class BuiltIn
     /// plane of its own to take one from (a sketch moved, rotated or joined: only a Sketch, a Text, and a sketch placed,
     /// offset or rounded from one, keep it).</summary>
     public const string NoSketchPlane = "swarf.no-sketch-plane";
+
+    /// <summary>The warning of a revolve about a fixed axis that doesn't lie in its sketch's plane (at a slant to it, or
+    /// beside it off the plane): the sketch is swept round a line outside it.</summary>
+    public const string AxisOffThePlane = "swarf.axis-off-plane";
+
+    // A revolution about a fixed axis that isn't in the sketch's plane: Kerf makes it, a skewed or hollow solid, which a
+    // maker who chose Y for "up" on a tilted face didn't mean, so it is never made in silence (the review of F9b). The
+    // sketch's own axes are always in its plane; an axis square to it is the no-volume error before this.
+    private static Value OffThePlane(Inputs i, Value made) =>
+        made is PartValue && i["axis"] is AxisValue { Said: null } && i["sketch"] is SketchValue { Frame: { } plane } && !Planes.InPlane(i.Axis("axis"), plane)
+            ? made with
+            {
+                Warnings =
+                [
+                    .. made.Warnings,
+                    new Notice(AxisOffThePlane, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, doesn't lie in the sketch's plane, so the " +
+                                                "sketch is swept round a line outside it.")
+                    {
+                        Try = "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in the inspector, which lie in its plane wherever it is.",
+                    },
+                ],
+            }
+            : made;
 
     // An axis Revolve can't turn the sketch about, said in the inspector's words before Kerf is asked: one square to the
     // sketch's plane turns it only within that plane, so makes no solid (Kerf would give a solid of no volume, which
@@ -516,6 +548,37 @@ public static partial class BuiltIn
                 Try = "Keep the faces to one side of the axis, turn half a turn (180°) or less, or " + ChooseAnother(sketch, plane, axis, lower: true),
             }
             : null;
+    }
+
+    /// <summary>
+    /// The error of one of a sketch's own axes where the sketch has no plane of its own (D10): sketches on different
+    /// planes combined, or regions of curves, which lie on no plane a Sketch was drawn on. Said in words true for that,
+    /// with advice that works: where its faces all lie in one plane after all, the fixed axes in it that it lies to one
+    /// side of, worked out from where they lie; where they don't, that a revolution turns a sketch on one plane.
+    /// </summary>
+    public static ErrorValue NoPlaneOfItsOwn(string input, string words, string from, SketchValue sketch)
+    {
+        var faces = sketch.Sketch.Faces();
+        var guess = faces.Count > 0 ? Planes.FrameOf(faces[0]) : null;
+        var flat = guess is { } g && faces.All(f => Planes.FrameOf(f) is { } other && Planes.OnePlane(g, other));
+        var message = $"The {input} is {words}, and {from} has no plane of its own to take it from: it is made " +
+                      (flat ? "of curves or sketches whose own planes aren't kept, so which way is up in it isn't known." : "of sketches on different planes, so it lies on no one plane.");
+        if (!flat)
+        {
+            return new ErrorValue(NoSketchPlane, message)
+            {
+                Try = "A revolution turns a sketch that lies on one plane: combine only sketches drawn on the same plane, or revolve each sketch on its own.",
+            };
+        }
+
+        var on = sketch with { Frame = guess };
+        var works = Planes.StandardAxesIn(guess!).Where(k => AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, on) && !Planes.BothSides(a, on)).ToList();
+        return new ErrorValue(NoSketchPlane, message)
+        {
+            Try = works.Count > 0
+                ? $"Choose a fixed {input} in the inspector: {string.Join(" or ", works)}, which {(works.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side."
+                : $"Choose a fixed {input} in the inspector that lies in the sketch's plane with the sketch to one side: a straight edge, or an axis node.",
+        };
     }
 
     // An axis as the inspector names it: one of the sketch's own by its words ("the sketch's vertical"), any other as it

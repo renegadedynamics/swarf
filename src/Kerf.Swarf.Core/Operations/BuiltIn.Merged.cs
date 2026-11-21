@@ -112,8 +112,12 @@ public static partial class BuiltIn
     /// <summary>A solid or a sketch, for what works on either (D12): the result is of its kind.</summary>
     private static Parameter Shape(string name, string display) => new(name, display, ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 
-    // A sketch's value or a solid's, as it was given: the result of a Move or a Rotate is of the same kind.
-    private static Value SameKind(Value given, ModelShape moved) => given is SketchValue ? new SketchValue((Sketch)moved) : new PartValue((Part)moved);
+    // A sketch's value or a solid's, as it was given: the result of a Move or a Rotate is of the same kind. A sketch's own
+    // plane goes with it, mapped as its points are (D10), so a Revolve after it turns about its own vertical where it is.
+    private static Value SameKind(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
+        given is SketchValue { Frame: var frame }
+            ? new SketchValue((Sketch)moved) { Frame = frame is null ? null : Planes.Carried(frame, map) }
+            : new PartValue((Part)moved);
 
     // ----- Placing
 
@@ -129,7 +133,7 @@ public static partial class BuiltIn
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape")),
+        Evaluate = i => SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
         Export = e => $"new Location({e["by"]}) * {e["shape"]}",
     };
 
@@ -155,7 +159,7 @@ public static partial class BuiltIn
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle"))),
+        Evaluate = i => SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
     };
 
@@ -236,7 +240,12 @@ public static partial class BuiltIn
 
         if (target is SketchValue sketch)
         {
-            return CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], listed, hint);
+            // Sketches all on one plane keep it (the target's frame); on more than one, the result lies on no one plane, and
+            // has none (D10).
+            var combined = CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], listed, hint);
+            return combined is SketchValue made && sketch.Frame is { } frame && tools.All(t => t is SketchValue { Frame: { } other } && Planes.OnePlane(frame, other))
+                ? made with { Frame = frame }
+                : combined;
         }
 
         var start = ((PartValue)target).Part;

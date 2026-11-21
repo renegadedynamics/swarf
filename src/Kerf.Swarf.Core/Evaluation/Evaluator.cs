@@ -890,7 +890,8 @@ public sealed class Evaluator
 
         // One of a sketch's own axes (D10 of docs/format-4.md; a Revolve's Axis by default, its sketch's vertical): from the
         // plane of the sketch the node is given, as it is now, so the axis follows the sketch onto another plane. A sketch
-        // with no plane of its own (moved, rotated, joined) has no vertical, and that is said, never another axis taken.
+        // with no one plane of its own (sketches on different planes combined) has no vertical, and that is said, never
+        // another axis taken.
         private static (Value Value, string Source) SketchAxis(Operation operation, Parameter parameter, SketchFrame frame, Value[] values, string[] sources)
         {
             var at = operation.Parameters.ToList().FindIndex(q => q.Name == parameter.SketchAxesOf);
@@ -908,13 +909,8 @@ public sealed class Evaluator
 
             var input = operation.Parameters[at].DisplayName;
             var from = sources[at] is { Length: > 0 } named ? named : $"the {input}";
-            return sketch is SketchValue
-                ? (new ErrorValue(BuiltIn.NoSketchPlane, $"The {parameter.DisplayName} is {frame.Words}, and {from} is a sketch with no plane of its own " +
-                                                          "(moved, rotated or joined), so it has none.")
-                {
-                    Try = $"Choose another {parameter.DisplayName} in the inspector (X, Y or Z, an axis node, a straight edge or a round face), " +
-                          $"or give the {operation.DisplayName} a sketch drawn on the plane you want, or one placed there with Place.",
-                }, "")
+            return sketch is SketchValue planeless
+                ? (BuiltIn.NoPlaneOfItsOwn(parameter.DisplayName, frame.Words, from, planeless), "")
                 : (new ErrorValue("swarf.wrong-argument", $"The {parameter.DisplayName} is {frame.Words}, and {from} isn't a sketch."), "");
         }
 
