@@ -537,9 +537,15 @@ Where the design above was complete it was built as it says: the step's form (`{
   shape: moved out of a group by a plain move, both become `@feature.drilled`; by a splice, the shape takes the group
   (whose shape is the same solid) and the maker the path, still the same shape; the group renamed, both follow; the
   group deleted, the maker is missing and says so. (Before, a node holding a made-by step moved out of its group was
-  given a path the file refused, so the document couldn't be saved.) One thing found and not changed: a rename of the
-  node inside a group doesn't rewrite a path naming it, for a shape or a maker alike, which then fails loudly (nothing
-  of that name).
+  given a path the file refused, so the document couldn't be saved.)
+- **A function's input is judged by the shape given, whatever made it** (the last check, N3). A result the nodes inside
+  its node made (a loop's, an if's, a switch's, a function call's) carries that mark from where it is produced
+  (`PartValue.MadeInside`), so it travels with the value: given through a function's input, reached by a path or as a
+  list's item, "made by" it is the same `made-by-unrecorded`, in the same words, naming that node ("Swarf can't say
+  which edges holes made: it is a Repeat, whose result the nodes inside it made…"). A loop's result in particular
+  carries the record of its last pass alone, so before this, a function that rounded "the rims its input shape made",
+  given a Repeat that drilled two holes, rounded one, and said nothing. A group's result is the result of its last node
+  that makes a shape, so a group that ends in a cut, given in, is the cut's and works.
 - **Every edit:** rename, duplicate, paste, moves and "what uses what" reach the node as any reference; a step taking
   its place leaves it alone (D2.3), so a step put after the maker makes the selector `swarf.made-by-elsewhere`, loud;
   a delete never hands it to the deleted node's base, which didn't make what it made. The maker's reference is always
@@ -568,6 +574,9 @@ Where the design above was complete it was built as it says: the step's form (`{
   Boolean whose tool is a list node. One thing the code doesn't check: a Boolean that changed nothing (the graph's
   `made-by-nothing` from its warning); its code selects what the tool's record says.
 - **In words:** "made by drilled" in the bar, the inspector and the graph's rows ("edges › made by drilled › circles").
+- **Known, older than this branch:** renaming a node inside a group doesn't rewrite a path that names it, for a
+  selector's shape or a maker alike; the node then fails loudly (`swarf.no-property`, whose advice says to rename it
+  back or choose the input again by its new name).
 - **Known, for the owner** (not for this round): a made-by selection that follows rightly still warns
   `selection-changed` when what was made moves or changes (a pocket's floor edges when its depth changes), since that
   is how a selector's memory judges any selection (D6).
