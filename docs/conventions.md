@@ -3088,6 +3088,11 @@ wrong after a change of size is loud.**
   - **What the probes can't see** (recorded, *known*): a gap under the seat narrower than the 22.5° between two probes
     at half way, or thinner than the half millimetre between two depths; anything under the seat nearer the hole or
     the head than half way; and the part ending sideways between two of the sixteen probes at the head's radius.
+  - **Also known, and left as they are** (the last check of the branch, 21 November 2026): an overhang past the side
+    isn't named where an existing bore lies on the hole's axis under the seat, as the axis probe then finds no material,
+    so it is said as a thin shoulder, with thickness advice that doesn't fit. On a rod narrower than the head, "move
+    the hole" can't be done, and a smaller Size is the remedy, though the advice names moving first. A counterbore that
+    breaks into a tube's bore over most of its floor is said as a thin shoulder, not as breaking into the bore.
 - **Every way a combining step can do nothing is said once, by its verb's code**, whether the step is a Join, Cut or
   Intersect node, a feature's Result, a Mirror or a pattern, or a Hole; for the whole step, for an item of a list of
   tools (numbered as the list is, from 0), and for some of a pattern's count (numbered as the maker counts them, the
