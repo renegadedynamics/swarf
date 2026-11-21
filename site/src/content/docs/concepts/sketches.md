@@ -81,11 +81,13 @@ changes, the model edge moves with the edge and what you held to it moves with i
 the plate's left and front edges stays 10 mm inside them when the plate grows, shrinks or moves. A model edge isn't
 part of the sketch's faces.
 
-A line's **start** is its end further left on the sketch (the lower end, if it runs straight up the sketch), whichever
-way the part's edge happens to run, so `edge1.start` stays the same corner when you add a fillet elsewhere. If the part
-turns so far that the edge's ends change places, the sketch says so. What you drew on one side of a model edge stays on
-that side; if a change to the part leaves the sketch no way to keep it there, the sketch says which geometry is now on
-the other side of which edge.
+A line's **start** is, when you make it, its end further left on the sketch (the lower end, if it runs straight up the
+sketch); after that, it's the end nearer where the start was when you last drew in the sketch, whichever way the part's
+edge happens to run, so `edge1.start` stays the same corner when you add a fillet elsewhere or the part turns. If the
+part turns a quarter about the edge's middle, so that its ends can't be told apart, the sketch says so. Something you
+held a distance from a model edge stays on the side you drew it, at that distance. After a change to the part, the
+sketch checks everything you drew on a side of something (a model edge, a line, the origin), and if the change left it
+no way to stay there, the sketch says which geometry is now on the other side of what.
 
 A model edge remembers the edge it is, as every selector does: if a change to the part makes it select another edge,
 it says so once, on the model edge, and the sketch and what you made from it are listed under it. One the sketch can't

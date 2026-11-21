@@ -302,9 +302,12 @@ is drawn into it.
 was when the sketch was last drawn (`start` and `end` for a line, as a line's node stores where it was drawn). The
 evaluator works the selector out where it is written and projects its edge onto the sketch's plane; the reading of the
 nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf's reference geometry, by its name, so
-constraints and dimensions refer to it and its points as to any entity's. A line's `start` is its end with the smaller
-x (the smaller y where it is upright), whichever way the model's edge runs. The solve starts from the drawing moved with
-the model edges it is held to, and checks that what was on one side of a model edge's line still is
-(`ModelEdgeFollowing`). It is no part of the faces, never construction, and never moved, trimmed, extended or filleted.
+constraints and dimensions refer to it and its points as to any entity's. A line's `start` is the end nearer where its
+start was stored, or, with nothing stored, its end with the smaller x (the smaller y where it is upright), whichever way
+the model's edge runs. Where it was is half of the sketch's snapshot, written only with the drawing's positions, of one
+moment, by one function every edit goes through (`SketchCommands.Redrawn`). The solve starts from the drawing as stored,
+each point a distance holds from a model edge's line moved across it by as much as the line has moved, and checks every
+signed relation's side against the snapshot afterwards, warning of any changed (`SketchSides`; C20). It is no part of
+the faces, never construction, and never moved, trimmed, extended or filleted.
 The text form writes `model-edge edge1` and keeps it by name; it can't make one, as the edge is the graph's selector.
 Sketch mode makes one with Model edge (N), a click on an edge of the model shown behind the sketch.
