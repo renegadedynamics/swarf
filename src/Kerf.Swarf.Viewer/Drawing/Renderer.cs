@@ -45,6 +45,43 @@ public sealed record ViewerColours
 
     /// <summary>The error colour: why what's typed into an entry box can't be taken.</summary>
     public Vector3 Error { get; init; } = new(0.8f, 0.15f, 0.15f);
+
+    /// <summary>The bodies' colours, where several are shown (<see cref="ItemBodies"/>), in turn; the first is
+    /// <see cref="Face"/>, so the first body looks as a lone one does.</summary>
+    public IReadOnlyList<Vector3> Bodies { get; init; } =
+    [
+        new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
+        new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.6f, 0.62f, 0.66f),
+    ];
+
+    /// <summary>A body's colour by its place among those shown, the palette's in turn; <see cref="Face"/> for -1.</summary>
+    public Vector3 Body(int colour) => colour < 0 || Bodies.Count == 0 ? Face : Bodies[colour % Bodies.Count];
+}
+
+/// <summary>
+/// An item's bodies (a host command, C17): which body each face, edge and vertex is of, as the item numbers them, each
+/// body's place in the palette (<see cref="ViewerColours.Body"/>; -1 for the plain face colour), and the bodies hidden,
+/// which are neither drawn nor picked. The item stays one item, its numbering Kerf's.
+/// </summary>
+public sealed record ItemBodies(int[] FaceBody, int[] EdgeBody, int[] VertexBody, int[] Colours, IReadOnlySet<int> Hidden)
+{
+    /// <summary>The body an element is of (0 for a number past the end).</summary>
+    public int Of(ElementKind kind, int index)
+    {
+        var of = kind switch
+        {
+            ElementKind.Face => FaceBody,
+            ElementKind.Edge => EdgeBody,
+            _ => VertexBody,
+        };
+        return index >= 0 && index < of.Length ? of[index] : 0;
+    }
+
+    /// <summary>Whether an element is of a hidden body.</summary>
+    public bool Conceals(ElementKind kind, int index) => Hidden.Count > 0 && Hidden.Contains(Of(kind, index));
+
+    /// <summary>A body's palette place.</summary>
+    public int ColourOf(int body) => body >= 0 && body < Colours.Length ? Colours[body] : -1;
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
@@ -101,6 +138,9 @@ public sealed record FrameState(
 
     /// <summary>Faces not drawn (peeled), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
+
+    /// <summary>Items' bodies, each its own colour, and those hidden (neither drawn nor picked), by item id.</summary>
+    public IReadOnlyDictionary<string, ItemBodies> Bodies { get; init; } = new Dictionary<string, ItemBodies>();
 
     /// <summary>Lines in the host's colours, over the model.</summary>
     public IReadOnlyList<Mark> Marks { get; init; } = [];
@@ -868,10 +908,9 @@ public sealed class Renderer
         SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 1);
         _gl.Uniform1f(_uMeshStripes, 0);
-        Colour3(_uMeshColour, c.Face);
         foreach (var g in solid)
         {
-            DrawFaces(g, s.Peeled);
+            DrawSolidFaces(s, g);
         }
 
         foreach (var (element, colour) in Emphasised(s, ElementKind.Face))
@@ -898,7 +937,7 @@ public sealed class Renderer
         SetClips(_uLineClip, clip);
         _gl.Uniform1f(_uLineDashed, 0);
         _gl.Uniform4f(_uLineColour, c.Edge.X, c.Edge.Y, c.Edge.Z, 1);
-        DrawEdges(solid);
+        DrawEdges(solid, s.Bodies);
         if (s.HiddenEdges)
         {
             // Hidden edges: where an edge fails the depth test, dashed and fainter, not written to depth.
@@ -907,7 +946,7 @@ public sealed class Renderer
             _gl.DepthMask(false);
             _gl.Uniform1f(_uLineDashed, 1);
             _gl.Uniform4f(_uLineColour, faint.X, faint.Y, faint.Z, 1);
-            DrawEdges(solid);
+            DrawEdges(solid, s.Bodies);
             _gl.Uniform1f(_uLineDashed, 0);
             _gl.DepthMask(true);
             _gl.DepthFunc(Gl.LessOrEqual);
@@ -940,9 +979,16 @@ public sealed class Renderer
     }
 
     /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
-    private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled)
+    private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled, ItemBodies? bodies = null)
     {
         var item = g.Item;
+        if (bodies is { Hidden.Count: > 0 })
+        {
+            // Hidden bodies' faces left out as peeled ones are.
+            peeled = new HashSet<ElementRef>(peeled.Concat(Enumerable.Range(0, item.FaceCount).Where(f => bodies.Conceals(ElementKind.Face, f))
+                                                                     .Select(f => new ElementRef(item.Id, ElementKind.Face, f))));
+        }
+
         if (item.Indices.Length == 0)
         {
             // Nothing to draw (a curve has edges only), and WebGL 2 refuses drawElements with no index buffer bound,
@@ -981,13 +1027,74 @@ public sealed class Renderer
         _gl.Uniform3f(uniform, o.X, o.Y, o.Z);
     }
 
-    private void DrawEdges(List<GpuItem> items)
+    private void DrawEdges(List<GpuItem> items, IReadOnlyDictionary<string, ItemBodies>? bodies = null)
     {
         foreach (var g in items.Where(g => g.Edges != 0))
         {
             Offset(_uLineOffset, g); // and edges with the line program
             _gl.BindVertexArray(g.Edges);
-            _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+            if (bodies?.GetValueOrDefault(g.Item.Id) is not { Hidden.Count: > 0 } of)
+            {
+                _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+                continue;
+            }
+
+            // A hidden body's edges left out: the others in runs between them.
+            var item = g.Item;
+            var start = -1;
+            for (var e = 0; e <= item.EdgeCount; e++)
+            {
+                var drawn = e < item.EdgeCount && !of.Conceals(ElementKind.Edge, e);
+                if (drawn && start < 0)
+                {
+                    start = e;
+                }
+                else if (!drawn && start >= 0)
+                {
+                    var first = item.EdgeSegments[start];
+                    _gl.DrawArrays(Gl.Lines, first * 2, (item.EdgeSegments[e] - first) * 2);
+                    start = -1;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A solid item's faces in the plain face colour, or, where the host says what bodies it has, each body's in its own
+    /// colour and a hidden body's not at all: in runs of faces of one body, which Kerf lists body by body, so one or two
+    /// calls a body. Peeled faces are left out either way.
+    /// </summary>
+    private void DrawSolidFaces(FrameState s, GpuItem g)
+    {
+        var c = s.Colours;
+        if (s.Bodies.GetValueOrDefault(g.Item.Id) is not { } bodies || g.Item.Indices.Length == 0)
+        {
+            Colour3(_uMeshColour, c.Face);
+            DrawFaces(g, s.Peeled);
+            return;
+        }
+
+        var item = g.Item;
+        var peeled = s.Peeled.Count > 0 && s.Peeled.Any(p => p.Item == item.Id && p.Kind == ElementKind.Face) ? s.Peeled : null;
+        Offset(_uMeshOffset, g);
+        _gl.BindVertexArray(g.Faces);
+        var (start, body) = (-1, -1);
+        for (var f = 0; f <= item.FaceCount; f++)
+        {
+            var of = f < item.FaceCount ? bodies.Of(ElementKind.Face, f) : -1;
+            var drawn = f < item.FaceCount && !bodies.Hidden.Contains(of) && peeled?.Contains(new ElementRef(item.Id, ElementKind.Face, f)) != true;
+            if (start >= 0 && (!drawn || of != body))
+            {
+                Colour3(_uMeshColour, c.Body(bodies.ColourOf(body)));
+                var first = item.FaceTriangles[start];
+                _gl.DrawElements(Gl.Triangles, (item.FaceTriangles[f] - first) * 3, first * 3);
+                start = -1;
+            }
+
+            if (drawn && start < 0)
+            {
+                (start, body) = (f, of);
+            }
         }
     }
 
@@ -1018,7 +1125,7 @@ public sealed class Renderer
             _gl.StencilOp(Gl.Keep, Gl.Keep, op);
             foreach (var g in solid)
             {
-                DrawFaces(g, new HashSet<ElementRef>());
+                DrawFaces(g, new HashSet<ElementRef>(), s.Bodies.GetValueOrDefault(g.Item.Id));
             }
         }
 
@@ -1229,12 +1336,17 @@ public sealed class Renderer
         _gl.UniformMatrix4(_uMeshView, Columns(view));
         SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 0.28f);
+        // Pushed back further than solid faces are, so where a ghost's face lies on a solid one (the rest of the model
+        // round the step that made it, which shares its faces) the solid face wins and isn't veiled by its own ghost.
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(2, 2);
         foreach (var g in ghosts)
         {
             Colour3(_uMeshColour, s.Ghosts[g.Item.Id]);
             DrawFaces(g, s.Peeled);
         }
 
+        _gl.Disable(Gl.PolygonOffsetFill);
         _gl.Disable(Gl.CullFace);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
@@ -1732,15 +1844,16 @@ public sealed class Renderer
     /// <summary>The highlighted elements of a kind in the accent, then the hovered one (unless it is highlighted).</summary>
     private static IEnumerable<(ElementRef Element, Vector3 Colour)> Emphasised(FrameState s, ElementKind kind)
     {
+        bool Concealed(ElementRef e) => s.Bodies.Count > 0 && s.Bodies.GetValueOrDefault(e.Item)?.Conceals(e.Kind, e.Index) == true;
         foreach (var e in s.Highlighted)
         {
-            if (e.Kind == kind)
+            if (e.Kind == kind && !Concealed(e))
             {
                 yield return (e, s.Colours.Accent);
             }
         }
 
-        if (s.Hovered is { } h && h.Kind == kind && !s.Highlighted.Contains(h))
+        if (s.Hovered is { } h && h.Kind == kind && !s.Highlighted.Contains(h) && !Concealed(h))
         {
             yield return (h, s.Colours.Hover);
         }
@@ -1748,7 +1861,7 @@ public sealed class Renderer
 
     private void UpdateOverlay(FrameState s, List<GpuItem> shown)
     {
-        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks);
+        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks, s.Bodies);
         if (Equals(key, _overlayKey))
         {
             return;
