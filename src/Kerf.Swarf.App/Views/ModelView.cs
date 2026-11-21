@@ -1694,9 +1694,12 @@ public sealed partial class ModelView : UserControl
             {
                 _item = null;
                 Session.Scene = SceneModel.Empty;
-                _meshFailure = $"The solid couldn't be meshed for the view. Kerf: {e.Message}";
+                // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
+                // in LoadFailure for the start-up check's report.
+                _meshFailure = (MeshFailed, $"Kerf: {e.Message}");
+                Console.Error.WriteLine($"Swarf view: the solid couldn't be meshed. {e}");
                 InScene = null;
-                LoadFailure = _meshFailure;
+                LoadFailure = $"{MeshFailed} Kerf: {e.Message}";
                 _loadedVersion = version;
             }
         }
@@ -1704,7 +1707,10 @@ public sealed partial class ModelView : UserControl
         ShowStatus();
     }
 
-    private string? _meshFailure;
+    private (string Message, string Detail)? _meshFailure;
+
+    /// <summary>What the status line says when the selected node's shape can't be meshed for the view.</summary>
+    public const string MeshFailed = "The solid couldn't be meshed for the view, so it isn't shown. Kerf's words are in this line's tip.";
 
     // The focused shape last fitted, and what it was among, so the view fits once on focusing, not on every edit.
     private (Core.Graphs.NodeId Among, Core.Graphs.NodeId Node)? _fitted;
@@ -1767,6 +1773,7 @@ public sealed partial class ModelView : UserControl
     private void ShowStatus()
     {
         var parts = new List<string>();
+        var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
@@ -1779,7 +1786,8 @@ public sealed partial class ModelView : UserControl
 
         if (_meshFailure is { } m)
         {
-            parts.Add(m);
+            parts.Add(m.Message);
+            details.Add(m.Detail);
             _meshFailure = null;
         }
 
@@ -1813,7 +1821,7 @@ public sealed partial class ModelView : UserControl
                 parts.Add($"Focused among the {shown.Others.Count + 1} shapes of {Tree.Label(s.Graph, among)}; Q or Show all shows them all");
             }
 
-            ContextStatus(shown, parts);
+            ContextStatus(shown, parts, details);
             if (shown.Edges.Count > 0)
             {
                 parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
@@ -1857,6 +1865,7 @@ public sealed partial class ModelView : UserControl
         }
 
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
+        ToolTip.SetTip(_status, details.Count == 0 ? null : string.Join(Environment.NewLine, details));
         _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
                                                     : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);

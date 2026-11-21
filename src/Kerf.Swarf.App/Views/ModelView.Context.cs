@@ -34,8 +34,11 @@ public sealed partial class ModelView
     private BodyList _bodies = BodyList.None;
     private object? _bodiesShown; // what the list was last built from
 
-    // Why the rest of the model isn't drawn (it couldn't be meshed), until a load draws it.
+    // Kerf's words for why the rest of the model isn't drawn (it couldn't be meshed), until a load draws it.
     private string? _contextProblem;
+
+    /// <summary>What the status line says when the rest of the model can't be meshed: Swarf's words, Kerf's in the tip.</summary>
+    public const string ContextMeshFailed = "the rest of the model couldn't be drawn, so it isn't shown (Kerf's words are in this line's tip)";
 
     // What was hidden and let go of, as it could no longer be told, said until the selection or the graph changes.
     private List<string> _lostSaid = [];
@@ -125,7 +128,8 @@ public sealed partial class ModelView
                 }
 
                 Meshes.Remove(other.Shape);
-                return ([], $"the rest of the model couldn't be drawn, so it isn't shown. Kerf: {e.Message}");
+                Console.Error.WriteLine($"Swarf view: the rest of the model couldn't be meshed. {e}");
+                return ([], $"Kerf: {e.Message}");
             }
         }
 
@@ -248,7 +252,7 @@ public sealed partial class ModelView
     }
 
     /// <summary>What the status line says of the rest of the model and the bodies.</summary>
-    private void ContextStatus(Shown shown, List<string> parts)
+    private void ContextStatus(Shown shown, List<string> parts, List<string> details)
     {
         var s = _store.State;
         if (shown.Context.Count > 0 && _contextProblem is null)
@@ -259,7 +263,8 @@ public sealed partial class ModelView
 
         if (_contextProblem is { } problem)
         {
-            parts.Add(problem);
+            parts.Add(ContextMeshFailed);
+            details.Add(problem);
         }
 
         if (shown.ContextNote is { } note)

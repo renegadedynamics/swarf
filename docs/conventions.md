@@ -2255,19 +2255,28 @@ reported to him; proposed by Claude).
     ghost's faces are pushed back further than solid faces (polygon offset 2, 2 against 1, 1), so the solid face wins.
     A Cut's tool selected is drawn solid inside the part with its hole, ghosted round it.
   - **Drawn before everything that says something** (`Renderer.Draw`): the solid items' faces and the section's caps;
-    the surroundings; the ghosts (faces then their faint lines, depth not written); then the hovered and picked faces
-    drawn again, the solid items' edges (hidden ones dashed), what's picked and hovered, the host's marks, the
-    problems' marks and the measures. So a ghost never veils a mark or a pick, and where a ghost's line lies on a
+    the ghosts (faces then their faint lines, depth not written); the hovered and picked faces drawn again and the
+    solid items' edges (hidden ones dashed); the surroundings; then the lines of what's picked and hovered, the host's
+    marks, the problems' marks and the measures. So a ghost never veils a mark or a pick, and where a ghost's line lies on a
     solid edge, the solid edge is drawn over it in its own colour. No headless pixel check exists (the viewer draws
     only through a GPU), so the order of the calls is what the tests check (`GhostOrderTests`); the pixels are the
     browser's, in the guide's pictures.
+  - *Proposed* as a decision of its own (21 November 2026, after the second review): **the surroundings are drawn after
+    the model and before every mark, in every frame**, ghost or none. The see-through ground (the grid, the bed, the
+    origin's axes) tints all of the model below it alike: its faces, its picked and hovered faces (drawn again before
+    the ground, so a picked face below it is tinted as the rest of the model is, never half and half) and its edges.
+    It no longer tints what says something: the lines of what's picked and hovered, the host's marks (a sketch's), the
+    problems' marks and the measures are drawn after it. **What changed on screen for a model with no ghost:** where
+    a model reaches below Z = 0 and is seen from above, or is seen from below, those marks and lines are drawn in
+    their own colours through the ground, where before they were tinted by it; the model itself looks as before.
   - **Nothing stale shown as current.** The end's result is shown only from results of the graph shown, and not while
     they're stale (`AppState.Stale`). While it's worked out, or where it failed or didn't run, nothing is ghosted and
     the status line says why (`Shown.ContextNote`). So the ghost goes while an edit is worked out and comes back when
     it's done: honest, though it flickers (kept as it is, decided).
   - **A result that can't be meshed doesn't take the step down with it:** the step is shown, the ghost left out, the
-    status line says the rest of the model couldn't be drawn and why, and the failed mesh is forgotten, so the next
-    result is tried afresh.
+    status line says in Swarf's words that the rest of the model couldn't be drawn (Kerf's words in the line's tip and
+    the error log, never on the line: the same now for the selected node's own shape), and the failed mesh is forgotten,
+    so the next result is tried afresh.
   - **Its eye** is **Model** in the view's bar and **G** (`ViewOptions.ModelBehind`, on by default), a view option as
     the others are (C15): not undone, not saved.
   - **What it costs.** The end's result is already worked out (C12 keeps every node's result), so nothing is
@@ -2285,7 +2294,11 @@ reported to him; proposed by Claude).
   - **How a body is known again, from one result to the next** (`Bodies.Match`): by what it is, never by where it
     comes in Kerf's list (an edit, a swap or a reload can reorder a result's solids). In the same result, as the very
     same solid; in a new one, as the one solid of the same item (its node) whose fingerprint (`BodyPrint`: its volume,
-    its bounds and its centre, each to 10⁻⁶ of its size) matches. **Where none matches, it moved or changed shape, and
+    its bounds, its centre, how many faces and edges it has and, a solid, its inertia tensor about its centre, each to
+    10⁻⁶ of its size) matches. The tensor's products of inertia change sign in a mirror image, so an S reshaped into a
+    Z is another body. **What the fingerprint still can't see:** a change that keeps every one of these (a feature
+    moved within a body so that its volume, bounds, counts and balance stay the same), which would be taken for the
+    same body; and two solids alike in every way, which can't be told apart (below). **Where none matches, it moved or changed shape, and
     it is another body to Swarf** (decided here): it could be told to be the same one only by Kerf's history of which
     solid became which (a Kerf request), and a guess would hide the wrong body; so a hidden body that moved is shown
     again. **Where several match**, they are alike in every way (one solid laid on another), and which was hidden can't
@@ -2304,8 +2317,10 @@ reported to him; proposed by Claude).
     most never have. The sidebar's panels already come and go without moving the view. (The status line's own
     sentence can still take one line or two as what it says changes, which it always could.) The VS Code viewer's
     list of a program's bodies is its own (`ShowView`), unchanged, as it shares none of this code.
-  - **Hiding is the view's alone** (`ViewOptions.HiddenBodies`, kept for the session as the other view options are;
-    not undone, not saved in the file): no result, file or export changes. While a body is hidden, the list and the
+  - **Hiding is the view's alone** (`ViewOptions.HiddenBodies`; not undone, not saved in the file): no result, file or
+    export changes. **How long it lasts:** a body stays hidden while it goes on being drawn and can be known again
+    (above); otherwise it is shown again. Selecting a node that doesn't draw it lets go of it, and so does a result that
+    fails and is mended (while it failed, nothing of it was drawn), or one that changes it beyond knowing (said). While a body is hidden, the list and the
     status line say it is still part of the model: exported, measured in the selection's size and checked against
     the bed. Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
     **Show all** (A) shows every body again, and is offered only while something drawn now is hidden.

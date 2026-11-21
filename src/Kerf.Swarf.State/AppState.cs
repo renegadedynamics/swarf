@@ -60,7 +60,8 @@ public sealed record ViewOptions
     public bool ModelBehind { get; init; } = true;
 
     /// <summary>Bodies hidden in the view (an eye each, <see cref="Bodies"/>): only the view's, never the model's, the
-    /// file's or an export's. Kept for the session, as the other view options are, not saved and not undone.</summary>
+    /// file's or an export's; not saved and not undone. Each lasts while its body goes on being drawn and can be known
+    /// again; otherwise it is let go of, and the body shown again.</summary>
     public IReadOnlyList<HiddenBody> HiddenBodies { get; init; } = [];
 
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>

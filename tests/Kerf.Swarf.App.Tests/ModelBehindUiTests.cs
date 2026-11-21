@@ -253,7 +253,11 @@ public sealed class ModelBehindUiTests
             var session = view.Model.Session;
             Assert.Equal([block.Id.Value], session.Scene.Items.Select(i => i.Id)); // the step, shown
             Assert.Null(view.Model.LoadFailure); // never blamed for the model
-            Assert.Contains("the rest of the model couldn't be drawn, so it isn't shown", Find<TextBlock>(view, "ViewStatus").Text);
+            var status = Find<TextBlock>(view, "ViewStatus");
+            Assert.Contains(ModelView.ContextMeshFailed, status.Text);
+            // No exception's words on the line a maker reads: Kerf's are in its tip.
+            Assert.DoesNotContain("as a test asked", status.Text);
+            Assert.Equal("Kerf: meshing failed, as a test asked", ToolTip.GetTip(status));
 
             failing = false;
             view.Store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(plate with { Arguments = Node.Args(("length", Mm(61)), ("width", Mm(60)), ("height", Mm(60))) })));
