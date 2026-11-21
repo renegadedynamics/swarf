@@ -247,34 +247,14 @@ public static partial class SketchCommands
         var ids = SketchText.Ids(s.Graph, sketch);
         var (aNode, bNode) = (ids[k.A], ids[k.B]);
         var nodes = SketchNodes.NodesOf(sketch);
-        var drawing = DrawingOf(s, m.Node);
-        var taken = new HashSet<string>(ids.Keys, StringComparer.Ordinal);
-        string Id(string stem)
-        {
-            var id = drawing.NewId(stem);
-            var n = int.Parse(id[stem.Length..], System.Globalization.CultureInfo.InvariantCulture);
-            while (!taken.Add(id))
-            {
-                id = $"{stem}{++n}";
-            }
-
-            return id;
-        }
+        // New ids, each free among everything the sketch has and every one given here.
+        var naming = DrawingOf(s, m.Node).Namer();
+        string Id(string stem) => naming.Next(stem);
 
         // What Swarf adds to keep what held the corner and the lines is named for what it is, so it explains itself where
         // the sketch's nodes are listed: bottom_as_was, the construction line that is bottom as it was; bottom_right_corner,
         // the construction point where bottom and right met. Counted on (bottom_as_was2) only if the name is taken.
-        string NameFor(string name)
-        {
-            for (var n = 1; ; n++)
-            {
-                var id = n == 1 ? name : $"{name}{n}";
-                if (taken.Add(id))
-                {
-                    return id;
-                }
-            }
-        }
+        string NameFor(string name) => naming.Named(name);
 
         bool AtCorner(Argument x) => IsPoint(x, aNode, k.AEnd) || IsPoint(x, bNode, k.BEnd);
         var onCorner = nodes.Where(n => SketchNodes.IsConstraint(n) && n.Arguments.Values.Any(AtCorner)).ToList();

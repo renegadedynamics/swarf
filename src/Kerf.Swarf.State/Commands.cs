@@ -182,8 +182,23 @@ public static class Commands
         var graph = s.Graph;
         var lead = Chains.Lead(graph, registry, op, spot);
         var arguments = new List<(string Name, Argument Argument)>();
+        // A closed shape is a profile, never a path (a Sweep after a sketch of faces): it fills the profile, and the lead is
+        // left for the maker, saying what it needs.
+        var profile = lead is { Gives: ValueKind.Sketch } && op.Parameters.FirstOrDefault(p => p.TakesClosedSketch && !p.Lead) is { } closed &&
+                      ClosedOnly(s, lead.Node) ? closed : null;
+        if (profile is not null)
+        {
+            arguments.Add((profile.Name, lead!.Reference));
+            lead = null;
+        }
+
         foreach (var p in op.Parameters)
         {
+            if (ReferenceEquals(p, profile))
+            {
+                continue;
+            }
+
             if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
             {
                 // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).
@@ -221,6 +236,23 @@ public static class Commands
         // A new sketch starts empty (D11 of docs/format-4.md): nothing is drawn for the maker, and sketch mode says what to
         // do first. (It started as a 40 × 20 rectangle, to delete.)
         return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
+    }
+
+    // Whether a node gives a sketch of faces and no open curves: read from a Sketch's own nodes (where its curves join, as
+    // its result is made, so known before it is worked out), else from its result as shown. Unknown is no.
+    private static bool ClosedOnly(AppState s, NodeId? node)
+    {
+        if (node is not { } id)
+        {
+            return false;
+        }
+
+        if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketch)
+        {
+            return Core.Sketching.SketchInput.Of(sketch).Input is { } input && input.Profile.Count > 0 && input.Loose.Count == 0;
+        }
+
+        return s.ResultOf(id) is SketchValue { Sketch: var made } && made.Faces().Count > 0 && Core.Operations.Paths.LooseOf(made).Count == 0;
     }
 
     /// <summary>
@@ -958,6 +990,15 @@ public static class Commands
             graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Sketch)
         {
             return $"\"{name.Trim()}\" can't be a name in a sketch: it's the sketch's own origin, the point (0, 0) on its plane, which its constraints hold things to.";
+        }
+
+        // Inside a sketch, an unnamed point, line, circle or arc goes by a name its text form gives it (circle_…), which its
+        // constraints use: a node given that name would be two things by one name.
+        if (graph.Find(id) is { Owners: [.., var (sketch, _)] } && sketch.Operation == Flow.Sketch &&
+            Core.Sketching.SketchNodes.Names(sketch).FirstOrDefault(n => n.Key != id && string.Equals(n.Value, name.Trim(), StringComparison.OrdinalIgnoreCase)) is
+                { Value: { } taken })
+        {
+            return $"\"{name.Trim()}\" can't be a name here: it's the name another of the sketch's points, lines, circles or arcs goes by in its drawing ({taken}).";
         }
 
         return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;

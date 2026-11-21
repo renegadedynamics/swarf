@@ -124,6 +124,17 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool StartsInSketchPlane { get; init; }
 
+    /// <summary>
+    /// For a sketch that is a profile, beside a lead that takes a sketch too (a sweep's Sketch, beside its Path): a new
+    /// node after a sketch of faces with no open curves takes that sketch here, not as its lead, which is left for the
+    /// maker, since a closed shape is a profile and never a path. One of open curves is still the lead's.
+    /// </summary>
+    public bool TakesClosedSketch { get; init; }
+
+    /// <summary>What to do when nothing is given for it and it has no default: the next step, in the words on screen, which
+    /// the node's "needs" error says (after "Sweep needs Path."). Null: choose it in the inspector.</summary>
+    public string? WhenMissing { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 

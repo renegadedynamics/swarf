@@ -312,6 +312,22 @@ public static partial class SketchCommands
     // value set to what was typed: one undo step, so what was typed is held by the drawing.
     private static AppState AddHeld(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
     {
+        // A shape that can't be written into the sketch is never dropped in silence: what wasn't drawn, and why, is said.
+        var done = AddHeldOrNot(s, node, lines, held);
+        if (lines.Count == 0 || !ReferenceEquals(done.Graph, s.Graph) || done.Sketching?.Said is { Problem: true } || s.Graph.Find(node) is not { } place)
+        {
+            return done;
+        }
+
+        var why = SketchNodes.Add(place.Node, lines, SketchText.Reader(s.Graph, node), s.Graph.Settings.Length).Problem is { } problem
+            ? System.Text.RegularExpressions.Regex.Replace(problem, @"^Line \d+: ", "").TrimEnd('.')
+            : "the sketch wouldn't take it as it is";
+        var said = $"Nothing was drawn: {why}. The sketch is as it was; undo what came before, or draw it again.";
+        return done.Sketching is { } m ? done with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : done with { Refusal = said };
+    }
+
+    private static AppState AddHeldOrNot(AppState s, NodeId node, IReadOnlyList<string> lines, IReadOnlyList<(string Kind, Argument Value)> held)
+    {
         var entities = lines.Select(l => l.Split(' ')).Where(w => w.Length > 1 && SketchDrawing.Entities.Contains(w[0])).Select(w => w[1]).ToList();
         var dimensions = held.Select(h => h.Kind.Split('@') is [var kind, var n] && int.Parse(n, System.Globalization.CultureInfo.InvariantCulture) < entities.Count
             ? $"{kind} {entities[int.Parse(n, System.Globalization.CultureInfo.InvariantCulture)]}"
