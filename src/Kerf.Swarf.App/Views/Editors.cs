@@ -106,7 +106,7 @@ internal static class Editors
     /// can't read is said under them, naming the box, and nothing changes until all three read. A sketch's point, where
     /// it was drawn, has two, and takes numbers alone.
     /// </summary>
-    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Action<Argument> set, string name)
+    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Action<Func<Argument?, Argument?>> set, string name)
     {
         var point = current is Literal { Value: VectorValue };
         string[] axes = point ? ["x", "y"] : ["x", "y", "z"];
@@ -131,15 +131,15 @@ internal static class Editors
             grid.Children.Add(boxes[i]);
             Ui.OnCommit(boxes[i], () =>
             {
-                // Boxes left as shown change nothing; only what was typed is read again.
-                if (boxes.Select(b => b.Text ?? "").SequenceEqual(was))
-                {
-                    return;
-                }
-
-                var read = new List<Argument>();
+                // Boxes left as shown change nothing; only what was typed is read again, and only that is written.
+                var typed = new Dictionary<string, Argument>();
                 for (var k = 0; k < boxes.Length; k++)
                 {
+                    if ((boxes[k].Text ?? "") == was[k])
+                    {
+                        continue;
+                    }
+
                     var parsed = Expressions.ParseField(graph, node, boxes[k].Text ?? "", Dimension.Length);
                     var problem = parsed.Problem;
                     // A point is where the maker drew: a length (the reader has refused any other kind), kept in
@@ -155,20 +155,39 @@ internal static class Editors
                         return;
                     }
 
-                    read.Add(argument);
+                    typed[axes[k]] = argument;
+                }
+
+                if (typed.Count == 0)
+                {
+                    return;
                 }
 
                 Say(message, null);
-                Argument made = point
-                    ? new Literal(new VectorValue(((NumberValue)((Literal)read[0]).Value).Number, ((NumberValue)((Literal)read[1]).Value).Number, 0))
-                    : Literals.Vector(read[0], read[1], read[2]);
-                // Compared as a value, each number with its typed unit, never as text, which rounds.
-                if (!Literals.Same(made, current))
+                // What was typed, onto the vector as the state the change is made to holds it: a figure changed meanwhile
+                // in another box (by an assistant, a drag) stands. Where it is no longer a vector written in, onto what
+                // these boxes showed.
+                set(now =>
                 {
-                    set(made);
-                }
+                    Argument made = (point, now) switch
+                    {
+                        (true, Literal { Value: VectorValue v }) => new Literal(new VectorValue(
+                            typed.TryGetValue("x", out var x) ? Millimetres(x) : v.X, typed.TryGetValue("y", out var y) ? Millimetres(y) : v.Y, v.Z)),
+                        (false, Call c) when Literals.IsVector(c) => Literals.Vector(Axis(c, "x"), Axis(c, "y"), Axis(c, "z")),
+                        (true, _) => new Literal(new VectorValue(Millimetres(typed.GetValueOrDefault("x") ?? Read(0)), Millimetres(typed.GetValueOrDefault("y") ?? Read(1)), 0)),
+                        _ => Literals.Vector(typed.GetValueOrDefault("x") ?? Read(0), typed.GetValueOrDefault("y") ?? Read(1), typed.GetValueOrDefault("z") ?? Read(2)),
+                    };
+                    // Compared as a value, each number with its typed unit, never as text, which rounds.
+                    return Literals.Same(made, now) ? null : made;
+
+                    Argument Axis(Call c, string axis) => typed.TryGetValue(axis, out var a) ? a : c.Arguments.TryGetValue(axis, out var held) ? held : Read(Array.IndexOf(axes, axis));
+                });
             });
         }
+
+        // A box as it was shown, read: what an axis is where the state holds no vector to take it from.
+        Argument Read(int k) => Expressions.ParseField(graph, node, was[k], Dimension.Length).Argument ?? Literal.Number(0, NumberUnit.Millimetre);
+        static double Millimetres(Argument a) => ((NumberValue)((Literal)a).Value).Number;
 
         return new StackPanel { Spacing = 2, Children = { grid, message } };
     }

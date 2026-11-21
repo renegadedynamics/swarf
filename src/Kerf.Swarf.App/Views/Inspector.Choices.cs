@@ -215,12 +215,16 @@ public sealed partial class Inspector
     private Control ChoiceNodeEditor(Node node, Parameter p, Argument? argument)
     {
         var held = argument is Literal { Value: ChoiceValue { Of: not null } c } ? c : (ChoiceValue)p.Default!;
+        // What it holds as a state holds it: each change is made to that, never to the value this editor was built with,
+        // so what was changed meanwhile (an assistant's choice, its options) stands.
+        ChoiceValue Now(AppState s) =>
+            s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name) is Literal { Value: ChoiceValue { Of: not null } now } ? now : (ChoiceValue)p.Default!;
         var combo = new ComboBox { ItemsSource = held.Of, SelectedItem = held.Choice, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Edit.{p.Name}" };
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is string chosen && chosen != held.Choice)
             {
-                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(held with { Choice = chosen }), _store.Registry));
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(Now(s) with { Choice = chosen }), _store.Registry));
             }
         };
 
@@ -246,7 +250,10 @@ public sealed partial class Inspector
             }
 
             Say(problem, null);
-            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(next), _store.Registry));
+            // The options typed, with the choice as the state holds it now where they still offer it.
+            _store.Dispatch(s => Now(s).Choice is var choice && of.Contains(choice) && choice != next.Choice
+                ? Commands.SetArgument(s, node.Id, p.Name, new Literal(next with { Choice = choice }), _store.Registry)
+                : Commands.SetArgument(s, node.Id, p.Name, new Literal(next), _store.Registry));
         });
         return new StackPanel
         {
