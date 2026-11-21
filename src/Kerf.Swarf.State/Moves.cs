@@ -787,18 +787,50 @@ public static class Moves
             return (top, end);
         }
 
+        // Which of the block's nodes each uses, a node counted with everything in its blocks: from what each node in a
+        // subtree uses, looked up to the subtree it is in, rather than every pair of subtrees compared (the square of the
+        // block's size).
         var dependencies = new Dependencies(graph);
         var subtrees = nodes.Select(Subtree).ToList();
+        var position = new Dictionary<NodeId, List<int>>();
+        for (var v = 0; v < nodes.Count; v++)
+        {
+            foreach (var inner in subtrees[v])
+            {
+                (position.TryGetValue(inner, out var at) ? at : position[inner] = []).Add(v);
+            }
+        }
+
         var uses = new HashSet<int>[nodes.Count];
+        var usedBy = new List<int>[nodes.Count];
         for (var u = 0; u < nodes.Count; u++)
         {
-            uses[u] = [];
-            for (var v = 0; v < nodes.Count; v++)
+            (uses[u], usedBy[u]) = ([], []);
+        }
+
+        for (var u = 0; u < nodes.Count; u++)
+        {
+            foreach (var f in subtrees[u])
             {
-                if (u != v && Uses(dependencies, subtrees[u], subtrees[v]))
+                foreach (var g in dependencies.Uses(f))
                 {
-                    uses[u].Add(v);
+                    foreach (var v in position.GetValueOrDefault(g) ?? [])
+                    {
+                        if (u != v)
+                        {
+                            uses[u].Add(v);
+                        }
+                    }
                 }
+            }
+        }
+
+        // And the other way, each list in the block's order, as a walk down the block would find them.
+        for (var v = 0; v < nodes.Count; v++)
+        {
+            foreach (var u in uses[v])
+            {
+                usedBy[u].Add(v);
             }
         }
 
@@ -830,7 +862,7 @@ public static class Moves
         else
         {
             // Down: past the nearest node below that doesn't need them; what needs them between comes too.
-            var needing = Closure(mine, u => Enumerable.Range(0, nodes.Count).Where(v => uses[v].Contains(u)));
+            var needing = Closure(mine, u => usedBy[u]);
             needing.ExceptWith(mine);
             var past = Enumerable.Range(last + 1, nodes.Count - last - 1).FirstOrDefault(u => !needing.Contains(u), -1);
             if (past < 0)
@@ -1103,12 +1135,13 @@ public static class Moves
             return sketch;
         }
 
+        // What each node can see, asked of one Sight: a list of it made for every node cost the square of a block's size.
+        var sight = new Tree.Sight(graph);
         foreach (var node in Tree.AllNodes(graph))
         {
-            var visible = Tree.Visible(graph, node.Id).Select(v => v.Node.Id).ToHashSet();
             foreach (var target in Named(node.Arguments.Values))
             {
-                if (!visible.Contains(target) && graph.Find(target) is not null)
+                if (!sight.Sees(node.Id, target, owners: true) && graph.Find(target) is not null)
                 {
                     return $"{Called(names, node.Id)} uses {Called(names, target)}, which would be {(Below(graph, node.Id, target) ? "below it" : "out of its sight")}";
                 }
@@ -1233,9 +1266,6 @@ public static class Moves
 
         return ids;
     }
-
-    /// <summary>Whether any node in one subtree uses any in another.</summary>
-    private static bool Uses(Dependencies d, HashSet<NodeId> from, HashSet<NodeId> to) => from.Any(f => d.Uses(f).Overlaps(to));
 
     private static HashSet<int> Closure(IEnumerable<int> starts, Func<int, IEnumerable<int>> next)
     {

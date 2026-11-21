@@ -58,14 +58,19 @@ public static class References
     /// from the nearest group or list holding it that it can see. Null if there's no way: the target is inside an if, a
     /// switch, a loop or a sketch it isn't in, or a group's unnamed node, or the node's own owner.
     /// </summary>
-    public static Argument? Express(Graph graph, NodeId from, NodeId target, IReadOnlyList<PathStep> rest)
+    public static Argument? Express(Graph graph, NodeId from, NodeId target, IReadOnlyList<PathStep> rest) =>
+        Express(new Tree.Sight(graph), from, target, rest);
+
+    /// <summary><see cref="Express(Graph, NodeId, NodeId, IReadOnlyList{PathStep})"/>, seeing by a <see cref="Tree.Sight"/>
+    /// of the graph, shared by every reference written again in it.</summary>
+    public static Argument? Express(Tree.Sight sight, NodeId from, NodeId target, IReadOnlyList<PathStep> rest)
     {
-        var visible = Tree.Visible(graph, from).Where(v => !v.Owner).Select(v => v.Node.Id).ToHashSet();
+        var graph = sight.Graph;
         var steps = new List<PathStep>();
         var current = target;
         while (true)
         {
-            if (visible.Contains(current))
+            if (sight.Sees(from, current, owners: false))
             {
                 PathStep[] all = [.. steps, .. rest];
                 return all.Length == 0 ? new NodeReference(current) : new PathReference(new NodeReference(current), SchematiqList.Create(all));
@@ -107,6 +112,7 @@ public static class References
     {
         var lost = new List<(NodeId, NodeId)>();
         var graph = after;
+        var sight = new Tree.Sight(after);
         foreach (var node in Tree.AllNodes(after))
         {
             var changed = false;
@@ -139,7 +145,7 @@ public static class References
                         return argument; // its own owner: the running result, which moving doesn't rewrite
                     }
 
-                    if (Express(after, from, reached.Target, reached.Left) is { } written)
+                    if (Express(sight, from, reached.Target, reached.Left) is { } written)
                     {
                         return written;
                     }
