@@ -100,7 +100,7 @@ public static class ConstrainedSketches
 
             if (crossings.Count > 0)
             {
-                warnings.Add(Crossings.Warning(crossings, made.Faces().Count));
+                warnings.Add(Crossed(crossings, made, profile, loose, solution));
             }
 
             warnings.AddRange(Notice.Of(regions.Diagnostics));
@@ -113,16 +113,20 @@ public static class ConstrainedSketches
         }
         else if (profile.Count > 0)
         {
-            // No face: every curve is open. Said where a face looks meant: curves that cross as an outline would, or ends
-            // that nearly meet. A path whose ends are far apart, crossing nothing, is a path, and says nothing (decision 2).
-            // Crossing says why already: ends near one another as well (a grid's tails) would only add noise.
+            // No face: every curve is open. Said, in one warning, where a face looks meant: curves that cross as an outline
+            // would, ends that nearly meet, an end lying on a curve. A path whose ends are far apart, crossing and resting on
+            // nothing, is a path, and says nothing (decision 2). Beside crossings, ends near one another (a grid's tails, a
+            // millimetre apart) would only be noise, so only ends lying on a curve are said with them.
+            var held = input.Items.Where(i => i.Kind == "on" && i.References.Count >= 1).Select(i => i.References[0]).ToHashSet(StringComparer.Ordinal);
+            var openings = Crossings.Open(ordered, solution, held);
             if (crossings.Count > 0)
             {
-                warnings.Add(Crossings.Warning(crossings, faces: 0));
+                openings = openings with { Gaps = [] };
             }
-            else if (Crossings.Gaps(ordered, solution) is { Count: > 0 } gaps)
+
+            if (crossings.Count > 0 || openings.Any)
             {
-                warnings.Add(Crossings.Warning(gaps));
+                warnings.Add(Crossings.NoFace(crossings, openings));
             }
         }
 
@@ -131,6 +135,24 @@ public static class ConstrainedSketches
         // same sketch (Drawing.CSharp).
         var points = input.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
         return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
+    }
+
+    // Curves that cross in a sketch with faces: where each crossing is with an open curve and the faces are what they would
+    // be without the open curves (two short lines crossed inside a circle), nothing is said of faces changing; else that the
+    // faces are the areas between the crossings. The faces without the open curves are worked out only then: rarely, and
+    // only where curves cross.
+    private static Notice Crossed(IReadOnlyList<Crossings.Crossing> crossings, Sketch made, IReadOnlySet<string> profile, IReadOnlySet<string> loose,
+        SketchSolution solution)
+    {
+        if (crossings.All(c => loose.Contains(c.A) || loose.Contains(c.B)) &&
+            Faces(profile.Where(p => !loose.Contains(p)).ToHashSet(StringComparer.Ordinal), solution).TryGetValue(out var without) &&
+            without.Faces().Count == made.Faces().Count &&
+            Math.Abs(without.Faces().Sum(f => f.Area) - made.Faces().Sum(f => f.Area)) <= 1e-6 * Math.Max(1, made.Faces().Sum(f => f.Area)))
+        {
+            return Crossings.Helper(crossings, loose);
+        }
+
+        return Crossings.Cutting(crossings, made.Faces().Count);
     }
 
     /// <summary>An empty sketch: what a sketch with nothing drawn in it gives (D11).</summary>

@@ -24,8 +24,9 @@ public static class Crossings
     /// <summary>The warning for curves that cross where neither ends.</summary>
     public const string Code = "swarf.sketch-curves-cross";
 
-    /// <summary>The warning for a sketch with no face whose open ends nearly meet.</summary>
-    public const string EndsApartCode = "swarf.sketch-ends-apart";
+    /// <summary>The warning for a sketch with curves and no face where one looks meant: curves that cross, ends that nearly
+    /// meet, or an end lying on a curve.</summary>
+    public const string NoFaceCode = "swarf.sketch-no-face";
 
     // An end within this of a crossing is a join or a touch, not a crossing: the distance within which the text form takes
     // two ends drawn in the same place as joined (Drawing.LooseOf), far more than a solve leaves between joined ends.
@@ -33,9 +34,6 @@ public static class Crossings
 
     /// <summary>Two curves crossing at a point that is an end of neither.</summary>
     public sealed record Crossing(string A, string B, Point2D At);
-
-    /// <summary>Two open ends that nearly meet, joined to nothing, and how far apart they are.</summary>
-    public sealed record Gap(string A, string B, double Apart);
 
     // A line from P to Q, or an arc about C of radius R from angle S counter-clockwise through Sweep (a circle: 2π), with
     // the box round it.
@@ -166,87 +164,191 @@ public static class Crossings
 
     private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
-    /// <summary>
-    /// Open ends of the profile's lines and arcs, each joined to no other end, that nearly meet: closer than a fiftieth of
-    /// the drawing's size, so an outline left just open, not a path's two ends. The closest first.
-    /// </summary>
-    public static IReadOnlyList<Gap> Gaps(IEnumerable<string> profile, SketchSolution solution)
+    /// <summary>Two open ends that nearly meet, joined to nothing, how far apart they are, and whether they are one open
+    /// path's own start and finish (else the ends of two pieces).</summary>
+    public sealed record Gap(string A, string B, double Apart, bool OnePath);
+
+    /// <summary>An open end lying on another curve away from that curve's ends, and not held there: a T meant to close, or
+    /// what Trim leaves of a fixed curve (its new ends held where they are, not joined).</summary>
+    public sealed record Resting(string End, string Curve, Point2D At);
+
+    /// <summary>Why a sketch's open curves close nothing, besides crossing: ends that nearly meet, and ends that lie on a curve.</summary>
+    public sealed record Openings(IReadOnlyList<Gap> Gaps, IReadOnlyList<Resting> Resting)
     {
-        var ends = new List<(string Id, string Name, Point2D At)>();
-        foreach (var id in profile)
+        public bool Any => Gaps.Count > 0 || Resting.Count > 0;
+    }
+
+    /// <summary>
+    /// The open ends of the profile's lines and arcs, each joined to no other end and not held on a curve by an On
+    /// (<paramref name="held"/>, as the text form names ends: <c>a.end</c>), that nearly meet another (closer than a fiftieth
+    /// of the size of the curves themselves, so an outline left just open, not a path's two ends) or lie on another curve
+    /// away from its ends. The closest gaps first.
+    /// </summary>
+    public static Openings Open(IReadOnlyList<string> profile, SketchSolution solution, IReadOnlySet<string> held)
+    {
+        var curves = profile.Select(id => Of(id, solution.Entity(id))).OfType<Curve>().ToList();
+        var ends = new List<(Curve Curve, string Name, Point2D At)>();
+        foreach (var c in curves.Where(c => !c.Closed))
         {
-            switch (solution.Entity(id))
-            {
-                case SketchLine l:
-                    ends.Add((id, $"{id}.start", l.Start));
-                    ends.Add((id, $"{id}.end", l.End));
-                    break;
-                case SketchArc a:
-                    ends.Add((id, $"{id}.start", a.Start));
-                    ends.Add((id, $"{id}.end", a.End));
-                    break;
-            }
+            ends.Add((c, $"{c.Id}.start", c.P));
+            ends.Add((c, $"{c.Id}.end", c.Q));
         }
 
         if (ends.Count < 2)
         {
-            return [];
+            return new([], []);
         }
 
-        var size = Distance(new Point2D(ends.Min(e => e.At.X), ends.Min(e => e.At.Y)), new Point2D(ends.Max(e => e.At.X), ends.Max(e => e.At.Y)));
+        // Which ends are one path: a curve's own two, and ends drawn in one place.
+        var parent = Enumerable.Range(0, ends.Count).ToArray();
+        int Root(int k) => parent[k] == k ? k : parent[k] = Root(parent[k]);
+        for (var k = 0; k + 1 < ends.Count; k += 2)
+        {
+            parent[Root(k)] = Root(k + 1);
+        }
+
+        var joined = new bool[ends.Count];
+        for (var i = 0; i < ends.Count; i++)
+        {
+            for (var j = i + 1; j < ends.Count; j++)
+            {
+                if (Distance(ends[i].At, ends[j].At) <= AtEnd)
+                {
+                    (joined[i], joined[j]) = (true, true);
+                    parent[Root(i)] = Root(j);
+                }
+            }
+        }
+
+        // The size of the curves themselves, every one's box, so one arc drawn nearly round is measured by its circle.
+        var size = Distance(new Point2D(curves.Min(c => c.MinX), curves.Min(c => c.MinY)), new Point2D(curves.Max(c => c.MaxX), curves.Max(c => c.MaxY)));
         var near = size / 50;
-        var open = ends.Where(e => !ends.Any(o => o.Name != e.Name && Distance(o.At, e.At) <= AtEnd)).ToList();
+        var open = Enumerable.Range(0, ends.Count).Where(k => !joined[k] && !held.Contains(ends[k].Name)).ToList();
         var gaps = new List<Gap>();
         for (var i = 0; i < open.Count; i++)
         {
             for (var j = i + 1; j < open.Count; j++)
             {
+                var (a, b) = (ends[open[i]], ends[open[j]]);
                 // A line's own two ends never close it; an arc's can (an arc drawn nearly round).
-                var apart = Distance(open[i].At, open[j].At);
-                if (apart <= near && (open[i].Id != open[j].Id || solution.Entity(open[i].Id) is SketchArc))
+                var apart = Distance(a.At, b.At);
+                if (apart <= near && (!ReferenceEquals(a.Curve, b.Curve) || !a.Curve.IsLine))
                 {
-                    gaps.Add(new Gap(open[i].Name, open[j].Name, apart));
+                    gaps.Add(new Gap(a.Name, b.Name, apart, Root(open[i]) == Root(open[j])));
                 }
             }
         }
 
-        return [.. gaps.OrderBy(g => g.Apart)];
+        var resting = new List<Resting>();
+        foreach (var k in open)
+        {
+            var (curve, name, at) = ends[k];
+            if (curves.FirstOrDefault(c => !ReferenceEquals(c, curve) && On(c, at) && Inside(c, at)) is { } under)
+            {
+                resting.Add(new Resting(name, under.Id, at));
+            }
+        }
+
+        return new([.. gaps.OrderBy(g => g.Apart)], resting);
     }
 
-    /// <summary>
-    /// The warning for curves that cross, naming each pair and where (at most four, then how many more), with what it
-    /// means for the faces: with <paramref name="faces"/> of them, that they are the pieces between the crossings; with
-    /// none, that the curves are taken as open, so there is no face.
-    /// </summary>
-    public static Notice Warning(IReadOnlyList<Crossing> crossings, int faces)
+    // Whether a point lies on a curve's line or circle, to within what a solve leaves between joined points.
+    private static bool On(Curve c, Point2D p)
     {
-        const int shown = 4;
-        var said = string.Join("; ", crossings.Take(shown).Select(c => $"{c.A} crosses {c.B} at {At(c.At)}"));
-        var more = crossings.Count > shown ? $"; and {crossings.Count - shown} more" : "";
-        var meaning = faces > 0
-            ? $"A sketch's faces are split wherever its curves cross, so its {(faces == 1 ? "face is" : $"{faces} faces are")} the areas between the crossings, " +
-              "not one face of the outline as drawn."
-            : "Their ends aren't joined to anything, so the sketch takes them as open curves (a path) and makes no face.";
-        return new Notice(Code, $"Curves of the sketch cross where they aren't joined: {said}{more}. {meaning}")
+        if (!c.IsLine)
         {
-            Try = faces > 0
-                ? "If they shouldn't cross, move them apart (drag them, or change a dimension), or undo. If the pieces are what you want, trim the curves " +
-                  "at the crossings (Trim, X, in sketch mode) so each ends where it meets the other."
-                : "To make one face of the area they close, trim away the pieces past each crossing (Trim, X, in sketch mode: click each piece), so each " +
-                  "curve ends where it meets the next. Or add a Regions node after the sketch, which makes a face of every area the curves enclose.",
-            Where = [.. crossings.SelectMany(c => new[] { c.A, c.B }).Distinct(StringComparer.Ordinal).Select(Explain.Sketch)],
+            return Math.Abs(Distance(p, c.C) - c.R) <= AtEnd;
+        }
+
+        var (dx, dy) = (c.Q.X - c.P.X, c.Q.Y - c.P.Y);
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        return length > AtEnd && Math.Abs((p.X - c.P.X) * dy - (p.Y - c.P.Y) * dx) / length <= AtEnd;
+    }
+
+    private const int Shown = 4;
+
+    private static string Listed(IReadOnlyList<Crossing> crossings) =>
+        string.Join("; ", crossings.Take(Shown).Select(c => $"{c.A} crosses {c.B} at {At(c.At)}")) +
+        (crossings.Count > Shown ? $"; and {crossings.Count - Shown} more" : "");
+
+    private static IReadOnlyList<Place> Places(IEnumerable<string> ids) => [.. ids.Distinct(StringComparer.Ordinal).Select(Explain.Sketch)];
+
+    /// <summary>
+    /// The warning for curves that cross in a sketch with faces, where the crossings cut its faces: which cross and where,
+    /// that its faces are the areas the curves enclose between the crossings, how many, and what a maker can do.
+    /// </summary>
+    public static Notice Cutting(IReadOnlyList<Crossing> crossings, int faces) =>
+        new(Code, $"Curves of the sketch cross where they aren't joined: {Listed(crossings)}. Its faces are the areas the curves enclose between the " +
+                  $"crossings: {faces} {(faces == 1 ? "face" : "faces")}.")
+        {
+            Try = "If those are the areas you want, leave it as it is. If not: move the curves apart (drag them, or change a dimension); make a helper " +
+                  "line Construction (select it and choose Construction); or trim away the piece you don't want (Trim, X, in sketch mode).",
+            Where = Places(crossings.SelectMany(c => new[] { c.A, c.B })),
+        };
+
+    /// <summary>
+    /// The warning for curves that cross in a sketch with faces, where each crossing is with an open curve that encloses
+    /// nothing and the faces are as drawn: nothing is said of faces changing, as none did.
+    /// </summary>
+    public static Notice Helper(IReadOnlyList<Crossing> crossings, IReadOnlySet<string> open)
+    {
+        var helpers = crossings.SelectMany(c => new[] { c.A, c.B }).Where(open.Contains).Distinct(StringComparer.Ordinal).ToList();
+        var them = helpers.Count == 1 ? $"{helpers[0]} is an open curve" : $"{string.Join(" and ", helpers)} are open curves";
+        return new Notice(Code, $"Curves of the sketch cross where they aren't joined: {Listed(crossings)}. {them}, enclosing nothing, so the faces are as " +
+                                "drawn, and the open curves are kept beside them.")
+        {
+            Try = $"If {(helpers.Count == 1 ? "it's a helper line" : "they're helper lines")}, make {(helpers.Count == 1 ? "it" : "them")} Construction (select " +
+                  "and choose Construction), and this goes. If meant to be part of an outline, join the ends to it.",
+            Where = Places(crossings.SelectMany(c => new[] { c.A, c.B })),
         };
     }
 
-    /// <summary>The warning for a sketch with no face whose open ends nearly meet, naming the closest (at most four).</summary>
-    public static Notice Warning(IReadOnlyList<Gap> gaps)
+    /// <summary>
+    /// The one warning for a sketch with curves and no face where one looks meant: each way its curves fail to close, with
+    /// its curves and place (curves that cross, ends that nearly meet, an end lying on a curve), and what works for each.
+    /// </summary>
+    public static Notice NoFace(IReadOnlyList<Crossing> crossings, Openings openings)
     {
-        var said = string.Join("; ", gaps.Take(4).Select(g => $"{g.A} and {g.B} are {Mm(g.Apart)} apart"));
-        return new Notice(EndsApartCode, $"The sketch has no face: {said}, not joined, so its outline doesn't close. A face is made only where curves are joined end to end.")
+        var why = new List<string>();
+        var tries = new List<string>();
+        if (crossings.Count > 0)
         {
-            Try = "Drag one end onto the other (it snaps there and joins), or select both ends and choose Coincident. If it's a path to sweep along, " +
-                  "not an outline, this doesn't matter.",
-            Where = [.. gaps.Take(4).SelectMany(g => new[] { Owner(g.A), Owner(g.B) }).Distinct(StringComparer.Ordinal).Select(Explain.Sketch)],
+            why.Add($"{Listed(crossings)}, where neither ends");
+            tries.Add("Where curves cross, trim back to the crossing (Trim, X, in sketch mode: click each piece past it) so the ends meet.");
+        }
+
+        if (openings.Gaps.Count > 0)
+        {
+            why.Add(string.Join("; ", openings.Gaps.Take(Shown).Select(g => $"{g.A} and {g.B} are {Mm(g.Apart)} apart, not joined")));
+            tries.Add("Where ends are apart, join them: drag one onto the other (it snaps there and joins), or select both and choose Coincident.");
+            if (openings.Gaps.Any(g => g.OnePath))
+            {
+                tries.Add("If it's a path to sweep along, not an outline, its own start and finish needn't meet.");
+            }
+
+            if (openings.Gaps.Any(g => !g.OnePath))
+            {
+                tries.Add("A path to sweep along must join end to end too: Sweep refuses pieces that don't.");
+            }
+        }
+
+        if (openings.Resting.Count > 0)
+        {
+            why.Add(string.Join("; ", openings.Resting.Take(Shown).Select(r => $"{r.End} lies on {r.Curve} at {At(r.At)}, away from its ends, and isn't joined to it")));
+            tries.Add("Where an end lies on a curve, trim away the piece of that curve past it (Trim, X, in sketch mode), so the two end where they meet.");
+        }
+
+        if (crossings.Count > 0 || openings.Resting.Count > 0)
+        {
+            tries.Add("Or add a Regions node after the sketch, which makes a face of every area the curves enclose, as they are.");
+        }
+
+        return new Notice(NoFaceCode, $"The sketch has no face: a face is made where curves join end to end into an outline, and these don't: {string.Join("; ", why)}.")
+        {
+            Try = string.Join(" ", tries),
+            Where = Places(crossings.SelectMany(c => new[] { c.A, c.B })
+                                    .Concat(openings.Gaps.Take(Shown).SelectMany(g => new[] { Owner(g.A), Owner(g.B) }))
+                                    .Concat(openings.Resting.Take(Shown).SelectMany(r => new[] { Owner(r.End), r.Curve }))),
         };
 
         static string Owner(string end) => end[..end.LastIndexOf('.')];
@@ -254,6 +356,7 @@ public static class Crossings
 
     private static string At(Point2D p) => $"({Mm(p.X)}, {Mm(p.Y)})";
 
-    // A length to the thousandth of a millimetre, never "-0".
+    // A length to the thousandth of a millimetre, never "-0". Always millimetres, as every message of Swarf's and Kerf's
+    // puts a length into words (a document's unit is the inspector's, not the messages').
     private static string Mm(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture) + " mm";
 }
