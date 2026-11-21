@@ -117,9 +117,15 @@ public sealed record Told
     /// step that passed it over already.</summary>
     public IReadOnlyList<NodeId> Passing { get; init; } = [];
 
+    /// <summary>The sketches the edit solved afresh against the model as it now is (D11, C20): each had model edges that
+    /// had moved since it was last drawn and didn't follow them there, so the edit stored the drawing as it was with its
+    /// model edges where they now are, and from there it is solved in one go, from a drawing made against another model.
+    /// Said once, by this edit, as what is held to its model edges may have landed on another side of them.</summary>
+    public IReadOnlyList<NodeId> Afresh { get; init; } = [];
+
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0;
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -289,6 +295,11 @@ public static class Telling
         }
 
         // Never in a question, so said whether or not the edit was asked about.
+        if (Afresh(graph, told) is { } afresh)
+        {
+            sentences.Add(afresh);
+        }
+
         if (Parameters(graph, told) is { } order)
         {
             sentences.Add(order);
@@ -352,6 +363,15 @@ public static class Telling
 
         return $"Nothing uses {Listed([.. unused.Select(name)])}.";
     }
+
+    /// <summary>The sketches an edit solved afresh against the model as it now is (<see cref="Told.Afresh"/>), said once:
+    /// "holes has been solved afresh against the model as it now is: …"; null if there are none.</summary>
+    public static string? Afresh(Graph graph, Told told) =>
+        told.Afresh.Count == 0 ? null
+            : $"{Listed([.. told.Afresh.Select(id => Name(graph, id))]).Replace(" or ", " and ", StringComparison.Ordinal)} " +
+              $"{(told.Afresh.Count == 1 ? "has" : "have")} been solved afresh against the model as it now is, in one go, from a drawing made against the model as it " +
+              $"was: {(told.Afresh.Count == 1 ? "its model edges had" : "their model edges had")} moved since it was last drawn, and it couldn't follow them there. " +
+              "What is held to a model edge may have landed on another side of it: look.";
 
     /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
     /// holes, length."; null if the edit left their order alone.</summary>

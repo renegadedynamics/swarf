@@ -430,6 +430,58 @@ public static partial class SketchCommands
         return (graph, null);
     }
 
+    /// <summary>
+    /// The sketches an edit solved afresh against the model as it now is (D11, C20; <see cref="Told.Afresh"/>): each whose
+    /// model edges' stored places the edit changed, where the sketch as it was before the edit didn't follow them to where
+    /// the model now puts them (it doesn't solve against the model as it now is, <see cref="Snapshot"/>), so the edit stored
+    /// the drawing as it was beside them. From there it is solved in one go, from a drawing made against another model.
+    /// </summary>
+    public static IReadOnlyList<NodeId> Afresh(AppState s, Graph graph)
+    {
+        var afresh = new List<NodeId>();
+        var before = s.Graph.EveryNode().Where(n => n.Operation == Flow.Sketch).ToDictionary(n => n.Id);
+        foreach (var after in graph.EveryNode().Where(n => n.Operation == Flow.Sketch))
+        {
+            if (!before.TryGetValue(after.Id, out var was) || ReferenceEquals(was, after) || !SketchNodes.NodesOf(was).Any(ModelEdges.Is) || !Replaced(was, after) ||
+                Solves(s, was))
+            {
+                continue;
+            }
+
+            afresh.Add(after.Id);
+        }
+
+        return afresh;
+
+        // Whether a model edge's stored place was written anew: moved from where it was stored before.
+        static bool Replaced(Node before, Node after)
+        {
+            var was = SketchNodes.NodesOf(before).Where(ModelEdges.Is).ToDictionary(n => n.Id);
+            return SketchNodes.NodesOf(after).Where(ModelEdges.Is).Any(e => was.TryGetValue(e.Id, out var o) &&
+                ModelEdges.Projection.Stored(o) is not null &&
+                ModelEdges.StoredArguments.Any(a => !Equals(o.Arguments.GetValueOrDefault(a), e.Arguments.GetValueOrDefault(a))));
+        }
+    }
+
+    // Whether a sketch solves against the model as it now is, as its snapshot is brought up to date (Snapshot): its model
+    // edges where they are known, and the sketch followed to them. The same follow Snapshot made, kept, not a second.
+    private static bool Solves(AppState s, Node sketch)
+    {
+        var edges = new Dictionary<NodeId, Value>();
+        foreach (var edge in SketchNodes.NodesOf(sketch).Where(ModelEdges.Is))
+        {
+            if (Known(s, sketch, edge) is not { } known)
+            {
+                return true; // not known: nothing was stored afresh
+            }
+
+            edges[edge.Id] = known;
+        }
+
+        return SketchInput.Of(sketch, SketchText.Writer(s.Graph), edges.GetValueOrDefault).Input is { } input &&
+               input.Solve(SketchText.Values(Seen(s), sketch)) is { Sketch: not null, Solved: { } solved } && solved.TryGetValue(out _);
+    }
+
     // Whether an edit's sketch was brought up to date already (through Redrawn): its model edges' places are each as the
     // edit stored them anew, or none had one to bring up to date.
     private static bool Refreshed(Node before, Node after)

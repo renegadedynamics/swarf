@@ -92,6 +92,13 @@ public static class Commands
 
         graph = inStep;
 
+        // A sketch the edit stored afresh against the model as it now is (it didn't follow its model edges there, so its
+        // drawing is stored as it was beside them where they now are) is said, once, by this edit (D11, C20).
+        if (SketchCommands.Afresh(s, graph) is { Count: > 0 } afresh)
+        {
+            told = (told ?? new Told()) with { Afresh = afresh };
+        }
+
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);

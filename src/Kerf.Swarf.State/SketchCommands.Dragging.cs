@@ -15,13 +15,15 @@ public static partial class SketchCommands
     /// <summary>
     /// What a press at a point grabs, in sketch mode with the select tool: the nearest point within the tolerance (a
     /// line's end, a centre, a point), else the nearest entity's points (a line's two ends; a circle's centre; an
-    /// arc's centre and ends), which move together. Null if there's nothing there.
+    /// arc's centre and ends), which move together. Null if there's nothing there. Where the sketch doesn't solve as it now
+    /// is, nothing can be dragged (Kerf drags from an answer): a press on something is a grab that moves nothing, and
+    /// letting it go having moved says why (<see cref="SketchGrab.Refused"/>), never a press that does nothing and says
+    /// nothing.
     /// </summary>
     public static SketchGrab? Grab(AppState s, Point2D at, double tolerance)
     {
         // Nothing to grab on a plane that isn't known yet: the press couldn't be read on it (Click).
-        if (s.Sketching is not { Tool: SketchTool.Select } m || Frame(s, m.Node) is null || SketchView.Of(s, m.Node) is not { } view ||
-            view.State.StartsWith("Not solved", StringComparison.Ordinal))
+        if (s.Sketching is not { Tool: SketchTool.Select } m || Frame(s, m.Node) is null || SketchView.Of(s, m.Node) is not { } view)
         {
             return null;
         }
@@ -38,8 +40,16 @@ public static partial class SketchCommands
             : [];
         return points.Count == 0
             ? null
-            : new SketchGrab(m.Node, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution);
+            : new SketchGrab(m.Node, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution)
+            {
+                Refused = view.Failed ? NotDragged : null,
+            };
     }
+
+    /// <summary>What letting go of a drag in a sketch that doesn't solve says: why nothing moved, and what to do.</summary>
+    public const string NotDragged = "Nothing was dragged: the sketch doesn't solve as it now is, and a drag moves the sketch from an answer, which it hasn't got. " +
+                                     "Put right what its error says first (the line under the sketch): change a dimension's value, or delete what is in conflict. " +
+                                     "Drawing, typing and deleting still work.";
 
     /// <summary>
     /// One step of a drag: the grabbed points pulled after the pointer, from the last step's solution (as Kerf's drag is
@@ -48,6 +58,11 @@ public static partial class SketchCommands
     /// </summary>
     public static SketchGrab DragTo(SketchGrab grab, Point2D to)
     {
+        if (grab.Refused is not null)
+        {
+            return grab;
+        }
+
         var (dx, dy) = (to.X - grab.At.X, to.Y - grab.At.Y);
         var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy))).ToList();
         var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
@@ -62,6 +77,11 @@ public static partial class SketchCommands
     /// </summary>
     public static AppState Drop(AppState s, SketchGrab grab, Point2D? at = null, double tolerance = 0, bool snapping = false)
     {
+        if (grab.Refused is { } why)
+        {
+            return s.Sketching is { } m ? Said(s, m, why, problem: true) : s with { Refusal = why };
+        }
+
         if (Unmoved(grab.First, grab.Solution))
         {
             return s;

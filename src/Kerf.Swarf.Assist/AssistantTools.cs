@@ -620,6 +620,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.Add(order);
         }
 
+        // As the app says it: a sketch this call stored afresh against the model as it now is.
+        if (Telling.Afresh(Graph, told) is { } afresh)
+        {
+            lines.Add(afresh);
+        }
+
         return string.Concat(lines.Select(l => l + "\n"));
     }
 

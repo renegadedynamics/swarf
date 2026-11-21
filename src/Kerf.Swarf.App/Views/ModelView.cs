@@ -82,6 +82,11 @@ public sealed partial class ModelView : UserControl
         }
 
         _dragTo = null;
+        if (grab.Refused is not null)
+        {
+            return; // nothing moves: letting go says why
+        }
+
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));

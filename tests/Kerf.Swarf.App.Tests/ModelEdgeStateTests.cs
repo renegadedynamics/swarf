@@ -384,6 +384,65 @@ public sealed class ModelEdgeStateTests
     }
 
     [Fact]
+    public async Task The_edit_that_solves_a_sketch_afresh_against_the_model_as_it_now_is_says_so_once()
+    {
+        // The review's case: the hole fixed at (−20, −10) and held 10 mm from the left edge, the plate made 140, so the sketch
+        // doesn't follow its edge there and has no answer. The maker draws a circle c at (−60, 10): it goes through (never
+        // stuck), storing the drawing as it was beside the edge where it now is, and from there the sketch is solved in one go
+        // from a drawing made against another model. That edit says so; the next says nothing more of it.
+        var (store, _, sketch, _) = await NotSolvingOnAGrownPlate();
+        var error = Assert.IsType<ErrorValue>(store.State.ResultOf(sketch));
+        Assert.Equal(ConstrainedSketches.NotFollowed, error.Code);
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-60, 10), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-57, 10), 0.5, snapping: false, adding: false));
+        Assert.Contains(SketchNodes.NodesOf(store.State.Graph[sketch]), n => n.Operation == "geometry.circle" && n.Name != "h1");
+        var told = Assert.IsType<Told>(store.State.Told);
+        Assert.Equal([sketch], told.Afresh);
+        var said = Telling.Text(store.State.Graph, Registry, told);
+        Assert.Equal("holes has been solved afresh against the model as it now is, in one go, from a drawing made against the model as it was: its model edges " +
+                     "had moved since it was last drawn, and it couldn't follow them there. What is held to a model edge may have landed on another side of it: look.", said);
+
+        // Drawn again, nothing is stored afresh: the snapshot is of the model as it now is already.
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-50, 10), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-48, 10), 0.5, snapping: false, adding: false));
+        Assert.True(store.State.Told is null || store.State.Told.Afresh.Count == 0 || ReferenceEquals(store.State.Told, told));
+    }
+
+    [Fact]
+    public async Task A_press_that_cant_drag_in_a_sketch_that_doesnt_solve_says_why_when_let_go()
+    {
+        // The sketch has no answer, so nothing can be dragged (Kerf drags from an answer): a press on the hole is a grab that
+        // moves nothing, and letting it go having moved says why and what to do, never nothing at all.
+        var (store, _, _, _) = await NotSolvingOnAGrownPlate();
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select));
+        // Pressed on the hole's centre where the view shows it (where Kerf's solve stopped, drawn as failed).
+        var at = Assert.IsType<SketchView>(SketchView.Of(store.State, store.State.Sketching!.Node)).Solution.Position("h1.center");
+        var grab = Assert.IsType<SketchGrab>(SketchCommands.Grab(store.State, at, 0.5));
+        Assert.Equal(SketchCommands.NotDragged, grab.Refused);
+        var to = new Kerf.Geometry.Point2D(at.X + 10, at.Y);
+        var dragged = SketchCommands.DragTo(grab, to);
+        Assert.Same(grab, dragged);
+        var before = store.State.Graph;
+        store.Dispatch(s => SketchCommands.Drop(s, dragged, to, 0.5));
+        Assert.Same(before, store.State.Graph);
+        Assert.Equal(SketchCommands.NotDragged, store.State.Sketching!.Said!.Text);
+        Assert.True(store.State.Sketching.Said.Problem);
+        Assert.StartsWith("Nothing was dragged: the sketch doesn't solve as it now is", SketchCommands.NotDragged, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_sketch_that_cant_follow_is_shown_failed_in_sketch_mode_with_its_own_words_and_nothing_throws()
+    {
+        // The view's solve and the snapshot follow the sketch as the evaluation does (one follow, shared): neither throws on
+        // a sketch whose following stops, and the view says why in following's words.
+        var (store, _, sketch, _) = await NotSolvingOnAGrownPlate();
+        var view = Assert.IsType<SketchView>(SketchView.Of(store.State, sketch));
+        Assert.True(view.Failed);
+        Assert.NotNull(SketchCommands.Snapshot(store.State, sketch));
+        Assert.Contains("The sketch couldn't follow its model edges to where they now are", view.State, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_second_circle_drawn_at_once_after_the_first_is_not_refused_while_the_model_is_worked_out()
     {
         // The third review: after one circle, the next was refused, "the model is still being worked out", constantly on a
