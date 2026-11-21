@@ -166,6 +166,11 @@ public sealed class SketchDeletingTests
             .Append((store.State.ResultOf(node.Id) as ErrorValue)?.Message ?? ""));
         Assert.True(problems.Contains("The length of bottom", StringComparison.Ordinal), problems);
         Assert.DoesNotContain("node 1,", problems, StringComparison.Ordinal);
+        // The sketch's own problem names each dimension left without its value, not only the first; so does its drawing's.
+        var own = (store.State.ResultOf(node.Id) as ErrorValue)?.Message ?? "";
+        Assert.True(own.Contains("The length of bottom: ", StringComparison.Ordinal) && own.Contains("The length of top: ", StringComparison.Ordinal), own);
+        Assert.Equal("2 dimensions' values are missing: the length of bottom and the length of top, as width was deleted. Give each a value, or undo the delete.",
+            SketchNodes.Text(Sketch(store.State)).Problem);
     }
 
     [Fact]

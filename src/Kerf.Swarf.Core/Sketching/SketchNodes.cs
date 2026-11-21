@@ -368,8 +368,8 @@ public static partial class SketchNodes
                     break;
                 // Its value went with what it used (a Number or a named dimension deleted): said by what it measures, as the
                 // question before the delete said it, and what went.
-                case Missing gone:
-                    return (null, $"{(node.Name is { } own ? own : Capital(Called(sketch, node)))}'s value is missing: {gone.Deleted} {gone.Gone}. Give it a value, or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.");
+                case Missing:
+                    return (null, MissingValues(sketch, [node]));
                 default:
                     return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
@@ -1088,9 +1088,18 @@ public static partial class SketchNodes
             return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
-        if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
+        // Every dimension whose value failed is named, in the sketch's order, not only the first (a delete that took a
+        // Number two dimensions used leaves both without a value): the first, then up to three more of those that failed
+        // themselves (not those that only didn't run because something before them failed), then how many beyond.
+        var order = nodes.Select((n, i) => (n.Id, i)).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().i);
+        var bad = values.Where(v => v.Value is ErrorValue).Select(v => (Id: v.Key, Error: (ErrorValue)v.Value))
+                        .OrderBy(v => order.GetValueOrDefault(v.Id, int.MaxValue)).ThenBy(v => v.Id.Value, StringComparer.Ordinal).ToList();
+        if (bad.Count > 0)
         {
-            return Failed(failed.Key, bad, "dimensions");
+            var others = bad.Skip(1).Where(b => !b.Error.IsNotRun).ToList();
+            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Error.Message}")) +
+                       (others.Count > MoreNamed ? $" And {others.Count - MoreNamed} more of its dimensions have no value." : "");
+            return Failed(bad[0].Id, bad[0].Error, "dimensions", more.Length == 0 ? null : more);
         }
 
         // What a model edge says travels with the sketch, and with what is made from it (C24: said once, at the model edge,
@@ -1330,6 +1339,40 @@ public static partial class SketchNodes
 
     private static string Listed(IReadOnlyList<string> names) =>
         names.Count == 1 ? Capital(names[0]) : $"{Capital(string.Join(", ", names.Take(names.Count - 1)))} and {names[^1]}";
+
+    // How many more a sketch's problem names after the first, where several of its dimensions have no value; beyond them,
+    // it says how many.
+    private const int MoreNamed = 3;
+
+    /// <summary>
+    /// What a sketch says where dimensions' values are missing (each's source was deleted, or couldn't come with a paste):
+    /// one by what it measures, as the question before the delete said it; several, each named, the first four and then how
+    /// many more, and what went. Null for none.
+    /// </summary>
+    internal static string? MissingValues(IEnumerable<Node> sketch, IReadOnlyList<Node> dimensions)
+    {
+        var gone = dimensions.Select(d => (Called: d.Name ?? Called(sketch, d), Missing: (Missing)d.Arguments["value"])).ToList();
+        if (gone.Count == 0)
+        {
+            return null;
+        }
+
+        string Undo(IEnumerable<Missing> missing) => missing.All(m => m.Gone == Missing.WasDeleted) ? "the delete" : missing.All(m => m.Gone != Missing.WasDeleted) ? "the paste" : "the delete and the paste";
+        if (gone.Count == 1)
+        {
+            var (called, missing) = gone[0];
+            return $"{Capital(called)}'s value is missing: {missing.Deleted} {missing.Gone}. Give it a value, or undo {Undo([missing])}.";
+        }
+
+        var named = gone.Take(MoreNamed + 1).ToList();
+        var causes = gone.Select(g => $"{g.Missing.Deleted} {g.Missing.Gone}").Distinct(StringComparer.Ordinal).ToList();
+        // One cause said once ("width was deleted"); several, each beside the dimension it took the value of.
+        var list = causes.Count == 1 ? named.Select(g => g.Called).ToList() : named.Select(g => $"{g.Called} ({g.Missing.Deleted} {g.Missing.Gone})").ToList();
+        var listed = gone.Count > named.Count
+            ? $"{string.Join(", ", list)} and {gone.Count - named.Count} more"
+            : $"{string.Join(", ", list.Take(list.Count - 1))} and {list[^1]}";
+        return $"{gone.Count} dimensions' values are missing: {listed}{(causes.Count == 1 ? $", as {causes[0]}" : "")}. Give each a value, or undo {Undo(gone.Select(g => g.Missing))}.";
+    }
 
     private static string Capital(string text) => text.Length > 0 && text.StartsWith("the ", StringComparison.Ordinal) ? "T" + text[1..] : text;
 
