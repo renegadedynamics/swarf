@@ -512,6 +512,8 @@ public sealed class ProblemsPanel : UserControl
 
             Rebuild();
         };
+        // Every stop of the list is a row of it: the arrows move between them, and Enter, Space and Esc are the list's.
+        fold.AboutTheNode(KeyUse.Moving | KeyUse.Press | KeyUse.Escape);
         _keys.Add(fold);
         var entry = new StackPanel { Children = { row, fold } };
         if (open)
@@ -527,6 +529,7 @@ public sealed class ProblemsPanel : UserControl
                 ToolTip.SetTip(waiting, "Select it");
                 waiting.Click += (_, _) => _store.Dispatch(st => Go(st, id));
                 entry.Children.Add(waiting);
+                waiting.AboutTheNode(KeyUse.Moving | KeyUse.Press | KeyUse.Escape);
                 _keys.Add(waiting);
             }
         }
