@@ -83,18 +83,26 @@ part of the sketch's faces.
 
 When the part changes, the sketch doesn't jump to where the model edges now are: it follows them there in steps, as
 it follows your pointer when you drag something, so everything held to them comes along the way you'd expect, on the
-side you drew it. If something you measured goes across what you measured it from on the way, or a circle you drew
-inside another is now round it, the sketch warns, and names what. If it can't get there at all (a rib held to two
-edges that come closer than it fits, or something held where it can't be), the sketch has no answer: its error says
-how far it got and what it was following. Open the sketch and put it right. Any change you make there stores the
-sketch as it then is; where it couldn't follow, that change solves it afresh against the part as it now is, and says
-so, as what you held to a model edge may have landed on another side of it: look.
+side you drew it. If the same change also changes the sketch's own sizes (a parameter that makes the plate longer and
+a rib on it longer with it), the sizes go along with the edges, as one change. If something you measured goes across
+what you measured it from on the way, or a circle you drew inside another is now round it, or part of the sketch turns
+over on the way (a rib held between two edges that come closer than its length now runs the other way, its start past
+its end), the sketch warns, and names what and where it now is. If it can't get there at all (something held where it
+can't be), the sketch has no answer: its error says how far it got and what it was following. Open the sketch and edit
+it: that solves it afresh against the part as it now is, and says so; then look at where things landed, as what you
+held to a model edge may have landed on another side of it. Any change you make there stores the sketch as it then is.
+
+Following can't tell apart two places closer together than a hundredth of a millimetre, and it watches only for what
+it names above. A hole held by its distance from a point has two places it could be, one either side, and so has a
+point held on a circle where it crosses something else; nothing tells which but following itself. If a sketch's two
+places are that close, or a part moves a long way under such a hole, look.
 
 A line's **start** is, when you make it, its end further left on the sketch (the lower end, if it runs straight up the
 sketch); after that, it's the end that keeps the edge running the way it ran when you last drew in the sketch,
 whichever way the part's edge happens to run, so `edge1.start` stays the same end when you add a fillet elsewhere or
 the part moves. An edge can't tell a small turn from a large one the other way, so if the part turns the edge by more
-than 45°, the edge says its ends may have changed places, until you next draw in the sketch. Turned by more than
+than 45°, the edge says its ends may have changed places, and that anything held to it or measured from it may now
+be at its other end or on its other side, until you next draw in the sketch. Turned by more than
 135°, nothing can tell at all: a turn of 150° looks like one of 30° the other way, and a half turn like none, so the
 ends are taken the other way round, and only the selector says anything (where it now selects an edge that has
 moved). If you turn a part a long way under a sketch held to the ends of its edges, look at the sketch.

@@ -307,7 +307,8 @@ nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf
 constraints and dimensions refer to it and its points as to any entity's. A line's `start` is the end that keeps it
 running within a quarter turn of the way it ran from its stored `start` to its stored `end`, or, with nothing stored,
 its end with the smaller x (the smaller y where it is upright), whichever way the model's edge runs; turned more than
-45° it warns that its ends may have changed places; turned by more than 135° it can't tell at all (a turn of 150° looks
+45° it warns that its ends may have changed places, and that anything held to or measured from it may now be at its
+other end or on its other side; turned by more than 135° it can't tell at all (a turn of 150° looks
 like one of 30° the other way, a half turn like none), and Kerf 0.9.0 gives nothing that could (D11). Where it was is
 half of the sketch's snapshot, written only with the drawing's positions, of one moment, by one function
 (`SketchNodes.WithPositions`). An edit reaches it by one of two paths: every edit that writes a stored position on
@@ -315,8 +316,10 @@ purpose goes through `SketchCommands.Redrawn`, which brings the whole snapshot u
 `SketchCommands.InStep` (from `Commands.Edit`) does the same for an edit that wrote a sketch's positions any other way
 (a node of it duplicated, pasted, moved or added from the palette), laying what the edit changed over the snapshot
 brought up to date. Where a model edge is now somewhere else than the snapshot has it, the sketch follows it there step
-by step, as it follows a drag, each step's solve started where the steps before predict, and says what it met on the
-way that might be wrong; where it can't get there, the sketch has no answer, which is its error (`SketchFollow`; C20).
+by step, as it follows a drag, its dimensions' values going evenly with it from what the drawing gives them to what they
+now are (one change, one path), each step's solve started where the steps before predict, and says what it met on the
+way that might be wrong (a side gone across, a part turned over on an unbroken path); where it can't get there, the
+sketch has no answer, which is its error (`SketchFollow`; C20).
 It is no part of
 the faces, never construction, and never moved, trimmed, extended or filleted.
 The text form writes `model-edge edge1` and keeps it by name; it can't make one, as the edge is the graph's selector.

@@ -137,8 +137,9 @@ public static class ConstrainedSketches
     /// <summary>The codes of what a sketch says of following its model edges (C20, D11; <see cref="SketchFollow"/>): a
     /// relation's side changed on the way (a point gone to the other side of a model edge, a line or the origin, measured
     /// by a driven dimension; an angle turning the other way; a circle touching another now round it, where it was drawn
-    /// inside), a warning; and, each the sketch's error with no answer, part of it turned over, or jumped, at a step that
-    /// couldn't be made smaller, or following not finished (too many solves, or no answer part way).</summary>
+    /// inside), a warning; part of it turned over on the way on an unbroken path (a line now running the other way), a
+    /// warning; and, each the sketch's error with no answer, an answer not where it was predicted at a step that couldn't be
+    /// made smaller, or following not finished (too many solves, or no answer part way).</summary>
     public const string SideChanged = SketchFollow.SideChanged, FollowFlipped = SketchFollow.Flipped, FollowJumped = SketchFollow.Jumped,
                         NotFollowed = SketchFollow.NotFollowed;
 

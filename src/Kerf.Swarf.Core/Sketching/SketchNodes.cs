@@ -71,9 +71,10 @@ public static partial class SketchNodes
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
         [ModelEdges.Kind] = ("Model edge", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
                                            "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
-                                           "changes, and the sketch follows it there step by step, as it follows a drag; something gone across what it " +
-                                           "is measured from on the way is a warning, and where the sketch can't follow it there (something can't fit, " +
-                                           "or there is no answer on the way) the sketch has none, which is its error. It isn't part of the sketch's " +
+                                           "changes, and the sketch follows it there step by step, as it follows a drag, its values going with it; " +
+                                           "something gone across what it is measured from on the way, or turned over on the way (a line now running " +
+                                           "the other way), is a warning, and where the sketch can't follow it there (there is no answer on the way) " +
+                                           "the sketch has none, which is its error. It isn't part of the sketch's " +
                                            "faces. A line's start is the end that keeps it running within a quarter turn of the way it ran when the " +
                                            "sketch was last drawn, whichever way the model's edge runs, and it warns where it has turned more than 45°; " +
                                            "turned more than 135°, nothing can tell (a turn of 150° looks like one of 30° the other way, a half turn " +

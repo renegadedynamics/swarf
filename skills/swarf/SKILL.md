@@ -260,10 +260,12 @@ radius left = 8 mm                            # or a value written here
   an angle (an ellipse) or edge-on, or a selector of more or fewer than one edge is the model edge's error where
   something is held to it (a warning where nothing is); a selector that now selects another edge warns once, at the
   model edge, carried by the sketch and what is made from it; something measured gone across what it is measured from on
-  the way, or a circle drawn inside another now round it, is a warning (`swarf.sketch-side-changed`); where the sketch
-  can't follow there, it has no answer, which is its error: part of it turned over (it can't fit,
-  `swarf.sketch-follow-flipped`), jumped (`swarf.sketch-follow-jumped`), or no answer on the way, or too many solves
-  (`swarf.sketch-not-followed`). Any edit to the sketch stores it as it is now; where it couldn't follow, the edit solves
+  the way, or a circle drawn inside another now round it, is a warning (`swarf.sketch-side-changed`), and so is a part
+  that turned over on the way on an unbroken path, said as it now lies (a line now running the other way, a corner
+  turned inside out: `swarf.sketch-follow-flipped`); the sketch's values go with its model edges, so a parameter that
+  moves the edges and sizes the sketch is one change; where the sketch can't follow there, it has no answer, which is
+  its error: an answer not where it was predicted at the smallest step (`swarf.sketch-follow-jumped`), or no answer on
+  the way, or too many solves (`swarf.sketch-not-followed`). Any edit to the sketch stores it as it is now; where it couldn't follow, the edit solves
   it afresh against the model as it now is, and says so: look at what is held to its model edges.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
