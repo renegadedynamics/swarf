@@ -1543,7 +1543,7 @@ written inline in an argument.
     with no rule (`Choose.Unchosen`: the operation's lead first, then any other input, found from what the node holds
     and the operation declares, never a list of names: so Fillet, Chamfer, Shell, Draft, an Extrude or a Thicken of a
     solid's faces, an Edges or a Faces node); and **Choose in the view** in the inspector, offered for every selector:
-    one with a rule begins with what that rule selects now as the picks, and finishing with them unchanged changes
+    one with a rule begins with what that rule selects now as the picks, and Enter with them unchanged changes
     nothing. **Never when a node is merely selected**: the arrow keys walk the graph without the view jumping, and
     Enter renames and Esc is the node's, as everywhere. Never in sketch mode, never for an assistant (`add` still makes
     a node with nothing chosen, and says so), and never where nothing can be picked (`Choose.CannotStart`: a selector
@@ -1565,30 +1565,30 @@ written inline in an argument.
     written into the selector at once with what it selects (`Choose.Rule`), so the node's result follows the choice and
     what is kept is always the rule shown. The search is `RuleFinder`'s, which watches every search to its end: one
     that fails, however it fails, is said in the bar as a fault in Swarf with what went wrong, and the picks are kept
-    by number (which warns), so the maker can still finish or cancel.
-  - **No late rules** (*settled*, 21 November 2026, by the session directing V1; D7 of docs/format-4.md says it in
-    full). Nothing about a choice ever arrives after it has ended, and nothing is ever written into the undo history
-    after the fact: whenever choosing ends, the graph holds exactly what the bar showed. It ends in four ways only.
-    **The rule is in:** any way of leaving keeps the rule shown. **Leaving while the rule is being found** (any way
-    that isn't an edit: Enter, Done, the arrow keys, selecting another node, M, another choice, showing what a selector
-    selects, a function, sketch mode) puts the choice into finishing (`Choose.Leaving`): the bar says so and offers
-    Keep as picked (K) and Cancel (Esc); the view still turns; every other command does nothing but have the bar say
-    its line again (the store holds back all but the choice's own, `AppStore.DispatchChoosing`); when the rule arrives
-    it is kept as the choice's own step and choosing ends, and then the one way out the maker took is done (selecting
-    another node, showing a selector, a function, sketch mode; another choice is asked again, as the bar says), never a
-    queue. **Kept as picked** (`Choose.KeepAsPicked`): the picks by number, one ordinary edit, the choice's own step,
-    remembered as any selector is, said once in the message after the edit with how to get a rule later; and what
-    happens first, before the edit, to an edit that arrives while the rule is being found: an assistant's
-    (`AppStore.DispatchFromOutside`), a reload, an edit of another node (`Choose.KeptFirst`), New or Open (which then
-    ask about the unsaved change). Undo and redo wait while a rule is being found, saying so. **Cancel**
-    (`Choose.Cancel`): the selector as choosing found it, always, finishing or not; nothing said later, because
-    nothing happens later. A search that fails, however it fails, is said in the bar as a fault in Swarf with what
-    went wrong, and the picks are kept by number (which warns); while finishing, that ends the choice, and the message
-    says why. `RuleFinder` searches only for the choice under way. An edit of the same node's other inputs (its
-    radius, typed beside the picks) leaves choosing on. Esc closes the list of what is under the pointer first, if it
-    is open, and does nothing else; otherwise Esc or Cancel leaves the selector as choosing found it: as undo would
-    where the choice's step is the last, so redo brings back the rule last shown; by an edit of its own where the
-    node's other inputs were edited between, which undo takes back, to the rule last shown.
+    by number (which warns), so the maker can still press Enter or cancel.
+  - **A rule still being found is found on the spot before anything else happens** (*settled*, 21 November 2026, by
+    the session directing V1, in place of *finishing*, settled earlier that day, which had replaced the *late rule*,
+    proposed and then settled that day; D7 of docs/format-4.md says it in full, with why). The background search
+    (`RuleFinder`) is only so that a pick is shown at once and its rule a moment later. Before any command but the
+    choice's own (`Choose.Own`: the view turned, a pick added or taken away or refused, the rule written for the picks,
+    Cancel), the store **settles** the choice (`Choose.Settle`, from `AppStore.Dispatch`): the same search, inline, on
+    the picks as they are and the shape they were picked on (`Choosing.On`), its answer kept as the choice's step
+    exactly as the background answer would be, a change of its own through the store's checks; then the command runs on
+    that, a change of its own too. A caller that acts on the document outside the store (a save, an export, a copy)
+    reads it settled (`AppStore.Settled`). Picks still being found count as an unsaved change (`AppState.Dirty`), so
+    the question before another document is asked of them. No command is held back, swapped or refused because of a
+    choice, and nothing outside the store checks one. After settling, any way of leaving keeps the rule shown; an edit
+    of the node's other inputs (its radius) leaves choosing on; an edit elsewhere ends it, the rule kept, and undo takes
+    the two steps back in order. A background answer that arrives afterwards is stale (`Choose.Arrived`), and changes
+    nothing and says nothing. **Cancel** (`Choose.Cancel`) needs no search: the selector as choosing found it, always.
+    **Picks are kept by number only where the search fails** (`Choose.Failed`), in the background or on the spot: one
+    ordinary step, remembered as any selector is, the bar saying it while choosing and that step's message saying it
+    once (`Told.Kept`), never inherited by a later edit or a reload (`Told.Inherited`). The search on the spot runs on
+    the store's thread, so on a very large solid the app pauses while it runs (3 to 25 ms on the largest examples):
+    known, and accepted. Esc closes the list of what is under the pointer first, if it is open, and does nothing else;
+    otherwise Esc or Cancel leaves the selector as choosing found it: as undo would where the choice's step is the
+    last, so redo brings back the rule last shown; by an edit of its own where the node's other inputs were edited
+    between, which undo takes back, to the rule last shown.
     **One undo step** for the whole choice, after the add's own: the first change pushes, the rest replace it, and a
     change back to what the step began with (a pick taken away again) takes the step away, so there is no step where
     nothing changed. An edit of the node's other inputs between is a step of its own, after which the choice's next
@@ -1613,13 +1613,16 @@ written inline in an argument.
 - **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
   sheets.
 - The camera and hover aren't in the undo history.
-- *Settled* (21 November 2026, by the session directing V1, in place of the late rule settled earlier the same day,
-  which wrote a choice's rule arriving after the maker had left it into its own step and every graph up to the one
-  shown): **only the command that makes a change writes it, into the graph shown, and nothing writes into the history
-  after the fact.** A choice in the view whose rule is still being found finishes before the maker can go on, or keeps
-  its picks by number first, as an edit of its own, before another edit is made (C14). So each undo step holds what
-  the maker saw when it was made. Paying a selector what it is owed (D6) fills in what it remembers, and changes
-  nothing else.
+- *Settled* (21 November 2026, by the session directing V1): **only the command that makes a change writes it, into
+  the graph shown, and nothing writes into the history after the fact.** It was *proposed* that day that a choice left
+  while its rule was being found could have the rule written later into every graph that still held what it held, and
+  then *settled* that such a late rule be written into its own step and those up to the one shown; it was then settled,
+  in place of that, that the choice *finish* first, the store holding back every other command until the rule came.
+  Each was found by review to fault quietly, and the search proved to take milliseconds, so **now** (*settled*, the
+  same day): a choice whose rule is still being found is **settled** by the store before any other command, the rule
+  found on the spot and kept as the choice's step, a transition of its own, and the command then runs on that (C14).
+  No command is ever held back, swapped or refused because of a choice. So each undo step holds what the maker saw
+  when it was made. Paying a selector what it is owed (D6) fills in what it remembers, and changes nothing else.
 - *As built in step 6:* `AppState` holds the sheet, the selected row, the elements picked in the view, the results and
   the sheet they belong to (so a result is never shown against a sheet it wasn't made from), the history (up to 500
   sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns

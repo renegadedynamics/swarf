@@ -99,14 +99,12 @@ public static class Keys
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
             [
-                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result. If the rule is still being found, the choice finishes first: the bar says so, and it ends as soon as the rule is found. **Done** does the same; so does selecting another node."),
-                H("K", "While the choice finishes: keep the picks as picked, by number, at once, without waiting for their rule; the node warns that they are kept so. **Keep as picked** does the same."),
-                H("Esc", "Put the edges or faces back as they were when choosing began, finishing or not; what you typed in the node's other boxes stays. If it was a slip, redo brings back the rule last shown (undo does, if you had set those boxes while picking). **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
+                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result. If the rule is still being found, it is found there and then, and kept. **Done** does the same; so does selecting another node."),
+                H("Esc", "Put the edges or faces back as they were when choosing began, even while the rule is being found; what you typed in the node's other boxes stays. If it was a slip, redo brings back the rule last shown (undo does, if you had set those boxes while picking). **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
             ],
             "Each click on the solid picks an edge or a face, and a click on one picked takes it away: no **Shift** needed. " +
-            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the rule shown. While " +
-            "the choice finishes, the view still turns, and anything else waits, the bar saying so; undo and redo wait " +
-            "while a rule is being found. See " +
+            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the rule shown. Whatever " +
+            "you do while a rule is being found, it is found and kept first. See " +
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
