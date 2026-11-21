@@ -58,10 +58,15 @@ public static class ConstrainedSketches
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
             var named = at?.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal).Select(Explain.Sketch).ToList() ?? [];
             var error = ErrorValue.From(solved) with { Where = named };
+            if (followed.Unfinished is not { } unfinished)
+            {
+                return new(error, at, Failed: true);
+            }
+
             // Following that couldn't be finished, and then no answer: said in Swarf's words first, Kerf's as the detail.
-            return new(followed.Unfinished is { } unfinished
-                ? error with { Code = unfinished.Code, Message = unfinished.Message, Try = unfinished.Try, Detail = error.Detail is null ? error.Message : $"{error.Message} {error.Detail}" }
-                : error, at, Failed: true);
+            var kerf = error.Detail is null ? error.Message : $"{error.Message} {error.Detail}";
+            var words = unfinished.Message;
+            return new(error with { Code = unfinished.Code, Message = words, Try = unfinished.Try, Detail = kerf }, at, Failed: true);
         }
 
         var warnings = new List<Notice>(said);

@@ -404,6 +404,7 @@ public sealed class ModelEdgeTests
         var results = await Results(filled with { Nodes = filled.Nodes.SetItem(filled.Nodes.Count - 1, sketch) });
         Near(x, -20, 10, Centre(results[sketch.Id], "peg"));
         Quiet(results[sketch.Id]);
+        Solved($"peg after a {change}", results, sketch);
     }
 
     // A sketch given another's snapshot, node by node by name: each geometry's positions, each model edge's stored place.
@@ -492,6 +493,7 @@ public sealed class ModelEdgeTests
         var (bar, turned, pegs, side) = await PegOnABar(60, 10);
         var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(60)), pegs));
         Near(-10.670, -28.481, 0, Round(Centre(results[pegs.Id], "peg")));
+        Solved("bar turned 60°", results, pegs);
         var said = Assert.Single(results[side.Id].Warnings, w => w.Code == ModelEdges.TurnedFar);
         Assert.StartsWith("side has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places", said.Message, StringComparison.Ordinal);
         Assert.Contains(results[pegs.Id].Warnings, w => w.Code == ModelEdges.TurnedFar && w.RaisedAt == side.Id);
@@ -667,6 +669,7 @@ public sealed class ModelEdgeTests
         Near(5, -10, 10, At(results[sketch.Id], "m", "start"));
         Near(5, 10, 10, At(results[sketch.Id], "m", "end"));
         Quiet(results[sketch.Id]);
+        Solved("parallel line grown to 140", results, sketch);
     }
 
     [Fact]
@@ -694,6 +697,7 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(plate, step, placed, joined, Repointed(holes, joined)));
         Near(-40, -10, 10, Centre(results[holes.Id], "hole"));
         Quiet(results[holes.Id]);
+        Solved("step joined on the left", results, holes);
     }
 
     [Fact]
@@ -706,6 +710,7 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 30, 16);
         Near(-15, 2, 10, At(results[sketch.Id], "p", "at"));
         Quiet(results[sketch.Id]);
+        Solved("point on the left shrunk", results, sketch);
     }
 
     [Fact]
@@ -720,6 +725,7 @@ public sealed class ModelEdgeTests
         Near(-40, -30, 10, At(grown[sketch.Id], "s", "start"));
         Near(-31.340, -25, 10, Round(At(grown[sketch.Id], "s", "end")));
         Quiet(grown[sketch.Id]);
+        Solved("30° line grown 100 × 80", grown, sketch);
 
         var shrunk = await Sized(plate, sketch, 30, 16);
         Near(-5, 2, 10, At(shrunk[sketch.Id], "s", "start"));
@@ -748,6 +754,7 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 30, 40);
         Near(-5, -24.495, 10, Round(Centre(results[sketch.Id], "hole")));
         Quiet(results[sketch.Id]);
+        Solved("10 from left and 25 from origin shrunk", results, sketch);
     }
 
     [Fact]
@@ -760,6 +767,7 @@ public sealed class ModelEdgeTests
         var (results, on) = await Moved(plate, holes, 15, -7, 3);
         Near(-5, -17, 13, Centre(results[on.Id], "hole"));
         Quiet(results[on.Id]);
+        Solved("hdistance and vdistance from left.start moved", results, on);
     }
 
     [Fact]
@@ -774,11 +782,13 @@ public sealed class ModelEdgeTests
         Near(20, -10, 10, Centre(moved[on.Id], "a"));
         Near(35, -10, 10, Centre(moved[on.Id], "b"));
         Quiet(moved[on.Id]);
+        Solved("chain of holes moved 40", moved, on);
 
         var shrunk = await Sized(plate, holes, 20, 12);
         Near(0, 4, 10, Centre(shrunk[holes.Id], "a"));
         Near(15, 4, 10, Centre(shrunk[holes.Id], "b"));
         Quiet(shrunk[holes.Id]);
+        Solved("chain of holes shrunk 20 × 12", shrunk, holes);
     }
 
     [Fact]
@@ -881,6 +891,7 @@ public sealed class ModelEdgeTests
         var drawn = Redrawn(graph.Nodes[1], await Results(graph));
         var results = await Sized(graph.Nodes[0], drawn, 30, 40);
         Near(-20, -10, 10, Centre(results[drawn.Id], "hole"));
+        Solved("fixed hole the edge moves past", results, drawn);
         var said = Assert.Single(results[drawn.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
         Assert.StartsWith("hole is now on the other side of left from where it was drawn", said.Message, StringComparison.Ordinal);
     }

@@ -162,6 +162,7 @@ public static class SketchFollow
         var step = 1.0;
         Kerf.Result<SketchSolution>? last = null;
         string? stopped = null;
+        var bound = false;
         while (t < 1)
         {
             var h = System.Math.Min(step, 1 - t);
@@ -173,6 +174,7 @@ public static class SketchFollow
             if (solves >= MostSolves)
             {
                 stopped = $"it would have taken more than {MostSolves} solves to follow them all the way, and it had got {Percent(t)} of the way";
+                bound = true;
                 break;
             }
 
@@ -207,7 +209,7 @@ public static class SketchFollow
                     var turned = Drawn(trial, issue.Ids);
                     Once(troubles, new Trouble(Flipped, $"{Listed(turned)} turned over {Percent(t)} of the way as the sketch followed its model edges to where " +
                         $"they are now, so where {(turned.Length == 1 ? "it is" : "they are")} now isn't the way round {(turned.Length == 1 ? "it was" : "they were")} drawn",
-                        turned, issue.Message));
+                        turned) { Detail = issue.Message });
                 }
 
                 if (jump)
@@ -240,6 +242,12 @@ public static class SketchFollow
                 {
                     Once(troubles, crossed);
                 }
+            }
+            else if (!bound)
+            {
+                // No answer on the way, and none where the model edges now are: the sketch doesn't solve against the model as
+                // it now is, which is Kerf's error to say, as for any sketch.
+                return new Followed(last.Value, [.. troubles], solves, firstIssues);
             }
 
             troubles.Add(new Trouble(NotFollowed, $"The sketch couldn't follow its model edges all the way from where they were when it was last drawn to " +
