@@ -463,6 +463,18 @@ public sealed class FileCompatibilityTests
             var rims = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new MadeByStep(Ref(drilled)), new TypeStep(GeomType.Circle)]), null);
             yield return ("made-by", Graph.Of(plate, bore, drilled, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
         }
+
+        {
+            // The same, the cut inside a group: the selector's shape is a path into the group, and so is the node the
+            // step names, in the same form (F14).
+            var plate = Box();
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
+            var feature = N("value.group").WithBlocks(Block.Of("nodes", drilled)).WithName("feature");
+            PathReference Path() => new(Ref(feature), Schematiq.Collections.SchematiqList.ToSchematiqList(new PathStep[] { new NameStep("drilled") }));
+            var rims = new Selector(Selects.Edges, Path(), SelectorSteps.Of([new MadeByStep(Path()), new TypeStep(GeomType.Circle)]), null);
+            yield return ("made-by-a-path", Graph.Of(plate, bore, feature, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
+        }
     }
 
     /// <summary>

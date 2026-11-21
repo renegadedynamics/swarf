@@ -101,7 +101,7 @@ public abstract record SelectorStep
     public static Parameter CountParameter { get; } = new("count", "How many a step keeps", ValueKind.Number) { Dimension = Dimension.None };
 
     /// <summary>What a <c>made-by</c> step's node is given as: a node whose result is a solid or a sketch, by reference.</summary>
-    public static Parameter MakerParameter { get; } = new("node", "The node whose operation made them", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
+    public static Parameter MakerParameter { get; } = new("node", "Made by", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 
     /// <summary>What a step's argument of a name is given as: what the evaluator, the check and the tools read it by.</summary>
     public static Parameter ParameterFor(string name) => name switch

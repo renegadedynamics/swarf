@@ -701,6 +701,7 @@ public static class Selectors
     private static string Maker(Graph? graph, Argument node) => node switch
     {
         NodeReference r when graph?.Find(r.Node) is { } place => place.Node.Name ?? Tree.Label(graph, r.Node),
+        PathReference or Input when graph is not null && SwarfSteps.Called(node, id => graph.Find(id)?.Node) is { } called => called,
         Missing m => $"{m.Was}, which {m.Gone}",
         _ => "the node it names",
     };

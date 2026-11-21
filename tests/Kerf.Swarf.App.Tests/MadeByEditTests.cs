@@ -183,6 +183,113 @@ public sealed class MadeByEditTests(ITestOutputHelper output)
         GraphFile.Read(GraphFile.Write(outcome.State.Graph));
     }
 
+    // ----- The maker as a path, as the shape is (N2)
+
+    // A plate, a bore, and a group "feature" holding the cut "drilled" and, after it, "rims": a fillet of its rims by
+    // what drilled made.
+    private static AppState Grouped()
+    {
+        var (plate, bore, drilled, rounded) = Drilled();
+        var feature = N(Flow.Group).WithBlocks(Block.Of("nodes", drilled, rounded.WithName("rims"))).WithName("feature");
+        return AppState.Empty with { Graph = Graph.Of(plate, bore, feature) };
+    }
+
+    private static Selector RimsOf(AppState s) => Assert.IsType<Selector>(Named(s, "rims").Arguments["edges"]);
+
+    private static async Task<int> RimCount(AppState s)
+    {
+        var evaluated = await Selectors.Evaluated(s.Graph, new Evaluator(), Token);
+        var rims = Named(s, "rims");
+        var at = SelectorPlace.In(rims).Single();
+        return Assert.IsType<EdgesValue>(evaluated.Selections[new SelectorPlace(rims.Id, at.Path)]).Count;
+    }
+
+    // Saved and opened again, the same model: the same rims.
+    private static async Task<AppState> Reopened(AppState s)
+    {
+        var read = GraphFile.Read(GraphFile.Write(s.Graph));
+        var again = s with { Graph = read };
+        Assert.Equal(await RimCount(s), await RimCount(again));
+        return again;
+    }
+
+    [Theory]
+    [InlineData(MoveMode.Carry)]
+    [InlineData(MoveMode.Splice)]
+    public async Task Moving_the_step_out_of_the_group_writes_its_maker_as_its_shape_a_path_and_it_saves(MoveMode mode)
+    {
+        var s = Grouped();
+        Assert.Equal(2, await RimCount(s));
+        var rims = Named(s, "rims");
+        // Out of the group, to after it.
+        var outcome = Moves.Out(s, rims.Id, mode);
+        Assert.True(outcome.Moved, outcome.Refused);
+        var after = outcome.State;
+        Assert.Contains(after.Graph.Nodes, n => n.Name == "rims");
+        var selector = RimsOf(after);
+        Assert.IsType<PathReference>(Maker(selector));
+        if (mode == MoveMode.Carry)
+        {
+            // A plain move changes no reference: both are written the one way they can be seen from outside the group.
+            Assert.Equal(selector.Of, Maker(selector));
+            Assert.Equal("edges(@feature.drilled: .MadeBy(@feature.drilled).Where(GeomType.Circle))", Selectors.Written(after.Graph, Named(after, "rims").Id, selector));
+        }
+
+        // A splice gives the shape what is before its new place, the group, whose shape is drilled's: the same solid,
+        // with the same record, so the maker is still its shape.
+        Assert.Equal(2, await RimCount(await Reopened(after)));
+    }
+
+    [Fact]
+    public async Task Moving_it_back_into_the_group_and_renaming_either_keeps_its_maker_its_shape()
+    {
+        var s = Grouped();
+        s = Moves.Out(s, Named(s, "rims").Id, MoveMode.Carry).State;
+        // Back in: a plain reference again, for both.
+        var back = Moves.In(s, Named(s, "rims").Id, MoveMode.Carry);
+        Assert.True(back.Moved, back.Refused);
+        s = back.State;
+        Assert.Equal(RimsOf(s).Of, Maker(RimsOf(s)));
+        Assert.Equal(2, await RimCount(await Reopened(s)));
+
+        // Out again, then the group renamed: the path follows, in both.
+        s = Moves.Out(s, Named(s, "rims").Id, MoveMode.Carry).State;
+        s = Commands.Rename(s, Named(s, "feature").Id, "boring");
+        Assert.Equal("edges(@boring.drilled: .MadeBy(@boring.drilled).Where(GeomType.Circle))", Selectors.Written(s.Graph, Named(s, "rims").Id, RimsOf(s)));
+        Assert.Equal(2, await RimCount(await Reopened(s)));
+
+        // The cut inside renamed: a path names it by its name, and a rename doesn't rewrite paths (for a shape either):
+        // both still say drilled, the same, and the node's error says there is nothing named drilled, loud.
+        s = Commands.Rename(s, Named(s, "drilled").Id, "bored");
+        Assert.Equal("edges(@boring.drilled: .MadeBy(@boring.drilled).Where(GeomType.Circle))", Selectors.Written(s.Graph, Named(s, "rims").Id, RimsOf(s)));
+        Assert.Equal("swarf.no-property", Assert.IsType<ErrorValue>(await Result(s, "rims")) is var e && e.IsNotRun ? "not run" : e.Code);
+        GraphFile.Read(GraphFile.Write(s.Graph));
+    }
+
+    [Fact]
+    public async Task Deleting_the_group_leaves_the_maker_missing_truly_said()
+    {
+        var s = Grouped();
+        s = Moves.Out(s, Named(s, "rims").Id, MoveMode.Carry).State;
+        var after = Commands.DeleteNode(s, Named(s, "feature").Id, Registry);
+        GraphFile.Read(GraphFile.Write(after.Graph));
+        var maker = Assert.IsType<Missing>(Maker(RimsOf(after)));
+        Assert.Equal(Missing.WasDeleted, maker.Gone);
+        Assert.Contains("which was deleted", Selectors.Describe(RimsOf(after).Steps, Selects.Edges, after.Graph), StringComparison.Ordinal);
+        Assert.IsType<ErrorValue>(await Result(after, "rims"));
+    }
+
+    [Fact]
+    public async Task A_maker_by_path_names_itself_as_the_inspector_shows_a_path_and_exports()
+    {
+        var s = Grouped();
+        s = Moves.Out(s, Named(s, "rims").Id, MoveMode.Carry).State;
+        Assert.Equal("edges › made by feature.drilled › circles", Selectors.Describe(RimsOf(s).Steps, Selects.Edges, s.Graph));
+        var code = Core.Export.CSharpExport.Export(s.Graph);
+        Assert.Contains("Maker(", code, StringComparison.Ordinal);
+        await Task.CompletedTask;
+    }
+
     // ----- The rule finder, in a pick
 
     [Fact]

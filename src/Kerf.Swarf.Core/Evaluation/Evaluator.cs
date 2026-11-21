@@ -1204,11 +1204,15 @@ public sealed class Evaluator
                         };
                     }
 
-                    if (step is MadeByStep { Node: NodeReference maker } made && Find(scope, maker.Node) is { } node)
+                    // The maker in whatever form the selector's shape may take (F14): a node, a path into a group to one
+                    // (judged by the node it reaches), or a function's input (judged by the shape given).
+                    if (step is MadeByStep made && made.Node is NodeReference or PathReference or Input)
                     {
-                        var operation = evaluator._registry.Find(node.Operation);
-                        var name = node.Name ?? $"the {operation?.DisplayName ?? "node"}";
-                        var inside = operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? Article(operation.DisplayName) : null;
+                        var node = SwarfSteps.Reached(made.Node, id => Find(scope, id));
+                        var operation = node is null ? null : evaluator._registry.Find(node.Operation);
+                        var name = SwarfSteps.Called(made.Node, id => Find(scope, id)) ?? $"the {operation?.DisplayName ?? "node"}";
+                        var inside = node is null ? null
+                            : operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? Article(operation.DisplayName) : null;
                         var stepNamed = made with { Name = name };
                         makers[stepNamed.Node] = (name, inside);
                         named.Add(stepNamed);
@@ -1280,7 +1284,7 @@ public sealed class Evaluator
 
                     if (makers.TryGetValue(argument, out var maker))
                     {
-                        var shapeName = selector.Of is NodeReference r && Find(scope, r.Node) is { } of ? of.Name ?? Describe(of, Position(scope, of.Id) ?? 0) : null;
+                        var shapeName = SwarfSteps.Called(selector.Of, id => Find(scope, id));
                         var here = scope.Nodes[index].Name;
                         if (SwarfSteps.Problem(given, selector.Selects, maker.Name, model, shapeName, here, maker.Inside) is { } refused)
                         {

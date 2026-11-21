@@ -566,15 +566,22 @@ internal static class GraphCheck
                             Argument(argument, Selection.SelectorStep.PointParameter, here, builtIn: true, inSketch: false, inputs);
                             continue;
                         case "node":
-                            // The node a made-by step names (F14): a node, by reference ({"node": "…"}), checked as any
-                            // reference is (there, and above this one), or missing once it was deleted. Never a path, an
-                            // input or a value: a step names what made the faces, which only a node is.
-                            if (argument is not (NodeReference or Missing))
+                            // The node a made-by step names (F14) is the selector's own shape, so it takes exactly the forms a
+                            // selector's shape takes, checked exactly as that is: a reference, a path into a group or a list,
+                            // a function's input, or a missing input; never a value written in; in a sketch, before it.
+                            if (argument is not (NodeReference or PathReference or Input or Missing))
                             {
-                                throw new GraphFileException($"{here}: a \"made-by\" step names a node by reference ({{\"node\": \"…\"}}).");
+                                throw new GraphFileException($"{here}: a \"made-by\" step names what made them as a selector names its shape: a node by reference " +
+                                                             "({\"node\": \"…\"}), a path into one, or a function's input.");
                             }
 
-                            Argument(argument, Selection.SelectorStep.MakerParameter, here, builtIn: true, inSketch: false, inputs);
+                            if (_sketch is not null && Root(argument) is { } makerRoot && (makerRoot == _sketch || _inSketch.Contains(makerRoot)))
+                            {
+                                throw new GraphFileException($"{here}: in a sketch, a made-by step names a node before the sketch, and " +
+                                                             $"{(makerRoot == _sketch ? "this is the sketch itself" : $"{Named(makerRoot)} is in the sketch")}.");
+                            }
+
+                            Argument(argument, null, here, builtIn, inSketch: false, inputs);
                             continue;
                         case "count":
                             if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is not > 0)

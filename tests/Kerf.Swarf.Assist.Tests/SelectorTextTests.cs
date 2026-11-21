@@ -124,6 +124,9 @@ public sealed class SelectorTextTests
         { "rounded", "edges", "edges(@block: .MadeBy(@block))", "edges(@block: .MadeBy(@block))" },
         { "rounded", "edges", "edges(@block: .MadeBy( @block ).ParallelTo(Axis.Z))", "edges(@block: .MadeBy(@block).ParallelTo(Axis.Z))" },
         { "hollow", "openings", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))" },
+        // In whatever form the shape takes: a path into a group, a function's input.
+        { "rounded", "edges", "edges(@design.body: .MadeBy(@design.body))", "edges(@design.body: .MadeBy(@design.body))" },
+        { "softened", "edges", "edges(input(shape): .MadeBy(input(shape)))", "edges(input(shape): .MadeBy(input(shape)))" },
         // No steps, which is all of them; and no rule yet, which is none, and never the same thing.
         { "rounded", "edges", "edges(@block)", "edges(@block)" },
         { "rounded", "edges", "edges(@block:)", "edges(@block)" },
@@ -275,9 +278,8 @@ public sealed class SelectorTextTests
         Assert.Contains("Radius", await Refused("rounded", "radius", "edges(@block: .ParallelTo(Axis.Z))"));
         // An Edges node holds a selector, not another node's selection.
         Assert.Contains("holds a selector", await Refused("uprights", "select", "@block"));
-        // A made-by step names a node (F14): not a path into one, nor a function's input.
-        Assert.Contains("The step .MadeBy(…) names a node, as @cut1; not \"@design.body\"", await Refused("rounded", "edges", "edges(@design.body: .MadeBy(@design.body))"));
-        Assert.Contains("names a node", await Refused("softened", "edges", "edges(input(shape): .MadeBy(input(shape)))"));
+        // A made-by step names what made them as the selector names its shape (F14): never a value.
+        Assert.Contains("Made by takes a solid", await Refused("rounded", "edges", "edges(@block: .MadeBy(5 mm))"));
         Assert.Same(before, w.State.Graph);
     }
 

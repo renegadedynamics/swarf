@@ -332,7 +332,9 @@ public static class SwarfSteps
     public static ShapeList<Shape> Made(ModelShape model, Selects of)
     {
         var all = of == Selects.Edges ? model.Edges().Upcast() : model.Faces().Upcast();
-        return model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0)
+        // A solid made from what held no solid: the rule is for a solid's result only, never a sketch's (a Round corners'
+        // record is of the sketch it reshaped, and calling all of it made would count the lines it only trimmed).
+        return model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
             ? all
             : of == Selects.Edges ? model.Edges(Select.Last).Upcast() : model.Faces(Select.Last).Upcast();
     }
@@ -373,9 +375,9 @@ public static class SwarfSteps
             return new SelectorException($"Swarf can't yet follow the {what} {name} made through the steps after it: these {what} are selected of {after}.")
             {
                 Code = MadeByElsewhere,
-                Try = $"Choose another rule for the {what}; or work on {name} itself: splice {it} up to straight after {name} (Alt+Shift+Up, " +
-                      $"or Shift as you drag), so the steps after it work on its result. A step after it that also selects by what {name} made then needs " +
-                      "another rule.",
+                Try = $"Choose another rule for the {what}. Only one step can sit straight after {name} and select by what it made: if this is " +
+                      $"to be that one, splice {it} up to straight after {name} (Alt+Shift+Up, or Shift as you drag), so the steps after it work on " +
+                      $"its result; any other step that selects by what {name} made then needs another rule.",
             };
         }
 
@@ -392,16 +394,20 @@ public static class SwarfSteps
                 "sketch, or a Sweep or a Thicken made a new solid.");
         }
 
-        // A Boolean that changed nothing made nothing, whatever its record holds of a tool that only touched.
-        if (result.Warnings.FirstOrDefault(w => w.Code is Operations.BuiltIn.CutNothing or Operations.BuiltIn.CutMissed or Operations.BuiltIn.JoinNothing or
-                Operations.BuiltIn.IntersectNothing) is { } idle)
+        // A sketch's operation whose record names no input at all (Round corners' does so) can't be told from what it
+        // reshaped: every line would be "new", the straight ones it only trimmed too.
+        if (model is Sketch && record is { Before.Count: 0, Brought.Count: 0 })
         {
-            return Nothing($"{Capital(name)} made no {what}: it changed nothing ({char.ToLowerInvariant(idle.Message[0])}{idle.Message[1..].TrimEnd('.')}).", what);
+            return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records the sketch it gives as made from nothing, so what it made " +
+                              "can't be told from what it was given.", "Choose another rule for them.");
         }
 
-        if (Made(model, of).Count > 0)
+        // What happened decides, never a warning's code: it made something where some of what it made is its own (new, or
+        // only from what it brought). A Boolean that changed nothing, its tool only touching, holds only faces that were
+        // there and that the tool's touch merely split; one copy of a pattern missing its target doesn't stop the rest.
+        if (Made(model, of) is { Count: > 0 } made)
         {
-            return null;
+            return MadeAll(model) || Own(record, made) ? null : Nothing($"{Capital(name)} made no {what} of its own: what it touched was all there before it, and it changed nothing.", what);
         }
 
         // Nothing brought, and every face and edge a rebuilt one of the solid it was given: a mirror, made as a new
@@ -416,10 +422,65 @@ public static class SwarfSteps
         return Nothing($"{Capital(name)} made no {what}: everything of its result was there before it.", what);
     }
 
+    // Whether any of what a record calls made is the operation's own: not what was there before it kept or rebuilt (a
+    // face of the target split by a tool that only touched it). What it generated from what was there (a fillet's face,
+    // from an edge it rounded) is its own.
+    private static bool Own(ModelHistory record, ShapeList<Shape> made)
+    {
+        var before = record.TraceOf(record.Before);
+        return made.Any(s => !before.IsUntouched(s) && !before.IsModified(s));
+    }
+
+    // Whether all of a result is the operation's: a solid made from what held no solid.
+    private static bool MadeAll(ModelShape model) =>
+        model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0;
+
     private static SelectorException Unrecorded(string message, string tryThis) => new(message) { Code = MadeByUnrecorded, Try = tryThis };
 
     private static SelectorException Nothing(string message, string what) =>
         new(message) { Code = MadeByNothing, Try = $"Choose another rule for the {what}, or select of the node that made them." };
+
+    /// <summary>
+    /// The node a maker or a selector's shape reaches (F14): the node a reference names, or the node a path into a
+    /// group or a list reaches, by its names and places; null for a function's input, or where there is none.
+    /// </summary>
+    public static Graphs.Node? Reached(Argument argument, Func<Graphs.NodeId, Graphs.Node?> find)
+    {
+        switch (argument)
+        {
+            case NodeReference r:
+                return find(r.Node);
+            case PathReference { Root: NodeReference root } path:
+            {
+                var node = find(root.Node);
+                foreach (var step in path.Steps)
+                {
+                    var inside = node?.Blocks.SelectMany(b => b.Nodes).ToList();
+                    node = step switch
+                    {
+                        NameStep n => inside?.FirstOrDefault(x => x.Name == n.Name),
+                        IndexStep i when inside is not null && i.Position >= 0 && i.Position < inside.Count => inside[i.Position],
+                        _ => null,
+                    };
+                }
+
+                return node;
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>A maker or a selector's shape as a maker reads it: a node by its name, a path as the inspector shows one
+    /// (feature.drilled, holes[2]), a function's input by its name; null where it has no name to say.</summary>
+    public static string? Called(Argument argument, Func<Graphs.NodeId, Graphs.Node?> find) => argument switch
+    {
+        NodeReference r => find(r.Node)?.Name,
+        PathReference { Root: NodeReference root } p when find(root.Node)?.Name is { } name => name + string.Concat(p.Steps.Select(s => s.ToString())),
+        Input i => $"the input {i.Name}",
+        _ => null,
+    };
 
     /// <summary>A solid's or a sketch's shape, of a node's result; null for anything else.</summary>
     public static ModelShape? ModelOf(Value value) => value switch
@@ -622,7 +683,13 @@ public static class SwarfSteps
             private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, int otherLast) where T : IShape
             {
                 var record = made.History!;
-                var result = record.Brought.Count == 0 && record.Before.Count > 0 && record.Before.All(b => b.Solids().Count == 0) ? all : last;
+                var result = record.Brought.Count == 0 && record.Before.Count > 0 && record.Before.All(b => b.Solids().Count == 0) && made.Solids().Count > 0 ? all : last;
+                var before = record.TraceOf(record.Before);
+                if (result.Count > 0 && !ReferenceEquals(result, all) && !result.Any(s => !before.IsUntouched(s.AsShape()) && !before.IsModified(s.AsShape())))
+                {
+                    throw new InvalidOperationException("It made none of its own: what it touched was all there before it, and it changed nothing.");
+                }
+
                 return result.Count > 0 ? result
                     : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast == 0
                         ? throw new InvalidOperationException("Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")

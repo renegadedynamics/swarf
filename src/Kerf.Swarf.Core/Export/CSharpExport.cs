@@ -1198,7 +1198,7 @@ public static class CSharpExport
                                                       $"what a node made through the steps after it, in the graph or in C#.");
                         }
 
-                        if (made.Node is NodeReference maker && _graph.Find(maker.Node)?.Node is { } node &&
+                        if (SwarfSteps.Reached(made.Node, id => _graph.Find(id)?.Node) is { } node &&
                             (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) || Operation(node) is not { } op ||
                              Flow.HasBlocks(op) && op.Id != Flow.Sketch || op.Id is "op.move" or "op.rotate"))
                         {
@@ -1208,7 +1208,7 @@ public static class CSharpExport
 
                         // A list of tools is folded in one at a time, so Kerf's record is of the last item's alone, as in
                         // the graph, which refuses it; so does this.
-                        if (made.Node is NodeReference folded && _graph.Find(folded.Node)?.Node is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
+                        if (SwarfSteps.Reached(made.Node, id => _graph.Find(id)?.Node) is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
                             boolean.Arguments.GetValueOrDefault("tool") is NodeReference tool && _graph.Find(tool.Node)?.Node.Operation == Flow.List)
                         {
                             throw new ExportException($"{where}: it selects what {boolean.Name ?? "a node"} made, whose tool is a list, taken one item at a time, " +
@@ -1225,12 +1225,15 @@ public static class CSharpExport
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
                         var written = Value(argument, false, context, nodes, index, where).Expression;
-                        if (name == "node" && argument is NodeReference maker && _graph.Find(maker.Node)?.Node is { } made)
+                        // A maker reached by a path is judged by the node it reaches, as in the graph; a function's input
+                        // by the shape given, which the code can check only for a record.
+                        if (name == "node" && (SwarfSteps.Reached(argument, id => _graph.Find(id)?.Node) is { } made ? made : null) is var reached &&
+                            (reached is not null || argument is Input))
                         {
                             // The node that made them, checked when the code runs as the graph checks it (F14): a record
                             // there, and not merely the one of the shape it was given (a pattern of one by a count set
                             // elsewhere), else it throws, saying so, rather than select what another operation made.
-                            var given = Operation(made)?.Base(made.Arguments) is { } basis && made.Arguments.GetValueOrDefault(basis.Name) is { } input
+                            var given = reached is not null && Operation(reached)?.Base(reached.Arguments) is { } basis && reached.Arguments.GetValueOrDefault(basis.Name) is { } input
                                 ? input switch
                                 {
                                     NodeReference => Value(input, false, context, nodes, index, where).Expression,
@@ -1238,7 +1241,7 @@ public static class CSharpExport
                                     _ => null,
                                 }
                                 : null;
-                            var label = (made.Name ?? Operation(made)?.DisplayName ?? "the node").Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
+                            var label = (SwarfSteps.Called(argument, id => _graph.Find(id)?.Node) ?? (reached is null ? null : Operation(reached)?.DisplayName) ?? "the node").Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
                             return $"Maker({written}, {given ?? "null"}, \"{label}\")";
                         }
 

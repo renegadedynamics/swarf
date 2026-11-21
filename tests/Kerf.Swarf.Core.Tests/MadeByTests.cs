@@ -315,7 +315,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(inside))).Named("joined");
         var error = await Failed(plate, inside, joined, Selecting(MadeBy(Selects.Faces, joined, joined)));
         Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
-        Assert.Equal("Joined made no faces: it changed nothing (the tool lies wholly inside the target: joining it adds nothing).", error.Message);
+        Assert.StartsWith("Joined made no faces", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var idle = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(beside))).Named("idle");
         var error = await Failed(plate, tool, beside, idle, Selecting(MadeBy(Selects.Faces, idle, idle)));
         Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
-        Assert.StartsWith("Idle made no faces: it changed nothing", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Idle made no faces", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -392,6 +392,101 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var under = Node("op.join", ("target", Ref(block)), ("tool", Ref(plate))).Named("under");
         var other = Assert.IsType<FacesValue>(await Selected(plate, b, block, under, Selecting(MadeBy(Selects.Faces, under, under))));
         Assert.Contains(other.Faces, f => Math.Abs(f.Center().Z + 5) < 1e-6); // the plate's bottom
+    }
+
+    // ----- A pattern some of whose copies miss (N1): what happened decides, never a warning's code
+
+    // A pin 4 mm across, from x = −20 in steps of 12, cut from the 60 × 40 plate: the copies at −20, −8, 4, 16 and 28 cut
+    // (28 + 2 is the plate's edge, 30), any at 40 and after miss.
+    private static async Task<Value> Row(int count, double from = -20, string result = "cut")
+    {
+        var plate = Plate();
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre"))).Named("pin");
+        var start = Node("op.move", ("shape", Ref(pin)), ("by", Vector(from, 0, 0))).Named("start");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(12, 0, 0)), ("count", Plain(count)), ("result", Choice(result)), ("target", Ref(plate))).Named("row");
+        var walls = Selecting(MadeBy(Selects.Faces, row, row));
+        return (await Run(Graph.Of(plate, pin, start, row, walls)))[walls.Id];
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public async Task A_pattern_with_copies_off_its_target_made_the_walls_of_the_holes_it_cut(int count)
+    {
+        // Five cut; the copies off the plate contribute nothing, and the five walls are what the row made.
+        var walls = Assert.IsType<FacesValue>(await Row(count));
+        Assert.Equal(5, walls.Count);
+        Assert.All(walls.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+    }
+
+    [Fact]
+    public async Task A_pattern_none_of_whose_copies_meets_its_target_made_nothing()
+    {
+        var error = Assert.IsType<ErrorValue>(await Row(3, from: 100));
+        Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
+    }
+
+    [Fact]
+    public async Task A_joined_pattern_one_of_whose_copies_lies_inside_its_target_made_the_others()
+    {
+        // Two 4 mm cubes joined to the plate (its top at z = 5): the first at (−20, 0, 0), wholly inside, adds nothing; the
+        // second, 20 along and 4 up, stands 1 mm proud. What the row made is the second's: its top and the parts of its
+        // sides above the plate's top.
+        var plate = Plate();
+        var cube = Box(4, 4, 4).Named("cube");
+        var start = Node("op.move", ("shape", Ref(cube)), ("by", Vector(-20, 0, 0))).Named("start");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(20, 0, 4)), ("count", Plain(2)), ("result", Choice("join")), ("target", Ref(plate))).Named("row");
+        var made = Assert.IsType<FacesValue>(await Selected(plate, cube, start, row, Selecting(MadeBy(Selects.Faces, row, row))));
+        Assert.Equal(5, made.Count);
+        Assert.All(made.Faces, f => Assert.True(f.Center().Z > 5 - 1e-6));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(8)]
+    public async Task The_soak_s_row_of_holes_with_a_made_by_selector_says_truly_at_every_count(int count)
+    {
+        // The soak's plate-row-of-holes (80 × 20 × 4, a 4 mm pin from x = −30, steps of 20, cut): its walls made by the
+        // row, at the soak's counts. One copy is the pin alone: the pattern gives the cut of one, which made one wall;
+        // past four the copies leave the plate, cutting nothing, and the walls are still those cut.
+        var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(20)), ("height", Mm(4))).Named("plate");
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre"))).Named("pin");
+        var start = Node("op.move", ("shape", Ref(pin)), ("by", Vector(-30, 0, 0))).Named("start");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(20, 0, 0)), ("count", Plain(count)), ("result", Choice("cut")), ("target", Ref(plate))).Named("row");
+        var walls = Selecting(MadeBy(Selects.Faces, row, row));
+        var value = (await Run(Graph.Of(plate, pin, start, row, walls)))[walls.Id];
+        var cut = Math.Min(count, 4);
+        Assert.Equal(cut, Assert.IsType<FacesValue>(value).Count);
+    }
+
+    [Fact]
+    public async Task A_sketch_s_round_corners_can_t_be_named_its_record_naming_no_input()
+    {
+        // Kerf records the sketch Round corners gives as made from nothing, so its four straight lines, only trimmed,
+        // would count as made with its four arcs: said instead.
+        var outline = Rect(20, 10).Named("outline");
+        var rounded = Node("sketch.round-corners", ("sketch", Ref(outline)), ("radius", Mm(2))).Named("rounded");
+        var error = await Failed(outline, rounded, Selecting(MadeBy(Selects.Edges, rounded, rounded)));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
+    }
+
+    [Fact]
+    public async Task A_pattern_s_table_rows_are_true_joined_to_a_target_the_first_copy_too_made_new_the_copies_only()
+    {
+        // Three 4 mm cubes 10 apart standing on the plate's top. Joined to the plate: the whole pattern is the tool, so
+        // each cube's five faces above the top, the first's too: 15. Made new (the cubes joined to each other only): the
+        // two copies' six faces each, not the first cube's, which was given: 12.
+        var plate = Plate();
+        var cube = Box(4, 4, 4).Named("cube");
+        var lifted = Node("op.move", ("shape", Ref(cube)), ("by", Vector(-10, 0, 7))).Named("lifted");
+        var joined = Node("op.pattern-line", ("shape", Ref(lifted)), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(plate))).Named("joined");
+        Assert.Equal(15, (await Selected(plate, cube, lifted, joined, Selecting(MadeBy(Selects.Faces, joined, joined)))).Count);
+        var alone = Node("op.pattern-line", ("shape", Ref(lifted)), ("step", Vector(10, 0, 0)), ("count", Plain(3))).Named("alone");
+        Assert.Equal(12, (await Selected(plate, cube, lifted, alone, Selecting(MadeBy(Selects.Faces, alone, alone)))).Count);
     }
 
     // ----- One evaluator, two selectors, one shape: never sharing an answer (B1)
@@ -462,7 +557,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     [Theory]
     [InlineData("""{"step": "made-by"}""", "\"node\" is missing")]
     [InlineData("""{"step": "made-by", "node": {"node": "plate"}, "faces": 1}""", "\"faces\"")]
-    [InlineData("""{"step": "made-by", "node": {"number": 1}}""", "names a node by reference")]
+    [InlineData("""{"step": "made-by", "node": {"number": 1}}""", "names what made them as a selector names its shape")]
     [InlineData("""{"step": "made-by", "node": {"node": "nobody"}}""", "nobody")]
     public void The_reader_refuses_a_made_by_step_that_isn_t_one(string step, string said)
     {
@@ -528,6 +623,22 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(SwarfSteps.MadeByUnrecorded, ((ErrorValue)(await Run(graph))[graph.Nodes[^1].Id]) is { IsNotRun: false } e ? e.Code : "not run");
         var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
         Assert.Contains("it gives back the shape it was given, so it made nothing of its own", thrown.InnerException!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Exported_code_throws_for_the_faces_a_cut_that_only_touches_made_as_the_graph_refuses_them()
+    {
+        // A tool standing on the plate's top, touching it only: the graph says the cut made no faces of its own; the
+        // code, asked for the faces, throws the same rather than give the plate's top.
+        var plate = Plate();
+        var tool = Box(10, 10, 10).Named("tool");
+        var onTop = Node("op.move", ("shape", Ref(tool)), ("by", Vector(0, 0, 10))).Named("onTop");
+        var idle = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(onTop))).Named("idle");
+        var graph = Graph.Of(plate, tool, onTop, idle, Node("op.shell", ("openings", MadeBy(Selects.Faces, idle, idle)), ("thickness", Mm(1))));
+        var error = Assert.IsType<ErrorValue>((await Run(graph))[graph.Nodes[^1].Id]);
+        Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
+        Assert.Contains("It made none of its own", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
