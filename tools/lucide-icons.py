@@ -29,6 +29,8 @@ ICONS = [
     "maximize", "file-code", "sun-moon", "circle-alert", "x", "pencil",
     "arrow-left", "arrow-right", "sliders-horizontal", "sparkles", "loader-circle", "globe", "cone", "donut", "triangle-right", "paperclip", "file-text", "route", "tornado", "triangle-dashed", "layers-2", "scissors", "book-open", "circle-help",
     "chevron-right", "chevron-down", "chevrons-down-up", "chevrons-up-down",
+    # The view's bodies, each shown or hidden
+    "eye", "eye-off",
 ]
 OUT = "src/Kerf.Swarf.Theme/Icons.g.cs"
 
