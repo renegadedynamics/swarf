@@ -25,10 +25,17 @@ public static partial class SketchCommands
             return null;
         }
 
-        // Each goes as a delete in the graph takes it, the last in the sketch first: a sketch's nodes refer only to those
-        // above them, so whatever among them uses another has gone before it, and only what is left (what isn't going)
-        // is handed on or left missing. Every input so changed, and what nothing uses now, is said as one delete's.
-        var graph = s.Graph;
+        var name = Called(s, m, sketch, going);
+        var (graph, told) = Planning(s.Graph, registry, sketch, going, name);
+        return new Deletion(going.Count == 1 ? going.First() : null, name, graph, told);
+    }
+
+    // What some of a sketch's nodes going does, as one delete: each goes as a delete in the graph takes it, the last in the
+    // sketch first: a sketch's nodes refer only to those above them, so whatever among them uses another has gone before
+    // it, and only what is left (what isn't going) is handed on or left missing. Every input so changed, and what nothing
+    // uses now, is said as one delete's, of what is called so.
+    private static (Graph After, Told Told) Planning(Graph graph, Registry registry, Node sketch, IReadOnlySet<NodeId> going, string name)
+    {
         var (changes, missing, owners, unused) = (new List<InputChange>(), new List<InputChange>(), new List<OwnerChange>(), new List<NodeId>());
         foreach (var id in SketchNodes.NodesOf(sketch).Select(n => n.Id).Where(going.Contains).Reverse())
         {
@@ -45,13 +52,72 @@ public static partial class SketchCommands
             graph = plan.After;
         }
 
-        var name = Called(s, m, sketch, going);
-        var told = new Told
+        return (graph, new Told
         {
             Deleted = name, Changes = changes, Missing = missing, Owners = owners,
             Unused = [.. unused.Where(u => !going.Contains(u)).Distinct()],
+        });
+    }
+
+    /// <summary>
+    /// An edit of a sketch's drawing made other than by selecting and deleting (the assistants' tools, from a chat, MCP or
+    /// the command line: an entity removed with what holds it, a drawing given whole), as a delete in sketch mode makes it:
+    /// whatever the edit takes out of the sketch that something else used (a path from outside, <c>outline.top.length</c>;
+    /// a dimension of the sketch that used a named one) is left missing, saying what was deleted, never left naming nothing
+    /// to fail later as a bad path, or to come to mean something added under the same name; and what was left missing is in
+    /// the edit's account (<see cref="Told"/>), for the reply to say, as an assistant can't be asked first. Through the one
+    /// writer of a sketch (<see cref="Redrawn"/>); one undo step. The state, or why it wasn't made.
+    /// </summary>
+    public static (AppState? State, string? Refused) Rewritten(AppState s, Registry registry, NodeId sketch, Func<Node, Node> change, NodeId? select = null)
+    {
+        if (s.Graph.Find(sketch) is not { Node: var before })
+        {
+            return (null, "Nothing was changed: that sketch is no longer in the graph.");
+        }
+
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return (null, twice);
+        }
+
+        var kept = SketchNodes.NodesOf(change(before)).Select(n => n.Id).ToHashSet();
+        var going = SketchNodes.NodesOf(before).Select(n => n.Id).Where(id => !kept.Contains(id)).ToHashSet();
+        if (going.Count == 0)
+        {
+            var (drawn, refused) = Redrawn(s, sketch, (k, _) => change(k));
+            return drawn is null ? (null, refused)
+                : (ReferenceEquals(drawn, before) ? s : Commands.Edit(s, s.Graph.Replace(drawn), select ?? s.Selected), null);
+        }
+
+        var (after, told) = Planning(s.Graph, registry, before, going, Gone(before, going));
+        var planned = after.Find(sketch)!.Node;
+        var (edited, problem) = Redrawn(s, sketch, (k, _) => Planned(change(k), before, planned));
+        if (edited is null)
+        {
+            return (null, problem);
+        }
+
+        var graph = Names.OnDemand(after.Replace(edited), registry);
+        return (Commands.Edit(s, graph, select ?? s.Selected, told.Any ? told : null), null);
+    }
+
+    // What an edit took out of a sketch, in its words: the geometry by name ("top", "top and right"), with how many
+    // constraints and dimensions went with it; with no geometry, the constraints and dimensions themselves.
+    private static string Gone(Node sketch, IReadOnlySet<NodeId> going)
+    {
+        var nodes = SketchNodes.NodesOf(sketch).Where(n => going.Contains(n.Id)).ToList();
+        string Of(Node n) => n.Name ?? SketchNodes.Called(sketch, n);
+        var geometry = nodes.Where(SketchNodes.IsGeometry).Select(Of).ToList();
+        var said = geometry.Count > 0 ? geometry : nodes.Select(Of).ToList();
+        var list = said.Count == 1 ? said[0] : $"{string.Join(", ", said.Take(said.Count - 1))} and {said[^1]}";
+        var held = geometry.Count > 0 ? nodes.Count - geometry.Count : 0;
+        var it = geometry.Count == 1 ? "it" : "them";
+        return held switch
+        {
+            0 => list,
+            1 => $"{list}, with the constraint or dimension on {it}",
+            _ => $"{list}, with the {held} constraints and dimensions on {it}",
         };
-        return new Deletion(going.Count == 1 ? going.First() : null, name, graph, told);
     }
 
     /// <summary>

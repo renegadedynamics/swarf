@@ -174,6 +174,39 @@ public sealed class SketchDeletingTests
     }
 
     [Fact]
+    public async Task An_entity_a_path_from_outside_uses_is_asked_about_and_left_missing_in_sketch_mode_and_in_the_graph()
+    {
+        // A Number after the sketch takes the length of its bottom by a path (sketch.bottom.length): a delete of bottom, in
+        // sketch mode or of its node in the graph, leaves that missing, saying bottom was deleted, never a path naming
+        // nothing (C7, D2).
+        var sketch = Sketch().WithName("outline");
+        var span = Node.Create("value.number", 1, ("value", new PathReference(new NodeReference(sketch.Id), [new NameStep("bottom"), new NameStep("length")]))).WithName("span");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, span), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await store.Settle();
+        Assert.IsType<NumberValue>(store.State.ResultOf(span.Id));
+        var graph = store.State.Graph;
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["bottom"]));
+        var plan = SketchCommands.DeletionOf(store.State, Registry)!;
+        Assert.True(plan.Asks);
+        Assert.Contains(plan.Told.Missing, m => m.Node == span.Id);
+        Assert.Contains("span's value will be missing", Deleting.Question(store.State.Graph, Registry, plan), StringComparison.Ordinal);
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        var missing = Assert.IsType<Missing>(store.State.Graph[span.Id].Arguments["value"]);
+        Assert.Equal("bottom", missing.Deleted);
+        Assert.EndsWith(": bottom was deleted.", Assert.IsType<ErrorValue>(store.State.ResultOf(span.Id)).Message, StringComparison.Ordinal);
+
+        // In the graph: the line's own node deleted, as any node is.
+        var bottom = SketchNodes.NodesOf(graph.Nodes[0]).Single(n => n.Name == "bottom");
+        var deleted = Commands.DeleteNode(Commands.Opened(graph, "sketch.swarf"), bottom.Id, Registry);
+        Assert.IsType<Missing>(deleted.Graph[span.Id].Arguments["value"]);
+        Assert.Contains(deleted.Told!.Missing, m => m.Node == span.Id);
+    }
+
+    [Fact]
     public async Task With_nothing_to_delete_the_bar_says_so()
     {
         var store = await Sketching();
