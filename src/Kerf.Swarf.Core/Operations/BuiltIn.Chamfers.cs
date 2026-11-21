@@ -76,8 +76,9 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
         Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
-            TwoLengths => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, {e["second"]}, null, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\")).Value",
-            LengthAndAngle => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, null, {e["angle"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\")).Value",
+            TwoLengths => $"FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\"), {e["length"]}, {e["second"]}, null).Value",
+            LengthAndAngle => $"FeatureDepth.Chamfered({e.Of("edges")}, {e["edges"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\"), {e["length"]}, " +
+                              $"{e["length"]} * Math.Tan({e["angle"]} * Math.PI / 180), {e["angle"]}).Value",
             _ => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
         },
     };
@@ -103,52 +104,23 @@ public static partial class BuiltIn
 
         var length = i.Number("length");
         var second = kind == TwoLengths ? i.Number("second") : length * Math.Tan(i.Number("angle") * Math.PI / 180);
-        var made = kind == TwoLengths
-            ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, null, face)
-            : Kerf.Modeling.Operations.Chamfer(solid, edges, length, null, i.Number("angle"), face);
-        if (!made.TryGetValue(out _))
+        double? angle = kind == TwoLengths ? null : i.Number("angle");
+        Result<Part> made;
+        try
         {
-            return TooLong(i, solid, edges, face, kind, length, second, ErrorValue.From(made));
+            made = FeatureDepth.Chamfered(solid, edges, face, length, second, angle);
+        }
+        catch (FeatureDepth.Refused tooLong)
+        {
+            // Said by the figure that doesn't fit, with Kerf's words and its edges kept beneath.
+            var failed = angle is { } a ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, null, a, face) : Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, null, face);
+            return ErrorValue.From(failed) with { Message = tooLong.Said, Try = tooLong.Try, Unexplained = false };
         }
 
         var result = Results.From(made);
         return kind == LengthAndAngle && result is PartValue chamfered && NotSquare(solid, edges, face, length, i.Number("angle")) is { } warning
             ? chamfered with { Warnings = [.. chamfered.Warnings, warning] }
             : result;
-    }
-
-    /// <summary>
-    /// A chamfer of two lengths, or a length and an angle, that Kerf couldn't make: said by the figure that doesn't fit.
-    /// Where the Length fits with a sliver on the other face, it is the second length (or the angle that makes it) that
-    /// doesn't: the most that fits is found by trying, to a hundredth, and said, so the figure typed works. Else the
-    /// Length is too long, as for equal lengths, and Kerf's own explanation stands.
-    /// </summary>
-    private static Value TooLong(Inputs i, Part solid, IReadOnlyList<Edge> edges, Face face, string kind, double length, double second, ErrorValue failed)
-    {
-        bool Fits(double other) => Kerf.Modeling.Operations.Chamfer(solid, edges, length, other, null, face).TryGetValue(out _);
-        const double sliver = 0.01;
-        if (second <= sliver || !Fits(sliver))
-        {
-            return failed;
-        }
-
-        var (fits, fails) = (sliver, second);
-        for (var n = 0; n < 16; n++)
-        {
-            var mid = (fits + fails) / 2;
-            (fits, fails) = Fits(mid) ? (mid, fails) : (fits, mid);
-        }
-
-        static double Down(double x) => Math.Floor(x * 100 - 1e-9) / 100;
-        var most = Down(Math.Atan(fits / length) * 180 / Math.PI);
-        var (said, tryThis) = kind == TwoLengths
-            ? ($"The Second length, {NumberValue.Format(second)} mm, is too long for the other face beside the edges: with a Length of " +
-               $"{NumberValue.Format(length)} mm, the most that fits is {NumberValue.Format(Down(fits))} mm.",
-               $"Make the Second length at most {NumberValue.Format(Down(fits))} mm, or the Length smaller.")
-            : ($"The Angle, {NumberValue.Format(i.Number("angle"))}°, makes the bevel cut back {NumberValue.Format(Math.Round(second, 3))} mm along the other " +
-               $"face, more than fits: with a Length of {NumberValue.Format(length)} mm, the most angle that fits is {NumberValue.Format(most)}°.",
-               $"Make the Angle at most {NumberValue.Format(most)}°, or the Length smaller.");
-        return failed with { Message = said, Try = tryThis, Unexplained = false };
     }
 
     /// <summary>

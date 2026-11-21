@@ -3725,8 +3725,9 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   name what it made; joined or cut, the Boolean's record names it. *Through* is for a cut or an intersection only
   (`swarf.through-needs-a-cut`), judged by the target's own material in line with the profile (within its prism, both
   ways), along the profile's own direction, never by a box: it goes the way that material is, to its far end and 1 mm
-  past, worked out each time, so a target made larger later is still cut through, and a taper with it is over the
-  material really in line. Where there is material on both sides of the sketch it goes the way the sketch faces, along
+  past, worked out each time, so a target made larger later is still cut through. A taper with it is judged over the
+  material really in line; the 1 mm past it is shortened where it would close the profile, never refused for it, and a
+  refusal advises the taper alone, as Through has no length to type. Where there is material on both sides of the sketch it goes the way the sketch faces, along
   its normal, and warns, `swarf.through-one-side`, saying how deep the other side is and how to cut it (One way) or both
   (Symmetric). None of the target in line is `swarf.through-misses`. Profile faces facing more than one way are
   `swarf.profile-faces-differ`, for Through, Up to a face and a taper. Both ways with two distances is not built: Kerf
@@ -3737,10 +3738,15 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   away from the profile) and Through. **Whether it fits is judged before Kerf is asked:** the profile offset by how far
   each side moves (distance × tan taper; in for a positive taper, out for a negative one) must keep every face and every
   hole, none closing and none meeting another, as Kerf can give a valid solid that isn't the one meant (a disc tapered
-  past its centre comes back an hourglass). Where it doesn't, `swarf.taper-closes` says which loop goes (the profile
-  closes, a hole runs into the edge or another hole, a hole closes), how far along, and the most taper and the longest
-  distance that fit, each rounded down so it works when typed; and the result itself is checked to be the distance long,
-  and whole. With Up to a face it is `swarf.taper-up-to-face`, as Kerf extrudes up to a face only straight, never the
+  past its centre comes back an hourglass). Leaning out, each face is grown on its own and each pair tried, as Kerf's
+  offset of them together keeps both where they overlap (and its extrusion gives two overlapping solids, valid, as one
+  part): faces that meet, touching included, are refused, since two solids meeting along an edge are neither one solid
+  nor apart. Where it doesn't fit, `swarf.taper-closes` says which loop goes (the profile closes, a hole runs into the
+  edge or another hole, a hole closes, the faces at such places run into each other), how far along, and the most taper
+  and the longest Distance that fit, each rounded down so it works when typed and a hair more doesn't: the Distance as
+  the maker types it, Symmetric's whole length both sides ("over a Distance of 8 mm, Symmetric (4 mm each side)").
+  Faces that meet from the start can't lean out at all, and are told so. The result itself is checked to be the
+  distance long, and whole. With Up to a face it is `swarf.taper-up-to-face`, as Kerf extrudes up to a face only straight, never the
   taper left out quietly. Kerf records nothing for a tapered extrusion, so the made-by step says it can't name what one
   made as a new solid.
 - **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same

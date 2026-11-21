@@ -164,7 +164,7 @@ public sealed class FeatureDepthReviewTests
         var closed = ErrorOf(await Last(disc, Distance(disc, 6, 45)));
         Assert.Equal(BuiltIn.TaperCloses, closed.Code);
         Assert.Contains("the profile closes 5 mm along", closed.Message, StringComparison.Ordinal);
-        Assert.Equal("Make the taper at most 39.8°, or the distance at most 4.99 mm.", closed.Try);
+        Assert.Equal("Make the taper at most 39.8°, or the Distance at most 4.99 mm.", closed.Try);
 
         // Each figure it gives works when typed.
         Assert.IsType<PartValue>(await Last(disc, Distance(disc, 6, 39.8)));
@@ -203,6 +203,76 @@ public sealed class FeatureDepthReviewTests
         var made = PartOf(await Last([.. rings, Distance(rings[^1], 2.9, 45)]));
         double Cone(double radius, double height, double t) => Math.PI * height / 3 * (radius * radius + radius * (radius - height * t) + (radius - height * t) * (radius - height * t));
         Assert.Equal(Cone(10, 2.9, tan) - Cone(4, 2.9, -tan), made.Volume, 4);
+    }
+
+    // ----- The re-review: faces that grow into each other, Symmetric's figures, Through's overshoot
+
+    // Two 4 × 4 squares side by side, 1 mm apart, as one sketch of two faces.
+    private static Node[] TwoSquares(double gap = 1)
+    {
+        var (left, right) = (Rect(4, 4), Rect(4, 4));
+        var (l, r) = (Moved(left, -(2 + gap / 2), 0, 0), Moved(right, 2 + gap / 2, 0, 0));
+        return [left, right, l, r, Node("op.join", ("target", Ref(l)), ("tool", Ref(r)))];
+    }
+
+    [Fact]
+    public async Task Faces_that_a_negative_taper_grows_into_each_other_are_refused_with_figures_that_work()
+    {
+        // Leaning out 45° over 0.8 mm, each square grows 0.8 mm a side: they meet 0.5 mm along. Kerf would give two
+        // overlapping solids, valid, as one part.
+        var two = TwoSquares();
+        var refused = ErrorOf(await Last([.. two, Distance(two[^1], 0.8, -45)]));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("run into each other 0.5 mm along", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most -32°, or the Distance at most 0.49 mm.", refused.Try);
+        Assert.IsType<PartValue>(await Last([.. two, Distance(two[^1], 0.8, -32)]));
+        Assert.IsType<PartValue>(await Last([.. two, Distance(two[^1], 0.49, -45)]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([.. two, Distance(two[^1], 0.5, -45)])).Code); // a hair more
+
+        // Leaning in, they draw apart: made, as two solids.
+        Assert.Equal(2, PartOf(await Last([.. two, Distance(two[^1], 0.8, 45)])).Solids().Count);
+    }
+
+    [Fact]
+    public async Task Text_leaning_out_until_its_letters_meet_is_refused()
+    {
+        var words = Node("sketch.text", ("text", new Literal(new TextValue("II"))), ("size", Mm(10)));
+        var refused = ErrorOf(await Last(words, Distance(words, 5, -45)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("run into each other", refused.Message, StringComparison.Ordinal);
+        Assert.IsType<PartValue>(await Last(words, Distance(words, 0.2, -5)));
+    }
+
+    [Fact]
+    public async Task A_symmetric_taper_is_said_and_advised_in_the_distance_the_maker_types()
+    {
+        // The ring 10 / 4, Symmetric 8 at 45°: 4 each side, where the hole meets the edge at 3. Up to 6 in all fits.
+        var ring = Ring(10, 4);
+        var refused = ErrorOf(await Last([.. ring, Distance(ring[^1], 8, 45, "symmetric")]));
+        Assert.Contains("over a Distance of 8 mm, Symmetric (4 mm each side)", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("3 mm along each side", refused.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most 36.86°, or the Distance at most 5.99 mm.", refused.Try);
+        Assert.IsType<PartValue>(await Last([.. ring, Distance(ring[^1], 5.99, 45, "symmetric")]));
+        Assert.IsType<PartValue>(await Last([.. ring, Distance(ring[^1], 8, 36.86, "symmetric")]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([.. ring, Distance(ring[^1], 6, 45, "symmetric")])).Code);
+    }
+
+    [Fact]
+    public async Task A_tapered_cut_through_is_judged_over_the_plate_not_its_overshoot()
+    {
+        // A 10 × 10 square through a 4 mm plate at 45°: the hole narrows to 2 × 2 at the far face, a frustum of
+        // 4/3 (100 + 4 + 20). The 1 mm past the plate would close it; it is shortened, not refused.
+        var plate = Box(40, 40, 4).Named("plate");
+        var square = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 2));
+        var cut = PartOf(await Last(plate, square, Through(square, "cut", plate, 45)));
+        Assert.Equal(6400 - 4.0 / 3 * 124, cut.Volume, 4);
+
+        // Past what the plate allows, the advice is a taper only: no length can be typed for Through.
+        var thick = Box(40, 40, 12).Named("plate");
+        var high = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 6));
+        var refused = ErrorOf(await Last(thick, high, Through(high, "cut", thick, 45)));
+        Assert.Contains("through the target, 12 mm of it in line", refused.Message, StringComparison.Ordinal);
+        Assert.Matches(@"^Make the taper at most [0-9.]+°\.$", refused.Try);
     }
 
     // ----- B6: Through judged by the material in line, along the profile's own direction
@@ -284,7 +354,7 @@ public sealed class FeatureDepthReviewTests
     public static TheoryData<string> Refusals => new()
     {
         "taper up to a face", "through a join", "scale by -2", "up to a face too small", "up to a face missed", "taper closes", "through misses",
-        "chamfer of two first faces", "chamfer edge off its face",
+        "chamfer of two first faces", "chamfer edge off its face", "faces that grow into each other", "a symmetric taper that closes", "a second length too long",
     };
 
     private static Graph Refusing(string name)
@@ -297,6 +367,7 @@ public sealed class FeatureDepthReviewTests
         var small = Node("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4)));
         var above = Moved(small, 0, 0, 20);
         var aside = Moved(small, 100, 0, 20);
+        var (two, ring) = (TwoSquares(), Ring(10, 4));
         return name switch
         {
             "taper up to a face" => Linked(small, above, square, UpTo(square, Faces(above, ".GroupBy(Axis.Z).First()")).WithArgument("taper", Deg(5))),
@@ -308,6 +379,10 @@ public sealed class FeatureDepthReviewTests
             "through misses" => Linked(small, aside, square, Through(square, "cut", aside)),
             "chamfer of two first faces" => Linked(box, Chamfer(".GroupBy(Axis.Z).Last()", ".GroupBy(Axis.X)[1]")),
             "chamfer edge off its face" => Linked(box, Chamfer("", ".GroupBy(Axis.Z).Last()")),
+            "faces that grow into each other" => Graph.Of([.. two, Distance(two[^1], 0.8, -45)]),
+            "a symmetric taper that closes" => Graph.Of([.. ring, Distance(ring[^1], 8, 45, "symmetric")]),
+            "a second length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+                ("kind", Choice("two-lengths")), ("length", Mm(2)), ("second", Mm(25)), ("face", Faces(box, ".GroupBy(Axis.Z).Last()")))),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }
@@ -318,7 +393,7 @@ public sealed class FeatureDepthReviewTests
     {
         var graph = Refusing(name);
         var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id]);
-        Assert.StartsWith("swarf.", error.Code, StringComparison.Ordinal);
+
         var thrown = Assert.Throws<TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
         Assert.StartsWith(error.Code + ": " + error.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
     }

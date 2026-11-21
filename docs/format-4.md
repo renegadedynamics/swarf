@@ -1969,7 +1969,8 @@ and, for the two that aren't equal, a **First face** (`face`). **Scale** (`op.sc
 the byte; the file is at draft 16. Not built: both ways with two distances (Kerf's both ways is symmetric), scaling
 along each axis (Kerf turns the geometry into splines). *Revised after the review* (21 November 2026): Up to a face is
 the profile's prism split by the chosen face, exactly, reaching any face in line, the first into the material and one in
-the middle alike; Through is judged by the material in line, not a box; a closing taper is caught before Kerf is asked;
+the middle alike; Through is judged by the material in line, not a box; a closing taper, or faces leaning out into
+each other, is caught before Kerf is asked, its figures in the Distance the maker types;
 and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.
