@@ -759,6 +759,26 @@ public static class Commands
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
         }
 
+        // A path out of the pasted nodes says the names of the graph it was copied from: a node it reached there and
+        // renamed since is reached by the name it has now, as a rename rewrites every path that names it (C7).
+        foreach (var pasted in ids.Values)
+        {
+            var node = graph[pasted];
+            var arguments = node.Arguments;
+            foreach (var (parameter, argument) in node.Arguments)
+            {
+                if (AsNow(argument) is var now && !ReferenceEquals(now, argument))
+                {
+                    arguments = arguments.SetItem(parameter, now);
+                }
+            }
+
+            if (!ReferenceEquals(arguments, node.Arguments))
+            {
+                graph = graph.Replace(node with { Arguments = arguments });
+            }
+        }
+
         // What the pasted nodes use from outside them, written again from where they are now (inside the group it reached
         // into, plate, not parts.plate); and where it can't be seen from there, taken away.
         graph = References.Rewrite(graph, graph).Graph;
@@ -894,6 +914,14 @@ public static class Commands
             return bringing;
         }
 
+        // An argument of a pasted node with its paths' names as they are here now.
+        Argument AsNow(Argument argument) => argument switch
+        {
+            PathReference path => References.NamedAsNow(clip.From, graph, path),
+            Call or Selector => Nested.With(argument, AsNow),
+            _ => argument,
+        };
+
         // What a reference that was taken away named, as the clip's graph called it.
         string What(Argument argument)
         {
@@ -945,7 +973,12 @@ public static class Commands
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return null; // no name
+            // No name: but a node reached by its name from outside its group or sketch keeps one, since a path can name a
+            // node only by its name, and taking it away would leave that path nothing to say (C7).
+            return References.ByName(graph, id) is [var (user, _, path), ..] && graph.Find(id)?.Node.Name is { } was
+                ? $"\"{was}\" can't be taken away: {Telling.Name(graph, user)} reaches this node by its name, as " +
+                  $"{NodeText.Argument(graph, Registry.Default, user, path)}. Give it another name instead, or choose {Telling.Name(graph, user)}'s input again first."
+                : null;
         }
 
         var clash = graph.NameNeighbours(id).FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -994,7 +1027,17 @@ public static class Commands
         }
 
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        return place.Node.Name == trimmed ? s : Edit(s, s.Graph.Replace(place.Node.WithName(trimmed)));
+        if (place.Node.Name == trimmed)
+        {
+            return s;
+        }
+
+        // References to the node are by id and don't change; a path that reaches it by its name, into its group or its
+        // sketch, is written again with the new one, in this one step (C7). What may name it where Swarf can't follow is
+        // said (Told.Unfollowed).
+        var (graph, _, unfollowed) = References.Renaming(s.Graph, id, trimmed);
+        var told = unfollowed.Count > 0 && place.Node.Name is { } was ? new Told { Renamed = (id, was), Unfollowed = unfollowed } : null;
+        return Edit(s, graph, told: told);
     }
 
     /// <summary>Sets one of a node's arguments (null removes it, so the parameter's default or a "missing" error shows).

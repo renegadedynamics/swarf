@@ -156,6 +156,178 @@ public static class References
     }
 
     /// <summary>
+    /// A node renamed, and every path that reached it by its name written again with the new one, so that no rename
+    /// breaks a model (C7, C11). A reference to a node is by id and doesn't change; but a path steps into a group's or a
+    /// sketch's <b>value</b>, whose parts are its named nodes (<c>feature.drilled</c>, <c>outline.width</c>), and a value
+    /// is known by its names wherever it goes (through an if, a function's input, a list), so a path names what it
+    /// steps to, and the rename rewrites it. Walked as the graph was before the rename, every argument at any depth
+    /// (a selector's shape, a made-by step's maker, an expression's operands), in the graph and in functions' bodies.
+    /// </summary>
+    /// <param name="graph">The graph before the rename.</param>
+    /// <param name="id">The node renamed.</param>
+    /// <param name="name">Its new name, or null to take its name away.</param>
+    /// <returns>The renamed graph; the inputs rewritten; and those that may name the node through something Swarf
+    /// can't follow to it (a function's input, or what an if, a switch, a loop or a call gives), which are left as
+    /// they are and must be said.</returns>
+    public static (Graph Graph, IReadOnlyList<InputChange> Rewritten, IReadOnlyList<InputChange> Unfollowed) Renaming(Graph graph, NodeId id, string? name)
+    {
+        var old = graph[id].Name;
+        var renamed = graph.Replace(graph[id].WithName(name));
+        // Only a node whose name lives in a group or a sketch is ever a path's step; one whose name lives in the graph,
+        // or around an if, is reached by id alone. A name taken away rewrites nothing (a path that reached it by name
+        // refuses that first, Commands.CheckName), but what may have named it unseen is still said.
+        if (old is null || old == name || graph.NameScope(id) is null)
+        {
+            return (renamed, [], []);
+        }
+
+        var rewritten = new List<InputChange>();
+        var unfollowed = new List<InputChange>();
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            var arguments = renamed[node.Id].Arguments;
+            foreach (var (parameter, argument) in node.Arguments)
+            {
+                var lost = false;
+                var again = Again(argument);
+                if (!ReferenceEquals(again, argument))
+                {
+                    arguments = arguments.SetItem(parameter, again);
+                    rewritten.Add(new InputChange(node.Id, parameter, argument, again));
+                }
+
+                if (lost)
+                {
+                    unfollowed.Add(new InputChange(node.Id, parameter, argument, again));
+                }
+
+                Argument Again(Argument a)
+                {
+                    switch (a)
+                    {
+                        case PathReference p:
+                            var (steps, _, unknown) = Follow(graph, p, id, old, name);
+                            lost |= unknown;
+                            return ReferenceEquals(steps, p.Steps) ? p : p with { Steps = steps };
+                        case Call or Selector:
+                            return Nested.With(a, Again);
+                        default:
+                            return a;
+                    }
+                }
+            }
+
+            if (!ReferenceEquals(arguments, renamed[node.Id].Arguments))
+            {
+                renamed = renamed.Replace(renamed[node.Id] with { Arguments = arguments });
+            }
+        }
+
+        return (renamed, rewritten, unfollowed);
+    }
+
+    /// <summary>The inputs whose paths reach a node by its name (a node inside a group or a sketch, reached from
+    /// outside it): what a rename rewrites, and why a node so reached can't lose its name.</summary>
+    public static IReadOnlyList<(NodeId Node, string Parameter, PathReference Path)> ByName(Graph graph, NodeId id)
+    {
+        var found = new List<(NodeId, string, PathReference)>();
+        if (graph.Find(id)?.Node.Name is not { } name || graph.NameScope(id) is null)
+        {
+            return found;
+        }
+
+        foreach (var node in Tree.AllNodes(graph))
+        {
+            foreach (var (parameter, argument) in node.Arguments)
+            {
+                foreach (var path in Nested.All([argument]).OfType<PathReference>())
+                {
+                    if (Follow(graph, path, id, name, null).Reaches)
+                    {
+                        found.Add((node.Id, parameter, path));
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// A path's steps with each one that reaches the node <paramref name="id"/> (by its name, <paramref name="old"/>)
+    /// given its new name, <paramref name="name"/> (none: the steps as they are); and whether any does. And whether, past
+    /// where the steps can be followed to nodes, a step still says the old name where the value comes from something
+    /// Swarf can't follow before it runs: a function's input (the path is in its body), or what an if, a switch, a loop
+    /// or a call gives, which may be the group.
+    /// </summary>
+    private static (ISchematiqList<PathStep> Steps, bool Reaches, bool Unknown) Follow(Graph graph, PathReference path, NodeId id, string old, string? name)
+    {
+        var steps = path.Steps;
+        var (reached, stop) = Walked(graph, path);
+        var at = reached.FindIndex(n => n.Id == id);
+        if (at >= 0 && name is not null)
+        {
+            steps = steps.SetItem(at, new NameStep(name));
+        }
+
+        var k = reached.Count;
+        var opaque = path.Root is Input || stop is not null && k < path.Steps.Count &&
+                     (Flow.TakesFrom(stop.Operation) || stop.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal));
+        return (steps, at >= 0, opaque && path.Steps.Skip(k).Any(s => s is NameStep n && n.Name == old));
+    }
+
+    /// <summary>
+    /// The nodes a path's steps reach, one for each step from the first that can be followed to a node: into a group by
+    /// its named nodes, into a sketch by its named geometry and dimensions, into a list by its items. And the node the
+    /// walk stopped at (the root where no step could be followed; null where the root is no node).
+    /// </summary>
+    private static (List<Node> Reached, Node? Stop) Walked(Graph graph, PathReference path)
+    {
+        var reached = new List<Node>();
+        var current = path.Root is NodeReference r ? graph.Find(r.Node)?.Node : null;
+        for (var k = 0; k < path.Steps.Count && current is not null; k++)
+        {
+            Node? next = (current.Operation, path.Steps[k]) switch
+            {
+                // A group's value is its named nodes, and a sketch's parts its named geometry and dimensions.
+                (Flow.Group or Flow.Sketch, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
+                (Flow.List, IndexStep i) when current.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
+                _ => null,
+            };
+            if (next is null)
+            {
+                break;
+            }
+
+            reached.Add(next);
+            current = next;
+        }
+
+        return (reached, current);
+    }
+
+    /// <summary>
+    /// A path written in one graph, its names brought up to date in another that holds the same nodes (a paste of what
+    /// was copied before a rename, F4): each step that reached a node by name in <paramref name="from"/> says the name
+    /// that node has in <paramref name="now"/>, so the copy reaches what the original did. The same path where nothing
+    /// was renamed, or where the nodes it reached aren't in <paramref name="now"/> (another document's).
+    /// </summary>
+    public static PathReference NamedAsNow(Graph from, Graph now, PathReference path)
+    {
+        var steps = path.Steps;
+        var (reached, _) = Walked(from, path);
+        for (var k = 0; k < reached.Count; k++)
+        {
+            if (steps[k] is NameStep step && now.Find(reached[k].Id)?.Node.Name is { } name && name != step.Name)
+            {
+                steps = steps.SetItem(k, new NameStep(name));
+            }
+        }
+
+        return ReferenceEquals(steps, path.Steps) ? path : path with { Steps = steps };
+    }
+
+    /// <summary>
     /// What each node really uses, references resolved through paths: the nodes it reaches (with any steps left
     /// over), what its own owners work on (a loop's running result), its loops' variables, and, for a node with blocks, what makes
     /// its result: a list's items in order, or another's last node of each block. A group's value is its named nodes,
