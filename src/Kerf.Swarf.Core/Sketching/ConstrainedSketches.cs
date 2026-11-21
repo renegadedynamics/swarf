@@ -86,6 +86,9 @@ public static class ConstrainedSketches
         var profile = input.Profile;
         var loose = input.Loose;
         var edges = solution.Edges().Where(e => loose.Contains(e.Id)).Select(e => (Shape)e.Edge).ToList();
+        // Curves that cross where they aren't joined (C20, proposed 21 November 2026): said, with what it means for the faces.
+        var ordered = input.Items.Where(i => profile.Contains(i.Id)).Select(i => i.Id).ToList();
+        var crossings = Crossings.Of(ordered, solution);
         IEnumerable<Shape> faces = [];
         if (profile.Count > 0 && !profile.All(loose.Contains))
         {
@@ -95,6 +98,11 @@ public static class ConstrainedSketches
                 return new(ErrorValue.From(regions), solution);
             }
 
+            if (crossings.Count > 0)
+            {
+                warnings.Add(Crossings.Warning(crossings, made.Faces().Count));
+            }
+
             warnings.AddRange(Notice.Of(regions.Diagnostics));
             if (input.Points.Count == 0 && edges.Count == 0)
             {
@@ -102,6 +110,20 @@ public static class ConstrainedSketches
             }
 
             faces = made.Faces().Select(f => (Shape)f);
+        }
+        else if (profile.Count > 0)
+        {
+            // No face: every curve is open. Said where a face looks meant: curves that cross as an outline would, or ends
+            // that nearly meet. A path whose ends are far apart, crossing nothing, is a path, and says nothing (decision 2).
+            // Crossing says why already: ends near one another as well (a grid's tails) would only add noise.
+            if (crossings.Count > 0)
+            {
+                warnings.Add(Crossings.Warning(crossings, faces: 0));
+            }
+            else if (Crossings.Gaps(ordered, solution) is { Count: > 0 } gaps)
+            {
+                warnings.Add(Crossings.Warning(gaps));
+            }
         }
 
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
