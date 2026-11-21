@@ -698,6 +698,14 @@ public sealed class ElementTests
         var near = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(two, Selects.Edges, [Rim(two, 6, 2.5)]), "edges");
         Assert.Equal("This selector now selects the circle through (3, 0, 2.5) mm, which may not be the one that was through (7, 0, 2.5) mm (another like " +
                      "it, through (12, 0, 2.5) mm, is about as near), unlike when it was made.", near);
+
+        // A rival a little bigger is still like it (the review): r3 remembered at 10; now r3 at 7 and r3.5 at 14, the one
+        // at 7 selected. Its size is within a quarter of the remembered one's.
+        var bigger = ((Part)new Box(100, 50, 5)).Subtract(new Location(new Point3D(7, 0, 0)) * new Cylinder(3, 20)).Value
+            .Subtract(new Location(new Point3D(14, 0, 0)) * new Cylinder(3.5, 20)).Value;
+        var rival = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(bigger, Selects.Edges, [Rim(bigger, 7, 2.5)]), "edges");
+        Assert.NotNull(rival);
+        Assert.Contains("is about as near)", rival);
     }
 
     [Fact]

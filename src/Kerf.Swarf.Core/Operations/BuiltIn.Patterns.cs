@@ -218,16 +218,21 @@ public static partial class BuiltIn
     /// <summary>
     /// Which of a pattern's count did nothing to its target (the soak, 21 November 2026: the guide's row of holes given a
     /// Count of 5 cut four, the fifth off the plate, said nowhere), as an item of a list of tools is said
-    /// (<see cref="Combine"/>): numbered as the maker counts them, the solid itself the first, by its verb's code.
+    /// (<see cref="Combine"/>): numbered as the maker counts them, the solid itself the first. A copy that didn't meet the
+    /// target is said by <see cref="CutMissed"/>, <see cref="IntersectMissed"/> or <see cref="JoinApart"/>; one inside a
+    /// target it is joined to, which met it and added nothing, by <see cref="JoinNothing"/>. Where the solid copied is
+    /// several solids (a pattern of a pattern), each solid of each copy is judged (the review: a grid of holes on a plate
+    /// narrower than it cut 20 fewer and said nothing, as every row met the plate).
     /// <para>
-    /// How it is told, cheaply, as every pattern with a target pays it: no copy is Booleaned on its own. Cut or
-    /// intersected, a copy meets the target where its centre, inside the solid, is inside the target (one point's
-    /// classification, which is every hole in a plate); else it meets nothing where its box, the solid's box moved with
-    /// it, is clear of the target's, or its distance from the target is more than a hair. Joined, the copies' volume
+    /// How it is told, cheaply, as every pattern with a target pays it. Cut or intersected, a solid meets the target where
+    /// its centre, inside it, is inside the target (one point's classification, which is every hole in a plate); else it
+    /// meets nothing where its box, moved with it, is clear of the target's, or its distance from the target is more than
+    /// a hair; else, touching or crossing the target with its centre outside, its own intersection with the target says
+    /// (rare, so paid only then: a copy only touching the target cuts nothing, and is said). Joined, the copies' volume
     /// against what the join added says whether any lies inside the target, and the solids the result has whether any is
-    /// apart: only then is each looked at, by its box, then its distance, or a join of it alone for one inside. A copy
-    /// only touching the target counts as meeting it. Nothing is said where the whole did nothing, which the whole says
-    /// (<see cref="Checked"/>), or where the target is the solid copied, which the pattern's own checks cover.
+    /// apart: only then is each looked at, by its box, then its distance, or a join of it alone for one inside; touching is
+    /// meeting. Nothing is said where the whole did nothing, which the whole says (<see cref="Checked"/>), or where the
+    /// target is the solid copied, which the pattern's own checks cover.
     /// </para>
     /// </summary>
     private static List<Notice> Missed(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, PartValue result, string fit)
@@ -238,38 +243,57 @@ public static partial class BuiltIn
             return [];
         }
 
-        var code = choice switch { "cut" => CutNothing, "join" => JoinNothing, _ => IntersectNothing };
-        if (result.Warnings.Any(w => w.Code == code || (choice == "join" && w.Code == JoinApart)))
+        if (result.Warnings.Any(w => w.Code is CutNothing or JoinNothing or IntersectNothing or JoinApart))
         {
             return [];
         }
 
         var count = copies.Count + 1;
-        Shape Item(int n) => n == 0 ? shape.Shape : copies[n - 1];
+        var solids = shape.Solids().ToList();
+        var each = solids.Count;
+        var pieces = new Dictionary<int, IReadOnlyList<Shape>>();
+        Shape Piece(int n, int s) => n == 0 ? solids[s] : (pieces.TryGetValue(n, out var got) ? got : pieces[n] = [.. copies[n - 1].Solids()])[s];
         Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDir * p.X + f.YDir * p.Y + f.ZDir * p.Z : p;
-        var own = shape.Shape.Bounds();
+        var boxes = solids.Select(s => s.Bounds()).ToList();
         var box = target.Shape.Bounds();
-        BoundingBox BoxOf(int n)
+        BoundingBox BoxOf(int n, int s)
         {
-            var (a, b) = (own.Min, own.Max);
+            var (a, b) = (boxes[s].Min, boxes[s].Max);
             return BoundingBox.Of([.. from x in new[] { a.X, b.X } from y in new[] { a.Y, b.Y } from z in new[] { a.Z, b.Z } select Moved(n, new Point3D(x, y, z))]);
         }
 
-        bool Apart(int n) => BoxOf(n).Disjoint(box, Holes.OnFace) || Item(n).DistanceTo(target.Shape) > Holes.OnFace;
-
+        bool Apart(int n, int s) => BoxOf(n, s).Disjoint(box, Holes.OnFace) || Piece(n, s).DistanceTo(target.Shape) > Holes.OnFace;
+        var all = (from n in Enumerable.Range(0, count) from s in Enumerable.Range(0, each) select (n, s)).ToList();
         var found = new List<Notice>();
         if (choice is "cut" or "intersect")
         {
-            var centre = shape.Center();
-            var held = shape.IsInside(centre);
-            var idle = Enumerable.Range(0, count).Where(n => !(held && target.IsInside(Moved(n, centre))) && Apart(n)).ToList();
+            var centres = solids.Select(s => s.Center()).ToList();
+            var held = solids.Select((s, k) => s.IsInside(centres[k])).ToList();
+            bool Meets((int n, int s) p)
+            {
+                if (held[p.s] && target.IsInside(Moved(p.n, centres[p.s])))
+                {
+                    return true;
+                }
+
+                if (Apart(p.n, p.s))
+                {
+                    return false;
+                }
+
+                // Touching or crossing, its centre outside: what it shares with the target says.
+                var piece = Piece(p.n, p.s);
+                return !target.Common(piece).TryGetValue(out var shared) || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
+            }
+
+            var idle = all.Where(p => !Meets(p)).ToList();
             if (idle.Count > 0)
             {
                 var one = idle.Count == 1;
-                found.Add(new Notice(code, choice == "cut"
-                    ? $"{Of(idle, count)} {(one ? "cuts" : "cut")} nothing: {Which(idle, count)}, clear of the target."
-                    : $"{Of(idle, count)} {(one ? "shares" : "share")} nothing with the target, so {(one ? "adds" : "add")} nothing to what is kept: " +
-                      $"{Which(idle, count)}.") { Try = fit });
+                found.Add(new Notice(choice == "cut" ? CutMissed : IntersectMissed, choice == "cut"
+                    ? $"{Of(idle, count, each)} {(one ? "cuts" : "cut")} nothing{Counting(idle, count, each)}: {Which(idle, count, each)}, clear of the target."
+                    : $"{Of(idle, count, each)} {(one ? "shares" : "share")} nothing with the target, so {(one ? "adds" : "add")} nothing to what is kept" +
+                      $"{Counting(idle, count, each)}: {Which(idle, count, each)}.") { Try = fit });
             }
 
             return found;
@@ -278,11 +302,14 @@ public static partial class BuiltIn
         var after = result.Part;
         if (after.Solids().Count > target.Solids().Count)
         {
-            var apart = Enumerable.Range(0, count).Where(Apart).ToList();
+            var apart = all.Where(p => Apart(p.n, p.s)).ToList();
             if (apart.Count > 0)
             {
-                found.Add(new Notice(JoinApart, $"{Of(apart, count)} {(apart.Count == 1 ? "doesn't" : "don't")} touch the target: {Which(apart, count)}, " +
-                                                $"so the result is {after.Solids().Count} separate solids.") { Try = fit });
+                found.Add(new Notice(JoinApart, $"{Of(apart, count, each)} {(apart.Count == 1 ? "doesn't" : "don't")} touch the target" +
+                                                $"{Counting(apart, count, each)}: {Which(apart, count, each)}, so the result is {after.Solids().Count} separate solids.")
+                {
+                    Try = fit,
+                });
             }
         }
 
@@ -290,11 +317,12 @@ public static partial class BuiltIn
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         if (after.Volume - target.Volume < count * shape.Volume * (1 - 1e-9))
         {
-            var inside = Enumerable.Range(0, count).Where(n => BoxOf(n).Within(box, Holes.OnFace) &&
-                                                               target.Add(Item(n)).TryGetValue(out var with) && Same(with.Volume, target.Volume)).ToList();
+            var inside = all.Where(p => BoxOf(p.n, p.s).Within(box, Holes.OnFace) &&
+                                        target.Add(Piece(p.n, p.s)).TryGetValue(out var with) && Same(with.Volume, target.Volume)).ToList();
             if (inside.Count > 0)
             {
-                found.Add(new Notice(JoinNothing, $"{Of(inside, count)} add{(inside.Count == 1 ? "s" : "")} nothing: {Which(inside, count)}, wholly inside the target.")
+                found.Add(new Notice(JoinNothing, $"{Of(inside, count, each)} add{(inside.Count == 1 ? "s" : "")} nothing{Counting(inside, count, each)}: " +
+                                                  $"{Which(inside, count, each)}, wholly inside the target.")
                 {
                     Try = fit,
                 });
@@ -304,25 +332,49 @@ public static partial class BuiltIn
         return found;
     }
 
-    // "1 of the pattern's 5", "2 of the pattern's 5".
-    private static string Of(IReadOnlyList<int> idle, int count) => $"{idle.Count} of the pattern's {count}";
+    // "1 of the pattern's 5"; where the solid copied is several, "20 of the 100 solids the pattern's 10 make (10 in each)".
+    private static string Of(IReadOnlyCollection<(int n, int s)> idle, int count, int each) =>
+        each == 1 ? $"{idle.Count} of the pattern's {count}" : $"{idle.Count} of the {count * each} solids the pattern's {count} make ({each} in each)";
 
-    // Which, as the maker counts them, the solid itself the first: "the last", "the last 2", "the first", "numbers 2, 3 and 6".
-    private static string Which(IReadOnlyList<int> idle, int count)
+    // How they are counted, said where the numbers don't say it themselves (the review: an item counted from 0 is read
+    // beside a copy counted from 1).
+    private static string Counting(IReadOnlyList<(int n, int s)> idle, int count, int each) =>
+        each == 1 && idle.Count > 0 && idle[0].n == 0 ? "" : " (counting the solid itself as number 1)";
+
+    // Which, as the maker counts them, the solid itself the first: "the last, number 5", "the last 2, numbers 4 and 5",
+    // "the first, the solid itself", "numbers 2, 3, 5 and 6", "numbers 201 to 400"; of several solids each, by copy and
+    // within it: "in numbers 1 to 10, solids 1 and 10 of each".
+    private static string Which(IReadOnlyList<(int n, int s)> idle, int count, int each)
     {
-        var m = idle.Count;
+        if (each > 1)
+        {
+            var groups = idle.GroupBy(p => p.n).Select(g => (Copy: g.Key + 1, Solids: string.Join(",", g.Select(p => p.s))))
+                             .GroupBy(g => g.Solids).Select(g => (Copies: g.Select(x => x.Copy).ToList(), Solids: g.Key.Split(',').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture) + 1).ToList()))
+                             .ToList();
+            var said = groups.Take(3).Select(g =>
+                $"in number{(g.Copies.Count == 1 ? "" : "s")} {Ranges(g.Copies)}, solid{(g.Solids.Count == 1 ? "" : "s")} {Ranges(g.Solids)}{(g.Copies.Count == 1 ? "" : " of each")}").ToList();
+            if (groups.Count > 3)
+            {
+                said.Add($"and in {groups.Skip(3).Sum(g => g.Copies.Count)} more");
+            }
+
+            return string.Join("; ", said);
+        }
+
+        var numbers = idle.Select(p => p.n).ToList();
+        var m = numbers.Count;
         string Span(int from, int to) => to == from + 1 ? $"numbers {from} and {to}" : $"numbers {from} to {to}";
-        if (idle.SequenceEqual(Enumerable.Range(count - m, m)))
+        if (numbers.SequenceEqual(Enumerable.Range(count - m, m)))
         {
             return m == 1 ? $"the last, number {count}" : $"the last {m}, {Span(count - m + 1, count)}";
         }
 
-        if (idle.SequenceEqual(Enumerable.Range(0, m)))
+        if (numbers.SequenceEqual(Enumerable.Range(0, m)))
         {
             return m == 1 ? "the first, the solid itself" : $"the first {m}, {Span(1, m)}, the solid itself the first";
         }
 
-        return m == 1 ? $"number {idle[0] + 1}" : $"numbers {string.Join(", ", idle.Take(m - 1).Select(n => n + 1))} and {idle[^1] + 1}";
+        return m == 1 ? $"number {numbers[0] + 1}" : $"numbers {Ranges([.. numbers.Select(n => n + 1)])}";
     }
 
     // Whether every copy lies where the solid is, copy by copy, to the modelling tolerance a point on a face is judged by

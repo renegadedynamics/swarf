@@ -3009,15 +3009,32 @@ wrong after a change of size is loud.**
   pattern's or a mirror's copies are the solid itself (`swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same`),
   that is said, and not that joining them added nothing.
 
-  | What did nothing | Code | Is |
+  *Changed after the review:* **one code, one meaning.** `*-nothing` is a step, or an item or copy of it, that met the
+  target and changed nothing (or an empty list); `*-missed` and `swarf.join-apart` are an item or copy that didn't meet
+  the target. An item of a list says how it is counted ("Item 1 of the tool (numbered from 0) cut nothing: …"), as
+  `swarf.no-item` does; a pattern's copies are counted from 1, said where the numbers don't say it themselves ("(counting
+  the solid itself as number 1)"); three or more in a row are a range ("numbers 201 to 400"). **Each solid of each copy is
+  judged** where the solid copied is several (a pattern of a pattern: "20 of the 100 solids the pattern's 10 make (10 in
+  each) cut nothing …: in numbers 1 to 10, solids 1 and 10 of each"). **A copy that only touches the target doesn't cut
+  it**: cut or intersected, a copy with no centre inside the target and within a hair of it is settled by its own
+  intersection with the target, paid only then; joined, touching is meeting.
+
+  | What | Code | Is |
   |---|---|---|
-  | A cut that removes nothing: the tool, an item, some of a pattern's count, clear of the target; an empty list | `swarf.cut-nothing` | warning |
-  | A join that adds nothing: the tool, an item, some of a pattern's count, wholly inside the target; an empty list | `swarf.join-nothing` | warning |
+  | A cut whose tool doesn't touch the target, so removes nothing; an empty list | `swarf.cut-nothing` | warning |
+  | An item of a cut's list, or some of a pattern's count, that doesn't meet (what is left of) the target | `swarf.cut-missed` | warning |
+  | A join that adds nothing: the tool, an item, or some of a pattern's count wholly inside the target; an empty list | `swarf.join-nothing` | warning |
   | A join whose tool, item or some of a pattern's count doesn't touch the target | `swarf.join-apart` | warning |
-  | An intersection that changes nothing (the tool, or an item, holds all of what is left of the target), or some of a pattern's count that share nothing with the target | `swarf.intersect-nothing` | warning |
-  | An intersection that leaves nothing, the tool or an item clear of the target, or an empty list | `swarf.empty-intersection` | error |
+  | An intersection that changes nothing: the tool, or an item, holds all of what is left of the target | `swarf.intersect-nothing` | warning |
+  | Some of a pattern's count intersected with the target that share nothing with it, so add nothing to what is kept | `swarf.intersect-missed` | warning |
+  | An intersection that leaves nothing, an item of its list clear of the target, or an empty list | `swarf.empty-intersection` | error |
   | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
+  | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
+
+  *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
+  solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
+  nothing, as they still cut.
 
   *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
   each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
@@ -3028,11 +3045,13 @@ wrong after a change of size is loud.**
   nothing. Joined, the volume the join added against the copies' own says whether any lies inside the target, and the
   result's solids whether any is apart; only then is each looked at. On a 120 × 120 mm plate with a hundred 3 mm holes
   through it (a pattern of a pattern), the points took 2 to 4 ms where the join and the cut took about 350 ms (16 ms
-  of 915 ms the first time); a distance for each would have taken about 70 ms. A copy that only touches the target
-  counts as meeting it, so a cut copy that touches without entering is not said.
+  of 915 ms the first time); a distance for each would have taken about 70 ms. Judged solid by solid, the same grid on
+  a plate 70 wide (20 holes off it) took 5 to 13 ms of a 250 to 750 ms run (36 ms the first time).
 - **A changed selection's words say only what is so** (C14, D6). Where what is selected is its remembered element's best
   match but not plainly the nearest, "(another like it is about as near)" is said only where another like it is: within
-  twice the selected one's distance of where the remembered one maps to, and no further from its size; and it is named
+  twice the selected one's distance of where the remembered one maps to, and its size within a quarter of the
+  remembered one's or no further from it than the selected one's (*changed after the review*: a hole of 7 mm beside a
+  remembered 6 mm one is like it); and it is named
   ("another like it, through (12, 0, 2.5) mm, is about as near"). Otherwise what changed in the one selected is said
   ("the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now 530.93 mm²,
   where it was 376.99 mm²": the bracket's boss top, a ring, filled in when its bore was made too short to reach it).

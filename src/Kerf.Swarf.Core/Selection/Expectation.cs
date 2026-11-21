@@ -769,11 +769,13 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         }
 
         // Whether a rival may be said to be "another like it … about as near" (the words, not whether to warn, which the
-        // match decides): within twice the selected one's distance of the place, and no further from the remembered size.
-        // A plate's top along the line from a boss's top, but 80 × 50 to its 26 × 26 and half as far again, isn't.
+        // match decides): within twice the selected one's distance of the place, and its size within a quarter of the
+        // remembered one's (or no further from it than the selected one's). A plate's top along the line from a boss's
+        // top, 80 × 50 to its 26 × 26, isn't; a 7 mm hole beside a 6 mm one remembered is (the review).
         private bool AsNear(double[] place, Element best, Element was, Element rival) =>
             Distance(rival.At, place) <= 2 * Distance(best.At, place) + Frame.Tolerance &&
-            Distance(rival.Size, was.Size) <= Distance(best.Size, was.Size) + Frame.Tolerance;
+            (Distance(rival.Size, was.Size) <= 0.25 * Math.Sqrt(was.Size.Sum(x => x * x)) + Frame.Tolerance ||
+             Distance(rival.Size, was.Size) <= Distance(best.Size, was.Size) + Frame.Tolerance);
     }
 
     /// <summary>

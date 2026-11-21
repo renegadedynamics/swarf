@@ -216,16 +216,27 @@ public static partial class BuiltIn
 
     private static string Solids(int count) => count == 1 ? "one" : $"{count}";
 
-    /// <summary>The warning of a cut, an item of its list or some of a pattern's count, that removes nothing.</summary>
+    // One code, one meaning (the review of the family): *-nothing, a step, or an item or copy of it, that met the target
+    // and changed nothing (or an empty list); *-missed and join-apart, an item or copy that didn't meet the target.
+
+    /// <summary>The warning of a cut whose tool doesn't touch the target, so removes nothing; or of an empty list.</summary>
     public const string CutNothing = "swarf.cut-nothing";
 
-    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that adds nothing: it lies wholly
-    /// inside what it is joined to, or the list is empty.</summary>
+    /// <summary>The warning of an item of a cut's list, or some of a pattern's count, that doesn't meet (what is left of)
+    /// the target, so cuts nothing.</summary>
+    public const string CutMissed = "swarf.cut-missed";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that adds nothing as it lies
+    /// wholly inside what it is joined to; or of an empty list.</summary>
     public const string JoinNothing = "swarf.join-nothing";
 
-    /// <summary>The warning of an intersection that changes nothing (its tool, or an item of its list, holds all of what
-    /// it is intersected with), or some of a pattern's count that share nothing with the target.</summary>
+    /// <summary>The warning of an intersection that changes nothing: its tool, or an item of its list, holds all of what
+    /// it is intersected with.</summary>
     public const string IntersectNothing = "swarf.intersect-nothing";
+
+    /// <summary>The warning of some of a pattern's count that, intersected with the target, share nothing with it, so add
+    /// nothing to what is kept. (An item of a list that does so leaves nothing: <see cref="EmptyIntersection"/>.)</summary>
+    public const string IntersectMissed = "swarf.intersect-missed";
 
     /// <summary>The warning of a join, an item of its list or some of a pattern's count, that doesn't touch the target.</summary>
     public const string JoinApart = "swarf.join-apart";

@@ -221,7 +221,7 @@ public static partial class BuiltIn
         {
             if (tools[n].Kind != target.Kind)
             {
-                var which = listed ? $"item {n} of the tool" : "the tool";
+                var which = listed ? $"item {n} of the tool (numbered from 0)" : "the tool";
                 return new ErrorValue("swarf.wrong-argument", $"{display} takes two solids or two sketches: the target is a {kind}, and {which} is {Parameter.Describe(tools[n].Kind)}.")
                 {
                     Try = $"Give it a {kind}: {display} a sketch to a sketch, a solid to a solid. To make a sketch a solid, extrude it first.",
@@ -256,13 +256,13 @@ public static partial class BuiltIn
             {
                 if (missed.Error)
                 {
-                    return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
+                    return new ErrorValue(EmptyIntersection, $"Item {n} of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.")
                     {
                         Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
                     };
                 }
 
-                warnings.Add(new Notice(missed.Code, $"Item {n} of the tool {missed.Said}.") { Try = hint });
+                warnings.Add(new Notice(missed.Code, $"Item {n} of the tool (numbered from 0) {missed.Said}.") { Try = hint });
             }
 
             most = Math.Max(most, tool.Solids().Count);
@@ -274,7 +274,7 @@ public static partial class BuiltIn
         var result = Checked(id, start, most, new PartValue(part), "tool", "target", hint);
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
-            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or JoinNothing or IntersectNothing or JoinApart))],
+            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or CutMissed or JoinNothing or IntersectNothing or JoinApart))],
         };
     }
 
@@ -293,7 +293,7 @@ public static partial class BuiltIn
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         return id switch
         {
-            "op.cut" when Same(after.Volume, before.Volume) => (CutNothing, "cut nothing: it doesn't touch what is left of the target", false),
+            "op.cut" when Same(after.Volume, before.Volume) => (CutMissed, "cut nothing: it doesn't touch what is left of the target", false),
             "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
                 (JoinApart, $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
             "op.join" when Same(after.Volume, before.Volume) && after.Solids().Count == before.Solids().Count =>
@@ -347,7 +347,7 @@ public static partial class BuiltIn
 
             if (listed && id == "op.intersect" && (next.Sketch.Faces().Count == 0 || Same(next.Sketch.Area, 0)))
             {
-                return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
+                return new ErrorValue(EmptyIntersection, $"Item {n} of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.")
                 {
                     Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
                 };
@@ -358,11 +358,11 @@ public static partial class BuiltIn
             {
                 var said = id switch
                 {
-                    "op.cut" => (CutNothing, "cut nothing: it doesn't touch what is left of the target"),
+                    "op.cut" => (CutMissed, "cut nothing: it doesn't touch what is left of the target"),
                     "op.join" => (JoinNothing, "adds nothing: it lies wholly inside the target and what is joined to it before it"),
                     _ => (IntersectNothing, "changes nothing: it holds all of what is left of the target"),
                 };
-                warnings.Add(new Notice(said.Item1, $"Item {n} of the tool {said.Item2}.") { Try = hint });
+                warnings.Add(new Notice(said.Item1, $"Item {n} of the tool (numbered from 0) {said.Item2}.") { Try = hint });
             }
 
             sketch = next.Sketch;

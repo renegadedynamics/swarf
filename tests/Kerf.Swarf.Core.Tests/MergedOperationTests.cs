@@ -114,15 +114,15 @@ public sealed class MergedOperationTests
         var cut = await Last(plate, pin, pins, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))));
         Assert.Equal(8000 - 2 * Math.PI * 4 * 10, PartOf(cut).Volume, 6);
         var missed = Assert.Single(cut.Warnings);
-        Assert.Equal(("swarf.cut-nothing", "Item 1 of the tool cut nothing: it doesn't touch what is left of the target."), (missed.Code, missed.Message));
+        Assert.Equal(("swarf.cut-missed", "Item 1 of the tool (numbered from 0) cut nothing: it doesn't touch what is left of the target."), (missed.Code, missed.Message));
 
         var joined = await Last(plate, pin, pins, Node("op.join", ("target", Ref(plate)), ("tool", Ref(pins))));
         var apart = Assert.Single(joined.Warnings);
-        Assert.Equal(("swarf.join-apart", "Item 1 of the tool doesn't touch the target: the result is 2 separate solids."), (apart.Code, apart.Message));
+        Assert.Equal(("swarf.join-apart", "Item 1 of the tool (numbered from 0) doesn't touch the target: the result is 2 separate solids."), (apart.Code, apart.Message));
 
         var common = Assert.IsType<ErrorValue>(await Last(plate, pin, pins, Node("op.intersect", ("target", Ref(plate)), ("tool", Ref(pins)))));
         Assert.Equal(BuiltIn.EmptyIntersection, common.Code);
-        Assert.Equal("Item 1 of the tool doesn't overlap the target, so intersecting them leaves nothing.", common.Message);
+        Assert.Equal("Item 1 of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.", common.Message);
 
         // Of sketches too: the circle far off cut nothing from the outline.
         var outline = Rect(40, 20);
@@ -130,7 +130,7 @@ public sealed class MergedOperationTests
         Node Over(double x) => Node("op.move", ("shape", Ref(hole)), ("by", Vector(x, 0, 0)));
         var holes = Node("value.list").WithBlocks(Block.Of("items", Over(-10), Over(100)));
         var cutOut = await Last(outline, hole, holes, Node("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))));
-        Assert.Equal("Item 1 of the tool cut nothing: it doesn't touch what is left of the target.", Assert.Single(cutOut.Warnings).Message);
+        Assert.Equal("Item 1 of the tool (numbered from 0) cut nothing: it doesn't touch what is left of the target.", Assert.Single(cutOut.Warnings).Message);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class MergedOperationTests
             Node("op.move", ("shape", Ref(collar)), ("by", Vector(0, 0, 9)))));
         var listed = await Last(thick, collar, list, Node("op.join", ("target", Ref(thick)), ("tool", Ref(list))));
         Assert.Contains(listed.Warnings, w => w.Code == BuiltIn.JoinNothing &&
-                                              w.Message == "Item 1 of the tool adds nothing: it lies wholly inside the target and what is joined to it before it.");
+                                              w.Message == "Item 1 of the tool (numbered from 0) adds nothing: it lies wholly inside the target and what is joined to it before it.");
 
         // Of sketches, by area.
         var big = Disc(10);
