@@ -162,7 +162,9 @@ A click on anything that can't be one of them is refused, and the bar says why: 
 you choose edges says to click an edge, and so does a box (Shift+drag) that catches only faces; a click on another
 shape's edge says whose edges these are. A click on empty space does nothing, so a stray click never loses what
 you've picked. You can pick straight after adding the node: the view shows the solid at once, before the rest of the
-model is worked out again; if it ever has nothing to show yet, the bar says the shape is still being worked out. Edges picked before you add the node are
+model is worked out again; if it ever has nothing to show yet, the bar says the shape is still being worked out, and a click waits for it. If
+the shape turns out to be another one once it is worked out, after you've picked, choosing ends, keeping the rule,
+and Swarf says so: choose in the view again if the rule no longer fits. Edges picked before you add the node are
 its first picks; any that can't be (a face, an edge of another solid) are named in the bar, with why. Later, press
 **Choose in the view** under its edges in the inspector, and the view chooses for it again, starting from the edges
 its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. In a function, changing what it is **Previewed with** ends

@@ -1575,15 +1575,18 @@ written inline in an argument.
     takes the two steps back in order; undo and redo are the ordinary ones (a pick after an undo lets the redo line go,
     as any edit does). The search is found on the shape the picks are on (`Choose.Part`: the evaluation's, else
     `Choosing.On`, which choosing records as it begins, from the shape the view showed, and every way of picking
-    after; it is shown to pick on until the evaluation gives the shape afresh, so a click straight after adding counts,
-    and where there is truly nothing to show the bar says the shape is still being worked out). **Picks are kept by
+    after, but only from results current for their state, never another preview's still being replaced; it is shown
+    to pick on only until the evaluation has answered for the selector, and from then the answer is, so a click
+    straight after adding counts, and where there is nothing to show the bar says the shape is still being worked
+    out, and a click waits). **Picks are kept by
     number in two cases**, each one ordinary step, remembered as any selector is: where **no rule selects exactly
     them** (their numbers, the last resort, with the bar's warning that the node will warn); and where **the search
     fails** (`Choose.Failed`), the bar saying it is a fault in Swarf with what went wrong (never that no rule fits,
     which isn't known), and that step's message saying it once (`Told.Kept`, beside the step's other news), never
     inherited by a later edit or a reload, and taken away by a later pick whose rule is found (`Told.Inherited`).
     Changing a function's preview ends choosing, the rule kept, as an edit elsewhere does (the sixth review); nothing
-    else changes what a choice picks on while it stays on (D7 says why). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
+    else changes what a choice picks on while it stays on but the evaluation's answer for it, and where that answer
+    is another shape than the picks were made on, choosing ends, the rule kept, and that is said once (D7 says why). A pick takes as long as its search (about 6 to 21 ms on the examples' largest solid, a box of
     all its 44 edges included): on a very large solid the app waits for it, which is known and accepted. Earlier the
     same day the search ran in the background, and a choice whose rule was still being found was, in turn, given a
     late rule, made to finish first, and found on the spot by the store; each was found by review to fault quietly,

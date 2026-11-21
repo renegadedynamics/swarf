@@ -829,17 +829,25 @@ rule the maker saw, and nothing they picked is lost without a word.**
   after an undo it lets the redo line go); a save, an export or a copy reads the state as it is. No command is run
   twice, held back, swapped or refused because of a choice. Changing a function's preview (the header's "Preview
   with") ends choosing too, the rule kept, as an edit elsewhere does: the shape picked on is the preview's, and another
-  call shows another (the sixth review). Nothing else changes what a choice picks on while it stays on: the shape is
-  worked out from the graph, the function edited and the call it is previewed with, and every command that changes
+  call shows another (the sixth review). Nothing else changes what a choice picks on while it stays on, but the evaluation's own
+  answer for it (above, under what the search needs): the shape is worked out from the graph, the function edited and
+  the call it is previewed with, and every command that changes
   the graph (the document's settings and tables among them) is an edit, which ends choosing unless it is of the
   choosing node's other inputs; editing another function, undo, redo, a reload, New and Open end it; the maker's own
   rows are the app's, never worked into the document's shapes.
   - **What the search needs:** the shape the picks are on (`Choose.Part`: the graph's evaluation, else `Choosing.On`,
     which choosing records as it begins and every way of picking records after: for a node just added, the shape its
     input had in the view before the add, `Choose.Added`; for a selector with a rule, the shape it selects of; the
-    view's shape for a click or a box). That shape is shown to pick on until the evaluation gives it afresh
-    (`Shown.Chosen`), so a pick straight after adding, or while the graph is worked out again, finds its rule on what
-    the view showed. Where the view truly has nothing to show (choosing asked for while the shape is still worked
+    view's shape for a click or a box). A shape is carried only from results that were current for the state they
+    come from: while the store is still working out a change without clearing its results (another call previewed),
+    nothing is carried (`AppState.Stale`), and a click waits for the shape, the bar saying so. The shape carried is
+    shown to pick on only until the evaluation has answered for the selector (`Shown.Chosen`, `Choose.Part`); from
+    then its answer is shown and picked on, a shape or an error, never the shape carried. So a pick straight after
+    adding, or while the graph is worked out again, finds its rule on what the view showed. Where the answer is
+    another shape than the one picks were already made on (other edges, other numbers), choosing ends, the rule kept,
+    as an edit elsewhere ends it, and the message says once that the shape changed under the choice and to choose
+    again if the rule no longer fits (`Choose.Answer`, `Choose.Moved`); with nothing picked yet, choosing goes on with
+    the shape answered. Where the view truly has nothing to show (choosing asked for while the shape is still worked
     out), the bar says the shape is still being worked out, so a click isn't silent. Were the shape ever unknown at a
     pick, that would be a fault in Swarf, and the picks are kept by number, saying so.
   - **Picks are kept by number in two cases.** Where the search answers and **no rule selects exactly the picks**
