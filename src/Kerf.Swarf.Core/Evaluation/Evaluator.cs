@@ -60,6 +60,7 @@ public sealed class Evaluator
     private readonly Dictionary<CacheKey, (Value Value, long Used)> _cache = [];
     private readonly Dictionary<CacheKey, Computation> _running = [];
     private long _computations;
+    private long _hits; // read and written under the lock
     private long _runs;
 
     public Evaluator(Registry? registry = null, Scheduler? scheduler = null)
@@ -75,8 +76,21 @@ public sealed class Evaluator
         return Task.FromResult(work());
     };
 
-    /// <summary>How many operations have been computed (not served from the cache) since this evaluator was made.</summary>
+    /// <summary>How many operations have been computed (not served from the cache) since this evaluator was made: a
+    /// sketch's solve and a selector's selection count as one each.</summary>
     public long Computations => Interlocked.Read(ref _computations);
+
+    /// <summary>How many results have been served from the cache since this evaluator was made.</summary>
+    public long CacheHits
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _hits;
+            }
+        }
+    }
 
     public int CachedResults
     {
@@ -193,6 +207,9 @@ public sealed class Evaluator
         // the block the loop is in (one run of the loop), the loop, and where the selector is written.
         private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Around, NodeId Loop, SelectorPlace Place), IReadOnlyList<Notice>> _saidAtPass = new();
 
+        // Whether each sketch's latest solve was served from the cache, for its node's result to say so.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<NodeId, bool> _solvedFromCache = new();
+
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
         public async Task<Value> Block(Scope scope)
@@ -228,7 +245,9 @@ public sealed class Evaluator
             }
             else if (evaluator._registry.Find(node.Operation) is { } flow && Flow.HasBlocks(flow))
             {
-                result = (await RunFlow(node, flow, scope, index).ConfigureAwait(false), false);
+                // A sketch's own work is its solve, which the cache may serve; any other flow node's is its blocks' nodes'.
+                var value = await RunFlow(node, flow, scope, index).ConfigureAwait(false);
+                result = (value, node.Operation == Flow.Sketch && _solvedFromCache.TryGetValue(node.Id, out var cached) && cached);
             }
             else
             {
@@ -426,7 +445,8 @@ public sealed class Evaluator
                             modelEdge.Name ?? Sketching.SketchNodes.Names(node).GetValueOrDefault(modelEdge.Id));
                     }
 
-                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, edges);
+                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0]).ConfigureAwait(false);
+                    _solvedFromCache[node.Id] = solvedFromCache;
                     if (solved.Snapshot is { } snapshot && scope.Reported)
                     {
                         OnSnapshot?.Invoke(new SnapshotResult(node.Id, snapshot));
@@ -437,15 +457,14 @@ public sealed class Evaluator
                         if (scope.Reported)
                         {
                             Results[id] = value;
-                            onResult?.Invoke(new NodeResult(id, value, false, TimeSpan.Zero));
+                            onResult?.Invoke(new NodeResult(id, value, solvedFromCache, TimeSpan.Zero));
                         }
 
                         done.SetResult(value);
                     }
 
                     await Task.WhenAll(block.Tasks).ConfigureAwait(false);
-                    // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
-                    return solved.Result is SketchValue drawn && values[0] is PlaneValue plane ? BuiltIn.OnPlane(drawn, plane) : solved.Result;
+                    return solved.Result;
                 }
 
                 case Flow.List:
@@ -582,6 +601,75 @@ public sealed class Evaluator
                 default:
                     throw new UnreachableException($"A flow operation Swarf doesn't run: {operation.Id}.");
             }
+        }
+
+        /// <summary>
+        /// A sketch's solve, and its result put on its plane, served from the cache as an operation's result is (C12), so
+        /// a sketch nothing above has changed gives the very value it gave before, and what takes it (an Extrude, and all
+        /// that follows) is served from the cache too. Its key is everything the solve reads: the sketch's node whole (its
+        /// geometry, constraints, dimensions as written, model edges with where they were stored, its plane as written),
+        /// each value a dimension takes from elsewhere, each model edge's projection with what it says, the names of the
+        /// nodes its dimensions refer to (which Kerf's messages use), and the plane it is put on.
+        /// </summary>
+        private async Task<(Sketching.SketchNodes.Solved Solved, bool FromCache)> Solve(Node node, IReadOnlyDictionary<NodeId, Value> given,
+                                                                                         IReadOnlyDictionary<NodeId, Value> edges, Value? plane)
+        {
+            var nodes = Sketching.SketchNodes.NodesOf(node);
+            var names = new Dictionary<NodeId, string?>();
+            foreach (var id in nodes.SelectMany(n => References(n.Arguments.Values)))
+            {
+                names.TryAdd(id, graph.Find(id)?.Node.Name);
+            }
+
+            // The plane's warnings (a face's selection that changed) are the sketch's too, as BuiltIn.OnPlane puts them,
+            // but nothing in the solve reads them: added after it, so a selection remembered anew doesn't solve it again.
+            var bare = plane is PlaneValue { Warnings.Count: > 0 } warned ? warned with { Warnings = [] } : plane;
+            var key = new List<object?> { node, bare };
+            foreach (var inner in nodes)
+            {
+                if (given.TryGetValue(inner.Id, out var value))
+                {
+                    key.AddRange(["given", inner.Id, value]);
+                }
+
+                if (edges.TryGetValue(inner.Id, out var edge))
+                {
+                    key.AddRange(["edge", inner.Id, edge]);
+                }
+            }
+
+            foreach (var (id, name) in names.OrderBy(n => n.Key.ToString(), StringComparer.Ordinal))
+            {
+                key.AddRange(["name", id, name]);
+            }
+
+            var (result, fromCache) = await evaluator.Compute(new CacheKey(Flow.Sketch, node.Version, [.. key]), "The sketch's solve", () =>
+            {
+                var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges);
+                // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
+                return new SolvedSketch(solved.Result is SketchValue drawn && bare is PlaneValue on ? solved with { Result = BuiltIn.OnPlane(drawn, on) } : solved);
+            }, Number, token, kerfWarnings: false).ConfigureAwait(false);
+
+            // A solve that failed in a way Swarf doesn't expect is the sketch's error, its nodes not run.
+            if (result is SolvedSketch done)
+            {
+                return done.Solved.Result is SketchValue placed && plane?.Warnings.Count > 0
+                    ? (done.Solved with { Result = placed with { Warnings = [.. placed.Warnings, .. plane!.Warnings] } }, fromCache)
+                    : (done.Solved, fromCache);
+            }
+
+            var notRun = nodes.Where(n => Sketching.SketchNodes.InSketchOnly(n.Operation))
+                              .ToDictionary(n => n.Id, Value (_) => ErrorValue.NotRun("the sketch's solve", result as ErrorValue, node.Id));
+            return (new Sketching.SketchNodes.Solved(result, notRun), fromCache);
+
+            static IEnumerable<NodeId> References(IEnumerable<Argument> arguments) => arguments.SelectMany(argument => argument switch
+            {
+                NodeReference r => [r.Node],
+                PathReference p => References([p.Root]),
+                Call c => References(c.Arguments.Values),
+                Selector s => References(s.Arguments),
+                _ => [],
+            });
         }
 
         // A loop's condition block: its last node's result, which must be true or false.
@@ -1493,7 +1581,7 @@ public sealed class Evaluator
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
     // selection, which is cached by its shape and its rule as an operation is by its inputs.
     private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
-                                                              Func<Value, Value>? explain = null)
+                                                              Func<Value, Value>? explain = null, bool kerfWarnings = true)
     {
         Computation computation;
         lock (_lock)
@@ -1501,6 +1589,7 @@ public sealed class Evaluator
             if (_cache.TryGetValue(key, out var cached))
             {
                 _cache[key] = (cached.Value, Math.Max(cached.Used, run));
+                _hits++;
                 return (cached.Value, true);
             }
 
@@ -1514,7 +1603,7 @@ public sealed class Evaluator
             {
                 computation = new Computation();
                 _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run);
+                computation.Task = Start(what, work, explain, key, computation, run, kerfWarnings);
             }
         }
 
@@ -1575,7 +1664,7 @@ public sealed class Evaluator
         }
     }
 
-    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run)
+    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run, bool kerfWarnings)
     {
         try
         {
@@ -1584,7 +1673,7 @@ public sealed class Evaluator
                 Interlocked.Increment(ref _computations);
                 using (Cancellation.Use(computation.Token))
                 {
-                    return Safely(what, work, explain);
+                    return Safely(what, work, explain, kerfWarnings);
                 }
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
@@ -1608,11 +1697,13 @@ public sealed class Evaluator
 
     // An operation's result, with any failure as an error value rather than an exception (C10), and Kerf's codes said
     // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
-    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain)
+    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain, bool kerfWarnings)
     {
         // Kerf's warnings raised while it works are kept on what it gives, an error too (KerfWarnings), and said for the
-        // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's.
-        var value = KerfWarnings.Around(() =>
+        // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's. A sketch's
+        // solve says its own, from the solution, so it is run as it always was, outside such a scope.
+        Value Around(Func<Value> inner) => kerfWarnings ? KerfWarnings.Around(inner) : inner();
+        var value = Around(() =>
         {
             try
             {
@@ -1639,6 +1730,14 @@ public sealed class Evaluator
         return explain is null ? value : explain(value);
     }
 
+    /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot
+    /// it gives. Never a node's value.</summary>
+    private sealed record SolvedSketch(Sketching.SketchNodes.Solved Solved) : Value
+    {
+        public override ValueKind Kind => ValueKind.Sketch;
+        public override string Summary => "a sketch's solve";
+    }
+
     /// <summary>A computation in progress, how many runs want it (read and written under the evaluator's lock), and
     /// its own cancellation.</summary>
     private sealed class Computation
@@ -1662,7 +1761,7 @@ public sealed class Evaluator
 
         public bool Equals(CacheKey? other) =>
             other is not null && _hash == other._hash && operation == other.Operation && version == other.Version &&
-            values.SequenceEqual(other.Values);
+            values.Length == other.Values.Length && values.Zip(other.Values).All(p => Same(p.First, p.Second));
 
         public override bool Equals(object? obj) => Equals(obj as CacheKey);
         public override int GetHashCode() => _hash;
@@ -1670,6 +1769,27 @@ public sealed class Evaluator
         private string Operation => operation;
         private int Version => version;
         private object?[] Values => values;
+
+        // Two inputs are the same only if the operation can't tell them apart (C12): equal values (shapes the same Kerf
+        // objects); a plane saying the same warnings, which a Text passes on as its own (BuiltIn.OnPlane: the one operation
+        // that reads its input's warnings; every other input's are said by the evaluator, after the cache); a sketch on the
+        // same plane (what a Revolve checks its axis against); and a list's items and a group's values each so. Never
+        // looser than the values' own equality, which leaves warnings and planes out.
+        private static bool Same(object? a, object? b) => ReferenceEquals(a, b) || (a is Value x && b is Value y ? Alike(x, y) : Equals(a, b));
+
+        private static bool Alike(Value a, Value b) =>
+            ReferenceEquals(a, b) ||
+            a.Equals(b) &&
+            (a, b) switch
+            {
+                (PlaneValue, PlaneValue) => a.Warnings.Count == b.Warnings.Count &&
+                                            a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt),
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame),
+                (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
+                (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&
+                                                g.Named.All(p => h.Named.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
+                _ => true,
+            };
 
         private static int Hash(string operation, int version, object?[] values)
         {

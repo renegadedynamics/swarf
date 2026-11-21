@@ -1064,6 +1064,20 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   with the run that shows results. It is cancelled when no graph the state holds needs it, or another document is
   opened; and once the shown graph has settled it is waited for ten seconds at most (`AppStore.Patience`), then set
   aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
+- **A sketch's solve is cached like an operation** (*proposed*, 21 November 2026, fixing every node after a sketch
+  being worked out again at every edit anywhere): it was run afresh at every run, giving a new Kerf sketch each time, so
+  everything that took it missed the cache. Its key is everything the solve reads: the sketch's node whole (its
+  geometry, constraints and dimensions as written, its model edges with where they were stored, its plane as written,
+  what its selectors remember), the value each dimension takes from elsewhere, each model edge's projection with what
+  it says, the names of the nodes its dimensions refer to, and the plane it is put on. The plane's warnings are added
+  after the cache, as nothing in the solve reads them. A selector remembered anew in the sketch changes its node, so
+  that one edit solves it once more.
+- **A key's inputs are compared by all an operation can read** (*proposed*, the same day): their values' equality (a
+  shape by its Kerf object), and besides, a plane's warnings (a Text passes them on as its own, so a Text was left
+  saying a face's selection wasn't remembered after it was), a sketch's plane (`SketchValue.Frame`, which a Revolve
+  checks its axis against), and a list's items and a group's values each so. Never looser than the values' equality.
+  The evaluator counts what it works out (`Computations`) and what the cache serves (`CacheHits`); tests count, never
+  time.
 - **The store's work on the UI thread passes the store's fault boundary** (*settled*, 21 November 2026, by the session
   directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026; C23): a fault
   in Swarf's code while results arrive or a fill is given is said, not left to end the app, and once the run that
