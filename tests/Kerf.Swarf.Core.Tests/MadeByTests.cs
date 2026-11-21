@@ -338,8 +338,10 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var (sketch, boss) = Boss(plate);
         var graph = Graph.Of(plate, sketch, boss, Node("op.fillet", ("edges", MadeBy(Selects.Edges, boss, boss, ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
         var json = GraphFile.Write(graph);
-        Assert.Contains($"\"step\": \"made-by\",{Environment.NewLine}", json.Replace("\r\n", Environment.NewLine), StringComparison.Ordinal);
-        Assert.Contains($"\"node\": {{{Environment.NewLine}", json.Replace("\r\n", Environment.NewLine), StringComparison.Ordinal);
+        // Whatever line endings the writer uses where it runs.
+        var lines = json.Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains("\"step\": \"made-by\",\n", lines, StringComparison.Ordinal);
+        Assert.Contains("\"node\": {\n", lines, StringComparison.Ordinal);
         var read = GraphFile.Read(json);
         Assert.Equal(json, GraphFile.Write(read));
         Assert.Equal(((PartValue)await Last(graph)).Part.Volume, ((PartValue)await Last(read)).Part.Volume, 9);
@@ -354,7 +356,8 @@ public sealed class MadeByTests(ITestOutputHelper output)
     {
         var plate = Plate();
         var json = GraphFile.Write(Graph.Of(plate, Selecting(new Selector(Selects.Faces, Ref(plate), SelectorSteps.Of([new MadeByStep(Ref(plate))]), null))));
-        var start = json.IndexOf("{", json.IndexOf("\"made-by\"", StringComparison.Ordinal) - 30, StringComparison.Ordinal);
+        // The step's own object: from the brace before its kind to the brace that closes its node's reference, and its own.
+        var start = json.LastIndexOf('{', json.IndexOf("\"made-by\"", StringComparison.Ordinal));
         var end = json.IndexOf('}', json.IndexOf('}', start) + 1) + 1;
         var broken = json[..start] + step.Replace("plate", plate.Id.Value, StringComparison.Ordinal) + json[end..];
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(broken));
