@@ -166,8 +166,44 @@ internal static class EveryView
         await Settle();
         Look("the banner, expanded");
 
-        // Two bodies: the sidebar's list of them, each with its eye, and the view's Model switch, the rest of the model shown.
         Node Made(string op, params (string, Argument)[] arguments) => Node.Create(op, view.Store.Registry.Find(op)!.Version, arguments);
+        static Literal Mm(double x) => new(new Core.Values.NumberValue(x, Core.Values.Dimension.Length));
+
+        // A model in trouble: a node in error and one with a warning, each selected, with the problems list open (the
+        // examples have none); then a pinned measurement; then a selector with a made-by step.
+        var plate = Made("part.box").WithName("plate");
+        var lost = Made("op.move").WithName("lost"); // given nothing to move: an error
+        var rounded = Made("op.fillet", ("shape", new NodeReference(plate.Id)), ("radius", Mm(1))).WithName("rounded"); // no edges yet: a warning
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, lost, rounded), "trouble.swarf"));
+        await Settle();
+        view.Model.Problems.IsVisible = true;
+        await Each("a node in error and one warned, the problems open");
+        foreach (var fold in view.GetVisualDescendants().OfType<Button>().Where(b => b.Name is { } n && (n.StartsWith("ProblemKerf.", StringComparison.Ordinal) || n.StartsWith("ProblemWaiting.", StringComparison.Ordinal))).ToList())
+        {
+            fold.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        }
+
+        await Settle();
+        Look("the problems, their folds open");
+        view.Model.Problems.IsVisible = false;
+
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(plate.Id.Value, Scene.ElementKind.Edge, 0) }));
+        await Settle();
+        _ = view.Model.Measures.Pin();
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(plate.Id.Value, Scene.ElementKind.Face, 0) }));
+        await Settle();
+        Look("a measurement pinned, another measured");
+
+        var bore = Made("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40))).WithName("bore");
+        var drilled = Made("op.cut", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(bore.Id))).WithName("drilled");
+        var madeBy = Made("select.edges", ("select", new Selector(Core.Selection.Selects.Edges, new NodeReference(drilled.Id),
+            Core.Selection.SelectorSteps.Of([new Core.Selection.MadeByStep(new NodeReference(drilled.Id))]), null))).WithName("cutEdges");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, bore, drilled, madeBy), "made.swarf") with { Selected = madeBy.Id });
+        await Settle();
+        Look("a selector with a made-by step");
+
+        // Two bodies: the sidebar's list of them, each with its eye, and the view's Model switch, the rest of the model shown.
         var left = Made("part.box").WithName("left");
         var right = Made("part.box").WithName("right");
         var moved = Made("op.move", ("shape", new NodeReference(right.Id)), ("by", Core.Operations.Literals.Vector(40, 0, 0)));
