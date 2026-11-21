@@ -120,9 +120,12 @@ public static partial class Ui
     public static bool InBanner(object? focused) =>
         focused is Visual v && v.GetSelfAndVisualAncestors().Any(a => a.GetValue(BannerProperty));
 
+    /// <summary>The kind <paramref name="focused"/> is of itself, passing over the banner's row: what it keeps in a banner.</summary>
+    public static ControlKeys OwnKindOf(object? focused) => KindOf(focused, banner: false);
+
     // The kind, by the table, passing over the banner's row where that is what's asked for (what a control in a banner keeps).
     private static ControlKeys KindOf(object? focused, bool banner) =>
-        Kinds.Skip(banner ? 0 : 2).FirstOrDefault(k => k.Is(focused)) ?? Unknown;
+        Kinds.Where((_, i) => banner || i != 1).FirstOrDefault(k => k.Is(focused)) ?? Unknown;
 
     /// <summary>What the rule does with a kind it doesn't know: keeps every key but the window's chords. A test walks every
     /// view the app shows and fails on any control that can take the focus and comes to this (WhoseKeysUiTests), so it is

@@ -42,7 +42,8 @@ public sealed class EveryFocusIsKnownUiTests
         window.UpdateLayout();
         foreach (var c in window.GetVisualDescendants().OfType<InputElement>().Where(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled))
         {
-            if (ReferenceEquals(Ui.KindOf(c), Ui.Unknown))
+            // In a banner, the banner's row comes first; the control's own kind is what it keeps there, so it must be known too.
+            if (ReferenceEquals(Ui.KindOf(c), Ui.Unknown) || Ui.InBanner(c) && ReferenceEquals(Ui.OwnKindOf(c), Ui.Unknown))
             {
                 Unknown.Add($"{c.GetType().Name}{(c is Control { Name: { Length: > 0 } name } ? $" {name}" : "")} ({where})");
             }
@@ -122,6 +123,29 @@ public sealed class EveryFocusIsKnownUiTests
         Walk(window, "sketch mode, a line selected");
         view.Store.Dispatch(s => Commands.Select(s, null));
 
+        // A dimension typed over in the view: the box it goes into.
+        var dimension = SketchView.Of(view.Store.State, sketch.Id)!.Constraints.First(c => c.Line.StartsWith("length", StringComparison.Ordinal)).Id;
+        view.Store.Dispatch(s => SketchCommands.EditDimension(s, view.Store.Registry, dimension));
+        await Settle(window, view);
+        Walk(window, "sketch mode, a dimension typed over");
+        view.Store.Dispatch(SketchCommands.EditCancel);
+        view.Store.Dispatch(s => Commands.Select(s, null));
+
+        // The picks and what they measure, and what an edit changed.
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
+        await Settle(window, view);
+        var solid = Tree.AllNodes(view.Store.State.Graph)[0].Id;
+        view.Store.Dispatch(s => Commands.Select(s, solid));
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(solid.Value, Scene.ElementKind.Face, 0), new(solid.Value, Scene.ElementKind.Face, 1) }));
+        await Settle(window, view);
+        Walk(window, "two faces picked, measured");
+        view.Store.Dispatch(s => Commands.DeleteNode(s, solid, view.Store.Registry));
+        await Settle(window, view);
+        Walk(window, "what a delete changed");
+        view.ShowAssistants(1, () => { });
+        await Settle(window, view);
+        Walk(window, "an assistant connected");
+
         // Choosing, the palette, the chat.
         view.PaletteCommands().Single(i => i.Id == "part.box").Run();
         await Settle(window, view);
@@ -149,6 +173,28 @@ public sealed class EveryFocusIsKnownUiTests
 
         await Settle(window, view);
         Walk(window, "the banner, expanded");
+
+        // Recovered work, offered at start.
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-walk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (var crashed = new FileRecoveryStore(folder))
+            {
+                crashed.Write(crashed.Claim("untitled"), new RecoveryCopy(Core.Files.GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.UnixEpoch, null).ToJson());
+            }
+
+            using var store = new FileRecoveryStore(folder);
+            view.UseRecovery(store, new ManualTimer());
+            await Settle(window, view);
+            Walk(window, "recovered work");
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
 
         Assert.True(Unknown.Count == 0, "Controls that can take the focus, of no kind the keys' rule names (Ui.Kinds): add each kind there:\n  " + string.Join("\n  ", Unknown.Order(StringComparer.Ordinal)));
         window.Close();
