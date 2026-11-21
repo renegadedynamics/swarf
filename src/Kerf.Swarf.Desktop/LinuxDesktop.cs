@@ -73,6 +73,7 @@ internal static class LinuxDesktop
             start.ArgumentList.Add(folder);
             using var process = Process.Start(start)!;
             // Read before waiting, so a tool with a lot to say can't fill its pipe and stall.
+            // Not awaited: only drained, and what it says isn't wanted (the errors are read, and said).
             _ = process.StandardOutput.ReadToEndAsync();
             var errors = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(30_000))

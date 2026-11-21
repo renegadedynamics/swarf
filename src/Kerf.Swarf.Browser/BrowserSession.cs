@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices.JavaScript;
 using Kerf.Swarf.App;
 using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.Browser;
 
@@ -52,7 +53,7 @@ internal static partial class BrowserSession
             error: false, warning: true);
 #endif
 
-        _ = UseRecoveryAsync(view);
+        Ui.Observe(UseRecoveryAsync(view));
         view.Store.Changed += (before, after) =>
         {
             if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Saved, after.Saved))

@@ -37,7 +37,7 @@ public sealed partial class MainView
     [
         .. recent.All.Select(path => new PaletteItem($"Open recent: {Path.GetFileName(path)}",
             File.Exists(path) ? RecentFiles.Folder(path) : $"missing, was in {RecentFiles.Folder(path)}",
-            Icons.FolderOpen, () => _ = OpenRecentAsync(path),
+            Icons.FolderOpen, () => Ui.Observe(OpenRecentAsync(path)),
             Description: File.Exists(path) ? path : $"There's no longer a file at {path}: choose it to take it off the list.")),
     ];
 
@@ -91,7 +91,7 @@ public sealed partial class MainView
                 Name = $"Recent.{Path.GetFileName(path)}",
             };
             ToolTip.SetTip(open, path);
-            open.Click += (_, _) => _ = OpenRecentAsync(path);
+            open.Click += (_, _) => Ui.Observe(OpenRecentAsync(path));
             var row = new DockPanel();
             if (!there)
             {

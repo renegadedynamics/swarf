@@ -75,7 +75,7 @@ public sealed partial class MainView
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
             EnableRaisingEvents = true,
         };
-        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => _ = CheckDiskAsync());
+        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => Ui.Observe(CheckDiskAsync()));
         _watcher.Changed += Changed;
         _watcher.Renamed += (s, e) => Changed(s, e); // the command line writes beside the file and moves it over
         _watcher.Created += Changed;

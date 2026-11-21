@@ -19,6 +19,54 @@ public static class GraphFiles
     }
 
     /// <summary>
+    /// Opens a file in a <see cref="FileWorkspace"/>, lets a tool work on it, and saves it if the tool edited it: the
+    /// command line's and <c>swarf mcp</c>'s way with a file, the same for both. A fault in Swarf's own code anywhere in
+    /// that (opening, the tool's commands, the work it waited on) is thrown as a <see cref="SwarfFaultException"/> that
+    /// names the file and says it was not written; nothing is saved after one.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="work">The tool's work, giving what it says.</param>
+    /// <param name="dataFolder">Swarf's data folder, as the head was given it (<see cref="DataFolder"/>), whose
+    /// preferences hold the maker's own rows; null for none (Swarf's rows alone, and none kept).</param>
+    /// <param name="cancellationToken">Stops it.</param>
+    /// <returns>What the tool said, and what to say besides (<see cref="SaveIfEdited"/>), with a warning after it if the
+    /// maker's own table rows couldn't be read (<see cref="FileWorkspace.ForFile"/>).</returns>
+    public static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, string? dataFolder,
+                                                               CancellationToken cancellationToken = default)
+    {
+        // The maker's own rows, as the app reads them, so the same edit copies the same figures (D18).
+        string? rows = null;
+        var (said, note) = await Work(path, work, (graph, name) =>
+        {
+            (var workspace, rows) = FileWorkspace.ForFile(graph, name, dataFolder);
+            return workspace;
+        }, cancellationToken).ConfigureAwait(false);
+        return (said, rows is null ? note : note is null ? $"Warning: {rows}" : $"{note}\nWarning: {rows}");
+    }
+
+    /// <param name="path">The file.</param>
+    /// <param name="work">The tool's work.</param>
+    /// <param name="open">Makes the workspace: the tests of the net make one that isn't strict, or whose opening throws.</param>
+    /// <param name="cancellationToken">Stops it.</param>
+    internal static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, Func<Graph, string, FileWorkspace> open,
+                                                                 CancellationToken cancellationToken = default)
+    {
+        var graph = await Load(path, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var workspace = open(graph, Path.GetFileName(path));
+            var before = workspace.State.Graph;
+            var said = await work(workspace).ConfigureAwait(false);
+            return (said, await SaveIfEdited(path, workspace, before, cancellationToken).ConfigureAwait(false));
+        }
+        catch (SwarfFaultException e) when (e.File is null)
+        {
+            // Said of the file, which is what the caller has: whatever the fault left in memory, the file wasn't written.
+            throw new SwarfFaultException(e.Fault, Path.GetFullPath(path));
+        }
+    }
+
+    /// <summary>
     /// Saves a file a tool has worked on, if the tool edited it, and gives what to say besides the tool's own words
     /// (null for nothing). An edit is an undo step. Working a graph out also fills, with no undo step, what each
     /// selector that remembers nothing selects (<c>"expect": "unset"</c>; D6 of docs/format-4.md): a fill is not an
@@ -32,6 +80,12 @@ public static class GraphFiles
     /// <param name="cancellationToken">Stops the save.</param>
     public static async Task<string?> SaveIfEdited(string path, FileWorkspace workspace, Graph before, CancellationToken cancellationToken = default)
     {
+        // A workspace that met a fault in Swarf holds what the fault left, which is never written over the maker's file.
+        if (workspace.Faults.Count > 0)
+        {
+            throw new SwarfFaultException(workspace.Faults[0], Path.GetFullPath(path));
+        }
+
         var after = workspace.State.Graph;
         var unset = Selectors.All(before).Count(found => found.Selector.IsOwed);
         if (workspace.State.CanUndo || !ReferenceEquals(before, after) && unset == 0)

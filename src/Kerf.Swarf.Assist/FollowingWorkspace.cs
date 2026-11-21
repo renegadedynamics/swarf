@@ -21,6 +21,8 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
 
     public AppState State => inner.State;
 
+    public IPreferences? Makers => inner.Makers;
+
     // The selection is set in the same command as the edit: one state change, and nothing extra to undo (the selection
     // isn't part of the history).
     public void Apply(Func<AppState, AppState> command) => inner.Apply(s => Follow(s, command(s)));

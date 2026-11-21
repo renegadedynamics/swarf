@@ -14,7 +14,7 @@ public static class ChatPanels
         var memory = new MemoryKeyStore();
         return new ChatPanel(view.Store, () => view.KeyStore ?? memory,
             key => view.ChatClient is { } make ? make(key) : new Anthropic.AnthropicClient { ApiKey = key },
-            () => view.EnvironmentKey is { } environment ? environment() : ApiKeys.FromEnvironment())
+            () => view.EnvironmentKey is { } environment ? environment() : ApiKeys.FromEnvironment(), () => view.Preferences)
         {
             IsVisible = false,
         };

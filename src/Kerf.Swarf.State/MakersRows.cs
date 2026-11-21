@@ -14,27 +14,14 @@ public static class MakersRows
     /// <summary>The preference the rows are kept under.</summary>
     public const string Key = "tables";
 
-    /// <summary>
-    /// Swarf's folder of the user's application data, where the desktop app keeps its preferences (%LOCALAPPDATA%\Swarf on
-    /// Windows, ~/.local/share/Swarf on Linux, ~/Library/Application Support/Swarf on a Mac); or the folder
-    /// <c>SWARF_DATA</c> names, for tests and for a maker who keeps Swarf's data elsewhere.
-    /// </summary>
-    public static string UserFolder =>
-        Environment.GetEnvironmentVariable("SWARF_DATA") is { Length: > 0 } folder
-            ? folder
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Swarf");
-
-    /// <summary>The preferences the desktop app keeps, read afresh: what the command line and the tools read the maker's
-    /// rows from.</summary>
-    public static FilePreferences ForThisUser() => new(UserFolder);
-
-    /// <summary>Swarf's table with the maker's own rows, read from the desktop app's preferences as they are now, and what
-    /// couldn't be read, if anything: for the command line and the tools working on a file.</summary>
-    public static (TableLibrary Library, string? Problem) ForThisUserRead()
+    /// <summary>Swarf's table with the maker's own rows, read from the desktop app's preferences in this data folder as
+    /// they are now (<see cref="DataFolder"/>), the preferences, and what couldn't be read, if anything: for the command
+    /// line and the tools working on a file, which keep or forget rows in the same preferences.</summary>
+    public static (TableLibrary Library, FilePreferences Preferences, string? Problem) ReadIn(string dataFolder)
     {
-        var preferences = ForThisUser();
+        var preferences = new FilePreferences(dataFolder);
         var (library, problem) = Read(preferences);
-        return (library, preferences.Problem ?? problem);
+        return (library, preferences, preferences.Problem ?? problem);
     }
 
     /// <summary>

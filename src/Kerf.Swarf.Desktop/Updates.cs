@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using Kerf.Swarf.App;
+using Kerf.Swarf.Theme;
 using Velopack;
 using Velopack.Sources;
 
@@ -20,6 +21,8 @@ internal static class Updates
 {
     private const string Releases = "https://github.com/renegadedynamics/swarf";
 
+    // Not awaited, nor watched as Swarf's own work is (Ui.Observe): the check is nothing the maker is doing, and a
+    // failure outside what it catches (offline, no manifest) is only written to the log, as any unobserved task's is.
     public static void CheckInBackground(MainView view) => _ = Task.Run(async () =>
     {
         try
@@ -68,7 +71,7 @@ internal static class Updates
     private static void Present(MainView view, UpdateManager manager, UpdateInfo? update, string current, AppImageUpdates.Assessment? assessment, string? log, string logPath)
     {
         var version = update?.TargetFullRelease.Version.ToString();
-        UpdateAttempt.Present(view, current, log, logPath, version, assessment, () => _ = Apply(view, manager, update!, version!, current));
+        UpdateAttempt.Present(view, current, log, logPath, version, assessment, () => Ui.Observe(Apply(view, manager, update!, version!, current)));
     }
 
     /// <summary>Velopack's log, or null if it isn't there or can't be read.</summary>

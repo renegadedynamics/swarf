@@ -48,7 +48,7 @@ public sealed class ProblemsPanel : UserControl
         var title = Ui.Text("Problems", Tokens.TextBody, weight: FontWeight.SemiBold);
         var previous = Ui.IconButton(Icons.ArrowUp, $"The previous problem ({Ui.Keys(MainView.PreviousProblemKeys)})", () => Step(-1), "PreviousProblem");
         var next = Ui.IconButton(Icons.ArrowDown, $"The next problem ({Ui.Keys(MainView.NextProblemKeys)})", () => Step(1), "NextProblem");
-        var check = Ui.IconButton(Icons.Search, "Check the model: what the assistants' check says, here", () => _ = CheckAsync(), "CheckModel");
+        var check = Ui.IconButton(Icons.Search, "Check the model: what the assistants' check says, here", () => Ui.Observe(CheckAsync()), "CheckModel");
         var close = Ui.IconButton(Icons.X, "Close the problems list", Close, "CloseProblems");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { previous, next, check, close } };
         var header = new DockPanel { Margin = new Thickness(Tokens.SpaceM, 2, Tokens.SpaceXs, 2) };

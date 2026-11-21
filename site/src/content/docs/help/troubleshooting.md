@@ -124,6 +124,43 @@ file written by hand, say, or a row removed). Select the Hole and click **Add M5
 or under the Size. Choosing the same size again doesn't add it. See
 [make holes for screws](/swarf/how-to/make-holes-for-screws/).
 
+## Swarf says it ran into a fault in its own code
+
+This means something went wrong inside Swarf, not something you did. Swarf caught it before it could do harm:
+
+- **"That didn't happen"**: what you were doing (a key, a click, an edit an assistant made) was stopped before it
+  changed anything. Your model is exactly as it was, and undo is as it was. You can carry on, and try another way.
+- **"Just after a change"**: the change was made, but what's shown may not be up to date. Save your work, then undo
+  and redo the change to check it.
+- **"While working out what to show"**: your model is as you left it, but some results may be out of date. Undo and
+  redo your last change to work them out again.
+- **"What you were doing may not have finished"**: something in the window went wrong outside an edit, or in
+  something Swarf was doing for you in the background, such as saving or opening a file. Your model is as shown, and
+  Swarf keeps a recovery copy of any unsaved changes at once.
+
+Please report it: click **Report a problem** under the message (it's in **About Swarf** in the palette too). Open **Details** under the message and
+click **Copy the details** to paste into the report, or attach Swarf's log, which the message names:
+
+- **Windows:** `%LOCALAPPDATA%\Swarf\faults.log`
+- **macOS:** `~/Library/Application Support/Swarf/faults.log`
+- **Linux:** `~/.local/share/Swarf/faults.log`
+- **The web app** has no file: the details go to the browser's console (its developer tools), and **Copy the
+  details** is the way to send them.
+
+The log holds when each fault happened, Swarf's and Kerf's versions, your system's name and version, and the
+technical details of the fault. Nothing else about you or your files is in it, beyond what the details themselves
+say (such as a node's id). It's moved to `faults.old.log` once it grows past a megabyte.
+
+The log can also hold faults Swarf didn't show you: ones in background work that may not be Swarf's own (a library's,
+say), which it couldn't tie to anything you were doing. They're there for a report, and need nothing from you.
+
+If an assistant's change meets a fault, the assistant is told too, in its reply. Working on a file without Swarf open
+(the `swarf` command, or Claude using Swarf's tools on a file), the reply says the file wasn't written: it's exactly as
+it was.
+
+If Swarf closes because of a fault anyway, it writes the fault to the log first, keeps your unsaved changes as a
+recovery copy, and says so the next time it starts, offering the copy back.
+
 ## A fillet or chamfer refuses
 
 A fillet or chamfer that's too large for its edges fails, naming the edges, and Kerf's words beneath its error say **the

@@ -12,6 +12,7 @@ public sealed class AssistHost : IAsyncDisposable
 {
     private readonly string _pipe;
     private readonly Func<IWorkspace?> _live;
+    private readonly string? _dataFolder;
     private readonly CancellationTokenSource _stop = new();
     private readonly List<NamedPipeServerStream> _connected = [];
     private readonly Lock _gate = new();
@@ -19,9 +20,12 @@ public sealed class AssistHost : IAsyncDisposable
 
     /// <param name="live">The open graph.</param>
     /// <param name="pipe">The pipe's name; <see cref="PipeName"/> unless a test gives another.</param>
-    public AssistHost(Func<IWorkspace?> live, string? pipe = null)
+    /// <param name="dataFolder">Swarf's data folder, for a tool given a file rather than the open graph (its preferences
+    /// hold the maker's own rows); null for none.</param>
+    public AssistHost(Func<IWorkspace?> live, string? pipe = null, string? dataFolder = null)
     {
         _live = live;
+        _dataFolder = dataFolder;
         _pipe = pipe ?? PipeName;
     }
 
@@ -77,6 +81,8 @@ public sealed class AssistHost : IAsyncDisposable
                 return;
             }
 
+            // Not awaited: one assistant's connection, for as long as it lasts. Its going away is caught; anything else
+            // ends that connection, which the assistant sees and the panel shows, and is written to the log when collected.
             _ = Serve(pipe);
         }
     }
@@ -91,7 +97,7 @@ public sealed class AssistHost : IAsyncDisposable
         ConnectedChanged?.Invoke(Connected);
         try
         {
-            await using var server = McpServer.Create(new StreamServerTransport(pipe, pipe, "swarf"), McpTools.Options(_live));
+            await using var server = McpServer.Create(new StreamServerTransport(pipe, pipe, "swarf"), McpTools.Options(_live, _dataFolder));
             await server.RunAsync(_stop.Token).ConfigureAwait(false);
         }
         catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException)

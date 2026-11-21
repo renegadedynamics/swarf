@@ -341,7 +341,7 @@ public static class Reference
         text.Append("Claude works on a graph through these tools, whether in Swarf's chat panel, in Claude Desktop or Claude Code over ")
             .Append("MCP (`swarf mcp`), or through the command line. Each edit is one undo step, and marked as the assistant's until you ")
             .Append("look it over.\n");
-        var options = McpTools.Options(() => null);
+        var options = McpTools.Options(() => null, dataFolder: null); // only their descriptions are read
         foreach (var tool in options.ToolCollection!.OrderBy(t => t.ProtocolTool.Name, StringComparer.Ordinal))
         {
             var t = tool.ProtocolTool;
