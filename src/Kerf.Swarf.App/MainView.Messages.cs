@@ -39,6 +39,10 @@ public sealed partial class MainView
 
         /// <summary>Withdraws the question, answering it Cancel, and says so with the reason given.</summary>
         public Action<string>? Withdraw { get; init; }
+
+        /// <summary>Whether it says a question was withdrawn (<see cref="SayWithdrawn"/>): shown when it happens, let go when
+        /// the next thing is said or asked.</summary>
+        public bool Withdrawal { get; init; }
     }
 
     /// <summary>
@@ -69,9 +73,43 @@ public sealed partial class MainView
         }
     }
 
-    // Says a question was withdrawn, in one line that waits to be read (a question asked next is shown first).
-    private void SayWithdrawn(string question, string because) =>
-        ShowMessage($"Withdrawn: \"{question}\" {because}", error: false, warning: true, waits: true);
+    /// <summary>
+    /// Says a question was withdrawn, in one line, when it happens: it reports no failure and asks nothing, so it is shown
+    /// at once, in front of a message that waits (which comes back after it), and let go when the next thing is said or
+    /// asked. One at a time, never queued: a newer one takes an older one's place. Where a question is shown (the withdrawn
+    /// one was waiting behind it), the question keeps its place and the line isn't shown: the question the maker is
+    /// answering is never hidden by news about another.
+    /// </summary>
+    private void SayWithdrawn(string question, string because)
+    {
+        var text = $"Withdrawn: \"{question}\" {because}";
+        var line = Ui.Text(text, colour: Tokens.Warning);
+        line.TextWrapping = TextWrapping.Wrap;
+        line.Name = "BannerText";
+        BannerMessage? said = null;
+        var content = new DockPanel
+        {
+            Children =
+            {
+                Ui.IconButton(Icons.X, "Dismiss", () => Dealt(said), "BannerDismiss").Also(b => DockPanel.SetDock(b, Dock.Right)),
+                line,
+            },
+        };
+        said = new BannerMessage(text, content, Waits: false) { Withdrawal = true, Escape = () => Dealt(said) };
+        _bannerWaiting.RemoveAll(m => m.Withdrawal);
+        var showing = _banner.IsVisible ? _bannerShown : null;
+        if (showing is { Question: true })
+        {
+            return;
+        }
+
+        if (showing is { Waits: true })
+        {
+            _bannerWaiting.Insert(0, showing); // back after the line
+        }
+
+        Put(said);
+    }
 
     /// <summary>
     /// Esc for the banner, before any other owner of Esc: a question about the document is answered Cancel, wherever the
@@ -100,6 +138,23 @@ public sealed partial class MainView
     /// answer or a dismissal can say which message it dealt with.</summary>
     private BannerMessage Say(BannerMessage message)
     {
+        // A line saying a question was withdrawn is let go when the next thing is said; what waited behind it comes back
+        // first, so the message said next is ordered against it as ever.
+        if (_banner.IsVisible && _bannerShown is { Withdrawal: true })
+        {
+            if (_bannerWaiting is [{ Waits: true } front, ..])
+            {
+                _bannerWaiting.RemoveAt(0);
+                Put(front);
+            }
+            else
+            {
+                Clear();
+                _bannerShown = null;
+                _banner.IsVisible = false;
+            }
+        }
+
         var showing = _banner.IsVisible ? _bannerShown : null;
         if (showing is not { Waits: true })
         {
@@ -332,7 +387,12 @@ public sealed partial class MainView
     /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with. One the maker
     /// asked for about the document says, by <paramref name="gone"/>, when it no longer applies, and is then withdrawn
     /// (<see cref="KeepQuestionsTrue"/>); <paramref name="escape"/> is its safe answer, which Esc gives.</summary>
-    private BannerMessage Ask(string text, Control content, bool unprompted, Action escape, Func<AppState, string?>? gone = null)
+    /// <param name="settled">For a question asked only because the document has unsaved changes: whether it has none now
+    /// (saved while the question waited); then <paramref name="proceed"/> answers it as a clean document would have had it,
+    /// the flow going ahead, as nothing can be lost by it.</param>
+    /// <param name="proceed">See <paramref name="settled"/>.</param>
+    private BannerMessage Ask(string text, Control content, bool unprompted, Action escape, Func<AppState, string?>? gone = null,
+        Func<AppState, bool>? settled = null, Action? proceed = null)
     {
         void Withdrawn(string why)
         {
@@ -348,6 +408,10 @@ public sealed partial class MainView
                 if (gone(s) is { } why)
                 {
                     Withdrawn(why);
+                }
+                else if (settled?.Invoke(s) == true)
+                {
+                    proceed?.Invoke();
                 }
             },
             Withdraw = gone is null ? null : Withdrawn,
@@ -551,7 +615,10 @@ public sealed partial class MainView
             var p => (Deleting.Question(s.Graph, Store.Registry, p), null),
         };
 
+        // Once a question has been asked, the removal is made only on a yes to words that were showing: where its words went
+        // stale (stale), and the graph since needs no question, or nothing to remove, it is withdrawn and said, never made.
         string? agreed = null;
+        string? stale = null;
         while (plan(Store.State) is { } now)
         {
             var asked = now.Asks && Preferences?.Get(AskDelete) != "no";
@@ -563,17 +630,31 @@ public sealed partial class MainView
                     case false:
                         return;
                     case true:
-                        agreed = question;
+                        (agreed, stale) = (question, null);
+                        break;
+                    default:
+                        stale = question;
                         break;
                 }
 
                 continue; // worked out again on the state the answer came to; asked anew if its words changed
             }
 
+            if (stale is not null)
+            {
+                SayWithdrawn(stale, "it needs no question now: do it again if you still want it.");
+                return;
+            }
+
             _askedDelete = asked;
             Store.Dispatch(apply);
             _askedDelete = false;
             return;
+        }
+
+        if (stale is not null)
+        {
+            SayWithdrawn(stale, "what it would remove is no longer in the graph.");
         }
     }
 
@@ -602,6 +683,7 @@ public sealed partial class MainView
         };
 
         string? agreed = null;
+        string? stale = null; // as for a delete: asked, then gone stale, the move is made only on a yes to words showing
         while (true)
         {
             var at = Store.State;
@@ -621,11 +703,20 @@ public sealed partial class MainView
                     case false:
                         return;
                     case true:
-                        agreed = outcome.Question;
+                        (agreed, stale) = (outcome.Question, null);
+                        break;
+                    default:
+                        stale = outcome.Question;
                         break;
                 }
 
                 continue; // worked out again on the state the answer came to; asked anew if its words changed
+            }
+
+            if (stale is not null)
+            {
+                SayWithdrawn(stale, "it needs no question now: do it again if you still want it.");
+                return;
             }
 
             _askedDelete = asked;

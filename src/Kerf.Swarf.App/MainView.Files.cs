@@ -46,7 +46,9 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        }, unprompted: false, () => Answer(false), Replaced(Store.State.Document)); // New, Open, a file opened from the system: the maker's choice
+        }, unprompted: false, () => Answer(false), Replaced(Store.State.Document),
+            // Saved while it waited: nothing would be discarded, so the flow goes ahead, as it does for a saved document.
+            settled: s => !s.Dirty, proceed: () => Answer(true)); // New, Open, a file opened from the system: the maker's choice
         return answer.Task;
     }
 

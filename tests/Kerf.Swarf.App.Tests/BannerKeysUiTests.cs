@@ -141,15 +141,18 @@ public sealed class BannerKeysUiTests
         if (!clean)
         {
             Assert.Contains("has unsaved changes", Banners(view), StringComparison.Ordinal);
-            Assert.Contains(view.Waiting, w => w.StartsWith("Withdrawn: \"Delete block?", StringComparison.Ordinal));
+            Assert.DoesNotContain(view.Waiting, w => w.StartsWith("Delete block?", StringComparison.Ordinal)); // withdrawn, not waiting
             Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
             await Settle(window, view);
         }
 
         await started;
         Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "block");
-        Assert.DoesNotContain("Delete block?", Banners(view).Replace("Withdrawn: \"Delete block?", "", StringComparison.Ordinal), StringComparison.Ordinal);
-        Assert.Contains("Withdrawn: \"Delete block?", Banners(view) + string.Join("|", view.Waiting), StringComparison.Ordinal);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "BannerYes" && b.IsEffectivelyVisible);
+        if (clean)
+        {
+            Assert.StartsWith("Withdrawn: \"Delete block?", Banners(view), StringComparison.Ordinal); // said when it happened
+        }
         window.Close();
     }
 
@@ -268,6 +271,150 @@ public sealed class BannerKeysUiTests
         graph.Focus();
         await Press(window, view, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
         Assert.True(graph.Naming);
+        window.Close();
+    }
+
+    /// <summary>The third check's blocking case: in one turn round is duplicated (the words change) and both rounds are
+    /// deleted (no question is needed now). The delete is never made unasked: once asked, a removal is made only on a yes
+    /// to words that were showing, so the question is withdrawn and the banner says so.</summary>
+    [AvaloniaFact]
+    public async Task Words_gone_stale_then_no_question_needed_withdraws_and_never_deletes()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var round = Named(view, "round");
+        view.Store.Dispatch(s => Commands.Duplicate(s, view.Store.Registry, round));
+        var copy = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.DeleteNode(s, copy, view.Store.Registry));
+        view.Store.Dispatch(s => Commands.DeleteNode(s, round, view.Store.Registry));
+        await Settle(window, view);
+        Assert.NotNull(view.Store.State.Graph.Find(Named(view, "block")));
+        Assert.StartsWith("Withdrawn: \"Delete block?", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("needs no question now", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>Several edits in one turn that end with the words the question first had: it is asked again with them (it
+    /// was taken down when they changed), never made unasked.</summary>
+    [AvaloniaFact]
+    public async Task Edits_ending_with_the_first_words_ask_again_and_never_delete()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var question = Banners(view);
+        var round = Named(view, "round");
+        view.Store.Dispatch(s => Commands.Duplicate(s, view.Store.Registry, round));
+        var first = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.Duplicate(s, view.Store.Registry, round));
+        var second = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.DeleteNode(s, first, view.Store.Registry));
+        view.Store.Dispatch(s => Commands.DeleteNode(s, second, view.Store.Registry));
+        await Settle(window, view);
+        Assert.NotNull(view.Store.State.Graph.Find(Named(view, "block")));
+        Assert.Equal(question, Banners(view));
+        Click(Find<Button>(view, "BannerYes"));
+        await Settle(window, view);
+        Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "block");
+        window.Close();
+    }
+
+    /// <summary>The same for a move: asked, its words gone stale and then no question needed in one turn, it is withdrawn,
+    /// never made. (A stand-in move, whose question and outcome follow how many nodes there are.)</summary>
+    [AvaloniaFact]
+    public async Task A_move_gone_stale_then_needing_no_question_is_withdrawn_never_made()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        Click(Find<Button>(view, "BannerNo"));
+        await Settle(window, view);
+        var block = Named(view, "block");
+        var count = Count(view);
+        MoveOutcome Move(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? _) =>
+            new(Commands.Rename(s, block, "moved"), null, [block])
+            {
+                Question = (Tree.AllNodes(s.Graph).Count - count) switch { 0 => "Move block? As first asked.", 1 => "Move block? Other words.", _ => null },
+            };
+
+        view.Store.Dispatch(s => Commands.Select(s, block));
+        var moving = view.MoveAcrossAsync(Move, MoveMode.Run);
+        await Settle(window, view);
+        Assert.Equal("Move block? As first asked.", Banners(view));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        await Settle(window, view);
+        await moving;
+        Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "moved");
+        Assert.StartsWith("Withdrawn: \"Move block? Other words.\"", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>The discard question kept true: saved while it waits, the document has no unsaved changes, so the flow
+    /// goes ahead as for a saved document (New makes the new graph); nothing is lost by it.</summary>
+    [AvaloniaFact]
+    public async Task Saved_while_the_discard_question_waits_the_new_graph_is_made()
+    {
+        var (window, view, _) = await AskedOn(clean: false);
+        Click(Find<Button>(view, "BannerNo"));
+        await Settle(window, view);
+        var making = view.NewAsync();
+        await Settle(window, view);
+        Assert.Contains("has unsaved changes", Banners(view), StringComparison.Ordinal);
+        await view.SaveAsync(false);
+        await Settle(window, view);
+        await making;
+        Assert.Empty(view.Store.State.Graph.Nodes);
+        Assert.DoesNotContain("unsaved changes", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>A withdrawal's line is shown when it happens and let go when the next thing is said; it never waits behind
+    /// a later question to show out of its moment.</summary>
+    [AvaloniaFact]
+    public async Task A_withdrawal_line_is_let_go_when_the_next_thing_is_said()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        view.Store.Dispatch(s => Commands.DeleteNode(s, Named(view, "round"), view.Store.Registry));
+        await Settle(window, view);
+        Assert.StartsWith("Withdrawn:", Banners(view), StringComparison.Ordinal);
+        var asked = view.AskAsync("Another question, as a test asks?", "Yes");
+        await Settle(window, view);
+        Assert.Equal("Another question, as a test asks?", Banners(view));
+        Assert.DoesNotContain(view.Waiting, w => w.StartsWith("Withdrawn:", StringComparison.Ordinal));
+        Click(Find<Button>(view, "BannerYes"));
+        await asked;
+        await Settle(window, view);
+        Assert.Equal("", Banners(view));
+        window.Close();
+    }
+
+    /// <summary>The bodies list's eyes are about the view, not the node: after hiding a body, the node's keys on its eye do
+    /// nothing to the node; the view's letters still act.</summary>
+    [AvaloniaFact]
+    public async Task On_a_bodys_eye_the_nodes_keys_do_nothing()
+    {
+        var (window, view, _) = await Open();
+        Node Made(string op, params (string, Argument)[] arguments) => Node.Create(op, view.Store.Registry.Find(op)!.Version, arguments);
+        var left = Made("part.box").WithName("left");
+        var right = Made("part.box").WithName("right");
+        var moved = Made("op.move", ("shape", new NodeReference(right.Id)), ("by", Core.Operations.Literals.Vector(40, 0, 0)));
+        var pair = Made("op.join", ("target", new NodeReference(left.Id)), ("tool", new NodeReference(moved.Id))).WithName("pair");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(left, right, moved, pair), "pair.swarf") with { Selected = pair.Id });
+        await Settle(window, view);
+        var eye = view.Model.BodiesPanel.GetVisualDescendants().OfType<Button>().First();
+        Click(eye);
+        await Settle(window, view);
+        var count = Count(view);
+        foreach (var (key, modifiers, physical, name) in NodesKeys)
+        {
+            view.Model.BodiesPanel.GetVisualDescendants().OfType<Button>().First().Focus();
+            await Settle(window, view);
+            var selected = view.Store.State.Selected;
+            await Press(window, view, key, modifiers, physical);
+            Assert.True(count == Count(view), $"{name} on a body's eye changed the nodes.");
+            Assert.True(selected == view.Store.State.Selected, $"{name} on a body's eye moved the selection.");
+        }
+
+        view.Model.BodiesPanel.GetVisualDescendants().OfType<Button>().First().Focus();
+        var orthographic = view.Store.State.View.Orthographic;
+        await Press(window, view, Key.D5, RawInputModifiers.None, PhysicalKey.Digit5);
+        Assert.NotEqual(orthographic, view.Store.State.View.Orthographic);
         window.Close();
     }
 

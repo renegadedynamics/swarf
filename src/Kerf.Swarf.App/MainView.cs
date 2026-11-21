@@ -178,8 +178,9 @@ public sealed partial class MainView : UserControl
             ShowState();
             ShowTaken(before, after);
             ShowLost(before, after);
-            // A question about the document kept true: worked out again whenever the graph or the document changes under it.
-            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Document, after.Document))
+            // A question about the document kept true: worked out again whenever the graph, the document or its being saved
+            // changes under it.
+            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Document, after.Document) || before.Dirty != after.Dirty)
             {
                 KeepQuestionsTrue(after);
             }

@@ -340,7 +340,9 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, discard, cancel } } },
-        }, unprompted: false, () => Answer("cancel"), Replaced(Store.State.Document)); // the maker is closing the window
+        }, unprompted: false, () => Answer("cancel"), Replaced(Store.State.Document),
+            // Saved while it waited: the window closes, as a saved document's does, nothing unsaved being let go.
+            settled: s => !s.Dirty, proceed: () => Answer("discard")); // the maker is closing the window
 
         switch (await answer.Task)
         {
