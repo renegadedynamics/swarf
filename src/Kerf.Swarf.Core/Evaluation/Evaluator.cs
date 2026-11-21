@@ -1135,29 +1135,33 @@ public sealed class Evaluator
             // known by its own place, within this one's (SelectorPlace: "edges/steps/0/faces"), so it is owed, paid and
             // remembered as any selector is. The rule is then applied with everything written in, and cached by that.
             var inner = new List<Notice>();
-            // A made-by step names a node for what its operation made (F14): one whose result is made by the nodes
-            // inside it (a loop, an if, a group, a function's call) has no one operation to ask, which is said here,
-            // naming it; the step is told the node's name for what it says itself.
+            // A made-by step names a node for what its operation made (F14). Each is judged here, by the one judge
+            // (SwarfSteps.Problem), against the node's own result as it was given (its warnings too), before anything is
+            // cached: whether the node can be named, and whether it is this selector's shape, are never part of what a
+            // cached selection shares with another selector. The step is told the node's name for what it says itself.
+            var makers = new Dictionary<Argument, (string Name, string? Inside)>(ReferenceEqualityComparer.Instance);
             if (steps.Steps.Any(step => step is MadeByStep))
             {
                 var named = new List<SelectorStep>();
                 foreach (var step in steps.Steps)
                 {
+                    if (step is MadeByStep { Node: Missing gone })
+                    {
+                        // Said as the step says it (Selectors.Describe), whichever way the node went.
+                        return new ErrorValue(MissingInputCode, $"These {what} are those made by {gone.Was}, which {gone.Gone}.")
+                        {
+                            Try = gone.Gone == Missing.WasDeleted ? $"Choose another rule for the {what}, or undo the delete." : $"Choose another rule for the {what}.",
+                        };
+                    }
+
                     if (step is MadeByStep { Node: NodeReference maker } made && Find(scope, maker.Node) is { } node)
                     {
                         var operation = evaluator._registry.Find(node.Operation);
                         var name = node.Name ?? $"the {operation?.DisplayName ?? "node"}";
-                        if (operation is null || Flow.HasBlocks(operation) && operation.Id != Flow.Sketch)
-                        {
-                            return new ErrorValue(SwarfSteps.MadeByUnrecorded,
-                                $"Swarf can't say which {what} {name} made: {(operation is null ? "it is a call of a function" : $"it is {Article(operation.DisplayName)}")}, whose " +
-                                "result the nodes inside it made, and Kerf's record is of one operation.")
-                            {
-                                Try = $"Select of the node inside it that made the {what}, or choose another rule for them.",
-                            };
-                        }
-
-                        named.Add(made with { Name = name });
+                        var inside = operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? Article(operation.DisplayName) : null;
+                        var stepNamed = made with { Name = name };
+                        makers[stepNamed.Node] = (name, inside);
+                        named.Add(stepNamed);
                         continue;
                     }
 
@@ -1222,6 +1226,16 @@ public sealed class Evaluator
                     if (given is SelectionValue && given.Warnings.Count > 0)
                     {
                         inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                    }
+
+                    if (makers.TryGetValue(argument, out var maker))
+                    {
+                        var shapeName = selector.Of is NodeReference r && Find(scope, r.Node) is { } of ? of.Name ?? Describe(of, Position(scope, of.Id) ?? 0) : null;
+                        var here = scope.Nodes[index].Name;
+                        if (SwarfSteps.Problem(given, selector.Selects, maker.Name, model, shapeName, here, maker.Inside) is { } refused)
+                        {
+                            return new ErrorValue(refused.Code, refused.Message) { Try = refused.Try };
+                        }
                     }
 
                     values[argument] = given with { Warnings = [] };

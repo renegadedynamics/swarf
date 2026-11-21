@@ -187,8 +187,10 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var rounded = Node("op.fillet", ("edges", MadeBy(Selects.Edges, boss, boss, ".GroupBy(Axis.Z).Last()")), ("radius", Mm(1))).Named("rounded");
         var through = await Failed(plate, sketch, boss, rounded, Selecting(MadeBy(Selects.Faces, rounded, boss)));
         Assert.Equal(SwarfSteps.MadeByElsewhere, through.Code);
-        Assert.Equal("Swarf can't yet follow the faces boss made through the steps after it: this selector selects of another shape.", through.Message);
-        Assert.Contains("Select of boss itself", through.Try, StringComparison.Ordinal);
+        Assert.Equal("Swarf can't yet follow the faces boss made through the steps after it: these faces are selected of rounded.", through.Message);
+        // The advice that works, in words on the screen: splice this node to straight after the boss.
+        Assert.Contains("splice this node up to straight after boss (Shift with the arrows, or Shift as you drag)", through.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain(".MadeBy", through.Message + through.Try, StringComparison.Ordinal);
 
         var own = Assert.IsType<FacesValue>(await Selected(plate, sketch, boss, rounded, Selecting(MadeBy(Selects.Faces, rounded, rounded))));
         Assert.Equal(4, own.Count);
@@ -260,7 +262,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var shell = await Failed(plate, hollow, Selecting(MadeBy(Selects.Faces, hollow, hollow)));
         Assert.Equal(SwarfSteps.MadeByUnrecorded, shell.Code);
         Assert.Equal("Swarf can't say which faces hollow made: Kerf keeps no record of what that operation makes.", shell.Message);
-        Assert.Contains("not shells, splits", shell.Try, StringComparison.Ordinal);
+        Assert.Contains("not a Shell, a Split", shell.Try, StringComparison.Ordinal);
 
         var halved = Node("op.split", ("shape", Ref(plate)), ("plane", PlaneOf("YZ")), ("keep", Choice("bottom"))).Named("halved");
         Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, halved, Selecting(MadeBy(Selects.Faces, halved, halved)))).Code);
@@ -291,6 +293,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var error = await Failed(plate, bore, repeat, Selecting(MadeBy(Selects.Faces, repeat, repeat)));
         Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
         Assert.Equal("Swarf can't say which faces drilled made: it is a Repeat, whose result the nodes inside it made, and Kerf's record is of one operation.", error.Message);
+        Assert.Equal("Make the selection inside drilled's block, of the node there that made them, or choose another rule for them.", error.Try);
     }
 
     [Fact]
@@ -312,7 +315,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(inside))).Named("joined");
         var error = await Failed(plate, inside, joined, Selecting(MadeBy(Selects.Faces, joined, joined)));
         Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
-        Assert.Equal("Joined made no faces: everything of its result was there before it.", error.Message);
+        Assert.Equal("Joined made no faces: it changed nothing (the tool lies wholly inside the target: joining it adds nothing).", error.Message);
     }
 
     [Fact]
@@ -327,6 +330,115 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var gone = Selecting(new Selector(Selects.Faces, Ref(plate), SelectorSteps.Of([new MadeByStep(new Missing("@cut1", "the Cut it used"))]), null));
         var missing = await Failed(plate, gone);
         Assert.Equal("swarf.missing-input", missing.Code);
+    }
+
+    // ----- What "made" gives, operation by operation (the review's cases)
+
+    [Fact]
+    public async Task An_extrusion_made_a_new_solid_made_all_of_it_the_profile_s_own_face_too()
+    {
+        // Kerf's Select.Last leaves out the face the sketch became (5 of 6): what it was given held no solid, so all of it
+        // is the extrusion's.
+        var outline = Rect(20, 10).Named("outline");
+        var block = Node("op.extrude", ("profile", Ref(outline)), ("distance", Mm(8))).Named("block");
+        Assert.Equal(6, (await Selected(outline, block, Selecting(MadeBy(Selects.Faces, block, block)))).Count);
+        Assert.Equal(12, (await Selected(outline, block, Selecting(MadeBy(Selects.Edges, block, block)))).Count);
+    }
+
+    [Fact]
+    public async Task A_mirror_made_a_new_solid_can_t_be_named_and_says_why_and_joined_it_names_its_copy()
+    {
+        // Kerf records a new mirror's every face as one of the solid it was given, rebuilt: nothing is "last". Not "made
+        // nothing", which would be untrue: the record can't say, and that is said.
+        var plate = Plate();
+        var apart = Node("op.move", ("shape", Ref(plate)), ("by", Vector(40, 0, 0))).Named("apart");
+        var copy = Node("op.mirror", ("shape", Ref(apart)), ("plane", PlaneOf("YZ"))).Named("copy");
+        var alone = await Failed(plate, apart, copy, Selecting(MadeBy(Selects.Faces, copy, copy)));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, alone.Code);
+        Assert.Contains("can't tell what it made from what it was given", alone.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("made no faces", alone.Message, StringComparison.Ordinal);
+
+        // Joined to the solid it copies (apart, the Mirror's own target), the copy's six faces are what it brought.
+        var joined = Node("op.mirror", ("shape", Ref(apart)), ("plane", PlaneOf("YZ")), ("result", Choice("join")), ("target", Ref(apart))).Named("joined");
+        Assert.Equal(6, (await Selected(plate, apart, joined, Selecting(MadeBy(Selects.Faces, joined, joined)))).Count);
+    }
+
+    [Fact]
+    public async Task A_cut_that_cuts_nothing_made_nothing_whatever_its_tool_touched()
+    {
+        // A tool beside the plate, touching its top only along an edge: the cut changes nothing, and says so.
+        var plate = Plate();
+        var beside = Node("op.move", ("shape", Ref(Box(10, 10, 10).Named("tool"))), ("by", Vector(0, 0, 50))).Named("beside");
+        var tool = Box(10, 10, 10).Named("tool");
+        beside = Node("op.move", ("shape", Ref(tool)), ("by", Vector(0, 0, 50))).Named("beside");
+        var idle = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(beside))).Named("idle");
+        var error = await Failed(plate, tool, beside, idle, Selecting(MadeBy(Selects.Faces, idle, idle)));
+        Assert.Equal(SwarfSteps.MadeByNothing, error.Code);
+        Assert.StartsWith("Idle made no faces: it changed nothing", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_join_s_made_faces_are_its_tool_s_so_the_order_of_its_operands_decides()
+    {
+        // Join(plate, block): the block's five faces (its foot is inside the plate's top). Join(block, plate): the plate's.
+        var plate = Plate();
+        var block = Node("op.move", ("shape", Ref(Box(10, 10, 10).Named("b"))), ("by", Vector(0, 0, 10))).Named("block");
+        var b = Box(10, 10, 10).Named("b");
+        block = Node("op.move", ("shape", Ref(b)), ("by", Vector(0, 0, 10))).Named("block");
+        var onto = Node("op.join", ("target", Ref(plate)), ("tool", Ref(block))).Named("onto");
+        var faces = Assert.IsType<FacesValue>(await Selected(plate, b, block, onto, Selecting(MadeBy(Selects.Faces, onto, onto))));
+        Assert.Equal(5, faces.Count);
+        Assert.All(faces.Faces, f => Assert.True(f.Center().Z > 5 - 1e-6));
+        var under = Node("op.join", ("target", Ref(block)), ("tool", Ref(plate))).Named("under");
+        var other = Assert.IsType<FacesValue>(await Selected(plate, b, block, under, Selecting(MadeBy(Selects.Faces, under, under))));
+        Assert.Contains(other.Faces, f => Math.Abs(f.Center().Z + 5) < 1e-6); // the plate's bottom
+    }
+
+    // ----- One evaluator, two selectors, one shape: never sharing an answer (B1)
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Two_selectors_of_one_shape_made_by_different_nodes_never_share_an_answer(bool boxFirst)
+    {
+        // A box, then a Fillet with nothing chosen: its result is the very box. "Faces made by box" is the box's six;
+        // "faces made by rounded" is rounded's error: it made nothing of its own. On one evaluator, in both orders,
+        // again and again, as the app's one evaluator works out graph after graph.
+        var box = Box(10, 10, 10).Named("box");
+        var rounded = Node("op.fillet", ("edges", Select("select.edges", Ref(box), null)), ("radius", Mm(1))).Named("rounded");
+        var ofBox = Selecting(MadeBy(Selects.Faces, box, box));
+        var ofRounded = Selecting(MadeBy(Selects.Faces, rounded, rounded));
+        var graph = Graph.Of(boxFirst ? [box, rounded, ofBox, ofRounded] : [box, rounded, ofRounded, ofBox]);
+        var evaluator = new Evaluator();
+        for (var run = 0; run < 6; run++)
+        {
+            var results = await evaluator.Evaluate(run % 2 == 0 ? graph : graph with { Nodes = graph.Nodes }, Token);
+            Assert.Equal(6, Assert.IsType<FacesValue>(results[ofBox.Id]).Count);
+            var error = Assert.IsType<ErrorValue>(results[ofRounded.Id]);
+            Assert.Equal(SwarfSteps.MadeByUnrecorded, error.Code);
+            Assert.Contains("rounded made", error.Message, StringComparison.Ordinal);
+
+            // Each graph alone, on the same evaluator, after the other: still its own answer.
+            Assert.Equal(6, Assert.IsType<FacesValue>((await evaluator.Evaluate(Graph.Of(box, rounded, ofBox), Token))[ofBox.Id]).Count);
+            Assert.IsType<ErrorValue>((await evaluator.Evaluate(Graph.Of(box, rounded, ofRounded), Token))[ofRounded.Id]);
+        }
+    }
+
+    [Fact]
+    public async Task A_selection_made_nothing_is_said_in_its_own_maker_s_name_on_a_shared_evaluator()
+    {
+        // Two joins of the same inside box, of the same plate: one cache key for the shape and the step's value, two
+        // names. Each says its own.
+        var plate = Plate();
+        var small = Box(4, 4, 4).Named("small");
+        var first = Node("op.join", ("target", Ref(plate)), ("tool", Ref(small))).Named("first");
+        var second = Node("op.join", ("target", Ref(plate)), ("tool", Ref(small))).Named("second");
+        var evaluator = new Evaluator();
+        var a = Selecting(MadeBy(Selects.Faces, first, first));
+        var b = Selecting(MadeBy(Selects.Faces, second, second));
+        var results = await evaluator.Evaluate(Graph.Of(plate, small, first, second, a, b), Token);
+        Assert.StartsWith("First made no faces", ((ErrorValue)results[a.Id]).Message, StringComparison.Ordinal);
+        Assert.StartsWith("Second made no faces", ((ErrorValue)results[b.Id]).Message, StringComparison.Ordinal);
     }
 
     // ----- The file
@@ -392,7 +504,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var (sketch, boss) = Boss(plate);
         var graph = Graph.Of(plate, sketch, boss, Node("op.fillet", ("edges", MadeBy(Selects.Edges, boss, boss, ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
         var code = CSharpExport.Export(graph);
-        Assert.Contains("boss.Edges(Select.Last).ParallelTo(Axis.Z)", code, StringComparison.Ordinal);
+        Assert.Contains("MadeEdges(Maker(boss, plate, \"boss\")).ParallelTo(Axis.Z)", code, StringComparison.Ordinal);
         var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
         Assert.Equal(((PartValue)await Last(graph)).Part.Volume, part.Volume, 6);
 
@@ -400,8 +512,22 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var later = Graph.Of(plate, sketch, boss, Node("op.fillet", ("edges", new Selector(Selects.Edges, Ref(boss),
             SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), new MadeByStep(Ref(boss))]), null)), ("radius", Mm(1))));
         var helped = CSharpExport.Export(later);
-        Assert.Contains("MadeBy(boss.Edges().ParallelTo(Axis.Z), boss.Edges(Select.Last))", helped, StringComparison.Ordinal);
+        Assert.Contains("MadeBy(boss.Edges().ParallelTo(Axis.Z), MadeEdges(Maker(boss, plate, \"boss\")))", helped, StringComparison.Ordinal);
         Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(helped)).Volume, 6);
+    }
+
+    [Fact]
+    public async Task Exported_code_throws_where_the_graph_refuses_a_pattern_of_one_set_from_elsewhere()
+    {
+        // A pattern made as a new solid, its count a Number node set to 1: the graph says the pattern made nothing of its
+        // own; the code, which can't know the count until it runs, checks when it runs and throws, saying the same.
+        var plate = Plate();
+        var count = Node("value.number", ("kind", Choice("number")), ("value", Plain(1))).Named("count");
+        var row = Node("op.pattern-line", ("shape", Ref(plate)), ("step", Vector(70, 0, 0)), ("count", Ref(count))).Named("row");
+        var graph = Graph.Of(plate, count, row, Node("op.chamfer", ("edges", MadeBy(Selects.Edges, row, row)), ("length", Mm(1))));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, ((ErrorValue)(await Run(graph))[graph.Nodes[^1].Id]) is { IsNotRun: false } e ? e.Code : "not run");
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
+        Assert.Contains("it gives back the shape it was given, so it made nothing of its own", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -412,10 +538,10 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var moved = Node("op.move", ("shape", Ref(boss)), ("by", Vector(0, 0, 3))).Named("moved");
         var elsewhere = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(plate, sketch, boss, moved,
             Node("op.fillet", ("edges", MadeBy(Selects.Edges, moved, boss)), ("radius", Mm(1))))));
-        Assert.Contains("names another node than the one it selects of", elsewhere.Message, StringComparison.Ordinal);
+        Assert.Contains("it selects what one node made of another, later shape", elsewhere.Message, StringComparison.Ordinal);
         var move = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(plate, sketch, boss, moved,
             Node("op.fillet", ("edges", MadeBy(Selects.Edges, moved, moved)), ("radius", Mm(1))))));
-        Assert.Contains("names moved, which makes nothing of its own", move.Message, StringComparison.Ordinal);
+        Assert.Contains("it selects what moved made, which makes nothing of its own", move.Message, StringComparison.Ordinal);
 
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre"))).Named("pin");
         var tools = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(pin)), ("by", Vector(-10, 0, 0))), Node("op.move", ("shape", Ref(pin)), ("by", Vector(10, 0, 0))))).Named("tools");
@@ -442,23 +568,33 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var part = ((PartValue)results[boss.Id]).Part;
         var made = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Select(f => f.AsShape()));
 
-        var offered = SelectorSearch.MadeBy(part, Selects.Faces, made);
-        Assert.Equal(".MadeBy(…)", Assert.Single(offered).ToString());
+        var offered = SelectorSearch.MadeBy(part, Selects.Faces, made)!;
+        Assert.Equal(".MadeBy(…)", offered.ToString());
         // Bound to the node it is written of, its node is that node, as its own object.
         var of = Ref(boss);
-        var bound = offered[0].Bound(of);
+        var bound = offered.Bound(of);
         var step = Assert.IsType<MadeByStep>(Assert.Single(bound.Steps));
         Assert.Equal(of, step.Node);
         Assert.NotSame(of, step.Node);
 
         // The boss's top alone: made by it, then the last along Z.
         var top = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Where(f => Math.Abs(f.Center().Z - 13) < 1e-6).Select(f => f.AsShape()));
-        Assert.Equal(".MadeBy(…).GroupBy(Axis.Z).Last()", SelectorSearch.MadeBy(part, Selects.Faces, top)[0].ToString());
+        Assert.Equal(".MadeBy(…).GroupBy(Axis.Z).Last()", SelectorSearch.MadeBy(part, Selects.Faces, top)!.ToString());
+
+        // The boss's four upright edges, the guide's own case: made by it, upright.
+        var uprights = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Where(e => Math.Abs(e.Center().Z - 9) < 1e-6).Select(e => e.AsShape()));
+        Assert.Equal(4, uprights.Length);
+        Assert.Equal(".MadeBy(…).ParallelTo(Axis.Z)", SelectorSearch.MadeBy(part, Selects.Edges, uprights)!.ToString());
+
+        // Two of the boss's four walls, those facing ±Y: neither a kind nor an end group tells them apart; nothing.
+        // One wall: the first along X.
+        var wall = Numbers(part, Selects.Faces, part.Faces(Kerf.Modeling.Select.Last).Where(f => Math.Abs(f.Center().X + 10) < 1e-6).Select(f => f.AsShape()));
+        Assert.Equal(".MadeBy(…).GroupBy(Axis.X).First()", SelectorSearch.MadeBy(part, Selects.Faces, wall)!.ToString());
 
         // A face of the plate is no part of what the boss made; nor is everything of a primitive offered (all is simpler).
-        Assert.Empty(SelectorSearch.MadeBy(part, Selects.Faces, [.. made, Numbers(part, Selects.Faces, [part.Faces().First(f => Math.Abs(f.Center().Z + 5) < 1e-6).AsShape()])[0]]));
+        Assert.Null(SelectorSearch.MadeBy(part, Selects.Faces, [.. made, Numbers(part, Selects.Faces, [part.Faces().First(f => Math.Abs(f.Center().Z + 5) < 1e-6).AsShape()])[0]]));
         var box = ((PartValue)results[plate.Id]).Part;
-        Assert.Empty(SelectorSearch.MadeBy(box, Selects.Faces, [0, 1, 2, 3, 4, 5]));
+        Assert.Null(SelectorSearch.MadeBy(box, Selects.Faces, [0, 1, 2, 3, 4, 5]));
     }
 
     [Fact]
@@ -467,7 +603,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var nodes = Drilled(Plate());
         var part = ((PartValue)(await Run(Graph.Of(nodes)))[nodes[^1].Id]).Part;
         var rims = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Where(e => e.GeomType == GeomType.Circle).Select(e => e.AsShape()));
-        Assert.Equal(".MadeBy(…).Where(GeomType.Circle)", SelectorSearch.MadeBy(part, Selects.Edges, rims)[0].ToString());
+        Assert.Equal(".MadeBy(…).Where(GeomType.Circle)", SelectorSearch.MadeBy(part, Selects.Edges, rims)!.ToString());
     }
 
     [Fact]
@@ -493,7 +629,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
                     var clock = Stopwatch.StartNew();
                     SelectorSearch.MadeBy(part, of, [0]);
                     var cold = clock.Elapsed.TotalMilliseconds;
-                    var made = part.History is null ? [] : Numbers(part, of, (of == Selects.Edges ? part.Edges(Kerf.Modeling.Select.Last).Upcast() : part.Faces(Kerf.Modeling.Select.Last).Upcast()).Select(s => s));
+                    var made = part.History is null ? [] : Numbers(part, of, SwarfSteps.Made(part, of));
                     clock.Restart();
                     var fits = SelectorSearch.MadeBy(part, of, made.Length > 0 ? made : [0]);
                     var then = clock.Elapsed.TotalMilliseconds;
@@ -502,9 +638,9 @@ public sealed class MadeByTests(ITestOutputHelper output)
                     var one = SelectorSearch.MadeBy(part, of, made.Length > 0 ? [made[0]] : [0]);
                     var some = clock.Elapsed.TotalMilliseconds;
                     output.WriteLine($"{Path.GetFileName(file)} {node.Name ?? node.Operation} {of}: {part.Edges().Count} edges, {part.Faces().Count} faces; " +
-                                     $"made {made.Length}; a pick it doesn't fit, first asked, {cold:F2} ms; the picks it fits, offered {fits.Count}, {then:F2} ms; " +
-                                     $"one of them, offered {one.Count}, {some:F2} ms");
-                    Assert.True(made.Length == 0 || made.Length == (of == Selects.Edges ? part.Edges().Count : part.Faces().Count) || fits.Count > 0);
+                                     $"made {made.Length}; a pick it doesn't fit, first asked, {cold:F2} ms; the picks it fits, offered {fits is not null}, {then:F2} ms; " +
+                                     $"one of them, offered {one is not null}, {some:F2} ms");
+                    Assert.True(made.Length == 0 || made.Length == (of == Selects.Edges ? part.Edges().Count : part.Faces().Count) || fits is not null);
                 }
 
                 break;

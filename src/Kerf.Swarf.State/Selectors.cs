@@ -252,26 +252,42 @@ public static class Selectors
     }
 
     /// <summary>
-    /// The rules offered first for picks made on a node's result (F14): those that select them by what the node's
-    /// operation made (<see cref="SelectorSearch.MadeBy"/>), where its result's record answers for it: an operation's node,
-    /// not a loop, an if, a group or a function's call (whose result the nodes inside made), and not one that gave back
-    /// what it was given (<see cref="SwarfSteps.Unrecorded"/>). Then <paramref name="found"/>, without them again, as many
-    /// in all as it held (at least one). The picks must be on that node's result, as the view shows it.
+    /// Whether a node can be named for what it made (F14), and its result: the evaluator's own judge
+    /// (<see cref="SwarfSteps.Problem"/>), asked of the node's result as the app holds it, so the inspector, the rule
+    /// finder and the tools offer the step only where the graph will give it. The result is from the results in hand even
+    /// while the graph has moved on (choosing changes only the choosing node, so a second pick comes before the
+    /// evaluation of the first); null where the node has none yet, which can't be named either.
+    /// </summary>
+    public static (Value? Result, SelectorException? Problem) Naming(AppState s, NodeId node, Selects of)
+    {
+        if (s.Graph.Find(node)?.Node is not { } found || (s.ResultOf(node) ?? s.Results.GetValueOrDefault(node)) is not { } result || result is ErrorValue)
+        {
+            return (null, new SelectorException("It has no result yet."));
+        }
+
+        var operation = Registry.Default.Find(found.Operation);
+        var name = found.Name ?? Tree.Label(s.Graph, node);
+        var inside = operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? $"a {operation.DisplayName}" : null;
+        return (result, operation is not null && BuiltIn.IsSelectorNode(operation.Id)
+            ? new SelectorException("It is a selection, not a solid.")
+            : SwarfSteps.Problem(result, of, name, inside: inside));
+    }
+
+    /// <summary>
+    /// The rules offered for picks made on a node's result, with the one made-by rule first where there is one (F14;
+    /// <see cref="SelectorSearch.MadeBy"/>): where the node can be named (<see cref="Naming"/>) and the picks are exactly
+    /// what it made, or exactly some of it that one more step tells apart. Then every rule in <paramref name="found"/>, in
+    /// its places. The picks must be on that node's result, as the view shows it.
     /// </summary>
     public static IReadOnlyList<SelectorSteps> MadeByFirst(AppState s, NodeId? source, ModelShape part, Selects of, int[] picks, IReadOnlyList<SelectorSteps> found)
     {
-        if (source is not { } id || s.Graph.Find(id)?.Node is not { } node || Registry.Default.Find(node.Operation) is not { } operation ||
-            Flow.HasBlocks(operation) && operation.Id != Flow.Sketch || BuiltIn.IsSelectorNode(operation.Id) ||
-            // The node's result the picks were made on, by identity: from the results in hand even while the graph has moved
-            // on (choosing changes only the choosing node, so a second pick comes before the evaluation of the first).
-            (s.ResultOf(id) ?? s.Results.GetValueOrDefault(id)) is not { } result || Shown.ShapeOf(result) is not { } shown || !ReferenceEquals(shown, part) ||
-            SwarfSteps.Unrecorded(result) is not null)
+        if (source is not { } id || Naming(s, id, of) is not ({ } result, null) || !ReferenceEquals(Shown.ShapeOf(result), part) ||
+            SelectorSearch.MadeBy(part, of, picks) is not { } made)
         {
             return found;
         }
 
-        var made = SelectorSearch.MadeBy(part, of, picks);
-        return made.Count == 0 ? found : [.. made, .. found.Where(f => !made.Contains(f)).Take(Math.Max(1, found.Count) - made.Count)];
+        return [made, .. found.Where(f => !Equals(f, made))];
     }
 
     /// <summary>How many edges or faces a rule selects of a shape in hand, or null if it can't be applied there.</summary>
@@ -685,7 +701,7 @@ public static class Selectors
     private static string Maker(Graph? graph, Argument node) => node switch
     {
         NodeReference r when graph?.Find(r.Node) is { } place => place.Node.Name ?? Tree.Label(graph, r.Node),
-        Missing m => $"{m.Was}, which was deleted",
+        Missing m => $"{m.Was}, which {m.Gone}",
         _ => "the node it names",
     };
 

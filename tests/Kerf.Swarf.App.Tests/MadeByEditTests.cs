@@ -18,7 +18,7 @@ namespace Kerf.Swarf.App.Tests;
 /// then loud; a copy names the maker's copy; a paste out of sight leaves it missing; a move never puts the maker below
 /// it. And the rule finder offering it when the picks are exactly what the node made, in words that name it.
 /// </summary>
-public sealed class MadeByEditTests
+public sealed class MadeByEditTests(ITestOutputHelper output)
 {
     private static readonly Registry Registry = Registry.Default;
 
@@ -48,6 +48,8 @@ public sealed class MadeByEditTests
     private static Argument Maker(Selector selector) => Assert.IsType<MadeByStep>(selector.Steps!.Steps[0]).Node;
 
     private static async Task<Value> Result(AppState s, string name) => (await new Evaluator().Evaluate(s.Graph, Token))[Named(s, name).Id];
+
+    private static async Task<Value> Result(AppState s, Node node) => (await new Evaluator().Evaluate(s.Graph, Token))[node.Id];
 
     [Fact]
     public async Task A_rename_changes_how_the_maker_is_written_not_what_it_names()
@@ -129,6 +131,45 @@ public sealed class MadeByEditTests
     }
 
     [Fact]
+    public async Task Each_way_a_maker_goes_missing_is_said_truly_and_the_same_in_the_step_and_the_error()
+    {
+        // Deleted, or out of sight where pasted: the step's words and the node's error say the same, and say which.
+        var (plate, _, _, _) = Drilled();
+        foreach (var (gone, said) in new[] { (Missing.WasDeleted, "which was deleted"), (Missing.NotWherePasted, "which can't be seen where this was pasted") })
+        {
+            var rims = new Selector(Selects.Edges, Ref(plate), SelectorSteps.Of([new MadeByStep(new Missing("drilled", "the Cut it used", gone))]), null);
+            var node = N("select.edges", ("select", rims));
+            var s = AppState.Empty with { Graph = Graph.Of(plate, node) };
+            Assert.Equal($"edges › made by drilled, {said}", Selectors.Describe(rims.Steps, Selects.Edges, s.Graph));
+            var error = Assert.IsType<ErrorValue>(await Result(s with { Graph = s.Graph }, node));
+            Assert.Equal($"These edges are those made by drilled, {said}.", error.Message);
+            Assert.DoesNotContain("The node whose operation made them", error.Message + error.Try, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_splice_never_says_the_maker_was_deleted_it_is_still_in_the_model()
+    {
+        // Splicing the cut down below the fillet that selects what it made: the cut is still there, below. The step keeps
+        // naming it, so the splice is refused (the fillet would name a node below it) or, if it goes ahead, the step says
+        // what is so; never "drilled was deleted".
+        var (plate, bore, drilled, rounded) = Drilled();
+        var s = AppState.Empty with { Graph = Graph.Of(plate, bore, drilled, rounded) };
+        var outcome = Moves.Step(s, drilled.Id, 1, MoveMode.Splice);
+        var words = string.Join(" ", outcome.Refused ?? "", outcome.Question ?? "",
+            outcome.State.Told is { } told ? Telling.Text(outcome.State.Graph, Registry, told, false) : "");
+        Assert.DoesNotContain("deleted", words, StringComparison.Ordinal);
+        var after = outcome.State;
+        Assert.IsType<NodeReference>(Maker(Rims(after)));
+        GraphFile.Read(GraphFile.Write(after.Graph));
+        if (outcome.Moved)
+        {
+            var error = Assert.IsType<ErrorValue>(await Result(after, "rounded"));
+            Assert.DoesNotContain("deleted", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void A_move_never_puts_the_maker_below_the_step_that_names_it()
     {
         // A selector of the plate naming the cut (an error, but a use): the fillet moved up past the cut carries the cut
@@ -159,12 +200,20 @@ public sealed class MadeByEditTests
         var all = part.Edges().ToList();
         var rims = part.Edges(Select.Last).Where(e => e.GeomType == GeomType.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).ToList();
         Assert.Equal(2, rims.Count);
-        // Each pick a command of its own, before the graph is worked out again (as a quick second click is).
+        // Each pick a command of its own, before the graph is worked out again (as a quick second click is); timed whole,
+        // as the bar's pick is (printed, not judged: no test hangs on the machine's speed).
         foreach (var rim in rims)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             s = Choose.Click(s, new ElementRef(drilled.Id.Value, ElementKind.Edge, rim));
+            output.WriteLine($"A pick's whole command: {clock.Elapsed.TotalMilliseconds:F1} ms");
             Assert.Null(s.Choosing?.Said);
         }
+
+        // One made-by rule, first; the plain rules keep their places after it.
+        Assert.Equal(".MadeBy(…).Where(GeomType.Circle)", s.Choosing!.Offered[0].ToString());
+        Assert.Single(s.Choosing.Offered, rule => rule.Steps.Any(step => step is MadeByStep));
+        Assert.Contains(s.Choosing.Offered, rule => rule.ToString() == ".Where(GeomType.Circle)");
 
         var chosen = Assert.IsType<Selector>(s.Graph[fresh.Id].Arguments["edges"]);
         Assert.Equal("edges(@drilled: .MadeBy(@drilled).Where(GeomType.Circle))", Selectors.Written(s.Graph, fresh.Id, chosen));

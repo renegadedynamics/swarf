@@ -357,7 +357,8 @@ public sealed record MadeByStep(Argument Node) : SelectorStep
 
     public override SelectorStep With(Func<Argument, Argument> map) => map(Node) is var node && ReferenceEquals(node, Node) ? this : this with { Node = node };
 
-    public bool Equals(MadeByStep? other) => other is not null && Same(Node, other.Node);
+    // The name too: a selection cached for one maker is never said in another's name.
+    public bool Equals(MadeByStep? other) => other is not null && Same(Node, other.Node) && Name == other.Name;
 
     public override int GetHashCode() => Hash(Node);
 }
@@ -1058,13 +1059,14 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                     case NearStep near:
                         s.Clear().Append($"Near({so}, {argument(near.Point)}, {argument(near.Count)})");
                         break;
-                    // What the operation made is Kerf's own record of it (Select.Last), asked of the same Part the code
-                    // made, so the code gives what the graph gave; as the first step, Kerf's text alone.
+                    // What the operation made, read from Kerf's record by the same rule as the graph's (SwarfSteps.Made),
+                    // of the very Part the code made, its node checked as the graph checks it (Maker); as the first step,
+                    // that alone.
                     case MadeByStep made when so == $"{shape}.{of}()":
-                        s.Clear().Append($"{argument(made.Node)}.{of}(Select.Last)");
+                        s.Clear().Append($"Made{of}({argument(made.Node)})");
                         break;
                     case MadeByStep made:
-                        s.Clear().Append($"MadeBy({so}, {argument(made.Node)}.{of}(Select.Last))");
+                        s.Clear().Append($"MadeBy({so}, Made{of}({argument(made.Node)}))");
                         break;
                     default:
                         s.Append('.').Append(step.Write(argument));

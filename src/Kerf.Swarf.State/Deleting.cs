@@ -28,7 +28,13 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
 public static class Deleting
 {
     /// <summary>What deleting a node would do; null if it isn't in the graph.</summary>
-    public static Deletion? Plan(Graph graph, Registry registry, NodeId id)
+    /// <param name="graph">The graph.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="id">The node.</param>
+    /// <param name="moving">Whether the node is being taken out to be put in elsewhere (a splice), not deleted: a made-by
+    /// step naming it keeps naming it (F14), since it is still in the model, and wherever it lands the step says what is
+    /// so of it (a step after it, or a node below, each its own error), never that it was deleted.</param>
+    public static Deletion? Plan(Graph graph, Registry registry, NodeId id, bool moving = false)
     {
         if (graph.Find(id) is not { } place)
         {
@@ -123,6 +129,11 @@ public static class Deleting
                         // what it made, so the step is left naming nothing, which says what it was (D2's delete).
                         if (ReferenceEquals(takes, Core.Selection.SelectorStep.MakerParameter) && Reaches(inner) is not null)
                         {
+                            if (moving)
+                            {
+                                return inner;
+                            }
+
                             lostAny = true;
                             return Gone(user, takes, inner);
                         }

@@ -1096,7 +1096,7 @@ public static class CSharpExport
                     {
                         if (!Literals.Same(made.Node, selector.Of))
                         {
-                            throw new ExportException($"{where}: its rule .MadeBy(…) names another node than the one it selects of, and Swarf can't yet follow " +
+                            throw new ExportException($"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
                                                       $"what a node made through the steps after it, in the graph or in C#.");
                         }
 
@@ -1104,7 +1104,7 @@ public static class CSharpExport
                             (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) || Operation(node) is not { } op ||
                              Flow.HasBlocks(op) && op.Id != Flow.Sketch || op.Id is "op.move" or "op.rotate"))
                         {
-                            throw new ExportException($"{where}: its rule .MadeBy(…) names {node.Name ?? "a node"}, which makes nothing of its own that Kerf records " +
+                            throw new ExportException($"{where}: it selects what {node.Name ?? "a node"} made, which makes nothing of its own that Kerf records " +
                                                       "(it moves what it is given, or its result is made by the nodes inside it).");
                         }
 
@@ -1113,7 +1113,7 @@ public static class CSharpExport
                         if (made.Node is NodeReference folded && _graph.Find(folded.Node)?.Node is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
                             boolean.Arguments.GetValueOrDefault("tool") is NodeReference tool && _graph.Find(tool.Node)?.Node.Operation == Flow.List)
                         {
-                            throw new ExportException($"{where}: its rule .MadeBy(…) names {boolean.Name ?? "a node"}, whose tool is a list, taken one item at a time, " +
+                            throw new ExportException($"{where}: it selects what {boolean.Name ?? "a node"} made, whose tool is a list, taken one item at a time, " +
                                                       "and Kerf's record is of the last item's alone.");
                         }
                     }
@@ -1127,6 +1127,23 @@ public static class CSharpExport
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
                         var written = Value(argument, false, context, nodes, index, where).Expression;
+                        if (name == "node" && argument is NodeReference maker && _graph.Find(maker.Node)?.Node is { } made)
+                        {
+                            // The node that made them, checked when the code runs as the graph checks it (F14): a record
+                            // there, and not merely the one of the shape it was given (a pattern of one by a count set
+                            // elsewhere), else it throws, saying so, rather than select what another operation made.
+                            var given = Operation(made)?.Base(made.Arguments) is { } basis && made.Arguments.GetValueOrDefault(basis.Name) is { } input
+                                ? input switch
+                                {
+                                    NodeReference => Value(input, false, context, nodes, index, where).Expression,
+                                    Selector { Of: var shapeOf } => Value(shapeOf, false, context, nodes, index, where).Expression,
+                                    _ => null,
+                                }
+                                : null;
+                            var label = (made.Name ?? Operation(made)?.DisplayName ?? "the node").Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
+                            return $"Maker({written}, {given ?? "null"}, \"{label}\")";
+                        }
+
                         return name == "take" ? $"GroupPlace({written})" : written;
                     }
                     return (steps.CSharp(shape, selector.Selects, Taken),
