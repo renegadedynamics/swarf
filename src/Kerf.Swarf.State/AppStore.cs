@@ -44,6 +44,29 @@ public sealed class AppStore
     public event Action<string>? Refused;
 
     /// <summary>
+    /// Raised, on the UI thread, with what to say of something the store did without the maker asking that they should
+    /// look at: a fill that gave sketches the snapshot they owed (D11, C20; <see cref="SnapshotsFilled"/>), once for each
+    /// fill, naming every sketch filled in it, and never twice for the same sketch. The app says it in its message bar;
+    /// an assistant's tool call during which it happened adds it to its reply as a NOTE.
+    /// </summary>
+    public event Action<string>? Noticed;
+
+    /// <summary>
+    /// What is said when sketches whose model edges had no place remembered are given their snapshot (D11, C20): the
+    /// fill takes the drawing at its word, solved against the model as it is, and with nothing stored there was no way to
+    /// know whether the file was written against another model, so the maker is asked to look.
+    /// </summary>
+    public static string SnapshotsFilled(IReadOnlyList<string> sketches) =>
+        $"{Listed(sketches)} had model edges with no remembered place, so where they were when {(sketches.Count == 1 ? "it was" : "they were")} drawn wasn't " +
+        // Where the model put them when the sketch was first worked out: the graph the debt appeared in, which an edit made
+        // while the answer was on its way may already have changed (so never "as it is").
+        $"known: they are remembered now, where the model put them when {(sketches.Count == 1 ? "it was" : "they were")} first worked out, with the drawing as " +
+        $"it solved there. Look at where what is held to them landed: a change to the model from then on is followed.";
+
+    private static string Listed(IReadOnlyList<string> names) =>
+        names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+
+    /// <summary>
     /// Raised, on the UI thread, when a fault in Swarf's own code is caught at the store's boundary: a command that threw
     /// (nothing changed), something that threw just after a change, or the store's own work between commands. The app
     /// says it to the maker and writes it to its log (C23); a workspace on a file keeps it and throws it to the tool that
@@ -180,7 +203,7 @@ public sealed class AppStore
             // A graph that turns up holding a selector whose debt was paid since (a node pasted from before the fill, a
             // drag begun before it and dropped after) is given what was paid, here, before it is anything's graph: a
             // paid debt is never owed again, to be paid by a later and different graph.
-            var filled = Selectors.Filled(after.Graph, PaidAt);
+            var filled = Paid(after.Graph);
             if (!ReferenceEquals(filled, after.Graph))
             {
                 after = after with { Graph = filled, Saved = ReferenceEquals(after.Saved, after.Graph) ? filled : after.Saved };
@@ -398,6 +421,7 @@ public sealed class AppStore
     {
         public Graph Graph { get; } = graph;
         public List<(Owed Owed, Debt Debt, SelectorPlace Place)> Debts { get; } = [];
+        public List<Drawing> Drawings { get; } = [];
         public CancellationTokenSource Cancel { get; } = new();
         public bool Running { get; set; }
         public bool GivenUp { get; set; }
@@ -429,7 +453,85 @@ public sealed class AppStore
     /// from an older state (a drag's preview, begun before a fill arrived) that is about to be compared with the one
     /// shown. <see cref="Dispatch"/> does the same to every graph it is given.
     /// </summary>
-    public Graph Filled(Graph graph) => Selectors.Filled(graph, PaidAt);
+    public Graph Filled(Graph graph) => Paid(graph);
+
+    // A graph with everything this store has paid given to it: what selectors are owed, and what sketches are.
+    private Graph Paid(Graph graph) => Core.Sketching.Snapshot.Filled(Selectors.Filled(graph, PaidAt), SnapshotAt);
+
+    // ----- What sketches are owed: their snapshots (D11, C20; Core.Sketching.Snapshot)
+    //
+    // A sketch whose model edges have no place stored owes its snapshot, and is paid it exactly as a selector is paid what
+    // it selects, by the same queue and under the same rules (see the notes above): by the graph in which its debt first
+    // appeared, from that graph's own evaluation, which no later edit cancels, so a change to the model made before the
+    // answer arrives is followed from the moment the debt appeared and never gets in ahead; where that graph couldn't pay
+    // it (the sketch doesn't solve there, or the model above it fails), it floats, paid by the first shown evaluation in
+    // which the sketch solves; a failed evaluation leaves it owed and unpaid, said; patience, abandonment and another
+    // document end a queued evaluation as they do for selectors; and paying is a fill, given to every graph the state holds.
+    //
+    // Where it differs: a debt has no identity of its own in memory (a sketch is a node, and nodes carry nothing the file
+    // doesn't), so it is the sketch's, by its id, with the drawing it held when its debt appeared. That is enough, because
+    // every edit that writes a position into a sketch with model edges stores every model edge's place (SketchCommands.
+    // Redrawn, and InStep under every edit), ending the debt: a sketch that still owes holds the drawing it held, but for
+    // nodes taken away (Snapshot.Fits). A sketch whose drawing no longer fits (a graph put in whole) is owed anew, by its
+    // own graph. A copy or a paste is another sketch, with ids of its own, owed by its own graph: unlike a selector's copy,
+    // it doesn't wait for its original's answer, as it is not the same node.
+    private sealed class Drawing(Node drawn, Owing? waits, Drawing? leader = null)
+    {
+        public Node Drawn { get; } = drawn;
+        public Owing? Waits { get; set; } = waits;
+        public Node? Paid { get; set; }
+
+        // For a copy made before its original was paid (a duplicate, a paste, the same drawing of the same model edges):
+        // the original's debt, whose answer it takes, as a selector's copy does.
+        public Drawing? Leader { get; } = leader;
+
+        // What it is given: what it was paid, or its original's payment, carried onto its own nodes.
+        public Node? Given => Paid ?? (Leader?.Given is { } led ? Core.Sketching.Snapshot.Translated(led, Leader.Drawn, Drawn) : null);
+
+        public bool Pending => Given is null && (Leader is { } l ? l.Pending : Waits is { GivenUp: false, Failure: null });
+
+        public Exception? Failed => Given is null ? Leader is { } l ? l.Failed : Waits?.Failure : null;
+
+        public bool Floats => Given is null && Leader is null && Waits is null;
+    }
+
+    // Each sketch's debt, by its id: of this document (dropped with it).
+    private readonly Dictionary<NodeId, Drawing> _drawings = [];
+
+    // The sketches whose fill has been said, so none is said twice (of this document).
+    private readonly HashSet<NodeId> _toldFilled = [];
+
+    // The shown graph's sketches that owe their snapshot, each with its debt.
+    private List<Drawing> _shownDrawings = [];
+
+    // What the ledger pays a sketch that owes its snapshot: what it was paid, where its drawing fits the one paid for.
+    private Node? SnapshotAt(Node sketch) =>
+        _drawings.TryGetValue(sketch.Id, out var debt) && debt.Given is { } paid && Core.Sketching.Snapshot.Fits(debt.Drawn, sketch) ? paid : null;
+
+    // A graph that has just become the shown one: each sketch in it that owes its snapshot and that no debt is known for
+    // (or whose drawing no longer fits the one known) is owed this graph's evaluation.
+    private void OweSnapshots(Graph graph, Owing owing)
+    {
+        _shownDrawings = [];
+        foreach (var sketch in Core.Sketching.Snapshot.Owing(graph))
+        {
+            if (!_drawings.TryGetValue(sketch.Id, out var debt) || !Core.Sketching.Snapshot.Fits(debt.Drawn, sketch))
+            {
+                // A copy of a sketch whose debt is known (waiting or paid): it takes that answer. Else owed by this graph.
+                if (_drawings.Values.FirstOrDefault(d => d.Leader is null && d.Drawn.Id != sketch.Id && Core.Sketching.Snapshot.Copies(d.Drawn, sketch)) is { } original)
+                {
+                    _drawings[sketch.Id] = debt = new Drawing(sketch, null, original);
+                }
+                else
+                {
+                    _drawings[sketch.Id] = debt = new Drawing(sketch, owing);
+                    owing.Drawings.Add(debt);
+                }
+            }
+
+            _shownDrawings.Add(debt);
+        }
+    }
 
     // A graph that has just become the shown one: each debt in it that no earlier shown graph held is owed this
     // graph's evaluation, and the graph is queued for it; but a place holding the same selector as one the debt is
@@ -472,7 +574,8 @@ public sealed class AppStore
             debt.See(place, same);
         }
 
-        if (owing.Debts.Count > 0)
+        OweSnapshots(graph, owing);
+        if (owing.Debts.Count > 0 || owing.Drawings.Count > 0)
         {
             _owing.Add(owing);
         }
@@ -507,11 +610,14 @@ public sealed class AppStore
 
         _owing.Clear();
         _setAside.Clear();
+        _drawings.Clear();
+        _shownDrawings = [];
+        _toldFilled.Clear();
     }
 
     // An evaluation no longer wanted: cancelled, and its debts' places no longer waiting on it, so a graph that brings
     // one back is owed anew.
-    private static void Drop(Owing owing)
+    private void Drop(Owing owing)
     {
         owing.Cancel.Cancel();
         foreach (var (_, debt, place) in owing.Debts)
@@ -519,6 +625,16 @@ public sealed class AppStore
             if (debt.Waits.TryGetValue(place, out var waits) && ReferenceEquals(waits, owing))
             {
                 debt.Waits.Remove(place);
+            }
+        }
+
+        // A sketch's debt waiting on it is forgotten, so a graph that brings the sketch back owes anew.
+        foreach (var drawing in owing.Drawings.Where(d => d.Paid is null && ReferenceEquals(d.Waits, owing)))
+        {
+            // It, and every copy waiting with it.
+            foreach (var (id, known) in _drawings.Where(kv => ReferenceEquals(kv.Value, drawing) || ReferenceEquals(kv.Value.Leader, drawing)).ToList())
+            {
+                _drawings.Remove(id);
             }
         }
     }
@@ -536,7 +652,10 @@ public sealed class AppStore
         graphs.UnionWith(s.History.Undo.Select(step => step.Graph));
         graphs.UnionWith(s.History.Redo.Select(step => step.Graph));
         var held = graphs.Select(Held).ToList();
-        bool Needed(Owing owing) => owing.Debts.Any(d => d.Debt.WaitsOn(d.Place, owing) && held.Any(h => h.Contains((d.Owed, d.Place))));
+        var owingSketches = graphs.SelectMany(g => Core.Sketching.Snapshot.Owing(g).Select(k => k.Id)).ToHashSet();
+        bool Needed(Owing owing) => owing.Debts.Any(d => d.Debt.WaitsOn(d.Place, owing) && held.Any(h => h.Contains((d.Owed, d.Place)))) ||
+                                    owing.Drawings.Any(d => d.Paid is null && ReferenceEquals(d.Waits, owing) &&
+                                        (owingSketches.Contains(d.Drawn.Id) || _drawings.Values.Any(c => ReferenceEquals(c.Leader, d) && owingSketches.Contains(c.Drawn.Id))));
         foreach (var owing in _owing.Concat(_setAside).Where(o => !Needed(o)).ToList())
         {
             Drop(owing);
@@ -558,7 +677,7 @@ public sealed class AppStore
         while (_owing.Count > 0)
         {
             var head = _owing[0];
-            if (!head.Answered && head.Debts.Any(d => d.Debt.Pending(d.Place)))
+            if (!head.Answered && (head.Debts.Any(d => d.Debt.Pending(d.Place)) || head.Drawings.Any(d => d.Pending && ReferenceEquals(d.Waits, head))))
             {
                 if (!head.Running)
                 {
@@ -575,6 +694,7 @@ public sealed class AppStore
         if (_shown is { } shown && ReferenceEquals(shown.Graph, State.Graph))
         {
             Paying(shown.Graph, shown.Selections, shown.Editing, shown.PreviewWith);
+            PayingSnapshots(shown.Graph, shown.Snapshots, shown.Editing, shown.PreviewWith);
         }
 
         Wait();
@@ -610,6 +730,32 @@ public sealed class AppStore
             if (payments.TryGetValue(debt.Leaders.GetValueOrDefault(place, place), out var expect))
             {
                 Pay(debt, place, expect);
+            }
+        }
+
+        // Each sketch whose snapshot waits on it: paid what the evaluation gave, or floating where it gave none.
+        foreach (var drawing in owing.Drawings.Where(d => d.Paid is null && ReferenceEquals(d.Waits, owing)))
+        {
+            drawing.Waits = null;
+            if (evaluation.Snapshots.TryGetValue(drawing.Drawn.Id, out var snapshot))
+            {
+                (drawing.Paid, _toFill) = (snapshot, true);
+            }
+        }
+    }
+
+    // What floats, paid from a shown run that has finished: each sketch whose own graph couldn't pay its snapshot, where
+    // the run solved it, its drawing as the one owed. A function's body only where the run previewed it with its reference
+    // case, as for selectors.
+    private void PayingSnapshots(Graph graph, IReadOnlyDictionary<NodeId, Node> snapshots, string? editing, NodeId? previewWith)
+    {
+        foreach (var (sketch, snapshot) in snapshots)
+        {
+            if (_drawings.TryGetValue(sketch, out var drawing) && drawing.Floats && graph.Find(sketch) is { Node: var now } && Core.Sketching.Snapshot.Owes(now) &&
+                Core.Sketching.Snapshot.Fits(drawing.Drawn, now) &&
+                (Tree.FunctionOf(graph, sketch) is not { } function || Tree.PreviewsReference(graph, function.Id, editing, previewWith)))
+            {
+                (drawing.Paid, _toFill) = (snapshot, true);
             }
         }
     }
@@ -742,7 +888,7 @@ public sealed class AppStore
     private void Fill()
     {
         var before = State;
-        var after = Selectors.Filled(before, PaidAt);
+        var after = Selectors.Filled(before, Paid);
         if (ReferenceEquals(before, after))
         {
             return;
@@ -760,21 +906,30 @@ public sealed class AppStore
             _good = after.Graph; // a selector given what it selects saves as surely as it did without
         }
 
+        // The sketches the shown graph now holds filled that it held owing: said once, naming each (D11, C20).
+        var filled = Core.Sketching.Snapshot.Owing(before.Graph).Select(k => k.Id)
+            .Where(id => after.Graph.Find(id) is { Node: var now } && !Core.Sketching.Snapshot.Owes(now) && _toldFilled.Add(id))
+            .Select(id => Telling.Name(after.Graph, id)).ToList();
+
         // Still stale where the results it starts from were (a preview being worked out when the fill came).
         after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true, stale: before.Stale);
         State = after;
         Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: before.Stale);
         Changed?.Invoke(before, after);
+        if (filled.Count > 0)
+        {
+            Noticed?.Invoke(SnapshotsFilled(filled));
+        }
     }
 
     // No warning while the answer is on its way: while the shown graph holds a debt whose own graph's evaluation is
     // still waited for, a node whose result warns that a selector remembers nothing is shown as being worked out, like
     // any stale result. Once that has answered (or patience is out), what still remembers nothing says so.
-    private bool Waiting => _shownDebts.Any(d => d.Debt.Pending(d.Place));
+    private bool Waiting => _shownDebts.Any(d => d.Debt.Pending(d.Place)) || _shownDrawings.Any(d => d.Pending);
 
     // Whether the shown graph holds anything owed at all: while its run is still going, a debt that floats may yet be
     // paid by it, so that is held back too.
-    private bool Owes => _shownDebts.Any(d => !d.Debt.Paid.ContainsKey(d.Place));
+    private bool Owes => _shownDebts.Any(d => !d.Debt.Paid.ContainsKey(d.Place)) || _shownDrawings.Any(d => d.Given is null);
 
     private static IReadOnlyDictionary<NodeId, Value> Withheld(IReadOnlyDictionary<NodeId, Value> results) =>
         results.Any(r => NotRemembered(r.Value))
@@ -802,16 +957,33 @@ public sealed class AppStore
             }
         }
 
+        foreach (var drawing in _shownDrawings)
+        {
+            if (drawing.Failed is { } failure && results.TryGetValue(drawing.Drawn.Id, out var value) && !value.Warnings.Any(w => w.Code == EvaluatorFailed))
+            {
+                said ??= new Dictionary<NodeId, Value>(results);
+                said[drawing.Drawn.Id] = value with
+                {
+                    Warnings = [.. value.Warnings, new Notice(EvaluatorFailed, "Swarf couldn't work this sketch out in the graph it was owed by, so where its model edges are isn't remembered.")
+                    {
+                        Try = "This is a fault in Swarf: please report it, with the file. Then open the sketch and draw, add or delete something, which stores where its model edges are.",
+                        Detail = failure.Message,
+                    }],
+                };
+            }
+        }
+
         return said ?? results;
     }
 
     private const string EvaluatorFailed = "swarf.evaluator-failed";
 
-    private static bool NotRemembered(Value value) => value.Warnings.Any(w => w.Code == BuiltIn.NotRemembered);
+    private static bool NotRemembered(Value value) => value.Warnings.Any(w => w.Code is BuiltIn.NotRemembered or Core.Sketching.Snapshot.NotRemembered);
 
     // The last results a finished run gave for the shown graph, whole, with how its functions were previewed: what is
     // shown once nothing is held back, and what pays what floats.
-    private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith)? _shown;
+    private (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections, string? Editing, NodeId? PreviewWith,
+             IReadOnlyDictionary<NodeId, Node> Snapshots)? _shown;
 
     // Idle: the run that shows results has finished, and nothing is waited for (a queued evaluation; not one set aside).
     private bool _finished = true;
@@ -860,15 +1032,20 @@ public sealed class AppStore
 
         var results = start is null ? new Dictionary<NodeId, Value>() : new Dictionary<NodeId, Value>(start);
         var selections = startSelections is null ? new Dictionary<SelectorPlace, Value>() : new Dictionary<SelectorPlace, Value>(startSelections);
+        // The snapshot each sketch that owes one gave in this run (as worked out for the graph's own results, and for a
+        // function's body previewed with its reference case): what pays a sketch's snapshot that floats.
+        var snapshots = new Dictionary<NodeId, Node>();
         var gate = new object();
         void Publish(bool finished)
         {
             Dictionary<NodeId, Value> copy;
             Dictionary<SelectorPlace, Value> selected;
+            Dictionary<NodeId, Node> drawn;
             lock (gate)
             {
                 copy = new Dictionary<NodeId, Value>(results);
                 selected = new Dictionary<SelectorPlace, Value>(selections);
+                drawn = new Dictionary<NodeId, Node>(snapshots);
             }
 
             _post(() =>
@@ -882,8 +1059,9 @@ public sealed class AppStore
                 var paying = false;
                 if (finished)
                 {
-                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith));
+                    (_finished, _shown) = (true, (graph, copy, selected, editing, previewWith, drawn));
                     Paying(graph, selected, editing, previewWith);
+                    PayingSnapshots(graph, drawn, editing, previewWith);
                     paying = _toFill;
                 }
 
@@ -922,11 +1100,19 @@ public sealed class AppStore
                     }
                 }
 
+                void OnSnapshot(SnapshotResult r)
+                {
+                    lock (gate)
+                    {
+                        snapshots[r.Sketch] = r.Snapshot;
+                    }
+                }
+
                 // The graph first, noting each call's inputs; then a preview of each function's body (C8), so its nodes
                 // show results while it is edited: with the chosen call's inputs, or the first call's, or the defaults.
                 // Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, CallInputs>();
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c, OnSelection).ConfigureAwait(false);
+                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Node] = c, OnSelection, OnSnapshot).ConfigureAwait(false);
                 // A body previewed with another call than its reference case: what its selectors remember is the
                 // reference case's (D6), so that case is worked out beside it, and what it says of remembering is shown
                 // on the body's nodes in place of what the call would say, naming the case (Selectors.Relayed).
@@ -946,7 +1132,7 @@ public sealed class AppStore
 
                     if (Tree.PreviewsReference(graph, f.Id, editing, previewWith))
                     {
-                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection).ConfigureAwait(false);
+                        return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot).ConfigureAwait(false);
                     }
 
                     var reference = Tree.ReferenceCall(graph, f.Id) is { } r && calls.TryGetValue(r, out var referenceInputs) ? referenceInputs.Inputs : null;
@@ -988,6 +1174,7 @@ public sealed class AppStore
                 lock (gate)
                 {
                     selections.Clear();
+                    snapshots.Clear();
                     foreach (var node in graph.AllNodes().Concat(graph.Functions.SelectMany(f => new Graph(f.Body).AllNodes())))
                     {
                         results[node.Id] = new ErrorValue(EvaluatorFailed, "Swarf couldn't work this out.")

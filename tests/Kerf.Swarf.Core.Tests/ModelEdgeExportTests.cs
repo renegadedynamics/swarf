@@ -99,7 +99,12 @@ public sealed class ModelEdgeExportTests
     private static async Task Same(Graph graph, string code, string name, IReadOnlyDictionary<string, double> values, double x, double y, double z)
     {
         var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
-        Assert.True(app.Warnings.All(w => w.Code == ConstrainedSketches.NotFullyConstrained), $"{name}: {string.Join(" | ", app.Warnings.Select(w => w.Message))}");
+        // A sketch with nothing stored says so (D11: its snapshot is owed, and nothing was followed); the exported code
+        // solves it once, as the app does, and has nothing to say it with.
+        var owed = Snapshot.Owes(graph.Nodes[^1]);
+        Assert.Equal(owed, app.Warnings.Any(w => w.Code == Snapshot.NotRemembered));
+        Assert.True(app.Warnings.All(w => w.Code == ConstrainedSketches.NotFullyConstrained || owed && w.Code == Snapshot.NotRemembered),
+            $"{name}: {string.Join(" | ", app.Warnings.Select(w => w.Message))}");
         var exported = Assert.IsType<Kerf.Modeling.Sketch>(Run(code, values));
         var (a, b) = (Assert.Single(app.Sketch.Faces()).Center(), Assert.Single(exported.Faces()).Center());
         Assert.True(Math.Abs(a.X - x) < 1e-6 && Math.Abs(a.Y - y) < 1e-6 && Math.Abs(a.Z - z) < 1e-6, $"{name}: the app's at ({a.X}, {a.Y}, {a.Z})");

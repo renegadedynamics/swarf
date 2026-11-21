@@ -26,6 +26,15 @@ public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionar
 public sealed record SelectorResult(SelectorPlace Place, Value Value);
 
 /// <summary>
+/// The snapshot a sketch that owes one gives where it is evaluated (D11, C20 of docs/format-4.md and docs/conventions.md;
+/// <see cref="Sketching.Snapshot"/>): the sketch with every geometry where its solve put it and every model edge's place
+/// where the model puts it, written whole. Told, as a selector's selection is (<see cref="SelectorResult"/>), for sketches
+/// whose results are the graph's, each pass of a loop in turn, so the last told is the last pass's: the one account of what
+/// a sketch is owed, which the graph it is owed by pays from, never worked out a second time.
+/// </summary>
+public sealed record SnapshotResult(NodeId Sketch, Node Snapshot);
+
+/// <summary>
 /// Where the evaluator runs an operation (C6): on the thread pool by default; one thread in a single-threaded browser
 /// build. The evaluator doesn't change with it.
 /// </summary>
@@ -102,9 +111,9 @@ public sealed class Evaluator
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
                                                                    Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null,
-                                                                   Action<SelectorResult>? onSelection = null)
+                                                                   Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null)
     {
-        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
@@ -124,11 +133,11 @@ public sealed class Evaluator
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
-                                                                  Action<SelectorResult>? onSelection = null)
+                                                                  Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection };
+        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot };
         await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
         Trim(run.Number);
         return new Dictionary<NodeId, Value>(run.Results);
@@ -175,6 +184,10 @@ public sealed class Evaluator
         /// graph's (not ones inside a function being called): each pass of a loop in turn, so the last told is the
         /// last pass's.</summary>
         public Action<SelectorResult>? OnSelection { get; init; }
+
+        /// <summary>Told the snapshot each sketch that owes one gives (<see cref="SnapshotResult"/>), for sketches whose
+        /// nodes' results are the graph's, as <see cref="OnSelection"/> is told selections.</summary>
+        public Action<SnapshotResult>? OnSnapshot { get; init; }
 
         // What a selector in a loop's body said at the pass it was remembered at (D6), for the passes after it to say: by
         // the block the loop is in (one run of the loop), the loop, and where the selector is written.
@@ -394,6 +407,10 @@ public sealed class Evaluator
                     }
 
                     var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, edges);
+                    if (solved.Snapshot is { } snapshot && scope.Reported)
+                    {
+                        OnSnapshot?.Invoke(new SnapshotResult(node.Id, snapshot));
+                    }
                     foreach (var (id, done) in waiting)
                     {
                         var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);
