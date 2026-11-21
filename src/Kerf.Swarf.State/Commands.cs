@@ -725,7 +725,15 @@ public static class Commands
         var calls = new Dictionary<string, string>(StringComparer.Ordinal);
         var brought = new List<Function>();
         var broughtSaid = new List<BroughtFunction>();
-        foreach (var called in Deleting.Inside(clip.Node).Select(id => FindIn(clip.Node, id).Operation).Distinct())
+        // The clip's nodes by id, once, each the first of its id in the tree's order (as a walk finds it): looked for one by
+        // one, a group of n nodes pasted would be walked about n times over.
+        var copied = new Dictionary<NodeId, Node>();
+        foreach (var n in Tree.Flatten([clip.Node]))
+        {
+            copied.TryAdd(n.Id, n);
+        }
+
+        foreach (var called in Tree.Flatten([clip.Node]).Select(n => n.Operation).Distinct())
         {
             if (called.StartsWith(Function.Prefix, StringComparison.Ordinal) && Bring(called) is null)
             {
@@ -792,10 +800,13 @@ public static class Commands
         var inside = ids.Values.ToHashSet();
         var back = ids.ToDictionary(e => e.Value, e => e.Key);
         var missing = new List<InputChange>();
+        // What each pasted node can see, asked of one table made once for the graph (C7's walk, without listing it for
+        // every node: a group of n nodes pasted would list about n² nodes seen). Only arguments change below, never where
+        // a node stands, so the one table answers for the graph as it is changed.
+        var sight = new Tree.Sight(graph);
         foreach (var id in inside)
         {
             var node = graph[id];
-            var visible = Tree.Visible(graph, id).Select(v => v.Node.Id).ToHashSet();
             var function = Tree.FunctionOf(graph, id);
             var operation = OperationOf(graph, registry, node.Operation);
             var arguments = node.Arguments;
@@ -807,7 +818,7 @@ public static class Commands
                 }
 
                 var parameter = operation?.Parameter(name);
-                var original = FindIn(clip.Node, back[id]);
+                var original = copied[back[id]];
                 var was = original.Arguments.GetValueOrDefault(name) ?? argument;
                 // A selector keeps its steps and what it selected (D4), as at a delete: whatever it referred to that
                 // can't be seen here (its shape, a number a step takes) becomes the missing input that says why; and a
@@ -845,7 +856,7 @@ public static class Commands
             // Whether everything an argument refers to outside the pasted nodes can be seen from this one.
             bool Seen(Argument argument) => argument switch
             {
-                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node) && References.Holds(graph, r.Node, id) == Held(r.Node),
+                NodeReference r => inside.Contains(r.Node) || sight.Sees(id, r.Node, owners: true) && References.Holds(graph, r.Node, id) == Held(r.Node),
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
@@ -885,7 +896,7 @@ public static class Commands
             }
 
             calls[id] = id; // what it calls is settled first, and a function can't call itself round again
-            foreach (var inner in source.Body.SelectMany(Deleting.Inside).Select(n => FindIn(source.Body, n).Operation).Distinct())
+            foreach (var inner in Tree.Flatten(source.Body).Select(n => n.Operation).Distinct())
             {
                 if (inner.StartsWith(Function.Prefix, StringComparison.Ordinal) && Bring(inner) is null)
                 {
@@ -938,13 +949,6 @@ public static class Commands
                 : argument is Input i ? $"the input {i.Name}" : "what it used";
         }
     }
-
-    // A node among some, or one inside them, by id.
-    private static Node FindIn(IReadOnlyList<Node> nodes, NodeId id) => nodes.Select(n => Deleting.Inside(n).Contains(id) ? FindIn(n, id) : null).First(n => n is not null)!;
-
-    // A node, or one inside it, by id.
-    private static Node FindIn(Node node, NodeId id) =>
-        node.Id == id ? node : node.Blocks.SelectMany(b => b.Nodes).Select(n => Deleting.Inside(n).Contains(id) ? FindIn(n, id) : null).First(n => n is not null)!;
 
     // A name's next free number: plate, plate2, plate3; fillet1, fillet2.
     private static string NextFree(string name, HashSet<string> taken)
