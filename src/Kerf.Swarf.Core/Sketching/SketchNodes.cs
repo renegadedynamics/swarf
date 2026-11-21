@@ -156,7 +156,7 @@ public static partial class SketchNodes
                 },
                 "S" => new Parameter(name, "Edge", ValueKind.Edges)
                 {
-                    Documentation = "The one edge of the model it refers to: a selector of the edges of a shape before the sketch, which remembers " +
+                    Documentation = "The one edge of the model it is: a selector of the edges of a shape before the sketch, which remembers " +
                                     "the edge it selected and warns if it now selects another. Picked in the view in sketch mode, with Model edge.",
                 },
                 _ => new Parameter(name, Title(name), ValueKind.Any)

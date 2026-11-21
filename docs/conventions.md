@@ -69,7 +69,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 | A Hole's Points (`sketch`) and Shape (`shape`) | **At** (`at`), where its holes go, and **Target** (`target`), the solid it drills, as a feature's is | C11, C22 (F12) |
 | (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
-| (new) | A sketch's **Reference** (`geometry.reference`, `reference ref1` in its drawing; the **Reference** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. Said in full ("a reference to an edge of the model") wherever it could be taken for a node's reference to another (an input by id, `NodeReference`), which keeps its word. **The model behind the sketch**: the solids shown ghosted in sketch mode | C14, C20 (F11b) |
+| (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -1173,25 +1173,32 @@ each older format version is kept, with tests.
   F12's own (`holes/`, `operations/value.choice` and four under `problems/`); every file's draft is 12 and holds its
   `settings`.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11b, 21 November 2026; *proposed*,
-  for the directing session to settle): **draft 13. A sketch may hold references to the model's edges.** A node of a
-  sketch's block may be `geometry.reference`, whose one argument, `of`, is a selector of edges as any is (its `select`,
-  `of`, `steps` and `expect`, all required), selecting exactly one edge of a shape before the sketch:
+  for the directing session to settle; the name and the ends' rule *decided* by it): **draft 13. A sketch may hold model
+  edges.** A node of a sketch's block may be `geometry.model-edge`, whose `of` is required and is a selector of edges as
+  any is (its `select`, `of`, `steps` and `expect`; "no edge chosen yet" is `"steps": "unset"`, the one spelling),
+  selecting exactly one edge of a shape before the sketch; and, optional, where the edge was when the sketch was last
+  drawn, as drawn geometry stores where it was drawn (a line's `start` and `end`; a circle's `center` and `radius`; an
+  arc's `center`, `start` and `end`):
 
   ```json
-  { "id": "ubn5tz58zg", "name": "left", "operation": "geometry.reference",
+  { "id": "ubn5tz58zg", "name": "left", "operation": "geometry.model-edge",
     "arguments": { "of": { "select": "edges", "of": { "node": "haiv5qcgst" },
                            "steps": [ { "step": "parallel", "to": { "axis": "Y" } }, … ],
-                           "expect": { "count": 1, "types": ["line"], "shape": {…}, "elements": [ {…} ] } } } }
+                           "expect": { "count": 1, "types": ["line"], "shape": {…}, "elements": [ {…} ] } },
+                   "start": [-30, -15, 0], "end": [-30, 15, 0] } }
   ```
 
-  It is an addition: nothing stored before changes its form. `GraphCheck` refuses, on reading, saving and every edit, a
-  reference whose selector (or the node it names) is the sketch it is in or a node of that sketch; a reference of a
-  shape the sketch can't see is refused as any reference is, and one whose shape was deleted is a missing input, its
-  steps and `expect` kept. A reference has no `construction` (it is never part of the faces). The kept files were
-  written again: every file's draft is 13 and nothing else in them changed; every result `integration/offline` had is
-  the same to the byte; nine are new, `forms/sketch-with-references` and `forms/sketch-with-a-circle-referred-to`, and
-  under `problems/` `reference-end-on`, `reference-ellipse`, `reference-edge-on`, `reference-to-four-edges`,
-  `reference-edge-gone`, `reference-shape-deleted` and `reference-changed`.
+  A line's `start` is its end with the smaller x in the sketch's own coordinates (the smaller y where it is upright),
+  never the way the model's edge runs: the names a file holds for good. It is an addition: nothing stored before changes
+  its form. `GraphCheck` refuses, on reading, saving and every edit, a model edge with no `of` or an `of` that isn't a
+  selector, saying what is wanted; and, in a sketch's block, any selector at any depth (a model edge's, or the faces an
+  `of` step takes) whose shape is the sketch it is in or a node of it. A model edge has no `construction`. The kept files
+  were written again: every file's draft is 13 and nothing else in them changed; every result `integration/offline` had
+  is the same to the byte; eleven are new: `forms/sketch-with-model-edges`,
+  `forms/sketch-with-a-circle-held-to-a-model-edge`, and under `problems/` `model-edge-end-on`, `model-edge-ellipse`,
+  `model-edge-edge-on`, `model-edge-to-four-edges`, `model-edge-gone`, `model-edge-gone-held-to-nothing`,
+  `model-edge-shape-deleted`, `model-edge-changed` (its sketch extruded, the warning carried to the Extrude) and
+  `model-edge-side-lost`.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -1888,6 +1895,13 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   warning's colour, found on the shape shown where it is there, else drawn at its point, never said to be off the
   shape). Each has its legend line ("…: where that selection was when its selector was made", "…: what its selector
   selects now, unlike when it was made"), and the inspector lists them under "Then and now".
+- *Added* (pull request F11b, 21 November 2026, *proposed*): **a warning raised to travel is listed once.** A warning
+  whose result may make what is made from it wrong (a model edge's changed selection, its ends changing places, one
+  that can't be given with nothing held to it, a side a sketch couldn't keep) is raised at a node (`Notice.RaisedAt`)
+  and carried on by the evaluator to every node given a value that carries it. The list says it once, where it was
+  raised, with the nodes carrying it folded under it ("2 nodes made with it carry this"), as a failure is with what
+  waits on it; `check` names them ("Carried by what is made with it: …"). Where the node it was raised at doesn't say
+  it, each that carries it does, never hidden.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and
@@ -1997,9 +2011,12 @@ reported to him; proposed by Claude).
   needs (up to 180 pixels) and wrap onto more rows to stay in the view. **Symbols the typeface hasn't got** are drawn
   by the viewer's labels as lines (`AvaloniaLabels.DrawnSymbols`: ⊥ and ∥), the same in both heads; only the viewer's
   labels may have them, never the app's own text.
-- *F11b (21 November 2026, proposed)* uses the ghosts for **the model behind a sketch** in sketch mode, and nothing new
-  of the viewer: the host shows the solids as items of the scene, ghosted while the maker draws, and not ghosted while
-  Reference is chosen, when the host also takes the drawing plane away, so a click is the viewer's ordinary pick (C20).
+- *F11b (21 November 2026, proposed)* uses the ghosts for **the model behind a sketch** in sketch mode: the host shows
+  the solids as items of the scene, ghosted while the maker draws, and not ghosted while Model edge is chosen, when the
+  host also takes the drawing plane away, so a click is the viewer's ordinary pick (C20). It adds one host command,
+  **`Underlay`**: items drawn first, solid or ghosted, with the surroundings, after which the depth is cleared, so the
+  rest (the sketch's faces, the marks, the notes) is always drawn over them and never shares a depth with them. With no
+  underlay a frame is drawn exactly as before.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
@@ -2553,62 +2570,89 @@ Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is re
   (`ConstrainedSketch.Project`); what F11 did leaves room for them: the plane is known at the solve, and the reading of
   a sketch's nodes is the one place to add a kind. Until it exists, a sketch on a face is placed from the model's
   origin dropped onto the face, so "a hole 10 mm from the corner" doesn't stay at the corner when the part grows;
-  `plane.of-face` with its origin at the face's centre is the remedy meanwhile. *(Built by F11b, below.)*
+  `plane.of-face` with its origin at the face's centre is the remedy meanwhile. *(Built by F11b, below, as model edges.)*
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11b, 21 November 2026; *proposed*,
-for the directing session to settle): **references to the model's edges, and the model behind the sketch.** The two
-bullets just above that F11 left are built:
+for the directing session to settle, but for the four decisions marked *decided*, which are the directing session's):
+**model edges, and the model behind the sketch.** The two bullets just above that F11 left are built:
 
-- **A reference** (`geometry.reference`, Reference) is a node of a sketch holding `of`, a selector of exactly one edge
-  of a shape before the sketch (C14, as any selector: by rule or by pick, remembering what it selected). The evaluator
-  works the selector out where it is written, so it is owed, paid, checked and remembered as any selector is, then
-  brings the edge into the sketch's own coordinates by the sketch's plane (`Plane.ToLocalCoords`, by Swarf's frame,
-  D10; on XY written in, as it is) and projects it with Kerf (`ConstrainedSketch.Project` onto the sketch's XY). The
+- **A model edge** (`geometry.model-edge`, shown "Model edge"; `model-edge edge1` in the drawing; *decided*: the name,
+  since "reference" means one node's use of another by id everywhere else, D14) is a node of a sketch holding `of`, a
+  selector of exactly one edge of a shape before the sketch (C14, as any selector: by rule or by pick, remembering what
+  it selected). The evaluator works the selector out where it is written, so it is owed, paid, checked and remembered as
+  any selector is, then brings the edge into the sketch's own coordinates by the sketch's plane (`Plane.ToLocalCoords`,
+  by Swarf's frame, D10; on XY written in, as it is) and projects it with Kerf (`ConstrainedSketch.Project`). The
   projection's numbers are given to the solve as reference geometry (`Line`, `Circle` or `Arc`, then
-  `ConstrainedSketch.Reference`): fixed, never moved by the solve, counting no freedoms, and the same sketch to the bit
-  as the projection itself (Kerf's promise), so the evaluator, sketch mode's view (from the reference node's result) and
-  the C# export (which calls `Project` itself, through a helper `SketchEdge` that refuses more or fewer than one edge as
-  the evaluator does) agree. Its result is a line's, a circle's or an arc's named values, in the sketch's own
-  coordinates, so constraints and dimensions use it and its points as any entity's (`distance hole.center ref1`,
-  `concentric ring ref1`, `ref1.start`). It isn't part of the faces, has no Construction, and is never trimmed,
-  extended or filleted (it cuts and stops what is). **It follows the model**: worked out afresh at every evaluation,
-  so a hole dimensioned 10 mm from a plate's edges stays 10 mm from them when the plate grows. **It is loud** (codes in
-  D17's way): a selector of more or fewer than one edge (`swarf.reference-not-one-edge`, the edges marked); an edge
-  that runs straight towards the plane, a point there (`swarf.reference-end-on`); a circle at an angle to the plane,
-  an ellipse a sketch can't hold yet, or edge-on to it, a line that isn't the circle (`swarf.reference-ellipse`); a
-  curve Kerf can't project (`swarf.reference-unprojectable`, Kerf's words as the detail); no rule chosen
-  (`swarf.reference-no-edge`); and whatever the selector itself says (selects nothing, its shape deleted). Each is the
-  reference's error and the sketch's ("ref1: …"), each saying what would work; never a sketch solved against
-  something else. A selector that now selects another edge than it remembers warns (`swarf.selection-changed`) on the
-  reference and on the sketch, and the sketch solves against the edge it selects. A reference stays where the model
-  puts it whatever the solve does (in a conflict, what conflicts with it names it), and **a sketch of references
-  alone is empty** ("an empty sketch"): nothing of the maker's is drawn yet. The text form writes it `reference ref1`,
-  keeps it by name, and can't make one (its edge is the graph's selector): a reference line the sketch hasn't got is
-  refused, saying how one is made. The tools' `sketch` describes each by its selector, and an assistant adds one with
-  `add geometry.reference` into the sketch, `of=edges(…)`.
+  `ConstrainedSketch.Reference`): fixed, never moved by the solve, counting no freedoms. Its result is a line's, a
+  circle's or an arc's named values, so constraints and dimensions use it and its points as any entity's (`distance
+  hole.center edge1`, `concentric ring edge1`, `edge1.start`). It isn't part of the faces, has no Construction, and is
+  never trimmed, extended or filleted (it cuts and stops what is). **One model edge is one edge** (as built, kept):
+  every model edge has one name to hold to, and nothing derived from a selection is stored; a whole outline, an axis,
+  a vertex or the model's origin would each be a kind added later, changing nothing stored now.
+- ***Decided:* a line's `start` and `end` are the geometry's**, in the sketch's own coordinates, never the way Kerf's
+  edge runs (which an unrelated change upstream, a fillet, a chamfer, a rebate, a step joined, can turn round): `start`
+  is the end with the smaller x; where the two differ in x by no more than `ConstrainedSketch.Tolerance` (upright in
+  the sketch), the one with the smaller y. An arc keeps Kerf's counter-clockwise run about the plane's normal; a circle
+  has no ends. The evaluator swaps the projected numbers; the C# export's helper `SketchModelEdge` does the same at run
+  time (projecting, then adding the line the other way round as reference geometry where the rule says so), so the two
+  give the same sketch. **A model edge stores where it was** when the sketch was last drawn, as drawn geometry does
+  (a line's `start` and `end`, a circle's `center` and `radius`, an arc's `center`, `start` and `end`; optional, never
+  in the text form): written by every edit in sketch mode (`WithPositions` where the drawing is stored whole; else,
+  where nothing is stored yet, its place now: `SketchCommands.WithModelEdgesStored`, and at once when a click makes
+  it). A line whose ends have changed places by the rule since then (it has turned past upright) warns,
+  `swarf.model-edge-ends-swapped`, "edge1's ends have changed places…", on it and travelling with the sketch.
+- ***Decided:* geometry keeps its side of a model edge** (`ModelEdgeFollowing`). The solve starts from the drawing
+  **moved with its model edges**: each one's move since it was stored is known, and the geometry held to it is carried
+  by the one translation that best fits, in least squares, what each of its holds asks (a hold by an edge's point
+  asks the point's move; a hold to a line, its distance across the line, nothing along it; a hold to a circle or arc,
+  its distance from the rim). So a hole held 10 mm from two edges follows each exactly, and one held between two
+  parallel edges that moved apart starts between their moves. What isn't held to a model edge itself is carried with
+  what it is joined to by the maker's constraints, by the fit over all their holds; what a `fix` holds where the drawing
+  has it is never carried (nor what it is joined to), and a driven dimension carries nothing. After the solve, **the
+  side** of every point a constraint or dimension (driven ones too) relates to a model edge's line is checked against
+  the stored drawing; a side lost is tried once more from the solution with that geometry mirrored back across the
+  line (fixed geometry stays), kept if it keeps more sides; a side still lost warns,
+  `swarf.model-edge-side-changed`, "hole is now on the other side of left from where it was drawn…", naming both.
+  Nothing stored, nothing carried: the drawing is the start, as before. A turn of the model in the sketch's plane is
+  left to the solve and the check (the carry is a translation).
+- **It is loud** (codes in D17's way): a selector of more or fewer than one edge (`swarf.model-edge-not-one-edge`, the
+  edges marked); an edge running straight towards the plane (`swarf.model-edge-end-on`); a circle at an angle or
+  edge-on (`swarf.model-edge-ellipse`); a curve Kerf can't project (`swarf.model-edge-unprojectable`); no rule
+  (`swarf.model-edge-no-edge`); and whatever the selector says (selects nothing, its shape deleted). ***Decided:*** where
+  something in the sketch is held to it, that is its error and the sketch's ("edge3: …. hole is held to it."); where
+  nothing is, it is a warning on it, travelling with the sketch, and the sketch is worked out without it (so a rim of a
+  hole since taken out stops nothing). A selector that now selects another edge warns (`swarf.selection-changed`) **once,
+  at the model edge**: the warning travels with the sketch and with every node made from it (`Notice.RaisedAt`; the
+  evaluator carries it on), and the problems list says it once, at the model edge, with what carries it folded under
+  it ("2 nodes made with it carry this", C24), whether the sketch holds only model edges, its solve fails, or it solves.
+  A sketch of model edges alone is empty. The text form keeps a model edge by name and can't make one; an assistant adds
+  one with `add geometry.model-edge` into the sketch, `of=edges(…)`; added from the palette with nothing above the
+  sketch to take an edge of, none is made.
 - **The model behind the sketch** (`SketchCommands.Behind`, `ViewOptions.ModelBehindSketch`): in sketch mode the view
-  shows, ghosted (C17's ghosts, the neutral grey taken from each theme's own text and background colours), the solid the
-  sketch's plane is a face of, the solids its references are of, or, with neither, the nearest solid above the sketch.
-  **See-through, not cut at the plane**: a sketch is most often on a face of the part, with nothing in front of it but
-  what stands above the face (a boss), whose edges the maker may want to refer to; a ghost leaves them in sight and the
-  sketch visible through them, where a section would take them away, and would take over the maker's own section. The
-  bar's **Model** hides it and shows it again.
-- **Reference (N)**, a tool on the bar, in the palette (Sketch: Reference) and on the keys page, its letter one in its
-  name as C15 has it (R, E and F are taken; F fits the view, kept in sketch mode): with it chosen, the model behind is
-  drawn solid, ghosts being never picked, and there is no drawing plane, so a click is a pick. A click on an edge makes
-  a reference to it, named `ref1`, `ref2`, by the simplest rule that selects it alone (by number only where none does,
-  which warns, C14), remembered at once, put before the sketch's first constraint, one undo step, selected, and said
-  ("ref1 refers to an edge of plate, held where it is: …"); a click on a face, one for each edge round it the sketch can
-  hold, the others left out and said, why. One the sketch can't hold is refused, saying why; one already referred to
-  isn't made again, and is named.
-- **Drawn as what it is**: in long dashes (2.5 pixels, 14-pixel dashes) in a violet no other line of the sketch has, and
-  named in the legend ("An edge of the model it refers to: held where the model puts it"), so never by colour alone.
-- **Drawing tools snap and infer to references** as to anything drawn, from the same solution: a click near a
-  reference's end, its middle or on it is held there (Coincident, Midpoint, On), and a line drawn near one may be made
-  parallel or perpendicular to it. So a circle drawn with its centre on the plate's corner is held to that corner.
-  **A click near an edge of the model not yet referred to makes no reference** (decided here): Swarf does nothing to a
-  sketch unasked, and a reference brings a selector that remembers and may later warn, which the maker should have made
-  knowingly; with Reference one click makes it, and the drawing tools then snap to it. (`align`,
+  shows, ghosted (C17's ghosts), the solid the sketch's plane is a face of, the solids its model edges are of, or, with
+  neither, the nearest solid above the sketch. **See-through, not cut at the plane**: a sketch is most often on a face
+  of the part, with nothing in front of it but what stands above the face (a boss), whose edges the maker may want. It
+  is **drawn under the sketch** (C17's `Underlay`): first, ghosted or solid, then the depth cleared, so the sketch's
+  own faces, marks and notes are always drawn over it, in both states, nothing depending on two surfaces at one depth,
+  and a sketch on a bottom face seen from above, or a face seen from behind, is still seen. The bar's **Model** hides it
+  and shows it again.
+- **Model edge (N)**, a tool on the bar, in the palette (Sketch: Model edge, with project, project edge, convert
+  entities, use, use edge, external geometry, include and reference as other programs' words) and on the keys page. N
+  is kept: every letter of the name is taken (M pins a measurement; O, D, E, L and G are tools). With it chosen, the
+  model behind is drawn solid, ghosts being never picked, and there is no drawing plane, so a click is a pick, through
+  the sketch's own faces to the model (the nearest hit on it, an edge before a face). A click on an edge makes a model
+  edge of it, named `edge1`, `edge2`, by the simplest rule that selects it alone (by number only where none does: the
+  bar says so, with the warning that carries, as the picks panel does), remembered at once, put before the sketch's first
+  constraint, one undo step, selected, and said. ***Decided:*** a click on a face takes **the edges round its outside
+  only** (a hole's rim is taken by clicking it), those the sketch can hold, the rest left out and said. A click on
+  anything else says what to click.
+- **Drawn as what it is**: in long dashes in a violet no other line of the sketch has, and named in the legend ("Model
+  edge: an edge of the model, held where the model puts it"), never by colour alone.
+- **Drawing tools snap and infer to model edges** as to anything drawn: a circle drawn with its centre on the plate's
+  corner is held to that corner (`coincident circle1.center edge1.start`). **A click near an edge of the model that
+  isn't a model edge makes none**: Swarf does nothing to a sketch unasked.
+
+*Changed* (`docs/format-4.md`, D14, pull request F11, 20 November 2026): **the primitives' Origin is Align** (`align`,
 keys `base` and `centre` as before), since a sketch's origin is a point and one word names one idea. `origin` given to a
 Box, Cylinder, Sphere, Cone, Torus or Wedge is refused by the reader and the tools, naming `align`
 (`BuiltIn.RenamedParameter`). Plane of a face keeps its **Origin** (`model` or `centre`): where the plane's origin is,

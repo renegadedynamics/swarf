@@ -71,19 +71,27 @@ origin drops onto the face, not at a corner or an edge of the face. So a hole he
 10 mm from the corner, doesn't stay 10 mm from the corner when the part grows. To keep it there, hold it to the part's
 edges, below.
 
-**References to the model's edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you
-can see it through what stands in front of the sketch's plane; **Model** in the bar hides it. Choose **Reference** (N)
-and the model is drawn solid: click one of its edges and the sketch refers to it, as **ref1**, a line, circle or arc
-drawn in long dashes in a colour of its own, where the model puts it. Click a face to refer to each edge round it.
-Then draw as usual: a click near a reference's end or middle, or on it, is held there, and a dimension from it is a
-dimension from the model's edge. When the part changes, the reference moves with the edge and the sketch follows, so
-a hole dimensioned 10 mm from the plate's left and front edges stays 10 mm from them when the plate grows. A reference
-isn't part of the sketch's faces.
+**Model edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you can see it through
+what stands in front of the sketch's plane; the sketch is always drawn over it. **Model** in the bar hides it. Choose
+**Model edge** (N) and the model is drawn solid: click one of its edges and it becomes a model edge of the sketch, as
+**edge1**, a line, circle or arc drawn in long dashes in a colour of its own, where the model puts it. Click a face to
+take each edge round its outside (a hole's rim you click on its own). Then draw as usual: a click near a model edge's
+end or middle, or on it, is held there, and a dimension from it is a dimension from the model's edge. When the part
+changes, the model edge moves with the edge and what you held to it moves with it, so a hole dimensioned 10 mm from
+the plate's left and front edges stays 10 mm inside them when the plate grows, shrinks or moves. A model edge isn't
+part of the sketch's faces.
 
-A reference remembers the edge it refers to, as every selector does: if a change to the part makes it select another
-edge, it says so on the reference and on the sketch. One the sketch can't hold is refused, saying why and what would
-work: an edge that runs straight towards the sketch's plane (seen on it, it's only a point), and a circle at an angle
-to the plane (seen on it, it's an ellipse, which a sketch can't hold yet) or edge-on to it.
+A line's **start** is its end further left on the sketch (the lower end, if it runs straight up the sketch), whichever
+way the part's edge happens to run, so `edge1.start` stays the same corner when you add a fillet elsewhere. If the part
+turns so far that the edge's ends change places, the sketch says so. What you drew on one side of a model edge stays on
+that side; if a change to the part leaves the sketch no way to keep it there, the sketch says which geometry is now on
+the other side of which edge.
+
+A model edge remembers the edge it is, as every selector does: if a change to the part makes it select another edge,
+it says so once, on the model edge, and the sketch and what you made from it are listed under it. One the sketch can't
+hold is refused, saying why and what would work: an edge that runs straight towards the sketch's plane (seen on it,
+it's only a point), and a circle at an angle to the plane (seen on it, it's an ellipse, which a sketch can't hold yet)
+or edge-on to it. If nothing in the sketch is held to it, that's a warning, and the sketch carries on without it.
 
 ## Sketches with constraints
 
@@ -102,7 +110,7 @@ Click **Draw in the view** in the inspector. The view looks square at the sketch
 gives you back the view you had when you click **Finish**. A bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
 (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Reference (N) for the model's edges, with
+what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, with
 Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
 **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's

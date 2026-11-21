@@ -297,11 +297,14 @@ from outside it (`base.bottom.end`) are where they are in the model, its plane a
 inside it, everything is in its own XY, as above. A new sketch starts empty, and a starter chosen while a sketch is open
 is drawn into it.
 
-*References to the model's edges (format 4's F11b, [format-4.md](format-4.md) D11, 21 November 2026):* a sketch's block
-may hold `geometry.reference` nodes, each holding `of`, a selector of one edge of a shape before the sketch. The
+*Model edges (format 4's F11b, [format-4.md](format-4.md) D11, 21 November 2026):* a sketch's block may hold
+`geometry.model-edge` nodes, each holding `of`, a selector of one edge of a shape before the sketch, and where that edge
+was when the sketch was last drawn (`start` and `end` for a line, as a line's node stores where it was drawn). The
 evaluator works the selector out where it is written and projects its edge onto the sketch's plane; the reading of the
 nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf's reference geometry, by its name, so
-constraints and dimensions refer to it and its points as to any entity's. Its result is the edge where the model puts
-it. It is no part of the faces, never construction, and never moved, trimmed, extended or filleted. The text form writes
-`reference ref1` and keeps it by name; it can't make one, as the edge is the graph's selector. Sketch mode makes one with
-Reference (N), a click on an edge of the model shown behind the sketch.
+constraints and dimensions refer to it and its points as to any entity's. A line's `start` is its end with the smaller
+x (the smaller y where it is upright), whichever way the model's edge runs. The solve starts from the drawing moved with
+the model edges it is held to, and checks that what was on one side of a model edge's line still is
+(`ModelEdgeFollowing`). It is no part of the faces, never construction, and never moved, trimmed, extended or filleted.
+The text form writes `model-edge edge1` and keeps it by name; it can't make one, as the edge is the graph's selector.
+Sketch mode makes one with Model edge (N), a click on an edge of the model shown behind the sketch.

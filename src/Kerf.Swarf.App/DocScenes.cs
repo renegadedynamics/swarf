@@ -87,6 +87,14 @@ public static class DocScenes
         },
         ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), nodes: 3, select: 3),
 
+        // The model behind a sketch (F11b), for looking at how it is drawn: ghosted while drawing; solid with Model edge
+        // chosen; a boss standing in front of the sketch; and a sketch on the plate's bottom face, seen from above.
+        ["model-edge-ghosted"] = v => ModelEdgeScene(v, boss: false, bottom: false, tool: false),
+        ["model-edge-tool"] = v => ModelEdgeScene(v, boss: false, bottom: false, tool: true),
+        ["model-edge-boss"] = v => ModelEdgeScene(v, boss: true, bottom: false, tool: false),
+        ["model-edge-boss-tool"] = v => ModelEdgeScene(v, boss: true, bottom: false, tool: true),
+        ["model-edge-bottom"] = v => ModelEdgeScene(v, boss: false, bottom: true, tool: false),
+
         // Editing a sketch in the view (concepts/sketches): a dimension typed over where it's drawn; a size typed while a
         // line is drawn; what a click will infer; what's still free, selected, with the legend.
         ["sketch-dimension"] = async v =>
@@ -535,7 +543,7 @@ public static class DocScenes
     {
         "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
         "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
-        "sketch-mirror", "sketch-trim", "sketch-extend",
+        "sketch-mirror", "sketch-trim", "sketch-extend", "model-edge-ghosted", "model-edge-tool", "model-edge-boss", "model-edge-boss-tool", "model-edge-bottom",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
@@ -671,6 +679,42 @@ public static class DocScenes
     }
 
     /// <summary>Until the graph is evaluated and the view shows it, a few times over, as each can start the other.</summary>
+    // A 60 × 40 × 10 plate (with a 16 × 16 × 12 boss joined on its top, if asked), a sketch on its top face (or its bottom)
+    // holding its left and front edges as model edges and a hole 10 mm in from each, in sketch mode; Model edge chosen if
+    // asked; the bottom one looked at from above, through the plate.
+    private static async Task ModelEdgeScene(MainView view, bool boss, bool bottom, bool tool)
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Selector Edges(Node of, string steps) => new(Selects.Edges, new NodeReference(of.Id), SelectorSteps.Parse(steps), null);
+        var plate = Node.Create("part.box", 1, ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).WithName("plate");
+        var block = Node.Create("part.box", 1, ("length", Mm(16)), ("width", Mm(16)), ("height", Mm(12))).WithName("block");
+        var placed = Node.Create("op.move", 1, ("shape", new NodeReference(block.Id)), ("by", Core.Operations.Literals.Vector(12, 4, 10))).WithName("placed");
+        var body = Node.Create("op.join", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(placed.Id))).WithName("body");
+        var of = boss ? body : plate;
+        var z = bottom ? "First" : "Last";
+        var sketch = Node.Create(Core.Operations.Flow.Sketch, 1,
+                ("plane", new Selector(Selects.Faces, new NodeReference(plate.Id), SelectorSteps.Parse($".GroupBy(Axis.Z).{z}()"), null)))
+            .WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)).WithName("holes");
+        sketch = Core.Sketching.ModelEdges.Add(sketch, Edges(of, $".ParallelTo(Axis.Y).GroupBy(Axis.Z).{z}().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = Core.Sketching.ModelEdges.Add(sketch, Edges(of, $".ParallelTo(Axis.X).GroupBy(Axis.Z).{z}().GroupBy(Axis.Y).First()"), "front").Sketch;
+        sketch = Core.Sketching.SketchNodes.Add(sketch, ["circle hole (-20, -10) 4", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
+            "radius hole = 4 mm", "line slot (-5, 12) (20, 12)", "horizontal slot", "distance slot.start left = 25 mm"]).Sketch!;
+        await view.OpenExampleAsync(boss ? Graph.Of(plate, block, placed, body, sketch) : Graph.Of(plate, sketch), "Model edges");
+        await Settled(view);
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settled(view);
+        if (tool)
+        {
+            view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.ModelEdge));
+            await Settled(view);
+        }
+
+        if (bottom)
+        {
+            view.Model.Session.LookAlong(new System.Numerics.Vector3(0, 0, -1), animate: false);
+        }
+    }
+
     private static async Task Settled(MainView view)
     {
         for (var i = 0; i < 3; i++)

@@ -970,23 +970,46 @@ nothing more of the format than this.
   it** is offered for one flat face only. The model behind it, ghosted or sliced at the plane, is the roadmap's
   "Drawing in context", as this section says, and isn't done. *(F11b shows it, ghosted: below.)*
 
-*As built (F11b, 21 November 2026), the references F11 left:*
+*As built (F11b, 21 November 2026), the references F11 left, with the directing session's decisions after its review:*
 
-- **The node is `geometry.reference`** (Reference), as this section names it, in a sketch's one block, with one
-  argument, `of`: a selector of edges written as any selector is (D4 to D6), which must select **exactly one edge** of a
-  shape before the sketch; its name is `ref1`, `ref2` when made in sketch mode. One reference is one edge, as this
-  section says (the brief that built it spoke of one entity for each edge of a selector of several; with one edge a
-  node, every reference has one name to hold to, `ref1.start`, and picking a face makes one node for each edge round
-  it). Its result is a line's, a circle's or an arc's named values, in the sketch's own coordinates.
+- **The name is model edge** (*decided*, D14): the node is `geometry.model-edge`, shown "Model edge", `model-edge edge1`
+  in the drawing, new ones named `edge1`, `edge2`, its codes `swarf.model-edge-…`, and the tool Model edge (N). This
+  section's second bullet called it a reference, but "reference" already means one node's use of another by id, in the
+  code, the file and the messages, and one word means one thing. It lives in a sketch's one block, with `of`, required:
+  a selector of edges written as any selector is (D4 to D6), which must select **exactly one edge** of a shape before
+  the sketch; "no edge chosen yet" is that selector with no rule, the one spelling (no `of`, or a bare node, is refused,
+  saying what is wanted). Its result is a line's, a circle's or an arc's named values, in the sketch's own coordinates.
+- **One model edge is one edge**, as this section says (kept, *decided*): every model edge has one name to hold to
+  (`edge1.start`), and nothing derived from a selection is stored. A whole outline, an axis, a vertex or the model's
+  origin would each be a new kind added later, changing nothing stored now; clicking a face makes one node for each
+  edge round its outside.
+- **A line's `start` and `end` are the geometry's** (*decided*, because files will hold these names for good): in the
+  sketch's own coordinates, `start` is the end with the smaller x; where the two differ in x by no more than the
+  tolerance (a line upright in the sketch), the one with the smaller y. Never the way Kerf's edge runs, which an
+  unrelated change upstream (a fillet, a chamfer, a rebate, a step joined) can turn round. Arcs keep Kerf's
+  counter-clockwise run about the plane's normal, which is already the geometry's; a circle has no ends. A model edge
+  **stores where it was** when the sketch was last drawn (a line's `start` and `end`; a circle's `center` and `radius`;
+  an arc's `center`, `start` and `end`), optional, as drawn geometry stores where it was drawn, written at every edit in
+  sketch mode; a line whose ends have changed places by the rule since then (it has turned past upright) warns
+  (`swarf.model-edge-ends-swapped`) on it and with the sketch.
+- **Geometry keeps its side of a model edge** (*decided*, and C20): the solve starts from the drawing moved with its
+  model edges (each one's move since it was stored, the geometry held to it carried by the one translation that best
+  fits all its holds, in least squares; what a fix holds stays), and afterwards the side of every point a constraint or
+  dimension relates to a model edge's line is checked against the stored drawing; a side lost is tried once more from
+  the geometry put back on its side, and one still lost warns (`swarf.model-edge-side-changed`), naming the geometry and
+  the edge. C20 says how, and what is chosen where geometry is held to several edges that moved differently.
 - **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
   (`Plane.ToLocalCoords`; on XY written in, the edge as it is), its numbers given to the solve as reference geometry
-  (`Reference`). Kerf 0.9.0 sufficed: nothing was asked of Kerf. An ellipse (a circle at an angle), an edge seen
-  end-on (a point) and a circle seen edge-on (a line that isn't the circle) are refused, each saying what works, as is
-  any other number of edges than one. Its warnings (a changed selection) are said on it and on the sketch.
-- **The model behind the sketch, and Reference (N)**, sketch mode's part of "Drawing in context" that references
-  need, are built (C20's F11b notes): the model ghosted behind the sketch, see-through rather than cut at the plane,
-  with a switch to hide it, and a tool that makes it solid to click an edge or a face of. A click with a drawing tool
-  near a model edge not referred to makes no reference: references are made with Reference, and the tools snap to them.
+  (`Reference`), a line's ends swapped where the rule says. The C# export's helper does the same at run time. Kerf 0.9.0
+  sufficed: nothing was asked of Kerf. An ellipse, an edge seen end-on and a circle seen edge-on are refused, each saying
+  what works, as is any other number of edges than one. **Where something in the sketch is held to it**, that is its
+  error and the sketch's, naming what is held; **where nothing is**, a warning on it, and the sketch is worked out
+  without it (*decided*). A changed selection is said once, at the model edge, and travels with the sketch and what is
+  made from it (C24's addition).
+- **The model behind the sketch, and Model edge (N)**, sketch mode's part of "Drawing in context" that model edges
+  need, are built (C20's F11b notes): the model ghosted behind the sketch and drawn under it, see-through rather than
+  cut at the plane, with a switch to hide it, and a tool that makes it solid to click an edge or a face of. A click with a
+  drawing tool near an edge of the model that isn't a model edge makes none.
 - The file is draft 13; nothing stored before changes (C13).
 
 **Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
@@ -1142,6 +1165,7 @@ says.
 | "The node above" (an input); `TakesAbove` | the node's name; `Lead` | D1 |
 | Selector (used for both) | **Selector**: the rule with its shape, as stored. **Selection**: the edges or faces it gives | D4 |
 | Fingerprint (shown to the maker) | "what it selected when made" | `expect` in the file |
+| A sketch's Reference (`geometry.reference`, F11b's first draft) | **Model edge**, `geometry.model-edge`, `model-edge edge1`, the Model edge tool (N), `swarf.model-edge-…` | "Reference" means only one node's use of another by id (the directing session, F11b's review, before the format froze) |
 
 **Kept on purpose:** Graph and Node (D20), Regions, Tool, Result, Group. Kerf's spelling `center` stays in the names
 a path reaches (`circle1.center`), since they are the export's; what a maker reads is British.
@@ -1528,7 +1552,7 @@ rebases; anything not named there waits.
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
-| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so). *As built:* draft 13; with it the model behind the sketch in sketch mode and the Reference tool (D11's as built) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
+| F11b | **Model edges**: `geometry.model-edge` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. *As built:* draft 13; renamed from "reference" before the format froze (D14); a line's ends by the geometry; geometry kept on its side of a model edge; with it the model behind the sketch in sketch mode and the Model edge tool (D11's as built) | D11 (model edges) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind, `ModelEdgeFollowing`), `SketchNodes`, the export, kept files under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |
