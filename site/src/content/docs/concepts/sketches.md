@@ -38,14 +38,17 @@ sketch.
 
 Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A sketch of nothing else
 (its output says *sketch, 3 open curves*) is a path a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
-curves beside faces are kept too, but warned about, as they're most often a gap in an outline. A sketch with no face
-whose ends nearly meet says so, naming them: join them (drag one end onto the other) to close the outline.
+curves beside faces are kept too, but warned about, as they're most often a gap in an outline.
 
-**Curves that cross where they aren't joined** are warned about, naming each pair and where they cross. A sketch's
-faces are split wherever its curves cross, so an outline dragged through itself becomes the pieces between the
-crossings; and lines that cross without their ends being joined, like a #, are open curves, with no face. Trim (X) the
-pieces past each crossing so the curves end where they meet, or use Regions, below. Construction lines may cross
-anything, and curves that only touch say nothing.
+A sketch with curves and **no face**, where one looks meant, says why, naming the curves and where: curves that cross
+where neither ends (four lines like a #), ends that nearly meet, or an end lying on another curve without being joined
+to it. Join ends that are apart (drag one onto the other); trim back to a crossing (Trim, X) so the ends meet; or add
+a Regions node, below, to take the areas the curves enclose as they are.
+
+**Curves that cross where they aren't joined**, in a sketch with faces, are warned about too: a sketch's faces are the
+areas its curves enclose between the crossings, so an outline dragged through itself becomes those pieces. If that's
+what you want, leave it; else move the curves apart, make a helper line Construction, or trim away the piece you don't
+want. Construction lines may cross anything, and curves that only touch say nothing.
 
 [Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.

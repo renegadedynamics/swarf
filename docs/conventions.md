@@ -2966,47 +2966,63 @@ slip (a clearance no wider than the tapping hole, a head no wider than the clear
 Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
 figure and source.
 
-*Proposed* (21 November 2026, fix/sketch-loud-fixes; for the directing session to settle): **quiet faults around
-sketches made loud.**
+*Proposed* (21 November 2026, fix/sketch-loud-fixes; for the directing session to settle; changed after its review the
+same day): **quiet faults around sketches made loud.**
 
 - **Every id in a sketch means one thing** (C7, C20). A constraint, a dimension, a removal, the assistants' tools and a
   model edge find geometry by its id, so every way geometry is added gives an id free among *everything* the sketch
-  has, compared ignoring case as the graph's names are: the drawing tools (`Drawing.NewId`, now told the names of the
-  sketch's Numbers too, `Drawing.Taking`, where it knew only the text's ids and compared case and all), lines added by
-  text (the assistants' `sketch_add`, a drawing given whole, a starter drawn into an open sketch: refused beside a
-  `Circle1` or a Number of that name, where they were checked against geometry only, case and all), a rename (refused
-  to the name an unnamed node goes by in the drawing, `circle_…`). The palette's geometry has no name and goes by its
-  node in the drawing (`circle_…`), unique by its id; duplicate and paste give a copy the next free name among the
-  sketch's, as before. Nothing Swarf does now gives two things one name, but a file can hold them: **two of one name
-  in a sketch are its error** (`swarf.drawing`, at the later node: "Two things in the sketch are called a and A, so what
-  refers to that name could mean either: rename one of them in the graph"), never solved as the later of the two, and
-  removing by that name (`SketchCommands.Remove`, `sketch_remove`) removes nothing and says why. No file changes form.
+  has, compared ignoring case: **every tool takes its ids from one namer** (`Drawing.Namer`, each id free among the
+  text's ids, the sketch's other nodes' names, `Drawing.Taking`, and every id that namer has given): the drawing tools
+  (a rectangle's four lines, a polygon's, a slot's), Mirror's copies, Fillet's arc and helpers, Trim's new part, a
+  Mirror axis. Before, Shape and Mirror took the first free id and counted on from it into ids the sketch had (line2
+  free, line3 taken), so a second rectangle beside a gap drew nothing and said nothing. Lines added by text (the
+  assistants' `sketch_add`, a drawing given whole, a starter drawn into an open sketch) are refused beside a `Circle1`
+  or a Number of that name; a rename is refused to the name an unnamed node goes by in the drawing (`circle_…`). The
+  palette's geometry has no name and goes by its node (`circle_…`), unique by its id; duplicate and paste give a copy
+  the next free name, as before. **A shape the sketch won't take is never dropped in silence:** "Nothing was drawn: …"
+  says what and why. **A file:** the graph accepts two nodes whose names differ only by case (its reader and
+  `GraphCheck` refuse neither, and its own lookups find the nearest, ignoring case), so a sketch read from a file does
+  too, solving as before, its lookups exact; Swarf itself never makes such a pair, nor renames to one. **Two of exactly
+  one name in a sketch are its error** (`swarf.drawing`, at the later node: "Two things in the sketch are called a, so
+  what refers to that name could mean either: rename one of them in the graph"), never solved as the later of the two,
+  and removing by that name (`SketchCommands.Remove`, `sketch_remove`) removes nothing and says why. That is a
+  tightening for sketches only: the graph accepts an exact duplicate outside them, and a file with one in a sketch now
+  opens with that sketch in error (docs/format-4.md, D11). No file changes form.
 - **Curves that cross where they aren't joined warn** (`swarf.sketch-curves-cross`; `Crossings`). Kerf makes a sketch's
   faces from every bounded area its curves enclose (`MakeRegions`, Fusion's profiles: a curve that divides a region
   makes two faces, two crossing circles three), so curves that cross split the faces there, and a profile dragged
-  through itself became the pieces between the crossings, with nothing said; and Swarf takes curves whose ends are
-  joined to nothing as open (decision 2 of docs/sketch-nodes.md), so four lines crossing like a # made no face at all,
-  silently, where Regions on the same sketch makes the square. The warning names each pair and where they cross (at most
-  four, then how many more), says what it means (with faces: they are the areas between the crossings, not one face of
-  the outline drawn; without: the curves are open, so there is no face), and what to do, each followed in a test: trim
-  at the crossings (Trim, X), which closes the # into its square, or move them apart; for a # with no face, a Regions
-  node after the sketch, which makes a face of the square. **What counts:** two of the profile's lines, circles and arcs
-  crossing at a point that is an end of neither, worked out from the solve. **Construction doesn't count** (a centreline
-  crosses the outline by design), nor do model edges, which are never faces. **Touching doesn't count**: a tangency,
-  or an end lying on another curve (a T, joined or not), leaves the faces as drawn. Curves lying along one another (two lines on one line, two arcs on one circle) aren't
-  judged here. **A sketch that feeds only Regions still warns:** a node's result and what it
-  says depend only on what it is given, never on what uses it (C12), so the warning can't come and go as nodes are
-  added below; and the sketch's own result, shown when it is selected and taken by anything else made from it, is what
-  the warning describes. If this proves noisy for makers who use Regions on purpose, the remedy is a choice on the
-  sketch ("its curves may cross"), which is a change to the file and not made here.
-- **A sketch with no face whose open ends nearly meet says why** (`swarf.sketch-ends-apart`): two ends joined to nothing,
-  closer than a fiftieth of the drawing's size ("ab.start and da.end are 0.2 mm apart, not joined, so its outline
-  doesn't close"), with what to do (drag one onto the other, or Coincident). Only where there is no face and no
-  crossing (a crossing says why already). A path whose ends are far apart and that crosses nothing is a path, and says
-  nothing, as decision 2 has it; this changes decision 2's "a path sketch: no warning" only for a path that crosses
-  itself or nearly closes.
+  through itself became the pieces between the crossings, with nothing said. **Where the sketch has faces**, the
+  warning names each pair and where they cross (at most four, then how many more), says the faces are the areas the
+  curves enclose between the crossings and how many, and what a maker can do: nothing, if those are wanted; move the
+  curves apart; make a helper line Construction; or trim away the piece not wanted (Trim, X). No tool splits a curve at
+  a crossing, so that isn't offered. **Where every crossing is with an open curve and the faces are as drawn** (two
+  short lines crossed at a circle's centre: the faces worked out without the open curves are the same), it says so,
+  never that the faces changed, and offers Construction, which, followed, clears it. **What counts:** two of the
+  profile's lines, circles and arcs crossing at a point that is an end of neither, worked out from the solve.
+  **Construction doesn't count**, nor do model edges, which are never faces. **Touching doesn't count** here: a
+  tangency, or an end lying on another curve, leaves the faces as drawn where there are faces. Curves lying along one
+  another (two lines on one line, two arcs on one circle) aren't judged. **A sketch that feeds only Regions still
+  warns:** a node's result and what it says depend only on what it is given, never on what uses it (C12), and the
+  sketch's own result is what the warning describes. If this proves noisy, the remedy is a choice on the sketch ("its
+  curves may cross"), a change to the file, not made here.
+- **A sketch with curves and no face where one looks meant says why, in one warning** (`swarf.sketch-no-face`), naming
+  each way it fails to close, with its curves and place, and what works for each, each followed to a face in a test:
+  curves that cross where neither ends (trim back to the crossing, so the ends meet; or a Regions node after the
+  sketch, which takes the areas they enclose: the # of four lines, its square); open ends that nearly meet, closer than
+  a fiftieth of the size of the curves themselves (so one arc drawn nearly round counts) (join them: drag one onto the
+  other, or Coincident); and **an open end lying on another curve away from its ends**, not held there by an On (a T
+  meant to close, or what Trim leaves of a fixed curve, its new ends held where they are, not joined) (trim away the
+  piece of that curve past it, or Regions). "If it's a path to sweep along, its own start and finish needn't meet" is
+  said only where the ends are one open path's own; where the gap is between two pieces, that a path must join end to
+  end too, as a Sweep refuses pieces that don't. Beside crossings, ends that nearly meet aren't listed (a grid's tails a
+  millimetre apart would be noise). A path whose ends are far apart and that crosses and rests on nothing says nothing,
+  as decision 2 of docs/sketch-nodes.md has it; this changes decision 2's "a path sketch: no warning" for a sketch that
+  looks meant to close (proposed there, for the owner).
+- **Lengths and places in these messages are in millimetres**, as every message of Swarf's and Kerf's puts a length into
+  words (the document's unit is the inspector's and the graph's, not the messages').
 - **Cost:** for 200 lines in 50 joined rectangles, 0.6 ms a solve beside 300 ms for the whole sketch (curves passed over
-  by a box round each); 12 ms for the worst case measured, 100 lines across 100 (10,000 crossings).
+  by a box round each); 12 ms for the worst case measured, 100 lines across 100 (10,000 crossings). The faces without
+  the open curves are worked out only where every crossing is with an open curve.
 - **A new node's lead after a sketch goes by what the sketch holds** (C7, C11; `Parameter.TakesClosedSketch`). A Sweep
   took the sketch before it as its Path whatever it held, so after a closed profile it said "Sweep needs Sketch". A
   closed shape is a profile, never a path: after a sketch of faces with no open curves (read from the sketch's own
@@ -3023,7 +3039,9 @@ sketches made loud.**
   Hole's own (Diameter, Head diameter, Counterbore depth, Depth: "The Head diameter must be more than the Diameter",
   where it said "its diameter"); with a screw size, its row's columns as shown under Size ("M3's Counterbore must be
   more than its Clearance hole", mended there); and each says what to change (Plain for Kind, Through for Ends, the
-  Depth, the row's figures, another Size).
+  Depth, the row's figures, another Size). **A figure a message gives is accepted when typed:** a least figure is
+  rounded up when put in words, to the four places shown (the cone of a 6.5 mm countersink at 90° works out as
+  3.2500000000000004), and the depths are compared within 1e-9 mm.
 
 ## Assistants
 
