@@ -267,6 +267,9 @@ public static class Reference
             { Lead: true } => "the node before it (the nearest above that fits)",
             _ when Commands.Swappable(op) is var (_, target) && target == p.Name =>
                 p.AlsoAccepts.Contains(ValueKind.Sketch) ? "the nearest solid or sketch above the tool, of its kind, that the tool wasn't made from" : $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
+            // A sketch's reference (F11b): of the solid the sketch is drawn on, never a node in the sketch.
+            _ when op.Id == Core.Sketching.SketchReferences.Operation =>
+                "a selector of the solid the sketch is drawn on (or the nearest solid above the sketch), with no edge chosen yet: pick one with Reference, N",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",
             { OnlyWhen: not null } => "found for you",
             _ => "none: give one",

@@ -170,6 +170,17 @@ public static class Commands
             }
         }
 
+        // A reference to an edge of the model (F11b), in a sketch: a selector of the solid the sketch is drawn on (or, on a
+        // plane, the nearest solid above it), with no rule (D7): nothing is chosen for the maker, and it says so until an
+        // edge is picked or a rule chosen. Never of a node in the sketch, which has no edges of the model.
+        if (op.Id == Core.Sketching.SketchReferences.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
+            (SketchCommands.Behind(s, sketch.Id).FirstOrDefault()?.Node ??
+             (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null)) is { } solid)
+        {
+            arguments.RemoveAll(a => a.Name == Core.Sketching.SketchReferences.Of);
+            arguments.Add((Core.Sketching.SketchReferences.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
+        }
+
         // A Boolean's target (rule 2): its lead is its tool, and its base the solid, or sketch, of the same kind that
         // the tool is joined to, cut from or intersected with.
         if (lead is not null && op.Chain is { Lead: { } tool, Base: { } @base, Combining: null } && tool != @base && op.Parameter(@base) is { } target &&

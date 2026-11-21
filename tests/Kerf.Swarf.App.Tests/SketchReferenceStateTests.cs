@@ -174,6 +174,24 @@ public sealed class SketchReferenceStateTests
     }
 
     [Fact]
+    public async Task A_reference_added_as_a_node_selects_of_the_solid_before_the_sketch_and_says_no_edge_is_chosen()
+    {
+        // From the palette or an assistant's add, into the sketch: its edge a selector of the plate with no rule (D7),
+        // which says so, until one is picked or a rule chosen.
+        var (store, plate, sketch) = await OnThePlate();
+        store.Dispatch(SketchCommands.Exit);
+        store.Dispatch(s => Commands.Select(s, sketch));
+        store.Dispatch(s => Commands.AddInto(s, Registry, SketchReferences.Operation, sketch, SketchNodes.Nodes));
+        var added = store.State.Graph.Find(store.State.Selected!.Value)!.Node;
+        Assert.True(SketchReferences.Is(added));
+        var edge = Sel.In(added, SketchReferences.Of);
+        Assert.Equal(new NodeReference(plate.Id), edge.Of);
+        Assert.Null(edge.Steps);
+        await store.Settle();
+        Assert.Equal(SketchReferences.NoEdge, Assert.IsType<ErrorValue>(store.State.ResultOf(added.Id)).Code);
+    }
+
+    [Fact]
     public async Task A_copy_of_the_sketch_refers_to_the_same_edges_remembering_them()
     {
         var (store, plate, sketch) = await OnThePlate();
