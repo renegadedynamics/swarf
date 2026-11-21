@@ -1779,10 +1779,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     exception itself carries. The message says where the log is.
   - **The last line, outside the store** (`FaultNet`, installed by both heads, never by the tests): work posted to the
     UI thread (Avalonia's `Dispatcher.UnhandledException`, which otherwise throws it on out of the main loop), the
-    app's buttons (`Ui.Button`, `Ui.IconButton`), text boxes' commits (`Ui.OnCommit`), the window's keys and the
-    palette's commands (`Ui.Run`), and Swarf's own work that nothing awaits (a save, an open, a move begun from a key:
-    `Ui.Observe`, which throws a fault in it on the UI thread). Each is said, the recovery copy made current, and the
-    app carries on. `Ui.Run` only asks, in its exception filter, whether to catch (no side effects there), and says the
+    app's buttons (`Ui.Button`, `Ui.IconButton`, the picks panel's actions), text boxes' commits (`Ui.OnCommit`), the
+    window's keys and the palette's commands (`Ui.Run`), and Swarf's own work that nothing awaits (a save, an open, a
+    move begun from a key: `Ui.Observe`, which throws a fault in it on the UI thread). Each is said, the recovery copy
+    made current, and the app carries on. `Ui.Run` only asks, in its exception filter, whether to catch (no side
+    effects there), and says the
     fault in the catch block, once the code that threw has run its `finally` blocks (a view's guard put back); a net
     that fails while saying a fault throws both on. A `SwarfFaultException` that reaches the net was said by the store
     already, and isn't said again. A task's exception that nothing looked at is met only when the collector finalises
