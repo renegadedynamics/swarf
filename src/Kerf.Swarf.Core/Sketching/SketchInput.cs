@@ -114,32 +114,26 @@ public sealed partial class SketchInput
     }
 
     /// <summary>
-    /// Two of a sketch's nodes that go by one name (a point, line, circle or arc by the name its text gives it; anything
-    /// else by its own name), ignoring case as the graph's names are compared (C7): the later of the two, and why. Swarf
-    /// never gives such a name, but a file can hold one (written by hand, or by another program), and then a constraint, a
-    /// dimension, a removal or a model edge that finds geometry by name could act on either. So it is refused, loud, never
-    /// solved as one of them.
+    /// Two of a sketch's nodes that go by exactly one name (a point, line, circle or arc by the name its text gives it;
+    /// anything else by its own name): the later of the two, and why. Swarf never gives such a name, but a file can hold
+    /// one (written by hand, or by another program), and then a constraint, a dimension, a removal or a model edge that
+    /// finds geometry by name could act on either. So it is refused, loud, never solved as one of them. Names that differ
+    /// only by case are accepted, as the graph accepts them outside sketches (its reader and its checks refuse neither):
+    /// Kerf's ids and the sketch's lookups are exact, so each is found by its own. Swarf itself never makes such a pair,
+    /// nor renames to one (<see cref="Drawing.NewId"/>, the text form's reading, the graph's rename).
     /// </summary>
     internal static (NodeId At, string Problem)? Clash(IReadOnlyList<Node> nodes, IReadOnlyDictionary<NodeId, string> names)
     {
-        var seen = new Dictionary<string, Node>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in nodes)
         {
             var name = names.TryGetValue(node.Id, out var geometry) ? geometry : node.Name;
-            if (name is null)
+            if (name is not null && !seen.Add(name))
             {
-                continue;
-            }
-
-            if (seen.TryGetValue(name, out var first))
-            {
-                var called = names.TryGetValue(first.Id, out var firstName) ? firstName : first.Name!;
                 return (node.Id,
-                    $"Two things in the sketch are called {(called == name ? name : $"{called} and {name}")}, so what refers to that name could mean " +
-                    "either: rename one of them in the graph (each is a node inside the sketch).");
+                    $"Two things in the sketch are called {name}, so what refers to that name could mean either: rename one of them in the graph " +
+                    "(each is a node inside the sketch).");
             }
-
-            seen[name] = node;
         }
 
         return null;

@@ -188,13 +188,13 @@ public sealed class SketchIdsTests
         // Swarf never gives two things one name, but a file can hold them (written by hand, or by another program).
         var made = SketchNodes.Create("circle a (0, 0) 5\ncircle b (20, 0) 5\n");
         var nodes = SketchNodes.NodesOf(made);
-        var second = nodes[1].WithName("A");
+        var second = nodes[1].WithName("a");
         var sketch = made.WithBlocks(Block.Of(SketchNodes.Nodes, [nodes[0], second]));
         var (store, id) = await Opened(sketch);
 
         var error = Assert.IsType<ErrorValue>(store.State.ResultOf(id));
         Assert.Equal("swarf.drawing", error.Code);
-        Assert.Contains("Two things in the sketch are called a and A", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Two things in the sketch are called a, so what refers to that name could mean either", error.Message, StringComparison.Ordinal);
         Assert.Contains("rename one of them in the graph", error.Message, StringComparison.Ordinal);
         Assert.Equal(second.Id, Assert.IsType<ErrorValue>(store.State.ResultOf(second.Id)).Cause);
 
@@ -202,6 +202,22 @@ public sealed class SketchIdsTests
         store.Store.Refused += said => refused = said;
         store.Dispatch(s => SketchCommands.Remove(s, id, "a"));
         Assert.Equal(2, SketchNodes.NodesOf(store.State.Graph[id]).Count);
-        Assert.Contains("Nothing was removed: two things in the sketch are called a and A", refused, StringComparison.Ordinal);
+        Assert.Contains("Nothing was removed: two things in the sketch are called a,", refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_file_with_names_that_differ_only_by_case_solves_as_it_did_and_each_is_found_by_its_own()
+    {
+        // The graph accepts two nodes whose names differ only by case (its reader and its checks refuse neither), so a sketch
+        // read from a file does too: Kerf's ids are exact, and the sketch solves as before this check. Swarf itself never
+        // makes such a pair, nor renames to one.
+        var made = SketchNodes.Create("circle c1 (0, 0) 5\ncircle other (20, 0) 5\n");
+        var nodes = SketchNodes.NodesOf(made);
+        var sketch = made.WithBlocks(Block.Of(SketchNodes.Nodes, [nodes[0], nodes[1].WithName("C1")]));
+        var (store, id) = await Opened(sketch);
+        Assert.Equal(2, Assert.IsType<SketchValue>(store.State.ResultOf(id)).Sketch.Faces().Count);
+
+        store.Dispatch(s => SketchCommands.Remove(s, id, "C1"));
+        Assert.Equal("c1", Assert.Single(SketchNodes.NodesOf(store.State.Graph[id])).Name);
     }
 }
