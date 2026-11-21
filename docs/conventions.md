@@ -2629,8 +2629,12 @@ snapshot, the ends and the start and check replaced the first remedy after the s
   is already of the model as it now is (every stored model edge where the model puts it, to the thousandth), else
   refused, saying why ("the model is still being worked out…"; "the sketch doesn't solve against the model as it now
   is…"), nothing written. A model edge's stored place is never typed: refused, saying why. A sketch with no model edge
-  has no snapshot to keep in step; its edits are as they were. Opening a file writes nothing. (Not through it: the
-  guide's scenes and pictures, `DocScenes` and the docs tool, which build sketches for pictures, not edits of a
+  has no snapshot to keep in step; its edits are as they were. Opening a file writes nothing. **Under every edit, a net**
+  (`SketchCommands.InStep`, from `Commands.Edit`): a sketch whose positions an edit wrote some other way (a node of it
+  duplicated, pasted, moved or added from the palette) has what the edit changed laid over the snapshot brought up to
+  date, as `Redrawn` would; where that can't be, the edit isn't made (*known gap:* these graph commands have no place to
+  say why, so nothing happens on screen; the sketch-mode, inspector and tool paths above all say). (Not through either:
+  the guide's scenes and pictures, `DocScenes` and the docs tool, which build sketches for pictures, not edits of a
   maker's.)
 - ***Decided:* a line's ends stay the ends they were**, in the sketch's own coordinates, never the way Kerf's edge runs
   (which an unrelated change upstream, a fillet, a chamfer, a rebate, a step joined, can turn round): where a place is

@@ -998,8 +998,10 @@ nothing more of the format than this.
   `set` on a sketch's geometry, and their MCP and command-line forms; and the inspector. Where that solve isn't there (the
   model still being worked out, the sketch not solving), an edit that writes no position is made as it is, and one that
   writes some only where the snapshot as stored is already of the model as it is now; else it is refused, saying why,
-  and nothing is written. A model edge's stored place is never typed: `set` and the inspector refuse it, saying why. A
-  sketch with no model edge has no snapshot to keep in step, and its edits are as they were. Opening a file writes nothing.
+  and nothing is written. A model edge's stored place is never typed: `set` and the inspector refuse it, saying why. Under
+  every edit, `Commands.Edit` lays any other edit that wrote a sketch's positions (a node duplicated, pasted, moved or
+  added from the palette) over the snapshot brought up to date, or doesn't make it (C20). A sketch with no model edge has
+  no snapshot to keep in step, and its edits are as they were. Opening a file writes nothing.
 - **A line's ends stay the ends they were** (*decided*, the same review, replacing "the geometry's" alone): where a model
   edge's place is stored, its `start` is whichever of its two ends is nearer where its start was (judged on both ends
   together: the sum of the distances each way round), and `end` likewise; the geometry's rule (the end with the smaller x
