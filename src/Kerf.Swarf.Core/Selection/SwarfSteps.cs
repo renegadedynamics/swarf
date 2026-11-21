@@ -292,11 +292,232 @@ public static class SwarfSteps
         return new ShapeList<Shape>(measured.Take(count).Select(x => x.Shape));
     }
 
+    /// <summary>The code of a made-by step naming another shape than the selector's own (F14).</summary>
+    public const string MadeByElsewhere = "swarf.made-by-elsewhere";
+
+    /// <summary>The code of a made-by step whose node's operation has no record Swarf can trust for what it made.</summary>
+    public const string MadeByUnrecorded = "swarf.made-by-unrecorded";
+
+    /// <summary>The code of a made-by step whose node made none of the kind selected.</summary>
+    public const string MadeByNothing = "swarf.made-by-nothing";
+
+    /// <summary>
+    /// The edges or faces so far that the step's node made (D5; F14): <see cref="Made"/> of its result. The node must have
+    /// been given its value, and is judged as the evaluator judges it (<see cref="Problem"/>), so a rule applied in hand
+    /// (a count, a suggestion's proof) and the graph's evaluation answer alike.
+    /// </summary>
+    public static ShapeList<Shape> MadeBy(ModelShape part, Selects of, ShapeList<Shape> current, MadeByStep step)
+    {
+        if (step.Node is not Literal { Value: PartValue or SketchValue } given)
+        {
+            throw new SelectorException("A made-by step needs the node it names worked out first.");
+        }
+
+        if (Problem(given.Value, of, step.Name ?? "the node it names", part) is { } problem)
+        {
+            throw problem;
+        }
+
+        var made = Made(ModelOf(given.Value)!, of);
+        return new ShapeList<Shape>(current.Where(e => made.Any(m => m.IsSame(e))));
+    }
+
+    /// <summary>
+    /// What a node's result says its operation made (D5; F14), of edges or of faces. Kerf's record of the operation answers
+    /// (<c>Select.Last</c>): what it brought in or created, not what descends only from what was there before it. One
+    /// thing Swarf reads more fully, from the same record: where the operation's inputs held no solid (an Extrude, a
+    /// Revolve or a Loft made a new solid of a sketch or of faces), everything of the result is the operation's, the
+    /// profile's own face and a full turn's seams too, which <c>Last</c> counts as the profile's.
+    /// </summary>
+    public static ShapeList<Shape> Made(ModelShape model, Selects of)
+    {
+        var all = of == Selects.Edges ? model.Edges().Upcast() : model.Faces().Upcast();
+        // A solid made from what held no solid: the rule is for a solid's result only, never a sketch's (a Round corners'
+        // record is of the sketch it reshaped, and calling all of it made would count the lines it only trimmed).
+        return model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
+            ? all
+            : of == Selects.Edges ? model.Edges(Select.Last).Upcast() : model.Faces(Select.Last).Upcast();
+    }
+
+    /// <summary>
+    /// The one answer to "can this node be named for what it made, and is it this selector's shape" (D5; F14), for the
+    /// evaluator, the inspector, the rule finder and the tools alike: null where it can, else the error saying why and what
+    /// to do, in the maker's words. Judged from the node's result, never from a list of operations.
+    /// </summary>
+    /// <param name="result">The node's result.</param>
+    /// <param name="of">What is selected.</param>
+    /// <param name="name">The node, as a maker reads it.</param>
+    /// <param name="shape">The shape the selector selects of; null to ask only whether the node can be named at all.</param>
+    /// <param name="shapeName">That shape's node, as a maker reads it, where it is one.</param>
+    /// <param name="here">The node the selector is written in, as a maker reads it.</param>
+    /// <param name="inside">Where the node's result is made by nodes inside it: what it is ("a Repeat", "a call of a
+    /// function"); null for an operation's node.</param>
+    public static SelectorException? Problem(Value result, Selects of, string name, ModelShape? shape = null, string? shapeName = null, string? here = null,
+                                             string? inside = null)
+    {
+        var what = of == Selects.Edges ? "edges" : "faces";
+        // A result the nodes inside its node made says so wherever it goes (PartValue.MadeInside): named or given through
+        // an input, a path or a list's item, the same error, in the same words, naming that node.
+        if (inside is null && ((result as PartValue)?.MadeInside ?? (result as SketchValue)?.MadeInside) is { } mark)
+        {
+            (name, inside) = mark;
+        }
+
+        if (inside is not null)
+        {
+            var where = inside.Contains("function", StringComparison.Ordinal) ? "inside the function" : $"inside {name}'s block";
+            return Unrecorded($"Swarf can't say which {what} {name} made: it is {inside}, whose result the nodes inside it made, and Kerf's record is of one operation.",
+                $"Make the selection {where}, of the node there that made them, or choose another rule for them.");
+        }
+
+        if (ModelOf(result) is not { } model)
+        {
+            return Unrecorded($"Swarf can't say which {what} {name} made: it gives no solid or sketch.", "Choose another rule for them.");
+        }
+
+        if (shape is not null && !Own(model, shape))
+        {
+            var after = shapeName is null ? "another shape, made after it" : shapeName;
+            var it = here ?? "this node";
+            return new SelectorException($"Swarf can't yet follow the {what} {name} made through the steps after it: these {what} are selected of {after}.")
+            {
+                Code = MadeByElsewhere,
+                Try = $"Choose another rule for the {what}. Only one step can sit straight after {name} and select by what it made: if this is " +
+                      $"to be that one, splice {it} up to straight after {name} (Alt+Shift+Up, or Shift as you drag), so the steps after it work on " +
+                      $"its result; any other step that selects by what {name} made then needs another rule.",
+            };
+        }
+
+        if (Unrecorded(result) is { } why)
+        {
+            return Unrecorded($"Swarf can't say which {what} {name} made: {why}.", "Choose another rule for them.");
+        }
+
+        if (model.History is not { } record)
+        {
+            return Unrecorded($"Swarf can't say which {what} {name} made: Kerf keeps no record of what that operation makes.",
+                "Choose another rule for them. Kerf records what an Extrude without a taper, a Revolve, a Loft, a Join, a Cut, an Intersect, a Hole, a " +
+                "Fillet, a Chamfer, a Draft, a Mirror joined to its solid, a Pattern and the primitives make; not a Shell, a Split, an Offset of a " +
+                "sketch, or a Sweep or a Thicken made a new solid.");
+        }
+
+        // A sketch's operation whose record names no input at all (Round corners' does so) can't be told from what it
+        // reshaped: every line would be "new", the straight ones it only trimmed too.
+        if (model is Sketch && record is { Before.Count: 0, Brought.Count: 0 })
+        {
+            return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records the sketch it gives as made from nothing, so what it made " +
+                              "can't be told from what it was given.", "Choose another rule for them.");
+        }
+
+        // What happened decides, never a warning's code: it made something where some of what it made is its own (new, or
+        // only from what it brought). A Boolean that changed nothing, its tool only touching, holds only faces that were
+        // there and that the tool's touch merely split; one copy of a pattern missing its target doesn't stop the rest.
+        if (Made(model, of) is { Count: > 0 } made)
+        {
+            return MadeAll(model) || Own(record, made) ? null : Nothing($"{Capital(name)} made no {what} of its own: what it touched was all there before it, and it changed nothing.", what);
+        }
+
+        // Nothing brought, and every face and edge a rebuilt one of the solid it was given: a mirror, made as a new
+        // solid, records its copy so. Which of them it "made" is all or none, and the record can't say which a maker means.
+        if (record is { Brought.Count: 0, Before.Count: > 0 } && model.Faces(Select.Last).Count == 0 && model.Edges(Select.Last).Count == 0)
+        {
+            return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records every face and edge of its result as one of the solid it was given, " +
+                              "rebuilt where it went, so the record can't tell what it made from what it was given.",
+                "Choose another rule for them; or join it to the solid it copies, where what the copy brings is told apart.");
+        }
+
+        return Nothing($"{Capital(name)} made no {what}: everything of its result was there before it.", what);
+    }
+
+    // Whether any of what a record calls made is the operation's own: not what was there before it kept or rebuilt (a
+    // face of the target split by a tool that only touched it). What it generated from what was there (a fillet's face,
+    // from an edge it rounded) is its own.
+    private static bool Own(ModelHistory record, ShapeList<Shape> made)
+    {
+        var before = record.TraceOf(record.Before);
+        return made.Any(s => !before.IsUntouched(s) && !before.IsModified(s));
+    }
+
+    // Whether all of a result is the operation's: a solid made from what held no solid.
+    private static bool MadeAll(ModelShape model) =>
+        model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0;
+
+    private static SelectorException Unrecorded(string message, string tryThis) => new(message) { Code = MadeByUnrecorded, Try = tryThis };
+
+    private static SelectorException Nothing(string message, string what) =>
+        new(message) { Code = MadeByNothing, Try = $"Choose another rule for the {what}, or select of the node that made them." };
+
+    /// <summary>
+    /// The node a maker or a selector's shape reaches (F14): the node a reference names, or the node a path into a
+    /// group or a list reaches, by its names and places; null for a function's input, or where there is none.
+    /// </summary>
+    public static Graphs.Node? Reached(Argument argument, Func<Graphs.NodeId, Graphs.Node?> find)
+    {
+        switch (argument)
+        {
+            case NodeReference r:
+                return find(r.Node);
+            case PathReference { Root: NodeReference root } path:
+            {
+                var node = find(root.Node);
+                foreach (var step in path.Steps)
+                {
+                    var inside = node?.Blocks.SelectMany(b => b.Nodes).ToList();
+                    node = step switch
+                    {
+                        NameStep n => inside?.FirstOrDefault(x => x.Name == n.Name),
+                        IndexStep i when inside is not null && i.Position >= 0 && i.Position < inside.Count => inside[i.Position],
+                        _ => null,
+                    };
+                }
+
+                return node;
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>A maker or a selector's shape as a maker reads it: a node by its name, a path as the inspector shows one
+    /// (feature.drilled, holes[2]), a function's input by its name; null where it has no name to say.</summary>
+    public static string? Called(Argument argument, Func<Graphs.NodeId, Graphs.Node?> find) => argument switch
+    {
+        NodeReference r => find(r.Node)?.Name,
+        PathReference { Root: NodeReference root } p when find(root.Node)?.Name is { } name => name + string.Concat(p.Steps.Select(s => s.ToString())),
+        Input i => $"the input {i.Name}",
+        _ => null,
+    };
+
+    /// <summary>A solid's or a sketch's shape, of a node's result; null for anything else.</summary>
+    public static ModelShape? ModelOf(Value value) => value switch
+    {
+        PartValue p => p.Part,
+        SketchValue s => s.Sketch,
+        _ => null,
+    };
+
+    /// <summary>Whether a maker's shape is the selector's own: the same shape, with the same record, so the record answers
+    /// for what is selected.</summary>
+    public static bool Own(ModelShape maker, ModelShape part) =>
+        ReferenceEquals(maker, part) || maker.Equals(part) && ReferenceEquals(maker.History, part.History) && maker.GetType() == part.GetType();
+
+    /// <summary>Why a node's result, though it carries Kerf's record, doesn't say what that node made (see
+    /// <see cref="PartValue.Unrecorded"/>); null where it does.</summary>
+    public static string? Unrecorded(Value value) => value switch
+    {
+        PartValue p => p.Unrecorded,
+        SketchValue s => s.Unrecorded,
+        _ => null,
+    };
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
     private static string Nth(int n) => n.ToString(CultureInfo.InvariantCulture) + (n % 100 is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
     /// <summary>Whether exported code calls one of the helpers.</summary>
     public static bool Used(string code) =>
-        System.Text.RegularExpressions.Regex.IsMatch(code, @"(?<![\w.])(EdgesOf|OuterEdgesOf|HoleEdgesOf|Chain|Near)\(");
+        System.Text.RegularExpressions.Regex.IsMatch(code, @"(?<![\w.])(EdgesOf|OuterEdgesOf|HoleEdgesOf|Chain|Near|MadeBy|MadeEdges|MadeFaces|Maker)\(");
 
     /// <summary>
     /// The three steps as C#, written into the exported class where it uses one (C9; D5): the same rules as above, so the
@@ -446,6 +667,40 @@ public static class SwarfSteps
                 }
 
                 return new ShapeList<T>(measured.Take(n).Select(x => x.Shape));
+            }
+
+            /// <summary>The shapes so far that an operation made (made: MadeEdges or MadeFaces of its result).</summary>
+            private static ShapeList<T> MadeBy<T>(ShapeList<T> shapes, ShapeList<T> made) where T : IShape =>
+                new(shapes.Where(s => made.Any(m => m.AsShape().IsSame(s.AsShape()))));
+
+            /// <summary>A node's result, checked as the graph checks it before asking what it made: Kerf keeps a record of
+            /// it, and the record isn't merely that of the shape the node was given.</summary>
+            private static T Maker<T>(T made, ModelShape? given, string name) where T : ModelShape =>
+                made.History is null ? throw new InvalidOperationException($"Swarf can't say what {name} made: Kerf keeps no record of what that operation makes.")
+                : given is not null && ReferenceEquals(made.History, given.History) ? throw new InvalidOperationException($"Swarf can't say what {name} made: it gives back the shape it was given, so it made nothing of its own.")
+                : made;
+
+            /// <summary>The edges an operation made, by Kerf's record: what it brought in or created; everything, where what it
+            /// was given held no solid (an extrusion of a sketch). None is an error, as in the graph.</summary>
+            private static ShapeList<Edge> MadeEdges(ModelShape made) => Made(made, made.Edges(), made.Edges(Select.Last), made.Faces(Select.Last).Count);
+
+            /// <summary>The faces an operation made, by the same rule.</summary>
+            private static ShapeList<Face> MadeFaces(ModelShape made) => Made(made, made.Faces(), made.Faces(Select.Last), made.Edges(Select.Last).Count);
+
+            private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, int otherLast) where T : IShape
+            {
+                var record = made.History!;
+                var result = record.Brought.Count == 0 && record.Before.Count > 0 && record.Before.All(b => b.Solids().Count == 0) && made.Solids().Count > 0 ? all : last;
+                var before = record.TraceOf(record.Before);
+                if (result.Count > 0 && !ReferenceEquals(result, all) && !result.Any(s => !before.IsUntouched(s.AsShape()) && !before.IsModified(s.AsShape())))
+                {
+                    throw new InvalidOperationException("It made none of its own: what it touched was all there before it, and it changed nothing.");
+                }
+
+                return result.Count > 0 ? result
+                    : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast == 0
+                        ? throw new InvalidOperationException("Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")
+                        : throw new InvalidOperationException("It made none: everything of its result was there before it.");
             }
 
         """;

@@ -913,7 +913,7 @@ public static class Moves
         }
 
         // Out, as a delete would take it: its users handed its base.
-        var plan = Deleting.Plan(graph, Registry, id)!;
+        var plan = Deleting.Plan(graph, Registry, id, moving: true)!;
         var put = Put(plan.After, [held], owner, block, before, place.Function?.Id);
         var (moved, lost) = References.Rewrite(graph, put);
         if (lost.Count > 0)

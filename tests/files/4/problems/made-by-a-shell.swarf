@@ -1,0 +1,114 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 15,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ecurf866v9",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ardj6xc7un",
+      "operation": "op.shell",
+      "arguments": {
+        "openings": {
+          "select": "faces",
+          "of": {
+            "node": "ecurf866v9"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "thickness": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "adeh9wsswf",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "ardj6xc7un"
+          },
+          "steps": [
+            {
+              "step": "made-by",
+              "node": {
+                "node": "ardj6xc7un"
+              }
+            }
+          ],
+          "expect": "unset"
+        },
+        "radius": {
+          "number": 0.5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

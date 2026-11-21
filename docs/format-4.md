@@ -447,6 +447,140 @@ later fillet is the topological naming problem, and nothing in Kerf traces acros
   record through every operation along the chain (compose `Generated` and `Modified` from the maker to the shape
   selected of), and every operation between to record one.
 
+*As built in F14 (21 November 2026; each decision below is* proposed *unless marked otherwise; the branch is
+`format-4/made-by`, draft 15; revised the same day after the review, whose five blocking findings are fixed as said).*
+Where the design above was complete it was built as it says: the step's form (`{"step": "made-by", "node": {"node":
+"…"}}`, `.MadeBy(@cut1)`), no form without a node, never worked out by comparing shapes. What it left open, or Kerf
+0.9.0 answered otherwise:
+
+- **Only of the selector's own shape is a present limit, not a promise.** Naming an earlier node than the one the
+  selector selects of is today the error `swarf.made-by-elsewhere`; it is meant to work once Kerf can follow what an
+  operation made through the operations after it (Kerf request 27), with no change to the file: the step already names
+  its maker (*decided* by the directing session with the review). The shape is "the selector's own" when the node's
+  result and the shape selected of are the same shape with the same record (a group or an if that passes the very
+  result on counts).
+- **What "made" is** (`SwarfSteps.Made`). Kerf's `Select.Last` of the node's result: what the operation brought in or
+  created, new or descended from what it brought (a tool, a copy, a feature joined on), untouched or rebuilt, even
+  where it also descends from what was there; not what descends only from what was there before. `Select.New` was
+  not taken: of a Boolean it has no faces at all (a hole's wall is the tool's side, rebuilt), and of an extrusion
+  joined to a target nothing. One reading goes further, from the same record: where nothing was brought and what the
+  operation was given held no solid (an Extrude, a Revolve or a Loft of a sketch or of faces, made a new solid),
+  everything of the result is the operation's: `Last` leaves out the profile's own face (5 of an extruded
+  rectangle's 6) and a full revolve's seams, which the review found a surprise; now 6 of 6 and 12 of 12 edges. That
+  rule is for a solid's result only: a sketch's operation gives what its record says, and one whose record names no
+  input at all (Round corners records its sketch as made from nothing, which would count the straight lines it only
+  trimmed) can't be named (`made-by-unrecorded`). *After the re-check:* **a step made nothing only by what happened,
+  never by a warning's code**: where none of what its record calls made is its own (new, generated from what was there,
+  or from what it brought alone, rather than what was there kept or rebuilt), as for a Boolean whose tool only touched.
+  So a pattern one of whose copies is off its target made the holes it cut (a pin from x = −20 in steps of 12 across a
+  60 mm plate, 6 or 7 of them: five walls), where the code `swarf.cut-missed`, said of one copy, had made it "nothing".
+- **What it gives, operation by operation** (each tested, `MadeByTests`, with the review's cases):
+
+  | Node | Made by it |
+  |---|---|
+  | Extrude, Revolve or Loft, a new solid | all of it, the profile's face too |
+  | Extrude joined to a target (a boss) | its walls and top and all its edges; its foot, merged into the target's face, isn't |
+  | Cut, Hole | the tool's faces left inside the solid and where they meet it: a through hole's wall, two rims and seam; a pocket's floor and walls |
+  | Join, Intersect | the tool's faces that remain, so the order of the operands decides: Join(plate, boss) gives the boss's, Join(boss, plate) the plate's |
+  | Fillet, Chamfer, Draft | the new faces and their edges, not the faces trimmed |
+  | Pattern cut from a target | every copy's faces, the first's too (the whole pattern is the tool) |
+  | Pattern joined to a target | every copy's faces, the first's too (the whole pattern is the tool) |
+  | Pattern made new | the copies, not the solid copied, which was given |
+  | Mirror joined to its solid | the copy's faces, and faces merged with the original's |
+  | Thicken or Sweep joined to a target | what the slab brought (its foot merged into the target's face isn't) |
+  | Box, Cylinder and the other primitives | everything of itself |
+
+  Recorded surprises, which Kerf 0.9.0's record can't do better and the guide says plainly: a face merged from what
+  was there and what was brought counts as made (a boss flush with the plate's corner makes two of the plate's whole
+  side faces, merged with its walls, and the plate's corner edge); the order of a Boolean's operands decides what is
+  "brought"; a pattern's first is the solid it was given. Request 27 asks Kerf for more.
+- **What can't be named, each the selector's error with a code**, judged by one judge (`SwarfSteps.Problem`) that the
+  evaluator, the inspector, the rule finder and the tools all ask, never from a list of operations:
+  `swarf.made-by-unrecorded` where the node's result has no record (Shell, Split, an Offset of a sketch, a Sweep or a
+  Thicken made a new solid, a Sketch, a Place); carries the very record of a shape it was given (a Move or a Rotate,
+  whose copy shares what it moved; a Fillet, Chamfer, Shell or Draft with nothing chosen; a pattern of one: found by
+  the record's identity, `PartValue.Unrecorded`, which the evaluator sets); is of only the last of several steps (a
+  Join, Cut or Intersect with a list of tools, which says so on its result); is made by the nodes inside it (a loop,
+  an if, a switch, a group, a list or a function's call); or records nothing brought and every face and edge as one
+  it was given, rebuilt (a **Mirror made as a new solid**: its copy is new, but the record can't tell its faces from
+  the original's, so it can't be named, and says so; before the review it said, untruly, that it made nothing).
+  `swarf.made-by-nothing` where it made none of the kind, or none of its own (a Cut whose tool only touches the plate
+  counted the plate's top face as made, which was untrue).
+- **Its words** say what to do in the words on the screen, never the tools' text or a parameter's inner name.
+  Elsewhere: "Swarf can't yet follow the faces boss made through the steps after it: these faces are selected of
+  rounded.", and "Choose another rule for the faces. Only one step can sit straight after boss and select by what it
+  made: if this is to be that one, splice chamfer up to straight after boss (Alt+Shift+Up, or Shift as you drag), so
+  the steps after it work on its result; any other step that selects by what boss made then needs another rule."
+  (Another rule first, after the re-check: splicing the bevel up left the fillet in the same error, whose own advice
+  undid the splice.) (The review found that "select of boss itself", followed, made
+  the fillet between them drop out of the model, said only as nothing remembered.) For a block: "Make the selection
+  inside drilled's block, of the node there that made them, or choose another rule for them." A missing maker says
+  which way it went, the same in the step's words and the error: "made by drilled, which was deleted" and "These edges
+  are those made by drilled, which was deleted."; "…which can't be seen where this was pasted". A splice is not a
+  delete: the step keeps naming the node it moves (`Deleting.Plan`'s `moving`), so where it would land below the step
+  the splice is refused saying so, and anywhere else the step says what is so of it.
+- **The cache** (the review's first finding). Whether a maker can be named, and whether it is this selector's shape,
+  are judged before a selection is cached, against the node's own result with its warnings, and the maker's name is
+  part of the step's equality, so two selectors of one shape naming different nodes never share an answer. (A Fillet
+  with nothing chosen gives back the very Part, so "of box, made by box" and "of rounded, made by rounded" had one
+  key; one evaluator gave each the other's answer by chance.) The other keys a selector's or a step's equality feeds
+  were checked: the operations' keys take values by identity (a selection by its list, a solid by its Part), which
+  decide their results; the other steps' arguments decide what they select; the graph's own comparisons see steps
+  with no name.
+- **In the file and the check** (*decided* by the directing session with the re-check): **the maker is whatever the
+  selector's own shape is, in whatever form a shape may take**: a reference by id, a path into a group or a list
+  (`{"path": {"root": …, …}}`, as a shape's), a function's input, or a missing input once it was deleted or pasted out
+  of sight; never a value. It is accepted and refused exactly where a selector's shape is (`GraphCheck`: the same
+  forms; in a sketch, before it), and so in the tools' text (`.MadeBy(@feature.drilled)`) and the export (by the node
+  the path reaches). A maker by path is judged by the node it reaches, as any other (a loop reached by path is still a
+  loop), and named as the inspector shows a path ("made by feature.drilled"). The edits rewrite it as they rewrite the
+  shape: moved out of a group by a plain move, both become `@feature.drilled`; by a splice, the shape takes the group
+  (whose shape is the same solid) and the maker the path, still the same shape; the group renamed, both follow; the
+  group deleted, the maker is missing and says so. (Before, a node holding a made-by step moved out of its group was
+  given a path the file refused, so the document couldn't be saved.)
+- **A function's input is judged by the shape given, whatever made it** (the last check, N3). A result the nodes inside
+  its node made (a loop's, an if's, a switch's, a function call's) carries that mark from where it is produced
+  (`PartValue.MadeInside`), so it travels with the value: given through a function's input, reached by a path or as a
+  list's item, "made by" it is the same `made-by-unrecorded`, in the same words, naming that node ("Swarf can't say
+  which edges holes made: it is a Repeat, whose result the nodes inside it made…"). A loop's result in particular
+  carries the record of its last pass alone, so before this, a function that rounded "the rims its input shape made",
+  given a Repeat that drilled two holes, rounded one, and said nothing. A group's result is the result of its last node
+  that makes a shape, so a group that ends in a cut, given in, is the cut's and works.
+- **Every edit:** rename, duplicate, paste, moves and "what uses what" reach the node as any reference; a step taking
+  its place leaves it alone (D2.3), so a step put after the maker makes the selector `swarf.made-by-elsewhere`, loud;
+  a delete never hands it to the deleted node's base, which didn't make what it made. The maker's reference is always
+  its own object, never the shape's, since traversals tell the two apart by reference.
+- **The rule finder** (`SelectorSearch.MadeBy`, asked through `Selectors.MadeByFirst` by the choosing bar, the picks
+  panel and the tools' `selection`, and only where the judge says the node can be named) offers **one** made-by rule,
+  first: made by the node alone where the picks are all it made; else that narrowed by the first one more step that
+  tells them apart, in the order a maker looks for one: a kind; for edges, parallel to X, Y or Z, then the first or
+  last group along an axis, then a group between; for faces, the groups before parallel. The plain rules keep their
+  places after it (a hole's two rims: "made by drilled › circles", then "circles", "the 2nd along X"). The boss's four
+  upright edges, the guide's own case, are "made by boss › parallel to Z". It isn't offered where a pick is something
+  the node didn't make, nor where it made everything of the kind (a primitive: "all" says it more simply). Measured:
+  on every kept example's last solid, reading the record and finding a pick outside what was made takes 0.02 to 1.1
+  ms, the picks it fits at most 0.3 ms, one of what was made with every narrowing tried at most 0.6 ms (9.5 ms the
+  first time a process groups faces at all, the runtime compiling Kerf's grouping, which the pick's own search does
+  too); a whole pick's command, the rims of a drilled plate, 4.7 ms warm (66 ms the first in a process, compiling).
+- **The inspector's Add a step…** offers "made by" the selector's own shape's node only where the judge says it can
+  be named, on the very shape it counts, with the count it will give ("made by drilled (→ 3)"); never on a Move, a
+  Fillet with nothing chosen or a loop. A made-by step whose node can't be named counts nothing there.
+- **The export** asks the same record by the same rule, of the Part the code makes: `MadeEdges(Maker(drilled, plate,
+  "drilled"))` as the first step, or `MadeBy(so far, MadeFaces(…))` after another; `Maker` checks when the code runs
+  what the graph checks (a record there, and not merely the one of the shape the node was given: a pattern of one,
+  its count set by a parameter, throws, saying so, where it chamfered the plate in silence), and `MadeEdges` and
+  `MadeFaces` throw where the graph says nothing was made or the record can't say. It refuses outright what the
+  graph alone can tell: another node than the selector's shape, a Move or a Rotate, a loop, a group or a call, and a
+  Boolean whose tool is a list node. One thing the code doesn't check: a Boolean that changed nothing (the graph's
+  `made-by-nothing` from its warning); its code selects what the tool's record says.
+- **In words:** "made by drilled" in the bar, the inspector and the graph's rows ("edges › made by drilled › circles").
+- **Known, older than this branch:** renaming a node inside a group doesn't rewrite a path that names it, for a
+  selector's shape or a maker alike; the node then fails loudly (`swarf.no-property`, whose advice says to rename it
+  back or choose the input again by its new name).
+- **Known, for the owner** (not for this round): a made-by selection that follows rightly still warns
+  `selection-changed` when what was made moves or changes (a pocket's floor edges when its depth changes), since that
+  is how a selector's memory judges any selection (D6).
+
 **Why.** The file no longer holds another library's method names, a step can name a node, and the rules a maker
 actually means have words.
 
@@ -2228,7 +2362,7 @@ rebases; anything not named there waits.
 | F9b | **A Revolve's axis on a tilted plane**: a new Revolve's axis is its sketch plane's own vertical, but on a plane at a slant that vertical is no standard axis, and the file can't write it (`axis.through` takes X, Y or Z; the sketch's own axes, `{"sketch": "y"}`, have room in the file and aren't built), so there it stays Z and warns `swarf.axis-slant`. A form for it, or a decision to leave it so, before F13. *As built:* the form, `{"sketch": "y"}` and `{"sketch": "x"}`, the sketch's vertical and horizontal, worked out when the node runs; the Revolve's default; the add rule and `swarf.axis-slant` gone (D10's as built) | D10, D13 | Core | the axis's file form, `Planes.OwnVertical` | F9 | the soak | S | built, 21 November 2026 (`format-4/a-sketchs-own-axes`, draft 14) |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M | to do; not while GitHub is unavailable |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
-| F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5) | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | to do |
+| F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5). *As built:* draft 15, after F9b's 14; `Select.Last`; the rule finder offers it first; D5's "as built in F14" | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | built on `format-4/made-by`, 21 November 2026, for review (draft 15) |
 | V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M | merged locally, 21 November 2026 (`view/straight-to-picking`) |
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then

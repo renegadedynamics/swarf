@@ -3,12 +3,14 @@
 `tests/files/<format>/` holds `.swarf` files saved in that file format: each of Swarf's examples; in `operations/` a
 graph for every operation as a new node makes it; and in `problems/` graphs that fail or warn as makers' do (a failure
 and what waits on it, solids that don't touch, an input whose node was deleted, a selector with no rule yet, a selector
-whose shape was deleted, a selection whose elements changed); and in `selectors/` graphs whose selectors take which
-group from a number node and from a loop's pass, the file's form for an argument inside a step, and one for each of
-Swarf's own steps (the edges round a face, a chain, the nearest to a point) and for a step's axis taken from a node. Every selector in them holds what it selected when made, as the app's do: the writer fills
-each from a first evaluation, and one that can't be worked out says `"unset"`. Beside each is `<name>.results.json`, the result of every top-level
-node when the file was written: its kind and its measures (counts of solids, faces and edges; volume, area and bounds;
-a number's value; an error's code and the node that is its cause; each warning's code).
+whose shape was deleted, a selection whose elements changed, a made-by step that can't say what its node made); and in
+`selectors/` graphs whose selectors take which group from a number node and from a loop's pass, the file's form for an
+argument inside a step, and one for each of Swarf's own steps (the edges round a face, a chain, the nearest to a point,
+what a node made) and for a step's axis taken from a node. Every selector in them holds what it selected when made, as
+the app's do: the writer fills each from a first evaluation, and one that can't be worked out says `"unset"`. Beside
+each is `<name>.results.json`, the result of every top-level node when the file was written: its kind and its measures
+(counts of solids, faces and edges; volume, area and bounds; a number's value; an error's code and the node that is its
+cause; each warning's code).
 
 `FileCompatibilityTests` (in `tests/Kerf.Swarf.App.Tests`) opens every file here with the current build and checks it
 gives the same model (docs/format-4.md, D16): the same kinds and counts exactly; volumes, areas and bounds to a part in a

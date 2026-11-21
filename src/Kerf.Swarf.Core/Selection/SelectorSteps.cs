@@ -24,6 +24,9 @@ public sealed class SelectorException(string message) : Exception(message)
 
     /// <summary>Kerf's own words, where Kerf refused the steps: kept as the error's detail, never its message.</summary>
     public string? Detail { get; init; }
+
+    /// <summary>The error's code (D17): a rule that can't be applied, unless the step says more (a made-by step's).</summary>
+    public string Code { get; init; } = "swarf.bad-selector";
 }
 
 /// <summary>
@@ -97,6 +100,9 @@ public abstract record SelectorStep
     /// <summary>How many a <c>near</c> step keeps: a plain whole number, 1 or more.</summary>
     public static Parameter CountParameter { get; } = new("count", "How many a step keeps", ValueKind.Number) { Dimension = Dimension.None };
 
+    /// <summary>What a <c>made-by</c> step's node is given as: a node whose result is a solid or a sketch, by reference.</summary>
+    public static Parameter MakerParameter { get; } = new("node", "Made by", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
+
     /// <summary>What a step's argument of a name is given as: what the evaluator, the check and the tools read it by.</summary>
     public static Parameter ParameterFor(string name) => name switch
     {
@@ -104,6 +110,7 @@ public abstract record SelectorStep
         "faces" => FacesParameter,
         "point" => PointParameter,
         "count" => CountParameter,
+        "node" => MakerParameter,
         _ => AxisParameter,
     };
 
@@ -314,6 +321,48 @@ public sealed record NearStep(Argument Point, Argument Count) : SelectorStep
     public override int GetHashCode() => HashCode.Combine(Hash(Point), Hash(Count));
 }
 
+/// <summary>
+/// Those the named node's operation made (D5; F14): <c>{"step": "made-by", "node": {"node": "…"}}</c>; <c>.MadeBy(@cut1)</c>.
+/// Of the edges or faces so far it keeps those Kerf's record of that operation says it brought in or created
+/// (<c>Select.Last</c>): what was new, and what came from what the operation brought (a tool, a copy, a feature joined
+/// on), untouched or rebuilt; not what was there before it (the target's faces, kept or trimmed). So the rim and the
+/// wall a cut made, the faces a fillet made, the walls and top of a boss extruded onto a plate. Such a rule doesn't
+/// depend on where anything is, so it survives a change of size or place that would break a rule of position.
+/// <para>
+/// For now the node must be the selector's own shape (D5: "made by, for now, only of the selector's own shape"): Kerf's
+/// record is of one operation, and nothing in Kerf 0.9.0 follows an edge or a face through the steps after it. Any other
+/// node, an operation that records nothing (a shell, a split, a sweep or a thickening of its own, an offset of a sketch),
+/// one that gives back what it was given (a move, a fillet with no edges chosen), and one that made nothing of the kind
+/// selected are each the selector's error, saying so: never an empty or a guessed selection.
+/// </para>
+/// <para>
+/// The node is the step's argument by reference, so it is renamed, copied and checked as any reference is; it is never
+/// handed on (<see cref="SelectorStep.Maker"/>): a step taking its place, or its deletion, leaves the step naming what
+/// it named, or naming nothing, which is loud, and never quietly another maker.
+/// </para>
+/// </summary>
+public sealed record MadeByStep(Argument Node) : SelectorStep
+{
+    public override string Write(Func<Argument, string> argument) => $"MadeBy({argument(Node)})";
+
+    public override bool IsKerfs => false;
+
+    public override string? Maker => "node";
+
+    /// <summary>The maker's name, for messages only, where the evaluator gave the step its node's value: never part of
+    /// what the step is.</summary>
+    public string? Name { get; init; }
+
+    public override IReadOnlyList<KeyValuePair<string, Argument>> Arguments => [new("node", Node)];
+
+    public override SelectorStep With(Func<Argument, Argument> map) => map(Node) is var node && ReferenceEquals(node, Node) ? this : this with { Node = node };
+
+    // The name too: a selection cached for one maker is never said in another's name.
+    public bool Equals(MadeByStep? other) => other is not null && Same(Node, other.Node) && Name == other.Name;
+
+    public override int GetHashCode() => Hash(Node);
+}
+
 /// <summary>The keys the file holds for a step's geometry type and measure (D5): lower case, as choices' keys are.</summary>
 public static class SelectorKeys
 {
@@ -424,10 +473,17 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     /// selector inside whose steps aren't all written in is left as it is (only its own place in the graph can work it
     /// out). The graph's evaluation never uses this: it works each one out in its own place.
     /// </summary>
-    public SelectorSteps On(ModelShape shape) => With(argument => argument switch
+    /// <param name="shape">The shape in hand.</param>
+    /// <param name="of">What the selector selects of, as the graph holds it: a made-by step that names it (or names
+    /// <see cref="SelectorSearch.ThisShape"/>, a suggestion's) names the shape in hand. One that names anything else is
+    /// left as it is, and can't be applied here.</param>
+    public SelectorSteps On(ModelShape shape, Argument? of = null) => With(argument => argument switch
     {
-        Selector { Selects: Selects.Faces, Steps: { } inner } when inner.On(shape) is { IsWrittenIn: true } written =>
+        Selector { Selects: Selects.Faces, Steps: { } inner } when inner.On(shape, of) is { IsWrittenIn: true } written =>
             new Literal(new FacesValue(written.Faces(shape), shape)),
+        NodeReference when Steps.OfType<MadeByStep>().Any(m => ReferenceEquals(m.Node, argument)) &&
+                           (ReferenceEquals(argument, SelectorSearch.ThisShape) || of is not null && Operations.Literals.Same(argument, of)) =>
+            new Literal(shape switch { Sketch sketch => new SketchValue(sketch), _ => new PartValue((Part)shape) }),
         // A point written in as three plain lengths (a suggestion's, the tools' text read with nothing to read it
         // against): its value, as the evaluator would give it.
         Call { Operation: Operations.Literals.VectorOperation } v when Operations.Literals.Value(v) is VectorValue point => new Literal(point),
@@ -436,9 +492,13 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     /// <summary>The steps with each selector inside them that selects of <see cref="SelectorSearch.ThisShape"/> (a
     /// suggestion, made before it knew the node it would be written in) given the shape it is of, by reference.</summary>
-    public SelectorSteps Bound(Argument of) => With(argument => argument is Selector inner && ReferenceEquals(inner.Of, SelectorSearch.ThisShape)
-        ? new Selector(inner.Selects, of, inner.Steps?.Bound(of), null)
-        : argument);
+    public SelectorSteps Bound(Argument of) => With(argument => argument switch
+    {
+        Selector inner when ReferenceEquals(inner.Of, SelectorSearch.ThisShape) => new Selector(inner.Selects, of, inner.Steps?.Bound(of), null),
+        // A suggestion's made-by names the shape picked on, which is the selector's own (F14).
+        _ when ReferenceEquals(argument, SelectorSearch.ThisShape) => of with { }, // its own object: never the shape's, which traversals tell apart by reference
+        _ => argument,
+    });
 
     /// <summary>The steps as the tools' text, every argument written in; one that isn't shows as <c>…</c>
     /// (<see cref="SelectorStep.Text"/>). The tools write through <see cref="Write"/>.</summary>
@@ -557,6 +617,14 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                     return (new ChainStep(), null);
                 case "Near":
                     return (Near(Bracketed()), null);
+                case "MadeBy":
+                {
+                    var maker = Bracketed();
+                    return (new MadeByStep(maker.Length == 0
+                        ? throw new FormatException()
+                        : Given(maker, SelectorStep.MakerParameter, "The step .MadeBy(…) names a node, read from the node it is written in")), null);
+                }
+
                 case "Numbered":
                     Expect("(");
                     var numbers = new List<int> { Number() };
@@ -916,6 +984,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                     OfStep o => SwarfSteps.EdgesRound(part, current, o),
                     ChainStep => SwarfSteps.Chained(part, current),
                     NearStep n => SwarfSteps.Nearest(current, n, what),
+                    MadeByStep m => SwarfSteps.MadeBy(part, of, current, m),
                     TypeStep t => current.Where(t.Is),
                     ParallelStep p => current.ParallelTo(AxisOf(p.To, p)),
                     GroupStep { Along: { } along } g => Pick(current.GroupBy(AxisOf(along, g)), PlaceOf(g)),
@@ -989,6 +1058,15 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                         break;
                     case NearStep near:
                         s.Clear().Append($"Near({so}, {argument(near.Point)}, {argument(near.Count)})");
+                        break;
+                    // What the operation made, read from Kerf's record by the same rule as the graph's (SwarfSteps.Made),
+                    // of the very Part the code made, its node checked as the graph checks it (Maker); as the first step,
+                    // that alone.
+                    case MadeByStep made when so == $"{shape}.{of}()":
+                        s.Clear().Append($"Made{of}({argument(made.Node)})");
+                        break;
+                    case MadeByStep made:
+                        s.Clear().Append($"MadeBy({so}, Made{of}({argument(made.Node)}))");
                         break;
                     default:
                         s.Append('.').Append(step.Write(argument));

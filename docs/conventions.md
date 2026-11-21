@@ -68,6 +68,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | A primitive's Origin (`origin`: Base, Centre) | **Align** (`align`). **Origin** is a point: a sketch's own (0, 0) on its plane (`origin` in its constraints), and the point Plane of a face's Origin chooses | C20 (F11) |
 | "Remember" for what the store did by itself | **Fill**: a selector that remembers nothing is *owed* what it selects, and is *paid* (filled) by the graph it was owed by; not an edit. **Remember** (Remember this selection, the tool `remember`) is the maker's or an assistant's own act, and the only one that replaces what is remembered | C14, C15, C21 (F5) |
 | A Hole's Points (`sketch`) and Shape (`shape`) | **At** (`at`), where its holes go, and **Target** (`target`), the solid it drills, as a feature's is | C11, C22 (F12) |
+| (new) | **Made by**: a selector step that keeps what one node made (`MadeByStep`, `"made-by"`, `.MadeBy(@cut1)`; "made by cut1" in words), by Kerf's record of that node's operation: what it brought in or created, not what was there before it. The node it **names** is its **maker** (`SelectorStep.Maker`) | C14 (F14) |
 | (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
@@ -1285,6 +1286,17 @@ the sketch's plane as the graph carries it (C10, C22), so the review's correctio
 carried through Move, Rotate, Regions and Booleans of sketches on one plane) change what such a file gives, still at
 draft 14, which hasn't left this branch. No kept file's result changed with them.
 
+*Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step, pull request F14, 21 November 2026;
+*proposed*, for the directing session to settle): **draft 15**, after F9b's 14 (merged first). A selector's step may be
+`{"step": "made-by", "node": {"node": "…"}}`: the node is the selector's own shape in whatever form a shape takes, a
+reference by id, a path into a group or a list, a function's input, or a missing input once it was deleted
+(`{"missing": …}`), accepted and refused exactly where a selector's shape is (`GraphCheck`; *decided* with the
+re-check, 21 November 2026); never a value. It is an addition: nothing stored
+before changes its form. The kept files were written again: every file's draft is 15 and nothing else in them changed,
+every recorded result the same to the byte; five are new, `selectors/made-by` (a drilled plate's two rims rounded by
+what the cut made, narrowed to circles) and under `problems/` `made-by-a-step-before`, `made-by-a-move`,
+`made-by-a-shell` and `made-by-nothing`, one for each way the step says it can't answer.
+
 ## Selectors
 
 **C14. Selectors, not indices.** *Settled.* An operation that works on part of a shape stores a selector in
@@ -1626,6 +1638,36 @@ written inline in an argument.
     bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze; done since, below);
     the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a
     pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step and its "as built in F14", pull
+  request F14, 21 November 2026, revised after its review the same day; *proposed*, for the directing session to
+  settle): **made by.** An eighth step, `MadeByStep`, Swarf's own (applied over Kerf's record, `SwarfSteps.MadeBy`),
+  keeps, of the edges or faces so far, those the named node's operation made (`SwarfSteps.Made`): Kerf's `Select.Last`
+  of the node's result, what the operation brought in or created, not what descends only from what was there; and
+  everything, where what it was given held no solid (an extrusion of a sketch made a new solid). D5 has the table of
+  what each operation gives and the surprises the record can't help. For now the node must be the selector's own
+  shape, a present limit meant to go when Kerf can follow what a step made through later ones, with no change to the
+  file: another is `swarf.made-by-elsewhere`. One judge, `SwarfSteps.Problem`, asked by the evaluator, the inspector,
+  the rule finder and the tools, decides whether a node can be named: `swarf.made-by-unrecorded` for a result with no
+  record, carrying a shape's record it was given (a move, a rotate, a fillet with nothing chosen, a pattern of one;
+  `PartValue.Unrecorded`), of only the last of several steps (a Boolean with a list of tools), made by the nodes inside
+  it (a loop, an if, a group, a call), or recording every face as one it was given (a new Mirror);
+  `swarf.made-by-nothing` for none of the kind, or a Boolean that changed nothing. The evaluator judges before it
+  caches, and the maker's name is part of the step's equality, so no two selectors share an answer. Its words are the
+  screen's, never the tools' text: the advice for elsewhere is to splice the step up to straight after the maker; for
+  a block, to make the selection inside it; a missing maker says which way it went (deleted, or out of sight where
+  pasted), the same in the step and the error; a splice keeps naming the node it moves (`Deleting.Plan`'s `moving`). A
+  delete leaves the node missing, never handed on; a step taking a place leaves it alone (`SelectorStep.Maker`). The
+  rule finder offers **one** made-by rule, first (`SelectorSearch.MadeBy`, through `Selectors.MadeByFirst`, in the
+  choosing bar, the picks panel and the tools' `selection`), alone or narrowed by one step (a kind; for edges parallel
+  to an axis, then a group along one; for faces the groups first), and the plain rules keep their places after it. A
+  whole pick takes about 5 ms warm. In words "made by drilled"; the inspector's **Add a step…** offers it only where
+  the judge says the node can be named, with the count it will give. The C# export reads the record by the same rule
+  through helpers (`MadeEdges`, `MadeFaces`, `MadeBy`), its node checked when the code runs (`Maker`, throwing where
+  the graph would refuse: a pattern of one by a parameter), and refuses outright another node, a move or a rotate, a
+  loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)`, the maker in
+  whatever form the selector's shape takes (`.MadeBy(@feature.drilled)`, `.MadeBy(input(shape))`), never a value (C21).
+  A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to

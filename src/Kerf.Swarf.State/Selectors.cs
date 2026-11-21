@@ -251,12 +251,56 @@ public static class Selectors
         return [.. own.Concat(general).Distinct()];
     }
 
+    /// <summary>
+    /// Whether a node can be named for what it made (F14), and its result: the evaluator's own judge
+    /// (<see cref="SwarfSteps.Problem"/>), asked of the node's result as the app holds it, so the inspector, the rule
+    /// finder and the tools offer the step only where the graph will give it. The result is from the results in hand even
+    /// while the graph has moved on (choosing changes only the choosing node, so a second pick comes before the
+    /// evaluation of the first); null where the node has none yet, which can't be named either.
+    /// </summary>
+    public static (Value? Result, SelectorException? Problem) Naming(AppState s, NodeId node, Selects of)
+    {
+        if (s.Graph.Find(node)?.Node is not { } found || (s.ResultOf(node) ?? s.Results.GetValueOrDefault(node)) is not { } result || result is ErrorValue)
+        {
+            return (null, new SelectorException("It has no result yet."));
+        }
+
+        var operation = Registry.Default.Find(found.Operation);
+        var name = found.Name ?? Tree.Label(s.Graph, node);
+        var inside = operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? $"a {operation.DisplayName}" : null;
+        return (result, operation is not null && BuiltIn.IsSelectorNode(operation.Id)
+            ? new SelectorException("It is a selection, not a solid.")
+            : SwarfSteps.Problem(result, of, name, inside: inside));
+    }
+
+    /// <summary>
+    /// The rules offered for picks made on a node's result, with the one made-by rule first where there is one (F14;
+    /// <see cref="SelectorSearch.MadeBy"/>): where the node can be named (<see cref="Naming"/>) and the picks are exactly
+    /// what it made, or exactly some of it that one more step tells apart. Then every rule in <paramref name="found"/>, in
+    /// its places. The picks must be on that node's result, as the view shows it.
+    /// </summary>
+    public static IReadOnlyList<SelectorSteps> MadeByFirst(AppState s, NodeId? source, ModelShape part, Selects of, int[] picks, IReadOnlyList<SelectorSteps> found)
+    {
+        if (source is not { } id || Naming(s, id, of) is not ({ } result, null) || !ReferenceEquals(Shown.ShapeOf(result), part) ||
+            SelectorSearch.MadeBy(part, of, picks) is not { } made)
+        {
+            return found;
+        }
+
+        return [made, .. found.Where(f => !Equals(f, made))];
+    }
+
     /// <summary>How many edges or faces a rule selects of a shape in hand, or null if it can't be applied there.</summary>
-    public static int? Count(ModelShape shape, Selects selects, SelectorSteps steps)
+    /// <param name="shape">The shape in hand.</param>
+    /// <param name="selects">What the rule selects.</param>
+    /// <param name="steps">The rule.</param>
+    /// <param name="of">What the selector selects of, as the graph holds it: a made-by step naming it names the shape in
+    /// hand (<see cref="SelectorSteps.On"/>).</param>
+    public static int? Count(ModelShape shape, Selects selects, SelectorSteps steps, Argument? of = null)
     {
         try
         {
-            return BuiltIn.Select(shape, selects, steps.On(shape)) is SelectionValue selection ? selection.Count : 0;
+            return BuiltIn.Select(shape, selects, steps.On(shape, of)) is SelectionValue selection ? selection.Count : 0;
         }
         catch (SelectorException)
         {
@@ -590,7 +634,10 @@ public static class Selectors
 
     /// <summary>Steps in words: "top edges", "edges › parallel to Z › the last group along X", "edges 3, 7 (by number)";
     /// and for a selector with no rule yet, "no edges chosen yet": never "all".</summary>
-    public static string Describe(SelectorSteps? steps, Selects of)
+    /// <param name="steps">The steps.</param>
+    /// <param name="of">What they select.</param>
+    /// <param name="graph">The graph they are in, to name the node a made-by step names; without it, "the node it names".</param>
+    public static string Describe(SelectorSteps? steps, Selects of, Graph? graph = null)
     {
         var what = of == Selects.Edges ? "edges" : "faces";
         if (steps is null)
@@ -615,11 +662,15 @@ public static class Selectors
                 return $"{(o.Loop switch { EdgeLoop.Outer => "outer ", EdgeLoop.Holes => "holes' ", _ => "" })}{what} of the {Describe(faces, Selects.Faces)}";
         }
 
-        return string.Join(" › ", new[] { what }.Concat(steps.Steps.Select(Describe)));
+        return string.Join(" › ", new[] { what }.Concat(steps.Steps.Select(step => Describe(step, graph))));
     }
 
-    public static string Describe(SelectorStep step) => step switch
+    /// <summary>A step in words: "parallel to Z", "the last along Z", "made by cut1".</summary>
+    /// <param name="step">The step.</param>
+    /// <param name="graph">The graph it is in, to name the node a made-by step names.</param>
+    public static string Describe(SelectorStep step, Graph? graph = null) => step switch
     {
+        MadeByStep m => $"made by {Maker(graph, m.Node)}",
         TypeStep t => t.Is switch
         {
             GeomType.Line => "straight",
@@ -644,6 +695,15 @@ public static class Selectors
             _ => $"{Ordinal(g)} by {g.By.ToString()!.ToLowerInvariant()}",
         },
         _ => step.Text,
+    };
+
+    // The node a made-by step names, as a maker reads it: its name, or its label where it has none.
+    private static string Maker(Graph? graph, Argument node) => node switch
+    {
+        NodeReference r when graph?.Find(r.Node) is { } place => place.Node.Name ?? Tree.Label(graph, r.Node),
+        PathReference or Input when graph is not null && SwarfSteps.Called(node, id => graph.Find(id)?.Node) is { } called => called,
+        Missing m => $"{m.Was}, which {m.Gone}",
+        _ => "the node it names",
     };
 
     /// <summary>The axis a step takes, as a maker reads it: X, Y or Z.</summary>
