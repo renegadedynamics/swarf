@@ -310,7 +310,13 @@ public static class Deleting
     /// removed: "Remove switch1's case a? fillet1 will round plate instead; for a, switch1 will give its default instead."
     /// </summary>
     public static string Question(Graph graph, Registry registry, Deletion plan) =>
-        $"{plan.Verb} {plan.Name}? {string.Join("; ", Telling.Will(graph, registry, plan.Told, instead: true))}.";
+        $"{plan.Verb} {plan.Name}? {Sentence(graph, plan, string.Join("; ", Telling.Will(graph, registry, plan.Told, instead: true)))}.";
+
+    // A sentence begun with a sketch's node as it's called ("the length of left") starts with a capital; one begun with a
+    // node's own name never changes its case.
+    private static string Sentence(Graph graph, Deletion plan, string text) =>
+        text.StartsWith("the ", StringComparison.Ordinal) && plan.Told.Changes.Concat(plan.Told.Missing).FirstOrDefault() is { } first &&
+        graph.Find(first.Node) is { Node.Name: null } ? "T" + text[1..] : text;
 
     /// <summary>Whether nothing uses a node, and that is worth saying: it has no users, isn't the last node of its
     /// block (whose result is its owner's, or the graph's), and isn't in a list (every node there is an item), a

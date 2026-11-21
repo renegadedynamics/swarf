@@ -244,6 +244,13 @@ public static partial class SketchCommands
             };
         }
 
+        if (offer == "delete")
+        {
+            // As a delete in the graph is (DeletionOf): what used what goes is handed on or left missing, never left
+            // referring to nothing. Where something uses it, the app asks first (MainView), as for any delete.
+            return Delete(s, registry);
+        }
+
         if (m.Selected.Count == 0)
         {
             // Nothing to put it on (the palette lists every constraint): said, so choosing it doesn't quietly do nothing.
@@ -251,15 +258,6 @@ public static partial class SketchCommands
         }
 
         var selected = m.Selected;
-
-        if (offer == "delete")
-        {
-            // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
-            // constraints on the point would quietly unjoin it, with nothing to see.
-            var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
-            var deleted = Edit(s, m.Node, (sketch, ids) => entities.Aggregate(sketch, (k, id) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(k, gone) : k));
-            return Selecting(deleted, deleted.Sketching ?? m, []);
-        }
 
         if (offer == "construction")
         {
@@ -715,20 +713,6 @@ public static partial class SketchCommands
                 },
             }
             : driven;
-    }
-
-    /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
-    public static AppState Remove(AppState s, NodeId node, string id)
-    {
-        // A sketch whose drawing can't be read (two things of one name, from a file) has no id that means one thing: said,
-        // and nothing removed, never a guess at which was meant.
-        if (s.Graph.Find(node) is { } place && SketchText.Of(s.Graph, place.Node).Problem is { } problem)
-        {
-            var said = $"Nothing was removed: {char.ToLowerInvariant(problem[0])}{problem[1..]}";
-            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : s with { Refusal = said };
-        }
-
-        return Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
     }
 
     // ----- Edits to the sketch's nodes (docs/sketch-nodes.md, part 2): made to the nodes directly, each one undo step.

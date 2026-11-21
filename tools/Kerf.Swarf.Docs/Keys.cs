@@ -28,10 +28,11 @@ public static class Keys
     private static readonly Section[] Sections =
     [
         new("Anywhere in the window",
-            "These work wherever the focus is, except while you're typing in a box, which keeps its own keys: there, only " +
-            "**Ctrl+K**, **F1**, **Ctrl+N**, **Ctrl+O** and **Ctrl+S** still act.",
+            "These work wherever the focus is, unless what you've clicked has a use for the key itself (see " +
+            "[whose key it is](#whose-key-it-is)): while you're typing in a box, only **Ctrl+K**, **F1**, **Ctrl+N**, " +
+            "**Ctrl+O** and **Ctrl+S** still act.",
             [
-                H("Ctrl+K or Space", "Open the palette, to add a node or run any command. **Space** does so only in the graph or the view: on a button or a checkbox you've clicked, it presses or ticks that."),
+                H("Ctrl+K or Space", "Open the palette, to add a node or run any command. **Space** does so only where what you've clicked has no use for it: on a button, a checkbox, a choice or a box, it presses, ticks, opens or types."),
                 P("Open the guide", "Open this guide: the selected node's operation page, if a node is selected."),
                 P("New graph"), P("Open…"), P("Save"), P("Save as…"),
                 P("Undo"),
@@ -68,12 +69,13 @@ public static class Keys
             "A Mac's **Delete** key is the one other keyboards call **Backspace**: on a Mac it deletes the node, as " +
             "**fn+Delete** does. On Windows and Linux **Backspace** doesn't delete a node, as in their own apps. In the " +
             "problems list they delete the selected node, as here, and in the view too.\n\n" +
-            "Delete, Backspace, cut, copy, paste and duplicate act on the node only while you're in the graph, the view " +
-            "or the problems list, or have just clicked a button. If you've clicked into something that holds a value " +
-            "of its own (a box you type in, text you can select, such as an error, a checkbox, a choice, a slider), they " +
-            "are its keys, wherever it is, and the node is left alone: ticking a checkbox and pressing Delete doesn't " +
-            "delete the node. Click the graph to give it the keys back. **Enter** and **Space** press a button you've just " +
-            "clicked, so they name the node and open the palette only in the graph or the view."),
+            "The keys that act on the selected node or move the selection (the arrows, **F2** and **Enter**, Delete, " +
+            "Backspace, cut, copy, paste and duplicate) act on the node only while you're in the graph, the view or the " +
+            "problems list, or have just clicked a button. If you've clicked into something that holds a value of its own " +
+            "(a box you type in, text you can select, such as an error, a checkbox, a choice, a slider), they are its " +
+            "keys, wherever it is, and the node is left alone: a slider moves with the arrows, and ticking a checkbox and " +
+            "pressing Delete doesn't delete the node. Click the graph to give it the keys back. **Enter** and **Space** " +
+            "press a button you've just clicked, so there they don't name the node or open the palette."),
         new("In the view",
             "Keys for the view act on what's under the pointer, or on the view as a whole.",
             [
@@ -210,6 +212,8 @@ public static class Keys
             text.Append(part);
         }
 
+        text.Append(Whose());
+
         // Every palette command with a shortcut is on the page.
         var named = Sections.SelectMany(s => s.Rows).Select(r => r.Palette).OfType<string>().ToHashSet();
         missing.AddRange(shortcuts.Keys.Where(t => !named.Contains(t))
@@ -238,6 +242,39 @@ public static class Keys
         return text.ToString();
     }
 
+    /// <summary>Whose key it is, by what has the focus: the code's own table of kinds (Ui.Kinds), which the rule reads, so
+    /// the page can't say other than the app does.</summary>
+    private static string Whose()
+    {
+        var part = new StringBuilder("\n## Whose key it is\n\n");
+        part.Append("A key goes first to what you've clicked (what has the focus), if that has a use for it; only a key it has " +
+                    "no use for goes on to Swarf's shortcuts. The keys that act on the selected node or move the selection " +
+                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V** and **Ctrl+D**) " +
+                    "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
+                    "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
+                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +
+                    "and figures (such as **G** and **A**) change only what the view shows, so they act with the focus on a " +
+                    "button in a banner or an eye in the bodies list too.\n\n" +
+                    "**Esc** goes first to a question in the banner, wherever you are (it answers Cancel), or to a message " +
+                    "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
+                    "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
+                    "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
+                    "the picks. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
+                    "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
+                    "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
+                    "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +
+                    "If its words change, it's shown again with the new ones; if it no longer applies (what it was about has " +
+                    "gone, or another document is open), it's withdrawn, and the banner says so. A new question about the " +
+                    "document withdraws one still waiting.\n\n");
+        part.Append("| What you've clicked | Keeps for itself | The node's keys act on the node |\n| --- | --- | --- |\n");
+        foreach (var kind in Ui.Kinds.Append(Ui.Unknown))
+        {
+            part.Append($"| {kind.Name} | {char.ToUpperInvariant(kind.Keeps[0])}{kind.Keeps[1..]} | {(kind.NodeKeys ? "Yes" : "No")} |\n");
+        }
+
+        return part.ToString();
+    }
+
     private static string[] Split(string keys) => keys.Split(" or ", StringSplitOptions.TrimEntries);
 
     private static string Bold(string keys) => string.Join(" or ", Split(keys).Select(k => $"**{k.Replace("|", "\\|", StringComparison.Ordinal)}**"));
@@ -255,19 +292,38 @@ public static class Keys
         _ => null,
     };
 
-    private static readonly Regex Tuple = new(@"\((?<keys>Key\.\w+(?:\s+or\s+Key\.\w+)*),\s*(?<ctrl>[^,]+),\s*(?<shift>[^,]+),\s*(?<alt>[^,]+),\s*(?<typing>[^)]+)\)", RegexOptions.Compiled);
+    /// <summary>The mark of a file that sorts keys (the rule of whose keys are whose) and handles none.</summary>
+    private const string SortsKeys = "keys-page: sorts keys, handles none";
+
+    // What handling a key looks like: a key event's handler added, overridden or taken as an argument, or key bindings.
+    private static readonly Regex Handler = new(@"KeyDownEvent|KeyUpEvent|TextInputEvent|\.KeyDown\s*\+=|\.KeyUp\s*\+=|OnKeyDown|OnKeyUp|OnTextInput|KeyBindings|\(object\?\s+sender,\s*KeyEventArgs", RegexOptions.Compiled);
+
+    private static readonly Regex Tuple = new(@"\((?<keys>Key\.\w+(?:\s+or\s+Key\.\w+)*),\s*(?<ctrl>[^,]+),\s*(?<shift>[^,]+),\s*(?<alt>[^,)]+)(?:,\s*[^)]+)?\)", RegexOptions.Compiled);
 
     private static readonly Regex AnyKey = new(@"(?<![\w])(?:Avalonia\.Input\.)?Key\.(?<key>\w+)", RegexOptions.Compiled);
 
     /// <summary>Each key the handlers under <paramref name="source"/> act on, as the page writes it ("Ctrl+Shift+S"),
     /// with whether it's sketch mode's. MainView's switch says its modifiers in each case's tuple (key, ctrl, shift, alt,
-    /// typing): true needs it, a variable takes it either way, so both are listed. Elsewhere a key is listed on its own.</summary>
+    /// a fifth, if any, ignored): true needs it, a variable takes it either way, so both are listed. Elsewhere a key is listed on its own.</summary>
     private static IEnumerable<(string File, string Key, bool Sketching)> Handled(string source)
     {
         var names = Enum.GetNames<Avalonia.Input.Key>().ToHashSet();
         foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
+            // The rule of whose keys are whose (marked so) names keys to sort them, and acts on none: the page prints its
+            // table (Whose) rather than finding its keys here. A file so marked that handles a key is refused, so a handler
+            // can't hide behind the mark.
             var code = File.ReadAllText(file);
+            if (code.Contains(SortsKeys, StringComparison.Ordinal))
+            {
+                if (Handler.IsMatch(code))
+                {
+                    throw new KeysOutOfStepException($"{Path.GetFileName(file)} is marked as only sorting keys ({SortsKeys}), and handles a key: move the handler out, so the keys page can find its keys.");
+                }
+
+                continue;
+            }
+
             if (!code.Contains("KeyEventArgs", StringComparison.Ordinal) && !code.Contains("KeyDown", StringComparison.Ordinal))
             {
                 continue;

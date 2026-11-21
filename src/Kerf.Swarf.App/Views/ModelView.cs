@@ -161,7 +161,7 @@ public sealed partial class ModelView : UserControl
     {
         _store = store;
         Session = ViewerControls.NewSession();
-        // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
+        // The view is about the node (it shows it): the node's keys are its (Ui.Keeps).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
         _viewer = viewer;
         _status = Ui.Text("");
@@ -520,6 +520,12 @@ public sealed partial class ModelView : UserControl
         };
         Session.ToolbarClicked += id =>
         {
+            if (_store.State.Sketching is not null && id == "delete" && SketchDelete is { } delete)
+            {
+                delete(); // asked first where something uses what goes, as the key is
+                return;
+            }
+
             if (_store.State.Sketching is not null)
             {
                 _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
@@ -629,6 +635,10 @@ public sealed partial class ModelView : UserControl
     /// <summary>A place's mark in the view is hovered, by its number as Problems.PlacesOf numbers the selected node's
     /// places (null: none), so the inspector can show its mention.</summary>
     public event Action<int?>? PlaceHovered;
+
+    /// <summary>The bar's Delete in sketch mode: the main view's, which asks first where something uses what goes, as the
+    /// Delete key does (MainView.SketchDeleteAsync). Null, as in a view on its own, deletes at once.</summary>
+    public Action? SketchDelete { get; set; }
 
     /// <summary>Shows a place's mark hovered, by its number as Problems.PlacesOf numbers them: its mention is hovered.</summary>
     public void HoverPlace(int? place) =>

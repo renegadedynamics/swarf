@@ -366,6 +366,10 @@ public static partial class SketchNodes
                 case NodeReference r when value is null && sketch.FirstOrDefault(d => d.Id == r.Node) is { Name: { } local }:
                     key = local;
                     break;
+                // Its value went with what it used (a Number or a named dimension deleted): said by what it measures, as the
+                // question before the delete said it, and what went.
+                case Missing gone:
+                    return (null, $"{(node.Name is { } own ? own : Capital(Called(sketch, node)))}'s value is missing: {gone.Deleted} {gone.Gone}. Give it a value, or undo the {(gone.Gone == Missing.WasDeleted ? "delete" : "paste")}.");
                 default:
                     return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
@@ -1081,7 +1085,7 @@ public static partial class SketchNodes
                 parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
+            return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
         if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
@@ -1180,7 +1184,7 @@ public static partial class SketchNodes
             }
 
             return new Solved(Carrying(outcome.Result is ErrorValue failure && refused is not null
-                ? failure with { Message = refused.Words is null ? $"{Label(sketch, refused.At)}: {failure.Message}" : $"{Label(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
+                ? failure with { Message = refused.Words is null ? $"{Opening(sketch, refused.At)}: {failure.Message}" : $"{Opening(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
                 : outcome.Result), parts);
         }
 
@@ -1275,8 +1279,54 @@ public static partial class SketchNodes
         return [.. held.Distinct(StringComparer.Ordinal)];
     }
 
-    private static string Label(ISchematiqList<Node> nodes, Node constraint) =>
-        constraint.Name ?? $"the {Kinds[KindOf(constraint.Operation) ?? "line"].Display.ToLowerInvariant()} constraint";
+    private static string Label(ISchematiqList<Node> nodes, Node constraint) => Called(nodes, constraint);
+
+    /// <summary>
+    /// What a maker calls one of a sketch's nodes, the one way it is said wherever it's said (the sketch's own problems,
+    /// a question, what an edit changed, a missing input): by its name if it has one; an unnamed shape as the drawing
+    /// writes it (<c>circle_…</c>); a dimension by what it measures ("the length of left", "the distance between
+    /// bottom.start and top.end"); a constraint by what it holds ("the horizontal constraint on bottom"). Never by its
+    /// place among the sketch's nodes.
+    /// </summary>
+    public static string Called(Node sketch, Node node) => Called(NodesOf(sketch), node);
+
+    private static string Called(IEnumerable<Node> nodes, Node node)
+    {
+        if (node.Name is { } name)
+        {
+            return name;
+        }
+
+        if (IsGeometry(node))
+        {
+            return Unnamed(node);
+        }
+
+        var kind = KindOf(node.Operation) ?? "line";
+        var what = Kinds.TryGetValue(kind, out var k) ? k.Display.ToLowerInvariant() : kind;
+        string? Subject(Argument argument) => argument switch
+        {
+            NodeReference r => nodes.FirstOrDefault(n => n.Id == r.Node) is { } n ? n.Name ?? Unnamed(n) : null,
+            PathReference { Root: NodeReference r, Steps: [NameStep step] } => nodes.FirstOrDefault(n => n.Id == r.Node) is { } n ? $"{n.Name ?? Unnamed(n)}.{step.Name}" : null,
+            _ => null,
+        };
+
+        // In the order the operation takes them, never the order a dictionary keeps.
+        var subjects = (Operations().FirstOrDefault(o => o.Id == node.Operation)?.Parameters ?? [])
+            .Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => Subject(node.Arguments[p.Name])).OfType<string>().ToList();
+        var on = subjects.Count switch
+        {
+            0 => "",
+            1 => subjects[0],
+            _ => $"{string.Join(", ", subjects.Take(subjects.Count - 1))} and {subjects[^1]}",
+        };
+        if (Drawing.Dimensions.Contains(kind))
+        {
+            return on.Length == 0 ? $"the {what} dimension" : $"the {what} {(subjects.Count > 1 ? "between" : "of")} {on}";
+        }
+
+        return on.Length == 0 ? $"the {what} constraint" : $"the {what} constraint on {on}";
+    }
 
     private static string Listed(IReadOnlyList<string> names) =>
         names.Count == 1 ? Capital(names[0]) : $"{Capital(string.Join(", ", names.Take(names.Count - 1)))} and {names[^1]}";
@@ -1330,9 +1380,14 @@ public static partial class SketchNodes
         return (Key, dimensions);
     }
 
+    // A node as a message about it begins: what it's called, with a capital where that's the sketch's words for it ("The
+    // length of left"), never where it's the node's own name, which keeps its case ("the bottom" stays as it was named).
+    private static string Opening(Node sketch, NodeId? id) =>
+        NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { Name: { } own } ? own : Capital(Label(sketch, id));
+
     private static string Label(Node sketch, NodeId? id) =>
         NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { } node
-            ? node.Name ?? (IsGeometry(node) ? Unnamed(node) : $"the {Kinds[KindOf(node.Operation) ?? "line"].Display.ToLowerInvariant()} constraint")
+            ? Called(sketch, node)
             : "the sketch";
 
     // A solved entity as a group of values: where it ended up, how big, and what of it is still free, if anything.
