@@ -79,6 +79,11 @@ public sealed partial class SketchInput
     {
         var nodes = SketchNodes.NodesOf(sketch);
         var names = SketchNodes.Names(sketch);
+        if (Clash(nodes, names) is { } clash)
+        {
+            return (null, clash.Problem, clash.At);
+        }
+
         var items = new List<Item>();
         foreach (var node in nodes.Where(n => SketchNodes.InSketchOnly(n.Operation)))
         {
@@ -106,6 +111,38 @@ public sealed partial class SketchInput
         // A model edge the model can't give, that nothing is held to, is said on itself and left out of the solve (C20).
         items = [.. items.Where(i => i.Kind != ModelEdges.Kind || i.Projected is not null || HeldTo(items, i.Id))];
         return (new SketchInput(items), null, null);
+    }
+
+    /// <summary>
+    /// Two of a sketch's nodes that go by one name (a point, line, circle or arc by the name its text gives it; anything
+    /// else by its own name), ignoring case as the graph's names are compared (C7): the later of the two, and why. Swarf
+    /// never gives such a name, but a file can hold one (written by hand, or by another program), and then a constraint, a
+    /// dimension, a removal or a model edge that finds geometry by name could act on either. So it is refused, loud, never
+    /// solved as one of them.
+    /// </summary>
+    internal static (NodeId At, string Problem)? Clash(IReadOnlyList<Node> nodes, IReadOnlyDictionary<NodeId, string> names)
+    {
+        var seen = new Dictionary<string, Node>(StringComparer.OrdinalIgnoreCase);
+        foreach (var node in nodes)
+        {
+            var name = names.TryGetValue(node.Id, out var geometry) ? geometry : node.Name;
+            if (name is null)
+            {
+                continue;
+            }
+
+            if (seen.TryGetValue(name, out var first))
+            {
+                var called = names.TryGetValue(first.Id, out var firstName) ? firstName : first.Name!;
+                return (node.Id,
+                    $"Two things in the sketch are called {(called == name ? name : $"{called} and {name}")}, so what refers to that name could mean " +
+                    "either: rename one of them in the graph (each is a node inside the sketch).");
+            }
+
+            seen[name] = node;
+        }
+
+        return null;
     }
 
     /// <summary>Whether anything in the sketch is held to an entity, or to one of its points: a constraint or dimension

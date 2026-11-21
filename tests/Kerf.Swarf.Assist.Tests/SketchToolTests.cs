@@ -215,6 +215,21 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sketch_from_a_file_with_two_circles_of_one_name_removes_neither_by_that_name_and_says_why()
+    {
+        // A file can hold two of one name (Swarf never gives them): "circle1" could mean either, so nothing is guessed.
+        var made = Core.Sketching.SketchNodes.Create("circle circle1 (0, 0) 5\ncircle other (20, 0) 5\n");
+        var nodes = Core.Sketching.SketchNodes.NodesOf(made);
+        var sketch = made.WithName("holes").WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes, [nodes[0], nodes[1].WithName("circle1")]));
+        var w = new FileWorkspace(Graph.Of(sketch));
+        var tools = new AssistantTools(w);
+
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.SketchRemove("holes", "circle1", Token));
+        Assert.StartsWith("Nothing removed. Two things in the sketch are called circle1", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(2, Core.Sketching.SketchNodes.NodesOf(w.State.Graph.Nodes[0]).Count);
+    }
+
+    [Fact]
     public async Task A_node_that_isnt_a_sketch_and_a_dimension_given_a_value_are_refused()
     {
         var (_, tools) = await Started();

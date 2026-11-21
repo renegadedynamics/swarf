@@ -247,10 +247,23 @@ public sealed partial class Drawing
     public static string Append(string text, IEnumerable<string> lines) =>
         string.Join('\n', new[] { text.TrimEnd('\n', ' ', '\r') }.Where(t => t.Length > 0).Concat(lines)) + "\n";
 
-    /// <summary>The first id from a stem (line1, line2) that no entity or constraint has.</summary>
+    // Names the sketch has that its text doesn't write as an id: its Number nodes, which share the sketch's names (C7).
+    private IReadOnlyCollection<string> _alsoTaken = [];
+
+    /// <summary>The drawing, with names besides its own ids that a new id mustn't take: the names of the sketch's other
+    /// nodes (its Numbers), which live among its geometry's names, so a new line can't be called what a Number is.</summary>
+    public Drawing Taking(IEnumerable<string?> names) =>
+        new(Lines, string.Join('\n', _text)) { _alsoTaken = [.. names.OfType<string>()] };
+
+    /// <summary>
+    /// The first id from a stem (line1, line2) that nothing in the sketch has: no entity, constraint or dimension in the
+    /// text, and no name given by <see cref="Taking"/>. Compared ignoring case, as the graph's names are (C7), so a new
+    /// <c>circle1</c> is never given beside a <c>Circle1</c>.
+    /// </summary>
     public string NewId(string stem)
     {
-        var taken = Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).ToHashSet(StringComparer.Ordinal);
+        var taken = Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).Concat(_alsoTaken)
+                         .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var n = 1;
         while (taken.Contains($"{stem}{n}"))
         {

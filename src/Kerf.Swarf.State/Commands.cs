@@ -960,6 +960,15 @@ public static class Commands
             return $"\"{name.Trim()}\" can't be a name in a sketch: it's the sketch's own origin, the point (0, 0) on its plane, which its constraints hold things to.";
         }
 
+        // Inside a sketch, an unnamed point, line, circle or arc goes by a name its text form gives it (circle_…), which its
+        // constraints use: a node given that name would be two things by one name.
+        if (graph.Find(id) is { Owners: [.., var (sketch, _)] } && sketch.Operation == Flow.Sketch &&
+            Core.Sketching.SketchNodes.Names(sketch).FirstOrDefault(n => n.Key != id && string.Equals(n.Value, name.Trim(), StringComparison.OrdinalIgnoreCase)) is
+                { Value: { } taken })
+        {
+            return $"\"{name.Trim()}\" can't be a name here: it's the name another of the sketch's points, lines, circles or arcs goes by in its drawing ({taken}).";
+        }
+
         return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
     }
 

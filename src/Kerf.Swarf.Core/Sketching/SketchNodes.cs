@@ -625,6 +625,11 @@ public static partial class SketchNodes
         // The geometry by name, for the lines added to name. A sketch made some other way than the text (a file, a rename)
         // may have two of one name, or one called origin: refused, saying which, as nothing added could say which it meant.
         var geometry = new Dictionary<string, NodeId>(StringComparer.Ordinal);
+        if (SketchInput.Clash(nodes, Names(sketch)) is { } clash)
+        {
+            return (null, clash.Problem);
+        }
+
         foreach (var (id, name) in Names(sketch))
         {
             if (name == Origin)
@@ -700,9 +705,16 @@ public static partial class SketchNodes
                                     $"to the origin with coincident, as in: coincident c.center {Origin}."));
             }
 
-            if (read.Geometry.ContainsKey(name))
+            // Unique among everything in the sketch, ignoring case, as the graph's names are (C7): never beside a Circle1, or
+            // a Number of the sketch called the same, so what refers to it by name can only mean one thing.
+            if (read.Geometry.Keys.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) is { } same)
             {
-                return (null, Where($"there's already a point, line, circle or arc called {name}."));
+                return (null, Where($"there's already a point, line, circle or arc called {same}."));
+            }
+
+            if (read.Earlier.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) is { Name: { } other })
+            {
+                return (null, Where($"there's already something in the sketch called {other}."));
             }
         }
         else if (name is not null && read.Earlier.Any(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
