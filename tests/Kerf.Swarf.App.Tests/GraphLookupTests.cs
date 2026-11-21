@@ -267,33 +267,79 @@ public sealed class GraphLookupTests
 
     // ----- The guard: an edit's work, counted
 
-    // The work one command does, by count: how many nodes were looked for, and how many visited walking.
-    private static (long Finds, long Walked) Counted(Func<object?> command)
+    // The work one command does, by count, of every kind Work counts: done once first, so that what it asks of is among
+    // the graphs whose lookups are kept, whichever size went before.
+    private static long[] Counted(Func<object?> command)
     {
-        var (finds, walked) = (Graph.Finds, Graph.NodesWalked);
         GC.KeepAlive(command());
-        return (Graph.Finds - finds, Graph.NodesWalked - walked);
+        var kinds = Enum.GetValues<WorkKind>();
+        var before = kinds.Select(Work.Of).ToArray();
+        GC.KeepAlive(command());
+        return [.. kinds.Select((kind, k) => Work.Of(kind) - before[k])];
     }
 
     [Fact]
     public void An_edits_work_grows_with_its_graph_and_not_faster()
     {
-        // Each command of the cost harness on each of its shapes, at a size and at four times it: done in proportion to
-        // the graph, its work is about four times as much; done for each node again for each node, sixteen. Counted, so
-        // a busy machine can't fail it, and it fails the day a walk for every node comes back.
+        // Each command of the cost harness on each of its shapes, at a size and at four times it, and the store's part in
+        // an edit and what the view works out: done in proportion to the graph, its work is about four times as much;
+        // done for each node again for each node, sixteen. Counted, so a busy machine can't fail it, and it fails the day
+        // a walk for every node comes back: nodes looked for, walked, listed as seen, chains followed, scopes checked.
         foreach (var shape in EditCostTests.Shapes)
         {
-            var small = EditCostTests.Edits(shape.Make(100));
-            var large = EditCostTests.Edits(shape.Make(400));
+            // The sketch's shape holds 200 nodes in its sketch whatever its size, and about 45 more: what grows is the
+            // rest, from 200 nodes to 1,100, as the whole grows threefold, so a square in either still shows.
+            var (at, by) = shape.Name == "sketch" ? (445, 1345) : (100, 400);
+            var small = EditCostTests.Edits(shape.Make(at));
+            var large = EditCostTests.Edits(shape.Make(by));
             Assert.Equal(small.Count, large.Count);
             for (var k = 0; k < small.Count; k++)
             {
                 var (name, work) = small[k];
-                var a = Counted(work);
-                var b = Counted(large[k].Work);
-                Assert.True(b.Finds <= 6 * a.Finds + 64, $"{shape.Name}, {name}: {a.Finds} nodes looked for at 100 nodes, {b.Finds} at 400.");
-                Assert.True(b.Walked <= 6 * a.Walked + 64, $"{shape.Name}, {name}: {a.Walked} nodes walked at 100 nodes, {b.Walked} at 400.");
+                var (a, b) = (Counted(work), Counted(large[k].Work));
+                foreach (var kind in Enum.GetValues<WorkKind>())
+                {
+                    var (at100, at400) = (a[(int)kind], b[(int)kind]);
+                    Assert.True(at400 <= 6 * at100 + 64, $"{shape.Name}, {name}: {kind} {at100} at {at} nodes, {at400} at {by}.");
+                }
             }
         }
+    }
+
+    [Fact]
+    public void A_graph_whose_lookup_was_let_go_finds_its_nodes_as_the_walk_does()
+    {
+        // A graph asked of, then more graphs asked of than a thread keeps lookups for: its lookup is let go, and asked
+        // again it builds one anew, which answers as the walk does.
+        var parts = Group("parts", Box("inner"));
+        var plate = Box("plate");
+        var graph = Graph.Of(parts, plate, Move("drilled", plate.Id));
+        AsWalked(graph);
+        foreach (var other in Enumerable.Range(0, Graph.LookupsKept + 1).Select(i => Graph.Of(Box($"box{i}"), Box($"other{i}"))))
+        {
+            Assert.NotNull(other.Find(other.Nodes[0].Id));
+            Assert.NotNull(other.Find(other.Nodes[1].Id));
+        }
+
+        var built = Work.Of(WorkKind.Lookups);
+        AsWalked(graph);
+        Assert.True(Work.Of(WorkKind.Lookups) > built, "The graph's lookup was kept past the graphs asked of since.");
+        // And a graph equal to it in every value, but another object, has its own.
+        var copy = graph with { };
+        AsWalked(copy);
+        Assert.NotSame(graph.Find(plate.Id), copy.Find(plate.Id));
+    }
+
+    [Fact]
+    public void A_fault_in_the_stores_own_work_that_nothing_awaits_is_said()
+    {
+        // The cancelling of the run before an edit isn't awaited (AppStore.Watch): a fault in it is thrown again through
+        // the store's boundary, as loud as when the cancelling was done in place. Cancellation is not a fault.
+        var posted = new List<Action>();
+        AppStore.Watch(Task.FromException(new InvalidOperationException("a callback threw")), posted.Add);
+        AppStore.Watch(Task.FromCanceled(new CancellationToken(canceled: true)), posted.Add);
+        AppStore.Watch(Task.CompletedTask, posted.Add);
+        var said = Assert.Single(posted);
+        Assert.Equal("a callback threw", Assert.Throws<InvalidOperationException>(said).Message);
     }
 }

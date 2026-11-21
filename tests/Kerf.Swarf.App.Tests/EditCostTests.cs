@@ -196,9 +196,11 @@ public sealed class EditCostTests
     // part in an edit is measured, its run finished before the next edit starts another, as a quick model's is.
     private static Evaluator Instant() => new(scheduler: (_, _) => Task.FromResult<Value>(new NumberValue(0, Dimension.None)));
 
-    /// <summary>The commands measured on one graph, and the file's reading, writing and check: all done on the caller's
-    /// thread, from the graph alone, so their work can be counted as well as timed (<see cref="GraphLookupTests"/>).</summary>
-    public static IReadOnlyList<(string Name, Func<object?> Work)> Edits(Graph graph)
+    /// <summary>The commands measured on one graph, the file's reading, writing and check, the store's part in an edit
+    /// and what the view works out: all done on the caller's thread (the store's evaluation, which answers at once, aside),
+    /// so their work can be counted as well as timed (<see cref="GraphLookupTests"/>). The view works on
+    /// <paramref name="viewed"/>, or on the edited state, with no results, if none is given.</summary>
+    public static IReadOnlyList<(string Name, Func<object?> Work)> Edits(Graph graph, AppState? viewed = null)
     {
         var registry = Registry.Default;
         var target = Middle(graph);
@@ -208,6 +210,10 @@ public sealed class EditCostTests
         var edited = Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3));
         var undone = Commands.Undo(edited);
         var text = GraphFile.Write(graph);
+        var store = new AppStore(_ => { }, evaluator: Instant()) { Strict = true };
+        store.Dispatch(_ => s0);
+        var flip = 0;
+        var view = viewed ?? edited;
         return
         [
             ("set an argument", () => Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3))),
@@ -222,6 +228,10 @@ public sealed class EditCostTests
             ("write the file", () => GraphFile.Write(graph)),
             ("read the file", () => GraphFile.Read(text)),
             ("check (GraphCheck)", () => GraphFile.Fault(graph)),
+            ("store: edit, dispatched", () => store.Dispatch(s => Commands.SetArgument(s, target.Id, "by", Literals.Vector(++flip, 2, 3)))),
+            ("view: Shown", () => Shown.For(view)),
+            ("view: tree", () => TreeWork(view, registry)),
+            ("view: problems", () => Problems.Of(view)),
         ];
     }
 
@@ -233,9 +243,6 @@ public sealed class EditCostTests
         var target = Middle(graph);
         var s0 = Commands.Select(Commands.Opened(graph, "cost.swarf"), target.Id);
         var edited = Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3));
-
-        var store = new AppStore(_ => { }, evaluator: Instant()) { Strict = true };
-        store.Dispatch(_ => Commands.Select(Commands.Opened(graph, "cost.swarf"), target.Id));
         var flip = 0;
 
         // The view's work is measured with the edited graph's results in, as it is once they arrive.
@@ -247,11 +254,7 @@ public sealed class EditCostTests
 
         return
         [
-            .. Edits(graph),
-            ("store: edit, dispatched", () => store.Dispatch(s => Commands.SetArgument(s, target.Id, "by", Literals.Vector(++flip, 2, 3)))),
-            ("view: Shown", () => Shown.For(viewed)),
-            ("view: tree", () => TreeWork(viewed, registry)),
-            ("view: problems", () => Problems.Of(viewed)),
+            .. Edits(graph, viewed),
             // Alternately the edited graph and the one before, each served from the cache but for what the edit changed.
             ("evaluate, warm, after the edit", () => evaluator.Evaluate((flip++ & 1) == 0 ? editedGraph : graph).GetAwaiter().GetResult()),
         ];
@@ -352,6 +355,25 @@ public sealed class EditCostTests
             File.WriteAllText(Path.Combine(output, "edit-cost.md"), report.ToString());
         }
 
+        // What a session of edits keeps: the undo history's graphs, and whatever is kept beside them (a graph's lookup).
+        report.Append("\n## Memory kept by edits, chain of 1,600 nodes\n");
+        foreach (var edits in new[] { 10, 500 })
+        {
+            var graph = Chain(1600);
+            var target = Middle(graph);
+            var before = GC.GetTotalMemory(forceFullCollection: true);
+            var state = Commands.Select(Commands.Opened(graph, "cost.swarf"), target.Id);
+            for (var i = 0; i < edits; i++)
+            {
+                state = Commands.SetArgument(state, target.Id, "by", Literals.Vector(i, 2, 3));
+            }
+
+            var kept = GC.GetTotalMemory(forceFullCollection: true) - before;
+            GC.KeepAlive(state);
+            report.Append(string.Create(Invariant, $"- {edits} edits: {kept / 1024.0 / 1024.0:0.0} MB kept, {state.History.Undo.Count} undo steps\n"));
+        }
+
+        File.WriteAllText(Path.Combine(output, "edit-cost.md"), report.ToString());
         TestContext.Current.TestOutputHelper?.WriteLine(report.ToString());
     }
 }
