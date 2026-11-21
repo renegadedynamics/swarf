@@ -157,6 +157,8 @@ public sealed class FaultNetTests : IDisposable
 
         public AppState State => inner.State;
 
+        public IPreferences? Makers => inner.Makers;
+
         public void Apply(Func<AppState, AppState> command) => inner.Apply(Throw);
 
         public Task Settle(CancellationToken cancellationToken = default) => inner.Settle(cancellationToken);

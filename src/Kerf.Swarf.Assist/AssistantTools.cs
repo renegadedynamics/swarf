@@ -774,20 +774,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // The maker's own rows are the app's, kept in Swarf's preferences on this machine, never in a document.
         if (mine is not null)
         {
-            if (OperatingSystem.IsBrowser())
-            {
-                throw new AssistException("Your own rows are kept by Swarf on a computer; in the browser, keep or forget them in the inspector.");
-            }
-
+            var preferences = workspace.Makers ?? throw new AssistException(OperatingSystem.IsBrowser()
+                ? "Your own rows are kept by Swarf on a computer; in the browser, keep or forget them in the inspector."
+                : "Your own rows are kept in Swarf's preferences, and there are none here to keep them in.");
             var library = workspace.State.Library;
             switch (mine.ToLowerInvariant())
             {
                 case "keep":
-                    library = MakersRows.Keep(MakersRows.ForThisUser(), library, kind, Graph.Row(kind, size!)!);
+                    library = MakersRows.Keep(preferences, library, kind, Graph.Row(kind, size!)!);
                     kept = $"Kept {size} as your own row: a new hole of that size in a later document takes it in place of Swarf's.";
                     break;
                 case "forget" when library.IsMakers(kind, size!):
-                    library = MakersRows.Forget(MakersRows.ForThisUser(), library, kind, size!);
+                    library = MakersRows.Forget(preferences, library, kind, size!);
                     kept = $"Forgot your own {size}: a later document is offered {(library.Row(kind, size!) is null ? "no row of that size" : "Swarf's")}. " +
                            $"Documents that hold your {size} already, this one too, keep it.";
                     break;

@@ -29,6 +29,7 @@ public sealed class ChatPanel : UserControl
     private readonly Func<IKeyStore> _keys;
     private readonly Func<string, AnthropicClient> _client;
     private readonly Func<string?> _environment;
+    private readonly Func<IPreferences?>? _preferences;
     private readonly StackPanel _messages = new() { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM) };
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _cost = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
@@ -55,9 +56,11 @@ public sealed class ChatPanel : UserControl
     /// <param name="keys">Where the maker's key is kept (the desktop's credential store, or memory).</param>
     /// <param name="client">Makes the API client for a key (tests point it at a stand-in server).</param>
     /// <param name="environment">ANTHROPIC_API_KEY from the environment, used when no key is stored (tests give none).</param>
-    public ChatPanel(AppStore store, Func<IKeyStore> keys, Func<string, AnthropicClient>? client = null, Func<string?>? environment = null)
+    public ChatPanel(AppStore store, Func<IKeyStore> keys, Func<string, AnthropicClient>? client = null, Func<string?>? environment = null,
+                     Func<IPreferences?>? preferences = null)
     {
         _store = store;
+        _preferences = preferences;
         _keys = keys;
         _environment = environment ?? ApiKeys.FromEnvironment;
         _client = client ?? (key => new AnthropicClient { ApiKey = key });
@@ -573,8 +576,9 @@ public sealed class ChatPanel : UserControl
         }
     }
 
-    // The open graph, changed on the UI thread (the assistant works on another).
-    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action));
+    // The open graph, changed on the UI thread (the assistant works on another), with the app's preferences, where the
+    // maker's own rows are kept.
+    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action), _preferences);
 
     private static string WebTip(bool on) => on
         ? "Claude may search the web and read pages, for real-world sizes (Anthropic runs these; a search costs about a cent). Click to turn it off."

@@ -133,11 +133,11 @@ public sealed class SketchToolTests : IDisposable
     public async Task The_command_line_has_the_same_tools()
     {
         var graph = Path.Combine(_folder, "slot.swarf");
-        await Program.Run(["new", graph]);
-        await Program.Run(["add", graph, "sketch.drawn", $"drawing={Slot}", "--name", "outline"]);
-        await Program.Run(["sketch-add", graph, "outline", "equal left right", "fix left.center", "distance left.center right.center = 50 mm"]);
-        var done = await Program.Run(["sketch-dimension", graph, "outline", "radius left", "radius", "8 mm"]);
+        await Program.Run(["new", graph], Path.Combine(_folder, "data"));
+        await Program.Run(["add", graph, "sketch.drawn", $"drawing={Slot}", "--name", "outline"], Path.Combine(_folder, "data"));
+        await Program.Run(["sketch-add", graph, "outline", "equal left right", "fix left.center", "distance left.center right.center = 50 mm"], Path.Combine(_folder, "data"));
+        var done = await Program.Run(["sketch-dimension", graph, "outline", "radius left", "radius", "8 mm"], Path.Combine(_folder, "data"));
         Assert.Contains("Sketch: Fully constrained.", done);
-        Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", graph, "outline"]));
+        Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", graph, "outline"], Path.Combine(_folder, "data")));
     }
 }

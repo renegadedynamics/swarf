@@ -4,6 +4,7 @@ using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.State;
 using ModelContextProtocol.Server;
 
 namespace Kerf.Swarf.Cli;
@@ -66,14 +67,14 @@ public static class Program
         if (args is ["mcp", ..])
         {
             // Standard output carries MCP's messages: nothing else may be written there.
-            await Mcp().ConfigureAwait(false);
+            await Mcp(DataFolder.ForThisUser()).ConfigureAwait(false);
             return 0;
         }
 
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
-            Console.WriteLine(await Run(args).ConfigureAwait(false));
+            Console.WriteLine(await Run(args, DataFolder.ForThisUser()).ConfigureAwait(false));
             return 0;
         }
         catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException
@@ -90,7 +91,8 @@ public static class Program
     /// <c>swarf mcp</c> (C21): if Swarf is running, passes MCP's messages between standard input and output and
     /// Swarf's pipe, so the assistant works on the open graph, live; if not, serves the same tools itself, on files.
     /// </summary>
-    public static async Task Mcp()
+    /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own rows.</param>
+    public static async Task Mcp(string dataFolder)
     {
         await using var pipe = new NamedPipeClientStream(".", AssistHost.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         bool connected;
@@ -113,12 +115,16 @@ public static class Program
             return;
         }
 
-        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null));
+        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null, dataFolder));
         await server.RunAsync().ConfigureAwait(false);
     }
 
     /// <summary>Runs one command and gives what it says. Throws, saying why, when it can't.</summary>
-    public static async Task<string> Run(string[] args)
+    /// <param name="args">The command and its arguments.</param>
+    /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own
+    /// table rows: read for a file's edits, and written by <c>table … mine=</c>. Main gives this user's; a test, one of
+    /// its own.</param>
+    public static async Task<string> Run(string[] args, string dataFolder)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
         {
@@ -152,7 +158,7 @@ public static class Program
 
         // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6). A
         // fault in Swarf is thrown before anything is saved, saying the file wasn't written.
-        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options)).ConfigureAwait(false);
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder).ConfigureAwait(false);
         return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 

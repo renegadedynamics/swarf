@@ -10,9 +10,13 @@ namespace Kerf.Swarf.Assist;
 /// <param name="store">The app's store.</param>
 /// <param name="onUi">Runs an action on the UI thread and waits for it, passing on any exception (Avalonia's
 /// <c>Dispatcher.UIThread.Invoke</c> in the app).</param>
-public sealed class StoreWorkspace(AppStore store, Action<Action> onUi) : IWorkspace
+/// <param name="makers">The app's preferences, where the maker's own rows are kept, as they are when a tool asks; none if
+/// null.</param>
+public sealed class StoreWorkspace(AppStore store, Action<Action> onUi, Func<IPreferences?>? makers = null) : IWorkspace
 {
     public Registry Registry => store.Registry;
+
+    public IPreferences? Makers => makers?.Invoke();
 
     // The state is immutable, so reading it from the assistant's thread is safe; changing it is the UI thread's.
     public AppState State => store.State;

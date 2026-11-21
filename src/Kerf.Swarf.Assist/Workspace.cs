@@ -24,6 +24,11 @@ public interface IWorkspace
 
     /// <summary>Finishes when every node's result (and each function's preview) has been worked out.</summary>
     Task Settle(CancellationToken cancellationToken = default);
+
+    /// <summary>Where the maker's own table rows are kept (<see cref="MakersRows"/>): the app's preferences, or those in
+    /// the data folder the command line was given; null where there are none to keep them in, and the tools say so. No
+    /// default: a workspace that wraps another passes its on.</summary>
+    IPreferences? Makers { get; }
 }
 
 /// <summary>
@@ -75,14 +80,25 @@ public sealed class FileWorkspace : IWorkspace
     }
 
     /// <summary>
-    /// A file's graph, with the maker's own rows read from the desktop app's preferences, as the app would copy them: so
-    /// the same edit writes the same figures whichever way it comes (D18). What couldn't be read is given, to be said.
+    /// A file's graph, with the maker's own rows read from the desktop app's preferences in Swarf's data folder, as the
+    /// app would copy them: so the same edit writes the same figures whichever way it comes (D18). What couldn't be read
+    /// is given, to be said. Without a data folder, Swarf's rows alone, and none can be kept.
     /// </summary>
-    public static (FileWorkspace Workspace, string? Problem) ForFile(Graph graph, string? fileName)
+    /// <param name="graph">The graph.</param>
+    /// <param name="fileName">Its file's name.</param>
+    /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), as the head was given it.</param>
+    public static (FileWorkspace Workspace, string? Problem) ForFile(Graph graph, string? fileName, string? dataFolder)
     {
-        var (library, problem) = MakersRows.ForThisUserRead();
-        return (new FileWorkspace(graph, fileName, library: library), problem);
+        if (dataFolder is null)
+        {
+            return (new FileWorkspace(graph, fileName), null);
+        }
+
+        var (library, preferences, problem) = MakersRows.ReadIn(dataFolder);
+        return (new FileWorkspace(graph, fileName, library: library) { Makers = preferences }, problem);
     }
+
+    public IPreferences? Makers { get; private init; }
 
     public Registry Registry => _store.Registry;
 

@@ -184,7 +184,9 @@ public static class McpTools
 
     /// <summary>The server's options: its name and version, the instructions, and every tool.</summary>
     /// <param name="live">The graph open in Swarf, or null when Swarf isn't running (then every tool needs a file).</param>
-    public static McpServerOptions Options(Func<IWorkspace?> live)
+    /// <param name="dataFolder">Swarf's data folder, as the head was given it (<see cref="State.DataFolder"/>), whose
+    /// preferences hold the maker's own rows for a tool working on a file; null for none.</param>
+    public static McpServerOptions Options(Func<IWorkspace?> live, string? dataFolder)
     {
         var tools = new McpServerPrimitiveCollection<McpServerTool>();
         void Add(string name, string description, Delegate run) =>
@@ -192,19 +194,19 @@ public static class McpTools
 
         Add("show", "The whole graph: every node with its place, name, operation and result, then the functions, then the errors and warnings.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Show()));
+                Run(live, dataFolder, file, t => t.Show()));
         Add("operations", "The operations there are, by category, with each parameter's kind, unit, default and choices. Give words to search.",
             ([Description("Words to search for in names, ids and categories; leave out for all.")] string? words = null) =>
                 Text(new AssistantTools(new FileWorkspace(Core.Graphs.Graph.Empty)).Operations(words)));
         Add("describe", "One node in full: its parameters and what each is given, its result in detail (an error's or warning's code, what to try, every edge or face it concerns, and Kerf's words), and the nodes it can refer to.",
             ([Description("The node: its name, or its place (3, 6.body.2, hole:1).")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Describe(node)));
+                Run(live, dataFolder, file, t => t.Describe(node)));
         Add("check", "Every error and warning, with each node's place, its code, what to try, where and Kerf's words. Each failure is listed once, at its root, " +
             "with what waits on it under it: the nodes not run until it's fixed, and any loop, if, group or function call that failed only because of it. " +
             "Then the counts (as Swarf's problems list counts them) and the graph's result.",
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Check()));
+                Run(live, dataFolder, file, t => t.Check()));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (a Number is stepped over, and so is a selector node, except by a node that takes a selection: a Fillet added after an Edges node takes that node as its edges); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, when it leaves an earlier step with nothing using it (a Fillet of an earlier solid passes over every step since: \"Nothing uses drilled now: rounded works on plate, the step before it\"), and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
              [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(@plate: .GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,
@@ -212,83 +214,83 @@ public static class McpTools
              [Description("Add it at the end of this block (6.body) or function body (hole:).")] string? into = null,
              [Description("A name for the node, for other nodes to refer to.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Add(operation, arguments, after, into, name)));
+                Run(live, dataFolder, file, t => t.Add(operation, arguments, after, into, name)));
         Add("set", "Sets some of a node's arguments, as text; \"default\" takes the parameter's default. A selector given another shape or other steps is another selector: the reply says what it selects, and it remembers that. One set again as it is printed is the selector it was, and keeps what it remembers: to accept a selection that has changed, use `remember`.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("Arguments by parameter name, as text, every length with its unit (40 mm, 1.5 in).")] Dictionary<string, string> arguments,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Set(node, arguments)));
+                Run(live, dataFolder, file, t => t.Set(node, arguments)));
         Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Remember(node, parameter)));
+                Run(live, dataFolder, file, t => t.Remember(node, parameter)));
         Add("name", "Names a node, or clears its name.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("The new name; leave out to clear it.")] string? name = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Name(node, name)));
+                Run(live, dataFolder, file, t => t.Name(node, name)));
         Add("sketch", "A sketch in full: its state (fully constrained, or what's free, or what conflicts), every entity where the solve put it, every constraint and dimension with its id, the numbers in it and its drawing. Check this after building a sketch: it's done when fully constrained.",
             ([Description("The sketch node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Sketch(node)));
+                Run(live, dataFolder, file, t => t.Sketch(node)));
         Add("sketch_add", "Adds lines to a sketch's drawing, one entity, constraint or dimension a line (line top (0, 8) (50, 8); coincident top.end right.end; horizontal top; length top = 50 mm). Points and radii are millimetres where bare, in a document in millimetres; in any other, write their units ((0 mm, 8 mm)). Checked before they're kept.",
             ([Description("The sketch node.")] string node,
              [Description("The lines to add, one a line.")] string lines,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.SketchAdd(node, lines)));
+                Run(live, dataFolder, file, t => t.SketchAdd(node, lines)));
         Add("sketch_remove", "Removes an entity (with the constraints and dimensions that refer to it), or one constraint or dimension, from a sketch, by its id (`sketch` lists them).",
             ([Description("The sketch node.")] string node,
              [Description("The entity's, constraint's or dimension's id.")] string id,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.SketchRemove(node, id)));
+                Run(live, dataFolder, file, t => t.SketchRemove(node, id)));
         Add("sketch_dimension", "Adds a named dimension, one of the sketch's sizes: what it measures, its name, and its value (40 mm, 30°, or a number it can see, @inputs.width). Other dimensions use it by name; nodes after the sketch reach it as sketch.name.",
             ([Description("The sketch node.")] string node,
              [Description("What it measures, without a value: length bottom, distance a.end b.start, radius hole, angle a b.")] string dimension,
              [Description("The dimension's name, such as width.")] string name,
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.SketchDimension(node, dimension, name, value)));
+                Run(live, dataFolder, file, t => t.SketchDimension(node, dimension, name, value)));
         Add("delete", "Deletes a node, with its blocks. A node that used it is handed what it worked on (its base: a deleted Fillet's solid, a deleted Cut's target), where it has one and the kind fits; every other input that used it is left missing and says what it needs. The reply lists every input changed and every input left missing, what an if, a loop, a group, a list or a function now gives if that changed, and what nothing uses any more. Nothing is asked.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Delete(node)));
+                Run(live, dataFolder, file, t => t.Delete(node)));
         Add("duplicate", "Duplicates a node, with its blocks: a copy directly below it, with new ids. References inside the copy point inside the copy (a loop's body to its own loop and variable, a sketch's constraints to its own geometry); references to nodes outside are kept. A named node's copy takes the next free number (holes2). Nothing uses the copy until you set an input to it.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Duplicate(node)));
+                Run(live, dataFolder, file, t => t.Duplicate(node)));
         Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It moves the one node named, not the whole run of joined steps the app's own moves take. It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.Move(node, how)));
+                Run(live, dataFolder, file, t => t.Move(node, how)));
         Add("settings", "The document's settings: its length unit, and what STL and 3MF exports of it are made to, a tolerance (how far a facet may stand off the true surface; 0.02 mm to start) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
             ([Description("A tolerance, a length with its unit (0.02 mm); leave out to keep it.")] string? tolerance = null,
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => Task.FromResult(t.Settings(tolerance, angle))));
+                Run(live, dataFolder, file, t => Task.FromResult(t.Settings(tolerance, angle))));
         Add("table", "The document's screw table: every row it holds (M3, #8-32), each figure with its unit (clearance, tap, counterbore, counterbore-depth, countersink, countersink-angle) and where it comes from, and the sizes Swarf's table has that it hasn't. A Hole reads its size from the document's row only; giving a Hole a size copies Swarf's row in. Give a size and figures to set the document's row: an existing row changed (every hole of that size follows), Swarf's copied in and changed, or a new size with every figure and its source.",
             ([Description("A size, the row's key (M3, 1/4-20); leave out to list the table.")] string? size = null,
              [Description("Figures by column, each with its unit: {\"clearance\": \"3.5 mm\"}.")] Dictionary<string, string>? figures = null,
              [Description("Where the figures come from, for a new size or to say so anew.")] string? source = null,
              [Description("keep: keep the document's row of the size as the maker's own, offered to later documents in place of Swarf's; forget: forget one of the maker's own (documents that hold it keep it).")] string? mine = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => Task.FromResult(t.Table(size, figures, source, mine))));
+                Run(live, dataFolder, file, t => Task.FromResult(t.Table(size, figures, source, mine))));
         Add("parameter", "Makes a top-level Number or Choice node one of the graph's parameters, or not.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("true to make it a parameter, false to stop.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.MakeParameter(node, on)));
+                Run(live, dataFolder, file, t => t.MakeParameter(node, on)));
         Add("add_case", "Adds a case to a switch node, before its default.",
             ([Description("The switch node.")] string node,
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => t.AddCase(node, key)));
+                Run(live, dataFolder, file, t => t.AddCase(node, key)));
         Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group); a default is a number, an expression of numbers or a vector that names no node. Add its nodes with into \"name:\".",
             ([Description("The function's name.")] string name,
              [Description("Its inputs, as [\"shape:solid\", \"radius:length=3 mm\", \"at:vector=(0, 0, 5 mm)\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, file, t => Task.FromResult(t.NewFunction(name, inputs ?? []))));
+                Run(live, dataFolder, file, t => Task.FromResult(t.NewFunction(name, inputs ?? []))));
         Add("new_graph", "Makes an empty .swarf file.",
             ([Description("The new file's path.")] string file) => NewGraph(file));
         Add("picture", "A picture (PNG) of a node's result, or of the graph's result: look at it to check your work. A selector node shows its faces marked.",
@@ -307,7 +309,7 @@ public static class McpTools
         };
     }
 
-    private static async Task<CallToolResult> Run(Func<IWorkspace?> live, string? file, Func<AssistantTools, Task<string>> work)
+    private static async Task<CallToolResult> Run(Func<IWorkspace?> live, string? dataFolder, string? file, Func<AssistantTools, Task<string>> work)
     {
         try
         {
@@ -319,7 +321,7 @@ public static class McpTools
 
             // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6). A fault
             // in Swarf is thrown before anything is saved, saying the file wasn't written.
-            var (said, note) = await GraphFiles.Work(file, files => work(new AssistantTools(files))).ConfigureAwait(false);
+            var (said, note) = await GraphFiles.Work(file, files => work(new AssistantTools(files)), dataFolder).ConfigureAwait(false);
             return Text(note is null ? said : $"{said.TrimEnd()}\n{note}");
         }
         catch (Exception e) when (e is AssistException or FileNotFoundException or Core.Files.GraphFileException)

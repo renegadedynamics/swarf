@@ -76,7 +76,7 @@ internal static class Program
 
         // Preferences in the user's application data, and the welcome on the first run. Preferences that couldn't be read
         // were set aside, and Swarf says so.
-        var folder = MakersRows.UserFolder;
+        var folder = DataFolder.ForThisUser();
         var preferences = new FilePreferences(folder) { Report = message => view.ShowMessage(message, error: false, warning: true, waits: true) };
         view.UsePreferences(preferences);
         if (preferences.Problem is { } problem)
@@ -138,8 +138,8 @@ internal static class Program
         }
 
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
-        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action));
-        var host = new AssistHost(() => workspace);
+        var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action), () => view.Preferences);
+        var host = new AssistHost(() => workspace, dataFolder: folder);
         host.ConnectedChanged += n => Dispatcher.UIThread.Post(() => view.ShowAssistants(n, host.DisconnectAll));
         host.Start();
 

@@ -1810,7 +1810,12 @@ said, and Swarf's alone offered. *Changed* (owner, with the review of F12): "For
 documents holding the row keep it; and **every way into Swarf reads them from the same place** (`MakersRows`, with the
 preferences now in `Kerf.Swarf.State`): the command line and the MCP tools on a file read the desktop app's preferences
 file, so on one machine the same edit copies the same figures, and the reply says when a row was the maker's own.
-`SWARF_DATA`, where set, names Swarf's data folder in place of the user's (the tests set it, so none reads the maker's).
+`SWARF_DATA`, where set, names Swarf's data folder in place of the user's. *Changed, proposed* (21 November 2026): the
+folder is read once, by each head as it starts (`DataFolder.ForThisUser()`: the desktop app, the command line's `Main`
+and `swarf mcp`), and handed down from there (`Program.Run`, `GraphFiles.Work`, `McpTools.Options`, `AssistHost`); in
+the app the tools keep the maker's rows in the app's own preferences (`IWorkspace.Makers`). Nothing below a head reads
+the variable, so each test names a data folder of its own, made for it and removed after, and none shares one through
+a variable of the whole process or touches the maker's.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's

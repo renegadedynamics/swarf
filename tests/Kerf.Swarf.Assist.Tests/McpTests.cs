@@ -35,7 +35,8 @@ public sealed class McpTests : IDisposable
             Name = "swarf",
             Command = "dotnet",
             Arguments = [Path.Combine(AppContext.BaseDirectory, "swarf.dll"), "mcp"],
-            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe },
+            // Its data folder this test's own, named as a maker would name it: never the maker's own preferences.
+            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe, [State.DataFolder.Variable] = Path.Combine(_folder, "data") },
         }), cancellationToken: Token);
 
     [Fact]

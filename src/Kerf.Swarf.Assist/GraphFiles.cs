@@ -26,16 +26,19 @@ public static class GraphFiles
     /// </summary>
     /// <param name="path">The file.</param>
     /// <param name="work">The tool's work, giving what it says.</param>
+    /// <param name="dataFolder">Swarf's data folder, as the head was given it (<see cref="DataFolder"/>), whose
+    /// preferences hold the maker's own rows; null for none (Swarf's rows alone, and none kept).</param>
     /// <param name="cancellationToken">Stops it.</param>
     /// <returns>What the tool said, and what to say besides (<see cref="SaveIfEdited"/>), with a warning after it if the
     /// maker's own table rows couldn't be read (<see cref="FileWorkspace.ForFile"/>).</returns>
-    public static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, CancellationToken cancellationToken = default)
+    public static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, string? dataFolder,
+                                                               CancellationToken cancellationToken = default)
     {
         // The maker's own rows, as the app reads them, so the same edit copies the same figures (D18).
         string? rows = null;
         var (said, note) = await Work(path, work, (graph, name) =>
         {
-            (var workspace, rows) = FileWorkspace.ForFile(graph, name);
+            (var workspace, rows) = FileWorkspace.ForFile(graph, name, dataFolder);
             return workspace;
         }, cancellationToken).ConfigureAwait(false);
         return (said, rows is null ? note : note is null ? $"Warning: {rows}" : $"{note}\nWarning: {rows}");
