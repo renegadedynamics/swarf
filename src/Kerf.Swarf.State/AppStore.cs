@@ -58,8 +58,10 @@ public sealed class AppStore
     /// </summary>
     public static string SnapshotsFilled(IReadOnlyList<string> sketches) =>
         $"{Listed(sketches)} had model edges with no remembered place, so where they were when {(sketches.Count == 1 ? "it was" : "they were")} drawn wasn't " +
-        $"known: they are remembered now, as {(sketches.Count == 1 ? "it solves" : "they solve")} against the model as it is. Look at where what is held to " +
-        "them landed: from here on a change to the model is followed from this moment.";
+        // Where the model put them when the sketch was first worked out: the graph the debt appeared in, which an edit made
+        // while the answer was on its way may already have changed (so never "as it is").
+        $"known: they are remembered now, where the model put them when {(sketches.Count == 1 ? "it was" : "they were")} first worked out, with the drawing as " +
+        $"it solved there. Look at where what is held to them landed: a change to the model from then on is followed.";
 
     private static string Listed(IReadOnlyList<string> names) =>
         names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";

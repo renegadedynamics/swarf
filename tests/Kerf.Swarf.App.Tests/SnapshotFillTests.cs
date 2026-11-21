@@ -219,6 +219,10 @@ public sealed class SnapshotFillTests
         var name = Telling.Name(s.Graph, Sketch(s.Graph).Id);
         Assert.Equal(AppStore.SnapshotsFilled([name]), Assert.Single(said));
         Assert.StartsWith($"{name} had model edges with no remembered place", said[0], StringComparison.Ordinal);
+        // True in every case: the places are where the model put them when the sketch was first worked out, which needn't
+        // be the model as it is by the time the answer arrives (an edit made meanwhile; the second review).
+        Assert.Contains("where the model put them when it was first worked out", said[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("as it is", said[0], StringComparison.Ordinal);
         Assert.False(s.Dirty);
         Assert.False(SaysNotRemembered(s.ResultOf(Sketch(s.Graph).Id)));
 

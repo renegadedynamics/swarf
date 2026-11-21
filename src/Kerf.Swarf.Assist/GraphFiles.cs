@@ -56,7 +56,37 @@ public static class GraphFiles
         {
             var workspace = open(graph, Path.GetFileName(path));
             var before = workspace.State.Graph;
-            var said = await AssistantTools.Noting(workspace, () => work(workspace)).ConfigureAwait(false);
+            // What the store said of a fill while the tool worked (D11): added to the reply where the file is then saved,
+            // and so holds what was filled. A command that only reads leaves the file as it was, so "remembered now" would
+            // be untrue of it: what it says instead is SaveIfEdited's one note, that the places are this reply's alone.
+            var notes = new List<string>();
+            void Hear(string words)
+            {
+                lock (notes)
+                {
+                    notes.Add(words);
+                }
+            }
+
+            workspace.Noticed += Hear;
+            string said;
+            try
+            {
+                said = await work(workspace).ConfigureAwait(false);
+            }
+            finally
+            {
+                workspace.Noticed -= Hear;
+            }
+
+            lock (notes)
+            {
+                if (Edited(workspace, before) && notes.Count > 0)
+                {
+                    said = $"{said.TrimEnd()}\n{string.Join("\n", notes.Select(n => "NOTE " + n))}";
+                }
+            }
+
             return (said, await SaveIfEdited(path, workspace, before, cancellationToken).ConfigureAwait(false));
         }
         catch (SwarfFaultException e) when (e.File is null)
@@ -90,7 +120,7 @@ public static class GraphFiles
         var unset = Selectors.All(before).Count(found => found.Selector.IsOwed);
         // Sketches whose model edges have no place stored (D11): owed their snapshot, filled as a selector is.
         var undrawn = Core.Sketching.Snapshot.Owing(before).Count();
-        if (workspace.State.CanUndo || !ReferenceEquals(before, after) && unset == 0 && undrawn == 0)
+        if (Edited(workspace, before))
         {
             // Edited; or changed with nothing to fill, which no read does: saved, as any change always was, never dropped.
             // What was filled is saved with it, and said, as the edit's own words don't say it.
@@ -120,12 +150,14 @@ public static class GraphFiles
         var filled = unset - still;
         var notes = new List<string>();
         var stillUndrawn = Core.Sketching.Snapshot.Owing(after).Count();
-        var drawn = undrawn - stillUndrawn;
+        var drawnNames = Core.Sketching.Snapshot.Owing(before).Select(k => k.Id).Where(id => after.Find(id) is { Node: var k } && !Core.Sketching.Snapshot.Owes(k))
+            .Select(id => Telling.Name(after, id)).ToList();
+        var drawn = drawnNames.Count;
         if (drawn > 0)
         {
-            notes.Add($"NOTE {(drawn == 1 ? "1 sketch in this file holds" : $"{drawn} sketches in this file hold")} model edges with no place stored (where " +
-                      "they were when it was drawn). Where they are now is known here, and is what will be remembered once the file is next edited and saved; " +
-                      $"this command only reads, so the file still holds none, and until it does a change to the model can't be followed surely from {(drawn == 1 ? "it" : "them")}.");
+            notes.Add($"NOTE {(drawn == 1 ? "1 sketch in this file" : $"{drawn} sketches in this file")} ({string.Join(", ", drawnNames)}) " +
+                      $"{(drawn == 1 ? "holds" : "hold")} model edges with no place stored. Where they are was worked out for this reply and is not in the file, " +
+                      "as this command only reads: an editing command, or opening the file in Swarf and saving it, stores them.");
         }
 
         if (stillUndrawn > 0)
@@ -153,6 +185,12 @@ public static class GraphFiles
 
         return string.Join("\n", notes);
     }
+
+    // Whether the tool edited what it worked on, so the file is saved: an undo step, or a change with nothing to fill, which
+    // no read makes.
+    private static bool Edited(FileWorkspace workspace, Graph before) =>
+        workspace.State.CanUndo ||
+        !ReferenceEquals(before, workspace.State.Graph) && !Selectors.All(before).Any(found => found.Selector.IsOwed) && !Core.Sketching.Snapshot.Owing(before).Any();
 
     /// <summary>Written beside the file and moved over it, so a failure halfway never leaves half a graph (and a watching
     /// Swarf sees one change).</summary>

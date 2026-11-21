@@ -56,10 +56,13 @@ public sealed class SnapshotOnTheCommandLineTests : IDisposable
         foreach (var read in new[] { "check", "show" })
         {
             var said = await Program.Run([read, path], Path.Combine(_folder, "data"));
-            Assert.Contains("NOTE 1 sketch in this file holds model edges with no place stored", said);
-            // The fill made in memory during the call, said in the store's own words (the app's message bar's).
-            Assert.Contains("NOTE " + State.AppStore.SnapshotsFilled(["holes"]), said);
-            Assert.Contains("this command only reads, so the file still holds none", said);
+            // One note, true for a command that only reads: what was worked out for the reply isn't in the file, and what
+            // stores it. Not the store's "remembered now", which would say the opposite two lines before it (the review).
+            Assert.Contains("NOTE 1 sketch in this file (holes) holds model edges with no place stored. Where they are was worked out for this " +
+                            "reply and is not in the file, as this command only reads: an editing command, or opening the file in Swarf and saving it, " +
+                            "stores them.", said);
+            Assert.DoesNotContain(State.AppStore.SnapshotsFilled(["holes"]), said);
+            Assert.Single(said.Split('\n'), l => l.Contains("model edges", StringComparison.Ordinal));
             Assert.Equal(text, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         }
 
