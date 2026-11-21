@@ -112,5 +112,12 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   needs faces. Points are for holes; draw the outline in a sketch of its own, or in the same sketch beside the points.
 - **"… has points (where holes go), which Join can't take":** Join, Cut and Intersect of sketches and Round corners work on faces
   alone. Make the points construction (`point p (10, 5) construction`), or keep them in a sketch of their own.
+- **"The counterbore is … mm deep, and reaches the far side of the target":** the part is thinner than the head's
+  seat, so the hole would be a plain hole as wide as the head. Make the part as thick as the message says, choose a
+  smaller Size, or choose Kind Plain. (A countersink says the same where its cone reaches the far side.)
+- **"… leave less than 1 mm of the target under the screw's head":** the shoulder the head sits on is thin, and may
+  break when the screw is tightened. Make the part thicker, as the message says, or choose a smaller Size.
+- **"The counterbore of hole 1 reaches past the side of the target":** the head is too near an edge, and would
+  overhang it. Move the point in, at least the head's radius from every edge, or choose a smaller Size.
 
 For a row or a ring of identical holes without a sketch, see [a row or a ring of holes](/swarf/how-to/a-row-or-a-ring-of-holes/).
