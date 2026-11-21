@@ -292,16 +292,22 @@ public static class Crossings
     /// </summary>
     public static Notice Helper(IReadOnlyList<Crossing> crossings, IReadOnlySet<string> open)
     {
-        var helpers = crossings.SelectMany(c => new[] { c.A, c.B }).Where(open.Contains).Distinct(StringComparer.Ordinal).ToList();
+        var helpers = Helpers(crossings, open);
         var them = helpers.Count == 1 ? $"{helpers[0]} is an open curve" : $"{string.Join(" and ", helpers)} are open curves";
         return new Notice(Code, $"Curves of the sketch cross where they aren't joined: {Listed(crossings)}. {them}, enclosing nothing, so the faces are as " +
                                 "drawn, and the open curves are kept beside them.")
         {
-            Try = $"If {(helpers.Count == 1 ? "it's a helper line" : "they're helper lines")}, make {(helpers.Count == 1 ? "it" : "them")} Construction (select " +
-                  "and choose Construction), and this goes. If meant to be part of an outline, join the ends to it.",
+            // Construction is offered with exactly one thing selected (SketchCommands.Offers), so two helpers are made so one at a time.
+            Try = helpers.Count == 1
+                ? "If it's a helper line, make it Construction (select it and choose Construction), and this goes. If meant to be part of an outline, join the ends to it."
+                : "If they're helper lines, make them Construction (select each and choose Construction), and this goes. If meant to be part of an outline, join the ends to it.",
             Where = Places(crossings.SelectMany(c => new[] { c.A, c.B })),
         };
     }
+
+    /// <summary>The open curves <see cref="Helper"/> names: those among the crossing curves that enclose nothing.</summary>
+    public static IReadOnlyList<string> Helpers(IReadOnlyList<Crossing> crossings, IReadOnlySet<string> open) =>
+        [.. crossings.SelectMany(c => new[] { c.A, c.B }).Where(open.Contains).Distinct(StringComparer.Ordinal)];
 
     /// <summary>
     /// The one warning for a sketch with curves and no face where one looks meant: each way its curves fail to close, with

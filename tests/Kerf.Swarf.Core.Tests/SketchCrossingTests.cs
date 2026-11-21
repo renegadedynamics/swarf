@@ -108,11 +108,39 @@ public sealed class SketchCrossingTests
         Assert.Equal("Curves of the sketch cross where they aren't joined: h crosses v at (0 mm, 0 mm). h and v are open curves, enclosing nothing, so " +
                      "the faces are as drawn, and the open curves are kept beside them.", said.Message);
         Assert.DoesNotContain("between the crossings", said.Message, StringComparison.Ordinal);
-        Assert.StartsWith("If they're helper lines, make them Construction", said.Try, StringComparison.Ordinal);
+        // Construction is offered for one thing selected at a time, so two are made so each in turn.
+        Assert.StartsWith("If they're helper lines, make them Construction (select each and choose Construction)", said.Try, StringComparison.Ordinal);
+        // Said once, by Swarf: Kerf's own warning that the same open curves enclose nothing isn't said beside it.
+        Assert.Null(Said(sketch, EncloseNothing));
 
         // The advice followed: helpers made construction say nothing of crossing.
         var helpers = await Sketched(Marked.Replace("(2, 0)\n", "(2, 0) construction\n", StringComparison.Ordinal).Replace("(0, 2)\n", "(0, 2) construction\n", StringComparison.Ordinal));
         Assert.Null(Said(helpers, Crossings.Code));
+    }
+
+    // Kerf's code for curves that enclose nothing (MakeRegions' warning).
+    private const string EncloseNothing = "modeling.curves-enclose-nothing";
+
+    [Fact]
+    public async Task A_line_poking_into_a_rectangle_is_said_once_as_a_helper_line_to_make_construction()
+    {
+        var sketch = await Sketched(Core.Sketching.Drawing.Rectangle + "\nline poke (-10, 10) (10, 10)\nfix poke\n");
+        var said = Said(sketch, Crossings.Code)!;
+        Assert.Contains("poke is an open curve", said.Message, StringComparison.Ordinal);
+        Assert.StartsWith("If it's a helper line, make it Construction (select it and choose Construction)", said.Try, StringComparison.Ordinal);
+        Assert.Null(Said(sketch, EncloseNothing));
+    }
+
+    [Fact]
+    public async Task An_open_line_beside_a_rectangle_crossing_nothing_says_kerfs_warning_with_what_to_do()
+    {
+        // Nothing crosses, so Swarf's warning isn't said, and Kerf's that the line encloses nothing stands: with advice.
+        var sketch = await Sketched(Core.Sketching.Drawing.Rectangle + "\nline stray (60, 0) (80, 10)\nfix stray\n");
+        Assert.Null(Said(sketch, Crossings.Code));
+        var said = Said(sketch, EncloseNothing)!;
+        Assert.Equal("Some of the sketch's curves enclose nothing, so they make no face.", said.Message);
+        Assert.Contains("make it Construction (select it and choose Construction)", said.Try, StringComparison.Ordinal);
+        Assert.Contains("close the outline", said.Try, StringComparison.Ordinal);
     }
 
     [Fact]

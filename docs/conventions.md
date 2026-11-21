@@ -3041,7 +3041,8 @@ same day): **quiet faults around sketches made loud.**
   or a Number of that name; a rename is refused to the name an unnamed node goes by in the drawing (`circle_…`). The
   palette's geometry has no name and goes by its node (`circle_…`), unique by its id; duplicate and paste give a copy
   the next free name, as before. **A shape the sketch won't take is never dropped in silence:** "Nothing was drawn: …"
-  says what and why. **A file:** the graph accepts two nodes whose names differ only by case (its reader and
+  says what and why; nor is a join found when a dragged point is let go: the move is kept, and "Moved, but not
+  joined: …" says why (21 November 2026). **A file:** the graph accepts two nodes whose names differ only by case (its reader and
   `GraphCheck` refuse neither, and its own lookups find the nearest, ignoring case), so a sketch read from a file does
   too, solving as before, its lookups exact; Swarf itself never makes such a pair, nor renames to one. **Two of exactly
   one name in a sketch are its error** (`swarf.drawing`, at the later node: "Two things in the sketch are called a, so
@@ -3058,7 +3059,11 @@ same day): **quiet faults around sketches made loud.**
   curves apart; make a helper line Construction; or trim away the piece not wanted (Trim, X). No tool splits a curve at
   a crossing, so that isn't offered. **Where every crossing is with an open curve and the faces are as drawn** (two
   short lines crossed at a circle's centre: the faces worked out without the open curves are the same), it says so,
-  never that the faces changed, and offers Construction, which, followed, clears it. **What counts:** two of the
+  never that the faces changed, and offers Construction (for two or more, "select each": Construction is offered with one
+  thing selected), which, followed, clears it. Kerf's own warning that those open curves enclose nothing
+  (`modeling.curves-enclose-nothing`) isn't said beside it, matched by its code and the curves it names, never its words
+  (21 November 2026); where Kerf's stands alone (an open line crossing nothing), it carries Swarf's advice: make it
+  Construction, or close the outline. **What counts:** two of the
   profile's lines, circles and arcs crossing at a point that is an end of neither, worked out from the solve.
   **Construction doesn't count**, nor do model edges, which are never faces. **Touching doesn't count** here: a
   tangency, or an end lying on another curve, leaves the faces as drawn where there are faces. Curves lying along one
