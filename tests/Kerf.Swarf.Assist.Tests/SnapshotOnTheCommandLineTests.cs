@@ -57,13 +57,18 @@ public sealed class SnapshotOnTheCommandLineTests : IDisposable
         {
             var said = await Program.Run([read, path], Path.Combine(_folder, "data"));
             Assert.Contains("NOTE 1 sketch in this file holds model edges with no place stored", said);
+            // The fill made in memory during the call, said in the store's own words (the app's message bar's).
+            Assert.Contains("NOTE " + State.AppStore.SnapshotsFilled(["holes"]), said);
             Assert.Contains("this command only reads, so the file still holds none", said);
             Assert.Equal(text, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         }
 
         // An edit saves it: the snapshot is the file's as it was opened (the left edge at x = −30), though the edit made
         // the plate 30 long; so the hole, read back and worked out, is followed to 10 mm inside the left edge, at x = −5.
-        await Program.Run(["set", path, "plate", "length=30 mm"], Path.Combine(_folder, "data"));
+        var set = await Program.Run(["set", path, "plate", "length=30 mm"], Path.Combine(_folder, "data"));
+        // The reply says what the file gained besides the edit: the fill, and that the file now holds it.
+        Assert.Contains("NOTE " + State.AppStore.SnapshotsFilled(["holes"]), set);
+        Assert.Contains("NOTE The file now also holds where the model edges of 1 sketch are", set);
         var saved = GraphFile.Read(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
         Assert.False(Snapshot.Owes(Sketch(saved)));
         var left = SketchNodes.NodesOf(Sketch(saved)).Single(n => n.Name == "left");

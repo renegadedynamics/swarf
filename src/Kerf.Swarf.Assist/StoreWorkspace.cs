@@ -21,6 +21,12 @@ public sealed class StoreWorkspace(AppStore store, Action<Action> onUi, Func<IPr
     // The state is immutable, so reading it from the assistant's thread is safe; changing it is the UI thread's.
     public AppState State => store.State;
 
+    public event Action<string>? Noticed
+    {
+        add => store.Noticed += value;
+        remove => store.Noticed -= value;
+    }
+
     public void Apply(Func<AppState, AppState> command)
     {
         // The fault is caught and said on the UI thread, by the store; it is thrown here, on the assistant's own thread,

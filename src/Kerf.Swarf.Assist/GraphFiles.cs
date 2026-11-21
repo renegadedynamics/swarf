@@ -56,7 +56,7 @@ public static class GraphFiles
         {
             var workspace = open(graph, Path.GetFileName(path));
             var before = workspace.State.Graph;
-            var said = await work(workspace).ConfigureAwait(false);
+            var said = await AssistantTools.Noting(workspace, () => work(workspace)).ConfigureAwait(false);
             return (said, await SaveIfEdited(path, workspace, before, cancellationToken).ConfigureAwait(false));
         }
         catch (SwarfFaultException e) when (e.File is null)
@@ -93,8 +93,21 @@ public static class GraphFiles
         if (workspace.State.CanUndo || !ReferenceEquals(before, after) && unset == 0 && undrawn == 0)
         {
             // Edited; or changed with nothing to fill, which no read does: saved, as any change always was, never dropped.
+            // What was filled is saved with it, and said, as the edit's own words don't say it.
             await Save(path, after, cancellationToken).ConfigureAwait(false);
-            return null;
+            var (paidSelectors, paidSketches) = (unset - Selectors.All(after).Count(found => found.Selector.IsOwed), undrawn - Core.Sketching.Snapshot.Owing(after).Count());
+            var also = new List<string>();
+            if (paidSketches > 0)
+            {
+                also.Add($"where the model edges of {(paidSketches == 1 ? "1 sketch" : $"{paidSketches} sketches")} are, with {(paidSketches == 1 ? "its" : "their")} drawing as it solves");
+            }
+
+            if (paidSelectors > 0)
+            {
+                also.Add($"what {(paidSelectors == 1 ? "1 selector" : $"{paidSelectors} selectors")} select{(paidSelectors == 1 ? "s" : "")}");
+            }
+
+            return also.Count == 0 ? null : $"NOTE The file now also holds {string.Join(", and ", also)}, which it held nothing of: remembered as the graph was worked out, not edited.";
         }
 
         if (unset == 0 && undrawn == 0)

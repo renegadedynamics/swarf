@@ -94,6 +94,45 @@ public static class Snapshot
         return filled;
     }
 
+    /// <summary>
+    /// Whether <paramref name="copy"/> is a copy of <paramref name="original"/> made while it owed its snapshot (a sketch
+    /// duplicated or pasted): another sketch holding the same drawing, node for node in its block's order, each with the
+    /// positions the original's has, and each model edge's selector the same selector, by what it is owed
+    /// (<see cref="Selector.Owed"/>, which a copy keeps). Such a copy takes its original's answer, as a selector's does
+    /// (D6), rather than being paid by its own, later graph.
+    /// </summary>
+    public static bool Copies(Node original, Node copy)
+    {
+        var (a, b) = (Geometry(original), Geometry(copy));
+        return original.Id != copy.Id && a.Count == b.Count && a.Count > 0 &&
+               a.Zip(b).All(p => SamePositions(p.First, p.Second) &&
+                                 (!ModelEdges.Is(p.First) || p.First.Arguments.GetValueOrDefault(ModelEdges.Of) is Selector x &&
+                                  p.Second.Arguments.GetValueOrDefault(ModelEdges.Of) is Selector y && ReferenceEquals(x.Owed, y.Owed) &&
+                                  Literals.Same(x.Of, y.Of)));
+    }
+
+    /// <summary>The snapshot paid for <paramref name="drawn"/> carried onto a copy of it (<see cref="Copies"/>): each of the
+    /// copy's nodes given the positions its counterpart, by order, has in the snapshot. Null where the copy isn't one.</summary>
+    public static Node? Translated(Node snapshot, Node drawn, Node copy)
+    {
+        if (!Copies(drawn, copy))
+        {
+            return null;
+        }
+
+        var paid = SketchNodes.NodesOf(snapshot).Where(SketchNodes.IsGeometry).ToDictionary(n => n.Id);
+        var counterpart = Geometry(copy).Zip(Geometry(drawn)).ToDictionary(p => p.First.Id, p => p.Second.Id);
+        if (!counterpart.Values.All(paid.ContainsKey))
+        {
+            return null;
+        }
+
+        var nodes = SketchNodes.NodesOf(copy).Select(n => SketchNodes.IsGeometry(n) ? WithPositions(n, paid[counterpart[n.Id]]) : n).ToSchematiqList();
+        return copy.WithBlock(SketchNodes.Nodes, nodes);
+    }
+
+    private static List<Node> Geometry(Node sketch) => [.. SketchNodes.NodesOf(sketch).Where(SketchNodes.IsGeometry)];
+
     // A geometry's or model edge's arguments that say where it is: all but its selector and whether it is construction.
     private static bool Positional(string name) => name is not (ModelEdges.Of or "construction");
 

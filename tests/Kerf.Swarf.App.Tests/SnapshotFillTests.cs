@@ -197,4 +197,97 @@ public sealed class SnapshotFillTests
         // Filled again, nothing changes: it is owed nothing.
         Assert.Same(filled, await Sel.Filled(filled));
     }
+
+    // ----- After the review (21 November 2026): the fill is said, once, where it happens; a copy takes its original's answer
+
+    [Fact]
+    public async Task A_fill_is_said_once_naming_the_sketch_and_never_on_the_node()
+    {
+        // The review's case: the kept file with the plate made 30 long in the file before anything worked it out. With
+        // nothing stored there is no knowing it was drawn against the 60-long plate, so the one solve puts the hole at
+        // (−25, −5), outside the plate, and that is what is remembered: the fill takes the drawing at its word, so it is
+        // said, once, for the maker to look, and never as a warning on the node, which would outlast its truth.
+        var graph = Unfilled();
+        graph = graph.Replace(graph.Nodes[0].WithArgument("length", Mm(30)));
+        var store = new PumpedStore();
+        var said = new List<string>();
+        store.Store.Noticed += said.Add;
+        store.Dispatch(_ => Commands.Opened(graph, "sketch-with-model-edges.swarf"));
+        await store.Settle();
+        var s = store.State;
+        Assert.Equal(-25, Centre(s).X, 6);
+        var name = Telling.Name(s.Graph, Sketch(s.Graph).Id);
+        Assert.Equal(AppStore.SnapshotsFilled([name]), Assert.Single(said));
+        Assert.StartsWith($"{name} had model edges with no remembered place", said[0], StringComparison.Ordinal);
+        Assert.False(s.Dirty);
+        Assert.False(SaysNotRemembered(s.ResultOf(Sketch(s.Graph).Id)));
+
+        // Never said again for the same sketch, whatever is worked out after.
+        store.Dispatch(state => Length(state, 60));
+        await store.Settle();
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        Assert.Single(said);
+    }
+
+    [Fact]
+    public async Task A_copy_made_before_its_originals_fill_takes_the_originals_answer()
+    {
+        // The plate made 30 long and the sketch duplicated before the answer to the file as opened has arrived: the copy
+        // is the same drawing of the same model edges (their selectors the same selectors), so, as a selector's copy does,
+        // it takes its original's answer, from the 60-long plate's moment, and both holes are at x = −5. (Owed by its own
+        // graph, the copy was stored at −25, outside the plate, in silence.)
+        var store = Open(Unfilled());
+        var sketch = Sketch(store.State.Graph).Id;
+        store.Dispatch(s => Length(s, 30));
+        store.Dispatch(s => Commands.Duplicate(s, Registry.Default, sketch));
+        await store.Settle();
+        var s = store.State;
+        var sketches = s.Graph.Nodes.Where(n => n.Operation == Flow.Sketch).ToList();
+        Assert.Equal(2, sketches.Count);
+        foreach (var k in sketches)
+        {
+            Assert.False(Snapshot.Owes(k));
+            var left = SketchNodes.NodesOf(k).Single(n => n.Name == "left");
+            Assert.Equal(-30, ModelEdges.Projection.Stored(left)!.Points[0].X, 9);
+            var hole = SketchNodes.NodesOf(k).Single(n => n.Name == "hole");
+            Assert.Equal(-5, ((VectorValue)Assert.IsType<GroupValue>(s.ResultOf(hole.Id)).Named["center"]).X, 6);
+        }
+
+        Assert.Equal(0, store.Store.Queued);
+    }
+
+    [Theory]
+    [InlineData("palette")]
+    [InlineData("duplicate")]
+    [InlineData("paste")]
+    public async Task A_second_model_edge_comes_into_a_sketch_that_holds_model_edges(string how)
+    {
+        // Through the net under every edit (InStep): a model edge added from the palette, a model edge duplicated, or one
+        // pasted into the sketch. The sketch's snapshot is brought up to date and the new edge laid over it; nothing is
+        // refused for it, as a new edge with nothing held to it yet has nothing to be out of step with.
+        var store = Open(Unfilled());
+        await store.Settle();
+        var front = Inside(store.State.Graph, "front");
+        var refusals = new List<string>();
+        store.Store.Refused += refusals.Add;
+        var before = SketchNodes.NodesOf(Sketch(store.State.Graph)).Count(ModelEdges.Is);
+        switch (how)
+        {
+            case "palette":
+                store.Dispatch(s => Commands.AddNode(Commands.Select(s, front.Id), Registry.Default, ModelEdges.Operation));
+                break;
+            case "duplicate":
+                store.Dispatch(s => Commands.Duplicate(s, Registry.Default, front.Id));
+                break;
+            default:
+                store.Dispatch(s => Commands.Paste(Commands.Select(s, front.Id), Registry.Default, Clip.Of(s.Graph, front.Id)!).State);
+                break;
+        }
+
+        await store.Settle();
+        Assert.Empty(refusals);
+        Assert.Equal(before + 1, SketchNodes.NodesOf(Sketch(store.State.Graph)).Count(ModelEdges.Is));
+        Assert.Equal(-20, Centre(store.State).X, 6); // the sketch still where it was
+    }
 }

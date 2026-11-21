@@ -329,7 +329,7 @@ public static class McpTools
             if (file is null)
             {
                 var workspace = live() ?? throw new AssistException("Swarf isn't open, so there's no open graph: give a .swarf file as `file` (new_graph makes one).");
-                return Text(await work(new AssistantTools(workspace)).ConfigureAwait(false));
+                return Text(await AssistantTools.Noting(workspace, () => work(new AssistantTools(workspace))).ConfigureAwait(false));
             }
 
             // Saved if the tool edited it; a tool that only reads never writes the file, and says what it left (D6). A fault
