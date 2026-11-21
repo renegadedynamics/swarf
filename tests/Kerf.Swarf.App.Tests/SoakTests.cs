@@ -996,8 +996,12 @@ public sealed class SoakTests
         foreach (var model in all)
         {
             var holding = rows.Where(r => r.Model == model.Name && r.Held.Length > 0).ToList();
-            var wrong = holding.Count(r => r.Held != "held");
-            var held = holding.Count == 0 ? "—" : wrong == 0 ? $"right at all {holding.Count}" : $"WRONG at {wrong} of {holding.Count}";
+            // A sketch that didn't solve holds nothing anywhere: counted apart, as its error already says so.
+            var unsolved = holding.Count(r => r.Held != "held" && r.Held.Contains("not solved", StringComparison.Ordinal));
+            var wrong = holding.Count(r => r.Held != "held") - unsolved;
+            var held = holding.Count == 0 ? "—"
+                : (wrong == 0 ? $"right at all {holding.Count - unsolved} solved" : $"WRONG at {wrong} of {holding.Count - unsolved} solved") +
+                  (unsolved > 0 ? $", {unsolved} not solved" : "");
             report.Append(Invariant, $"| {model.Name} | {string.Join(" | ", classes.Select(c => rows.Count(r => r.Model == model.Name && r.Class == c)))} | {held} |\n");
         }
 
