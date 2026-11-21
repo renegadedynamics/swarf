@@ -208,9 +208,9 @@ public sealed partial class SketchInput
     private static Notice Stop(SketchFollow.Trouble stopped) =>
         new(stopped.Code, stopped.Words + ".")
         {
-            Try = "Open the sketch and edit it (any edit: a drag, a value typed): that solves it afresh, in one go, against the model as it now is, and stores " +
-                  "it so. Then look at where everything landed, as what is held to a model edge may have landed on another side of it or at its other end, and " +
-                  "put right what isn't where it was meant to be.",
+            Try = "Open the sketch and draw, add or delete something, or type a value: that edit solves it afresh, " +
+                  "in one go, against the model as it now is, and stores it so. Then look at where everything landed, as what is held to a model edge may have " +
+                  "landed on another side of it or at its other end, and put right what isn't where it was meant to be.",
             Where = [.. stopped.Geometry.Select(Explain.Sketch)],
             Detail = stopped.Detail,
         };

@@ -431,6 +431,8 @@ public sealed class ModelEdgeStateTests
         Assert.Equal(SketchCommands.NotDragged, store.State.Sketching!.Said!.Text);
         Assert.True(store.State.Sketching.Said.Problem);
         Assert.StartsWith("Nothing was dragged: the sketch doesn't solve as it now is", SketchCommands.NotDragged, StringComparison.Ordinal);
+        // It points where the sketch's error points: an edit that solves it afresh, drawing, typing a value, adding or deleting.
+        Assert.Contains("solves it afresh against the model as it now is", SketchCommands.NotDragged, StringComparison.Ordinal);
     }
 
     [Fact]

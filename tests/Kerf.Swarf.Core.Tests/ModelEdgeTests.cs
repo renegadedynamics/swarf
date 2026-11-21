@@ -480,7 +480,7 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(30)), pegs));
         Near(-23.481, -19.330, 0, Round(Centre(results[pegs.Id], "peg")));
         Quiet(results[pegs.Id], BuiltIn.SelectionChanged);
-        Solved("bar turned 30°", results, pegs, 26);
+        Solved("bar turned 30°", results, pegs, 25);
     }
 
     [Fact]
@@ -493,7 +493,7 @@ public sealed class ModelEdgeTests
         var (bar, turned, pegs, side) = await PegOnABar(60, 10);
         var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(60)), pegs));
         Near(-10.670, -28.481, 0, Round(Centre(results[pegs.Id], "peg")));
-        Solved("bar turned 60°", results, pegs, 41);
+        Solved("bar turned 60°", results, pegs, 33);
         var said = Assert.Single(results[side.Id].Warnings, w => w.Code == ModelEdges.TurnedFar);
         Assert.Equal("side has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places: side.start is taken " +
                      "as the end that keeps it running within a quarter turn of the way it ran then, and its sides are named by that way, so anything held to " +
@@ -761,7 +761,7 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 30, 40);
         Near(-5, -24.495, 10, Round(Centre(results[sketch.Id], "hole")));
         Quiet(results[sketch.Id]);
-        Solved("10 from left and 25 from origin shrunk", results, sketch, 40);
+        Solved("10 from left and 25 from origin shrunk", results, sketch, 30);
     }
 
     [Fact]
@@ -916,6 +916,26 @@ public sealed class ModelEdgeTests
         Solved($"near answers {name}", results, on, most);
     }
 
+    public static TheoryData<double> Narrower => [29, 28, 27, 26, 25, 24, 22];
+
+    [Theory]
+    [MemberData(nameof(Narrower))]
+    public async Task An_arc_whose_end_passes_over_its_start_as_the_plate_narrows_says_so_at_every_width(double width)
+    {
+        // The check of the fifth round's fault 1. About a centre fixed at (0, 0), radius 10, its start level at (10, 0), closed
+        // by a chord, its end 15 mm above the front edge: on the 40 plate at (8.660, −5), sweeping 330°. Made narrower, the front
+        // at −width/2, the end at (√(100 − y²), y), y = 15 − width/2, the sweep a few degrees: the end went past the start. At
+        // every width the same: followed there, and said, never an error at some widths and a silent sliver at others.
+        var (plate, sketch) = await DrawnOnAPlate([("front", TopFront)],
+            "arc a (0, 0) (10, 0) (8.66, -5)", "line c (8.66, -5) (10, 0)", "coincident c.start a.end", "coincident c.end a.start",
+            "fix a.center at (0, 0)", "radius a = 10 mm", "horizontal a.start a.center", "distance a.end front = 15 mm");
+        var results = await Sized(plate, sketch, 60, width);
+        var y = 15 - width / 2;
+        Near(Math.Sqrt(100 - y * y), y, 10, At(results[sketch.Id], "a", "end"));
+        var said = Assert.Single(results[sketch.Id].Warnings, w => w.Code == ConstrainedSketches.FollowFlipped);
+        Assert.Contains("its end went past its start", said.Message, StringComparison.Ordinal);
+    }
+
     // ----- The values follow with the edges (the fifth review's fault 2): one change, one path
 
     /// <summary>A plate whose length is the number L, a sketch on its top holding its left, front and right top edges and
@@ -997,7 +1017,7 @@ public sealed class ModelEdgeTests
         Near(-40, -30, 10, At(results[sketch.Id], "s", "start"));
         Near(-31.340, -35, 10, Round(At(results[sketch.Id], "s", "end")));
         Quiet(results[sketch.Id]);
-        Solved("30° typed −30° as the plate grows", results, turned!, 35);
+        Solved("30° typed −30° as the plate grows", results, turned!, 27);
     }
 
     // The hole 10 mm right of an edge at x = −30 (stored so) that is now at x = 270, as the solve is given it: the edge a
@@ -1084,6 +1104,9 @@ public sealed class ModelEdgeTests
         Assert.Equal(code, error.Code);
         Assert.StartsWith(start, error.Message, StringComparison.Ordinal);
         Assert.Contains("Open the sketch", error.Try, StringComparison.Ordinal);
+        // Only what works there: a drag is refused in a sketch that doesn't solve, so it isn't offered.
+        Assert.DoesNotContain("drag", error.Try, StringComparison.Ordinal);
+        Assert.Contains("draw", error.Try, StringComparison.Ordinal);
         foreach (var name in names)
         {
             Assert.Contains(error.Where, w => w.Description == name);

@@ -102,11 +102,11 @@ public sealed class SketchFollowTests
     {
         // degrees, the centre turned about, then a slide, and the most solves stated; the centres the plate's, its corner,
         // (500, 300), and (500, 0), 500 mm from it.
-        { 30, 0, 0, 0, 0, 33 }, { -30, 0, 0, 0, 0, 33 }, { 60, 0, 0, 0, 0, 49 }, { 89, 0, 0, 0, 0, 78 },
-        { 30, -30, -20, 0, 0, 34 }, { -30, -30, -20, 0, 0, 34 }, { 60, -30, -20, 0, 0, 50 }, { 89, -30, -20, 0, 0, 78 },
-        { 30, 500, 300, 0, 0, 37 }, { -30, 500, 300, 0, 0, 37 }, { 60, 500, 300, 0, 0, 53 }, { 89, 500, 300, 0, 0, 82 },
-        { 30, 500, 0, 0, 0, 37 }, { -30, 500, 0, 0, 0, 37 }, { 60, 500, 0, 0, 0, 53 }, { 89, 500, 0, 0, 0, 81 },
-        { 0, 0, 0, 1000, 3000, 28 },
+        { 30, 0, 0, 0, 0, 26 }, { -30, 0, 0, 0, 0, 26 }, { 60, 0, 0, 0, 0, 34 }, { 89, 0, 0, 0, 0, 47 },
+        { 30, -30, -20, 0, 0, 27 }, { -30, -30, -20, 0, 0, 27 }, { 60, -30, -20, 0, 0, 35 }, { 89, -30, -20, 0, 0, 47 },
+        { 30, 500, 300, 0, 0, 30 }, { -30, 500, 300, 0, 0, 30 }, { 60, 500, 300, 0, 0, 38 }, { 89, 500, 300, 0, 0, 51 },
+        { 30, 500, 0, 0, 0, 30 }, { -30, 500, 0, 0, 0, 30 }, { 60, 500, 0, 0, 0, 38 }, { 89, 500, 0, 0, 0, 50 },
+        { 0, 0, 0, 1000, 3000, 29 },
     };
 
     [Theory]
@@ -130,17 +130,23 @@ public sealed class SketchFollowTests
     {
         // name, degrees, the centre turned or grown about, the slide, the scale, and the most solves stated.
         { "moved 300", 0, 0, 0, 300, 0, 1, 26 },
-        { "moved 3,000", 0, 0, 0, 3000, 0, 1, 28 },
-        { "moved 30,000", 0, 0, 0, 30000, 0, 1, 28 },
+        { "moved 3,000", 0, 0, 0, 3000, 0, 1, 29 },
+        { "moved 30,000", 0, 0, 0, 30000, 0, 1, 33 },
         { "grown tenfold", 0, 0, 0, 0, 0, 10, 26 },
-        { "grown a hundredfold", 0, 0, 0, 0, 0, 100, 28 },
+        { "grown a hundredfold", 0, 0, 0, 0, 0, 100, 30 },
         { "shrunk to a tenth", 0, 0, 0, 0, 0, 0.1, 23 },
-        { "turned 30° about the centre", 30, 0, 0, 0, 0, 1, 33 },
-        { "turned 60° about the centre", 60, 0, 0, 0, 0, 1, 49 },
-        { "turned 89° about the centre", 89, 0, 0, 0, 0, 1, 69 },
-        { "turned 30° about (500, 300)", 30, 500, 300, 0, 0, 1, 37 },
-        { "turned 60° about (500, 300)", 60, 500, 300, 0, 0, 1, 53 },
-        { "turned 89° about (500, 300)", 89, 500, 300, 0, 0, 1, 73 },
+        { "turned 30° about the centre", 30, 0, 0, 0, 0, 1, 26 },
+        { "turned 60° about the centre", 60, 0, 0, 0, 0, 1, 34 },
+        { "turned 89° about the centre", 89, 0, 0, 0, 0, 1, 47 },
+        { "turned 30° about (500, 300)", 30, 500, 300, 0, 0, 1, 30 },
+        { "turned 60° about (500, 300)", 60, 500, 300, 0, 0, 1, 38 },
+        { "turned 89° about (500, 300)", 89, 500, 300, 0, 0, 1, 51 },
+        // The check of the fifth round's fault 4: size must not matter.
+        { "moved 84 m", 0, 0, 0, 84000, 0, 1, 34 },
+        { "moved 1 km", 0, 0, 0, 1e6, 0, 1, 38 },
+        { "made 170,000 long and wide", 0, 0, 0, 0, 0, 170000.0 / 60, 34 },
+        { "made 500 m long and wide and turned 30°", 30, 0, 0, 0, 0, 500000.0 / 60, 94 },
+        { "turned 30° about (500,000, 0)", 30, 500000, 0, 0, 0, 1, 40 },
     };
 
     [Theory]
@@ -164,7 +170,7 @@ public sealed class SketchFollowTests
         // 0.5 mm in from each edge, radius 0.05: at (−29.5, −19.5); the plate moved 3,000 along x, at (2970.5, −19.5).
         var sketch = OnThePlate(0, new(0, 0), new(3000, 0), s => s
             .Circle("h", new(-29.5, -19.5), 0.05).Distance("d1", "h.center", "left", 0.5).Distance("d2", "h.center", "front", 0.5).Radius("r1", "h", 0.05));
-        Near(new(2970.5, -19.5), Quietly(sketch, "radius 0.05 moved 3,000", 28).Position("h.center"), "the small hole");
+        Near(new(2970.5, -19.5), Quietly(sketch, "radius 0.05 moved 3,000", 29).Position("h.center"), "the small hole");
     }
 
     [Fact]
@@ -174,7 +180,7 @@ public sealed class SketchFollowTests
         // (2973, 0).
         var sketch = OnThePlate(0, new(0, 0), new(3000, 0), s => s
             .Circle("c", new(-27, 0), 3).Tangent("t1", "c", "left").Radius("r1", "c", 3).Horizontal("h1", "c.center", "origin"));
-        Near(new(2973, 0), Quietly(sketch, "tangent circle moved 3,000", 28).Position("c.center"), "the tangent circle");
+        Near(new(2973, 0), Quietly(sketch, "tangent circle moved 3,000", 29).Position("c.center"), "the tangent circle");
     }
 
     [Fact]
@@ -185,7 +191,7 @@ public sealed class SketchFollowTests
         var sketch = OnThePlate(60, new(0, 0), new(0, 0), s => s
             .Point("p", new(-25, -10)).Point("q", new(-35, -10))
             .Distance("d1", "p", "left", 5).Distance("d2", "p", "front", 10).Symmetric("s1", "p", "q", "left"));
-        var solved = Quietly(sketch, "symmetric about a turning edge", 49);
+        var solved = Quietly(sketch, "symmetric about a turning edge", 34);
         Near(Turned(new(-25, -10), 60, new(0, 0), new(0, 0)), solved.Position("p"), "p");
         Near(Turned(new(-35, -10), 60, new(0, 0), new(0, 0)), solved.Position("q"), "q");
     }
@@ -211,7 +217,7 @@ public sealed class SketchFollowTests
         var sketch = OnThePlate(0, new(0, 0), new(0.5, 0), s => s
             .Line("arm", pivot, new(-115.734, 50)).Point("a", new(-30, 0.5))
             .Fix("f1", "arm.start", pivot).Length("l1", "arm", 100).On("o1", "a", "arm").Distance("d1", "a", "arm.start", 1).On("o2", "a", "left"));
-        var solved = Quietly(sketch, "the lever", 57);
+        var solved = Quietly(sketch, "the lever", 34);
         var (ax, ay) = (-29.5 - pivot.X, Math.Sqrt(1 - (-29.5 - pivot.X) * (-29.5 - pivot.X)));
         Near(new(pivot.X + 100 * ax, 100 * ay), solved.Position("arm.end"), "the lever's end");
     }
@@ -225,7 +231,7 @@ public sealed class SketchFollowTests
         var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
             .Circle("rim", new(0, 0), 50).Reference("rim")
             .Line("t", new(100, 0), End(5)).Fix("f1", "t.start", new(100, 0)).Tangent("t1", "t", "rim").Length("l1", "t", 80);
-        var solved = Quietly(sketch, "the tangent line to a fast rim", 34, [new("rim", Center: new(0, 0), Radius: 5)]);
+        var solved = Quietly(sketch, "the tangent line to a fast rim", 26, [new("rim", Center: new(0, 0), Radius: 5)]);
         Near(End(50), solved.Position("t.end"), "the tangent line's end");
     }
 
@@ -250,7 +256,7 @@ public sealed class SketchFollowTests
         var sketch = AcrossTheLevel(s => s
             .Arc("a", new(0, 0), new(10, 0), new(-Math.Sqrt(75), 5))
             .Fix("f1", "a.center", new(0, 0)).Radius("r1", "a", 10).Horizontal("h1", "a.start", "a.center").On("o1", "a.end", "edge"));
-        var solved = Quietly(sketch, "the arc past a half turn", 73, FromAbove);
+        var solved = Quietly(sketch, "the arc past a half turn", 69, FromAbove);
         Near(new(-Math.Sqrt(75), -5), solved.Position("a.end"), "the arc's end");
         Near(new(10, 0), solved.Position("a.start"), "the arc's start");
     }
@@ -275,5 +281,93 @@ public sealed class SketchFollowTests
                      "sketch followed its model edges", said.Words);
         Assert.Equal(["a", "b"], said.Geometry);
         Assert.True(followed.Solves <= 68, $"{followed.Solves} solves");
+    }
+
+    // ----- The check of the fifth round (21 November 2026)
+
+    [Fact]
+    public void An_arc_whose_end_passes_over_its_start_is_followed_and_says_so()
+    {
+        // About a centre fixed at (0, 0), radius 10, its start held level at (10, 0), its end on the line y = k: drawn at k = −5
+        // with a sweep of 330°, its end at (8.660, −5); at k = 6 its end is at (8, 6), the sweep 36.87°: on the way the end went
+        // past the start, the sweep through a whole turn. Kerf's one-shot solve says it bulges the other way; following says
+        // so too, in its own words, where an arc only passing a half turn says nothing.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Line("edge", new(-50, 6), new(50, 6)).Reference("edge")
+            .Arc("a", new(0, 0), new(10, 0), new(Math.Sqrt(75), -5))
+            .Fix("f1", "a.center", new(0, 0)).Radius("r1", "a", 10).Horizontal("h1", "a.start", "a.center").On("o1", "a.end", "edge");
+        var followed = SketchFollow.Follow(sketch, [new("edge", Start: new(-50, -5), End: new(50, -5))]);
+        TestContext.Current.TestOutputHelper?.WriteLine($"the arc past its start: {followed.Solves} solves");
+        Assert.Null(followed.Stopped);
+        Near(new(8, 6), followed.Solved.Value.Position("a.end"), "the arc's end");
+        var said = Assert.Single(followed.Troubles);
+        Assert.Equal(SketchFollow.Flipped, said.Code);
+        Assert.Equal("a now sweeps 36.87°, where it was drawn sweeping 330°: its end went past its start, its sweep through a whole turn, as the sketch " +
+                     "followed its model edges", said.Words);
+        Assert.Equal(["a"], said.Geometry);
+        Assert.True(followed.Solves <= 93, $"{followed.Solves} solves");
+    }
+
+    [Fact]
+    public void A_corner_that_turns_because_the_maker_typed_its_angles_sign_is_no_news_of_following()
+    {
+        // a horizontal, 5 right of and 20 above left.start, 20 long; b joined at a's end, 10 long, at 30° to a as drawn, typed
+        // −30°; the left edge moved 0.01 mm. The corner turns the other way because the maker typed the angle's sign, as the
+        // angle passes 0°: nothing is said, and b ends at a's end plus 10 (cos 30°, −sin 30°).
+        var sketch = OnThePlate(0, new(0, 0), new(0.01, 0), s => s
+            .Line("a", new(-25, 0), new(-5, 0)).Line("b", new(-5, 0), new(-5 + 10 * Math.Cos(Math.PI / 6), 5))
+            .HorizontalDistance("hd", "left.start", "a.start", 5).VerticalDistance("vd", "left.start", "a.start", 20).Horizontal("h1", "a").Length("la", "a", 20)
+            .Coincident("c1", "a.end", "b.start").Length("lb", "b", 10).Angle("an", "a", "b", -30));
+        var solved = Quietly(sketch, "the corner typed the other way", 27);
+        Near(new(-4.99 + 10 * Math.Cos(Math.PI / 6), -5), solved.Position("b.end"), "b's end");
+    }
+
+    [Fact]
+    public void A_sketch_with_no_answer_of_its_own_where_its_edges_now_are_is_its_own_error_not_followings()
+    {
+        // A hole fixed at (−20, −10) and 10 mm from the left edge as drawn, its distance typed 12, while only the front edge
+        // moves (3 mm): the fix and the distance conflict whatever following does. The error is Kerf's, the sketch's own.
+        var sketch = OnThePlate(0, new(0, 0), new(0, 0), s => s
+            .Circle("h", new(-20, -10), 3).Fix("f", "h.center", new(-20, -10)).Distance("d1", "h.center", "left", 12).Radius("r1", "h", 3));
+        var front = sketch.Entities.Single(e => e.Id == "front");
+        var followed = SketchFollow.Follow(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("front", Start: new(-30, -23), End: new(30, -23))]);
+        Assert.Null(followed.Stopped);
+        Assert.False(followed.Solved.TryGetValue(out _));
+        Assert.Contains("conflict", followed.Solved.Error!.Message, StringComparison.Ordinal);
+        Assert.NotNull(front);
+
+        // A drawing that doesn't solve as stored (a line both horizontal and vertical): its own error, Kerf's.
+        var bad = OnThePlate(0, new(0, 0), new(5, 0), s => s.Line("l", new(-20, -10), new(-10, -5)).Horizontal("h1", "l").Vertical("v1", "l").Length("ll", "l", 10));
+        var own = SketchFollow.Follow(bad, Plate);
+        Assert.Null(own.Stopped);
+        Assert.False(own.Solved.TryGetValue(out _));
+    }
+
+    [Fact]
+    public void A_slot_Kerf_can_place_only_to_about_a_thousandth_follows_its_edges()
+    {
+        // Semicircular ends of radius 4, each arc's start held vertical over its centre, the top and bottom horizontal and
+        // tangent, the centres 10 mm in from the left and right edges, level with the origin: on the 60 plate (−20, 0) and
+        // (20, 0); Kerf places it only to within about 0.0013 mm (sketching.ambiguous). The plate made 30 long: (−5, 0) and
+        // (5, 0); 40 long: (−10, 0) and (10, 0); moved 0.01: each 0.01 along. Each follows, its trust allowing for how loosely
+        // Kerf places it, where every step was halved and none doubled until the bound.
+        ConstrainedSketch Slot(double half, double by) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("left", new(-half + by, -20), new(-half + by, 20)).Reference("left").Line("right", new(half + by, -20), new(half + by, 20)).Reference("right")
+            .Line("top", new(-20, 4), new(20, 4)).Arc("e2", new(20, 0), new(20, -4), new(20, 4)).Line("bottom", new(20, -4), new(-20, -4)).Arc("e1", new(-20, 0), new(-20, 4), new(-20, -4))
+            .Coincident("c1", "top.end", "e2.end").Coincident("c2", "e2.start", "bottom.start").Coincident("c3", "bottom.end", "e1.end").Coincident("c4", "e1.start", "top.start")
+            .Tangent("t1", "top", "e2").Tangent("t2", "bottom", "e2").Tangent("t3", "bottom", "e1").Tangent("t4", "top", "e1")
+            .Horizontal("h1", "top").Horizontal("h2", "bottom").Vertical("v1", "e1.start", "e1.center").Vertical("v2", "e2.start", "e2.center")
+            .Radius("r1", "e1", 4).Radius("r2", "e2", 4).Distance("d1", "e1.center", "left", 10).Distance("d2", "e2.center", "right", 10).Horizontal("h3", "e1.center", "origin");
+        SketchFollow.Was[] was = [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20))];
+        foreach (var (half, by, x) in new[] { (15.0, 0.0, 5.0), (20, 0, 10), (30, 0.01, 20.01) })
+        {
+            var followed = SketchFollow.Follow(Slot(half, by), was);
+            TestContext.Current.TestOutputHelper?.WriteLine($"the slot, half {half}, by {by}: {followed.Solves} solves");
+            Assert.True(followed.Stopped is null, followed.Stopped?.Words);
+            var c = followed.Solved.Value.Position("e2.center");
+            Assert.True(Math.Abs(c.X - x) < 0.01 && Math.Abs(c.Y) < 0.01, $"({c.X}, {c.Y})");
+            Assert.True(followed.Solves <= 22, $"{followed.Solves} solves");
+        }
     }
 }

@@ -48,8 +48,8 @@ public static partial class SketchCommands
 
     /// <summary>What letting go of a drag in a sketch that doesn't solve says: why nothing moved, and what to do.</summary>
     public const string NotDragged = "Nothing was dragged: the sketch doesn't solve as it now is, and a drag moves the sketch from an answer, which it hasn't got. " +
-                                     "Put right what its error says first (the line under the sketch): change a dimension's value, or delete what is in conflict. " +
-                                     "Drawing, typing and deleting still work.";
+                                     "Draw, add or delete something, or type a value: that edit solves it afresh against the model as it now is, and where it then " +
+                                     "solves it can be dragged; or put right what its error says (the line under the sketch).";
 
     /// <summary>
     /// One step of a drag: the grabbed points pulled after the pointer, from the last step's solution (as Kerf's drag is
