@@ -1788,7 +1788,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     that fails while saying a fault throws both on. A `SwarfFaultException` that reaches the net was said by the store
     already, and isn't said again. A task's exception that nothing looked at is met only when the collector finalises
     the task (minutes later, or never) and may be any library's, so it is written to the log and not shown: it isn't
-    known to be Swarf's, nor what it interrupted. Avalonia passes an exception from
+    known to be Swarf's, nor what it interrupted. *Proposed* (21 November 2026): one fault is one entry in the log. Avalonia
+    keeps a fault in posted work in that work's own task too, so it arrives again when that task is collected: an
+    exception already in the log (said by the net or the store, bare, wrapped, or thrown on to an assistant's call) isn't
+    written again, and one written first and said later isn't either. The net's tests hand it that event themselves,
+    never waiting for the collector. Avalonia passes an exception from
     an input handler past the dispatcher's event (on a Mac it ends the main loop with it) and has no public way to wrap
     a window's input, so only those ways in are guarded: a view's own pointer handlers (dragging in the graph and the
     view) are covered only for what they dispatch. A process that ends anyway (out of memory, a thread of its own)
