@@ -51,7 +51,7 @@ public sealed record ViewerColours
     public IReadOnlyList<Vector3> Bodies { get; init; } =
     [
         new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
-        new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.6f, 0.62f, 0.66f),
+        new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.47f, 0.5f, 0.55f),
     ];
 
     /// <summary>A body's colour by its place among those shown, the palette's in turn; <see cref="Face"/> for -1.</summary>
@@ -660,6 +660,9 @@ public sealed class Renderer
     private (float Width, float Dash, int First, int Count)[] _markRuns = [];
     private object? _overlayKey;
 
+    // The faces of hidden bodies, by the host's bodies of an item (a new set each time what's hidden changes).
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ItemBodies, HashSet<ElementRef>> _concealedFaces = new();
+
     /// <summary>Compiles the shaders and makes the fixed geometry. <paramref name="labels"/> draws the view cube's
     /// names and the overlays' labels (none: unlabelled).</summary>
     public Renderer(IGl gl, LabelArtist? labels)
@@ -804,7 +807,18 @@ public sealed class Renderer
         }
 
         var solid = visible.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
-        DrawModel(s, solid, mvp, clip);
+        // Ghosts come after the solid faces they're seen through and before everything that says something: the solid
+        // items' own edges, what's picked or hovered, the host's marks, the problems' marks and the measures (C17), so a
+        // ghost never veils any of them or crosses them with its lines.
+        DrawModel(s, solid, mvp, clip, () =>
+        {
+            if (under.Count == 0)
+            {
+                DrawSurroundings(s, view, mvp);
+            }
+
+            DrawGhosts(s, visible, mvp, view, clip);
+        });
         // What is hovered and highlighted is drawn over both, the model behind included, so it can be picked on.
         solid = under.Count == 0 ? solid : [.. underSolid, .. solid];
 
@@ -845,12 +859,6 @@ public sealed class Renderer
             DrawProblems(s, problems, solid, mvp, view, clip);
         }
 
-        if (under.Count == 0)
-        {
-            DrawSurroundings(s, view, mvp);
-        }
-
-        DrawGhosts(s, visible, mvp, view, clip);
         if (s.Measures is { } measures)
         {
             DrawMeasures(s, measures, mvp);
@@ -892,27 +900,31 @@ public sealed class Renderer
         _measureTextures.Sweep();
     }
 
-    /// <summary>Solid items' faces, their sections' caps, and their edges (hidden ones dashed, if asked).</summary>
-    private void DrawModel(FrameState s, List<GpuItem> solid, Matrix4x4 mvp, Vector4[] clip)
+    /// <summary>Solid items' faces, their sections' caps, then whatever is to come between (<paramref name="between"/>: the
+    /// ghosts), then the hovered and highlighted faces and the edges (hidden ones dashed, if asked).</summary>
+    private void DrawModel(FrameState s, List<GpuItem> solid, Matrix4x4 mvp, Vector4[] clip, Action? between = null)
     {
         var c = s.Colours;
         var view = s.Camera.View();
 
-        // Faces, pushed back a little so the edges drawn over them win the depth test; then the hovered and highlighted
-        // faces drawn again over themselves (the same triangles give the same depths) in their colours.
-        _gl.Enable(Gl.PolygonOffsetFill);
-        _gl.PolygonOffset(1, 1);
-        _gl.UseProgram(_mesh);
-        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
-        _gl.UniformMatrix4(_uMeshView, Columns(view));
-        SetClips(_uMeshClip, clip);
-        _gl.Uniform1f(_uMeshAlpha, 1);
-        _gl.Uniform1f(_uMeshStripes, 0);
+        // Faces, pushed back a little so the edges drawn over them win the depth test.
+        MeshProgram(mvp, view, clip);
         foreach (var g in solid)
         {
             DrawSolidFaces(s, g);
         }
 
+        _gl.Disable(Gl.PolygonOffsetFill);
+        for (var i = 0; i < s.Sections.Count; i++)
+        {
+            DrawCaps(s, i, solid, mvp);
+        }
+
+        between?.Invoke();
+
+        // The hovered and highlighted faces drawn again over themselves (the same triangles give the same depths) in
+        // their colours.
+        MeshProgram(mvp, view, clip);
         foreach (var (element, colour) in Emphasised(s, ElementKind.Face))
         {
             var g = solid.FirstOrDefault(x => x.Item.Id == element.Item);
@@ -927,11 +939,6 @@ public sealed class Renderer
         }
 
         _gl.Disable(Gl.PolygonOffsetFill);
-        for (var i = 0; i < s.Sections.Count; i++)
-        {
-            DrawCaps(s, i, solid, mvp);
-        }
-
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
         SetClips(_uLineClip, clip);
@@ -951,6 +958,19 @@ public sealed class Renderer
             _gl.DepthMask(true);
             _gl.DepthFunc(Gl.LessOrEqual);
         }
+    }
+
+    /// <summary>The mesh program, opaque, its faces pushed back a little so edges drawn over them win the depth test.</summary>
+    private void MeshProgram(Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
+    {
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(1, 1);
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        SetClips(_uMeshClip, clip);
+        _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Uniform1f(_uMeshStripes, 0);
     }
 
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
@@ -984,9 +1004,10 @@ public sealed class Renderer
         var item = g.Item;
         if (bodies is { Hidden.Count: > 0 })
         {
-            // Hidden bodies' faces left out as peeled ones are.
-            peeled = new HashSet<ElementRef>(peeled.Concat(Enumerable.Range(0, item.FaceCount).Where(f => bodies.Conceals(ElementKind.Face, f))
-                                                                     .Select(f => new ElementRef(item.Id, ElementKind.Face, f))));
+            // Hidden bodies' faces left out as peeled ones are: worked out once for each set of bodies the host gives.
+            var concealed = _concealedFaces.GetValue(bodies, b => [.. Enumerable.Range(0, item.FaceCount).Where(f => b.Conceals(ElementKind.Face, f))
+                                                                            .Select(f => new ElementRef(item.Id, ElementKind.Face, f))]);
+            peeled = peeled.Count == 0 ? concealed : new HashSet<ElementRef>(peeled.Concat(concealed));
         }
 
         if (item.Indices.Length == 0)

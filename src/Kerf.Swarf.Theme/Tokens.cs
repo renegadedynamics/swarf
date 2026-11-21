@@ -160,11 +160,7 @@ public static class Tokens
             new(0.52f, 0.57f, 0.64f), new(0.42f, 0.6f, 0.47f), new(0.66f, 0.57f, 0.4f), new(0.58f, 0.5f, 0.68f),
             new(0.38f, 0.6f, 0.62f), new(0.68f, 0.48f, 0.52f), new(0.56f, 0.58f, 0.37f), new(0.62f, 0.64f, 0.68f),
         ]
-        :
-        [
-            new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
-            new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.47f, 0.5f, 0.55f),
-        ];
+        : new ViewerColours().Bodies; // the light theme's are the viewer's own, so there is one palette
 
     /// <summary>Swarf's restyling of Fluent's controls: flat icon buttons that show the hover token and fade when
     /// disabled, rather than Fluent's grey boxes.</summary>
