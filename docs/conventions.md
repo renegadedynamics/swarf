@@ -178,10 +178,17 @@ Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
-something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here. If
+something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
+whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
 maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
 build.
+
+- *Changed* (owner, 19 November 2026, in his terms for "Closing the gap"; it was "rather than changing Kerf from
+  here"): **Kerf may be changed for Swarf's needs,** by a pull request in Kerf's own repository, reviewed independently
+  and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
+  owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
+  Bento (C1). *Settled.*
 
 ## Projects
 

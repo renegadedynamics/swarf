@@ -1,7 +1,8 @@
 # Requests for Kerf
 
-*Swarf doesn't change Kerf (CLAUDE.md, C5). When Swarf needs something Kerf lacks, or finds Kerf doing something
-wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
+*Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
+on a published Kerf (C5, owner, 19 November 2026); either way, when Swarf needs something Kerf lacks, or finds Kerf
+doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
 ## Taking Kerf 0.7.0
