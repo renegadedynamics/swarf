@@ -1221,7 +1221,7 @@ c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed
 - dimension.distance: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
 == kept 4/problems/model-edge-side-lost.swarf: sketch 1
-sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [hole={center=(-30, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}] warnings [swarf.sketch-side-changed "hole is now on the other side of left from where it was drawn: the solve starts from the sketch as it was last drawn, and hole couldn't be kept as it was." try "Look at hole: if it should be where it was, hold it there (a dimension from a model edge, or drag it back), or change the model so it fits." detail "" where [sketch hole, sketch left] ×1]
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [hole={center=(-30, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}] warnings [swarf.sketch-side-changed "hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges." try "Open the sketch and look: if something isn't where it was meant to be, put it right (hold it with a dimension from a model edge, or drag it). Any edit in sketch mode stores the sketch as it is now, and it is followed from there." detail "" where [sketch hole, sketch left] ×1]
 left geometry.model-edge: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}
 hole geometry.circle: {center=(-30, 0, 0), radius=3 Length}
 - constraint.fix: True

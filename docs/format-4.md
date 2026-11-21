@@ -992,46 +992,99 @@ nothing more of the format than this.
   the text form), beside the drawn geometry's positions on theirs, as before: the form is unchanged, and per node keeps
   each model edge's place with the node it belongs to. **What makes it one record is the writer**: one function writes
   both (`SketchNodes.WithPositions`, from one solve), and **every edit that writes a stored position goes through one
-  function that first brings the whole snapshot up to date** (`SketchCommands.Redrawn`: every geometry's position and every
-  model edge's place from the solve the view shows, then the edit's own change): sketch mode's edits, drags, editing tools,
-  starters and Model edge; the assistants' `sketch_add`, `sketch_dimension`, `sketch_remove`, a drawing given whole and
-  `set` on a sketch's geometry, and their MCP and command-line forms; and the inspector. Where that solve isn't there (the
-  model still being worked out, the sketch not solving), an edit that writes no position is made as it is, and one that
-  writes some only where the snapshot as stored is already of the model as it is now; else it is refused, saying why,
-  and nothing is written. A model edge's stored place is never typed: `set` and the inspector refuse it, saying why. Under
-  every edit, `Commands.Edit` lays any other edit that wrote a sketch's positions (a node duplicated, pasted, moved or
-  added from the palette) over the snapshot brought up to date, or doesn't make it (C20). A sketch with no model edge has
-  no snapshot to keep in step, and its edits are as they were. Opening a file writes nothing.
-- **A line's ends stay the ends they were** (*decided*, the same review, replacing "the geometry's" alone): where a model
-  edge's place is stored, its `start` is whichever of its two ends is nearer where its start was (judged on both ends
-  together: the sum of the distances each way round), and `end` likewise; the geometry's rule (the end with the smaller x
-  in the sketch's own coordinates, or, where the two differ in x by no more than the tolerance, the smaller y) decides
-  only when nothing is stored yet, the moment it is made. Never the way Kerf's edge runs, which an unrelated change upstream
-  (a fillet, a chamfer, a rebate, a step joined) can turn round, and a turn of a hair swaps nothing. Where the two ways
-  round differ by no more than a thousandth of the line's length (the edge turned a quarter about its middle), nearness
-  can't tell the ends apart: the rule decides, and the model edge warns (`swarf.model-edge-ends-unclear`), travelling
-  with the sketch; the exported code throws. Arcs keep Kerf's counter-clockwise run about the plane's normal, which is
-  already the geometry's; a circle has no ends. (`swarf.model-edge-ends-swapped`, the first remedy's, is gone.)
-- **One start, one solve, an honest check** (*decided*, the same review, replacing the carry and the retry by mirroring;
-  C20 says how). Kerf keeps the side of every signed relation as it is where the solve starts, and the solve starts from
-  the drawing as stored, with **one exact correction**: each point that a driving distance holds from a model edge's line
-  starts moved across that line by exactly as much as the line has moved across itself since the snapshot, so it starts
-  on the side it was drawn on, at the distance it was drawn at. Nothing else is moved. After the solve, **every signed
-  relation in the sketch is checked**, not only those to model edges: its side in the solution against its side in the
-  snapshot (a model edge taken as it was then and as it is now), and any that has changed warns on the sketch
-  (`swarf.sketch-side-changed`), naming the geometry and what it went across ("hole is now on the other side of left
-  from where it was drawn"; "hole is now on the other side of the origin"), with what to do. No retry. *Known, and loud:*
-  as only the held point moves, the rest of its entity starts where it was drawn; a line held by its start, at an angle
-  to an edge, whose start the edge takes past its end (a line at 30° to the front edge, its start 10 mm from the left and
-  front, the 60 × 40 plate made 30 × 16) starts running the other way, and Kerf meets the angle the opposite way round:
-  the sketch's error, naming the angle (`sketching.unsatisfied`), never the line quietly reversed. The second review
-  wanted it at (−5, 2) to (3.66, 7); moving the line's end too would be the carrying this design took away, so it is
-  left for the directing session.
+  function that first brings the whole snapshot up to date** (`SketchCommands.Redrawn`: every model edge's place where
+  the model now puts it and every geometry's position where the sketch solves to against it, then the edit's own
+  change): sketch mode's edits, drags, editing tools, starters and Model edge; the assistants' `sketch_add`,
+  `sketch_dimension`, `sketch_remove`, a drawing given whole and `set` on a sketch's geometry, and their MCP and
+  command-line forms; and the inspector. Under every edit, `Commands.Edit` lays any other edit that wrote a sketch's
+  positions (a node duplicated, pasted, moved or added from the palette) over the snapshot brought up to date (C20). A
+  sketch with no model edge has no snapshot to keep in step, and its edits are as they were. Opening a file writes
+  nothing. Two changes to it (*decided* by the directing session, 21 November 2026):
+  - **A maker is never stuck.** Where the sketch doesn't solve against the model as it now is, edits in sketch mode,
+    the inspector and the tools are not refused: the snapshot becomes what the maker is shown at that moment, the drawing
+    as stored with the model edges where they now are, which is the moment they are editing, and the sketch's own error
+    stays until it solves.
+  - **An edit isn't refused because the sketch itself was just edited.** A model edge's place depends on its selector,
+    the shape that is of and everything that shape depends on, and the sketch's plane, not on the sketch's own nodes: it
+    counts as known, from the last evaluation that finished (`AppState.Settled`), while none of those has changed. So
+    drawing a second circle at once after the first goes through while the model is worked out again.
+
+  **What is still refused**, each saying why where the maker or the assistant sees it (a sketch-mode edit in the bar;
+  any other, the app's message; a tool's, its reply, nothing changed): an edit that writes a position while the model
+  above the sketch is still being worked out after a change there ("the model above the sketch is still being worked
+  out…, so where the sketch's model edges now are isn't known yet… Try again in a moment"; the assistants wait for the
+  model first, so meet it only if the maker changes it during their call); a model edge's stored place typed in the
+  inspector or by `set` ("… is where the edge was when the sketch was last drawn, which Swarf stores with the drawing…:
+  it isn't typed"); a model edge added where there is no shape above the sketch for it to be an edge of; and an edit to
+  a sketch no longer in the graph. A command that refuses says so through `AppState.Refusal`, which the store says and
+  drops, and which an assistant's tool replies with; an add that didn't happen never goes on to act on another node.
+- **A line's ends are named by its direction** (*decided* by the directing session, 21 November 2026, replacing "the
+  end nearer where its start was", which the third review showed failing once an edge moves further than its own
+  length, and tying exactly on any slide longer than the edge): where a model edge's place is stored, its `start` is the
+  end that keeps the line's direction within a quarter turn of its stored direction, so a slide of any length swaps
+  nothing, and a turn of a hair swaps nothing; the geometry's rule (the end with the smaller x in the sketch's own
+  coordinates, or, where the two differ in x by no more than the tolerance, the smaller y) decides only when nothing is
+  stored yet, the moment it is made. Never the way Kerf's edge runs, which an unrelated change upstream (a fillet, a
+  chamfer, a rebate, a step joined) can turn round. An edge can't tell a turn of 30° from one of 150° the other way, so
+  where its direction has turned by more than 45° it warns once, plainly, that it has turned a long way since it was
+  drawn and that its ends may have changed places (`swarf.model-edge-turned-far`), until the sketch is next edited;
+  turned exactly a quarter (the cosine within 10⁻⁹ of nothing), its ends can't be told, the rule decides, and it warns
+  so (`swarf.model-edge-ends-unclear`). Both travel with the sketch; the exported code throws. Arcs keep Kerf's
+  counter-clockwise run about the plane's normal, which is already the geometry's; a circle has no ends.
+- **The sketch follows its model edges step by step, as it follows a drag** (*decided* by the directing session, 21
+  November 2026, replacing "one start, one solve, an honest check": the start corrected kind by kind, `SketchSides.Start`,
+  and the check of signed relations against the snapshot, `SketchSides.Flips`, both gone, as the third review showed by
+  running that correcting kind by kind leaves every kind not yet thought of either silently wrong or needlessly failing).
+  Kerf chooses between a sketch's several answers by where its solve starts, and the solve starts from the stored
+  drawing, which a model edge can have moved far from. So where any model edge with a place stored is now somewhere else
+  (by more than 10⁻³ mm, as places are stored to the thousandth), the sketch isn't solved in one jump
+  (`SketchFollow.Follow`). First it is solved with its model edges where the snapshot has them and the dimensions' values
+  as they now are, as any sketch whose parameter changed is (Kerf's own warnings there, a flip, are Kerf's to say, as for
+  any sketch). Then each model edge goes from its place in the snapshot to its place now along a straight, steady path (a
+  line: its middle in a straight line, its direction turning the short way, its length evenly; a circle: its centre in a
+  straight line, its radius evenly; an arc: its centre and radius so, each end turning the short way about it), and the
+  sketch is solved at each step from the step before; the answer at the last step, where every model edge is exactly
+  where the model puts it, is the sketch. One mechanism for every kind of relation, present and future: nothing is
+  corrected kind by kind. Where nothing has moved, or nothing is stored, there is one solve, exactly as a sketch with no
+  model edge has.
+
+  **The step.** No point of any model edge moves in one step by more than a quarter of the smallest length that
+  matters in the sketch: its smallest driving distance, horizontal or vertical distance, length or radius (a diameter's
+  half), or drawn or model line's length or circle's or arc's radius, more than nothing, and **no less than 0.1 mm**
+  (the floor). Why a quarter: a solve that starts nearer one answer than another keeps to it, and two answers of the
+  sketch (a hole on either side of a line, or either end of a point-to-point distance) are at least that smallest length
+  apart, twice a distance from a line apart; moving everything by no more than a quarter of it keeps each step's start
+  far nearer the answer followed than any other. Why the floor: a hair of a line would make following take for ever;
+  makers' parts are not drawn finer than a tenth of a millimetre. A step is **halved**, and tried again from the step
+  before, where its solve fails, where Kerf reports a flip at it (`sketching.flipped`: an arc bulging the other way, a
+  corner turning the other way), or where a point of the drawing moves more than twice as far as any point of a model
+  edge did in that step and more than the quarter (a jump to another answer); after a step that holds, the next may be
+  twice as long, within the quarter. All of it is + − × ÷ and √ on the numbers in a fixed order (a direction turning is
+  two unit directions mixed and made unit again, never a sine or cosine, which may differ in their last bits between
+  machines): the same file gives the same answer on every machine and in the export. **The bound: 4,096 solves.** A
+  plate moved 15 mm under a hole held 10 mm from its two edges takes 33; grown from 60 to 600, 513; a hole 0.2 mm from
+  an edge moved 100 mm, 2,049.
+
+  **Loud.** A signed relation (a point's distance from a line, a horizontal or vertical distance, an angle; driving or
+  driven) whose side differs from the step before is said (`swarf.sketch-side-changed`): Kerf keeps a driving one's
+  side, so this is a measurement whose thing went across what it is measured from (a hole fixed where it was drawn that
+  the edge moves past: "hole is now on the other side of left from where it was drawn: one went across the other as the
+  sketch followed its model edges"; "hole is now on the other side of the origin (to its right, where it was drawn to its
+  left): …"). A step that still flips at the smallest size (2⁻²⁴ of the way) is taken, and said, naming the geometry,
+  where it is now and Kerf's words (`swarf.sketch-follow-flipped`), and so is one that still jumps
+  (`swarf.sketch-follow-jumped`). Where the bound is reached before arriving, or a step still fails at the smallest
+  size, the rest of the way is solved in one go from where it got to, and said (`swarf.sketch-not-followed`): a warning
+  where that has an answer, which may be another of the sketch's answers; the sketch's error where it hasn't. Each says
+  what to do: open the sketch and put it right; any edit there stores the sketch as it is now, and it is followed from
+  there. *Known, and Kerf's:* a point held on a line by a distance of zero has no side of it; given 5 mm later, Kerf
+  starts it on the line and takes either side (a point drawn on the left edge with `distance p left = 0`, then 5 mm,
+  lands outside the plate at (−35, 0)). That is Kerf's behaviour in any sketch, not this feature's, and is asked of Kerf.
 - **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
   (`Plane.ToLocalCoords`; on XY written in, the edge as it is), its numbers given to the solve as reference geometry
-  (`Reference`), a line's ends named as the bullet above says, by the same code (`SketchSides.Ends`). The C# export does
-  the same at run time, and starts and checks the solve as the app does, at any values of the graph's parameters (C9).
-  Kerf 0.9.0 sufficed (the start's correction is its `WithPoint`): nothing was asked of Kerf. An ellipse, an edge seen end-on and a circle seen edge-on are refused, each saying
+  (`Reference`), a line's ends named as the bullet above says, by the same code (`SketchFollow.Ends`). The C# export does
+  the same at run time, and follows the model edges as the app does, by the same code, at any values of the graph's
+  parameters, throwing where the app gives an error or warns of following (C9). Kerf 0.9.0 sufficed: nothing was needed
+  of Kerf, though following fixed geometry step by step could be Kerf's own. An ellipse, an edge seen end-on and a circle seen edge-on are refused, each saying
   what works, as is any other number of edges than one. **Where something in the sketch is held to it**, that is its
   error and the sketch's, naming what is held; **where nothing is**, a warning on it, and the sketch is worked out
   without it (*decided*); a snapshot written while it is so stores no place for it. A changed selection is said once, at the model edge, and travels with the sketch and what is
@@ -1582,7 +1635,7 @@ rebases; anything not named there waits.
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
-| F11b | **Model edges**: `geometry.model-edge` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. *As built:* draft 13; renamed from "reference" before the format froze (D14); a line's ends kept by where they were; the drawing and its model edges stored as one snapshot through one writer; one start, one solve and every side checked, the export the same at any values; with it the model behind the sketch in sketch mode and the Model edge tool (D11's as built) | D11 (model edges) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind, `SketchSides`), `SketchNodes`, the export, kept files under `problems/` | F11 | F12 | M |
+| F11b | **Model edges**: `geometry.model-edge` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. *As built:* draft 13; renamed from "reference" before the format froze (D14); a line's ends named by its direction; the drawing and its model edges stored as one snapshot through one writer, a maker never stuck; the sketch following its model edges step by step, as it follows a drag, the export the same at any values; with it the model behind the sketch in sketch mode and the Model edge tool (D11's as built) | D11 (model edges) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind, `SketchFollow`), `SketchNodes`, the export, kept files under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

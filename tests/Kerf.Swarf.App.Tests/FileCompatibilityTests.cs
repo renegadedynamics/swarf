@@ -800,8 +800,8 @@ public sealed class FileCompatibilityTests
         // line that is no circle); a rule that selects four edges; a rule that selects none (the edge gone), held to; the
         // shape deleted; one gone that nothing is held to, a warning that stops nothing; one whose rule now selects another
         // edge than it remembers, which still solves and warns once, at the model edge, carried by the sketch and the
-        // part made from it (swarf.selection-changed); and a hole that the plate, shrunk, left on the other side of an
-        // edge it was drawn inside, which the sketch couldn't keep on its side (swarf.sketch-side-changed).
+        // part made from it (swarf.selection-changed); and a hole fixed where it was drawn inside an edge, which the edge,
+        // followed from where it was stored to where it is, goes past (swarf.sketch-side-changed).
         {
             var box = Box();
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));

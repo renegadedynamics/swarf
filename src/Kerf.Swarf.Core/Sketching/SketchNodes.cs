@@ -71,10 +71,12 @@ public static partial class SketchNodes
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
         [ModelEdges.Kind] = ("Model edge", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
                                            "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
-                                           "changes, and what is held at a distance from it keeps its side and its distance; a side the sketch " +
-                                           "couldn't keep is a warning. It isn't part of the sketch's faces. A line's start is the end nearer where " +
-                                           "its start was when the sketch was last drawn, whichever way the model's edge runs; when it is made, its " +
-                                           "end with the smaller x on the sketch's plane (the smaller y, where it stands upright)."),
+                                           "changes, and the sketch follows it there step by step, as it follows a drag; what following meets that " +
+                                           "might be wrong (something turned over, gone across, or not followed all the way) is a warning. It isn't " +
+                                           "part of the sketch's faces. A line's start is the end that keeps it running within a quarter turn of the " +
+                                           "way it ran when the sketch was last drawn, whichever way the model's edge runs, and it warns where it has " +
+                                           "turned more than 45°; when it is made, its start is its end with the smaller x on the sketch's plane (the " +
+                                           "smaller y, where it stands upright)."),
         ["coincident"] = ("Coincident", "Two points in the same place: joins lines and arcs end to end."),
         ["on"] = ("On", "A point on a line, circle or arc; within its ends if asked."),
         ["horizontal"] = ("Horizontal", "A line horizontal, or two points level."),
