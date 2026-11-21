@@ -89,6 +89,8 @@ public static partial class Icons
         ["chevron-down"] = "M6 9 l6 6 6-6",
         ["chevrons-down-up"] = "M7 20 l5-5 5 5 M7 4 l5 5 5-5",
         ["chevrons-up-down"] = "M7 15 l5 5 5-5 M7 9 l5-5 5 5",
+        ["eye"] = "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0 M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z",
+        ["eye-off"] = "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49 M14.084 14.158a3 3 0 0 1-4.242-4.242 M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143 M2 2 l20 20",
     };
 
     public const string Hash = "hash";
@@ -171,4 +173,6 @@ public static partial class Icons
     public const string ChevronDown = "chevron-down";
     public const string ChevronsDownUp = "chevrons-down-up";
     public const string ChevronsUpDown = "chevrons-up-down";
+    public const string Eye = "eye";
+    public const string EyeOff = "eye-off";
 }
