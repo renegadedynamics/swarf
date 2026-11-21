@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 15,
+  "draft": 16,
   "settings": {
     "units": {
       "length": "mm"
@@ -70,9 +70,20 @@
             ]
           }
         },
+        "kind": {
+          "choice": "equal"
+        },
         "length": {
           "number": 1,
           "unit": "mm"
+        },
+        "second": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "angle": {
+          "number": 45,
+          "unit": "deg"
         }
       }
     }
