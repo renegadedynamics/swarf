@@ -323,6 +323,21 @@ Each is short; the branch or convention named has the detail.*
 - **Example:** Swarf's `SketchFollow.Follow` (`src/Kerf.Swarf.Core/Sketching/SketchFollow.cs`) is a working one: the
   hole held 10 mm from two edges of a plate grown tenfold, 24 solves.
 
+### 27. What an operation made, followed through the operations after it
+
+- **What:** for a shape, what an earlier operation on its chain made, as the sub-shapes of this one that came from it:
+  `ModelHistory` composed from the maker's record through each later record (modified carried on, generated asked
+  for, removed dropped), with a way to say where the chain has an operation that records nothing. And records from the
+  four that keep none today: a shell (`Offset` with openings), `Thicken`, `Sweep`, and a tapered `Extrude`.
+- **Why:** Swarf's made-by step (format 4's D5; F14, 21 November 2026) answers only of the maker's own result, from
+  `Select.Last`. A fillet or a cut after the maker rebuilds its faces, and nothing in Kerf 0.9.0 says which faces of the
+  result were the maker's, so `edges(@rounded: .MadeBy(@boss))` is an error. Composing the records in Swarf would be a
+  second answer the C# export couldn't give in Kerf's own words, and would have to guess at every step that keeps none.
+- **Example:** a 60 × 40 × 10 plate; a 20 × 10 boss extruded 8 mm onto its top, joined (`boss`, whose `Select.Last` is
+  its four walls and its top); its top edges filleted 1 mm (`rounded`). Asked: of `rounded`'s faces, those that came
+  from what `boss` made: the four walls and the top, trimmed (and, by a choice the caller makes, the four fillet faces
+  generated from the boss's edges).
+
 ## Done
 
 ### 10. A 2D constraint solver

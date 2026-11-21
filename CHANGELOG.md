@@ -402,6 +402,12 @@ how to use it all.
   carried on along those that run smoothly into it) and the nearest a point (`.Near(10 mm, 0 mm, 5 mm)`, a tie being an
   error; its point stays where it is in space while the part moves). A step's axis can come from an axis node
   (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules first, and the nearest a point after the rest.
+- **Made by:** a step that keeps what one node made (`.MadeBy(@drilled)`, "made by drilled"): the wall and rims a
+  cut or a hole made, the faces a fillet made, a boss's walls and top, by Kerf's own record of the operation, so it
+  finds them however the plate is resized or moved. Pick exactly what one node made, or some of it one more step tells
+  apart, and it is offered first. For now the node must be the one the selector selects of; another, a move (which
+  makes nothing), an operation Kerf keeps no record of (a shell, a split, a sweep), a loop, or a cut with a list of
+  tools is the node's error, saying why, never a guess.
 - **A selector remembers each edge or face it selected,** what kind, a point on it, how big and how long (or its
   area), and which ways the faces at it face, and is checked against the solid as it is now: each one it remembers
   must still be best matched, among all the solid's edges or faces like it, by one it selects. So a pick that slips to

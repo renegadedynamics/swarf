@@ -144,6 +144,31 @@ public sealed class MadeByTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task A_thickening_joined_to_a_target_made_what_the_slab_brought()
+    {
+        // Kerf keeps no record of a thickening, but the join's says what its tool brought: the slab's top and its four
+        // sides, its foot merged into the plate's top, which was there.
+        var plate = Plate();
+        var slab = Node("op.thicken", ("faces", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2)), ("result", Choice("join")), ("target", Ref(plate))).Named("slab");
+        var faces = Assert.IsType<FacesValue>(await Selected(plate, slab, Selecting(MadeBy(Selects.Faces, slab, slab))));
+        Assert.Equal(5, faces.Count);
+        Assert.Single(faces.Faces, f => Math.Abs(f.Center().Z - 7) < 1e-6);
+
+        // Made a new solid, it has no record at all, which is said.
+        var alone = Node("op.thicken", ("faces", TopOf("select.faces", Ref(plate))), ("thickness", Mm(2))).Named("alone");
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, alone, Selecting(MadeBy(Selects.Faces, alone, alone)))).Code);
+    }
+
+    [Fact]
+    public async Task A_pattern_of_one_gives_back_what_it_copies_and_made_nothing()
+    {
+        var plate = Plate();
+        var (sketch, boss) = Boss(plate);
+        var one = Node("op.pattern-line", ("shape", Ref(boss)), ("step", Vector(10, 0, 0)), ("count", Plain(1))).Named("one");
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, sketch, boss, one, Selecting(MadeBy(Selects.Faces, one, one)))).Code);
+    }
+
+    [Fact]
     public async Task A_primitive_made_everything_of_itself()
     {
         var plate = Plate();
