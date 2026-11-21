@@ -776,7 +776,7 @@ public sealed class Evaluator
                     {
                         return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}.")
                         {
-                            Try = $"Choose its {parameter.DisplayName} in the inspector.",
+                            Try = parameter.WhenMissing ?? $"Choose its {parameter.DisplayName} in the inspector.",
                         });
                     }
 

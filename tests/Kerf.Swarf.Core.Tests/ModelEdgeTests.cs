@@ -993,7 +993,9 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(l.WithArgument("value", Mm(100)), plate, span, reach, sketch));
         Near(-40, 0, 10, At(results[sketch.Id], "rib", "start"));
         Near(40, 0, 10, At(results[sketch.Id], "rib", "end"));
-        Quiet(results[sketch.Id], "sketching.redundant");
+        // The rib runs through the circle at the origin, so the two cross, and the sketch says so (its faces are the circle's
+        // halves): true, and nothing to do with following.
+        Quiet(results[sketch.Id], ["sketching.redundant", .. circle ? [Crossings.Code] : Array.Empty<string>()]);
         Solved($"rib of length L − 20{(circle ? ", a circle elsewhere" : "")}", results, sketch, 23, span, reach);
     }
 

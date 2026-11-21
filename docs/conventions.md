@@ -3023,6 +3023,83 @@ slip (a clearance no wider than the tapping hole, a head no wider than the clear
 Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
 figure and source.
 
+*Proposed* (21 November 2026, fix/sketch-loud-fixes; for the directing session to settle; changed after its review the
+same day): **quiet faults around sketches made loud.**
+
+- **Every id in a sketch means one thing** (C7, C20). A constraint, a dimension, a removal, the assistants' tools and a
+  model edge find geometry by its id, so every way geometry is added gives an id free among *everything* the sketch
+  has, compared ignoring case: **every tool takes its ids from one namer** (`Drawing.Namer`, each id free among the
+  text's ids, the sketch's other nodes' names, `Drawing.Taking`, and every id that namer has given): the drawing tools
+  (a rectangle's four lines, a polygon's, a slot's), Mirror's copies, Fillet's arc and helpers, Trim's new part, a
+  Mirror axis. Before, Shape and Mirror took the first free id and counted on from it into ids the sketch had (line2
+  free, line3 taken), so a second rectangle beside a gap drew nothing and said nothing. Lines added by text (the
+  assistants' `sketch_add`, a drawing given whole, a starter drawn into an open sketch) are refused beside a `Circle1`
+  or a Number of that name; a rename is refused to the name an unnamed node goes by in the drawing (`circle_…`). The
+  palette's geometry has no name and goes by its node (`circle_…`), unique by its id; duplicate and paste give a copy
+  the next free name, as before. **A shape the sketch won't take is never dropped in silence:** "Nothing was drawn: …"
+  says what and why. **A file:** the graph accepts two nodes whose names differ only by case (its reader and
+  `GraphCheck` refuse neither, and its own lookups find the nearest, ignoring case), so a sketch read from a file does
+  too, solving as before, its lookups exact; Swarf itself never makes such a pair, nor renames to one. **Two of exactly
+  one name in a sketch are its error** (`swarf.drawing`, at the later node: "Two things in the sketch are called a, so
+  what refers to that name could mean either: rename one of them in the graph"), never solved as the later of the two,
+  and removing by that name (`SketchCommands.Remove`, `sketch_remove`) removes nothing and says why. That is a
+  tightening for sketches only: the graph accepts an exact duplicate outside them, and a file with one in a sketch now
+  opens with that sketch in error (docs/format-4.md, D11). No file changes form.
+- **Curves that cross where they aren't joined warn** (`swarf.sketch-curves-cross`; `Crossings`). Kerf makes a sketch's
+  faces from every bounded area its curves enclose (`MakeRegions`, Fusion's profiles: a curve that divides a region
+  makes two faces, two crossing circles three), so curves that cross split the faces there, and a profile dragged
+  through itself became the pieces between the crossings, with nothing said. **Where the sketch has faces**, the
+  warning names each pair and where they cross (at most four, then how many more), says the faces are the areas the
+  curves enclose between the crossings and how many, and what a maker can do: nothing, if those are wanted; move the
+  curves apart; make a helper line Construction; or trim away the piece not wanted (Trim, X). No tool splits a curve at
+  a crossing, so that isn't offered. **Where every crossing is with an open curve and the faces are as drawn** (two
+  short lines crossed at a circle's centre: the faces worked out without the open curves are the same), it says so,
+  never that the faces changed, and offers Construction, which, followed, clears it. **What counts:** two of the
+  profile's lines, circles and arcs crossing at a point that is an end of neither, worked out from the solve.
+  **Construction doesn't count**, nor do model edges, which are never faces. **Touching doesn't count** here: a
+  tangency, or an end lying on another curve, leaves the faces as drawn where there are faces. Curves lying along one
+  another (two lines on one line, two arcs on one circle) aren't judged. **A sketch that feeds only Regions still
+  warns:** a node's result and what it says depend only on what it is given, never on what uses it (C12), and the
+  sketch's own result is what the warning describes. If this proves noisy, the remedy is a choice on the sketch ("its
+  curves may cross"), a change to the file, not made here.
+- **A sketch with curves and no face where one looks meant says why, in one warning** (`swarf.sketch-no-face`), naming
+  each way it fails to close, with its curves and place, and what works for each, each followed to a face in a test:
+  curves that cross where neither ends (trim back to the crossing, so the ends meet; or a Regions node after the
+  sketch, which takes the areas they enclose: the # of four lines, its square); open ends that nearly meet, closer than
+  a fiftieth of the size of the curves themselves (so one arc drawn nearly round counts) (join them: drag one onto the
+  other, or Coincident); and **an open end lying on another curve away from its ends**, not held there by an On (a T
+  meant to close, or what Trim leaves of a fixed curve, its new ends held where they are, not joined) (trim away the
+  piece of that curve past it, or Regions). "If it's a path to sweep along, its own start and finish needn't meet" is
+  said only where the ends are one open path's own; where the gap is between two pieces, that a path must join end to
+  end too, as a Sweep refuses pieces that don't. Beside crossings, ends that nearly meet aren't listed (a grid's tails a
+  millimetre apart would be noise). A path whose ends are far apart and that crosses and rests on nothing says nothing,
+  as decision 2 of docs/sketch-nodes.md has it; this changes decision 2's "a path sketch: no warning" for a sketch that
+  looks meant to close (proposed there, for the owner).
+- **Lengths and places in these messages are in millimetres**, as every message of Swarf's and Kerf's puts a length into
+  words (the document's unit is the inspector's and the graph's, not the messages').
+- **Cost:** for 200 lines in 50 joined rectangles, 0.6 ms a solve beside 300 ms for the whole sketch (curves passed over
+  by a box round each); 12 ms for the worst case measured, 100 lines across 100 (10,000 crossings). The faces without
+  the open curves are worked out only where every crossing is with an open curve.
+- **A new node's lead after a sketch goes by what the sketch holds** (C7, C11; `Parameter.TakesClosedSketch`). A Sweep
+  took the sketch before it as its Path whatever it held, so after a closed profile it said "Sweep needs Sketch". A
+  closed shape is a profile, never a path: after a sketch of faces with no open curves (read from the sketch's own
+  nodes, as its result is made, so known before it is worked out; for any other sketch, from its result), the new Sweep
+  takes it as its Sketch and asks for its Path; after open curves, as its Path, asking for its Sketch, as before. A
+  sketch with both stays the Path's. **What a missing input needs says the next step** (`Parameter.WhenMissing`, the
+  "needs" error's what to try, in place of "Choose its … in the inspector"): the Sweep's Path ("Draw the path the profile
+  follows in a sketch of its own above the Sweep, as lines and arcs that don't close into a shape (or add a Helix), then
+  choose it as the Sweep's Path in the inspector") and Sketch, and the Loft's Sections, a List, which a sketch alone isn't
+  ("Add a List (under Structure) above the Loft and put the sketches to loft through in its block, in order…"). No other
+  operation has two inputs a sketch could fill: Join, Cut and Intersect find their target as C22 says; a Hole's other
+  input is a solid.
+- **A Hole's size errors use the inspector's labels and say what to change** (`swarf.hole-size`): with Custom, the
+  Hole's own (Diameter, Head diameter, Counterbore depth, Depth: "The Head diameter must be more than the Diameter",
+  where it said "its diameter"); with a screw size, its row's columns as shown under Size ("M3's Counterbore must be
+  more than its Clearance hole", mended there); and each says what to change (Plain for Kind, Through for Ends, the
+  Depth, the row's figures, another Size). **A figure a message gives is accepted when typed:** a least figure is
+  rounded up when put in words, to the four places shown (the cone of a 6.5 mm countersink at 90° works out as
+  3.2500000000000004), and the depths are compared within 1e-9 mm.
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed

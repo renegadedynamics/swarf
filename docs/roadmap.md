@@ -425,17 +425,19 @@ for the packages, which wait to be tried on real machines.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Controls have no names for assistive technology, across the app.
-- Sketches: four lines that cross one another give no face; a profile that crosses itself or turns inside out as it
-  follows its model edges gives odd faces with nothing said (a one-shot solve does the same, D11); a circle added from
-  the palette can take the id of a drawn one, so that removing by id removes the wrong one.
+- Sketches: curves that cross where they aren't joined, and a sketch with curves and no face, now say so, with what
+  works (fix/sketch-loud-fixes, C20); ids are free among everything a sketch has on every way geometry is added, and two
+  of exactly one name in a file are the sketch's error. Still: what a crossing does to faces is said, not prevented (a
+  profile that turns inside out as it follows its model edges warns, and its faces are still Kerf's regions).
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
   Kerf 0.9.0; asked of Kerf), so what is held to its ends may be at the other end with nothing said; between 135° and
   225° its ends are named the other way round.
-- New nodes after a new Sketch: a Sweep takes the closed sketch as its path, and its profile is missing; a Revolve on
-  a box's top face turns about an axis lying flat on the face (the rule, its sketch plane's own vertical, applied).
-- Holes: `swarf.hole-size` (a counterbore or countersink too small, a hole not deep enough) has no advice, and says
-  "its diameter" where the inspector says "Head diameter"; the holes how-to still teaches a Place node for the points,
-  where a Sketch on the face would do (both work).
+- New nodes after a new Sketch: a Revolve on a box's top face turns about an axis lying flat on the face (the rule,
+  its sketch plane's own vertical, applied). (A Sweep after a closed sketch takes it as its profile and asks for its
+  path, fix/sketch-loud-fixes.)
+- Holes: the holes how-to still teaches a Place node for the points, where a Sketch on the face would do (both work).
+  (`swarf.hole-size` now uses the inspector's words and says what to change, its figures accepted when typed,
+  fix/sketch-loud-fixes.)
 - A pattern's check that its copies land on the solid costs about a fifth more where they truly do, on a heavy part.
 - Tests: the drags in `MoveTests` and `RunMoveTests` press at points worked out from the layout, as the inspector's
   checkbox test did until the safety net's work mended it (`Pointing.On` is the remedy); one guide picture, the sketch

@@ -370,7 +370,13 @@ public static partial class BuiltIn
                         "number of holes.",
         Parameters =
         [
-            new Parameter("sections", "Sections", ValueKind.List) { Documentation = "The sketches to loft through, in order." },
+            new Parameter("sections", "Sections", ValueKind.List)
+            {
+                Documentation = "The sketches to loft through, in order.",
+                // A list is what it takes, and a sketch alone isn't one: say how to make it, as the guide's loft does.
+                WhenMissing = "Add a List (under Structure) above the Loft and put the sketches to loft through in its block, in order: two or more, " +
+                              "each on a plane of its own (such as XY + 15 mm). Then choose the List as the Loft's Sections in the inspector.",
+            },
             new Parameter("ruled", "Ruled", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),

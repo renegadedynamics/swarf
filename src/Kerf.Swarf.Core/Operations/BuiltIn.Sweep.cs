@@ -58,8 +58,16 @@ public static partial class BuiltIn
             {
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the sketch follows.",
+                WhenMissing = "Draw the path the profile follows in a sketch of its own above the Sweep, as lines and arcs that don't close into a shape " +
+                              "(or add a Helix), then choose it as the Sweep's Path in the inspector.",
             },
-            SketchInput("sketch", "Sketch") with { Documentation = "The profile to sweep." },
+            SketchInput("sketch", "Sketch") with
+            {
+                Documentation = "The profile to sweep.",
+                TakesClosedSketch = true,
+                WhenMissing = "Draw the profile to sweep, a closed shape, in a sketch of its own above the Sweep, then choose it as the Sweep's Sketch " +
+                              "in the inspector.",
+            },
             ChoiceOf("profile", "Profile", Profiles, "at-start") with
             {
                 Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",

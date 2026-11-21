@@ -116,6 +116,12 @@ public sealed partial class AssistantTools
     {
         await Settled(cancellationToken).ConfigureAwait(false);
         var id = SketchNode(node);
+        // A drawing that can't be read has no id that means one thing (two things of one name, from a file): said as it is.
+        if (SketchText.Of(Graph, Graph[id]).Problem is { } unreadable)
+        {
+            throw new AssistException($"Nothing removed. {unreadable}");
+        }
+
         Edit(s => SketchText.Ids(s.Graph, s.Graph[id]).TryGetValue(what.Trim(), out var gone)
                 ? Sketched(s, id, k => Core.Sketching.SketchNodes.Without(k, gone))
                 : s,
