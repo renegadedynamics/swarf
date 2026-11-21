@@ -1949,9 +1949,11 @@ written inline in an argument.
     document it was about isn't open), it is withdrawn, answered Cancel, and the banner says so in one line
     ("Withdrawn: \"Delete block? …\" …"). A click on the buttons of words taken down finds the question answered and
     counts for nothing, and the delete or move is made only as the words the maker answered said (worked out again
-    when answered, as before). A flow that asks a question of its own (a delete, a move, discarding changes, closing)
-    withdraws one still waiting first, said, before it touches anything. A question not about the document's graph (an
-    offer, a missing recent file) is left alone.
+    when answered, as before). A flow that asks a question of its own (a delete, a move, discarding changes for New,
+    Open, an example or the showcase) withdraws one still waiting first, said, before it touches anything. Closing the
+    window is the exception, as settled with the banner's queue: its question is shown at once and the one it displaces
+    waits to be answered after it (kept true meanwhile). A question not about the document's graph (an offer, a missing
+    recent file) is left alone.
   - **A sketch's node is called one way, wherever it's said** (`SketchNodes.Called`, which `Tree.Label` and the
     sketch's own problems use): by its name; an unnamed shape as its drawing writes it; a dimension by what it measures
     ("the length of left", "the distance between a and b"); a constraint by what it holds ("the horizontal constraint on

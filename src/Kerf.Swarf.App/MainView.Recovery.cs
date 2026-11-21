@@ -318,8 +318,6 @@ public sealed partial class MainView
             return true;
         }
 
-        // Another question about the document still waiting is withdrawn first, said.
-        WithdrawQuestions("another was asked in its place.");
         var answer = new TaskCompletionSource<string>();
         BannerMessage? asked = null;
         void Answer(string said)

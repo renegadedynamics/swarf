@@ -57,7 +57,7 @@ public sealed partial class MainView
     }
 
     /// <summary>
-    /// A flow about to ask a question of its own (a delete, a move, discarding changes, closing) withdraws any question
+    /// A flow about to ask a question of its own (a delete, a move, discarding changes) withdraws any question
     /// about the document still waiting, said, before it touches anything (a file, the watcher, the recent files, the
     /// clipboard, the chat): so two questions about the document never wait at once, one answered for the other.
     /// </summary>
