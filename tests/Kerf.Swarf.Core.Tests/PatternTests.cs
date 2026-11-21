@@ -141,6 +141,32 @@ public sealed class PatternTests
         var still = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 0, 0)), ("count", Plain(3)),
             ("result", Choice("new")))));
         Assert.Equal(BuiltIn.PatternSame, Assert.Single(still.Warnings).Code);
+
+        // A square box in quarter turns about its middle, and a step a thousand times finer than anything modelled: each
+        // copy is the solid where it is.
+        var quarters = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("axis", AxisOf("Z")),
+            ("result", Choice("new")))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(quarters.Warnings).Code);
+        var hair = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(1e-9, 0, 0)), ("count", Plain(3)),
+            ("result", Choice("new")))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(hair.Warnings).Code);
+    }
+
+    [Theory]
+    // A metre-square plate with a 1 mm pin near its edge, and a 200 mm plate with a 0.4 mm nub: four round Z add three
+    // pins (or nubs), a speck beside the plate's volume, which the review found told "the pattern adds nothing to it".
+    [InlineData(1000, 10, 1, 400)]
+    [InlineData(200, 5, 0.4, 80)]
+    public async Task A_big_solid_with_a_small_feature_is_copied_without_a_false_warning(double side, double thick, double feature, double at)
+    {
+        var plate = Box(side, side, thick);
+        var pin = Node("part.box", ("length", Mm(feature)), ("width", Mm(feature)), ("height", Mm(feature)), ("align", Choice("centre")));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(at, 0, thick / 2 + feature / 2)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed)));
+        var pattern = Node("op.pattern-circle", ("shape", Ref(joined)), ("count", Plain(4)), ("axis", AxisOf("Z")), ("result", Choice("new")));
+        var result = Assert.IsType<PartValue>(await Last(plate, pin, placed, joined, pattern));
+        Assert.Equal(side * side * thick + 4 * Math.Pow(feature, 3), result.Part.Volume, 4);
+        Assert.Empty(result.Warnings);
     }
 
     [Fact]

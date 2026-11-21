@@ -194,10 +194,33 @@ public static partial class BuiltIn
             {
                 Try = "Give Count 2 or more: it is how many there are, the solid itself included.",
             }
-            : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume)
+            : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
                 ? new Notice(PatternSame, "Every copy lands on the solid itself, so the pattern adds nothing to it.") { Try = same }
                 : null;
         return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
+    }
+
+    // Whether every copy lies where the solid is, copy by copy, to the modelling tolerance a point on a face is judged by
+    // (Holes.OnFace): each corner of each copy is a corner of the solid or on it. The volumes alone can't tell, as a speck
+    // added to a big solid (a 1 mm pin on a metre-square plate) is less than their rounding; this is asked only once the
+    // volumes agree, and stops at the first corner off the solid, so a pattern that adds something pays nothing for it.
+    private static bool Lands(Part shape, IReadOnlyList<Shape> copies)
+    {
+        static (long, long, long) Key(Point3D p) => ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6), (long)Math.Round(p.Z * 1e6));
+        var corners = shape.Shape.Vertices().Select(v => Key(v.Center())).ToHashSet();
+        foreach (var copy in copies)
+        {
+            foreach (var vertex in copy.Vertices())
+            {
+                var at = vertex.Center();
+                if (!corners.Contains(Key(at)) && shape.Shape.DistanceTo(at) > Holes.OnFace)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
