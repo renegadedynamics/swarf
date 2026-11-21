@@ -161,7 +161,7 @@ public static partial class BuiltIn
         var size = SizingOf(i);
         var through = i.Choice("ends") == Through;
         var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
-        if (Refused(kind, size, through, depth) is { } refused)
+        if (Refused(i, kind, size, through, depth) is { } refused)
         {
             return refused;
         }
@@ -301,27 +301,54 @@ public static partial class BuiltIn
     /// <summary>
     /// Sizes that would make a hole other than the one asked for, refused rather than cut (wrong must be loud): a head no
     /// wider than the hole, a counterbore as deep as the hole, or a countersink whose cone would poke out below a blind
-    /// hole's floor (Kerf's countersink is a whole cone, to its tip).
+    /// hole's floor (Kerf's countersink is a whole cone, to its tip). Each says the figures by the names the inspector shows
+    /// them by (with Custom, the Hole's own: Diameter, Head diameter, Counterbore depth; with a screw size, its row's:
+    /// Clearance hole, Counterbore, Countersink, shown under Size), and what to change.
     /// </summary>
-    private static ErrorValue? Refused(string kind, HoleSizing size, bool through, double depth)
+    private static ErrorValue? Refused(Inputs i, string kind, HoleSizing size, bool through, double depth)
     {
-        string F(double x) => NumberValue.Format(x);
+        static string F(double x) => NumberValue.Format(x) + " mm";
+        var chosen = i.Choice("size");
+        var row = chosen == CustomSize ? null : chosen;
+        var head = kind == "counterbored" ? "counterbore" : "countersink";
         if (kind != "plain" && size.HeadRadius <= size.Radius)
         {
-            return new ErrorValue("swarf.hole-size", $"The {(kind == "counterbored" ? "counterbore" : "countersink")} must be wider than the hole: its diameter is " +
-                                                     $"{F(2 * size.HeadRadius)} mm, and the hole's {F(2 * size.Radius)} mm.");
+            if (row is null)
+            {
+                return new ErrorValue("swarf.hole-size", $"The Head diameter must be more than the Diameter: it is {F(2 * size.HeadRadius)}, and the Diameter " +
+                                                         $"{F(2 * size.Radius)}.")
+                {
+                    Try = $"Make the Head diameter (the {head}'s diameter, at the surface) more than the Diameter, or choose Plain for Kind, for a hole " +
+                          $"with no {head}.",
+                };
+            }
+
+            var (wide, hole) = (head == "counterbore" ? "Counterbore" : "Countersink", i.Choice("fit") == "tap" ? "Tapping hole" : "Clearance hole");
+            return new ErrorValue("swarf.hole-size", $"{row}'s {wide} must be more than its {hole}: it is {F(2 * size.HeadRadius)}, and the {hole} " +
+                                                     $"{F(2 * size.Radius)}.")
+            {
+                Try = $"Mend {row}'s figures in the inspector, under Size (a change there changes every hole of this size), or choose another Size, or " +
+                      "Custom to type this hole's own.",
+            };
         }
 
         if (kind == "counterbored" && !through && depth <= size.BoreDepth)
         {
-            return new ErrorValue("swarf.hole-size", $"The hole must be deeper than its counterbore: it is {F(depth)} mm deep, and the counterbore {F(size.BoreDepth)} mm.");
+            var bore = row is null ? "the Counterbore depth" : $"{row}'s Counterbore depth";
+            return new ErrorValue("swarf.hole-size", $"The Depth must be more than {bore}: it is {F(depth)}, and the Counterbore depth {F(size.BoreDepth)}.")
+            {
+                Try = $"Make the Depth more than {F(size.BoreDepth)}, or choose Through for Ends.",
+            };
         }
 
         var cone = size.HeadRadius / Math.Tan(size.Angle / 2 * Math.PI / 180);
         if (kind == "countersunk" && !through && depth < cone)
         {
-            return new ErrorValue("swarf.hole-size", $"The hole must be at least {F(cone)} mm deep, the depth of the countersink's cone to its tip, or the tip " +
-                                                     $"would poke out below the hole's floor; it is {F(depth)} mm deep.");
+            return new ErrorValue("swarf.hole-size", $"The Depth must be at least {F(cone)}, the depth of the countersink's cone to its tip, or the tip " +
+                                                     $"would poke out below the hole's floor: it is {F(depth)}.")
+            {
+                Try = $"Make the Depth at least {F(cone)}, or choose Through for Ends.",
+            };
         }
 
         return null;
