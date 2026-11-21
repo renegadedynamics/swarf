@@ -269,7 +269,7 @@ public static class Reference
                 p.AlsoAccepts.Contains(ValueKind.Sketch) ? "the nearest solid or sketch above the tool, of its kind, that the tool wasn't made from" : $"the nearest {(p.Kind == ValueKind.Sketch ? "sketch" : "solid")} above the tool that the tool wasn't made from",
             // A sketch's model edge (F11b): of the solid the sketch is drawn on, never a node in the sketch.
             _ when op.Id == Core.Sketching.ModelEdges.Operation && p.Name != Core.Sketching.ModelEdges.Of =>
-                "none: written at each edit in sketch mode, where the edge then is",
+                "none: written by Swarf with the drawing, where the edge then is",
             _ when op.Id == Core.Sketching.ModelEdges.Operation =>
                 "a selector of the solid the sketch is drawn on (or the nearest solid above the sketch), with no edge chosen yet: pick one with Model edge, N",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",

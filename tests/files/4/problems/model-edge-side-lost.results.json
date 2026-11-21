@@ -30,7 +30,7 @@
       20
     ],
     "warnings": [
-      "swarf.model-edge-side-changed"
+      "swarf.sketch-side-changed"
     ]
   }
 }

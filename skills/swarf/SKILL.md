@@ -252,12 +252,12 @@ radius left = 8 mm                            # or a value written here
   sketch (`of=edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())`), added into the
   sketch's nodes block before its constraints and named (`edge1`). Seen on the sketch's plane it is a line, circle or
   arc held where the model puts it; hold to it by name (`distance hole.center edge1 = 10 mm`, `concentric ring edge1`,
-  `edge1.start`). A line's `start` is its end with the smaller x on the sketch's plane (the smaller y where it is
-  upright). The drawing writes it `model-edge edge1`, and keeps it, but can't make one. An edge seen end-on, a circle at
+  `edge1.start`). A line's `start` is the end nearer where its start was when the sketch was last drawn; when it is
+  made, its end with the smaller x on the sketch's plane (the smaller y where it is upright). The drawing writes it `model-edge edge1`, and keeps it, but can't make one. An edge seen end-on, a circle at
   an angle (an ellipse) or edge-on, or a selector of more or fewer than one edge is the model edge's error where
   something is held to it (a warning where nothing is); a selector that now selects another edge warns once, at the
   model edge, carried by the sketch and what is made from it; geometry that a change left on the other side of a model
-  edge is warned of (`swarf.model-edge-side-changed`).
+  edge, a line or the origin from where it was drawn is warned of (`swarf.sketch-side-changed`).
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
   `swarf sketch F outline` says **Fully constrained**, holding one point to `origin` or fixing it. A conflict names the

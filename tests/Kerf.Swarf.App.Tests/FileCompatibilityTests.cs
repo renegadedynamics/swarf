@@ -801,7 +801,7 @@ public sealed class FileCompatibilityTests
         // shape deleted; one gone that nothing is held to, a warning that stops nothing; one whose rule now selects another
         // edge than it remembers, which still solves and warns once, at the model edge, carried by the sketch and the
         // part made from it (swarf.selection-changed); and a hole that the plate, shrunk, left on the other side of an
-        // edge it was drawn inside, which the sketch couldn't keep on its side (swarf.model-edge-side-changed).
+        // edge it was drawn inside, which the sketch couldn't keep on its side (swarf.sketch-side-changed).
         {
             var box = Box();
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
