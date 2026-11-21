@@ -1101,12 +1101,13 @@ public static partial class SketchNodes
                 return Failed(edge.Id, error, "model edges", $" {Listed(held)} {(held.Count == 1 ? "is" : "are")} held to it.");
             }
 
+            // The model edge's own error (Swarf's words, ModelEdges.Project's or the selector's; Kerf's are its detail),
+            // said as a warning, with why it stops nothing.
+            var told = error with { Message = $"{error.Message} Nothing in the sketch is held to it, so the sketch is worked out without it." };
+            var words = told.Message;
             parts[edge.Id] = new GroupValue(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal))
             {
-                Warnings = Raised(edge, [new Notice(error.Code, $"{error.Message} Nothing in the sketch is held to it, so the sketch is worked out without it.")
-                {
-                    Try = error.Try, Where = error.Where, Detail = error.Detail,
-                }]),
+                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = told.Try, Where = told.Where, Detail = told.Detail }]),
             };
         }
 

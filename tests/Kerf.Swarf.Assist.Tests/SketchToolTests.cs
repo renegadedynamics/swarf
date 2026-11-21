@@ -75,28 +75,29 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
-    public async Task A_reference_to_an_edge_is_added_by_its_selector_held_to_and_described()
+    public async Task A_model_edge_is_added_by_its_selector_held_to_and_described()
     {
-        // F11b: a reference added into the sketch, its edge a selector of the plate's left top edge; a hole dimensioned
-        // 10 mm from it and centred across; the sketch tool says what the reference is, by its selector.
+        // F11b: a model edge added into the sketch, a selector of the plate's left top edge; a hole dimensioned 10 mm from
+        // it and centred across; the sketch tool says what the model edge is, by its selector.
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
         await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
-        var added = await tools.Add("geometry.reference", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
+        var added = await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
             into: "2.nodes", name: "left", cancellationToken: Token);
-        Assert.Contains("an empty sketch", added); // references alone draw nothing of the maker's
+        Assert.Contains("an empty sketch", added); // model edges alone draw nothing of the maker's
         var drawn = await tools.SketchAdd("holes", "circle c (-18, 1) 3\ndistance c.center left = 10 mm\nhorizontal c.center origin\nradius c = 3 mm", Token);
         Assert.Contains("Sketch: Fully constrained.", drawn);
         var report = await tools.Sketch("holes", Token);
-        Assert.Contains("left: line (-30, 20) to (-30, -20)", report.Replace("(-30, -20) to (-30, 20)", "(-30, 20) to (-30, -20)", StringComparison.Ordinal));
-        Assert.Contains("(a reference to an edge of the model, held where it is: edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()))", report);
-        Assert.Contains("reference left", report);
+        // Its start the end with the smaller y, the line being upright on the top face.
+        Assert.Contains("left: line (-30, -20) to (-30, 20)", report);
+        Assert.Contains("(a model edge, held where the model puts it: edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()))", report);
+        Assert.Contains("model-edge left", report);
         var hole = Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[1].Id));
         Assert.Equal(-20, (hole.Sketch.Bounds().Min.X + hole.Sketch.Bounds().Max.X) / 2, 6);
 
         // The text form keeps it but can't make one.
-        await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("holes", "reference other", Token));
+        await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("holes", "model-edge other", Token));
     }
 
     [Fact]
