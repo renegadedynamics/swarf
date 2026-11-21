@@ -144,9 +144,27 @@ internal static class GraphCheck
 
     /// <summary>What a block's nodes can see from outside it (C7): the nodes above each block around them, those blocks'
     /// owners, and which of the owners are loops, whose variables they may take.</summary>
-    private sealed record Scope(IReadOnlySet<string> Seen, IReadOnlySet<string> Loops)
+    /// <remarks>Kept as the chain of blocks round them, each block's nodes above (<paramref name="Above"/>) and its owner,
+    /// rather than copied into one set for each block: copied, a block's nodes cost the square of its size to check.
+    /// <paramref name="Above"/> is the outer block's own set as its check goes on, which is right while the inner block
+    /// is checked, as it is checked before the outer check moves on.</remarks>
+    private sealed record Scope(Scope? Outer, IReadOnlySet<string> Above, string? Owner, IReadOnlySet<string> Loops)
     {
-        public static Scope Top { get; } = new(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+        public static Scope Top { get; } = new(null, new HashSet<string>(StringComparer.Ordinal), null, new HashSet<string>(StringComparer.Ordinal));
+
+        /// <summary>Whether a node of the block can see the node with this id from outside its block.</summary>
+        public bool Sees(string id)
+        {
+            for (var scope = this; scope is not null; scope = scope.Outer)
+            {
+                if (scope.Owner == id || scope.Above.Contains(id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names,
@@ -157,6 +175,7 @@ internal static class GraphCheck
         // What the node whose arguments are being checked can see, and the loops round it; null for a function's
         // input's default, which refers to nothing.
         private HashSet<string>? _visible;
+        private Scope _outside = Scope.Top;
         private IReadOnlySet<string> _loops = Scope.Top.Loops;
 
         // The sketch whose block is being checked, if it is one's; and whether the node being checked is one of its
@@ -174,7 +193,8 @@ internal static class GraphCheck
         /// <param name="scope">What the block's nodes see from outside it.</param>
         public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs, Scope scope)
         {
-            var above = new HashSet<string>(scope.Seen, StringComparer.Ordinal);
+            // The block's own nodes above the one being checked; what is outside the block, the scope says.
+            var above = new HashSet<string>(StringComparer.Ordinal);
             for (var n = 0; n < nodes.Count; n++)
             {
                 var node = nodes[n];
@@ -219,11 +239,11 @@ internal static class GraphCheck
                                                  $"is chosen yet; {(node.Arguments.ContainsKey(ModelEdges.Of) ? "this isn't one" : "it has none")}.");
                 }
 
-                (_visible, _loops) = (above, scope.Loops);
+                (_visible, _outside, _loops) = (above, scope, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
                 _visible = null;
-                var inside = new Scope(new HashSet<string>(above, StringComparer.Ordinal) { node.Id.Value },
+                var inside = new Scope(scope, above, node.Id.Value,
                     operation.Id is Flow.Repeat or Flow.While or Flow.Until ? new HashSet<string>(scope.Loops, StringComparer.Ordinal) { node.Id.Value } : scope.Loops);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var block in node.Blocks)
@@ -409,7 +429,7 @@ internal static class GraphCheck
                                                      "not as a reference to the sketch.");
                     }
 
-                    if (_visible is not null && !_visible.Contains(reference.Node.Value))
+                    if (_visible is not null && !_visible.Contains(reference.Node.Value) && !_outside.Sees(reference.Node.Value))
                     {
                         throw new GraphFileException(
                             $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes before it, and before the blocks it is in, and those blocks' owners.");
