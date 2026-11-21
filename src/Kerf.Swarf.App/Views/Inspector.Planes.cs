@@ -106,8 +106,15 @@ public sealed partial class Inspector
             panel.Children.Add(DistanceEditor(node, p, start, distance));
         }
 
-        var use = $"Use for {Commands.OperationOf(S.Graph, Registry, node.Operation)?.DisplayName}'s {p.DisplayName}";
-        var hint = Ui.Text(waiting
+        var operation = Commands.OperationOf(S.Graph, Registry, node.Operation);
+        var use = $"Use for {operation?.DisplayName}'s {p.DisplayName}";
+        // A node that makes a sketch (a Sketch, a Text, a Place) shows only its sketch while it is selected, so no face of
+        // the solid can be picked then: the hint says the way that works, with the solid selected, in the words on screen.
+        var onlyItsSketch = plane && operation?.Output == ValueKind.Sketch;
+        var hint = Ui.Text(onlyItsSketch
+            ? "To draw it on a face: select the solid, click the face in the view and choose Selector node, then choose that node here. " +
+              "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there."
+            : waiting
             ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge or a round face in the view, then {use}."
             : plane ? $"Or pick one flat face in the view, then {use}."
             : $"Or pick one straight edge, or a hole's or a cylinder's round face, in the view, then {use}.",

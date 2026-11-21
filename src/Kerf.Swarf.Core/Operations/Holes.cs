@@ -23,10 +23,11 @@ public static class Holes
     /// <summary>The error of a point that can't take a hole.</summary>
     public const string HolePoint = "swarf.hole-point";
 
-    // How a maker puts a hole's points on the face to drill, in the inspector's words: a Sketch's Plane, chosen by picking
-    // the face and pressing the inspector's "Use for Sketch's Plane".
-    private const string OnTheFace = "Draw the points in a sketch on the face to drill: select the sketch, pick that face in the view, then " +
-                                     "Use for Sketch's Plane.";
+    // How a maker puts a sketch of points on the face to drill, in the words on screen, by a way that works: with the
+    // sketch selected the view shows only the sketch, so the face is picked with the solid selected, made a Faces node
+    // there (the picks panel's "Selector node"), and chosen in the sketch's Plane list (HoleAdviceUiTests follows it).
+    private const string OnTheFace = "Put the sketch on the face to drill: select the target, click that face in the view and choose " +
+                                     "Selector node; then select the sketch and choose the new Faces node in its Plane list.";
 
     /// <summary>
     /// Where a Hole's points are, from what its At was given: a sketch's points, a point, or a list of points; or the
@@ -41,7 +42,7 @@ public static class Holes
                 return points.Count > 0 ? (points, null)
                     : ([], new ErrorValue("swarf.no-points", "The sketch has no points to put holes at.")
                     {
-                        Try = "Draw them with the Point tool. " + OnTheFace,
+                        Try = "Draw them in the sketch with the Point tool (points that aren't construction).",
                     });
             case VectorValue v:
                 return ([new Point3D(v.X, v.Y, v.Z)], null);
@@ -93,7 +94,11 @@ public static class Holes
     /// between faces, so which way to drill isn't clear. Points are numbered from 1, as the maker counts them. The words
     /// are the inspector's: the Target, and a Sketch's Plane, which is where a sketch goes on a face since F11.
     /// </summary>
-    public static (IReadOnlyList<Location>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points)
+    /// <param name="shape">The solid drilled.</param>
+    /// <param name="points">Where the holes go.</param>
+    /// <param name="at">What At was given, so the advice fits it: a sketch is put on the face, a point or a list's item
+    /// moved.</param>
+    public static (IReadOnlyList<Location>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points, Value? at = null)
     {
         var faces = shape.Faces();
         var locations = new List<Location>();
@@ -105,7 +110,12 @@ public static class Holes
             {
                 return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, isn't on the target's surface, so it can't take a hole.")
                 {
-                    Try = OnTheFace + " Or move the point onto the face.",
+                    Try = at switch
+                    {
+                        VectorValue => "Give At a point on the target's surface, on the face to drill.",
+                        ListValue => $"Check item {n + 1} of At, and what makes the list: each point must be on the target's surface.",
+                        _ => OnTheFace + " Or move the point onto the face.",
+                    },
                 });
             }
 

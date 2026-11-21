@@ -152,7 +152,7 @@ public static partial class BuiltIn
             return none;
         }
 
-        var (locations, problem) = Holes.Locations(target, points);
+        var (locations, problem) = Holes.Locations(target, points, i["at"]);
         if (problem is not null)
         {
             return problem;

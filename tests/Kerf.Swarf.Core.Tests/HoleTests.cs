@@ -183,8 +183,8 @@ public sealed class HoleTests
         var error = Assert.IsType<ErrorValue>(await Last(plate, Rect(40, 20), Node("op.hole", ("at", Up), ("target", Ref(plate)))));
         Assert.Equal("swarf.no-points", error.Code);
         Assert.Contains("no points to put holes at", error.Message);
-        // In the inspector's words: a Sketch's Plane, not Place, which a maker drawing points on a face never meets.
-        Assert.Contains("Use for Sketch's Plane", error.Try, StringComparison.Ordinal);
+        // Said once, in the words on screen: no Place, which a maker drawing points on a face needn't meet.
+        Assert.Equal("Draw them in the sketch with the Point tool (points that aren't construction).", error.Try);
         Assert.DoesNotContain("Place", error.Message + error.Try, StringComparison.Ordinal);
     }
 
@@ -196,13 +196,21 @@ public sealed class HoleTests
         var inside = Assert.IsType<ErrorValue>(await Last(plate, Sketch(TwoPoints), Node("op.hole", ("at", Up), ("target", Ref(plate)))));
         Assert.Equal("swarf.hole-point", inside.Code);
         Assert.Equal("Point 1, at (-10, 0, 0), isn't on the target's surface, so it can't take a hole.", inside.Message);
-        Assert.Contains("Use for Sketch's Plane", inside.Try, StringComparison.Ordinal);
+        Assert.Contains("choose the new Faces node in its Plane list", inside.Try, StringComparison.Ordinal); // followed in HoleAdviceUiTests
         Assert.DoesNotContain("Place", inside.Message + inside.Try, StringComparison.Ordinal);
 
         var edge = Assert.IsType<ErrorValue>(await Last(Drilled("point a (0, 0)\npoint b (20, 0)\nfix a\nfix b")));
         Assert.Equal("swarf.hole-point", edge.Code);
         Assert.Contains("Point 2, at (20, 0, 2.5), is on an edge between faces", edge.Message);
         Assert.Equal("Move it onto one face, clear of the edge.", edge.Try);
+
+        // At a point or a list there is no sketch to put on a face: the advice fits what At is.
+        var point = Assert.IsType<ErrorValue>(await Last(plate, Node("op.hole", ("at", Vector(0, 0, 0)), ("target", Ref(plate)))));
+        Assert.Equal("Give At a point on the target's surface, on the face to drill.", point.Try);
+        var two = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector", ("z", Mm(2.5))), Node("value.vector")));
+        var listed = Assert.IsType<ErrorValue>(await Last(plate, two, Node("op.hole", ("at", Ref(two)), ("target", Ref(plate)))));
+        Assert.Equal("Point 2, at (0, 0, 0), isn't on the target's surface, so it can't take a hole.", listed.Message);
+        Assert.Equal("Check item 2 of At, and what makes the list: each point must be on the target's surface.", listed.Try);
     }
 
     [Theory]

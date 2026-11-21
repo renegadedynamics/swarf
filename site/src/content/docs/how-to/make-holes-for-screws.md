@@ -96,9 +96,9 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   doesn't add it.) In Claude, ask for the M5 row to be added: the `table` tool, given the size alone, adds it.
 - **"M3's counterbore, … isn't wider than its clearance hole …":** a figure in the document's row looks like a slip.
   Select a hole of that size and check the row's figures under the Size.
-- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. Select the sketch,
-  click the face in the view and choose **Use for Sketch's Plane** (or, with a **Place**, set its Plane to the face),
-  or check the plane's distance if it is on XY.
+- **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. Select the plate,
+  click the face in the view and choose **Selector node**; then select the sketch and choose the new Faces node in its
+  Plane list (with a **Place**, choose it in the Place's Plane list). Or check the plane's distance if it is on XY.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a
