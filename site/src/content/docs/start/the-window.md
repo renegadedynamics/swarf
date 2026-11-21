@@ -213,7 +213,7 @@ under it.
 What hasn't been heard yet: Swarf's names and what it says are checked by its tests, through the toolkit it is built
 on, but nobody has yet tried it with VoiceOver, Narrator or Orca on a real window. It is meant to say, once each, what
 you pick and what it measures, an edit's result when it is in, a box that refuses what you typed, a question as it is
-asked, with its answers (**Tab** goes to them; **Esc** answers Cancel), and Claude's replies; whether your screen reader
+asked, with its answers (the first **Tab** after it goes to them; **Esc** answers Cancel), and Claude's replies; whether your screen reader
 says them, and says the node you come to as you move with **Up** and **Down** in the graph, is not known yet. On Linux
 it is unlikely to say them, as the toolkit doesn't pass them on there.
 

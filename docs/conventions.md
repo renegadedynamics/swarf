@@ -2438,9 +2438,13 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   It tells the platform only of real changes (*changed* after the second review, 21 November 2026): the list's
   selection and the rows' own only when another node is selected (by its id, never because the graph was built again),
   and the selected row's words once, when its result is in, never "still being worked out" and never twice the same
-  (`ListRow.Words`). A node's row is kept from build to build while its place in the graph is the same, its contents and
-  look made again, so the row a screen reader is on, and its peer, survive an edit (a row moved, or under a node added
-  above it, is made anew). A palette result selected through assistive technology is highlighted;
+  (`ListRow.Words`). What is kept from build to build is only a thin shell, the list item
+  assistive technology holds (its identity, words, selection and fold), by the node's id, round the row as drawn, which
+  is made anew on every build with all its handlers exactly as rows always were (*changed* after the third review, 21
+  November 2026: a kept row patched back into shape kept the selected colour and a drag's border, and its handlers read
+  a map a later build had emptied). So the row a screen reader is on, and its peer, survive an edit, and a kept row
+  can't be drawn other than a new one: a test compares every row the live graph draws with a graph built from nothing
+  for the same state after every step of a long run, over the hole plate and three kept files (`GraphRowsOracleUiTests`). A palette result selected through assistive technology is highlighted;
   only invoking it runs it. **What Avalonia 12.1.6 can't do:** move the
   platform's focus to a row that doesn't hold the keyboard's own. Its way to (an embedded root) can't be implemented
   outside Avalonia, so the focus stays on the graph itself, and whether a screen reader says the newly selected row as
@@ -2461,9 +2465,13 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   or press by the maker, between.
 - **A question moves no focus** (*changed* after the second review, 21 November 2026: a question took the focus to its
   first answer, so a Delete followed by Enter or Space deleted the node, and a question while typing committed the box
-  half typed). It is heard, at once, with its answers ("Delete plate…? Delete, or Cancel: Esc answers Cancel. Tab goes
-  to the answers."); each answer's help is the question; while it waits, Tab from outside the banner goes to its first
-  answer (`MainView.Answering`), and Esc answers it Cancel as before. A key meant for anything else does what it did.
+  half typed). It is heard, at once, with its answers ("Delete plate…? Delete, or Cancel: Esc answers Cancel. The next Tab goes
+  to the answers."); each answer's help is the question. **Only the first Tab** after a question appears goes to its first
+  answer, from anywhere outside the banner (`MainView.Answering`), closing a choice's open list as the focus leaves it;
+  once it has, or once the focus has been in the banner for that question, Tab and Shift+Tab move in the ordinary order,
+  the answers ordinary stops in it, so a question waiting never traps Tab (*changed* after the third review: Tab looped
+  round the banner for as long as a question waited). Shift+Tab is never redirected; a new question arms it again. Esc
+  answers Cancel as before. A key meant for anything else does what it did.
 - **The view** is drawn, not made of controls: it is one thing, "The view" (`ModelView.ViewName`), an image, which can
   take the focus, described (its help) by the words the bars already show (`ModelView.DescribeView`): in sketch mode
   the tool, what sketch mode says and how free the sketch is; what is picked, by kind ("2 faces and 1 edge picked",
