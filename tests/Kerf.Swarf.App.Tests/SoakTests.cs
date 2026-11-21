@@ -989,10 +989,16 @@ public sealed class SoakTests
             report.Append(Invariant, $"{flag} {rows.Count(r => r.Class == "quiet" && r.Flags.Split(' ').Any(f => f.StartsWith(flag, StringComparison.Ordinal)))}; ");
         }
 
-        report.Append("\n\n## By model\n\n| model | " + string.Join(" | ", classes) + " |\n|---|" + string.Concat(classes.Select(_ => "---|")) + "\n");
+        // Whether every held point was at its dimension from its edge and on the part, at every change (the soak's own
+        // models, which say what they hold): a change can be quiet while a point lands on the wrong side, so it is shown
+        // beside the classes, not only in the details.
+        report.Append("\n\n## By model\n\n| model | " + string.Join(" | ", classes) + " | held |\n|---|" + string.Concat(classes.Select(_ => "---|")) + "---|\n");
         foreach (var model in all)
         {
-            report.Append(Invariant, $"| {model.Name} | {string.Join(" | ", classes.Select(c => rows.Count(r => r.Model == model.Name && r.Class == c)))} |\n");
+            var holding = rows.Where(r => r.Model == model.Name && r.Held.Length > 0).ToList();
+            var wrong = holding.Count(r => r.Held != "held");
+            var held = holding.Count == 0 ? "—" : wrong == 0 ? $"right at all {holding.Count}" : $"WRONG at {wrong} of {holding.Count}";
+            report.Append(Invariant, $"| {model.Name} | {string.Join(" | ", classes.Select(c => rows.Count(r => r.Model == model.Name && r.Class == c)))} | {held} |\n");
         }
 
         report.Append("\n## By code (changes in which the code newly appeared, by class)\n\n| code | changes | classes |\n|---|---|---|\n");

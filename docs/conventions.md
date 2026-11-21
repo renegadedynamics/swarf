@@ -2794,12 +2794,21 @@ behind the sketch.** The two bullets just above that F11 left are built:
     is no edit and reaches every graph the state holds; a function's body from its reference case), every model edge's
     place and every geometry's position together, never one half (`Snapshot.Filled`). Where it differs: the debt is the
     sketch's, by its id and the drawing it held (`Snapshot.Fits`), as a node carries no identity of its own, which
-    suffices because every edit that writes a position stores the places and ends the debt; and a copy is another
-    sketch, owed by its own graph. **Until it is filled**, a sketch that owes and solves warns,
-    `swarf.model-edges-not-remembered`: never nothing, since with nothing stored whether anything has moved can't be
-    known; held back while the answer is on its way, so in the app it is seen only where the fill couldn't be made. The
-    examples, the kept files and the tests fill both with `Selectors.Filled`; the command line saves the fill with an
-    edit and never with a read, saying so ("NOTE 1 sketch in this file holds model edges with no place stored …").
+    suffices because every edit that writes a position stores the places and ends the debt; and a copy made before its
+    original's fill (the same drawing of the same model edges, their selectors the same `Owed`) takes its original's
+    answer, as a selector's copy does (`Snapshot.Copies`). ***Decided* (after the review, 21 November 2026): the fill is
+    said, once, where it happens**, as it takes the drawing at its word and nothing stored can tell a file written against
+    another model: in the app a message that waits to be read (`AppStore.Noticed`, once for each fill, naming every sketch
+    filled, never twice for one sketch; "holes had model edges with no remembered place, …: they are remembered now, as it
+    solves against the model as it is. Look at where what is held to them landed …"), never on the node and not dirty;
+    in a tool's, MCP's, the chat's or the command line's reply a NOTE in the same words (`AssistantTools.Noting`), and an
+    edit of a file says what the file gained besides ("NOTE The file now also holds where the model edges of 1 sketch are
+    …"). **Where no fill can be made**, a sketch that owes and solves warns, `swarf.model-edges-not-remembered`: never
+    nothing, since with nothing stored whether anything has moved can't be known; held back while the answer is on its
+    way, so it is seen only where the fill couldn't be made (patience out, the evaluator failed, or no store at all). The
+    examples, the kept files and the tests fill both with `Selectors.Filled`, saying nothing; the command line saves the
+    fill with an edit and never with a read, saying so ("NOTE 1 sketch in this file holds model edges with no place
+    stored …").
 - ***Decided* (21 November 2026): a line's ends are named by its direction**, in the sketch's own coordinates, never the
   way Kerf's edge runs (which an unrelated change upstream, a fillet, a chamfer, a rebate, a step joined, can turn
   round): where a place is stored, `start` is the end that keeps the line's direction within a quarter turn of its
@@ -2867,12 +2876,19 @@ behind the sketch.** The two bullets just above that F11 left are built:
     (`swarf.sketch-follow-unchecked`). ***Decided* (the directing session, after the soak, 21 November 2026): what is
     free is neither judged nor predicted**: each coordinate Kerf reports free at the last answer
     (`SketchSolution.FreeEntities`, by entity id and coordinate name, `slot.start.y`, `rim.radius`) starts the next step
-    where that answer left it, as a one-shot solve leaves it, and isn't measured (the guide's boss picture's free slot
-    line, extrapolated through five answers, was flung to y = −1027.8 mm, and now stays at y = 12); loose geometry is
-    still predicted, as it is held and must be carried along (unpredicted, the reviewer's slot ended a centre on the
-    wrong side of its edge), and still left out of the judgement. The limit: a point held only at a distance from a
-    slanted line has both coordinates free, so is neither predicted nor judged, and on a long way with nothing else
-    judged it can land on the line's other side, said (D11). Else, or where the solve fails or part of the drawing turns over (Kerf's
+    where that answer left it, never extrapolated, and isn't measured (the guide's boss picture's free slot line,
+    extrapolated through five answers, was flung to y = −1027.8 mm, and now stays at y = 12). ***Decided* (after the
+    review, 21 November 2026): moved by the step's own motion of what it is tied to**: the model edges (or other
+    references) a constraint names beside it, or the nearest through the maker's other geometry, each edge's one step of
+    its known path applied as a rigid move, the mean where several are at the same remove, nothing where none is
+    (`SketchFollow.Ties`, `Carried`). So a hole held 10 mm from one slanted edge alone, free along it, follows it on
+    ordinary moves (the first build left it 10 mm on the wrong side). Loose geometry is still predicted, as it is held
+    and must be carried along (unpredicted, the reviewer's slot ended a centre on the wrong side of its edge), and still
+    left out of the judgement. ***Decided* (the same review): a side that changes in a step halves the step**, as a flip
+    does, so a side is said changed only at the smallest step, where it truly went across, and in words that say only
+    what is known where the thing said to have gone across wasn't followed there (it lay far from where the step started
+    it). The limit that remains (D11): a free thing tied at once to several edges moving apart is carried by their mean.
+    Else, or where the solve fails or part of the drawing turns over (Kerf's
     `sketching.flipped`, or a sign Kerf keeps for a flip changed from the step before: an arc's bulge, a corner's turn, a
     line's run under Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's,
     Symmetric's side), it is halved and taken again, down to the smallest step. **What is left**: two answers less than

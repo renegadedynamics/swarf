@@ -1254,19 +1254,46 @@ nothing more of the format than this.
     each entity by its id with its free coordinates named by point and axis, `slot.start.y`, `p.x`, `rim.center.x`,
     `rim.radius`; read by those ids, never by any words) at the last answer **starts the next step where that answer left
     it**, and is left out of the step's judgement; everything else is predicted and judged as before. The slot line
-    stays at y = 12, its end at x = 20, its start 25 mm left of the edge; a free point and a free circle beside a held
+    stays at y = 12, its start 25 mm left of the edge; a free point and a free circle beside a held
     hole stay exactly where they were drawn through a slide of 300 and a turn of 60°. **Loose geometry is not the same**,
     and is still predicted (*differs from the decision as given*, found by running it): what `sketching.ambiguous` names
     is held, only loosely, and the solve must carry it along with what holds it; left unpredicted, the reviewer's slot
     (made 20 long) ended with a centre 10 mm the wrong side of the edge it is held to. It is still left out of the
-    judgement, as before, and every earlier case of loose geometry keeps its answer and its warning. **The limit**: a
-    point held to a line only by its distance from it is free along the line, and once the line is slanted Kerf names
-    both its coordinates free, so nothing of it is predicted or judged; where nothing else in the sketch is judged
-    either, the steps grow unchecked, and a long way can carry the edge past it before the solve takes it back. A hole
-    held 10 mm from the left edge alone, the plate turned 60° and slid 300, lands 10 mm outside the edge, said
-    (`swarf.sketch-side-changed`); before, it had no answer at all (512 solves, the sketch's error). Turned 60° alone it
-    follows, in 21 solves where it took 146; the boss picture's case takes 18 and 19, the free point and circle beside a
-    held hole 24 to 35.
+    judgement, as before, and every earlier case of loose geometry keeps its answer and its warning.
+  - **Free geometry tied to a model edge is carried by that edge's own motion** (*decided* by the directing session after
+    the review of the soak's fixes, 21 November 2026). The first build left free coordinates where the last answer left
+    them, and the review found what that loses: a hole held 10 mm from one edge alone, free along it (as newcomers draw
+    one), has both coordinates free wherever the edge is slanted, so it was neither predicted nor judged, and on a part
+    slanted 30° slid only 30, 50 or 100 mm, an upright plate turned 5° or 15° and slid 30, or turned 60° and slid 300,
+    alone or beside a judged two-edge hole, it landed exactly 10 mm on the wrong side, said in untrue words as gone
+    across. So **what is free starts each step where the last answer left it, moved by the step's own motion of what it
+    is tied to** (`SketchFollow.Ties`, `Carried`): the references (model edges, the origin) a constraint names beside it,
+    or, where none does, the nearest reached through the constraints of the maker's other geometry, never through a
+    reference; each edge's motion is one step of its known path as a rigid move (a line: its middle's move and its
+    direction's turn; a circle: its centre's move; an arc: its centre's move and its start's turn about it), so nothing is
+    drawn from past answers and nothing can be multiplied; a reference that doesn't move carries nothing; tied to
+    several at the same remove, the mean of where each carries it; tied to none, it stays where it was. Its free
+    coordinates stay out of the judgement. The first step, from the drawing, carries every tied entity whole so, by at
+    most a ten-thousandth of a millimetre, so what is free doesn't start a step behind. Now every case above keeps its
+    hole 10 mm inside its edge with nothing said, in 21 to 35 solves; a free hole joined by a distance of 15 mm to that
+    hole is carried with it, through it, 15 mm from it on the side it was drawn; the free point, the free circle, a
+    circle with a free radius, a line with one end held, a rectangle held by one corner and loose geometry stay as they
+    were. The boss picture's free line stays at y = 12, as one solve leaves it, but its free end now moves with the edge
+    its start hangs from (to x = 32 with the block at 24, where one solve leaves it at x = 20): the rule's answer, and
+    the one a maker would expect of a line hung from an edge. (Turned 60° alone, the hole held from the left took 146
+    solves to an answer far away along the edge before the soak's fix, and the first build's 21 left it free there; now
+    21, carried with the edge.)
+  - **A side that changes in a step is first a reason to take a shorter one**, as a sign Kerf keeps for a flip is (the
+    same review): the step is halved and taken again, so a side is found changed only at the smallest step, where
+    nothing moves by more than a ten-thousandth of a millimetre and what went across did so. Only there is it said, in
+    the words that say what went across (`swarf.sketch-side-changed`), and where what is said to have gone across lay
+    further than 0.005 mm from where the step started it (it is free, so not judged), in words that say only what is
+    known: "h is now on the other side of left from where it was drawn, and it wasn't followed there: it landed … mm from
+    where the step started it, which following doesn't check, as it is free". A real crossing costs the halving down and
+    the doubling back (the fixed hole the edge moves past: 90 solves, where 22). **What limit remains**: none of the
+    cases found loses a point; a free thing tied at the same remove to several model edges that move apart is carried by
+    their mean, which is the nearest sensible guess and is then corrected by the solve (such a thing is usually held by
+    both, so not free); and free geometry tied to nothing is left where it is, as one solve leaves it.
 
   **What is left, said plainly**: two answers less than 0.01 mm apart (`SketchFollow.Distinct`, twice the most a step's
   answer may lie from its prediction) can't be told apart by following, and nothing says so where they are (asked of
@@ -1433,7 +1460,11 @@ nothing more of the format than this.
     (`Snapshot.Owes`). **The evaluator reports what it is owed**: wherever such a sketch solves against the model as it
     is, the snapshot that solve gives, written whole by the one writer (`SketchNodes.WithPositions`: every geometry where
     the solve put it, every model edge where the model puts it), as `SnapshotResult`, beside each selector's
-    `SelectorResult`, for the sketches whose results are the graph's (a loop's body: the last pass's). **A fill gives it
+    `SelectorResult`, for the sketches whose results are the graph's (a loop's body: the last pass in which the sketch
+    solves, as a pass that doesn't reports nothing). A sketch whose model edge's selector now selects another edge than it
+    remembers (`swarf.selection-changed`, said at the model edge) stores the place of the edge the rule now selects, as
+    `problems/model-edge-changed` does: the place is the model's as it is, and the changed selection is said on its own.
+    **A fill gives it
     to the sketch whole** (`Snapshot.Filled`: every geometry's positions and every model edge's place together, never one
     half; nothing where the snapshot hasn't every node the sketch has).
   - **Paid by the graph it is owed by, by the same means and under the same rules as `expect` (D6).** Point by point:
@@ -1452,24 +1483,50 @@ nothing more of the format than this.
     appeared. That suffices, because every edit that writes a position into a sketch with model edges stores every model
     edge's place (`Redrawn`, and `InStep` under every edit), ending the debt: a sketch that still owes holds the drawing
     it held, but for nodes taken away, and a payment is given only where it fits that drawing (`Snapshot.Fits`), so
-    positions solved from one drawing are never written over another. A copy or a paste is another sketch, with ids of
-    its own, owed by its own graph: unlike a selector's copy, it doesn't wait for its original's answer.
-  - **What is said before the fill** (decided here: a warning, never nothing). Where a sketch that owes its snapshot is
+    positions solved from one drawing are never written over another. **A copy made before its original's fill takes the
+    original's answer**, as a selector's copy does (*decided* after the review, 21 November 2026; the first build owed it
+    to its own graph, so the plate made 30 long and the sketch duplicated before the answer stored the copy's hole at −25,
+    outside the plate, in silence): a sketch first seen owing, whose drawing is its original's node for node in block
+    order, with the same positions, and each model edge's selector the same selector (the same `Owed`, which a copy
+    keeps, and the same shape), is that original's copy (`Snapshot.Copies`), waits with it, and is given its payment
+    carried onto its own nodes (`Snapshot.Translated`). A copy whose model edges are of another shape is another drawing,
+    owed by its own graph.
+  - **The fill is said, once, where it happens** (*decided* by the directing session after the review, 21 November
+    2026). The review found the kept file's plate made 30 long in the file before anything worked it out (a hand edit,
+    an assistant writing the file itself): opened, the one solve put the hole at (−25, −5), outside the plate, the fill
+    stored that as the snapshot, and nothing was seen; made 60 again, it was followed from there to (−40, −5). With nothing
+    stored there is no way to know the file was written against another model: the fill takes the author's drawing at
+    its word. So it is said. **In the app**, the store raises it (`AppStore.Noticed`) once for each fill, naming every
+    sketch filled in it, and never again for the same sketch in the document; the app says it in its message bar as a
+    warning that waits to be read, as it says a choice ended under the maker: "holes had model edges with no remembered
+    place, so where they were when it was drawn wasn't known: they are remembered now, as it solves against the model as
+    it is. Look at where what is held to them landed: from here on a change to the model is followed from this moment."
+    Not on the node, where it would outlast its truth; not dirty. **Through the assistants' tools, MCP, the chat and the
+    command line**, the call during which a fill was made adds it to its reply as a NOTE in the same words
+    (`AssistantTools.Noting`, around every call); and an editing command on a file says what the file gained besides the
+    edit: "NOTE The file now also holds where the model edges of 1 sketch are, with its drawing as it solves, and what 2
+    selectors select, which it held nothing of: remembered as the graph was worked out, not edited." The kept files, the
+    examples and the soak (`Selectors.Filled` with an evaluator) say nothing to anyone.
+  - **What is said where no fill can be made** (decided here: a warning, never nothing). Where a sketch that owes its snapshot is
     worked out and solves, it warns, `swarf.model-edges-not-remembered`: "Where its model edges were when it was drawn
     isn't remembered yet (it was written without that), so it was solved in one go against the model as it is, and a
     change to the model can't be followed surely from here: what is held to a model edge could land on its other side."
     Nothing can't be right, even where nothing has moved since the file was written: with no place stored, whether
     anything has moved can't be known. In the app the warning is held back while the answer is on its way, as a
     selector's is (D6 rule 4), and goes with the fill, so it is seen only where the fill couldn't be made: patience out,
-    the evaluator failed, or a reader with no store (a command that only reads, before the next edit saves the fill; the
-    exported code, which has nothing to show it with). A sketch that doesn't solve is its error already, and owes on,
-    with nothing half filled.
+    or the evaluator failed, in the app; or a reader with no store at all (`CSharpExport` given an owing graph directly,
+    or Swarf's core evaluator alone). A command that only reads works through the store, fills in memory, and shows the
+    fill's note and its results filled, not this warning; the code it exports carries the filled snapshot. A sketch that
+    doesn't solve is its error already, and owes on, with nothing half filled.
   - **Every way in without a place**: the file reader (opening writes nothing; the store fills); the assistants' tools
     and MCP, which work through a store and settle before an edit, so their edit saves the fill; the command line's file
     workspace, the same store: a command that edits saves the file filled, and one that only reads (show, check,
     describe, render, export) never writes it and says so, "NOTE 1 sketch in this file holds model edges with no place
     stored …", or, where it doesn't solve, that nothing is remembered until it does; paste and duplicate (another sketch,
-    owed by its own graph, or written through `InStep` where they write positions into one); the examples, the kept files
+    or its original's copy, above, or written through `InStep` where they write positions into one: a model edge added
+    from the palette, duplicated or pasted into a sketch that holds model edges goes through, as the sketch is brought up
+    to date before the edit and the new edge, with nothing held to it, is laid over it; the review read it as refused,
+    and tests show it isn't); the examples, the kept files
     and the tests (`Selectors.Filled` with an evaluator, which pays what selectors and sketches are owed from one
     evaluation); and the guide's scenes and pictures, opened through the app's store.
   - **The kept files carry places.** Written again, three changed: `forms/sketch-with-model-edges` (its left and front
@@ -1481,7 +1538,7 @@ nothing more of the format than this.
     error in their last digit (−7.999999999999999 is now −8), the solve now starting from where it lands. The other model
     edges in `problems/` stay owed, as their sketches don't solve (or their edge is gone), and say so as before; and
     `model-edge-side-lost`, whose place was stored already, has its recorded bounds moved in the last digit by following
-    predicting only what it judges (above), its file unchanged.
+    predicting only what it judges (above), and again by carrying free geometry, its file unchanged.
   - **Exported C#** exports a graph whose snapshot is still owed as before, one solve with nothing stored (`new
     SketchFollow.Was("left")`); once filled, the export carries the snapshot and follows from it (C9).
 - **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
