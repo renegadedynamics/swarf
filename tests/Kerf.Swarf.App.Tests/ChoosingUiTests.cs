@@ -1067,7 +1067,12 @@ public sealed class ChoosingUiTests
         Assert.Contains("fault in Swarf", said);
         Assert.Contains("InvalidCastException: something Swarf never expected", said);
         Assert.Equal("2 edges picked, kept by number:", Picked(view));
-        Assert.True(Find<StackPanel>(view, "ChoosingNumbered").IsVisible); // with the warning that carries
+        // Never "no rule selects exactly these": with the search failed, whether one does isn't known. The fault's own
+        // words say they are kept by number and that the node warns.
+        Assert.False(Find<StackPanel>(view, "ChoosingNumbered").IsVisible);
+        Assert.Contains("kept by number", said);
+        Assert.Contains("warns", said);
+        Assert.DoesNotContain("No rule selects", said);
 
         // Said once, in that step's message.
         Assert.Equal("InvalidCastException: something Swarf never expected", s.Told?.Kept?.Fault);
@@ -1432,5 +1437,252 @@ public sealed class ChoosingUiTests
         Assert.Equal(rules[0], store.State.Choosing!.Rule); // found with the last pick
         await store.Settle();
         Assert.Equal(Sel.Remembered(40, 30, 10, Text(rules[0])), Sel.In(store.State.Graph.Functions[0].Body[1]).Expect);
+    }
+
+    // ----- The sixth review's faults
+
+    [AvaloniaFact]
+    public async Task Changing_the_functions_preview_while_choosing_in_its_body_ends_choosing_keeping_the_rule()
+    {
+        // Ease(shape): moved = Move(shape), eased = Fillet(edges of moved); called with a box (a) and a cylinder (b).
+        var moved = N("op.move", ("shape", new Input("shape"))).WithName("moved");
+        var eased = N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(moved.Id), null, null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part)], [moved, eased]);
+        var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var rod = N("part.cylinder").WithName("rod");
+        var a = N("fn.ease", ("shape", new NodeReference(plate.Id))).WithName("a");
+        var b = N("fn.ease", ("shape", new NodeReference(rod.Id))).WithName("b");
+        var (_, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, rod, a, b) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = a.Id });
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+
+        // Choosing for eased, previewed with a: the two long top edges of the box picked, their rule in.
+        view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, eased.Id));
+        await Settle(view);
+        var part = ((PartValue)view.Store.State.ResultOf(moved.Id)!).Part;
+        foreach (var edge in Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()"))
+        {
+            view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, edge), search: view.Store.Search));
+        }
+
+        await Settle(view);
+        Assert.Equal("2 edges picked, kept as the rule:", Picked(view));
+        var rule = Sel.In(view.Store.State.Graph.Functions[0].Body[1]).Steps;
+        Assert.False(rule!.IsNumbered);
+
+        // The header's preview switched to b, the cylinder: the shape picked on is no longer shown, so choosing ends, the
+        // rule kept, as an edit elsewhere ends it.
+        Find<ComboBox>(view, "PreviewWith").SelectedIndex = 2; // its inputs' defaults, a, b
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.Equal(b.Id, s.PreviewWith);
+        Assert.Null(s.Choosing);
+        Assert.Empty(s.Picked);
+        Assert.False(view.Model.Choosing.IsVisible);
+        Assert.Equal(rule, Sel.In(s.Graph.Functions[0].Body[1]).Steps);
+
+        // A click meant for the choice now changes nothing: no edge of the cylinder is written in by number.
+        var graph = s.Graph;
+        view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, 2), search: view.Store.Search));
+        Assert.Same(graph, view.Store.State.Graph);
+    }
+
+    /// <summary>What else could change what a choice picks on without being an edit of its node.</summary>
+    public enum Outside
+    {
+        LengthUnit,
+        ExportSettings,
+        TableRow,
+        MakersRows,
+    }
+
+    [AvaloniaTheory]
+    [InlineData(Outside.LengthUnit)]
+    [InlineData(Outside.ExportSettings)]
+    [InlineData(Outside.TableRow)]
+    [InlineData(Outside.MakersRows)]
+    public async Task The_documents_settings_and_tables_end_choosing_as_an_edit_elsewhere_does_and_the_makers_rows_change_nothing_picked_on(Outside what)
+    {
+        // The settings and the tables are the graph's, so a change to them is an edit elsewhere; the maker's own rows are
+        // the app's, offered to new holes, and never worked into this document's shapes (nothing is worked out again).
+        var (_, view, _, _, fillet, _, added, both) = await TwoPicked();
+        var before = view.Store.State;
+        var on = Choose.Part(before, before.Choosing!);
+        view.Store.Dispatch(what switch
+        {
+            Outside.LengthUnit => st => Commands.SetLengthUnit(st, NumberUnit.Inch),
+            Outside.ExportSettings => st => Commands.SetExport(st, st.Graph.Settings.Export with { Tolerance = Mm(0.5) }),
+            Outside.TableRow => st => Commands.AddRow(st, TableKind.Screws, "M4"),
+            _ => st => st with { Library = st.Library.WithMakers([]) },
+        });
+        var s = view.Store.State;
+        Assert.Equal(both, SelectorOf(view, fillet).Steps);
+        if (what == Outside.MakersRows)
+        {
+            Assert.Same(before.Graph, s.Graph);
+            Assert.False(s.Evaluating);
+            Assert.NotNull(s.Choosing);
+            Assert.Same(on, Choose.Part(s, s.Choosing!));
+            return;
+        }
+
+        Assert.Null(s.Choosing);
+        Assert.Empty(s.Picked);
+        Assert.Equal(added + 2, s.History.Undo.Count);
+        await Settle(view);
+        Assert.False(view.Model.Choosing.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task A_click_or_a_box_on_the_wrong_kind_says_what_to_click()
+    {
+        var (_, view, _, part, fillet, _, added) = await Fillet();
+
+        // The middle of the top face, clicked as a newcomer trying to round that face would: nothing is picked, and the bar
+        // says why, in the words a click on a face always had.
+        var top = Selected(part, Selects.Faces, ".GroupBy(Axis.Z).Last()")[0];
+        ClickFace(view, part, top);
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.Empty(s.Picked);
+        Assert.Equal(added, s.History.Undo.Count);
+        Assert.Null(Selector(s, fillet).Steps);
+        Assert.True(Find<StackPanel>(view, "ChoosingSaid").IsVisible);
+        Assert.Contains("takes edges: click an edge, not a face", Find<TextBlock>(view, "ChoosingSaidText").Text);
+
+        // A Shift+drag box round the face's middle, catching no edge: said too.
+        view.Store.Dispatch(st => st.Choosing is { } c ? st with { Choosing = c with { Said = null } } : st);
+        var session = view.Model.Session;
+        var centre = part.Faces()[top].Center();
+        var at = session.Camera.Project(new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z), session.Width, session.Height)!.Value;
+        session.PointerDown(at.X + 8, at.Y + 8, Viewer.PointerButton.Left, Viewer.Modifiers.Shift);
+        session.PointerMove(at.X - 8, at.Y - 8, Viewer.Modifiers.Shift);
+        session.PointerUp(at.X - 8, at.Y - 8, Viewer.PointerButton.Left, Viewer.Modifiers.Shift);
+        await Settle(view);
+        s = view.Store.State;
+        Assert.Empty(s.Picked);
+        Assert.Contains("takes edges: the box caught", s.Choosing!.Said);
+        Assert.Contains("no edges", s.Choosing.Said);
+        Assert.True(Find<StackPanel>(view, "ChoosingSaid").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Straight_after_adding_the_shape_the_view_showed_is_shown_to_pick_on_and_a_click_finds_its_rule_there()
+    {
+        var (_, view, box, part) = await Box();
+        var top = Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
+        Add(view, "op.fillet");
+
+        // Before the evaluation reports: the box, as the view showed it before the add, is what is shown to pick on.
+        var s = view.Store.State;
+        Assert.True(s.Evaluating);
+        var fillet = s.Choosing!.Node;
+        Assert.Equal(box.Id, State.Shown.For(s)?.Node);
+        Assert.NotEmpty(view.Model.Session.Scene.Items);
+
+        // A click at once picks, and its rule is found on that shape, as part of the click.
+        ClickEdge(view, part, top[0]);
+        s = view.Store.State;
+        Assert.Single(s.Picked);
+        Assert.Null(s.Choosing!.Fault);
+        Assert.False(Selector(s, fillet).Steps!.IsNumbered);
+        Assert.Equal([top[0]], EdgesOf(part, Selector(s, fillet)));
+        await Settle(view);
+        Assert.Equal("1 edge picked, kept as the rule:", Picked(view));
+    }
+
+    [AvaloniaFact]
+    public async Task Where_there_is_nothing_yet_to_pick_on_the_bar_says_the_shape_is_still_being_worked_out()
+    {
+        var (window, view, box, _, fillet, _, _) = await Fillet();
+        await Press(window, view, Key.Escape, PhysicalKey.Escape);
+
+        // The box changed, and choosing asked for at once, before the evaluation has given the fillet's edges their shape:
+        // there is nothing to show yet, and the bar says so, so a click meanwhile isn't silent.
+        view.Store.Dispatch(st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+        view.Store.Dispatch(st => Commands.Select(st, fillet));
+        view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, fillet, "edges"));
+        var s = view.Store.State;
+        Assert.NotNull(s.Choosing);
+        Assert.Null(Choose.Part(s, s.Choosing!));
+        Assert.True(Find<TextBlock>(view, "ChoosingWaiting").IsVisible);
+        Assert.Contains("still being worked out", Find<TextBlock>(view, "ChoosingWaiting").Text);
+
+        await Settle(view);
+        Assert.NotNull(Choose.Part(view.Store.State, view.Store.State.Choosing!));
+        Assert.False(Find<TextBlock>(view, "ChoosingWaiting").IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Where_no_rule_selects_exactly_the_picks_they_are_kept_by_number_with_the_warning_and_no_fault()
+    {
+        var (_, view, _, part, fillet, top, added) = await Fillet(search: (_, _, _) => []);
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.True(Selector(s, fillet).Steps!.IsNumbered);
+        Assert.Null(s.Choosing!.Fault);
+        Assert.Null(s.Told?.Kept); // not a fault, so nothing to report
+        Assert.Equal("1 edge picked, kept by number:", Picked(view));
+        Assert.True(Find<StackPanel>(view, "ChoosingNumbered").IsVisible);
+        Assert.False(Find<StackPanel>(view, "ChoosingFault").IsVisible);
+        Assert.Equal(added + 1, s.History.Undo.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task The_store_takes_as_an_edit_a_choices_own_later_change_and_not_a_fill_while_choosing()
+    {
+        var (_, view, box, part, _, top, _) = await Fillet();
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        var before = view.Store.State;
+        Assert.True(before.Choosing!.Changed);
+
+        // The choice's own later change, replacing its one step: an edit.
+        var picked = Choose.Click(before, new ElementRef(box.Id.Value, ElementKind.Edge, top[1]), part, view.Store.Search);
+        Assert.Same(before.History.Undo, picked.History.Undo);
+        Assert.True(AppStore.IsEdit(before, picked));
+
+        // What a fill does (Selectors.Filled): another graph, the history and the choice as they were. Not an edit.
+        var filled = before with { Graph = before.Graph.Replace(before.Graph[box.Id].WithName("filled")) };
+        Assert.False(AppStore.IsEdit(before, filled));
+    }
+
+    [AvaloniaFact]
+    public async Task A_failed_search_keeps_the_adds_news_and_a_good_pick_after_it_takes_away_only_the_kept_by_number_sentence()
+    {
+        var fail = true;
+        var (_, view, box, part) = await Box(search: (p, of, picks) => fail ? throw new InvalidCastException("no") : SelectorSearch.Suggest(p, of, picks));
+        Add(view, "op.move");
+        await Settle(view);
+        view.Store.Dispatch(st => Commands.Select(st, box.Id));
+        Add(view, "op.fillet"); // between the box and the move: the move now uses it, which is said
+        await Settle(view);
+        var news = view.Store.State.Told;
+        Assert.True(news is { Changes.Count: > 0 });
+        var said = Message(view);
+        Assert.NotEqual("", said);
+        var fillet = view.Store.State.Choosing!.Node;
+        var top = Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
+
+        // The search fails: the step says so, and still says what the add said.
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.NotNull(s.Told?.Kept);
+        Assert.Equal(news.Changes.Count, s.Told!.Changes.Count);
+        Assert.Contains(said, Message(view));
+        Assert.Contains("kept by number", Message(view));
+
+        // A good pick replaces the same step: the rule found, the kept-by-number sentence gone, the add's news kept.
+        fail = false;
+        ClickEdge(view, part, top[1]);
+        await Settle(view);
+        s = view.Store.State;
+        Assert.False(Selector(s, fillet).Steps!.IsNumbered);
+        Assert.Null(s.Told?.Kept);
+        Assert.Equal(news.Changes.Count, s.Told?.Changes.Count);
+        Assert.Equal(said, Message(view));
     }
 }

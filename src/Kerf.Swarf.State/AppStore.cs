@@ -183,7 +183,7 @@ public sealed class AppStore
         // put in whole (opened, or built by a test) isn't an edit, and one already refused stays editable: the rule is
         // that an edit never turns a graph that saves into one that doesn't. It costs well under a millisecond on the
         // largest example (EditCheckTests), so even a drag's many edits can afford it.
-        if (Edited(before, after))
+        if (IsEdit(before, after))
         {
             if (Core.Files.GraphFile.Fault(after.Graph, Registry) is not { } fault)
             {
@@ -813,16 +813,21 @@ public sealed class AppStore
     // The last graph an edit was checked to leave saveable, so the next edit's check needn't check the graph before it.
     private Graph? _good;
 
-    // Whether a state is an edit of the one before: its graph changed and the graph before is its last undo step.
-    private static bool Edited(AppState before, AppState after) =>
+    /// <summary>
+    /// Whether a state is an edit of the one before, which the store checks leaves a graph that saves: its graph changed
+    /// and the graph before is its last undo step (or, for a node added with picks made before it, the one before that);
+    /// or it is a choice's later change, replacing the choice's own one undo step.
+    /// </summary>
+    public static bool IsEdit(AppState before, AppState after) =>
         !ReferenceEquals(before.Graph, after.Graph) &&
         ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
          // A node added with picks made before it, their rule found as it is added (Choose.Added), is two steps in one
          // command: the add's, then the choice's.
          (after.History.Undo.Count > 1 && ReferenceEquals(after.History.Undo[^2].Graph, before.Graph)) ||
          // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
-         // (Choose.Rule): an edit all the same.
-         (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)));
+         // (Choose.Rule): an edit all the same. Only that: a fill (Selectors.Filled) leaves the history as it was too,
+         // but never the choice, and changes more than the choosing node's selector.
+         (ReferenceEquals(after.History.Undo, before.History.Undo) && Choose.Replaces(before, after)));
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections)

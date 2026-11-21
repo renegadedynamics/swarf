@@ -29,7 +29,7 @@ public sealed class ChoosingBar : UserControl
     private readonly TextBlock _prompt, _picked, _keys;
     private readonly StackPanel _rules = new() { Spacing = 2, Name = "ChoosingRules" };
     private readonly StackPanel _warning, _said, _fault, _failing;
-    private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered;
+    private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered, _waiting;
     private readonly Button _done;
 
     private Choosing? _shownFor;
@@ -58,6 +58,9 @@ public sealed class ChoosingBar : UserControl
         _remembered = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _remembered.Name = "ChoosingRemembered";
         _remembered.TextWrapping = TextWrapping.Wrap;
+        _waiting = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _waiting.Name = "ChoosingWaiting";
+        _waiting.TextWrapping = TextWrapping.Wrap;
 
         _done = Ui.Button("Done", () => _store.Dispatch(Choose.Finish), accent: true);
         _done.Name = "ChoosingDone";
@@ -79,7 +82,7 @@ public sealed class ChoosingBar : UserControl
 
         Content = new Border
         {
-            Child = new StackPanel { Spacing = 4, Children = { top, _picked, _rules, _warning, _remembered, _failing, _fault, _said, _keys } },
+            Child = new StackPanel { Spacing = 4, Children = { top, _waiting, _picked, _rules, _warning, _remembered, _failing, _fault, _said, _keys } },
             Padding = new Thickness(Tokens.SpaceM, 6), BorderThickness = new Thickness(0, 0, 0, 1),
         }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
 
@@ -139,6 +142,14 @@ public sealed class ChoosingBar : UserControl
             : c.Rule is { IsNumbered: true } ? $"{picks}, kept by number:"
             : $"{picks}, kept as the rule:";
 
+        // Nothing to pick on yet (the shape the selector is of is still being worked out, or gave nothing): said, so a
+        // click on an empty view is never silent.
+        var waiting = Choose.Part(s, c) is null;
+        _waiting.IsVisible = waiting;
+        _waiting.Text = !waiting ? ""
+            : s.Evaluating ? $"The shape to pick on is still being worked out: a moment, then click the {what}."
+            : $"There is no shape to pick on: what the {what} are of gave none, so a click picks nothing. Its problem says why; or choose a rule in the inspector.";
+
         _rules.Children.Clear();
         if (count > 0)
         {
@@ -191,7 +202,9 @@ public sealed class ChoosingBar : UserControl
         }
 
         _rules.IsVisible = _rules.Children.Count > 0;
-        _warning.IsVisible = c.Rule is { IsNumbered: true };
+        // Only where the search answered that no rule selects exactly the picks: where it failed, whether one does isn't
+        // known, and the fault's own words say what is kept and that the node warns.
+        _warning.IsVisible = c.Rule is { IsNumbered: true } && c.Fault is null;
         _warningText.Text = $"No rule selects exactly these, so they are kept by number, and the node will warn: after a change above, the numbers can mean other {what}.";
         _said.IsVisible = c.Said is not null;
         _saidText.Text = c.Said ?? "";
@@ -212,7 +225,7 @@ public sealed class ChoosingBar : UserControl
         // number, so Done keeps them (with the warning that carries) and Cancel leaves them.
         _fault.IsVisible = c.Fault is not null;
         _faultText.Text = c.Fault is { } fault
-            ? $"Swarf couldn't find the rule these {what} make, which is a fault in Swarf; please report it. They are kept by number until you change them: Done keeps them so, Cancel leaves them. ({fault})"
+            ? $"Swarf couldn't find the rule these {what} make, which is a fault in Swarf; please report it. They are kept by number until you change them, so the node warns (after a change above, the numbers can mean other {what}): Done keeps them so, Cancel leaves them. ({fault})"
             : "";
     }
 

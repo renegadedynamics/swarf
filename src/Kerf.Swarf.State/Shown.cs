@@ -297,17 +297,27 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
     /// <summary>
     /// What the view shows while choosing for a selector (D7 of docs/format-4.md): the shape the selector is of, as it
-    /// was given it, to pick on, with what the rule chosen so far selects marked (the picks are marked besides). Null
-    /// while that shape isn't known yet; the view then shows the node as it would otherwise.
+    /// was given it, to pick on, with what the rule chosen so far selects marked (the picks are marked besides). Before
+    /// the evaluation has given it (straight after adding the node, or while the graph is worked out again after the
+    /// node's own change), the shape the picks are on as the view showed it (<see cref="Choosing.On"/>), so a click
+    /// counts at once. Null while neither is known; the view then shows the node as it would otherwise, and the bar says
+    /// the shape is still being worked out.
     /// </summary>
     private static Shown? Chosen(AppState s, Node node, Choosing choosing)
     {
-        if (Selectors.In(node, choosing.Parameter) is not { } selector || Given(s, node, selector) is not { } source)
+        if (Selectors.In(node, choosing.Parameter) is not { } selector)
         {
             return null;
         }
 
         var label = Tree.Label(s.Graph, node.Id);
+        if (Given(s, node, selector) is not { } source)
+        {
+            return choosing.On is { } on && Choose.Source(s, choosing) is { } of && s.Graph.Find(of) is not null
+                ? new Shown(of, on, [], [], NoNode(s, of, label)) { Choosing = choosing }
+                : null;
+        }
+
         return Selectors.Selection(s, node.Id, selector) switch
         {
             EdgesValue { NoRule: false } e => new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], NoNode(s, source.Node, label)) { Choosing = choosing },

@@ -41,9 +41,11 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     /// <summary>The picks choosing began with: what <see cref="Was"/>'s rule selected, where it had one; else none.</summary>
     public IReadOnlySet<ElementRef> Began { get; init; } = new HashSet<ElementRef>();
 
-    /// <summary>The shape the picks are on, as the view showed it when they were made: the rule is found on it, even
-    /// while the graph is worked out again after a change, or straight after adding, when the shape isn't known afresh
-    /// yet.</summary>
+    /// <summary>The shape the picks are on, as the view showed it: when choosing began (for a node just added, the shape
+    /// its input had in the view before the add, <see cref="Choose.Added"/>; for a selector with a rule, the shape it
+    /// selects of), then where each pick was made. It is shown to pick on, and the rule found on it, even while the graph
+    /// is worked out again after a change, or straight after adding, when the shape isn't known afresh yet
+    /// (<see cref="Choose.Part"/>). Null only where the view had no shape to show either.</summary>
     public ModelShape? On { get; init; }
 
     /// <summary>Finding the rule failed, unexpectedly (a fault in Swarf): what went wrong, for the bar to say; the picks
@@ -211,10 +213,12 @@ public static class Choose
 
     /// <summary>After the palette adds a node: choosing for its selector with no rule, if it has one, with the picks
     /// made before it was added kept where they are on that selector's shape, and their rule found there and then: the
-    /// add's step, then the choice's. Otherwise as it was added.</summary>
+    /// add's step, then the choice's. Otherwise as it was added. The shape picked on is, until the graph's evaluation
+    /// gives it afresh, the one the node's input had in the view before the add (<see cref="Choosing.On"/>), so it is
+    /// shown at once, and a click straight away picks and finds its rule on what the view showed.</summary>
     public static AppState Added(AppState before, AppState added, Registry registry, Search? search = null) =>
         added.Selected is { } id && before.Graph.Find(id) is null && !ReferenceEquals(before, added)
-            ? Start(added, registry, id, picked: before.Picked, on: PickedOn(before), search: search)
+            ? Start(added, registry, id, picked: before.Picked, on: PickedOn(before) ?? InputOn(before, added, registry, id), search: search)
             : added;
 
     // The shape picks made before a node was added are on: the result of the node they name, as the view showed it then
@@ -222,6 +226,14 @@ public static class Choose
     private static ModelShape? PickedOn(AppState before) =>
         before.Picked.Select(p => p.Item).Distinct().ToList() is [var item] && before.Graph.Find(new NodeId(item)) is not null
             ? Shown.ShapeOf(before.ResultOf(new NodeId(item)))
+            : null;
+
+    // The shape a node just added picks on, as the state before the add had it: the result of the node its selector is of,
+    // which the add didn't change (it is above the new node). Null where there is none, or it wasn't worked out.
+    private static ModelShape? InputOn(AppState before, AppState added, Registry registry, NodeId id) =>
+        added.Graph.Find(id) is { } place && Unchosen(added.Graph, registry, place.Node) is { } chosen &&
+        Source(added, new Choosing(id, chosen.Parameter, chosen.Selector.Selects)) is { } source && before.Graph.Find(source) is not null
+            ? Shown.ShapeOf(before.ResultOf(source))
             : null;
 
     /// <summary>
@@ -298,7 +310,15 @@ public static class Choose
         var fits = box.Where(e => Refusal(s, c, e) is null).ToList();
         if (fits.Count == 0)
         {
-            return s with { Choosing = c with { Said = Refusal(s, c, box.First()) } };
+            // Only the other kind caught (faces, where edges are wanted): said for a box; else why the wanted kind caught
+            // can't be picked (another shape's).
+            var wanted = KindOf(c.Selects);
+            var said = box.All(e => e.Kind != wanted)
+                ? $"{Capital(Name(s.Graph, c.Node))} takes {Plural(c.Selects)}: the box caught " +
+                  $"{string.Join(" and ", box.GroupBy(e => e.Kind).OrderBy(g => g.Key).Select(g => $"{g.Count()} {Noun(g.Key, g.Count())}"))} " +
+                  $"and no {Plural(c.Selects)}. Drag it over {Plural(c.Selects)}, or click them."
+                : Refusal(s, c, box.Where(e => e.Kind == wanted).OrderBy(e => e.Item, StringComparer.Ordinal).ThenBy(e => e.Index).First());
+            return s with { Choosing = c with { Said = said } };
         }
 
         var picked = s.Picked.Concat(fits).ToHashSet();
@@ -407,6 +427,17 @@ public static class Choose
 
     private static AppState Ended(AppState s) => s with { Choosing = null, Picked = None };
 
+    /// <summary>
+    /// Whether a state is a choice's later change, which replaces the choice's one undo step (<see cref="Rule"/>) and so
+    /// is an edit though it pushes no step (the store's edit check, <see cref="AppStore.IsEdit"/>): choosing for the same
+    /// selector before and after, its step made already, the choice itself changed by the command, and the graph changed
+    /// in that node alone. Nothing else that leaves the history as it was (a fill, <see cref="Selectors.Filled"/>) is.
+    /// </summary>
+    public static bool Replaces(AppState before, AppState after) =>
+        before.Choosing is { Changed: true } was && after.Choosing is { Changed: true } now && !ReferenceEquals(was, now) &&
+        was.Node == now.Node && was.Parameter == now.Parameter && before.Graph.Find(now.Node) is { } then && after.Graph.Find(now.Node) is { } changed &&
+        then.Node.Operation == changed.Node.Operation && OnlyNode(before.Graph, after.Graph, now.Node);
+
     // Whether two graphs are the same but for the choosing node's selector, which is the same too: the choice changed
     // nothing between them.
     private static bool Holds(Graph before, Choosing c, Graph now) =>
@@ -439,8 +470,8 @@ public static class Choose
     /// <summary>
     /// Finding the rule for the picks failed, unexpectedly (a fault in Swarf): the picks are kept by number, which warns,
     /// as one ordinary step, the choice's own, so the maker can still finish or cancel. The bar says so while choosing,
-    /// with what went wrong, and the message of that step says it once (<see cref="Told.Kept"/>): no later step inherits
-    /// it.
+    /// with what went wrong, and the message of that step says it once (<see cref="Told.Kept"/>), beside what the step
+    /// said besides: no later step inherits it, and a later pick whose rule is found takes it away.
     /// </summary>
     private static AppState Failed(AppState s, IReadOnlySet<ElementRef> picks, string fault)
     {
@@ -451,8 +482,9 @@ public static class Choose
 
         var numbered = SelectorSteps.Numbered([.. picks.Select(p => p.Index).Order()]);
         var kept = Rule(s, picks, numbered, null, [numbered]);
-        // A message of its own, never added to the one before: that may have been dismissed, and would come back with it.
-        var told = new Told { Kept = new ChoiceKept(c.Node, Telling.Name(s.Graph, c.Node), c.Selects, picks.Count, fault) };
+        // Added to what the step says besides (what the add before the choice said, which the choice's step carries): a
+        // failed search is news of its own, never in place of the step's other news.
+        var told = (kept.Told ?? new Told()) with { Kept = new ChoiceKept(c.Node, Telling.Name(s.Graph, c.Node), c.Selects, picks.Count, fault) };
         return kept.Choosing is { } now ? kept with { Choosing = now with { Fault = fault }, Told = told } : kept;
     }
 

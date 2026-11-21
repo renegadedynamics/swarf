@@ -127,11 +127,11 @@ public sealed record Told
     /// that says nothing of its own leaves the rest of what was said, never this (<see cref="Inherited"/>).</summary>
     public ChoiceKept? Kept { get; init; }
 
-    /// <summary>What an edit that says nothing of its own leaves of this: all of it, unless it says a choice's picks
-    /// were kept by number, which was true of the step that kept them and is not repeated after it. Such a message says
-    /// nothing else (<see cref="Choose.Failed"/> makes it alone, so a message dismissed before can't come back with it),
-    /// so nothing is left.</summary>
-    public Told? Inherited => Kept is null ? this : null;
+    /// <summary>What an edit that says nothing of its own leaves of this: all of it, but that a choice's picks were kept
+    /// by number, which was true of the step that kept them and is not repeated after it (nor by a later pick that
+    /// replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
+    /// <see cref="Choose.Failed"/> keeps it) stays; null where nothing else was said.</summary>
+    public Told? Inherited => Kept is null ? this : (this with { Kept = null }) is { Any: true } rest ? rest : null;
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||

@@ -1188,8 +1188,11 @@ public static class Commands
             ? s
             : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, PreviewWith = null };
 
-    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
-    public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
+    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>. Choosing in
+    /// the view ends, keeping the rule shown, as an edit elsewhere ends it: the shape it picks on is the preview's, and
+    /// another preview shows another (D7). The picks go with it, as they were on that shape.</summary>
+    public static AppState PreviewWith(AppState s, NodeId? choice) =>
+        s.PreviewWith == choice ? s : s with { PreviewWith = choice, Choosing = null, Picked = new HashSet<ElementRef>() };
 
     /// <summary>
     /// Renames a function, or changes its inputs. Inputs' names are how calls give them and the body uses them, so they

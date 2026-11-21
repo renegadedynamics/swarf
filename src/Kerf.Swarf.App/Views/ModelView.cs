@@ -345,8 +345,12 @@ public sealed partial class ModelView : UserControl
             {
                 // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
                 // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
-                var on = pick.Top?.Element is { } clicked ? ShapeClicked(clicked) : null;
-                _store.Dispatch(s => Choose.Click(s, pick.Top?.Element, on, _store.Search));
+                // Hovering finds only the kind wanted, so a click on the other kind (the middle of a face, while edges
+                // are chosen) finds nothing: looked at again for any kind, so the bar says what to click instead.
+                var element = pick.Top?.Element ??
+                              (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
+                var on = element is { } clicked ? ShapeClicked(clicked) : null;
+                _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
                 return;
             }
 
@@ -368,8 +372,10 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                var on = box.Count > 0 ? ShapeClicked(box.First()) : null;
-                _store.Dispatch(s => Choose.Box(s, box, on, _store.Search));
+                // A box that caught nothing of the kind wanted is looked at again for the other, so that is said.
+                var caught = box.Count == 0 && Session.LastBox is { } last ? Session.InBox(last.Box, last.Inside, ElementKinds.Edges | ElementKinds.Faces) : box;
+                var on = caught.Count > 0 ? ShapeClicked(caught.First()) : null;
+                _store.Dispatch(s => Choose.Box(s, caught, on, _store.Search));
             }
             else if (_shown is not { IsWhole: true })
             {

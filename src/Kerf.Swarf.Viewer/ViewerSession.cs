@@ -822,9 +822,11 @@ public sealed class ViewerSession
     // ----- Box selection
 
     /// <summary>What a box on screen selects: wholly inside it, or crossing it. Only what can be picked: not hidden
-    /// or ghosted items, peeled faces or anything the section cuts away, and only the kinds the filter allows.</summary>
-    public IReadOnlySet<ElementRef> InBox(PixelRect box, bool inside)
+    /// or ghosted items, peeled faces or anything the section cuts away, and only the kinds the filter allows (or, given
+    /// <paramref name="kinds"/>, those).</summary>
+    public IReadOnlySet<ElementRef> InBox(PixelRect box, bool inside, ElementKinds? kinds = null)
     {
+        var allowed = kinds ?? Filter;
         var result = new HashSet<ElementRef>();
         bool In(Vector2 p) => box.Contains(p.X, p.Y);
 
@@ -853,7 +855,7 @@ public sealed class ViewerSession
             // Where the item is drawn: moved by its offset in an exploded view.
             var offset = _scene.OffsetOf(item.Id);
             Vector2? Screen(Vector3 p) => Kept(p + offset) ? Camera.Project(p + offset, Width, Height) : null;
-            if (Filter.HasFlag(ElementKinds.Vertices))
+            if (allowed.HasFlag(ElementKinds.Vertices))
             {
                 for (var v = 0; v < item.VertexCount; v++)
                 {
@@ -864,7 +866,7 @@ public sealed class ViewerSession
                 }
             }
 
-            if (Filter.HasFlag(ElementKinds.Edges))
+            if (allowed.HasFlag(ElementKinds.Edges))
             {
                 for (var e = 0; e < item.EdgeCount; e++)
                 {
@@ -877,7 +879,7 @@ public sealed class ViewerSession
                 }
             }
 
-            if (Filter.HasFlag(ElementKinds.Faces))
+            if (allowed.HasFlag(ElementKinds.Faces))
             {
                 for (var f = 0; f < item.FaceCount; f++)
                 {
@@ -1547,6 +1549,7 @@ public sealed class ViewerSession
             {
                 (_button, _dragging) = (null, false);
                 (_boxX, _boxY) = (x, y);
+                LastBox = (BoxRect(), x >= _downX);
                 BoxPicked?.Invoke(InBox(BoxRect(), inside: x >= _downX), modifiers);
                 Request();
                 return;
@@ -1587,6 +1590,7 @@ public sealed class ViewerSession
             else
             {
                 _lastClick = modifiers == Modifiers.None ? (Now, x, y) : null;
+                LastClickAt = (x, y);
                 Picked?.Invoke(PickAt(x, y, Filter), modifiers);
             }
         }
@@ -1687,6 +1691,13 @@ public sealed class ViewerSession
         UpdateHover(x, y);
         Request();
     }
+
+    /// <summary>Where the last click on the model was, in pixels: what a click the filter found nothing under can be
+    /// looked at again for (choosing edges, a click on a face's middle, is said rather than lost).</summary>
+    public (double X, double Y)? LastClickAt { get; private set; }
+
+    /// <summary>The last box drawn, and whether it took what was wholly inside it: looked at again as the click is.</summary>
+    public (PixelRect Box, bool Inside)? LastBox { get; private set; }
 
     /// <summary>What is under a pixel, by the scene's ray cast (C18).</summary>
     public PickResult PickAt(double x, double y, ElementKinds kinds)
