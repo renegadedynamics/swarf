@@ -88,9 +88,10 @@ a rib on it longer with it), the sizes go along with the edges, as one change. I
 what you measured it from on the way, or a circle you drew inside another is now round it, or part of the sketch turns
 over on the way (a rib held between two edges that come closer than its length now runs the other way, its start past
 its end), the sketch warns, and names what and where it now is. If it can't get there at all (something held where it
-can't be), the sketch has no answer: its error says how far it got and what it was following. Open the sketch and edit
-it: that solves it afresh against the part as it now is, and says so; then look at where things landed, as what you
-held to a model edge may have landed on another side of it. Any change you make there stores the sketch as it then is.
+can't be), the sketch has no answer: its error says how far it got and what it was following. Open the sketch and draw,
+add or delete something, or type a value (you can't drag in a sketch with no answer): that solves it afresh against the
+part as it now is, and says so; then look at where things landed, as what you held to a model edge may have landed on
+another side of it. Any change you make there stores the sketch as it then is.
 
 Following can't tell apart two places closer together than a hundredth of a millimetre, and it watches only for what
 it names above. A hole held by its distance from a point has two places it could be, one either side, and so has a
