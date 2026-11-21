@@ -634,7 +634,7 @@ public sealed partial class Drawing
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
     /// written as Kerf's <c>Project</c> of the edge <paramref name="reference"/> gives for its id, in the sketch's own
     /// coordinates, its line's ends named by where it was, which the local <paramref name="was"/> holds; and a sketch with
-    /// one is solved as the app solves it, started and checked by <c>SketchSides.Solve</c> (C9, C20).</summary>
+    /// one is solved as the app solves it, following its model edges, by <c>SketchFollow.Solve</c> (C9, C20).</summary>
     public string CSharpSolved(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null)
     {
         static string N(double x)
@@ -695,7 +695,7 @@ public sealed partial class Drawing
 
         return was is null || !Lines.Any(l => l.Kind == ModelEdges.Kind)
             ? code.Append('\n').Append(indent).Append("    .Solve().Value").ToString()
-            : $"SketchSides.Solve({code}, {was})";
+            : $"SketchFollow.Solve({code}, {was})";
     }
 
     // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).

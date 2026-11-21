@@ -72,12 +72,12 @@ public static class CSharpExport
             code.Append(GroupPlaceCode);
         }
 
-        // A sketch's model edges (F11b), only where the code has one: the edge and the line's ends, and how the sketch keeps
-        // its sides, Swarf's own code (C20).
+        // A sketch's model edges (F11b), only where the code has one: the edge and the line's ends, and how the sketch follows
+        // them, Swarf's own code (C20).
         if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
         {
             code.Append(Sketching.ModelEdges.CSharpHelper);
-            code.Append(Sketching.SketchSides.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
         // Swarf's own selector steps (D5), only where the code calls one.
@@ -244,7 +244,7 @@ public static class CSharpExport
                 ? string.Join(' ', place.Owners.Where(o => Operations.Flow.ScopesNames(o.Owner.Operation)).Select(o => o.Owner.Name ?? "group"))
                 : "";
 
-        // Where a model edge was when the sketch was last drawn, as the exported code holds it (SketchSides.Was): with nothing
+        // Where a model edge was when the sketch was last drawn, as the exported code holds it (SketchFollow.Was): with nothing
         // stored, its id alone, and nothing is followed.
         private static string Was(string id, Sketching.ModelEdges.Projection? stored)
         {
@@ -258,10 +258,10 @@ public static class CSharpExport
             var named = StringLiteral(id);
             return stored switch
             {
-                { Shape: "line" } => $"new SketchSides.Was({named}, Start: {P(stored.Points[0])}, End: {P(stored.Points[1])})",
-                { Shape: "circle" } => $"new SketchSides.Was({named}, Center: {P(stored.Points[0])}, Radius: {N(stored.Radius)})",
-                { } arc => $"new SketchSides.Was({named}, Start: {P(arc.Points[1])}, End: {P(arc.Points[2])}, Center: {P(arc.Points[0])}, Radius: {N(arc.Radius)})",
-                null => $"new SketchSides.Was({named})",
+                { Shape: "line" } => $"new SketchFollow.Was({named}, Start: {P(stored.Points[0])}, End: {P(stored.Points[1])})",
+                { Shape: "circle" } => $"new SketchFollow.Was({named}, Center: {P(stored.Points[0])}, Radius: {N(stored.Radius)})",
+                { } arc => $"new SketchFollow.Was({named}, Start: {P(arc.Points[1])}, End: {P(arc.Points[2])}, Center: {P(arc.Points[0])}, Radius: {N(arc.Radius)})",
+                null => $"new SketchFollow.Was({named})",
             };
         }
 
@@ -613,7 +613,7 @@ public static class CSharpExport
 
                 // Each model edge's edge (F11b), as the evaluator takes it: its selector's one edge, in the sketch's own
                 // coordinates, for Kerf's Project; and where it was when the sketch was last drawn, written in beside the
-                // drawing, so the code starts and checks the solve as the app does at any values (C9, C20).
+                // drawing, so the code follows the model edges from there as the app does, at any values (C9, C20).
                 var edges = new Dictionary<string, string>(StringComparer.Ordinal);
                 var was = new List<string>();
                 var names = Sketching.SketchNodes.Names(node);
@@ -635,7 +635,7 @@ public static class CSharpExport
                 if (was.Count > 0)
                 {
                     held = Unique(id + "Was", numberFirst: false);
-                    s.Append(indent).Append("var ").Append(held).AppendLine(" = new SketchSides.Was[]").Append(indent).AppendLine("{");
+                    s.Append(indent).Append("var ").Append(held).AppendLine(" = new SketchFollow.Was[]").Append(indent).AppendLine("{");
                     foreach (var w in was)
                     {
                         s.Append(indent).Append("    ").Append(w).AppendLine(",");

@@ -25,23 +25,24 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>Project</c> itself, on the same edge) agree.
 /// </para>
 /// <para>
-/// <b>A line's ends stay the ends they were</b> (the directing session's decision after F11b's second review, D11): Kerf's
-/// line runs the way the edge runs, which an unrelated change upstream (a fillet, a chamfer, a step joined) can turn
-/// round. So where the model edge's place is stored, its <c>start</c> is whichever of its two ends is nearer where its start
-/// was (and <c>end</c> likewise), judged on both ends together; the geometry's rule (the end with the smaller x in the
-/// sketch's own coordinates, or, where the two differ in x by no more than the tolerance, the smaller y) decides only when
-/// nothing is stored yet, the moment it is made. A turn of a hair swaps nothing. Where nearness can't tell the ends apart
-/// (the edge turned a quarter about its middle), the rule decides and the model edge warns, travelling with the sketch
-/// (<see cref="EndsUnclear"/>). An edge that would project the other way is turned round (its two ends' numbers swapped),
-/// here and in the export's helper alike, by the same code (<see cref="SketchSides.Ends"/>). An arc keeps Kerf's
-/// counter-clockwise run about the plane's normal, which is already the geometry's; a circle has no ends.
+/// <b>A line's ends are named by its direction</b> (the directing session's decision of 21 November 2026, D11): Kerf's line
+/// runs the way the edge runs, which an unrelated change upstream (a fillet, a chamfer, a step joined) can turn round. So
+/// where the model edge's place is stored, its <c>start</c> is whichever of its two ends keeps it running within a quarter
+/// turn of the way it ran then: a slide of any length, or a turn of a hair, swaps nothing. The geometry's rule (the end with
+/// the smaller x in the sketch's own coordinates, or, where the two differ in x by no more than the tolerance, the smaller
+/// y) decides only when nothing is stored yet, the moment it is made. An edge can't tell a turn of 30° from one of 150° the
+/// other way, so where it has turned by more than 45° it warns that its ends may have changed places
+/// (<see cref="TurnedFar"/>), and where it has turned exactly a quarter, the rule decides and it warns that its ends can't be
+/// told (<see cref="EndsUnclear"/>); both travel with the sketch, until it is next drawn. An edge that would project the
+/// other way is turned round (its two ends' numbers swapped), here and in the export's helper alike, by the same code
+/// (<see cref="SketchFollow.Ends"/>). An arc keeps Kerf's counter-clockwise run about the plane's normal, which is already
+/// the geometry's; a circle has no ends.
 /// </para>
 /// <para>
 /// <b>Where it was when the sketch was last drawn</b> is stored on the node, beside the drawn geometry's positions (a line's
 /// <c>start</c> and <c>end</c>; a circle's <c>center</c> and <c>radius</c>; an arc's <c>center</c>, <c>start</c> and
 /// <c>end</c>): one snapshot of one moment, written with them, never apart, by <see cref="SketchNodes.WithPositions"/>
-/// alone. It is derived data. From it the solve starts each point held at a distance from the edge's line where it keeps
-/// its side, and checks every side afterwards (<see cref="SketchSides"/>).
+/// alone. It is derived data. From it the sketch follows the edge, step by step, to where it is now (<see cref="SketchFollow"/>).
 /// </para>
 /// </remarks>
 public static class ModelEdges
@@ -58,7 +59,7 @@ public static class ModelEdges
     /// <summary>The codes a model edge's failures and warnings are said with (D17).</summary>
     public const string NotOneEdge = "swarf.model-edge-not-one-edge", Ellipse = "swarf.model-edge-ellipse",
                         EndOn = "swarf.model-edge-end-on", Unprojectable = "swarf.model-edge-unprojectable", NoEdge = "swarf.model-edge-no-edge",
-                        EndsUnclear = "swarf.model-edge-ends-unclear";
+                        EndsUnclear = "swarf.model-edge-ends-unclear", TurnedFar = "swarf.model-edge-turned-far";
 
     /// <summary>Whether a node is a model edge.</summary>
     public static bool Is(Node node) => node.Operation == Operation;
@@ -181,13 +182,13 @@ public static class ModelEdges
             };
         }
 
-        /// <summary>It as where a model edge was when the sketch was last drawn, for the solve's start and check
-        /// (<see cref="SketchSides"/>).</summary>
-        internal SketchSides.Was Was(string id) => Shape switch
+        /// <summary>It as where a model edge was when the sketch was last drawn, for following it from there
+        /// (<see cref="SketchFollow"/>).</summary>
+        internal SketchFollow.Was Was(string id) => Shape switch
         {
-            "line" => new SketchSides.Was(id, Start: Points[0], End: Points[1]),
-            "circle" => new SketchSides.Was(id, Center: Points[0], Radius: Radius),
-            _ => new SketchSides.Was(id, Start: Points[1], End: Points[2], Center: Points[0], Radius: Radius),
+            "line" => new SketchFollow.Was(id, Start: Points[0], End: Points[1]),
+            "circle" => new SketchFollow.Was(id, Center: Points[0], Radius: Radius),
+            _ => new SketchFollow.Was(id, Start: Points[1], End: Points[2], Center: Points[0], Radius: Radius),
         };
 
         // An arc's angle, counter-clockwise from its start to its end, in degrees, as Kerf's SweepAngle is.
@@ -225,8 +226,8 @@ public static class ModelEdges
     /// (a changed selection, a pick by number); or why it can't, in plain words, saying what would work. A selection of
     /// more or fewer than one edge, an edge seen end-on (a point), a circle seen at an angle (an ellipse, which a sketch
     /// can't hold yet) or edge-on (a line that is no circle), and a curve Kerf can't project are each refused: never a
-    /// sketch quietly held to something else. A line's ends are named by where they were, <paramref name="stored"/> (its
-    /// node's place when the sketch was last drawn), else by the geometry's rule (<see cref="SketchSides.Ends"/>).
+    /// sketch quietly held to something else. A line's ends are named by the way it ran, <paramref name="stored"/> (its
+    /// node's place when the sketch was last drawn), by its direction then, else by the geometry's rule (<see cref="SketchFollow.Ends"/>).
     /// </summary>
     public static Value Project(Value selected, PlaneValue plane, Projection? stored = null, string? name = null)
     {
@@ -307,9 +308,11 @@ public static class ModelEdges
             case SketchLine l:
                 // Its ends the ends they were, whichever way the model's edge runs: given to the solve as a line drawn so,
                 // then made reference geometry, as the export's helper gives it.
-                var (start, end, unclear) = SketchSides.Ends(l.Start, l.End, stored is { Shape: "line" } ? stored.Was(name ?? Kind) : null);
+                var (start, end, unclear, far) = SketchFollow.Ends(l.Start, l.End, stored is { Shape: "line" } ? stored.Was(name ?? Kind) : null);
                 var line = Warned(new Projection("line", [start, end]), edges);
-                return unclear ? line with { Warnings = [.. line.Warnings, Unclear(name ?? "The model edge")] } : line;
+                return unclear ? line with { Warnings = [.. line.Warnings, Unclear(name ?? "The model edge")] }
+                    : far ? line with { Warnings = [.. line.Warnings, Far(name ?? "The model edge")] }
+                    : line;
             case SketchCircle c:
                 return Warned(new Projection("circle", [c.Center], c.Radius), edges);
             case SketchArc a:
@@ -339,23 +342,36 @@ public static class ModelEdges
         }
     }
 
-    /// <summary>The warning on a model edge whose two ends can't be told apart by where they were when the sketch was last
-    /// drawn (it has turned a quarter about its middle since): which is its start was decided by the geometry's rule, and
-    /// may not be what was held to it.</summary>
+    /// <summary>The warning on a model edge that has turned exactly a quarter since the sketch was last drawn: its two ends
+    /// can't be told apart by its direction then, so which is its start was decided by the geometry's rule, and may not be
+    /// what was held to it.</summary>
     public static Notice Unclear(string name) =>
-        new(EndsUnclear, $"{name}'s ends can't be told apart by where they were when the sketch was last drawn: the edge has turned about its middle " +
-                         $"since, so which end is {name}.start was taken by the rule for a new model edge (the end further left, or lower), and what was " +
-                         $"held to {name}.start or {name}.end may now be held to the other end.")
+        new(EndsUnclear, $"{name} has turned a quarter turn since the sketch was last drawn, so which of its ends is {name}.start can't be told from which " +
+                         $"way it ran then: it was taken by the rule for a new model edge (the end further left, or lower), and what was held to {name}.start " +
+                         $"or {name}.end may now be held to the other end.")
         {
-            Try = $"Look at what is held to {name}.start or {name}.end, and hold it to the other end if that is what was meant; once the sketch is next " +
-                  "drawn, its ends are kept from there.",
+            Try = $"Open the sketch and look at what is held to {name}.start or {name}.end; hold it to the other end if that is what was meant. Any edit " +
+                  "in sketch mode stores the sketch as it is now, and its ends are kept from there.",
+            Where = [Explain.Sketch(name)],
+        };
+
+    /// <summary>The warning on a model edge that has turned by more than 45° since the sketch was last drawn: an edge can't
+    /// tell a turn of 30° from one of 150° the other way, so its start is the end that keeps its direction within a quarter
+    /// turn of how it ran then, which may not be the end it was.</summary>
+    public static Notice Far(string name) =>
+        new(TurnedFar, $"{name} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places: {name}.start " +
+                       "is taken as the end that keeps it running within a quarter turn of the way it ran then, and what was held to one end may now be held " +
+                       "to the other.")
+        {
+            Try = $"Open the sketch and look at what is held to {name}.start or {name}.end; hold it to the other end if that is what was meant. Any edit " +
+                  "in sketch mode stores the sketch as it is now, and this is said no more.",
             Where = [Explain.Sketch(name)],
         };
 
     /// <summary>The C# export's helpers (C9): a model edge's one edge in the sketch's own coordinates, as <see cref="Local"/>
     /// brings it there, refusing any other number of edges as the evaluator does; and the sketch with it added as the
-    /// evaluator adds it, a line's ends the ends they were by the same code (<see cref="SketchSides.Ends"/>), refusing where
-    /// they can't be told apart, since exported code has no warnings to show.</summary>
+    /// evaluator adds it, a line's ends named by the way it ran by the same code (<see cref="SketchFollow.Ends"/>), refusing
+    /// where the app warns of them (a quarter turn, or more than 45°), since exported code has no warnings to show.</summary>
     public const string CSharpHelper = """
 
             /// <summary>A sketch's model edge: its one edge, in the sketch's own coordinates (on XY written in, as it is).</summary>
@@ -364,18 +380,20 @@ public static class ModelEdges
                 : plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
 
             /// <summary>A sketch with a model edge added, projected and held where the model puts it: a straight one's start is
-            /// the end nearer where its start was when the sketch was last drawn (<paramref name="was"/>), or, with nothing
-            /// stored, its end with the smaller x (the smaller y where it stands upright), whichever way the edge runs.</summary>
-            private static ConstrainedSketch SketchModelEdge(ConstrainedSketch sketch, string id, Edge edge, SketchSides.Was[] was)
+            /// the end that keeps it running within a quarter turn of the way it ran when the sketch was last drawn
+            /// (<paramref name="was"/>), or, with nothing stored, its end with the smaller x (the smaller y where it stands
+            /// upright), whichever way the edge runs. Where it has turned exactly a quarter, or more than 45°, it throws, as the
+            /// app warns.</summary>
+            private static ConstrainedSketch SketchModelEdge(ConstrainedSketch sketch, string id, Edge edge, SketchFollow.Was[] was)
             {
                 if (new ConstrainedSketch(Plane.XY).Project(id, edge).Entities.Single() is not SketchLine l)
                 {
                     return sketch.Project(id, edge);
                 }
 
-                var (start, end, unclear) = SketchSides.Ends(l.Start, l.End, was.FirstOrDefault(w => w.Id == id));
-                return unclear
-                    ? throw new InvalidOperationException($"{id}'s ends can't be told apart by where they were when the sketch was last drawn (swarf.model-edge-ends-unclear).")
+                var (start, end, unclear, far) = SketchFollow.Ends(l.Start, l.End, was.FirstOrDefault(w => w.Id == id));
+                return unclear ? throw new InvalidOperationException($"{id} has turned a quarter turn since the sketch was last drawn, so which of its ends is {id}.start can't be told (swarf.model-edge-ends-unclear).")
+                    : far ? throw new InvalidOperationException($"{id} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places (swarf.model-edge-turned-far).")
                     : sketch.Line(id, start, end).Reference(id);
             }
 

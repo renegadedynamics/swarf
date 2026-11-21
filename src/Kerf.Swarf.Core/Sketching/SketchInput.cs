@@ -113,21 +113,25 @@ public sealed partial class SketchInput
     public static bool HeldTo(IEnumerable<Item> items, string id) =>
         items.Any(i => !i.IsEntity && i.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal)));
 
-    /// <summary>A sketch solved as the evaluator and the view both solve it: built, started where it keeps its sides, solved,
-    /// and its sides checked.</summary>
-    /// <param name="Sketch">What was solved, as drawn (the start's corrections aside); null if it couldn't be built.</param>
+    /// <summary>A sketch solved as the evaluator and the view both solve it: built, and solved by following its model edges
+    /// from where they were when it was last drawn to where they are now (<see cref="SketchFollow"/>).</summary>
+    /// <param name="Sketch">What was solved, as drawn, its model edges where they are now; null if it couldn't be built.</param>
     /// <param name="Refused">Why it couldn't be built, and which node.</param>
-    /// <param name="Solved">The solve.</param>
-    /// <param name="Sides">A warning for each relation whose side has changed since the sketch was last drawn.</param>
-    public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Sides);
+    /// <param name="Solved">The solve at the last step.</param>
+    /// <param name="Said">A warning for each thing following met that must be said, and Kerf's from its first step.</param>
+    public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Said)
+    {
+        /// <summary>How many solves it took: one where nothing was followed.</summary>
+        public int Solves { get; init; } = 1;
+
+        /// <summary>Following that couldn't be finished, where the solve then failed: why, said with the failure.</summary>
+        public Notice? Unfinished { get; init; }
+    }
 
     /// <summary>
-    /// The sketch built and solved once (C20, D11): from the drawing as stored, each point a driving distance holds from a
-    /// model edge's line started across it by as much as the edge has moved since the sketch was last drawn
-    /// (<see cref="SketchSides.Start"/>); then every signed relation's side compared with the snapshot's, each changed one
-    /// a warning (<see cref="SketchSides.Flips"/>). Where no model edge has a place stored there is nothing to follow, and
-    /// nothing can have changed side (every relation that keeps one keeps the side it is drawn on): the drawing is the
-    /// start, and nothing is checked, as before model edges.
+    /// The sketch built and solved (C20, D11): where any model edge with a place stored is now somewhere else, by following
+    /// it there step by step from the drawing as stored (<see cref="SketchFollow.Follow"/>); else in one solve from the
+    /// drawing, as before model edges. What following met is said, each a warning on the sketch.
     /// </summary>
     public Solving Solve(IReadOnlyDictionary<string, Value> values)
     {
@@ -143,25 +147,28 @@ public sealed partial class SketchInput
             return new Solving(sketch, null, sketch.Solve(), []);
         }
 
-        var solved = SketchSides.Start(sketch, was).Solve();
-        return solved.TryGetValue(out var solution)
-            ? new Solving(sketch, null, solved, [.. SketchSides.Flips(sketch, was, solution).Select(SideChanged)])
-            : new Solving(sketch, null, solved, []);
+        var followed = SketchFollow.Follow(sketch, was);
+        var said = followed.Troubles.Select(Said).ToList();
+        if (!followed.Solved.TryGetValue(out _))
+        {
+            return new Solving(sketch, null, followed.Solved, []) { Solves = followed.Solves, Unfinished = said.FirstOrDefault(n => n.Code == SketchFollow.NotFollowed) };
+        }
+
+        return new Solving(sketch, null, followed.Solved, [.. said, .. followed.First.Select(ConstrainedSketches.NoticeOf)]) { Solves = followed.Solves };
     }
 
-    // Where each model edge that is where the model puts it now, as the same shape it was stored as, was when the sketch was
-    // last drawn.
-    private List<SketchSides.Was> Was =>
-        [.. Items.Where(i => i.Kind == ModelEdges.Kind && i.Projected is { } now && i.Stored is { } then && now.Shape == then.Shape).Select(i => i.Stored!.Was(i.Id))];
+    // Where each model edge that is where the model puts it now was when the sketch was last drawn.
+    private List<SketchFollow.Was> Was =>
+        [.. Items.Where(i => i.Kind == ModelEdges.Kind && i.Projected is not null && i.Stored is not null).Select(i => i.Stored!.Was(i.Id))];
 
-    /// <summary>The warning for a relation whose side has changed since the sketch was last drawn, on the sketch.</summary>
-    private static Notice SideChanged(SketchSides.Flip flip) =>
-        new(ConstrainedSketches.SideChanged, $"{flip.Words}: the solve starts from the sketch as it was last drawn, " +
-                                             $"and {flip.Geometry} couldn't be kept as it was.")
+    /// <summary>What following met, as a warning on the sketch, with what to do.</summary>
+    private static Notice Said(SketchFollow.Trouble trouble) =>
+        new(trouble.Code, trouble.Words + ".")
         {
-            Try = $"Look at {flip.Geometry}: if it should be where it was, hold it there (a dimension from a model edge, or drag it back), or change the " +
-                  "model so it fits.",
-            Where = flip.About == "the origin" ? [Explain.Sketch(flip.Geometry)] : [Explain.Sketch(flip.Geometry), Explain.Sketch(flip.About)],
+            Try = "Open the sketch and look: if something isn't where it was meant to be, put it right (hold it with a dimension from a model edge, or drag " +
+                  "it). Any edit in sketch mode stores the sketch as it is now, and it is followed from there.",
+            Where = [.. trouble.Geometry.Select(Explain.Sketch)],
+            Detail = trouble.Detail,
         };
 
     // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else by the name of

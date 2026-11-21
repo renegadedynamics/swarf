@@ -14,8 +14,8 @@ namespace Kerf.Swarf.Core.Tests;
 /// <summary>
 /// The C# export of a sketch with model edges (C9, C20): the exported code gives the same sketch as the app at any values
 /// of the graph's parameters, or throws where the app warns. It writes in where each model edge was when the sketch was
-/// last drawn, beside the drawing, and solves as the app does, by the same code (SketchSides): the same start, the same
-/// ends, the same check. Each case is exported once, compiled, and run at the parameters' defaults and at changed values,
+/// last drawn, beside the drawing, and follows them from there as the app does, by the same code (SketchFollow): the same
+/// ends, the same steps. Each case is exported once, compiled, and run at the parameters' defaults and at changed values,
 /// against the graph evaluated at those values.
 /// </summary>
 public sealed class ModelEdgeExportTests
@@ -29,7 +29,9 @@ public sealed class ModelEdgeExportTests
     /// A 60 × 40 × 10 plate whose length, width and move (dx, dy, dz) are the graph's parameters, and a sketch on its top
     /// holding its top left and front edges and these lines, the last node, stored as sketch mode stores it after one solve.
     /// </summary>
-    private static async Task<Graph> OnAPlate(params string[] lines)
+    private static Task<Graph> OnAPlate(params string[] lines) => OnAPlate(true, lines);
+
+    private static async Task<Graph> OnAPlate(bool store, params string[] lines)
     {
         var (length, width, dx, dy, dz) = (Number("length", 60), Number("width", 40), Number("dx", 0), Number("dy", 0), Number("dz", 0));
         var box = Node("part.box", ("length", Ref(length)), ("width", Ref(width)), ("height", Mm(10)));
@@ -41,6 +43,11 @@ public sealed class ModelEdgeExportTests
         var graph = await Filled(Linked(length, width, dx, dy, dz, box, plate, sketch));
         var results = await Results(graph);
         var drawn = graph.Nodes[^1];
+        if (!store)
+        {
+            return graph; // as a sketch is before sketch mode first stores it: nothing to follow from
+        }
+
         var solved = SketchInput.Of(drawn, null, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value>());
         Assert.True(solved.Solved!.Value.TryGetValue(out var solution));
         var stored = SketchNodes.WithPositions(drawn, solution!, SketchNodes.Names(drawn).ToDictionary(kv => kv.Value, kv => kv.Key));
@@ -76,8 +83,8 @@ public sealed class ModelEdgeExportTests
         var graph = await OnAPlate("circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "radius hole = 3 mm");
         var code = CSharpExport.Export(graph);
         // The snapshot is written in, beside the drawing: where each edge was on the 60 × 40 plate.
-        Assert.Contains("new SketchSides.Was(\"left\", Start: new Point2D(-30.0, -20.0), End: new Point2D(-30.0, 20.0))", code, StringComparison.Ordinal);
-        Assert.Contains("private static class SketchSides", code, StringComparison.Ordinal);
+        Assert.Contains("new SketchFollow.Was(\"left\", Start: new Point2D(-30.0, -20.0), End: new Point2D(-30.0, 20.0))", code, StringComparison.Ordinal);
+        Assert.Contains("private static class SketchFollow", code, StringComparison.Ordinal);
 
         var values = new Dictionary<string, double> { ["length"] = length, ["width"] = width, ["dx"] = dx, ["dy"] = dy, ["dz"] = dz };
         var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]).Sketch;
@@ -87,11 +94,64 @@ public sealed class ModelEdgeExportTests
         Assert.True(Math.Abs(b.X - a.X) < 1e-9 && Math.Abs(b.Y - a.Y) < 1e-9 && Math.Abs(b.Z - a.Z) < 1e-9, $"{name}: the exported hole at ({b.X}, {b.Y}, {b.Z})");
     }
 
+    // The app's sketch and the exported one at these values: each one face, whose centres are compared, the app's with the
+    // centre worked by hand.
+    private static async Task Same(Graph graph, string code, string name, IReadOnlyDictionary<string, double> values, double x, double y, double z)
+    {
+        var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
+        Assert.True(app.Warnings.All(w => w.Code == ConstrainedSketches.NotFullyConstrained), $"{name}: {string.Join(" | ", app.Warnings.Select(w => w.Message))}");
+        var exported = Assert.IsType<Kerf.Modeling.Sketch>(Run(code, values));
+        var (a, b) = (Assert.Single(app.Sketch.Faces()).Center(), Assert.Single(exported.Faces()).Center());
+        Assert.True(Math.Abs(a.X - x) < 1e-6 && Math.Abs(a.Y - y) < 1e-6 && Math.Abs(a.Z - z) < 1e-6, $"{name}: the app's at ({a.X}, {a.Y}, {a.Z})");
+        Assert.True(Math.Abs(b.X - a.X) < 1e-9 && Math.Abs(b.Y - a.Y) < 1e-9 && Math.Abs(b.Z - a.Z) < 1e-9, $"{name}: the exported at ({b.X}, {b.Y}, {b.Z})");
+    }
+
     [Fact]
-    public async Task Where_a_side_cant_be_kept_the_exported_code_throws_naming_the_geometry_and_the_edge_where_the_app_warns()
+    public async Task A_hole_held_level_with_and_10_mm_from_an_edges_end_is_where_the_app_puts_it_at_any_values()
+    {
+        // The third review's fault 1: at the defaults (−20, −20); moved by (15, −7, 3), (−5, −27) on the face 13 up; shrunk to
+        // 30 × 16, (−5, −8).
+        var graph = await OnAPlate("circle hole (-20, -20) 2", "distance hole.center left.start = 10 mm", "horizontal hole.center left.start", "radius hole = 2 mm");
+        var code = CSharpExport.Export(graph);
+        await Same(graph, code, "the defaults", new Dictionary<string, double>(), -20, -20, 10);
+        await Same(graph, code, "moved", new Dictionary<string, double> { ["dx"] = 15, ["dy"] = -7, ["dz"] = 3 }, -5, -27, 13);
+        await Same(graph, code, "shrunk", new Dictionary<string, double> { ["length"] = 30, ["width"] = 16 }, -5, -8, 10);
+    }
+
+    [Fact]
+    public async Task A_line_at_30_degrees_held_by_its_start_is_where_the_app_puts_it_at_any_values()
+    {
+        // The line from 10 in from the left and front, 10 long at 30° to the front, a ring held on its end: at the defaults
+        // the end at (−11.340, −5); grown to 100 × 80, (−31.340, −25); shrunk to 30 × 16, (3.660, 7).
+        var graph = await OnAPlate("line s (-20, -10) (-11.34, -5) construction", "distance s.start left = 10 mm", "distance s.start front = 10 mm",
+            "angle front s = 30°", "length s = 10 mm", "circle ring (-11.34, -5) 1", "coincident ring.center s.end", "radius ring = 1 mm");
+        var code = CSharpExport.Export(graph);
+        var end = (double x) => Math.Round(x, 3);
+        await Same(graph, code, "the defaults", new Dictionary<string, double>(), -20 + 10 * Math.Cos(Math.PI / 6), -5, 10);
+        await Same(graph, code, "grown", new Dictionary<string, double> { ["length"] = 100, ["width"] = 80 }, -40 + 10 * Math.Cos(Math.PI / 6), -25, 10);
+        await Same(graph, code, "shrunk", new Dictionary<string, double> { ["length"] = 30, ["width"] = 16 }, -5 + 10 * Math.Cos(Math.PI / 6), 7, 10);
+        Assert.Equal(3.660, end(-5 + 10 * Math.Cos(Math.PI / 6)));
+    }
+
+    [Fact]
+    public async Task A_sketch_with_nothing_stored_is_the_same_in_the_app_and_the_export_and_neither_follows_nor_throws()
+    {
+        // Before sketch mode first stores it, nothing is followed: both solve once from the drawing, as any sketch. Drawn at
+        // (−18, −12), 10 mm in from each edge solves to (−20, −10) at the defaults; at 30 × 16 the edges are at −15 and −8,
+        // and the drawing is on the far side of each, which a distance from a line keeps: (−25, −18), in both.
+        var graph = await OnAPlate(false, "circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "radius hole = 3 mm");
+        var code = CSharpExport.Export(graph);
+        Assert.Contains("new SketchFollow.Was(\"left\")", code, StringComparison.Ordinal);
+        await Same(graph, code, "the defaults", new Dictionary<string, double>(), -20, -10, 10);
+        await Same(graph, code, "shrunk", new Dictionary<string, double> { ["length"] = 30, ["width"] = 16 }, -25, -18, 10);
+    }
+
+    [Fact]
+    public async Task Where_an_edge_moves_past_a_fixed_hole_the_exported_code_throws_naming_the_hole_and_the_edge_where_the_app_warns()
     {
         // A hole fixed where it was drawn, (−20, −10), measured from the left edge. The plate made 30 long: its left edge at
-        // −15, past the hole. The app warns; the exported code has no warnings to show, so it throws, saying the same.
+        // −15, gone past the hole on the way. The app warns; the exported code has no warnings to show, so it throws, saying
+        // the same.
         var graph = await OnAPlate("circle hole (-20, -10) 3", "fix hole.center", "distance hole.center left", "radius hole = 3 mm");
         var code = CSharpExport.Export(graph);
         var values = new Dictionary<string, double> { ["length"] = 30 };
@@ -101,6 +161,6 @@ public sealed class ModelEdgeExportTests
         Assert.IsType<Kerf.Modeling.Sketch>(Run(code, new Dictionary<string, double>()));
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
         Assert.IsType<InvalidOperationException>(thrown.InnerException);
-        Assert.Contains("hole is now on the other side of left from where it was drawn (swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Contains("hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges (swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 }

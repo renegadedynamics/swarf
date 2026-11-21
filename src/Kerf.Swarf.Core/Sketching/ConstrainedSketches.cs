@@ -43,8 +43,9 @@ public static class ConstrainedSketches
                                                    "that aren't construction either."));
         }
 
-        // Solved from where the sketch keeps its sides, and its sides checked (C20): a side changed is said.
-        var (sketch, refused, solving, sides) = input.Solve(values);
+        // Solved by following its model edges from where they were when it was last drawn (C20): what following met is said.
+        var followed = input.Solve(values);
+        var (sketch, refused, solving, said) = followed;
         if (sketch is null)
         {
             return new(new ErrorValue("swarf.drawing", refused!.Problem) { Detail = refused.Detail }, Refused: refused);
@@ -56,11 +57,17 @@ public static class ConstrainedSketches
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
             var named = at?.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal).Select(Explain.Sketch).ToList() ?? [];
-            return new(ErrorValue.From(solved) with { Where = named }, at, Failed: true);
+            var error = ErrorValue.From(solved) with { Where = named };
+            // Following that couldn't be finished, and then no answer: said in Swarf's words first, Kerf's as the detail.
+            return new(followed.Unfinished is { } unfinished
+                ? error with { Code = unfinished.Code, Message = unfinished.Message, Try = unfinished.Try, Detail = error.Detail is null ? error.Message : $"{error.Message} {error.Detail}" }
+                : error, at, Failed: true);
         }
 
-        var warnings = new List<Notice>(sides);
-        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
+        var warnings = new List<Notice>(said);
+        // A turn-over that following met at its last step is said by following, in its words: Kerf's is its detail.
+        var turned = said.Any(n => n.Code == SketchFollow.Flipped);
+        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning && !(turned && i.Code == SketchCodes.Flipped)).Select(NoticeOf));
         if (!solution.IsFullyConstrained)
         {
             warnings.Add(Free(solution));
@@ -120,10 +127,12 @@ public static class ConstrainedSketches
     /// <summary>The warning on a sketch with freedom left (C20).</summary>
     public const string NotFullyConstrained = "swarf.sketch-free";
 
-    /// <summary>The code of the warning that a relation's side has changed since the sketch was last drawn (C20): a point
-    /// gone to the other side of a model edge, a line or the origin, an angle turning the other way, a tangency from the
-    /// other side.</summary>
-    public const string SideChanged = "swarf.sketch-side-changed";
+    /// <summary>The codes of what a sketch says of following its model edges (C20, D11; <see cref="SketchFollow"/>): a
+    /// relation's side changed on the way (a point gone to the other side of a model edge, a line or the origin, measured
+    /// by a driven dimension; an angle turning the other way); part of it turned over, or jumped, at a step that couldn't be
+    /// made smaller; following not finished (too many solves, or no answer part way).</summary>
+    public const string SideChanged = SketchFollow.SideChanged, FollowFlipped = SketchFollow.Flipped, FollowJumped = SketchFollow.Jumped,
+                        NotFollowed = SketchFollow.NotFollowed;
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
     public static Notice NoticeOf(SketchIssue issue) => new(issue.Code.Value, Explain.GeneralWarning)
