@@ -108,8 +108,18 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
 
     public static BodyPrint Of(Shape solid)
     {
+        // An empty shape (a sketch of points alone has no faces) has no bounds, centre or volume: all at the origin, so
+        // two empty ones are alike, and can't be told apart, as is true.
         var bounds = solid.Bounds();
-        return new BodyPrint(solid.Volume, bounds.Min, bounds.Max, solid.Center());
+        if (bounds.IsEmpty)
+        {
+            return new BodyPrint(0, default, default, default);
+        }
+
+        // A solid's centre of mass; a sketch's, a curve's or points' (which Kerf has no centre of mass for), its bounds' middle.
+        var (min, max) = (bounds.Min, bounds.Max);
+        var centre = solid.Type == ShapeType.Solid ? solid.Center() : new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
+        return new BodyPrint(solid.Type == ShapeType.Solid ? solid.Volume : 0, min, max, centre);
     }
 
     public bool Matches(BodyPrint other)

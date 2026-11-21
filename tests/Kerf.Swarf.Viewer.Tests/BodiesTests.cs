@@ -50,6 +50,8 @@ public sealed class BodiesTests
         }
 
         Assert.Equal(1, BodyMap.CountOf(new Box(1, 1, 1)));
+        // Nothing in it (a sketch's points alone have no bounds or centre of mass): one body, its print all naught.
+        Assert.Equal(0, Assert.Single(BodyMap.Of(new Part()).Prints).Volume);
         Assert.Same(Map, BodyMap.Of(_pair)); // worked out once a shape
     }
 
