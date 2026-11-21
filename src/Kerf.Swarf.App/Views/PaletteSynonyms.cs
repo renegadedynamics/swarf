@@ -91,6 +91,7 @@ public static class PaletteSynonyms
         ["Sketch: Mirror"] = ["sketch mirror", "mirror entities", "symmetric copy"],
         ["Sketch: Trim"] = ["power trim", "trim curves", "cut back", "delete segment"],
         ["Sketch: Extend"] = ["extend line", "lengthen"],
+        ["Sketch: Reference"] = ["project", "project edge", "include", "use edge", "convert entities", "external geometry", "intersection curve"],
 
         // ----- In a sketch only
         ["geometry.point"] = ["dot", "vertex", "hole centre"],

@@ -417,6 +417,8 @@ public sealed partial class ModelView
         (SketchTool.Mirror, "Mirror", Key.I, false, "I"),
         (SketchTool.Trim, "Trim", Key.X, false, "X"),
         (SketchTool.Extend, "Extend", Key.D, false, "D"),
+        // N, in its name: R, E and F are taken (F fits the view everywhere, kept in sketch mode).
+        (SketchTool.Reference, "Reference", Key.N, false, "N"),
     ];
 
     // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to
@@ -539,6 +541,9 @@ public sealed partial class ModelView
         SketchMark.Selected => (4, 0),
         SketchMark.Preview => (2, 3),
         SketchMark.Dimension => (1.25f, 0),
+        // An edge of the model (F11b): long dashes over a weight between free and held, so it reads as the model's, not
+        // the maker's line, and never as construction's finer, shorter dashes.
+        SketchMark.Reference => (2.5f, 14),
         _ => (2, 0),
     };
 
@@ -609,6 +614,7 @@ public sealed partial class ModelView
         (SketchMark.Fixed, "Held in place: fully constrained"),
         (SketchMark.Free, "Free: can still move, so not yet held"),
         (SketchMark.Construction, "Construction: helps, not part of the faces"),
+        (SketchMark.Reference, "An edge of the model it refers to: held where the model puts it"),
         (SketchMark.Conflict, "In conflict, or where the solve stopped"),
         (SketchMark.Warning, "Worth a look: redundant, or flipped"),
         (SketchMark.Selected, "Selected"),

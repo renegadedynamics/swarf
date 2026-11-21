@@ -1,0 +1,167 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 13,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "x6frw4ybm3",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 12,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "bqnxvznwz7",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "x6frw4ybm3"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 5,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 3,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "8cgiaf7ujg",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "i5ptm3ewm8",
+              "name": "rim",
+              "operation": "geometry.reference",
+              "arguments": {
+                "of": {
+                  "select": "edges",
+                  "of": {
+                    "node": "bqnxvznwz7"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "circle"
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "circle"
+                    ],
+                    "shape": {"centre": [5, 3, 10], "size": [12, 12, 20], "mean": [11, 3, 10]},
+                    "elements": [
+                      {"type": "circle", "at": [-1, 3, 20], "size": [12, 12, 0], "measure": 37.6991, "facing": [[-1, 0, 0], [0, 0, 1]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "fsq2q6dxgx",
+              "name": "ring",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    4,
+                    4
+                  ]
+                },
+                "radius": {
+                  "number": 9,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "cxzc5v5gf5",
+              "operation": "constraint.concentric",
+              "arguments": {
+                "a": {
+                  "node": "fsq2q6dxgx"
+                },
+                "b": {
+                  "node": "i5ptm3ewm8"
+                }
+              }
+            },
+            {
+              "id": "ezhuyq8zea",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "fsq2q6dxgx"
+                },
+                "value": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "uvrqpyznay",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "8cgiaf7ujg"
+        },
+        "distance": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

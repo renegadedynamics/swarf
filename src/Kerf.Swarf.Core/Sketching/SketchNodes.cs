@@ -657,7 +657,7 @@ public static partial class SketchNodes
     // A reference written in the text that the sketch hasn't got: the text can't say which edge, so it isn't guessed.
     private static string NoReferenceInText(string name) =>
         $"there's no reference called {name} in the sketch. A reference to an edge of the model is made by picking the edge in sketch mode " +
-        $"(Reference, F), or by adding a {SketchReferences.Operation} node to the sketch with its edge as a selector (of=edges(@plate: …)); " +
+        $"(Reference, N), or by adding a {SketchReferences.Operation} node to the sketch with its edge as a selector (of=edges(@plate: …)); " +
         "the text form keeps the references a sketch has, by name, but can't make one.";
 
     private static string Refused(string where) =>
@@ -1050,9 +1050,18 @@ public static partial class SketchNodes
             return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
         }
 
-        if (input.Items.Count == 0)
+        // A reference is where the model puts its edge, whatever becomes of the solve: so sketch mode can draw it, and
+        // snap to it, while nothing else is drawn or the drawing can't be built.
+        foreach (var item in input.Items.Where(i => i.Kind == SketchReferences.Kind))
         {
-            return new Solved(ConstrainedSketches.Empty, parts); // nothing drawn yet (D11): a value, saying nothing
+            parts[item.Node] = references[item.Node];
+        }
+
+        if (input.Items.All(i => i.Kind == SketchReferences.Kind))
+        {
+            // Nothing drawn yet (D11): a value, saying nothing. References alone draw nothing of the maker's: they are
+            // what the drawing will be held to.
+            return new Solved(ConstrainedSketches.Empty, parts);
         }
 
         var outcome = ConstrainedSketches.Solve(input, dimensions);
@@ -1061,7 +1070,7 @@ public static partial class SketchNodes
             // Not built: the node it names is the one at fault, its message without the sketch's words around it; the
             // sketch's error names it.
             var refused = outcome.Refused;
-            foreach (var node in all)
+            foreach (var node in all.Where(n => !SketchReferences.Is(n) || n.Id == refused?.At))
             {
                 parts[node.Id] = node.Id == refused?.At
                     ? new ErrorValue("swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())

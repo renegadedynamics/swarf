@@ -1,0 +1,25 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 2261.9467105846516,
+    "area": 980.1769079200153,
+    "bounds": [
+      -6,
+      -6,
+      0,
+      6,
+      6,
+      20
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "error",
+    "code": "swarf.reference-ellipse",
+    "cause": "2",
+    "warnings": []
+  }
+}

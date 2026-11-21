@@ -40,6 +40,10 @@ public enum SketchMark
 
     /// <summary>A preview in sketch mode: what a click will make.</summary>
     Preview,
+
+    /// <summary>An edge of the model the sketch refers to (F11b): held where the model puts it, not the maker's own geometry,
+    /// and not part of the faces.</summary>
+    Reference,
 }
 
 /// <summary>A stroke of the sketch, in the sketch's coordinates (XY, millimetres).</summary>
@@ -127,7 +131,8 @@ public sealed record SketchView(
     {
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
-        if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
+        // Each reference where the evaluation put its edge (F11b): its node's result, as the solve was given it.
+        if (SketchInput.Of(node, SketchText.Writer(s.Graph), id => s.Results.GetValueOrDefault(id)).Input is not { } input ||
             SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
@@ -170,6 +175,8 @@ public sealed record SketchView(
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        // The model's edges the sketch refers to (F11b), drawn as what they are: not the maker's own, never free.
+        var referred = drawing.Lines.Where(l => l.Kind == SketchReferences.Kind).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
         var points = solution.Entities.SelectMany(e => e switch
@@ -188,6 +195,7 @@ public sealed record SketchView(
             selected.Contains(entity) && !showingFree ? SketchMark.Selected
             : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
+            : referred.Contains(entity) ? SketchMark.Reference
             : construction.Contains(entity) ? SketchMark.Construction
             : free.ContainsKey(entity) ? SketchMark.Free
             : SketchMark.Fixed;
@@ -441,6 +449,7 @@ public sealed record SketchView(
 
         var entities = solution.Entities.Select(e => new SketchEntityState(e.Id, e switch
         {
+            _ when referred.Contains(e.Id) => SketchReferences.Kind,
             SketchLine => "line",
             SketchCircle => "circle",
             SketchArc => "arc",

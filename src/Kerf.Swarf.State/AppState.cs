@@ -51,6 +51,10 @@ public sealed record ViewOptions
     /// <summary>Whether the selected Boolean's tool is shown ghosted (vision.md: the tool of a Cut in translucent red).</summary>
     public bool Operands { get; init; } = true;
 
+    /// <summary>Whether sketch mode shows the model behind the sketch, ghosted (the roadmap's "Drawing in context", F11b):
+    /// the solid the sketch is on and the ones it refers to, to see and to pick edges of.</summary>
+    public bool ModelBehindSketch { get; init; } = true;
+
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 

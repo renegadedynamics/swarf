@@ -550,6 +550,39 @@ public sealed class FileCompatibilityTests
             var words = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(8)), ("plane", top));
             yield return ("text-on-a-face", Graph.Of(plate, words, N("op.extrude", ("profile", Ref(words)), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(plate)))));
         }
+
+        // References to the model's edges (D11, F11b): a hole on the plate's top face held 10 mm in from its left and
+        // front edges, cut through; and a ring on XY held concentric with a boss's top rim, a circle, extruded.
+        {
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate));
+            var hole = Referring(N(Flow.Sketch, ("plane", top)), [("left", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"),
+                                                                  ("front", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")],
+                "circle hole (-18, -3) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "diameter hole = 6 mm");
+            yield return ("sketch-with-references", Graph.Of(plate, hole,
+                N("op.extrude", ("profile", Ref(hole)), ("distance", Mm(20)), ("extent", Choice("symmetric")), ("result", Choice("cut")), ("target", Ref(plate)))));
+        }
+
+        {
+            var post = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            var boss = N("op.move", ("shape", Ref(post)), ("by", By(5, 3, 0)));
+            var ring = Referring(N(Flow.Sketch), [("rim", Ref(boss), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")],
+                "circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm");
+            yield return ("sketch-with-a-circle-referred-to", Graph.Of(post, boss, ring, N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(2)))));
+        }
+    }
+
+    /// <summary>A sketch (its node, with no block yet) holding references to edges by these rules, then these lines of the
+    /// text form (F11b).</summary>
+    private static Node Referring(Node sketch, IEnumerable<(string Name, Argument Of, string Steps)> references, params string[] lines)
+    {
+        sketch = sketch.WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes));
+        foreach (var (name, of, steps) in references)
+        {
+            sketch = Core.Sketching.SketchReferences.Add(sketch, Sel.Edges(of, steps), name).Sketch;
+        }
+
+        return Core.Sketching.SketchNodes.Add(sketch, lines).Sketch ?? throw new InvalidOperationException("The sketch's lines don't read.");
     }
 
     /// <summary>
@@ -760,6 +793,52 @@ public sealed class FileCompatibilityTests
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
             yield return ("empty-intersection-of-an-extrusion", Graph.Of(box, away, N("op.extrude", ("profile", top), ("distance", Mm(4)),
                 ("result", new Literal(new ChoiceValue("intersect"))), ("target", Ref(away)))));
+        }
+
+        // A sketch's references to the model's edges (D11, F11b) that can't be held, each its own error by its code and the
+        // sketch's: an edge seen end-on (a point); a circle at an angle (an ellipse); one seen edge-on (a line that is no
+        // circle); a rule that selects four edges; a rule that selects none (the edge gone); the shape deleted; and one
+        // whose rule now selects another edge than it remembers, which still solves and warns on the reference and on the
+        // sketch (swarf.selection-changed).
+        {
+            var box = Box();
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            yield return ("reference-end-on", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)),
+                [("corner", Ref(box), ".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()")], "circle c (0, 0) 3")));
+            yield return ("reference-to-four-edges", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("top", Ref(box), ".GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3")));
+            yield return ("reference-edge-gone", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("rim", Ref(box), ".Where(GeomType.Circle)")],
+                "circle c (0, 0) 3", "concentric c rim")));
+
+            var post = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            var turned = N("op.rotate", ("shape", Ref(post)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Deg(45)));
+            yield return ("reference-ellipse", Graph.Of(post, turned, Referring(N(Flow.Sketch), [("rim", Ref(turned), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")],
+                "circle c (0, 0) 3")));
+            var upright = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            yield return ("reference-edge-on", Graph.Of(upright, Referring(N(Flow.Sketch, ("plane", new Literal(PlaneValue.Named("XZ")!))),
+                [("rim", Ref(upright), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3")));
+        }
+
+        {
+            // The plate's left top edge remembered, the selector's shape since deleted: a missing input, its steps and what
+            // it remembers kept.
+            var remembered = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+                Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
+            var sketch = Core.Sketching.SketchReferences.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
+                Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"),
+                    new Missing("plate", "plate"), remembered), "left").Sketch;
+            yield return ("reference-shape-deleted", Graph.Of(Core.Sketching.SketchNodes.Add(sketch, ["circle c (0, 0) 3", "distance c.center left = 10 mm"]).Sketch!));
+        }
+
+        {
+            // It remembers the box's left top edge, and its rule now gives the left bottom one: another edge, said.
+            var box = Box();
+            var left = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+                Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
+            var sketch = Core.Sketching.SketchReferences.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
+                Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).First().GroupBy(Axis.X).First()"),
+                    Ref(box), left), "left").Sketch;
+            yield return ("reference-changed", Graph.Of(box, Core.Sketching.SketchNodes.Add(sketch,
+                ["circle c (-10, 0) 3", "distance c.center left = 10 mm", "horizontal c.center origin", "radius c = 3 mm"]).Sketch!));
         }
 
         {

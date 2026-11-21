@@ -1,0 +1,36 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      0,
+      20,
+      15,
+      20
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 28.274333882308138,
+    "bounds": [
+      -13,
+      -3,
+      0,
+      -7,
+      3,
+      0
+    ],
+    "warnings": [
+      "swarf.selection-changed"
+    ]
+  }
+}

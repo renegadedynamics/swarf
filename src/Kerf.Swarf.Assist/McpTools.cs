@@ -165,8 +165,14 @@ public static class McpTools
         regions its curves enclose, on its plane: extrude it (a sketch on a solid's face is followed back to that solid as
         an Extrude's target). Text takes a plane too. sketch.place still puts a finished sketch on another plane. On a
         face, the sketch's origin is the model's dropped onto it, not a corner, so what is drawn from it doesn't follow a
-        corner when the part grows (references to the model's edges aren't built yet): use a plane.of-face with
-        origin=centre as the plane where that matters.
+        corner when the part grows: refer to the model's edges instead. A reference is a node in the sketch, added with
+        add geometry.reference into its nodes block (into 3.nodes, before its constraints) with of=edges(@plate:
+        .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()), a selector of exactly one edge of a shape
+        before the sketch, and a name (ref1); the edge, seen on the sketch's plane, is a line, circle or arc held where
+        the model puts it, which moves with the model. Constrain and dimension to it by name in the drawing (distance
+        hole.center ref1 = 10 mm; concentric ring ref1; ref1.start). It is written reference ref1 in the drawing, which
+        keeps it but can't make one. An edge seen end-on, a circle at an angle or edge-on, or a selector of more or fewer
+        than one edge is the reference's error, saying what works.
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.group, a

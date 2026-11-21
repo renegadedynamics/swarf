@@ -247,6 +247,14 @@ radius left = 8 mm                            # or a value written here
   sizes are the same on any plane; inside it, everything is in its own XY.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
+- **References to the model's edges:** so a hole dimensioned from a plate's edge stays that far from it when the plate
+  grows. A reference is a node in the sketch, `geometry.reference`, whose `of` is a selector of exactly one edge of a
+  shape before the sketch (`of=edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())`),
+  added into the sketch's nodes block before its constraints and named (`ref1`). Seen on the sketch's plane it is a
+  line, circle or arc held where the model puts it; hold to it by name (`distance hole.center ref1 = 10 mm`,
+  `concentric ring ref1`, `ref1.start`). The drawing writes it `reference ref1`, and keeps it, but can't make one. An
+  edge seen end-on, a circle at an angle (an ellipse) or edge-on, or a selector of more or fewer than one edge is the
+  reference's error, saying what works; a selector that now selects another edge warns, on it and on the sketch.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
   `swarf sketch F outline` says **Fully constrained**, holding one point to `origin` or fixing it. A conflict names the

@@ -121,7 +121,9 @@ public static partial class SketchCommands
         var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is { } ordered && Unfit(view, r, ordered) is null).Select(r => (r.Id, r.Label)).ToList();
 
         // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
-        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)))
+        // A reference to an edge of the model is never part of the faces, so is neither (F11b).
+        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)) &&
+            !view.Drawing.Lines.Any(l => l.Kind == SketchReferences.Kind && l.Words[0] == m.Selected[0]))
         {
             offers.Add(("construction", view.Drawing.IsConstruction(m.Selected[0]) ? "Not construction" : "Construction"));
         }

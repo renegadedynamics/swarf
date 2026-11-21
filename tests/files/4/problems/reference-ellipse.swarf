@@ -1,0 +1,119 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 13,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "zw4z4i8inw",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 12,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "9ytwbu2rjd",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "zw4z4i8inw"
+        },
+        "axis": {
+          "axis": "X"
+        },
+        "angle": {
+          "number": 45,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "zb2stg2abj",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "38ernehugr",
+              "name": "rim",
+              "operation": "geometry.reference",
+              "arguments": {
+                "of": {
+                  "select": "edges",
+                  "of": {
+                    "node": "9ytwbu2rjd"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "circle"
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "circle"
+                    ],
+                    "shape": {"centre": [0, -7.0711, 7.0711], "size": [12, 22.6274, 22.6274], "mean": [6, -7.0711, 7.0711]},
+                    "elements": [
+                      {"type": "circle", "at": [-6, -14.1421, 14.1421], "size": [12, 8.4853, 8.4853], "measure": 37.6991, "facing": [[-1, 0, 0], [0, -0.7071, 0.7071]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "jb9sdqrwyh",
+              "name": "c",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

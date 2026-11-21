@@ -37,12 +37,18 @@ public sealed partial class AssistantTools
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"State: {view.State}");
             text.AppendLine(CultureInfo.InvariantCulture, $"Entities, where the solve put them ({Graph.Settings.Length.Key}):");
+            var ids = SketchText.Ids(Graph, sketch);
             foreach (var e in view.Solution.Entities)
             {
                 var state = view.Entities.FirstOrDefault(x => x.Id == e.Id);
                 var free = state is { Free.Count: > 0 } ? $"  free: {string.Join(", ", state.Free)}" : "";
                 var construction = state?.Construction == true ? " (construction)" : "";
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{free}");
+                // A reference (F11b): the edge of the model it is, by its selector, which the drawing's text doesn't carry.
+                var referred = state?.Kind == Core.Sketching.SketchReferences.Kind && ids.TryGetValue(e.Id, out var referenceNode) &&
+                               Graph.Find(referenceNode)?.Node.Arguments.GetValueOrDefault(Core.Sketching.SketchReferences.Of) is Selector edge
+                    ? $" (a reference to an edge of the model, held where it is: {Selectors.Written(Graph, referenceNode, edge)})"
+                    : "";
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{referred}{free}");
             }
 
             text.AppendLine("Constraints and dimensions (id: line):");

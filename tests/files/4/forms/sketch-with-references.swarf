@@ -1,0 +1,288 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 13,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "haiv5qcgst",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 60,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "pqawd9e6n8",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "haiv5qcgst"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 4], "size": [60, 30, 8], "mean": [0, 0, 4]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 8], "size": [60, 30, 0], "measure": 1800, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "ubn5tz58zg",
+              "name": "left",
+              "operation": "geometry.reference",
+              "arguments": {
+                "of": {
+                  "select": "edges",
+                  "of": {
+                    "node": "haiv5qcgst"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Y"
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "X"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "line"
+                    ],
+                    "shape": {"centre": [0, 0, 4], "size": [60, 30, 8], "mean": [0, 0, 4]},
+                    "elements": [
+                      {"type": "line", "at": [-30, 0, 8], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "greywghunu",
+              "name": "front",
+              "operation": "geometry.reference",
+              "arguments": {
+                "of": {
+                  "select": "edges",
+                  "of": {
+                    "node": "haiv5qcgst"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "X"
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Y"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "line"
+                    ],
+                    "shape": {"centre": [0, 0, 4], "size": [60, 30, 8], "mean": [0, 0, 4]},
+                    "elements": [
+                      {"type": "line", "at": [0, -15, 8], "size": [60, 0, 0], "measure": 60, "facing": [[0, -1, 0], [0, 0, 1]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "2suavi9njq",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    -18,
+                    -3
+                  ]
+                },
+                "radius": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "fxxb5h8z2k",
+              "operation": "dimension.distance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "2suavi9njq"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "node": "ubn5tz58zg"
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "u4fqxzqddz",
+              "operation": "dimension.distance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "2suavi9njq"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "node": "greywghunu"
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "vu5ia326bf",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "2suavi9njq"
+                },
+                "value": {
+                  "number": 6,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9m8nfjxf8x",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "pqawd9e6n8"
+        },
+        "distance": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "extent": {
+          "choice": "symmetric"
+        },
+        "result": {
+          "choice": "cut"
+        },
+        "target": {
+          "node": "haiv5qcgst"
+        }
+      }
+    }
+  ]
+}
