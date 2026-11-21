@@ -715,20 +715,6 @@ public static partial class SketchCommands
             : driven;
     }
 
-    /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
-    public static AppState Remove(AppState s, NodeId node, string id)
-    {
-        // A sketch whose drawing can't be read (two things of one name, from a file) has no id that means one thing: said,
-        // and nothing removed, never a guess at which was meant.
-        if (s.Graph.Find(node) is { } place && SketchText.Of(s.Graph, place.Node).Problem is { } problem)
-        {
-            var said = $"Nothing was removed: {char.ToLowerInvariant(problem[0])}{problem[1..]}";
-            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : s with { Refusal = said };
-        }
-
-        return Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
-    }
-
     // ----- Edits to the sketch's nodes (docs/sketch-nodes.md, part 2): made to the nodes directly, each one undo step.
 
     // The drawing as its text, knowing the names of the sketch's other nodes too, so an id a tool gives is free among

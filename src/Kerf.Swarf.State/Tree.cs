@@ -229,6 +229,13 @@ public static class Tree
             return "a deleted node";
         }
 
+        // A sketch's own node is called as the sketch shows it, never by its place among the sketch's nodes.
+        if (place.Owners is [.., (var holder, _)] && holder.Operation == Flow.Sketch && place.Node.Name is null &&
+            Core.Sketching.SketchNodes.InSketchOnly(place.Node.Operation))
+        {
+            return Core.Sketching.SketchNodes.Called(holder, place.Node);
+        }
+
         var parts = new List<string>();
         if (place.Owners.Count > 0)
         {

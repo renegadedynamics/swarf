@@ -158,7 +158,9 @@ public sealed class SketchIdsTests
         Assert.Equal(2, ids.Count);
         Assert.NotEqual(ids["circle1"], palette);
 
-        store.Dispatch(s => SketchCommands.Remove(s, sketch, "circle1"));
+        store.Dispatch(s => SketchCommands.Enter(s, sketch));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["circle1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
         var left = SketchNodes.NodesOf(store.State.Graph[sketch]).Single(SketchNodes.IsGeometry);
         Assert.Equal(palette, left.Id);
     }
@@ -231,11 +233,11 @@ public sealed class SketchIdsTests
         Assert.Contains("rename one of them in the graph", error.Message, StringComparison.Ordinal);
         Assert.Equal(second.Id, Assert.IsType<ErrorValue>(store.State.ResultOf(second.Id)).Cause);
 
-        string? refused = null;
-        store.Store.Refused += said => refused = said;
-        store.Dispatch(s => SketchCommands.Remove(s, id, "a"));
+        store.Dispatch(s => SketchCommands.Enter(s, id));
+        store.Dispatch(s => s.Sketching is { } m ? SketchCommands.Selecting(s, m, ["a"]) : s);
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
         Assert.Equal(2, SketchNodes.NodesOf(store.State.Graph[id]).Count);
-        Assert.Contains("Nothing was removed: two things in the sketch are called a,", refused, StringComparison.Ordinal);
+        Assert.Contains("Nothing was deleted: two things in the sketch are called a,", store.State.Sketching?.Said?.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -250,7 +252,9 @@ public sealed class SketchIdsTests
         var (store, id) = await Opened(sketch);
         Assert.Equal(2, Assert.IsType<SketchValue>(store.State.ResultOf(id)).Sketch.Faces().Count);
 
-        store.Dispatch(s => SketchCommands.Remove(s, id, "C1"));
+        store.Dispatch(s => SketchCommands.Enter(s, id));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["C1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
         Assert.Equal("c1", Assert.Single(SketchNodes.NodesOf(store.State.Graph[id])).Name);
     }
 }

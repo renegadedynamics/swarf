@@ -125,6 +125,9 @@ public sealed class SketchDeletingTests
         var plan = SketchCommands.DeletionOf(store.State, Registry)!;
         Assert.True(plan.Asks); // size goes with bottom, and the left's length uses it
         Assert.Equal([left.Node], plan.Told.Missing.Select(m => m.Node));
+        // What the maker did, and what follows, in the sketch's words: never "the 6 selected", never "node 1, nodes 16".
+        Assert.Equal("Delete bottom (the line the point bottom.end is on), with the 5 constraints and dimensions on it? the length of left's value will be missing.",
+            Deleting.Question(store.State.Graph, Registry, plan));
 
         store.Dispatch(s => SketchCommands.Delete(s, Registry));
         await store.Settle();
@@ -135,6 +138,31 @@ public sealed class SketchDeletingTests
         Assert.DoesNotContain(nodes, n => n.Arguments.Values.Any(a => a is NodeReference r && r.Node == bottom.Id || a is PathReference { Root: NodeReference p } && p.Node == bottom.Id));
         Assert.IsType<Missing>(store.State.Graph[left.Node].Arguments["value"]);
         Assert.NotNull(SketchNodes.Text(Sketch(store.State)).Problem);
+    }
+
+    /// <summary>The review's second case: a Number two unnamed dimensions use. Each is named by what it measures, and the
+    /// sketch's problem afterwards names the one left missing the same way.</summary>
+    [Fact]
+    public async Task Each_dimension_left_missing_is_named_by_what_it_measures()
+    {
+        var store = new PumpedStore();
+        var width = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(40, Dimension.Length)))).WithName("width");
+        var node = SketchNodes.Create(Rectangle.Replace("size: length bottom = width", "length bottom = width", StringComparison.Ordinal)
+            .Replace("length left = size", "length left = 20 mm", StringComparison.Ordinal).Replace("length top", "length top = width", StringComparison.Ordinal), width);
+        store.Dispatch(_ => Commands.Opened(Graph.Of(node), "sketch.swarf"));
+        store.Dispatch(s => SketchCommands.Enter(s, node.Id));
+        await store.Settle();
+        store.Dispatch(s => Commands.Select(s, Named(s, "width")!.Id));
+        var plan = SketchCommands.DeletionOf(store.State, Registry)!;
+        Assert.Equal("Delete width? the length of bottom's value will be missing; the length of top's value will be missing.",
+            Deleting.Question(store.State.Graph, Registry, plan));
+
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        var problems = string.Join(" | ", SketchNodes.NodesOf(Sketch(store.State)).Select(n => store.State.ResultOf(n.Id)).OfType<ErrorValue>().Select(e => e.Message)
+            .Append((store.State.ResultOf(node.Id) as ErrorValue)?.Message ?? ""));
+        Assert.True(problems.Contains("the length of bottom", StringComparison.Ordinal), problems);
+        Assert.DoesNotContain("node 1,", problems, StringComparison.Ordinal);
     }
 
     [Fact]

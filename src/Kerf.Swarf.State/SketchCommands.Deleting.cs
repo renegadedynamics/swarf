@@ -18,7 +18,8 @@ public static partial class SketchCommands
     /// </summary>
     public static Deletion? DeletionOf(AppState s, Registry registry)
     {
-        if (s.Sketching is not { } m || s.Graph.Find(m.Node) is not { Node: var sketch } || Going(s, m, sketch) is not { Count: > 0 } going)
+        if (s.Sketching is not { } m || s.Graph.Find(m.Node) is not { Node: var sketch } || SketchText.Of(s.Graph, sketch).Problem is not null ||
+            Going(s, m, sketch) is not { Count: > 0 } going)
         {
             return null;
         }
@@ -43,7 +44,7 @@ public static partial class SketchCommands
             graph = plan.After;
         }
 
-        var name = going.Count == 1 && SketchNodes.NodesOf(sketch).FirstOrDefault(n => n.Id == going.First()) is { } one ? one.Name ?? Tree.Label(s.Graph, one.Id) : $"the {going.Count} selected in {sketch.Name ?? "the sketch"}";
+        var name = Called(s, m, sketch, going);
         var told = new Told
         {
             Deleted = name, Changes = changes, Missing = missing, Owners = owners,
@@ -62,6 +63,13 @@ public static partial class SketchCommands
         if (s.Sketching is not { } m)
         {
             return s;
+        }
+
+        // A sketch whose drawing can't be read (two things of one name, from a file) has no id that means one thing: said,
+        // and nothing deleted, never a guess at which was meant.
+        if (s.Graph.Find(m.Node) is { } place && SketchText.Of(s.Graph, place.Node).Problem is { } unreadable)
+        {
+            return s with { Sketching = m with { Said = new SketchSaid($"Nothing was deleted: {char.ToLowerInvariant(unreadable[0])}{unreadable[1..]}", Problem: true) } };
         }
 
         if (DeletionOf(s, registry) is not { } plan)
@@ -83,6 +91,56 @@ public static partial class SketchCommands
         var graph = Names.OnDemand(plan.After.Replace(edited), registry);
         var deleted = Commands.Edit(s, graph, m.Node, plan.Told.Any ? plan.Told : null);
         return Selecting(deleted, deleted.Sketching ?? m, []);
+    }
+
+    /// <summary>
+    /// What goes, in the sketch's words, as the question and what the edit changed say it: what the maker selected, by its
+    /// name as the sketch shows it (<see cref="SketchNodes.Called"/> for one unnamed), a point by the line or curve it is on,
+    /// which goes whole with it (a point of a line can't go by itself: taking only what holds it would quietly unjoin it,
+    /// as before); then what holds what goes, which goes with it: "bottom (the line the point bottom.end is on), with the
+    /// 5 constraints and dimensions on it".
+    /// </summary>
+    private static string Called(AppState s, SketchMode m, Node sketch, HashSet<NodeId> going)
+    {
+        var nodes = SketchNodes.NodesOf(sketch).ToDictionary(n => n.Id);
+        string Of(NodeId id) => nodes[id].Name ?? Tree.Label(s.Graph, id);
+        var ids = SketchText.Ids(s.Graph, sketch);
+        var chosen = new List<NodeId>();
+        var said = new List<string>();
+        if (m.Selected.Count == 0)
+        {
+            chosen.AddRange(going);
+            said.AddRange(going.Select(Of));
+        }
+        else
+        {
+            foreach (var selected in m.Selected)
+            {
+                var entity = selected.Split('.')[0];
+                if (!ids.TryGetValue(entity, out var node) || chosen.Contains(node))
+                {
+                    continue;
+                }
+
+                chosen.Add(node);
+                var kind = SketchNodes.KindOf(nodes[node].Operation) ?? "shape";
+                said.Add(selected.Contains('.', StringComparison.Ordinal) ? $"{Of(node)} (the {kind} the point {selected} is on)" : Of(node));
+            }
+        }
+
+        var list = said.Count switch
+        {
+            1 => said[0],
+            _ => $"{string.Join(", ", said.Take(said.Count - 1))} and {said[^1]}",
+        };
+        var held = going.Where(g => !chosen.Contains(g)).ToList();
+        var it = chosen.Count == 1 ? "it" : "them";
+        return held.Count switch
+        {
+            0 => list,
+            1 => $"{list}, with {Of(held[0])}, which holds {it}",
+            _ => $"{list}, with the {held.Count} constraints and dimensions on {it}",
+        };
     }
 
     // What goes: the entities selected in the sketch (a point's entity whole), the constraints and dimensions on them, and
