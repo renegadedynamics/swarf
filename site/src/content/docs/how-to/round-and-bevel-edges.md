@@ -57,8 +57,8 @@ Nodes that use a failed node show "Not run", naming the node that failed, until 
 - **"These edges are none: the selector selects nothing":** after a change above, the selector finds no edges. Edit
   its steps, or pick the edges again.
 - **"No edges chosen yet: nothing is rounded"** (a warning): the selector has a solid but no rule yet, so the node
-  gives the solid unchanged. Select the node and the view goes to choosing the edges (or press **Choose in the view**
-  in the inspector), or choose steps in the inspector.
+  gives the solid unchanged. Press **Choose in the view** under its edges in the inspector to pick them in the view,
+  or choose steps in the inspector.
 - **"The selector's shape needs a solid or a sketch: plate was deleted":** the solid the edges were selected of has
   gone. Choose another under **Of**, or undo the delete.
 - **"A fillet rounds a solid's edges, and these are a sketch's":** choose a solid under **Of**.

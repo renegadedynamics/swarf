@@ -74,8 +74,8 @@ public sealed class RuleFinder
             {
                 // Left before the shape it was picked on was ever known: there is nothing to find the rule on. Said.
                 var unsettled = left;
-                Post(() => _store.Dispatch(st => Choose.Settle(st, unsettled, Numbered(unsettled.Picks), null,
-                    "the shape the picks were made on was never worked out")));
+                Post(() => Safely(() => _store.Dispatch(st => Choose.Settle(st, unsettled, Numbered(unsettled.Picks), null,
+                    "the shape the picks were made on was never worked out"))));
             }
         }
     }
@@ -118,12 +118,25 @@ public sealed class RuleFinder
 
     private static void Post(Action action) => Dispatcher.UIThread.Post(action);
 
+    // Work posted to the UI thread, which nobody awaits: whatever goes wrong in it is said, never lost.
+    private void Safely(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            Failed?.Invoke($"Swarf couldn't keep the rule for the picks, which is a fault in Swarf; please report it ({e.GetType().Name}: {e.Message}).");
+        }
+    }
+
     private void Deliver(IReadOnlySet<ElementRef> picks, IReadOnlyList<SelectorSteps>? found, Expectation? expect, string? fault)
     {
         _running.Remove(picks);
         try
         {
-            _store.Dispatch(s =>
+            Safely(() => _store.Dispatch(s =>
             {
                 // The choice under way, if these are still its picks (Choose.Rule checks), and any left with them.
                 var now = found is not null && fault is null ? Choose.Rule(s, picks, found[0], expect, found) : Choose.Failed(s, picks, fault ?? "no rule");
@@ -135,12 +148,7 @@ public sealed class RuleFinder
                 }
 
                 return now;
-            });
-        }
-        catch (Exception e)
-        {
-            // Writing it failed: a fault in Swarf too, said, never lost in a task nobody watches.
-            Failed?.Invoke($"Swarf couldn't keep the rule for the picks, which is a fault in Swarf; please report it ({e.GetType().Name}: {e.Message}).");
+            })); // writing it failing is a fault in Swarf too, said, never lost in a task nobody watches
         }
         finally
         {

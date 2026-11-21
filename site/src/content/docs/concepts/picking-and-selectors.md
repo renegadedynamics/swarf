@@ -138,16 +138,28 @@ result follows as you pick; the view shows it once you finish.
 
 ![A new fillet choosing its edges: the box's two long top edges picked, and the bar above the view saying "Click the edges to round." and the rule they make.](../../../assets/generated/screens/choosing-edges.png)
 
-- **Enter**, or **Done**, keeps the rule shown. So does selecting another node.
-- **Esc**, or **Cancel**, leaves the node with nothing chosen, as it was added.
+- **Enter**, or **Done**, keeps the rule shown. If the rule is still being found, the bar says it is finishing, and it
+  finishes as soon as the rule is found: there is no need to press again.
+- **Esc**, or **Cancel**, puts the node back as it was when you began. **Redo** brings your choice back, if the Esc
+  was a slip. (With the list of what's under the pointer open, Esc closes that list first, and nothing else.)
 - Undo after finishing takes the whole choice back in one step, to the node as it was added.
 
+Doing something else keeps what you picked: selecting another node, pressing **M**, or changing another node keeps the
+choice, even if the rule for your last click was still being found. It is kept when it is found, wherever you are by
+then, and undo still takes the whole choice back in one step. If it can't be kept (you deleted the node meanwhile),
+the message after your edit says so. You can set the node's other values while you pick, such as a fillet's
+**Radius**: the view stays choosing. If the node fails with what you've picked (a radius too big for those edges), the
+bar says so, in the node's own words.
+
 A click on anything that can't be one of them (another shape's edge) is refused, and the bar says why; a click on
-empty space does nothing, so a stray click never loses what you've picked. Edges picked before
-you add the node are its first picks. Select a node with nothing chosen later, or press **Choose in the view** under
-its edges in the inspector, and the view chooses for it again. Measuring waits while you choose (pressing **M**
-finishes choosing first), and starting a sketch ends it. An assistant's node is never chosen for: it is left with
-nothing chosen, and says so, until you choose.
+empty space does nothing, so a stray click never loses what you've picked. Edges picked before you add the node are
+its first picks; any that can't be (a face, an edge of another solid) are named in the bar, with why. Later, press
+**Choose in the view** under its edges in the inspector, and the view chooses for it again, starting from the edges
+its rule selects now, so you can add one you forgot. Selecting a node doesn't start choosing by itself. Measuring
+waits while you choose (pressing **M** finishes choosing first), and starting a sketch ends it. Edges of a shape a node
+is given rather than one a node makes (a function's input) can't be picked in the view: the inspector says so, and
+offers its rules. An assistant's node is never chosen for: it is left with nothing chosen, and says so, until you
+choose.
 
 ## When no selector fits
 

@@ -802,18 +802,44 @@ inspector's "A selector", start with no rule too. The bracket's second fillet is
 going straight to picking for the parameter is not built: the rules are offered in the inspector. It is no change to
 the file, so it is a row of its own in the work table, V1, and may land after the freeze.
 
-*As built in V1* (21 November 2026; C14 says it in full): a node added from the palette with a selector that has no
-rule, such a node selected again, or **Choose in the view** in the inspector, puts the view in choosing for that
-selector: the shape it is of, only its kind lit under the pointer, and a bar above the view in the operation's words
-("Click the edges to round."). Each click adds an element or takes it away; the rule `SelectorSearch.Suggest` proves
-for the picks is written into the selector at once and shown in words, with the other rules that select exactly the
-picks to choose from, and by number only as the last resort, said to warn. Enter, Done or selecting another node keeps
-it; Esc leaves nothing chosen. Where this bullet left things open, V1 chose: with nothing picked, the bar offers the
-operation's rules with what each would select ("Outer edges of the top faces · 4"), as the inspector does, and
-choosing one ends choosing; once something is picked, the rules offered are those that select exactly **the picks**;
-the view shows the shape picked on, not the node's result, until choosing ends, since the result's own
-edges are not the ones picked; the whole choice is **one undo step** after the add's; any other edit, undo or sketch
-mode ends choosing, keeping the rule shown; and the assistants' `add` is unchanged.
+*As built in V1* (21 November 2026, with the review of V1 the same day; C14 says it in full): a node added from the
+palette with a selector that has no rule, or **Choose in the view** in the inspector (offered for any selector, with
+a rule or without), puts the view in choosing for that selector: the shape it is of, only its kind lit under the
+pointer, and a bar above the view in the operation's words ("Click the edges to round."). Each click adds an element
+or takes it away; the rule `SelectorSearch.Suggest` proves for the picks is written into the selector at once and
+shown in words, with the other rules that select exactly the picks to choose from, and by number only as the last
+resort, said to warn. Enter, Done or selecting another node keeps it; Esc puts the selector back as choosing found it.
+Where this bullet left things open, V1 chose: with nothing picked, the bar offers the operation's rules with what each
+would select ("Outer edges of the top faces · 4"), as the inspector does, and choosing one ends choosing; once
+something is picked, the rules offered are those that select exactly **the picks**; the view shows the shape picked
+on, not the node's result, until choosing ends, since the result's own edges are not the ones picked; the whole choice
+is **one undo step** after the add's; and the assistants' `add` is unchanged.
+
+*Decided with the review of V1* (21 November 2026, by the session directing the work): **what is kept is always the
+rule the maker saw, and nothing they picked is lost without a word.**
+- **Leaving never loses picks.** Leaving while a rule is still being found (another node selected, M, an edit to
+  another node, undo, a sketch) never makes the maker wait: the search under way finishes for the picks as they stood,
+  and its rule is written into the node as part of the choice's own undo step, wherever the maker is by then
+  (`Choose.Settle`: the graph left in and every graph since that still holds what the selector held). Where it can't
+  be (the node has gone, or its selector was changed meanwhile), the message after an edit says what was left out
+  (`Told.Unkept`). Enter while a rule is being found says it is finishing, and finishes when the rule arrives.
+- **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else; cancelling a choice
+  is taken back as undo takes a step back, so redo brings it back.
+- **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
+  kept by number (which warns), and the maker can still finish or cancel. No step where nothing changed: a pick taken
+  away again takes the step away.
+- **When:** when a step is added, and when the maker asks (Choose in the view), never when a node is merely selected
+  (the arrow keys walk the graph without the view jumping; Enter renames, Esc is the node's). On a selector with a rule,
+  the picks begin as what it selects now; finishing with them unchanged changes nothing. Not where nothing can be
+  picked (a selector of a function's input or a loop's running result): the inspector says why.
+- **An edit of the same node's other inputs** (the radius, typed beside the picks) leaves choosing on; an edit
+  elsewhere ends it, keeping the choice.
+- **Said in the bar:** the node's own failure with the picks so far, in its own words; and picks made before adding
+  that don't fit, named with why, the rest kept.
+- **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In
+  choosing, a quick second click takes a pick away and is never half of a double-click.
+- **In a function's body** previewed with another call than its reference case, what the rule selects is remembered
+  from the reference case (D6), paid by the store, and the bar says so; the picks panel does the same.
 
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.

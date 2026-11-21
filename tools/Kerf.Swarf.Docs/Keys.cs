@@ -99,11 +99,11 @@ public static class Keys
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
             [
-                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result. **Done** does the same; so does selecting another node."),
-                H("Esc", "Leave the node with nothing chosen, as it was added. **Cancel** does the same."),
+                H("Enter", "Keep the rule the picks make, shown in the bar, and see the node's result; if it is still being found, as soon as it is. **Done** does the same; so does selecting another node."),
+                H("Esc", "Put the node back as it was when choosing began; redo brings the choice back. **Cancel** does the same. With the list of what's under the pointer open, Esc closes that list first."),
             ],
             "Each click on the solid picks an edge or a face, and a click on one picked takes it away: no **Shift** needed. " +
-            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the rule. See " +
+            "Only edges, or only faces, light up under the pointer. **M** leaves choosing, keeping the choice. See " +
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
             "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
