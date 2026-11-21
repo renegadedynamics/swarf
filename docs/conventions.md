@@ -1265,11 +1265,11 @@ three parts and refuses any other, naming them; the check refuses the axes anywh
 operation's, a call's, a selector step's, a function input's default, anything in a sketch), saying there is no
 sketch there to take it from. **A Revolve with no Axis turns about its sketch's vertical**, where it turned about Z,
 so this changes what a file means: a file of an earlier draft isn't opened. The kept files were written again: every
-one's draft is 14, and one result changed, `operations/op.revolve`, a new Revolve after the 40 × 20 rectangle drawn
-on XY from the origin, whose file holds `{"sketch": "y"}` where it held `{"axis": "Z"}` and whose result is the ring
-about Y, 100,530.96 mm³, where it was the error `swarf.no-volume`; every other result is the same to the byte
-(`problems/model-edge-side-lost`'s bounds kept at 3, which the rewrite gives as 2.9999999999999996, within the
-tolerance, as before). No example, tutorial or guide model has a Revolve.
+one's draft is 14, and one file changed in what it holds, `operations/op.revolve`, a new Revolve after the 40 × 20
+rectangle drawn on XY from the origin, whose file holds `{"sketch": "y"}` where it held `{"axis": "Y"}` (the axis the
+add rule gave it, since fix/operations-after-the-soak; before that `{"axis": "Z"}`, the error `swarf.no-volume`); its
+result is the same ring about Y, 100,530.96 mm³, to the byte, as is every other result. No example, tutorial or guide
+model has a Revolve.
 
 ## Selectors
 

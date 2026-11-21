@@ -1052,8 +1052,8 @@ sketch's own,** the form D11 left room for:
   `Commands.InSketchPlane`, `Planes.OwnVertical`), whose axis, worked out once, stayed behind when the sketch moved.
   A fixed axis at a slant to the sketch's plane is turned about as given, unwarned, as any fixed axis the maker chose.
 - **Breaking:** a Revolve with no axis meant Z and means the sketch's vertical; the file is draft 14. Of the kept files
-  only `operations/op.revolve` changed meaning (a 40 × 20 rectangle on XY from the origin: Z gave `swarf.no-volume`,
-  the sketch's vertical, Y, the ring of 100,530.96 mm³). No example, tutorial or guide model has a Revolve; the
+  only `operations/op.revolve` changed in what it holds (a 40 × 20 rectangle on XY from the origin: `{"sketch": "y"}`
+  where it held `{"axis": "Y"}`, the add rule's, and the same ring, 100,530.96 mm³). No example, tutorial or guide model has a Revolve; the
   reference's picture of one, a sketch moved and then placed (so with no plane of its own), is given Z, as it had.
 
 **Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
