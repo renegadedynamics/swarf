@@ -402,6 +402,8 @@ public sealed class SketchFollowTests
         TestContext.Current.TestOutputHelper?.WriteLine($"beside a loose slot, {degrees}°, ({dx}, {dy}): {followed.Solves} solves");
         Assert.True(followed.Stopped is null, followed.Stopped?.Words);
         Near(Turned(new(-25, -20 + Math.Sqrt(5.001 * 5.001 - 25)), degrees, new(0, 0), new(dx, dy)), followed.Solved.Value.Position("h.center"), "the hole");
+        // What was left out is named, every time any is.
+        Assert.Equal(SketchFollow.Unchecked, Assert.Single(followed.Troubles).Code);
         Assert.True(followed.Solves <= most, $"{followed.Solves} solves");
     }
 
@@ -519,5 +521,69 @@ public sealed class SketchFollowTests
             .On("o1", "q", "c").On("o2", "q", "left").Horizontal("h1", "q", "c.center");
         Assert.Equal("c's radius went through nothing as the sketch followed its model edges: it is now 10 about (-20, 0)",
             SaidOnce(sketch, LeftOnly, "the circle through nothing"));
+    }
+
+    // ----- The check of the seventh round (21 November 2026): through no length only where a length went through nothing;
+    // turned round judged against the drawing; what was left unchecked always named
+
+    public static TheoryData<double> Closing => [9.9, 9.7, 9.5, 9.3, 9, 7.5, 5, 1];
+
+    [Theory]
+    [MemberData(nameof(Closing))]
+    public void A_slanted_rib_that_swings_round_as_its_edges_close_in_says_it_turned_round_at_every_size(double half)
+    {
+        // Its ends 10 mm from the left and right edges and 10 and 11 mm from the front, drawn from (−20, −10) to (20, −9),
+        // nothing on its direction. The edges at ±half: from (10 − half, −10) to (half − 10, −9), run the other way, its
+        // length never below 1 mm on the way: it turned round, never went through no length, at every size alike.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Line("left", new(-half, -20), new(-half, 20)).Reference("left").Line("right", new(half, -20), new(half, 20)).Reference("right")
+            .Line("front", new(-half, -20), new(half, -20)).Reference("front")
+            .Line("rib", new(-20, -10), new(20, -9)).Distance("d1", "rib.start", "left", 10).Distance("d2", "rib.end", "right", 10)
+            .Distance("d3", "rib.start", "front", 10).Distance("d4", "rib.end", "front", 11);
+        var words = SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20)),
+            new("front", Start: new(-30, -20), End: new(30, -20))], $"the slanted rib at ±{half}");
+        Assert.Equal(FormattableString.Invariant($"rib has turned round as the sketch followed its model edges, and now runs from ({Math.Round(10 - half, 3)}, -10) to ({Math.Round(half - 10, 3)}, -9)"), words);
+    }
+
+    [Theory]
+    [InlineData(-18.0, false)]
+    [InlineData(-17.2, true)]
+    public void An_arm_pivoting_about_a_fixed_end_as_an_edge_passes_close_by_says_only_what_is_true(double x, bool turnedRound)
+    {
+        // 3 mm long from a fixed end at (−20, 0), its other end on the left edge, above: drawn with the edge at −22, the arm
+        // pointing up and left. The edge moved to x: the arm's end at (x, √(9 − (x + 20)²)). Its length never changes. To −18
+        // it still runs less than a quarter turn from how it was drawn: nothing said. To −17.2, more: it turned round, said.
+        var sketch = LeftAt(x).Line("arm", new(-20, 0), new(-22, Math.Sqrt(5))).Fix("f1", "arm.start", new(-20, 0)).Length("l1", "arm", 3).On("o1", "arm.end", "left");
+        var followed = SketchFollow.Follow(sketch, [new("left", Start: new(-22, -20), End: new(-22, 20))]);
+        Assert.Null(followed.Stopped);
+        Near(new(x, Math.Sqrt(9 - (x + 20) * (x + 20))), followed.Solved.Value.Position("arm.end"), "the arm's end");
+        if (turnedRound)
+        {
+            Assert.StartsWith("arm has turned round as the sketch followed its model edges, and now runs from (-20, 0) to", Assert.Single(followed.Troubles).Words,
+                StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Empty(followed.Troubles);
+        }
+    }
+
+    [Fact]
+    public void A_loosely_placed_slot_beside_a_well_placed_hole_is_named_as_left_unchecked_and_the_rest_as_checked()
+    {
+        // The reviewer's slot, its centres 10 mm in from the left and right edges, beside a hole 10 mm in from the left and
+        // front edges: the plate made 30 long. The slot is left out of the judgement, the hole judged: the hole at (−5, −10),
+        // and what was left unchecked named, saying the rest was checked.
+        var sketch = LooseSlot(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+                .Point("origin", new(0, 0)).Reference("origin")
+                .Line("left", new(-15, -20), new(-15, 20)).Reference("left").Line("right", new(15, -20), new(15, 20)).Reference("right")
+                .Line("front", new(-15, -20), new(15, -20)).Reference("front")
+                .Circle("h", new(-20, -10), 1).Distance("dh1", "h.center", "left", 10).Distance("dh2", "h.center", "front", 10).Radius("rh", "h", 1),
+            -20, 20, l => l.Distance("d1", "e1.center", "left", 10).Distance("d2", "e2.center", "right", 10).Horizontal("h3", "e1.center", "origin").Horizontal("h4", "e2.center", "origin"));
+        var words = SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20)),
+            new("front", Start: new(-30, -20), End: new(30, -20))], "the loose slot beside a hole");
+        Assert.Equal("e2, bottom, e1 and top couldn't be held to where following predicted them, as Kerf can place them only loosely (its own warning says " +
+                     "so): which of their answers they came to as the sketch followed its model edges wasn't checked, though the rest of the sketch was; look at " +
+                     "where they landed", words);
     }
 }

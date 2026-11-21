@@ -300,9 +300,19 @@ public static class SketchFollow
         }
 
         var ours = System.Linq.Enumerable.Count(sketch.Entities, e => !e.IsReference);
-        var unchecked_ = new System.Collections.Generic.List<string>(); // loose geometry no step could judge, where all of it was
+        var unchecked_ = new System.Collections.Generic.List<string>(); // loose geometry left out of a step's judgement
+        var allLoose = false; // whether, at some step, that was all of the maker's geometry
         var collapsed = new System.Collections.Generic.List<string>(); // what went through nothing on the way, in order
         var radii = new System.Collections.Generic.Dictionary<string, (double Before, double Last)>(System.StringComparer.Ordinal);
+        // Each line's run (end less start) at the last three steps, with when, to find where its length went through nothing.
+        var runsOf = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<(double T, double X, double Y)>>(System.StringComparer.Ordinal);
+        foreach (var e in begun.Entities)
+        {
+            if (e is SketchLine l && !e.IsReference)
+            {
+                runsOf[e.Id] = [(0, l.End.X - l.Start.X, l.End.Y - l.Start.Y)];
+            }
+        }
         var previous = begun;
 
         // A step to next, from the answers so far: its prediction, its solve, and how it went. Off is how far the answer
@@ -492,7 +502,7 @@ public static class SketchFollow
             }
 
             last = step.Solved;
-            if (step.Loose.Count >= ours)
+            allLoose |= step.Loose.Count >= ours;
             {
                 foreach (var id in step.Loose)
                 {
@@ -506,7 +516,7 @@ public static class SketchFollow
             // What went through nothing in the step, though no solve failed for it: a line now running against how it ran,
             // an arc whose centre went past its start, a circle's or arc's radius that fell to a hair, within a step's change,
             // and grew again.
-            foreach (var id in WentThroughNothing(previous, solution.Sketch, radii))
+            foreach (var id in WentThroughNothing(previous, solution.Sketch, radii, runsOf, step.Next))
             {
                 if (!collapsed.Contains(id))
                 {
@@ -558,12 +568,29 @@ public static class SketchFollow
             }
         }
 
+        // A line that now runs more than a quarter turn from how it was drawn, though it went through no length, has turned
+        // round: said, judged against the drawing, so never by where the steps fell; but not where a sign already says it
+        // runs the other way, nor where it is held to a model edge that has itself turned more than 45°, which that edge's
+        // own warning (swarf.model-edge-turned-far) already says may have turned everything held to it round.
+        foreach (var e in final.Entities)
+        {
+            if (e is SketchLine l && !e.IsReference && !collapsed.Contains(e.Id) && !runs.Contains(e.Id) && Entity(begun, e.Id) is SketchLine d &&
+                (l.End.X - l.Start.X) * (d.End.X - d.Start.X) + (l.End.Y - l.Start.Y) * (d.End.Y - d.Start.Y) < 0 && !HeldToTurnedFar(sketch, e.Id, paths))
+            {
+                Once(troubles, new Trouble(Flipped, $"{e.Id} has turned round as the sketch followed its model edges, and now runs from {At(l.Start)} to {At(l.End)}", [e.Id]));
+            }
+        }
+
         if (unchecked_.Count > 0)
         {
             var ids = unchecked_.ToArray();
-            Once(troubles, new Trouble(Unchecked, $"{Listed(ids)} couldn't be held to where following predicted {(ids.Length == 1 ? "it" : "them")}, as Kerf can place " +
-                "the whole sketch only loosely (its own warning says so): which of its answers it came to as the sketch followed its model edges wasn't checked; " +
-                "look at where it landed", ids));
+            var (it, its, they) = ids.Length == 1 ? ("it", "its", "it") : ("them", "their", "they");
+            Once(troubles, new Trouble(Unchecked, allLoose
+                ? $"{Listed(ids)} couldn't be held to where following predicted {it}, as Kerf can place the whole sketch only loosely (its own warning says so): " +
+                  "which of its answers it came to as the sketch followed its model edges wasn't checked; look at where it landed"
+                : $"{Listed(ids)} couldn't be held to where following predicted {it}, as Kerf can place {it} only loosely (its own warning says so): which of " +
+                  $"{its} answers {they} came to as the sketch followed its model edges wasn't checked, though the rest of the sketch was; look at where {they} landed",
+                ids));
         }
 
         foreach (var (ids, words) in kerfTurned)
@@ -676,12 +703,13 @@ public static class SketchFollow
         return lengths > 0 && ux * vx + uy * vy < -0.86602540378443865 * lengths;
     }
 
-    // What of the maker's geometry went through nothing between two answers: a line now running against how it ran (its
-    // ends passed each other); an arc whose start now lies against where it lay from its centre (the centre passed it);
-    // a circle's or an arc's radius that fell and rose again, its least within a step's change of nothing or less than the
-    // stored places' precision (Kerf keeps a radius a hair above nothing).
+    // What of the maker's geometry went through nothing between two answers: an arc whose start now lies against where it
+    // lay from its centre (the centre passed it); a line's length, or a circle's or an arc's radius, that fell and rose
+    // again, its least within a step's change of nothing or less than the stored places' precision (Kerf keeps a radius a
+    // hair above nothing). A line that only turns, however fast, is never said to have gone through no length.
     private static System.Collections.Generic.List<string> WentThroughNothing(ConstrainedSketch before, ConstrainedSketch now,
-        System.Collections.Generic.Dictionary<string, (double Before, double Last)> radii)
+        System.Collections.Generic.Dictionary<string, (double Before, double Last)> radii,
+        System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<(double T, double X, double Y)>> runs, double t)
     {
         var through = new System.Collections.Generic.List<string>();
         foreach (var e in now.Entities)
@@ -693,27 +721,95 @@ public static class SketchFollow
 
             switch (e, was)
             {
-                case (SketchLine l, SketchLine p) when Against(l.End.X - l.Start.X, l.End.Y - l.Start.Y, p.End.X - p.Start.X, p.End.Y - p.Start.Y):
-                    through.Add(e.Id);
-                    break;
                 case (SketchArc a, SketchArc p) when Against(a.Start.X - a.Center.X, a.Start.Y - a.Center.Y, p.Start.X - p.Center.X, p.Start.Y - p.Center.Y):
                     through.Add(e.Id);
                     break;
             }
 
-            if (Round(e) is { } round)
+            if (e is SketchLine line && runs.TryGetValue(e.Id, out var run))
             {
-                if (radii.TryGetValue(e.Id, out var r) && r.Last <= r.Before && r.Last < round.Radius &&
-                    r.Last <= System.Math.Max(Unmoved, 2 * (round.Radius - r.Last + (r.Before - r.Last))) && !through.Contains(e.Id))
+                run.Add((t, line.End.X - line.Start.X, line.End.Y - line.Start.Y));
+                if (run.Count > 3)
+                {
+                    run.RemoveAt(0);
+                }
+
+                if (run.Count == 3 && ThroughNoLength(run))
                 {
                     through.Add(e.Id);
                 }
 
-                radii[e.Id] = (radii.TryGetValue(e.Id, out var had) ? had.Last : round.Radius, round.Radius);
+                continue;
+            }
+
+            if (Round(e)?.Radius is { } size)
+            {
+                if (radii.TryGetValue(e.Id, out var r) && r.Last <= r.Before && r.Last < size &&
+                    r.Last <= System.Math.Max(Unmoved, 2 * (size - r.Last + (r.Before - r.Last))) && !through.Contains(e.Id))
+                {
+                    through.Add(e.Id);
+                }
+
+                radii[e.Id] = (radii.TryGetValue(e.Id, out var had) ? had.Last : size, size);
             }
         }
 
         return through;
+    }
+
+    // Whether a line's length went through nothing between the first and last of three steps where the middle was the least:
+    // its run (end less start) taken along the curve through the three (Lagrange's, in t), and looked at in 64 places
+    // between, comes within a hundredth of its length at either end, or of a thousandth of a millimetre, of nothing. A line
+    // that only turns keeps its length, and is never said to have gone through no length, however few steps it took.
+    private static bool ThroughNoLength(System.Collections.Generic.List<(double T, double X, double Y)> run)
+    {
+        double Length((double T, double X, double Y) r) => System.Math.Sqrt(r.X * r.X + r.Y * r.Y);
+        var (a, b, c) = (run[0], run[1], run[2]);
+        if (!(Length(b) <= Length(a) && Length(b) < Length(c)))
+        {
+            return false;
+        }
+
+        var least = double.PositiveInfinity;
+        for (var k = 0; k <= 64; k++)
+        {
+            var t = a.T + (c.T - a.T) * k / 64;
+            var (wa, wb, wc) = ((t - b.T) * (t - c.T) / ((a.T - b.T) * (a.T - c.T)), (t - a.T) * (t - c.T) / ((b.T - a.T) * (b.T - c.T)),
+                (t - a.T) * (t - b.T) / ((c.T - a.T) * (c.T - b.T)));
+            var (x, y) = (wa * a.X + wb * b.X + wc * c.X, wa * a.Y + wb * b.Y + wc * c.Y);
+            least = System.Math.Min(least, System.Math.Sqrt(x * x + y * y));
+        }
+
+        return least <= System.Math.Max(Unmoved, System.Math.Max(Length(a), Length(c)) / 100);
+    }
+
+    // Whether a line of the maker's is held, by any constraint naming both, to a model edge that is a line and has turned
+    // more than 45° from where it was.
+    private static bool HeldToTurnedFar(ConstrainedSketch sketch, string id, System.Collections.Generic.List<Path> paths)
+    {
+        foreach (var p in paths)
+        {
+            if (p.Shape != "line")
+            {
+                continue;
+            }
+
+            var (u, v) = (Unit(p.A0, p.B0), Unit(p.A1, p.B1));
+            if (u.X * v.X + u.Y * v.Y >= Far)
+            {
+                continue;
+            }
+
+            foreach (var c in sketch.Constraints)
+            {
+                if (System.Linq.Enumerable.Any(c.References, r => Head(r) == id) && System.Linq.Enumerable.Any(c.References, r => Head(r) == p.Id))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // What is said of one of the maker's geometry that went through nothing, as it came out, in true words for its kind.

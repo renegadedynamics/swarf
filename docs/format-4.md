@@ -1230,7 +1230,11 @@ nothing more of the format than this.
     it, nothing is left to judge: the step is taken, and following says so when it ends, a warning,
     `swarf.sketch-follow-unchecked`: "e2, bottom, e1 and top couldn't be held to where following predicted them, as Kerf
     can place the whole sketch only loosely (its own warning says so): which of its answers it came to as the sketch
-    followed its model edges wasn't checked; look at where it landed" (the reviewer's slot, semicircular ends whose starts
+    followed its model edges wasn't checked; look at where it landed". Whatever was left out is named, every time any is
+    (*corrected* after the check of the seventh round, where it was said only when all was): beside a well-placed hole,
+    "… couldn't be held to where following predicted them, as Kerf can place them only loosely (its own warning says
+    so): which of their answers they came to … wasn't checked, though the rest of the sketch was; look at where they
+    landed" (the reviewer's slot, semicircular ends whose starts
     are held vertical over their centres, top and bottom horizontal, no tangents, centres 10 mm in from the left and
     right edges and level with the origin: edges moved 0.01 mm, 9 solves, where it took 513 and then had no answer; the
     plate made 30 long, 20; made 20 long, the centres meet at the origin, the top and bottom nothing long and the ends
@@ -1320,11 +1324,14 @@ nothing more of the format than this.
   isn't side-checked. **Every pass through nothing is said, whether or not a sign watches it** (*decided* by the
   directing session after the check of the sixth round, 21 November 2026: a rib held only by its ends' distances from
   the edges, the plate made 15 long, ran the other way silently, where with `horizontal rib` it warned). Following notes,
-  at every step taken, what went through nothing: a line now running nearly against how it ran the step before (more than
-  150° apart: its ends passed each other); an arc whose start, from its centre, now lies against where it lay (the
-  centre passed it); a circle's or an arc's radius that fell and rose again, its least within a step's change of nothing
-  or under 10⁻³ mm (Kerf keeps a radius a hair above nothing); and whatever Kerf's `sketching.degenerate` names in a
-  collapse stepped over. Each is said once when following ends, as it came out, in words for its kind
+  at every step taken, what went through nothing: a line whose length was least at a step, its run (end less start)
+  taken along the curve through that step and the two about it and looked at in 64 places between, coming within a
+  hundredth of its length either side, or 10⁻³ mm, of nothing (*corrected* after the check of the seventh round: it
+  was a line whose direction turned more than 150° between two steps, which said "went through no length" of a slanted
+  rib that only swung round, its length never under 1 mm, and nothing at other sizes, by where the steps fell); an arc
+  whose start, from its centre, now lies against where it lay (the centre passed it); a circle's or an arc's radius that
+  fell and rose again, its least within a step's change of nothing or under 10⁻³ mm (Kerf keeps a radius a hair above
+  nothing); and whatever Kerf's `sketching.degenerate` names in a collapse stepped over. Each is said once when following ends, as it came out, in words for its kind
   (`swarf.sketch-follow-flipped`): "rib went through no length as the sketch followed its model edges, and now runs the
   other way, from (2.5, -10) to (-2.5, -10)"; "a closed to nothing as the sketch followed its model edges and has
   opened again, the other way round: it now runs from (-10, 0) to (-20, 10) about (-20, 0)"; "c's radius went through
@@ -1332,7 +1339,15 @@ nothing more of the format than this.
   the same of the same thing (a line's run under Horizontal, Vertical, Parallel, Collinear or Perpendicular; an arc's end
   past its start; a tangency's side gone across), it isn't said twice. The arc closed by a chord, its end 15 mm from the
   front edge, now warns twice, as two things went through nothing: the arc's end past its start, and the chord, whose
-  ends passed each other with them. The earlier loud cases stay loud: the rectangle held 5 mm from two edges with the plate made 6 long warns six
+  ends passed each other with them. **A line that has turned round is said, judged against the drawing** (*decided* after
+  the check of the seventh round): one that now runs more than a quarter turn from how it was drawn (its direction then
+  and now against each other) and didn't go through no length warns, "rib has turned round as the sketch followed its
+  model edges, and now runs from (2.5, -10) to (-2.5, -9)" (the slanted rib, 10 mm from the left and right edges and 10
+  and 11 from the front, at every size from ±9.9 to ±1 alike), but not where a sign's own warning already says it runs
+  the other way, nor where it is held, by a constraint naming both, to a model edge that is a line and has itself turned
+  more than 45°, whose own warning (`swarf.model-edge-turned-far`) already says everything held to it may be the other
+  way round. An arm 3 mm long about a fixed end, an edge it is held to passing close by, says nothing where it ends less
+  than a quarter turn from drawn, and that it turned round where more. The earlier loud cases stay loud: the rectangle held 5 mm from two edges with the plate made 6 long warns six
   times (b and t run the other way; each of its corners turns); the rib between two boxes, one moved past the other,
   runs the other way, said; the fixed hole an edge passes, its side changed, said.
 
@@ -1382,7 +1397,8 @@ nothing more of the format than this.
   then 5 mm, lands outside the plate at (−35, 0)). That is Kerf's behaviour in any sketch, not this feature's, and is
   asked of Kerf. *Known, and every sketch's:* a profile that crosses itself or turns inside out as it follows (a U-shaped
   profile whose notch's tip passes through its base; a tangent slot turned inside out) gives odd faces with nothing said,
-  or with only warnings, as a one-shot solve of it does too: that is a check every sketch needs, not this feature's.
+  or with only warnings, as a one-shot solve of it does too: that is a check every sketch needs, not this feature's. A
+  line Kerf leaves about 10⁻⁵ mm long without calling it a collapse is said only by Kerf's own warnings.
 - **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
   (`Plane.ToLocalCoords`; on XY written in, the edge as it is), its numbers given to the solve as reference geometry
   (`Reference`), a line's ends named as the bullet above says, by the same code (`SketchFollow.Ends`). The C# export does

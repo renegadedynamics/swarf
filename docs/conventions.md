@@ -2838,10 +2838,15 @@ behind the sketch.** The two bullets just above that F11 left are built:
     sketch followed its model edges"). Each of these signs warns when it turns (a line's run, Parallel's, Collinear's,
     Perpendicular's, a corner's turn, an end-point tangency's, Symmetric's), as what it watches is reversed and what is
     held to it may not be where it was meant. ***Decided* (the directing session, after the check of the sixth round):
-    every pass through nothing is said, whether or not a sign watches it**: a line whose ends passed each other, an arc
+    every pass through nothing is said, whether or not a sign watches it**: a line whose length went through nothing (its
+    run along the curve through three steps coming within a hundredth of its length, or 10⁻³ mm, of nothing; never a
+    line that only turned), an arc
     whose centre passed its start, a circle's or arc's radius through nothing, and whatever Kerf's `sketching.degenerate`
     names in a collapse stepped over, each said once as it came out ("rib went through no length as the sketch followed
-    its model edges, and now runs the other way, …"), but where a sign's own warning already says the same of it. An arc's bulge turns two ways, told apart by the sweep on each side: past a half turn it says
+    its model edges, and now runs the other way, …"), but where a sign's own warning already says the same of it; and a
+    line that now runs more than a quarter turn from how it was drawn, though it went through no length, has turned
+    round, said against the drawing, not where a sign says so or where it is held to a model edge turned more than 45°
+    (*decided* after the check of the seventh round). What loose geometry was left unchecked is named whenever any was. An arc's bulge turns two ways, told apart by the sweep on each side: past a half turn it says
     nothing, as the arc is the same arc, only longer; where its end passes over its start (its sweep through nothing or
     a whole turn) it warns, as a line through no length does ("a now sweeps 36.87°, where it was drawn sweeping 330°: its
     end went past its start, …"). A solve that fails at the smallest step because part of the drawing collapses there
