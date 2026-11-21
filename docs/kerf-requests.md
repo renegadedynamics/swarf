@@ -328,7 +328,12 @@ Each is short; the branch or convention named has the detail.*
 - **What:** for a shape, what an earlier operation on its chain made, as the sub-shapes of this one that came from it:
   `ModelHistory` composed from the maker's record through each later record (modified carried on, generated asked
   for, removed dropped), with a way to say where the chain has an operation that records nothing. And records from the
-  four that keep none today: a shell (`Offset` with openings), `Thicken`, `Sweep`, and a tapered `Extrude`.
+  four that keep none today: a shell (`Offset` with openings), `Thicken`, `Sweep`, and a tapered `Extrude`. And three
+  answers the record can't give now: a face merged from what was there and what an operation brought, told apart by
+  how much of it is whose (a boss flush with a plate's corner "makes" the plate's two side faces there and its corner
+  edge); what an operation made independent of the order of a Boolean's operands (Join(plate, boss) gives the boss's
+  faces, Join(boss, plate) the plate's); and a Mirror made as a new solid recorded as a copy made, not as the faces it
+  was given rebuilt, so its faces can be called its own.
 - **Why:** Swarf's made-by step (format 4's D5; F14, 21 November 2026) answers only of the maker's own result, from
   `Select.Last`. A fillet or a cut after the maker rebuilds its faces, and nothing in Kerf 0.9.0 says which faces of the
   result were the maker's, so `edges(@rounded: .MadeBy(@boss))` is an error. Composing the records in Swarf would be a

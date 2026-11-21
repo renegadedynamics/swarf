@@ -87,18 +87,34 @@ solid is 25,593 mm³. Make the plate 6 mm thick, and the fillet still rounds the
 "The shortest upright edges", which picked the same four while the plate was thicker than the boss was tall, rounds
 the plate's corners instead.
 
-When you pick exactly what one node made, or some of it that one more step tells apart, such as a hole's two rims, the
-picks panel and the bar offer that rule first ("made by drilled › circles"), so you get it without having to know it
-is there. The inspector offers it too, under **Add a step…**, as "made by" the node the selector selects of.
+What a node made, exactly, is what Kerf's record of its operation says it brought, and a few cases surprise:
 
-For now the node must be the one the selector selects **of**: Swarf can't yet follow what a node made through the
-steps after it, so `edges(@rounded: .MadeBy(@boss))` is the node's error, saying so, and so is a step put after the
-boss that the selector now selects of. Some nodes can't be named, and say why: a Move or a Rotate makes nothing (it
-moves what it was given); Kerf keeps no record of what a Shell, a Split, an Offset of a sketch, or a Sweep or a Thicken
-made a new solid makes; a loop, an if or a group is made by the nodes inside it; and a Cut, Join or Intersect with a
-list of tools is worked one tool at a time, and Kerf's record is of the last. A node that made nothing of the kind,
-such as a Join of a solid wholly inside its target, says that too. None of them is ever shown as an empty or a
-guessed selection. Delete the node it names, and the step says what it was, as a selector's missing shape does.
+- An Extrude, a Revolve or a Loft made as a new solid made all of it, the sketch's own face too.
+- A Cut or a Join made what its **tool** brought, so the order of its two inputs decides: joining a boss to a plate,
+  the boss's faces; joining the plate to the boss, the plate's.
+- A face merged from what was there and what was brought counts as made: a boss flush with the plate's corner makes
+  the plate's two side faces there, merged with its walls, and the plate's corner edge.
+- A Pattern made the copies, not the solid it copies (that was given); cut from a plate, every hole.
+- A Cut, Join or Intersect that changed nothing made nothing, and says so.
+
+When you pick exactly what one node made, or some of it that one more step tells apart, such as a hole's two rims or
+a boss's four upright edges, the picks panel and the bar offer that rule first ("made by drilled › circles", "made by
+boss › parallel to Z"), so you get it without having to know it is there; the other rules follow it. The inspector
+offers it too, under **Add a step…**, as "made by" the node the selector selects of, where that node can be named.
+
+For now the node must be the one the selector selects **of**: naming an earlier one, such as the boss's edges after a
+fillet has rounded them, is the node's error, saying so, and so is a step put after the boss that the selector now
+selects of. That is a limit for now, meant to go once Kerf can follow what a step made through the steps after it; a
+file that names an earlier node will then simply work. Until then, to select what the boss made, the step must work
+on the boss itself: splice it up to straight after the boss (**Alt+Shift+Up**, or **Shift** as you drag).
+
+Some nodes can't be named, and say why: a Move or a Rotate makes nothing (it moves what it was given), nor does a
+Fillet with nothing chosen; Kerf keeps no record of what a Shell, a Split, an Offset of a sketch, or a Sweep or a
+Thicken made a new solid makes; a Mirror made as a new solid records its copy as the faces it was given, so which it
+made can't be told (joined to its solid, it can); a loop, an if or a group is made by the nodes inside it, so make the
+selection inside it; and a Cut, Join or Intersect with a list of tools is worked one tool at a time, and Kerf's record
+is of the last. None of them is ever shown as an empty or a guessed selection. Delete the node it names, and the step
+says what it was, as a selector's missing shape does.
 
 ## A selection knows its shape
 

@@ -1593,27 +1593,33 @@ written inline in an argument.
     pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
 
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step and its "as built in F14", pull
-  request F14, 21 November 2026; *proposed*, for the directing session to settle): **made by.** An eighth step,
-  `MadeByStep`, Swarf's own (applied over Kerf's record, `SwarfSteps.MadeBy`), keeps, of the edges or faces so far,
-  those the named node's operation made: Kerf's `Select.Last` of that node's result, what the operation brought in or
-  created, not what descends only from what was there before it (a cut made its tool's faces inside the solid and the
-  rims; a fillet its new faces; a boss joined to a plate its walls and top). For now the node must be the selector's own
-  shape: another is `swarf.made-by-elsewhere`; a node whose result has no record, or carries the record of a shape it
-  was given (a move, a rotate, a fillet with nothing chosen, a pattern of one), or of only the last of several steps
-  (a Boolean with a list of tools), or is made by the nodes inside it (a loop, an if, a group, a call), is
-  `swarf.made-by-unrecorded`, saying why; one that made none of the kind is `swarf.made-by-nothing`. Which a result is
-  is found from the result (`PartValue.Unrecorded`, set by the evaluator where the record is a shape's it was given),
-  never from a list of operations. A delete leaves the node missing, never handed to the deleted node's base; a step
-  taking a place leaves it alone (`SelectorStep.Maker`). The rule finder offers it **first**
-  (`SelectorSearch.MadeBy`, through `Selectors.MadeByFirst`, in the choosing bar, the picks panel and the tools'
-  `selection`): alone where the picks are exactly what the node made, or narrowed by one step (a type, the first or
-  last group along an axis), at most two, proved by applying them; never where the node can't be named or made
-  everything of the kind. It costs a pick at most about a millisecond on the kept examples (D5). In words "made by
-  drilled"; the inspector's **Add a step…** offers it of the selector's own shape where that is a node. The C# export
-  writes Kerf's own text, `drilled.Edges(Select.Last)`, or a helper `MadeBy(…)` after another step (C9), and refuses,
-  saying why, what the graph would refuse that the graph alone can tell (another node, a move or a rotate, a loop or
-  a call, a Boolean whose tool is a list). The tools read and write `.MadeBy(@drilled)` and refuse a path or an input
-  in it (C21).
+  request F14, 21 November 2026, revised after its review the same day; *proposed*, for the directing session to
+  settle): **made by.** An eighth step, `MadeByStep`, Swarf's own (applied over Kerf's record, `SwarfSteps.MadeBy`),
+  keeps, of the edges or faces so far, those the named node's operation made (`SwarfSteps.Made`): Kerf's `Select.Last`
+  of the node's result, what the operation brought in or created, not what descends only from what was there; and
+  everything, where what it was given held no solid (an extrusion of a sketch made a new solid). D5 has the table of
+  what each operation gives and the surprises the record can't help. For now the node must be the selector's own
+  shape, a present limit meant to go when Kerf can follow what a step made through later ones, with no change to the
+  file: another is `swarf.made-by-elsewhere`. One judge, `SwarfSteps.Problem`, asked by the evaluator, the inspector,
+  the rule finder and the tools, decides whether a node can be named: `swarf.made-by-unrecorded` for a result with no
+  record, carrying a shape's record it was given (a move, a rotate, a fillet with nothing chosen, a pattern of one;
+  `PartValue.Unrecorded`), of only the last of several steps (a Boolean with a list of tools), made by the nodes inside
+  it (a loop, an if, a group, a call), or recording every face as one it was given (a new Mirror);
+  `swarf.made-by-nothing` for none of the kind, or a Boolean that changed nothing. The evaluator judges before it
+  caches, and the maker's name is part of the step's equality, so no two selectors share an answer. Its words are the
+  screen's, never the tools' text: the advice for elsewhere is to splice the step up to straight after the maker; for
+  a block, to make the selection inside it; a missing maker says which way it went (deleted, or out of sight where
+  pasted), the same in the step and the error; a splice keeps naming the node it moves (`Deleting.Plan`'s `moving`). A
+  delete leaves the node missing, never handed on; a step taking a place leaves it alone (`SelectorStep.Maker`). The
+  rule finder offers **one** made-by rule, first (`SelectorSearch.MadeBy`, through `Selectors.MadeByFirst`, in the
+  choosing bar, the picks panel and the tools' `selection`), alone or narrowed by one step (a kind; for edges parallel
+  to an axis, then a group along one; for faces the groups first), and the plain rules keep their places after it. A
+  whole pick takes about 5 ms warm. In words "made by drilled"; the inspector's **Add a step…** offers it only where
+  the judge says the node can be named, with the count it will give. The C# export reads the record by the same rule
+  through helpers (`MadeEdges`, `MadeFaces`, `MadeBy`), its node checked when the code runs (`Maker`, throwing where
+  the graph would refuse: a pattern of one by a parameter), and refuses outright another node, a move or a rotate, a
+  loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)` and refuse a
+  path or an input in it (C21).
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to

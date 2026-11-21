@@ -553,7 +553,7 @@ public static partial class BuiltIn
     }
 
     // A rule that can't be applied, in Swarf's own words (a SelectorException's), with Kerf's kept as the detail.
-    private static ErrorValue Refused(SelectorException e) => new(e.Code, e.Message) { Try = e.Try, Detail = e.Detail };
+    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Message) { Try = e.Try, Detail = e.Detail };
 
     /// <summary>
     /// A selection checked against what its selector selected when made (D6 of docs/format-4.md): a large difference is

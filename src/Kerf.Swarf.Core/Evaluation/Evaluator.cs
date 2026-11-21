@@ -1234,7 +1234,7 @@ public sealed class Evaluator
                         var here = scope.Nodes[index].Name;
                         if (SwarfSteps.Problem(given, selector.Selects, maker.Name, model, shapeName, here, maker.Inside) is { } refused)
                         {
-                            return new ErrorValue(refused.Code, refused.Message) { Try = refused.Try };
+                            return BuiltIn.Refused(refused);
                         }
                     }
 

@@ -373,7 +373,7 @@ public static class SwarfSteps
             return new SelectorException($"Swarf can't yet follow the {what} {name} made through the steps after it: these {what} are selected of {after}.")
             {
                 Code = MadeByElsewhere,
-                Try = $"Choose another rule for the {what}; or work on {name} itself: splice {it} up to straight after {name} (Shift with the arrows, " +
+                Try = $"Choose another rule for the {what}; or work on {name} itself: splice {it} up to straight after {name} (Alt+Shift+Up, " +
                       $"or Shift as you drag), so the steps after it work on its result. A step after it that also selects by what {name} made then needs " +
                       "another rule.",
             };
