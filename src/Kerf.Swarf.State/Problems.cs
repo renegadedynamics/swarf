@@ -27,8 +27,12 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// <summary>How many times a warning was raised.</summary>
     public int Count { get; init; } = 1;
 
-    /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did.</summary>
+    /// <summary>The nodes waiting on this failure, in reading order: not run, or failed because a node inside them did. For a
+    /// warning raised to travel (<see cref="Notice.RaisedAt"/>), the nodes that carry it: made from what it was raised at.</summary>
     public IReadOnlyList<NodeId> Waiting { get; init; } = [];
+
+    /// <summary>For a warning raised to travel, the node it was raised at (<see cref="Notice.RaisedAt"/>).</summary>
+    public NodeId? From { get; init; }
 
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
     /// hidden, since something is wrong and nothing else says so.</summary>
@@ -122,7 +126,7 @@ public static class Problems
         }
 
         var items = errors.Select(p => waiting.TryGetValue(p.Node, out var w) ? p with { Waiting = w } : p)
-                          .Concat(orphans).Concat(warnings).ToList();
+                          .Concat(orphans).Concat(Travelled(s, warnings)).ToList();
         var last = s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null;
         // As check says it: the last node's value, or that it failed or didn't run.
         var result = last is null ? null : s.ResultOf(last.Id) switch
@@ -138,8 +142,27 @@ public static class Problems
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
         value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
         {
-            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count,
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt,
         });
+
+    // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
+    // the nodes carrying it under it, as a failure is with what waits on it (C24). Where the node it was raised at doesn't
+    // say it (worked out since, or gone), each carrying it says it: never hidden.
+    private static IEnumerable<Problem> Travelled(AppState s, List<Problem> warnings)
+    {
+        bool Raised(Problem p) => p.From is { } from && from == p.Node;
+        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.Code == p.Code && p.Message.EndsWith(r.Message, StringComparison.Ordinal));
+        var carried = warnings.Where(p => p.From is not null && !Raised(p) && RootOf(p) is not null).ToList();
+        foreach (var p in warnings)
+        {
+            if (carried.Contains(p))
+            {
+                continue;
+            }
+
+            yield return Raised(p) ? p with { Waiting = [.. carried.Where(c => RootOf(c) == p).Select(c => c.Node).Distinct()] } : p;
+        }
+    }
 
     /// <summary>
     /// The node whose failure is the root of a node's: the node itself if it failed on its own account, else the cause
@@ -198,4 +221,10 @@ public static class Problems
 
     /// <summary>"waits on this", for a count of nodes: "3 nodes wait on this".</summary>
     public static string WaitingText(int count) => count == 1 ? "1 node waits on this" : $"{count} nodes wait on this";
+
+    /// <summary>What is folded under a problem: what waits on a failure, or what carries a warning ("2 nodes made from it
+    /// carry this").</summary>
+    public static string WaitingText(Problem problem) =>
+        problem.Kind == ProblemKind.Error ? WaitingText(problem.Waiting.Count)
+        : problem.Waiting.Count == 1 ? "1 node made with it carries this" : $"{problem.Waiting.Count} nodes made with it carry this";
 }

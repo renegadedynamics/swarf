@@ -113,6 +113,7 @@ public static class Keys
                 H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("Shift+R", "Centre rectangle"), H("C", "Circle"), H("A", "Arc"),
                 H("Shift+A", "Three-point arc"), H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"),
                 H("U", "Rounded rectangle"), H("E", "Fillet"), H("I", "Mirror (what's selected)"), H("X", "Trim"), H("D", "Extend"),
+                H("N", "Model edge: an edge of the model, shown behind the sketch, to hold the sketch to"),
                 H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer."),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
                 H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),

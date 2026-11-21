@@ -75,6 +75,99 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_model_edge_is_added_by_its_selector_held_to_and_described()
+    {
+        // F11b: a model edge added into the sketch, a selector of the plate's left top edge; a hole dimensioned 10 mm from
+        // it and centred across; the sketch tool says what the model edge is, by its selector.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
+        var added = await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
+            into: "2.nodes", name: "left", cancellationToken: Token);
+        Assert.Contains("an empty sketch", added); // model edges alone draw nothing of the maker's
+        var drawn = await tools.SketchAdd("holes", "circle c (-18, 1) 3\ndistance c.center left = 10 mm\nhorizontal c.center origin\nradius c = 3 mm", Token);
+        Assert.Contains("Sketch: Fully constrained.", drawn);
+        var report = await tools.Sketch("holes", Token);
+        // Its start the end with the smaller y, the line being upright on the top face.
+        Assert.Contains("left: line (-30, -20) to (-30, 20)", report);
+        Assert.Contains("(a model edge, held where the model puts it: edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()))", report);
+        Assert.Contains("model-edge left", report);
+        var hole = Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[1].Id));
+        Assert.Equal(-20, (hole.Sketch.Bounds().Min.X + hole.Sketch.Bounds().Max.X) / 2, 6);
+
+        // The text form keeps it but can't make one.
+        await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("holes", "model-edge other", Token));
+    }
+
+    [Fact]
+    public async Task A_hole_added_after_the_model_changed_lands_where_it_was_asked_for_not_beside_an_old_drawing()
+    {
+        // The second review's fault 3, by the assistants' tool. A hole 10 mm from the left top edge of a 60 mm plate, at
+        // (−20, −10), the edge stored at x = −30 beside it. The plate made 140 long: the edge is at −70 and the hole at
+        // (−60, −10). A second hole added where the solve shows the first, (−60, 10), 10 mm from the edge: the drawing is
+        // brought up to date with the edge before it is added (the first hole stored at −60, the edge at −70), so it lands
+        // at (−60, 10), not at (−80, 10), 10 mm outside the plate, as when it was stored beside the drawing of the 60 plate.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
+        await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
+            into: "2.nodes", name: "left", cancellationToken: Token);
+        await tools.SketchAdd("holes", "circle h1 (-20, -10) 3\ndistance h1.center left = 10 mm\nvdistance origin h1.center = 10 mm\nradius h1 = 3 mm", Token);
+        await tools.Set("plate", Args(("length", "140 mm")), Token);
+        Assert.Contains("h1: circle at (-60, -10), radius 3", await tools.Sketch("holes", Token));
+
+        await tools.SketchAdd("holes", "circle h2 (-60, 10) 3\ndistance h2.center left = 10 mm\nvdistance origin h2.center = 10 mm\nradius h2 = 3 mm", Token);
+        var report = await tools.Sketch("holes", Token);
+        Assert.Contains("h2: circle at (-60, 10), radius 3", report);
+        Assert.Contains("h1: circle at (-60, -10), radius 3", report);
+        var check = await tools.Check(Token);
+        Assert.DoesNotContain("swarf.sketch-side-changed", check);
+        Assert.DoesNotContain("swarf.sketch-not-followed", check);
+    }
+
+    [Fact]
+    public async Task In_a_sketch_that_doesnt_solve_against_the_model_now_the_assistant_can_still_add_and_is_told_the_sketch_still_fails()
+    {
+        // Never stuck: a hole fixed and held 10 mm from the left edge, the plate then made 140 long, so the two can't both
+        // hold. sketch_add and an add into the sketch's nodes each go through, the drawing stored as it was with the edge
+        // where it now is; the reply says the sketch still doesn't solve.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
+        await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
+            into: "2.nodes", name: "left", cancellationToken: Token);
+        await tools.SketchAdd("holes", "circle h1 (-20, -10) 3\nfix h1.center\ndistance h1.center left = 10 mm\nradius h1 = 3 mm", Token);
+        await tools.Set("plate", Args(("length", "140 mm")), Token);
+
+        var added = await tools.SketchAdd("holes", "circle h2 (0, 0) 2", Token);
+        Assert.Contains("Sketch: Not solved", added);
+        Assert.Contains("h2", await tools.Sketch("holes", Token));
+
+        // An add into the sketch's nodes: the circle is added, given its centre, and the sketch is not touched otherwise.
+        var into = await tools.Add("geometry.circle", Args(("center", "(5, 5)"), ("radius", "2 mm")), into: "2.nodes", name: "h3", cancellationToken: Token);
+        Assert.Contains("h3", into);
+        Assert.Contains("circle h3 (5, 5) 2", await tools.Sketch("holes", Token));
+        Assert.DoesNotContain("has no parameter", into);
+    }
+
+    [Fact]
+    public async Task An_add_that_is_refused_says_why_and_changes_nothing_else()
+    {
+        // A model edge into a sketch with nothing above it: there is no shape for it to be an edge of, so nothing is added,
+        // and the reply says why. Nothing goes on to the node that was selected.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Sketch", null, name: "alone", cancellationToken: Token);
+        var before = w.State.Graph;
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Add("geometry.model-edge", null, into: "1.nodes", name: "edge1", cancellationToken: Token));
+        Assert.StartsWith("No model edge was added: a model edge is an edge of a shape made before the sketch", refused.Message, StringComparison.Ordinal);
+        Assert.Same(before, w.State.Graph);
+    }
+
+    [Fact]
     public async Task A_slot_is_built_to_fully_constrained_and_the_state_says_so_at_each_step()
     {
         var (w, tools) = await Started();

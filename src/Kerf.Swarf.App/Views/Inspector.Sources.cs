@@ -181,7 +181,18 @@ public sealed partial class Inspector
         }
 
         void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
-        void SetTo(Argument a) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+        // One of a sketch's geometry may not be storable now beside its model edges (D11): why is said under the box, and
+        // nothing is changed.
+        string? SetTo(Argument a)
+        {
+            if (SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, a) is { } refused)
+            {
+                return refused;
+            }
+
+            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+            return null;
+        }
         switch (argument)
         {
             case Literal { Value: NumberValue } n:
@@ -189,9 +200,20 @@ public sealed partial class Inspector
                 break;
             case Literal { Value: VectorValue }:
             case Call vector when Literals.IsVector(vector):
-                // Made from the input as the state the change is made to holds it: only what was typed is written.
-                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, make => _store.Dispatch(s =>
-                    make(s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } made ? Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry) : s), p.Name));
+                // Made from the input as the state the change is made to holds it: only what was typed is written. One of a
+                // sketch's geometry that can't be stored now beside its model edges (D11) is refused, saying why, as SetTo does.
+                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, make =>
+                {
+                    if (make(_store.State.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } now &&
+                        SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, now) is { } refused)
+                    {
+                        return refused;
+                    }
+
+                    _store.Dispatch(s =>
+                        make(s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } made ? Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry) : s);
+                    return null;
+                }, p.Name));
                 break;
             case Literal { Value: BooleanValue b }:
             {

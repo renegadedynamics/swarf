@@ -206,9 +206,10 @@ public static partial class SketchCommands
         return (low?.At ?? 0, high?.At ?? Span(x), low, high);
     }
 
-    // The curve a click is on, if it's a line, an arc or a circle.
+    // The curve a click is on, if it's a line, an arc or a circle of the maker's: a model edge (F11b) is where the model puts
+    // it, so it is never trimmed or carried on, though it cuts and stops what is.
     private static SketchEntity? CurveAt(SketchView view, Point2D at, double tolerance) =>
-        EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is var e && e is SketchLine or SketchArc or SketchCircle ? e : null;
+        EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is var e && e is SketchLine or SketchArc or SketchCircle && !e.IsReference ? e : null;
 
     // A piece of a curve as the preview draws it.
     private static IEnumerable<SketchStroke> PieceStrokes(SketchEntity x, double from, double to)

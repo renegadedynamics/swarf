@@ -67,11 +67,52 @@ face, a point on that face. Its sizes (`base.width`, a line's length) are the sa
 everything is in its own XY.
 
 **On a face, the sketch is placed from the model's origin.** A sketch on a face has its origin where the model's
-origin drops onto the face, not at a corner or an edge of the face. So a hole drawn "10 mm from the corner" is really
-drawn a distance from that dropped origin, and doesn't stay 10 mm from the corner when the part grows. Holding a
-sketch to the face's edges is planned, and not built yet. Meanwhile, if a hole should keep its place on a face as the
-part changes size, sketch on a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/) with its
-**Origin** at the face's **centre**, and draw from there.
+origin drops onto the face, not at a corner or an edge of the face. So a hole held only to that origin, though drawn
+10 mm from the corner, doesn't stay 10 mm from the corner when the part grows. To keep it there, hold it to the part's
+edges, below.
+
+**Model edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you can see it through
+what stands in front of the sketch's plane; the sketch is always drawn over it. **Model** in the bar hides it. Choose
+**Model edge** (N) and the model is drawn solid: click one of its edges and it becomes a model edge of the sketch, as
+**edge1**, a line, circle or arc drawn in long dashes in a colour of its own, where the model puts it. Click a face to
+take each edge round its outside (a hole's rim you click on its own). Then draw as usual: a click near a model edge's
+end or middle, or on it, is held there, and a dimension from it is a dimension from the model's edge. When the part
+changes, the model edge moves with the edge and what you held to it moves with it, so a hole dimensioned 10 mm from
+the plate's left and front edges stays 10 mm inside them when the plate grows, shrinks or moves. A model edge isn't
+part of the sketch's faces.
+
+When the part changes, the sketch doesn't jump to where the model edges now are: it follows them there in steps, as
+it follows your pointer when you drag something, so everything held to them comes along the way you'd expect, on the
+side you drew it. If the same change also changes the sketch's own sizes (a parameter that makes the plate longer and
+a rib on it longer with it), the sizes go along with the edges, as one change. If something you measured goes across
+what you measured it from on the way, or a circle you drew inside another is now round it, or part of the sketch turns
+over on the way (a rib held between two edges that come closer than its length now runs the other way, its start past
+its end), the sketch warns, and names what and where it now is. If it can't get there at all (something held where it
+can't be), the sketch has no answer: its error says how far it got and what it was following. Open the sketch and draw,
+add or delete something, or type a value (you can't drag in a sketch with no answer): that solves it afresh against the
+part as it now is, and says so; then look at where things landed, as what you held to a model edge may have landed on
+another side of it. Any change you make there stores the sketch as it then is.
+
+Following can't tell apart two places closer together than a hundredth of a millimetre, and it watches only for what
+it names above. A hole held by its distance from a point has two places it could be, one either side, and so has a
+point held on a circle where it crosses something else; nothing tells which but following itself. If a sketch's two
+places are that close, or a part moves a long way under such a hole, look.
+
+A line's **start** is, when you make it, its end further left on the sketch (the lower end, if it runs straight up the
+sketch); after that, it's the end that keeps the edge running the way it ran when you last drew in the sketch,
+whichever way the part's edge happens to run, so `edge1.start` stays the same end when you add a fillet elsewhere or
+the part moves. An edge can't tell a small turn from a large one the other way, so if the part turns the edge by more
+than 45°, the edge says its ends may have changed places, and that anything held to it or measured from it may now
+be at its other end or on its other side, until you next draw in the sketch. Turned by more than
+135°, nothing can tell at all: a turn of 150° looks like one of 30° the other way, and a half turn like none, so the
+ends are taken the other way round, and only the selector says anything (where it now selects an edge that has
+moved). If you turn a part a long way under a sketch held to the ends of its edges, look at the sketch.
+
+A model edge remembers the edge it is, as every selector does: if a change to the part makes it select another edge,
+it says so once, on the model edge, and the sketch and what you made from it are listed under it. One the sketch can't
+hold is refused, saying why and what would work: an edge that runs straight towards the sketch's plane (seen on it,
+it's only a point), and a circle at an angle to the plane (seen on it, it's an ellipse, which a sketch can't hold yet)
+or edge-on to it. If nothing in the sketch is held to it, that's a warning, and the sketch carries on without it.
 
 ## Sketches with constraints
 
@@ -90,8 +131,9 @@ Click **Draw in the view** in the inspector. The view looks square at the sketch
 gives you back the view you had when you click **Finish**. A bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
 (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), with Construction for helper lines that aren't part of
-the faces, and **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
+what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, with
+Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
+**Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
 arcs tangent, a polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
 beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores

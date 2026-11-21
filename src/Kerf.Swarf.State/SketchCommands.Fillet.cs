@@ -98,7 +98,9 @@ public static partial class SketchCommands
             var where = view.Solution.Position(point);
             var meeting = Points(view).Where(p => Distance(p.At, where) <= ConstrainedSketch.Tolerance * 10 && p.Reference.Contains('.', StringComparison.Ordinal) &&
                                                   !p.Reference.EndsWith(".center", StringComparison.Ordinal))
-                                      .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
+                                      .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal)
+                                      // A model edge (F11b) is the model's: never a side to round.
+                                      .Where(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { IsReference: true }).ToList();
             // What ends here that's drawn, not construction: a construction line ending at a corner (one a fillet added,
             // the line as it was; a centreline) is a helper, not a side to round. Only where nothing else ends here are
             // construction lines the corner (a construction fillet).
@@ -112,7 +114,7 @@ public static partial class SketchCommands
             return ChooseCorner(s, m, view, counted[0], counted[1]);
         }
 
-        if (EntityAt(view, at, tolerance) is { } entity && view.Solution.Entity(entity) is SketchLine)
+        if (EntityAt(view, at, tolerance) is { } entity && view.Solution.Entity(entity) is SketchLine { IsReference: false })
         {
             return m.Clicks is [{ Reference: { } first }] && first != entity
                 ? ChooseCorner(s, m, view, first, entity)

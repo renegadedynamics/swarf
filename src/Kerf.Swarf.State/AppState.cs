@@ -51,6 +51,10 @@ public sealed record ViewOptions
     /// <summary>Whether the selected Boolean's tool is shown ghosted (vision.md: the tool of a Cut in translucent red).</summary>
     public bool Operands { get; init; } = true;
 
+    /// <summary>Whether sketch mode shows the model behind the sketch, ghosted (the roadmap's "Drawing in context", F11b):
+    /// the solid the sketch is on and those its model edges are of, to see and to pick edges of.</summary>
+    public bool ModelBehindSketch { get; init; } = true;
+
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 
@@ -116,6 +120,16 @@ public sealed record AppState
     public Graph ResultsOf { get; init; } = Graph.Empty;
 
     public bool Evaluating { get; init; }
+
+    /// <summary>The results of the last evaluation that finished, and the graph they are of: kept while the next is worked
+    /// out, so that what a later edit leaves unchanged (a sketch's model edges, while nothing above the sketch has changed) is
+    /// still known (<see cref="SketchCommands.Known"/>). Never shown as a node's result: <see cref="ResultOf"/> is only ever
+    /// of <see cref="Graph"/>. Not undone.</summary>
+    public (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)? Settled { get; init; }
+
+    /// <summary>Why the command just run made no change where it refused one, in words for the maker: the store says it
+    /// (<see cref="AppStore.Refused"/>) and drops it, and an assistant's tool replies with it. Never kept in a state.</summary>
+    public string? Refusal { get; init; }
 
     /// <summary>Whether <see cref="Results"/> and <see cref="Selections"/> are still, in part, those of before a change
     /// the store is working out without clearing them (another call previewed, another function edited): shown

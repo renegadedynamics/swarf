@@ -165,8 +165,21 @@ public static class McpTools
         regions its curves enclose, on its plane: extrude it (a sketch on a solid's face is followed back to that solid as
         an Extrude's target). Text takes a plane too. sketch.place still puts a finished sketch on another plane. On a
         face, the sketch's origin is the model's dropped onto it, not a corner, so what is drawn from it doesn't follow a
-        corner when the part grows (references to the model's edges aren't built yet): use a plane.of-face with
-        origin=centre as the plane where that matters.
+        corner when the part grows: hold it to a model edge instead. A model edge is a node in the sketch, added with
+        add geometry.model-edge into its nodes block (into 3.nodes, before its constraints) with of=edges(@plate:
+        .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()), a selector of exactly one edge of a shape
+        before the sketch, and a name (edge1); the edge, seen on the sketch's plane, is a line, circle or arc held where
+        the model puts it, which moves with the model, and the sketch follows it there step by step, as it follows a
+        drag, its values going with the edges; something gone across what it is measured from on the way is a warning
+        (swarf.sketch-side-changed), as is a part turned over on the way on an unbroken path, a line now running the other
+        way (swarf.sketch-follow-flipped), and where the sketch can't follow there it has no answer, its error
+        (swarf.sketch-follow-jumped; swarf.sketch-not-followed); an edit to it then solves it afresh, and says so. A
+        line's start is the end that keeps it running within a quarter turn of the way it ran when the sketch was last
+        drawn (it warns, swarf.model-edge-turned-far, where it has turned more than 45°; past 135° nothing can tell);
+        when it is made, its end with the smaller x on the sketch's plane (the smaller y where it is upright). Constrain and
+        dimension to it by name in the drawing (distance hole.center edge1 = 10 mm; concentric ring edge1; edge1.start).
+        It is written model-edge edge1 in the drawing, which keeps it but can't make one. An edge seen end-on, a circle at
+        an angle or edge-on, or a selector of more or fewer than one edge is the model edge's error, saying what works.
 
         Keep the graph tidy, so the maker can follow what uses what:
         - More than two numbers the maker sets go in a group named inputs: add value.group, a

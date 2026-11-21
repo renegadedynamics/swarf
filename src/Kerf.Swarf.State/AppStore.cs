@@ -38,8 +38,9 @@ public sealed class AppStore
     /// <summary>Raised after every change, with the state before and after.</summary>
     public event Action<AppState, AppState>? Changed;
 
-    /// <summary>Raised, with what to say, when an edit is refused because it would leave a graph whose file would be
-    /// refused on opening: nothing changes, and the app says so.</summary>
+    /// <summary>Raised, with what to say, when an edit is refused: because it would leave a graph whose file would be refused
+    /// on opening, or because the command refused it saying why (<see cref="AppState.Refusal"/>). Nothing changes, and the
+    /// app says so.</summary>
     public event Action<string>? Refused;
 
     /// <summary>
@@ -155,7 +156,19 @@ public sealed class AppStore
     {
         // Whatever the command, the selected node stays in sight: a node selected inside a collapsed block, or moved
         // into one, expands what holds it (C8, folding).
-        var after = Commands.Reveal(command(before));
+        var commanded = command(before);
+        // A command that refused saying why: said, and the words not kept. Refused and nothing else changed, it changes nothing.
+        if (commanded.Refusal is { } refusal)
+        {
+            Refused?.Invoke(refusal);
+            commanded = commanded with { Refusal = null };
+            if (Equals(commanded, before))
+            {
+                return null;
+            }
+        }
+
+        var after = Commands.Reveal(commanded);
         if (ReferenceEquals(before, after))
         {
             return null;

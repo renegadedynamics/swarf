@@ -550,6 +550,39 @@ public sealed class FileCompatibilityTests
             var words = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(8)), ("plane", top));
             yield return ("text-on-a-face", Graph.Of(plate, words, N("op.extrude", ("profile", Ref(words)), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(plate)))));
         }
+
+        // Model edges (D11, F11b): a hole on the plate's top face held 10 mm in from its left and
+        // front edges, cut through; and a ring on XY held concentric with a boss's top rim, a circle, extruded.
+        {
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8)));
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate));
+            var hole = Referring(N(Flow.Sketch, ("plane", top)), [("left", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"),
+                                                                  ("front", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")],
+                "circle hole (-18, -3) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "diameter hole = 6 mm");
+            yield return ("sketch-with-model-edges", Graph.Of(plate, hole,
+                N("op.extrude", ("profile", Ref(hole)), ("distance", Mm(20)), ("extent", Choice("symmetric")), ("result", Choice("cut")), ("target", Ref(plate)))));
+        }
+
+        {
+            var post = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            var boss = N("op.move", ("shape", Ref(post)), ("by", By(5, 3, 0)));
+            var ring = Referring(N(Flow.Sketch), [("rim", Ref(boss), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")],
+                "circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm");
+            yield return ("sketch-with-a-circle-held-to-a-model-edge", Graph.Of(post, boss, ring, N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(2)))));
+        }
+    }
+
+    /// <summary>A sketch (its node, with no block yet) holding model edges by these rules, then these lines of the text
+    /// form (F11b).</summary>
+    private static Node Referring(Node sketch, IEnumerable<(string Name, Argument Of, string Steps)> edges, params string[] lines)
+    {
+        sketch = sketch.WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes));
+        foreach (var (name, of, steps) in edges)
+        {
+            sketch = Core.Sketching.ModelEdges.Add(sketch, Sel.Edges(of, steps), name).Sketch;
+        }
+
+        return Core.Sketching.SketchNodes.Add(sketch, lines).Sketch ?? throw new InvalidOperationException("The sketch's lines don't read.");
     }
 
     /// <summary>
@@ -760,6 +793,78 @@ public sealed class FileCompatibilityTests
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
             yield return ("empty-intersection-of-an-extrusion", Graph.Of(box, away, N("op.extrude", ("profile", top), ("distance", Mm(4)),
                 ("result", new Literal(new ChoiceValue("intersect"))), ("target", Ref(away)))));
+        }
+
+        // A sketch's model edges (D11, F11b) that can't be held, each its own error by its code and, where something is
+        // held to it, the sketch's: an edge seen end-on (a point); a circle at an angle (an ellipse); one seen edge-on (a
+        // line that is no circle); a rule that selects four edges; a rule that selects none (the edge gone), held to; the
+        // shape deleted; one gone that nothing is held to, a warning that stops nothing; one whose rule now selects another
+        // edge than it remembers, which still solves and warns once, at the model edge, carried by the sketch and the
+        // part made from it (swarf.selection-changed); and a hole fixed where it was drawn inside an edge, which the edge,
+        // followed from where it was stored to where it is, goes past (swarf.sketch-side-changed).
+        {
+            var box = Box();
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            yield return ("model-edge-end-on", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)),
+                [("corner", Ref(box), ".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()")], "circle c (0, 0) 3", "on c.center corner")));
+            yield return ("model-edge-to-four-edges", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("top", Ref(box), ".GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3", "on c.center top")));
+            yield return ("model-edge-gone", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("rim", Ref(box), ".Where(GeomType.Circle)")],
+                "circle c (0, 0) 3", "concentric c rim")));
+
+            var post = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            var turned = N("op.rotate", ("shape", Ref(post)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Deg(45)));
+            yield return ("model-edge-ellipse", Graph.Of(post, turned, Referring(N(Flow.Sketch), [("rim", Ref(turned), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")],
+                "circle c (0, 0) 3", "concentric c rim")));
+            var upright = N("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+            yield return ("model-edge-edge-on", Graph.Of(upright, Referring(N(Flow.Sketch, ("plane", new Literal(PlaneValue.Named("XZ")!))),
+                [("rim", Ref(upright), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()")], "circle c (0, 0) 3", "concentric c rim")));
+        }
+
+        {
+            // The plate's left top edge remembered, the selector's shape since deleted: a missing input, its steps and what
+            // it remembers kept.
+            var remembered = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+                Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
+            var sketch = Core.Sketching.ModelEdges.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
+                Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"),
+                    new Missing("plate", "plate"), remembered), "left").Sketch;
+            yield return ("model-edge-shape-deleted", Graph.Of(Core.Sketching.SketchNodes.Add(sketch, ["circle c (0, 0) 3", "distance c.center left = 10 mm"]).Sketch!));
+        }
+
+        {
+            // It remembers the box's left top edge, and its rule now gives the left bottom one: another edge, said.
+            var box = Box();
+            var left = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+                Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
+            var sketch = Core.Sketching.ModelEdges.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
+                Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).First().GroupBy(Axis.X).First()"),
+                    Ref(box), left), "left").Sketch;
+            var drawn = Core.Sketching.SketchNodes.Add(sketch, ["circle c (-10, 0) 3", "distance c.center left = 10 mm", "horizontal c.center origin", "radius c = 3 mm"]).Sketch!;
+            yield return ("model-edge-changed", Graph.Of(box, drawn, N("op.extrude", ("profile", Ref(drawn)), ("distance", Mm(2)))));
+        }
+
+        {
+            // A rim taken as a model edge that the box hasn't got, with nothing held to it: said on it and on the sketch,
+            // which is worked out without it.
+            var box = Box();
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            yield return ("model-edge-gone-held-to-nothing", Graph.Of(box, Referring(N(Flow.Sketch, ("plane", top)), [("rim", Ref(box), ".Where(GeomType.Circle)")],
+                "circle c (0, 0) 3")));
+        }
+
+        {
+            // A hole fixed where it was drawn, at (-30, 0), measured from the box's left top edge; the edge stored where
+            // the sketch was last drawn, at x = -40 (the box 80 long then), so the hole was 10 mm inside it. The box is 40
+            // long now, its left edge at x = -20: the hole, held by its fix, is 10 mm outside it, on its other side, and
+            // nothing can put it back. Said on the sketch, never quietly shown.
+            var box = Box();
+            var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(box));
+            var fixedHole = Referring(N(Flow.Sketch, ("plane", top)), [("left", Ref(box), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()")],
+                "circle hole (-30, 0) 3", "fix hole.center", "distance hole.center left", "radius hole = 3 mm");
+            var left = Core.Sketching.SketchNodes.NodesOf(fixedHole).Single(n => n.Name == "left");
+            fixedHole = Core.Sketching.SketchNodes.With(fixedHole, left.Id, n => n
+                .WithArgument("start", new Literal(new VectorValue(-40, -15, 0))).WithArgument("end", new Literal(new VectorValue(-40, 15, 0))));
+            yield return ("model-edge-side-lost", Graph.Of(box, fixedHole));
         }
 
         {

@@ -360,6 +360,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
                 Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
+                // A warning that travels with what is made from where it was raised (C24): said once, with what carries it.
+                if (problem.Waiting.Count > 0)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  Carried by what is made with it: {string.Join(", ", problem.Waiting.Select(Named))}.");
+                }
+
                 continue;
             }
 
@@ -458,7 +464,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id, settle: false);
             }
 
-            added = a.Selected!.Value;
+            // Never on to another node where the add didn't happen (the net under every edit refused it, or there was
+            // nowhere to put it): the call says why, and nothing is changed.
+            if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was added: Swarf couldn't add {operation} there.");
+            }
+
+            added = made;
             if (drawing is not null)
             {
                 a = SetDrawing(a, added.Value, drawing);
@@ -536,6 +549,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             // In a function's body, that body is being edited, so the copy is the node selected afterwards.
             var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, id)?.Id }, Registry, id);
+            if (ReferenceEquals(a.Graph, s.Graph))
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was duplicated: Swarf couldn't copy {node}.");
+            }
+
             copy = a.Selected;
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
@@ -600,6 +618,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (Telling.Parameters(Graph, told) is { } order)
         {
             lines.Add(order);
+        }
+
+        // As the app says it: a sketch this call stored afresh against the model as it now is.
+        if (Telling.Afresh(Graph, told) is { } afresh)
+        {
+            lines.Add(afresh);
         }
 
         return string.Concat(lines.Select(l => l + "\n"));
@@ -940,6 +964,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
             else
             {
+                // One of a sketch's geometry is written with its drawing and model edges of one moment, or not at all, said.
+                if (SketchCommands.ArgumentRefused(s, id, p.Name, given.Argument) is { } refused)
+                {
+                    throw new AssistException(refused);
+                }
+
                 s = Commands.SetArgument(s, id, p.Name, given.Argument);
             }
         }
@@ -1142,7 +1172,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             changed = !ReferenceEquals(a.Graph, s.Graph);
             if (!changed)
             {
+                // A command that refused, saying why: that is the call's answer, and nothing is changed.
+                if (a.Refusal is { } refusal)
+                {
+                    refused = new AssistException(refusal);
+                    return s;
+                }
+
                 return a;
+            }
+
+            // A call is several commands, and one of them refused, saying why: the call does nothing, and says so, rather
+            // than leave what the others did.
+            if (a.Refusal is { } partly)
+            {
+                refused = new AssistException(partly);
+                return s;
             }
 
             // A call is several commands: a new Hole is made with its default size, then given the one asked for. A row

@@ -420,6 +420,15 @@ public sealed record Notice(string Code, string Message)
     /// <summary>Whether the message is still the general one, waiting for <see cref="Values.Explain"/>.</summary>
     internal bool Unexplained { get; init; }
 
+    /// <summary>
+    /// The node a warning was raised at, where it travels with what is made from that node (C24): a model edge's changed
+    /// selection or its ends changing places, said on the sketch and on what is made from the sketch, since what they
+    /// make may be wrong. The evaluator carries such a warning on to every node given a value that carries it, and the
+    /// problems list says it once, at this node, with the nodes carrying it under it. Null for a warning that stays where
+    /// it is, as almost all do. Not part of what the maker sees, so not of equality.
+    /// </summary>
+    public Graphs.NodeId? RaisedAt { get; init; }
+
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&

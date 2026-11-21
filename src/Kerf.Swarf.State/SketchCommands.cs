@@ -57,7 +57,14 @@ public static partial class SketchCommands
         var (drawn, refused) = Core.Sketching.SketchNodes.Add(sketch, Core.Sketching.Starters.Of(kind, sides).Split('\n'));
         if (drawn is not null)
         {
-            var edited = Commands.Edit(s, s.Graph.Replace(drawn), m.Node);
+            // Through the one way a sketch is written, so its drawing and its model edges are stored of one moment.
+            var (redrawn, cant) = Redrawn(s, m.Node, (current, _) => Core.Sketching.SketchNodes.Add(current, Core.Sketching.Starters.Of(kind, sides).Split('\n')).Sketch ?? current);
+            if (redrawn is null)
+            {
+                return s with { Sketching = m with { Said = new SketchSaid(cant!, Problem: true) } };
+            }
+
+            var edited = Commands.Edit(s, s.Graph.Replace(redrawn), m.Node);
             var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
             return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
         }
@@ -429,6 +436,13 @@ public static partial class SketchCommands
         var m = sketching.Editing is null && sketching.Said is null && sketching.Size is null ? sketching
             : sketching with { Editing = null, Said = said, Size = null };
         s = ReferenceEquals(m, sketching) ? s : s with { Sketching = m };
+        // Model edge picks the model's edges, not points on the plane (PickModelEdge): a click on the plane is said, saying
+        // what to click, not taken.
+        if (m.Tool == SketchTool.ModelEdge)
+        {
+            return s with { Sketching = m with { Said = new SketchSaid(ModelEdgeMissed, Problem: true) } };
+        }
+
         var view = SketchView.Of(s, m.Node);
         if (m.Tool == SketchTool.Select)
         {
