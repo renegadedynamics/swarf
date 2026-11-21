@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
@@ -18,6 +19,12 @@ public sealed partial class MainView
     internal const int FaultsLogged = 100;
 
     private int _faultsWritten;
+
+    // The exceptions already in the log, so one fault is one entry however many ways it arrives: a fault in posted work
+    // is said at once, and Avalonia also keeps it in the posted work's own task, which nothing looks at, so it arrives a
+    // second time when the collector finalises that task (an unobserved task exception). Weak, so a fault remembered
+    // keeps nothing alive.
+    private readonly ConditionalWeakTable<Exception, object> _inLog = [];
 
     /// <summary>Where faults are written: the head's (a file in Swarf's folder on the desktop); the console otherwise.</summary>
     public IFaultLog FaultLog { get; private set; } = new ConsoleFaultLog();
@@ -41,7 +48,8 @@ public sealed partial class MainView
     internal void SayFault(SwarfFault fault, bool kept = false)
     {
         var entry = FaultWords.Entry(fault);
-        var logged = Logged(entry);
+        // Already written (met first as a task's exception nothing looked at): said now, and not written again.
+        var logged = InLog(fault.Exception) || Logged(entry, fault.Exception);
         // Past the limit the log still has the earlier ones, so it's still where the maker is pointed.
         var words = FaultWords.Said(fault.During, logged || _faultsWritten > FaultsLogged ? FaultLog.Where : null, kept);
         var text = Ui.Text(words, colour: Tokens.Error);
@@ -71,16 +79,39 @@ public sealed partial class MainView
         said = Say(new BannerMessage(words, content, Waits: true));
     }
 
-    /// <summary>Writes a fault to the log without saying it: one not known to be Swarf's, nor what it interrupted (a task's
-    /// exception that nothing looked at). Under the same limit as those said.</summary>
-    internal void LogFault(SwarfFault fault, string note) => Logged(FaultWords.Entry(fault, note));
+    /// <summary>
+    /// Writes a task's exception that nothing looked at to the log without saying it: one not known to be Swarf's, nor
+    /// what it interrupted. Each exception in it is written once, and not at all if it is already in the log: a fault the
+    /// net has said (posted work's, which Avalonia's own task for that work holds too), or one the store said and threw to
+    /// an assistant's call. Under the same limit as those said.
+    /// </summary>
+    internal void LogUnobserved(AggregateException unobserved)
+    {
+        foreach (var exception in unobserved.Flatten().InnerExceptions)
+        {
+            if (!InLog(exception) && !(exception is SwarfFaultException thrown && InLog(thrown.Fault.Exception)))
+            {
+                Logged(FaultWords.Entry(new SwarfFault(exception, FaultDuring.Elsewhere, DateTimeOffset.UtcNow), Unobserved), exception);
+            }
+        }
+    }
 
-    private bool Logged(string entry)
+    /// <summary>The note on an unobserved task's entry in the log.</summary>
+    internal const string Unobserved = "a task's exception that nothing looked at, met when it was collected; not shown";
+
+    private bool InLog(Exception exception) => _inLog.TryGetValue(exception, out _);
+
+    private bool Logged(string entry, Exception exception)
     {
         var logged = _faultsWritten < FaultsLogged && FaultLog.Write(entry);
         if (_faultsWritten++ == FaultsLogged)
         {
             FaultLog.Write($"{FaultsLogged} faults were written this run: the rest aren't.\n\n");
+        }
+
+        if (logged)
+        {
+            _inLog.AddOrUpdate(exception, exception);
         }
 
         return logged;

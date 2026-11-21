@@ -322,7 +322,7 @@ public sealed class FaultNetTests : IDisposable
     public void A_throw_in_work_posted_to_the_UI_thread_is_said_and_the_app_carries_on()
     {
         var (window, view, log) = Open();
-        using (new FaultNet(view).Install())
+        using (new FaultNet(view).Install(unobserved: false))
         {
             Dispatcher.UIThread.Post(() => throw new InvalidOperationException(Seam));
             Dispatcher.UIThread.RunJobs();
@@ -508,7 +508,7 @@ public sealed class FaultNetTests : IDisposable
     public void Swarfs_own_work_that_nothing_awaits_is_said_when_it_fails()
     {
         var (window, view, log) = Open();
-        using (new FaultNet(view).Install())
+        using (new FaultNet(view).Install(unobserved: false))
         {
             Ui.Observe(Task.FromException(Thrown()));
             Ui.Observe(Task.FromCanceled(new CancellationToken(canceled: true))); // cancellation isn't a fault
@@ -516,7 +516,7 @@ public sealed class FaultNetTests : IDisposable
         }
 
         SaidAsAFault(view, log, "Swarf ran into a fault in its own code, so what you were doing may not have finished.");
-        Assert.Equal(1, File.ReadAllText(log.Path).Split(Seam).Length - 1);
+        Assert.Equal(1, Entries(log));
         window.Close();
     }
 
@@ -526,7 +526,7 @@ public sealed class FaultNetTests : IDisposable
         var (window, view, log) = Open();
         view.Store.Dispatch(Throw); // said once, by the store
         Assert.Equal(1, File.ReadAllText(log.Path).Split(Seam).Length - 1);
-        using (new FaultNet(view).Install())
+        using (new FaultNet(view).Install(unobserved: false))
         {
             // The workspace throws it on for the call's reply; if it reaches the net, it has been said already.
             Dispatcher.UIThread.Post(() => throw new SwarfFaultException(new SwarfFault(new InvalidOperationException(Seam), FaultDuring.Command, DateTimeOffset.UtcNow)));
@@ -538,38 +538,111 @@ public sealed class FaultNetTests : IDisposable
         window.Close();
     }
 
+    // The net's tests install it without the process's event for tasks' exceptions that nothing looked at
+    // (Install(unobserved: false)), and hand it that event themselves. The real event comes when the collector finalises
+    // a task, whenever that is, and from whichever test made it: a test that waited for it, or let it in, would depend on
+    // when the collector ran.
+    private static void Unobserved(FaultNet net, Exception exception)
+    {
+        net.Unobserved(null, new UnobservedTaskExceptionEventArgs(exception as AggregateException ?? new AggregateException(exception)));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    // How many entries the log has.
+    private static int Entries(FileFaultLog log) => File.Exists(log.Path) ? File.ReadAllText(log.Path).Split("\nDuring: ").Length - 1 : 0;
+
+    private static bool BannerShown(MainView view) => view.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Banner").IsVisible;
+
     [AvaloniaFact]
-    public async Task A_tasks_exception_nothing_looked_at_is_written_to_the_log_and_not_shown()
+    public void A_tasks_exception_nothing_looked_at_is_written_to_the_log_and_not_shown()
     {
         var (window, view, log) = Open();
-        using (new FaultNet(view).Install())
-        {
-            // Met only when the collector finalises the task: forced here, as it may be minutes later, or never. Waited
-            // for off the UI thread, which a finaliser may need.
-            var deadline = DateTime.UtcNow.AddSeconds(30);
-            while (!File.Exists(log.Path) || !File.ReadAllText(log.Path).Contains(Seam, StringComparison.Ordinal))
-            {
-                Unobserved();
-                var collected = Task.Run(() =>
-                {
-                    GC.Collect();
-                    GC.WaitForPendingFinalizers();
-                    GC.Collect();
-                }, TestContext.Current.CancellationToken);
-                while (!collected.IsCompleted)
-                {
-                    Dispatcher.UIThread.RunJobs();
-                    await Task.Delay(10, TestContext.Current.CancellationToken);
-                }
+        Unobserved(new FaultNet(view), Thrown());
 
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(DateTime.UtcNow < deadline, "The task was never collected.");
-            }
+        var written = File.ReadAllText(log.Path);
+        Assert.Equal(1, Entries(log));
+        Assert.Contains($"{typeof(InvalidOperationException).FullName}: {Seam}", written, StringComparison.Ordinal);
+        Assert.Contains("nothing looked at", written, StringComparison.Ordinal);
+        // Not known to be Swarf's, nor what it interrupted: no banner at an unrelated moment.
+        Assert.False(BannerShown(view));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_fault_said_from_posted_work_is_not_written_again_when_its_task_is_collected()
+    {
+        // As in the app: a throw in posted work is said at once, and Avalonia keeps the same exception in that work's own
+        // task, which nothing looks at, so it arrives again, bare or wrapped, when that task is collected.
+        var (window, view, log) = Open();
+        var net = new FaultNet(view);
+        var thrown = Thrown();
+        using (net.Install(unobserved: false))
+        {
+            Dispatcher.UIThread.Post(() => throw thrown);
+            Dispatcher.UIThread.RunJobs();
         }
 
-        Assert.Contains("nothing looked at", File.ReadAllText(log.Path), StringComparison.Ordinal);
-        // Not known to be Swarf's, nor what it interrupted: no banner at an unrelated moment.
-        Assert.False(view.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Banner").IsVisible);
+        SaidAsAFault(view, log, "Swarf ran into a fault in its own code");
+        Unobserved(net, thrown);
+        Unobserved(net, new AggregateException(new AggregateException(thrown)));
+
+        Assert.Equal(1, Entries(log));
+        Assert.DoesNotContain("nothing looked at", File.ReadAllText(log.Path), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_fault_written_when_its_task_was_collected_and_then_thrown_on_the_UI_thread_is_said_and_not_written_again()
+    {
+        var (window, view, log) = Open();
+        var net = new FaultNet(view);
+        var thrown = Thrown();
+        Unobserved(net, thrown);
+        Assert.False(BannerShown(view));
+
+        using (net.Install(unobserved: false))
+        {
+            Dispatcher.UIThread.Post(() => throw thrown);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        SaidAsAFault(view, log, "Swarf ran into a fault in its own code"); // pointing at the log, which has it
+        Assert.Equal(1, Entries(log));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_fault_the_store_said_and_threw_to_an_assistant_is_not_written_again_when_that_call_is_collected()
+    {
+        var (window, view, log) = Open();
+        SwarfFault? said = null;
+        view.Store.Faulted += fault => said = fault;
+        view.Store.Dispatch(Throw);
+        Assert.Equal(1, Entries(log));
+
+        Unobserved(new FaultNet(view), new SwarfFaultException(said!));
+
+        Assert.Equal(1, Entries(log));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Of_a_tasks_exceptions_nothing_looked_at_only_those_not_already_written_are()
+    {
+        var (window, view, log) = Open();
+        var net = new FaultNet(view);
+        var said = Thrown();
+        using (net.Install(unobserved: false))
+        {
+            Dispatcher.UIThread.Post(() => throw said);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Unobserved(net, new AggregateException(said, new ArgumentException("another")));
+
+        Assert.Equal(2, Entries(log));
+        Assert.Equal(1, File.ReadAllText(log.Path).Split("nothing looked at").Length - 1);
+        Assert.Contains("another", File.ReadAllText(log.Path), StringComparison.Ordinal);
         window.Close();
     }
 
@@ -584,14 +657,6 @@ public sealed class FaultNetTests : IDisposable
         {
             return e;
         }
-    }
-
-    // A faulted task nothing holds or looks at, made in a frame of its own so nothing keeps it alive.
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private static void Unobserved()
-    {
-        var task = Task.Run(() => throw new InvalidOperationException(Seam));
-        ((IAsyncResult)task).AsyncWaitHandle.WaitOne();
     }
 
     [Fact]

@@ -96,7 +96,7 @@ public sealed class ChatUiTests : IDisposable
                 }
             };
 
-            using (new FaultNet(view).Install())
+            using (new FaultNet(view).Install(unobserved: false)) // only what this test does: FaultNetTests has why
             {
                 Click(Find<Button>(view, "ChatToggle"));
                 await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);

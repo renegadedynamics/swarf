@@ -173,7 +173,8 @@ public static class FaultWords
 /// <item>Swarf's own tasks that nothing awaits (<c>Ui.Observe(SaveAsync())</c>): a fault in one is thrown on the UI
 /// thread, and said as posted work's is. Any other task whose exception nobody looked at is met only when the collector
 /// finalises it (<see cref="TaskScheduler.UnobservedTaskException"/>), long after, and may be a library's: it is
-/// written to the log, not shown.</item>
+/// written to the log, not shown, and only if it isn't there already: posted work's fault, said at once, arrives here
+/// too, as Avalonia keeps it in that work's own task.</item>
 /// <item>Anything else, which ends the process (out of memory; a thread of Swarf's own): the recovery copy is made
 /// current if that can be done safely there (on the UI thread), the fault is written, and the next run says so.</item>
 /// </list>
@@ -212,25 +213,23 @@ public sealed class FaultNet(MainView view)
     }
 
     /// <summary>Puts the net in place for the process; disposed, it's taken away (for the tests that try it).</summary>
-    public IDisposable Install()
+    public IDisposable Install() => Install(unobserved: true);
+
+    /// <summary>Puts the net in place; without <paramref name="unobserved"/>, not for tasks' exceptions that nothing looked
+    /// at. Those are met when the collector finalises a task, whenever that is, from whichever test made it: the tests
+    /// leave that event alone and hand the net one (<see cref="Unobserved"/>), so nothing they check depends on when the
+    /// collector runs.</summary>
+    internal IDisposable Install(bool unobserved)
     {
         void Posted(object? sender, DispatcherUnhandledExceptionEventArgs e) => e.Handled = Caught(e.Exception);
-        void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
-        {
-            // Met only when the collector finalises the task, minutes later or never, and it may be any library's (the
-            // assistants' pipe, the HTTP client): not known to be Swarf's, nor what it interrupted. So it is written to
-            // the log, and not shown, which would be a false alarm at an unrelated moment. Swarf's own tasks are
-            // observed where they start (Ui.Observe), and their faults said there.
-            e.SetObserved();
-            var exception = e.Exception.InnerExceptions.Count == 1 ? e.Exception.InnerExceptions[0] : e.Exception;
-            Dispatcher.UIThread.Post(() => view.LogFault(new SwarfFault(exception, FaultDuring.Elsewhere, DateTimeOffset.UtcNow),
-                                                         "a task's exception that nothing looked at, met when it was collected; not shown"));
-        }
-
         void Ending(object? sender, UnhandledExceptionEventArgs e) => End(e.ExceptionObject as Exception);
         Dispatcher.UIThread.UnhandledException += Posted;
         Ui.Catch = new Ui.Net(Catches, Say);
-        TaskScheduler.UnobservedTaskException += Unobserved;
+        if (unobserved)
+        {
+            TaskScheduler.UnobservedTaskException += Unobserved;
+        }
+
         AppDomain.CurrentDomain.UnhandledException += Ending;
         return new Undo(() =>
         {
@@ -239,6 +238,20 @@ public sealed class FaultNet(MainView view)
             TaskScheduler.UnobservedTaskException -= Unobserved;
             AppDomain.CurrentDomain.UnhandledException -= Ending;
         });
+    }
+
+    /// <summary>
+    /// A task's exception that nothing looked at. Met only when the collector finalises the task, minutes later or never,
+    /// and it may be any library's (the assistants' pipe, the HTTP client): not known to be Swarf's, nor what it
+    /// interrupted. So it is written to the log, and not shown, which would be a false alarm at an unrelated moment.
+    /// Swarf's own tasks are observed where they start (Ui.Observe), and their faults said there; one already said (as
+    /// posted work's always is, since Avalonia keeps it in that work's own task too) isn't written again.
+    /// </summary>
+    internal void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        e.SetObserved();
+        var exception = e.Exception;
+        Dispatcher.UIThread.Post(() => view.LogUnobserved(exception));
     }
 
     /// <summary>The process is ending with an exception: what can be kept is, the fault is written, and the next run is
