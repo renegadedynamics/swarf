@@ -360,6 +360,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
                 Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
+                // A warning that travels with what is made from where it was raised (C24): said once, with what carries it.
+                if (problem.Waiting.Count > 0)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  Carried by what is made with it: {string.Join(", ", problem.Waiting.Select(Named))}.");
+                }
+
                 continue;
             }
 

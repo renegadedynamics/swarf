@@ -429,10 +429,11 @@ public static partial class SketchCommands
         var m = sketching.Editing is null && sketching.Said is null && sketching.Size is null ? sketching
             : sketching with { Editing = null, Said = said, Size = null };
         s = ReferenceEquals(m, sketching) ? s : s with { Sketching = m };
-        // Reference picks the model's edges, not points on the plane (Refer): a click on the plane is said, not taken.
-        if (m.Tool == SketchTool.Reference)
+        // Model edge picks the model's edges, not points on the plane (PickModelEdge): a click on the plane is said, saying
+        // what to click, not taken.
+        if (m.Tool == SketchTool.ModelEdge)
         {
-            return s with { Sketching = m with { Said = new SketchSaid(ReferenceHint, Problem: false) } };
+            return s with { Sketching = m with { Said = new SketchSaid(ModelEdgeMissed, Problem: true) } };
         }
 
         var view = SketchView.Of(s, m.Node);

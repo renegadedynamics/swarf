@@ -361,17 +361,17 @@ public sealed class Evaluator
                             : await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false);
                     }
 
-                    // Each reference's edge (F11b): its selector worked out where it is written, as any selector is (so it is
+                    // Each model edge's edge (F11b): its selector worked out where it is written, as any selector is (so it is
                     // owed, paid and checked against what it remembers), then projected onto the sketch's plane.
-                    var references = new Dictionary<NodeId, Value>();
+                    var edges = new Dictionary<NodeId, Value>();
                     for (var at = 0; at < block.Nodes.Count; at++)
                     {
-                        if (!Sketching.SketchReferences.Is(block.Nodes[at]))
+                        if (!Sketching.ModelEdges.Is(block.Nodes[at]))
                         {
                             continue;
                         }
 
-                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)!.Parameter(Sketching.SketchReferences.Of)!;
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)!.Parameter(Sketching.ModelEdges.Of)!;
                         Value selected;
                         if (block.Nodes[at].Arguments.TryGetValue(parameter.Name, out var edge))
                         {
@@ -381,16 +381,16 @@ public sealed class Evaluator
                         }
                         else
                         {
-                            selected = new ErrorValue(Sketching.SketchReferences.NoEdge, "No edge chosen yet: a reference refers to one edge of the model.")
+                            selected = new ErrorValue(Sketching.ModelEdges.NoEdge, "No edge chosen yet: a model edge is one edge of the model, seen on the sketch's plane.")
                             {
-                                Try = "Pick the edge in the view, in sketch mode, with Reference.",
+                                Try = "Pick the edge in the view, in sketch mode, with Model edge.",
                             };
                         }
 
-                        references[block.Nodes[at].Id] = Sketching.SketchReferences.Project(selected, (PlaneValue)values[0]);
+                        edges[block.Nodes[at].Id] = Sketching.ModelEdges.Project(selected, (PlaneValue)values[0]);
                     }
 
-                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, references);
+                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, edges);
                     foreach (var (id, done) in waiting)
                     {
                         var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);
@@ -675,6 +675,19 @@ public sealed class Evaluator
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
                     inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
+                }
+            }
+
+            // A warning raised to travel (a model edge's changed selection, Notice.From) goes on with what is made from what
+            // carries it, since that may be wrong too: the problems list says it once, where it was raised (C24).
+            foreach (var given in values)
+            {
+                foreach (var travelling in given?.Warnings.Where(w => w.From is not null) ?? [])
+                {
+                    if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling))
+                    {
+                        inline.Add(travelling);
+                    }
                 }
             }
 

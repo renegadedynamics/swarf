@@ -170,15 +170,17 @@ public static class Commands
             }
         }
 
-        // A reference to an edge of the model (F11b), in a sketch: a selector of the solid the sketch is drawn on (or, on a
-        // plane, the nearest solid above it), with no rule (D7): nothing is chosen for the maker, and it says so until an
-        // edge is picked or a rule chosen. Never of a node in the sketch, which has no edges of the model.
-        if (op.Id == Core.Sketching.SketchReferences.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
+        // A model edge (F11b), in a sketch: a selector of the solid the sketch is drawn on (or, on a plane, the nearest
+        // solid above it, else the nearest node above it), with no rule (D7): nothing is chosen for the maker, and it says
+        // so until an edge is picked or a rule chosen. Never of a node in the sketch, which has no edges of the model. With
+        // nothing above the sketch at all there is nothing to take an edge of, and none is made (AddInto).
+        if (op.Id == Core.Sketching.ModelEdges.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
             (SketchCommands.Behind(s, sketch.Id).FirstOrDefault()?.Node ??
-             (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null)) is { } solid)
+             (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null) ??
+             Tree.Visible(s.Graph, sketch.Id).FirstOrDefault(v => !v.Owner)?.Node.Id) is { } solid)
         {
-            arguments.RemoveAll(a => a.Name == Core.Sketching.SketchReferences.Of);
-            arguments.Add((Core.Sketching.SketchReferences.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
+            arguments.RemoveAll(a => a.Name == Core.Sketching.ModelEdges.Of);
+            arguments.Add((Core.Sketching.ModelEdges.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
         }
 
         // A Boolean's target (rule 2): its lead is its tool, and its base the solid, or sketch, of the same kind that
@@ -494,6 +496,12 @@ public static class Commands
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
         var node = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
+        // A model edge is always of a shape (its "of" is a selector, D11): with nothing above the sketch, there is none.
+        if (op.Id == Core.Sketching.ModelEdges.Operation && !node.Arguments.ContainsKey(Core.Sketching.ModelEdges.Of))
+        {
+            return s;
+        }
+
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
     }
 

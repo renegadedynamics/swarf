@@ -152,8 +152,8 @@ public sealed class ExportTests
                 // reference projected by Kerf's Project in the sketch's own coordinates; the hole cut through.
                 var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).Named("plate");
                 var sketch = Node(Operations.Flow.Sketch, ("plane", TopOf("select.faces", Ref(plate)))).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
-                sketch = Sketching.SketchReferences.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
-                sketch = Sketching.SketchReferences.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"), "front").Sketch;
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"), "front").Sketch;
                 sketch = Sketching.SketchNodes.Add(sketch, ["circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
                                                            "radius hole = 3 mm"]).Sketch!.Named("holes");
                 return Linked(plate, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(30)), ("extent", Choice("symmetric")),
@@ -166,7 +166,7 @@ public sealed class ExportTests
                 var boss = Node("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
                 var moved = Node("op.move", ("shape", Ref(boss)), ("by", Vector(5, 3, 0))).Named("boss");
                 var sketch = Node(Operations.Flow.Sketch).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
-                sketch = Sketching.SketchReferences.Add(sketch, Select("select.edges", Ref(moved), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(moved), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
                 sketch = Sketching.SketchNodes.Add(sketch, ["circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm"]).Sketch!;
                 return Linked(boss, moved, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
             }

@@ -64,7 +64,7 @@ public sealed partial class MainView
         SketchTool.Fillet => "Round a corner where two lines meet with an arc tangent to both, of a radius you type or drag.",
         SketchTool.Mirror => "Mirror what's selected about a line, the copies held symmetric to the originals.",
         SketchTool.Trim => "Take away the piece of a line, arc or circle you click, up to where it crosses others.",
-        SketchTool.Reference => "Refer to an edge of the model, shown behind the sketch: held where the model puts it, for the sketch to be held to and dimensioned from, and followed when the model changes.",
+        SketchTool.ModelEdge => "Make an edge of the model, shown behind the sketch, a model edge: held where the model puts it, for the sketch to be held to and dimensioned from, and followed when the model changes.",
         _ => "Carry a line or an arc on to the next thing it meets, joined there.",
     };
 }

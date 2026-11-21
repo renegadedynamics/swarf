@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// constraint and dimension with its references; each dimension's value as it was typed, with its unit (D8), or the name
 /// of the number it takes. The nodes are read once, here (<see cref="SketchNodes"/>' reading), and both the solve
 /// (<see cref="Build"/>) and the text form (<see cref="SketchNodes.Text"/>) are made from what was read, so the two
-/// can't disagree, and what a sketch can hold next (references to model edges, an origin) is added in one place.
+/// can't disagree, and what a sketch can hold next (model edges, an origin) is added in one place.
 /// </summary>
 public sealed partial class SketchInput
 {
@@ -49,9 +49,19 @@ public sealed partial class SketchInput
         /// <see cref="Build"/>'s values under this name.</summary>
         public string? Key { get; init; }
 
-        /// <summary>A reference's edge, projected onto the sketch's plane (F11b): where the model puts it, from the
-        /// evaluation, so null where that isn't known (or the edge couldn't be projected).</summary>
-        public SketchReferences.Projection? Projected { get; init; }
+        /// <summary>A model edge's edge, seen on the sketch's plane (F11b): where the model puts it, from the evaluation, so
+        /// null where that isn't known (or the edge couldn't be projected).</summary>
+        public ModelEdges.Projection? Projected { get; init; }
+
+        /// <summary>Where a model edge was when the sketch was last drawn, as its node stores it; null where nothing is.</summary>
+        public ModelEdges.Projection? Stored { get; init; }
+
+        /// <summary>Whether a model edge's ends have changed places by the geometry's rule since then (<see cref="ModelEdges.Swapped"/>).</summary>
+        public bool Swapped { get; init; }
+
+        /// <summary>The maker's geometry's points where the drawing has them, where the solve starts from elsewhere (moved
+        /// with the model edges it is held to, <see cref="ModelEdgeFollowing"/>); null where it starts from them.</summary>
+        public IReadOnlyList<VectorValue>? Drawn { get; init; }
 
         public bool IsEntity => Drawing.Entities.Contains(Kind);
     }
@@ -66,11 +76,13 @@ public sealed partial class SketchInput
     /// named as <paramref name="value"/> names it (the evaluator: a name of its own for the value it worked out; the
     /// graph: a reference as it reads); without that, a node of the sketch by its name.
     /// </summary>
-    /// <param name="references">Where each reference's edge is now, by its node: the reference node's result (the
-    /// evaluator's projection, or the results the view has). A reference without one can be written as text, but not
-    /// built for the solve.</param>
+    /// <param name="edges">Where each model edge is now, by its node: its result (the evaluator's projection, or the
+    /// results the view has). Given, the input is the solve's: a model edge that has none and that nothing is held to is
+    /// left out (it is a warning, and stops nothing), and the maker's geometry starts where its model edges have carried
+    /// it (<see cref="ModelEdgeFollowing.Carry"/>). Not given, it is the drawing as stored, for the text form; a model
+    /// edge can then be written, but not built for the solve.</param>
     public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null,
-        Func<NodeId, Value?>? references = null)
+        Func<NodeId, Value?>? edges = null)
     {
         var nodes = SketchNodes.NodesOf(sketch);
         var names = SketchNodes.Names(sketch);
@@ -83,10 +95,71 @@ public sealed partial class SketchInput
                 return (null, problem, node.Id);
             }
 
-            items.Add(item!.Kind == SketchReferences.Kind ? item with { Projected = SketchReferences.Projection.From(references?.Invoke(node.Id)) } : item);
+            if (item!.Kind == ModelEdges.Kind && edges is not null)
+            {
+                var (now, then) = (ModelEdges.Projection.From(edges(node.Id)), ModelEdges.Projection.Stored(node));
+                item = item with
+                {
+                    Projected = now, Stored = then,
+                    Swapped = now is { Shape: "line" } && then is { Shape: "line" } &&
+                              (now.Points[1].X - now.Points[0].X) * (then.Points[1].X - then.Points[0].X) + (now.Points[1].Y - now.Points[0].Y) * (then.Points[1].Y - then.Points[0].Y) < 0,
+                };
+            }
+
+            items.Add(item);
         }
 
-        return (new SketchInput(Ids(items)), null, null);
+        items = Ids(items);
+        if (edges is null)
+        {
+            return (new SketchInput(items), null, null);
+        }
+
+        // A model edge the model can't give, that nothing is held to, is said on itself and left out of the solve (C20).
+        items = [.. items.Where(i => i.Kind != ModelEdges.Kind || i.Projected is not null || HeldTo(items, i.Id))];
+        return (new SketchInput([.. ModelEdgeFollowing.Carry(items).Select((i, k) => ReferenceEquals(i, items[k]) ? i : i with { Drawn = items[k].Points })]), null, null);
+    }
+
+    /// <summary>Whether anything in the sketch is held to an entity, or to one of its points: a constraint or dimension
+    /// that names it.</summary>
+    public static bool HeldTo(IEnumerable<Item> items, string id) =>
+        items.Any(i => !i.IsEntity && i.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal)));
+
+    /// <summary>A sketch solved as the evaluator and the view both solve it: built, solved, and its sides kept (or said).</summary>
+    /// <param name="Sketch">What was solved; null if it couldn't be built.</param>
+    /// <param name="Refused">Why it couldn't be built, and which node.</param>
+    /// <param name="Solved">The solve.</param>
+    /// <param name="Sides">A warning for each point that went to the other side of a model edge and couldn't be put back.</param>
+    public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Sides);
+
+    /// <summary>
+    /// The sketch built and solved; then, where a point a constraint or dimension relates to a model edge's line is now on
+    /// its other side from where the drawing had it, solved once more from that solution with the geometry put back on
+    /// its side, kept if that keeps more sides, and a warning for each side still lost (<see cref="ModelEdgeFollowing"/>).
+    /// </summary>
+    public Solving Solve(IReadOnlyDictionary<string, Value> values)
+    {
+        var (sketch, refused) = Build(values);
+        if (sketch is null)
+        {
+            return new Solving(null, refused, null, []);
+        }
+
+        var solved = sketch.Solve();
+        if (!solved.TryGetValue(out var solution))
+        {
+            return new Solving(sketch, null, solved, []);
+        }
+
+        var lost = ModelEdgeFollowing.Sides(Items, solution);
+        if (lost.Count > 0 && new SketchInput(ModelEdgeFollowing.PutBack(Items, solution, lost)) is var again &&
+            again.Build(values) is ({ } retried, null) && retried.Solve() is var second && second.TryGetValue(out var other) &&
+            ModelEdgeFollowing.Sides(Items, other) is var still && still.Count < lost.Count)
+        {
+            (sketch, solved, lost) = (retried, second, still);
+        }
+
+        return new Solving(sketch, null, solved, [.. lost.Select(ModelEdgeFollowing.Warning)]);
     }
 
     // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else by the name of
@@ -280,7 +353,7 @@ public sealed partial class SketchInput
             case "line": return (s.Line(id, Point(p[0]), Point(p[1])), null);
             case "circle": return (s.Circle(id, Point(p[0]), Number(item.Radius!)!.Number), null);
             case "arc": return (s.Arc(id, Point(p[0]), Point(p[1]), Point(p[2])), null);
-            case SketchReferences.Kind:
+            case ModelEdges.Kind:
                 // Where the model puts its edge, held there: Kerf's reference geometry, which the solve never moves.
                 return item.Projected is { } projected
                     ? (projected.AddTo(s, id), null)

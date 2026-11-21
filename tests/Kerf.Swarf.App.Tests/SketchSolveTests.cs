@@ -324,7 +324,7 @@ public sealed partial class SketchSolveTests
                         : Of(results, argument!) ?? throw new Xunit.Sdk.XunitException($"{name}: the value of a dimension in {sketch.Name} wasn't worked out.");
                 }
 
-                var references = SketchNodes.NodesOf(sketch).Where(SketchReferences.Is)
+                var references = SketchNodes.NodesOf(sketch).Where(ModelEdges.Is)
                     .ToDictionary(n => n.Id, n => results.GetValueOrDefault(n.Id) ?? throw new Xunit.Sdk.XunitException($"{name}: a reference wasn't worked out."));
                 cases.Add(new Case($"{name}: {sketch.Name ?? $"sketch {k}"}", graph, sketch, given, references));
             }

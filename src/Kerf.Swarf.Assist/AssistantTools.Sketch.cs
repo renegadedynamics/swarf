@@ -43,12 +43,12 @@ public sealed partial class AssistantTools
                 var state = view.Entities.FirstOrDefault(x => x.Id == e.Id);
                 var free = state is { Free.Count: > 0 } ? $"  free: {string.Join(", ", state.Free)}" : "";
                 var construction = state?.Construction == true ? " (construction)" : "";
-                // A reference (F11b): the edge of the model it is, by its selector, which the drawing's text doesn't carry.
-                var referred = state?.Kind == Core.Sketching.SketchReferences.Kind && ids.TryGetValue(e.Id, out var referenceNode) &&
-                               Graph.Find(referenceNode)?.Node.Arguments.GetValueOrDefault(Core.Sketching.SketchReferences.Of) is Selector edge
-                    ? $" (a reference to an edge of the model, held where it is: {Selectors.Written(Graph, referenceNode, edge)})"
+                // A model edge (F11b): the edge of the model it is, by its selector, which the drawing's text doesn't carry.
+                var modelEdge = state?.Kind == Core.Sketching.ModelEdges.Kind && ids.TryGetValue(e.Id, out var edgeNode) &&
+                                Graph.Find(edgeNode)?.Node.Arguments.GetValueOrDefault(Core.Sketching.ModelEdges.Of) is Selector edge
+                    ? $" (a model edge, held where the model puts it: {Selectors.Written(Graph, edgeNode, edge)})"
                     : "";
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{referred}{free}");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{modelEdge}{free}");
             }
 
             text.AppendLine("Constraints and dimensions (id: line):");

@@ -72,10 +72,10 @@ public static class CSharpExport
             code.Append(GroupPlaceCode);
         }
 
-        // A sketch's references to the model's edges (F11b), only where the code has one.
+        // A sketch's model edges (F11b), only where the code has one.
         if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
         {
-            code.Append(Sketching.SketchReferences.CSharpHelper);
+            code.Append(Sketching.ModelEdges.CSharpHelper);
         }
 
         // Swarf's own selector steps (D5), only where the code calls one.
@@ -588,24 +588,24 @@ public static class CSharpExport
                     _ => null, // a face, a node, a plane moved: put where it is worked out to be
                 };
 
-                // Each reference's edge (F11b), as the evaluator takes it: its selector's one edge, in the sketch's own
+                // Each model edge's edge (F11b), as the evaluator takes it: its selector's one edge, in the sketch's own
                 // coordinates, for Kerf's Project.
                 var edges = new Dictionary<string, string>(StringComparer.Ordinal);
                 var names = Sketching.SketchNodes.Names(node);
                 for (var i = 0; i < inside.Count; i++)
                 {
-                    if (!Sketching.SketchReferences.Is(inside[i]))
+                    if (!Sketching.ModelEdges.Is(inside[i]))
                     {
                         continue;
                     }
 
-                    var reference = Operations.Registry.Default.Find(inside[i].Operation)!;
-                    var selected = Argument(reference, reference.Parameter(Sketching.SketchReferences.Of)!, inside[i].Arguments, context with { Owners = ownerAsSeed }, inside, i, where);
+                    var modelEdge = Operations.Registry.Default.Find(inside[i].Operation)!;
+                    var selected = Argument(modelEdge, modelEdge.Parameter(Sketching.ModelEdges.Of)!, inside[i].Arguments, context with { Owners = ownerAsSeed }, inside, i, where);
                     var items = Items(selected);
                     edges[names[inside[i].Id]] = literal is PlaneValue { Key: "XY" } ? $"SketchEdge({items})" : $"SketchEdge({items}, {Wrapped(plane)})";
                 }
 
-                string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no reference called {name}.");
+                string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no model edge called {name}.");
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
                 if (drawing.Lines.Count == 0)

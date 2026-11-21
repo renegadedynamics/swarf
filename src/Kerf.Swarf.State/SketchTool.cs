@@ -55,7 +55,7 @@ public enum SketchTool
     /// <summary>A click near a line's or an arc's end carries it on to the next thing it meets, joined there.</summary>
     Extend,
 
-    /// <summary>A click on an edge of the model shown behind the sketch refers to it (F11b): a reference the sketch's
-    /// geometry is held to; on a face, to each edge round it.</summary>
-    Reference,
+    /// <summary>A click on an edge of the model shown behind the sketch makes a model edge of it (F11b): the edge seen on the
+    /// sketch's plane, for its geometry to be held to; on a face, one for each edge round its outside.</summary>
+    ModelEdge,
 }

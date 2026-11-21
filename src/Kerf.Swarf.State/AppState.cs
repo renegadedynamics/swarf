@@ -52,7 +52,7 @@ public sealed record ViewOptions
     public bool Operands { get; init; } = true;
 
     /// <summary>Whether sketch mode shows the model behind the sketch, ghosted (the roadmap's "Drawing in context", F11b):
-    /// the solid the sketch is on and the ones it refers to, to see and to pick edges of.</summary>
+    /// the solid the sketch is on and those its model edges are of, to see and to pick edges of.</summary>
     public bool ModelBehindSketch { get; init; } = true;
 
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>

@@ -318,7 +318,7 @@ public sealed class EditSweepTests
             .WithArgument("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()")).WithName("boss");
         // A reference to the plate's left top edge (F11b), a selector of the plate inside the sketch, which every edit
         // that walks references must reach: held to nothing, so the slot is as it was.
-        boss = Core.Sketching.SketchReferences.Add(boss, Sel.Edges(Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+        boss = Core.Sketching.ModelEdges.Add(boss, Sel.Edges(Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
         var raised = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(3)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(plate))).WithName("raised");
         var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
         var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");

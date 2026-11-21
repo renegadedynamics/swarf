@@ -99,7 +99,7 @@ public static partial class SketchCommands
             var meeting = Points(view).Where(p => Distance(p.At, where) <= ConstrainedSketch.Tolerance * 10 && p.Reference.Contains('.', StringComparison.Ordinal) &&
                                                   !p.Reference.EndsWith(".center", StringComparison.Ordinal))
                                       .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal)
-                                      // An edge of the model the sketch refers to (F11b) is the model's: never a side to round.
+                                      // A model edge (F11b) is the model's: never a side to round.
                                       .Where(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { IsReference: true }).ToList();
             // What ends here that's drawn, not construction: a construction line ending at a corner (one a fillet added,
             // the line as it was; a centreline) is a helper, not a side to round. Only where nothing else ends here are

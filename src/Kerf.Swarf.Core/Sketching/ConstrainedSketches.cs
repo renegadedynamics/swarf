@@ -43,14 +43,14 @@ public static class ConstrainedSketches
                                                    "that aren't construction either."));
         }
 
-        var (sketch, refused) = input.Build(values);
+        // Solved keeping each piece of geometry on its side of the model edges it is held to (C20), or saying so.
+        var (sketch, refused, solved, sides) = input.Solve(values);
         if (sketch is null)
         {
             return new(new ErrorValue("swarf.drawing", refused!.Problem) { Detail = refused.Detail }, Refused: refused);
         }
 
-        var solved = sketch.Solve();
-        if (!solved.TryGetValue(out var solution))
+        if (!solved!.TryGetValue(out var solution))
         {
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
@@ -58,7 +58,7 @@ public static class ConstrainedSketches
             return new(ErrorValue.From(solved) with { Where = named }, at, Failed: true);
         }
 
-        var warnings = new List<Notice>();
+        var warnings = new List<Notice>(sides);
         warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
         if (!solution.IsFullyConstrained)
         {

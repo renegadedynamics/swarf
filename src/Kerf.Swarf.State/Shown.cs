@@ -34,7 +34,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     public static Shown? For(AppState s) => Behind(s, Focused(s, Plain(s)));
 
     /// <summary>In sketch mode, the sketch with the model behind it (F11b), unless the maker hid it: the solid it is drawn
-    /// on and those it refers to, ghosted, as the others are shown round a focused shape.</summary>
+    /// on and those its model edges are of, ghosted, as the others are shown round a focused shape.</summary>
     private static Shown? Behind(AppState s, Shown? shown) =>
         s.Sketching is { } m && s.View.ModelBehindSketch && shown is { IsWhole: false, FocusedAmong: null } && shown.Node == m.Node &&
         SketchCommands.Behind(s, m.Node) is { Count: > 0 } behind

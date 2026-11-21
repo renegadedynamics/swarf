@@ -164,6 +164,9 @@ internal static class GraphCheck
         private string? _sketch;
         private bool _constraint;
 
+        // The ids of the nodes of the sketch's block being checked.
+        private IReadOnlySet<string> _inSketch = new HashSet<string>(StringComparer.Ordinal);
+
         /// <param name="nodes">The nodes of one block.</param>
         /// <param name="prefix">Where the block is, for messages.</param>
         /// <param name="inSketch">Whether the block is a sketch's.</param>
@@ -207,13 +210,13 @@ internal static class GraphCheck
                                                  $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
                 }
 
-                // A reference to an edge of the model (F11b) is of a shape before the sketch: never the sketch it is in,
-                // whose result it is part of, nor anything in it, which has no edges of the model.
-                if (inSketch && SketchReferences.Is(node) && node.Arguments.GetValueOrDefault(SketchReferences.Of) is { } edge &&
-                    Root(edge is Selector s ? s.Of : edge) is { } root && (root == _sketch || nodes.Any(n => n.Id.Value == root)))
+                // A model edge (F11b) has one spelling of "no edge chosen yet", as every selector has: its "of" is there, and is a
+                // selector, whose rule may be unset. A bare node, or nothing, would be two more ways of saying the same.
+                if (inSketch && ModelEdges.Is(node) && node.Arguments.GetValueOrDefault(ModelEdges.Of) is not Selector)
                 {
-                    throw new GraphFileException($"{Places.Argument(where, SketchReferences.Of)}: a reference refers to an edge of a shape before the sketch, " +
-                                                 $"and {(root == _sketch ? "this is the sketch itself" : $"{Named(root)} is in the sketch")}.");
+                    throw new GraphFileException($"{Places.Argument(where, ModelEdges.Of)}: a model edge holds a selector of one edge of a shape before the " +
+                                                 $"sketch ({{\"select\": \"edges\", \"of\": …, \"steps\": …, \"expect\": …}}), with \"steps\": \"unset\" while no edge " +
+                                                 $"is chosen yet; {(node.Arguments.ContainsKey(ModelEdges.Of) ? "this isn't one" : "it has none")}.");
                 }
 
                 (_visible, _loops) = (above, scope.Loops);
@@ -237,17 +240,18 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
-                    var outer = _sketch;
+                    var (outer, outerNodes) = (_sketch, _inSketch);
                     _sketch = operation.Id == Flow.Sketch ? node.Id.Value : null;
+                    _inSketch = operation.Id == Flow.Sketch ? block.Nodes.Select(b => b.Id.Value).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
                     Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside);
-                    _sketch = outer;
+                    (_sketch, _inSketch) = (outer, outerNodes);
                 }
 
                 above.Add(node.Id.Value);
             }
         }
 
-        // The node an argument refers to, through a path to its root; null for anything else.
+        // The node a selector's shape refers to, through a path to its root; null for anything else.
         private static string? Root(Argument argument) => argument switch
         {
             NodeReference r => r.Node.Value,
@@ -498,6 +502,15 @@ internal static class GraphCheck
             if (selector.Of is not (NodeReference or PathReference or Input or Missing))
             {
                 throw new GraphFileException($"{of}: a selector selects of another node's result, by reference, not of a value written in.");
+            }
+
+            // In a sketch's block, a selector (at any depth: a model edge's, or one an "of" step takes) selects of a shape
+            // before the sketch: never the sketch, whose result it would be part of, nor a node in it, which has no edges
+            // or faces of the model. Each selector inside another comes through here, so none is passed over.
+            if (_sketch is not null && Root(selector.Of) is { } root && (root == _sketch || _inSketch.Contains(root)))
+            {
+                throw new GraphFileException($"{of}: in a sketch, a selector selects of a shape before the sketch, and " +
+                                             $"{(root == _sketch ? "this is the sketch itself" : $"{Named(root)} is in the sketch")}.");
             }
 
             Argument(selector.Of, null, of, builtIn, inSketch: false, inputs);
