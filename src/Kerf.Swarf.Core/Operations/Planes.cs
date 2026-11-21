@@ -278,21 +278,32 @@ public static class Planes
     /// open curve beside them is never turned), each by its extent across the axis in the plane; touching the axis is
     /// fine. False for an axis not in the plane, or a sketch whose plane isn't known.
     /// </summary>
-    public static bool Crosses(Axis axis, SketchValue sketch)
+    public static bool Crosses(Axis axis, SketchValue sketch) => Across(axis, sketch).Any(x => x.Min < -Touching && x.Max > Touching);
+
+    /// <summary>
+    /// Whether a sketch has faces on both sides of an axis in its plane (each to one side, but not all the same side): turned
+    /// more than half a turn, they sweep through each other. False for an axis not in the plane, or a plane not known.
+    /// </summary>
+    public static bool BothSides(Axis axis, SketchValue sketch) =>
+        Across(axis, sketch) is var spans && spans.Any(x => x.Min < -Touching) && spans.Any(x => x.Max > Touching);
+
+    // How near the axis a face may come and still be taken as touching it, in millimetres.
+    private const double Touching = 1e-5;
+
+    // Each face's extent across an axis in the sketch's plane: the sketch seen from a frame on the axis, its X across the
+    // axis within the plane. None for an axis not in the plane, or a sketch whose plane isn't known.
+    private static IReadOnlyList<(double Min, double Max)> Across(Axis axis, SketchValue sketch)
     {
         if (sketch.Frame is not { } plane || !InPlane(axis, plane))
         {
-            return false;
+            return [];
         }
 
-        // The sketch seen from a frame on the axis, its X across the axis within the plane: a face crosses the axis if it
-        // reaches both sides of x = 0.
         var n = plane.ZDir;
         var d = axis.Direction;
         var across = new Vector3D(d.Y * n.Z - d.Z * n.Y, d.Z * n.X - d.X * n.Z, d.X * n.Y - d.Y * n.X);
         var onAxis = new Location(new Plane(axis.Position, across, new Vector3D(n.X, n.Y, n.Z))).Inverse() * sketch.Sketch;
-        const double touching = 1e-5;
-        return onAxis.Faces().Any(f => ((Shape)f).Bounds() is var box && box.Min.X < -touching && box.Max.X > touching);
+        return [.. onAxis.Faces().Select(f => ((Shape)f).Bounds() is var box ? (box.Min.X, box.Max.X) : default)];
     }
 
     /// <summary>

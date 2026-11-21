@@ -60,7 +60,7 @@ public sealed class NewAfterSketchTests
     // The planes the review tried: each with what comes before the sketch (a box for a face of it, turned for a slant).
     public static TheoryData<string> Planes() => ["XY", "XZ", "YZ", "XY + 15", "top", "bottom", "slant"];
 
-    private static async Task<(AppState State, Value Result)> Revolved(string plane, string? drawing)
+    private static async Task<(AppState State, Value Result)> Revolved(string plane, string? drawing, double angle = 360)
     {
         var s = AppState.Empty;
         NodeId? solid = null;
@@ -95,6 +95,7 @@ public sealed class NewAfterSketchTests
         s = Commands.AddNode(await Shown(s), Registry, "op.revolve");
         // The revolution alone, to measure it: a new Revolve on a face joins the solid the face is of.
         s = Commands.SetArgument(s, s.Selected!.Value, "result", new Literal(new ChoiceValue("new")));
+        s = angle == 360 ? s : Commands.SetArgument(s, s.Selected!.Value, "angle", new Literal(new NumberValue(angle, Dimension.Angle)));
         var results = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
         return (s, results[s.Selected!.Value]);
     }
@@ -177,6 +178,59 @@ public sealed class NewAfterSketchTests
         {
             var (_, across) = await Revolved(plane, AcrossY);
             Assert.Contains(": X, which lies in the sketch's plane", Assert.IsType<ErrorValue>(across).Try, StringComparison.Ordinal);
+        }
+    }
+
+    // Two squares, one each side of the sketch's Y: as mirror images (x from 10 to 20 and from -20 to -10, y from 5 to 15),
+    // or not (the left one x from -14 to -6, y from 0 to 8).
+    private static string TwoSides(bool mirrored)
+    {
+        var (x0, x1, y0, y1) = mirrored ? (-20, -10, 5, 15) : (-14, -6, 0, 8);
+        return Beside + "\n" + $"""
+            line b1 ({x0}, {y0}) ({x1}, {y0})
+            line b2 ({x1}, {y0}) ({x1}, {y1})
+            line b3 ({x1}, {y1}) ({x0}, {y1})
+            line b4 ({x0}, {y1}) ({x0}, {y0})
+            coincident b1.end b2.start
+            coincident b2.end b3.start
+            coincident b3.end b4.start
+            coincident b4.end b1.start
+            """;
+    }
+
+    // The two squares' revolutions over an angle, worked by hand: each a share of the ring it sweeps all the way round.
+    private static double BothTurned(bool mirrored, double angle) =>
+        (Ring + (mirrored ? Ring : Math.PI * (14 * 14 - 6 * 6) * 8)) * angle / 360;
+
+    [Theory]
+    [InlineData("XY", true)]
+    [InlineData("XY", false)]
+    [InlineData("XZ", true)]
+    [InlineData("XZ", false)]
+    [InlineData("top", true)]
+    [InlineData("top", false)]
+    public async Task Faces_on_both_sides_of_the_axis_turned_past_half_a_turn_sweep_through_each_other_and_are_refused(string plane, bool mirrored)
+    {
+        // More than half a turn: each sweeps through the other (a full turn gave two coincident rings, twice the volume,
+        // shown as right).
+        foreach (var angle in new[] { 360.0, 270.0 })
+        {
+            var (_, result) = await Revolved(plane, TwoSides(mirrored), angle);
+            var error = Assert.IsType<ErrorValue>(result);
+            Assert.Equal(BuiltIn.AxisBothSides, error.Code);
+            Assert.StartsWith("The sketch has faces on both sides of the Axis, ", error.Message, StringComparison.Ordinal);
+            Assert.EndsWith(": turned more than half a turn, they sweep through each other.", error.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Keep the faces to one side of the axis, turn half a turn (180°) or less, or choose another Axis", error.Try, StringComparison.Ordinal);
+        }
+
+        // Half a turn or less: the two sides sweep apart, two solids of the right volumes, and nothing is said.
+        foreach (var angle in new[] { 180.0, 90.0 })
+        {
+            var (_, result) = await Revolved(plane, TwoSides(mirrored), angle);
+            var part = Assert.IsType<PartValue>(result);
+            Assert.Equal(BothTurned(mirrored, angle), part.Part.Volume, 3);
+            Assert.Equal(2, part.Part.Solids().Count);
+            Assert.Empty(part.Warnings);
         }
     }
 

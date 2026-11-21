@@ -2570,7 +2570,9 @@ nothing says so, and a new node works with its defaults or says what it needs.**
   `swarf.axis-slant`. **Where the sketch's faces cross the axis, the node says so before Kerf is asked,** for any axis
   in the sketch's plane (`swarf.axis-crosses`: "The sketch crosses the Axis, Y: a shape can only be turned about an
   axis it lies to one side of.", with the axes in its plane that it lies beside, by name), judged on the faces alone,
-  never a point or an open curve; touching is fine. An axis square to the plane stays `swarf.no-volume` ("The Axis,
+  never a point or an open curve; touching is fine. **Faces on both sides of the axis, turned more than half a turn,
+  sweep through each other** and are an error too (`swarf.axis-both-sides`, the re-review: a full turn gave two coincident
+  rings, twice the volume, shown as right); at half a turn or less they sweep apart, and stand. An axis square to the plane stays `swarf.no-volume` ("The Axis,
   Z, is square to the sketch's plane (XY), …"), naming the plane only where it has a name the inspector shows. The
   parameter's default, and so what a file without the argument means, is unchanged; a new node's file holds its axis.
 - **A Hole's messages use the words on screen and a way that works:** the target (not "the solid"), At, and, for a

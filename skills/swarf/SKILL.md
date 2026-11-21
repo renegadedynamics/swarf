@@ -274,7 +274,8 @@ radius left = 8 mm                            # or a value written here
   Mirror onto itself (`swarf.mirror-same`), a pattern of Count 1, which makes no copies (`swarf.pattern-one`), and one
   whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
   nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a
-  sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`); an axis at a slant to the sketch's plane warns
+  sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`), or lie on both sides of it with a turn past 180°
+  (`swarf.axis-both-sides`); an axis at a slant to the sketch's plane warns
   (`swarf.axis-slant`). An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),

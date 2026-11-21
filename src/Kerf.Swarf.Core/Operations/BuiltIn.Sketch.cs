@@ -456,6 +456,9 @@ public static partial class BuiltIn
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>
     public const string AxisCrosses = "swarf.axis-crosses";
 
+    /// <summary>The error of a revolve whose sketch has faces on both sides of its axis, turned past half a turn.</summary>
+    public const string AxisBothSides = "swarf.axis-both-sides";
+
     /// <summary>The warning of a revolve whose axis is at a slant to its sketch's plane.</summary>
     public const string AxisAtASlant = "swarf.axis-slant";
 
@@ -482,10 +485,21 @@ public static partial class BuiltIn
             };
         }
 
-        return Planes.Crosses(axis, sketch)
-            ? new ErrorValue(AxisCrosses, $"The sketch crosses the Axis, {named}: a shape can only be turned about an axis it lies to one side of.")
+        if (Planes.Crosses(axis, sketch))
+        {
+            return new ErrorValue(AxisCrosses, $"The sketch crosses the Axis, {named}: a shape can only be turned about an axis it lies to one side of.")
             {
                 Try = "Move the sketch to one side of the axis (touching it is fine), or " + ChooseAnother(sketch, plane, axis, lower: true),
+            };
+        }
+
+        // Faces either side, each to one side of the axis: turned more than half a turn, each sweeps through the other
+        // (a full turn gave two coincident rings, twice the volume, shown as right). At half a turn or less they sweep
+        // apart, and stand.
+        return Math.Abs(i.Number("angle")) > 180 && Planes.BothSides(axis, sketch)
+            ? new ErrorValue(AxisBothSides, $"The sketch has faces on both sides of the Axis, {named}: turned more than half a turn, they sweep through each other.")
+            {
+                Try = "Keep the faces to one side of the axis, turn half a turn (180°) or less, or " + ChooseAnother(sketch, plane, axis, lower: true),
             }
             : null;
     }
@@ -515,7 +529,7 @@ public static partial class BuiltIn
     {
         var start = lower ? "choose another Axis in the inspector" : "Choose another Axis in the inspector";
         var now = Planes.Describe(current, NumberUnit.Millimetre);
-        var beside = Planes.StandardAxesIn(plane).Where(k => k != now && !Planes.Crosses(AxisValue.Named(k)!.Axis, sketch)).ToList();
+        var beside = Planes.StandardAxesIn(plane).Where(k => k != now && AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch)).ToList();
         if (beside.Count > 0)
         {
             return $"{start}: {string.Join(" or ", beside)}, which {(beside.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side.";
