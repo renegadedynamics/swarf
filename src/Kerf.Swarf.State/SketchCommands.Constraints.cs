@@ -738,7 +738,7 @@ public static partial class SketchCommands
         var (edited, problem) = Redrawn(s, node, change);
         if (edited is null)
         {
-            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(problem!, Problem: true) } } : s;
+            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(problem!, Problem: true) } } : s with { Refusal = problem };
         }
 
         return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);

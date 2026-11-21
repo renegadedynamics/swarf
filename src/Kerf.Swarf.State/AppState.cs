@@ -115,6 +115,16 @@ public sealed record AppState
 
     public bool Evaluating { get; init; }
 
+    /// <summary>The results of the last evaluation that finished, and the graph they are of: kept while the next is worked
+    /// out, so that what a later edit leaves unchanged (a sketch's model edges, while nothing above the sketch has changed) is
+    /// still known (<see cref="SketchCommands.Known"/>). Never shown as a node's result: <see cref="ResultOf"/> is only ever
+    /// of <see cref="Graph"/>. Not undone.</summary>
+    public (Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)? Settled { get; init; }
+
+    /// <summary>Why the command just run made no change where it refused one, in words for the maker: the store says it
+    /// (<see cref="AppStore.Refused"/>) and drops it, and an assistant's tool replies with it. Never kept in a state.</summary>
+    public string? Refusal { get; init; }
+
     /// <summary>What the last edit that changed something besides its own node changed (D2 of docs/format-4.md): the
     /// inputs that now use an added step, what a delete handed on or left missing, what a block's owner now gives. Said
     /// to the maker, its rows marked, and each change able to be put back while that input is as it left it. It stays

@@ -200,22 +200,22 @@ public static partial class SketchCommands
     /// <summary>
     /// <b>The one way an edit writes a sketch's stored positions</b> (D11, C20): the sketch's snapshot (every geometry's
     /// position and every model edge's place, the sketch as it was last drawn, solved against the model as it then was) is
-    /// first brought up to date whole, from the solve the view shows (<see cref="Snapshot"/>), and then
-    /// <paramref name="change"/> is made to it, given Kerf's id for each node. So no edit can leave the snapshot half new and
-    /// half old: sketch mode's, the assistants', the inspector's, all come through here.
+    /// first brought up to date whole (<see cref="Snapshot"/>), and then <paramref name="change"/> is made to it, given
+    /// Kerf's id for each node. So no edit can leave the snapshot half new and half old: sketch mode's, the assistants', the
+    /// inspector's, all come through here.
     /// <para>
     /// A change that writes no stored position (taking a node away, a dimension's value, a label, construction) is made as
-    /// it is. One that writes some, where that solve isn't there to bring the snapshot up to date (the model still being
-    /// worked out; the sketch not solving), is made only if the snapshot as stored is already of the model as it is now
-    /// (every model edge with a place stored is where the model now puts it); else nothing is written and why is given. A
-    /// sketch with no model edge has no snapshot to keep in step: its edits are made as they are.
+    /// it is. A sketch with no model edge has no snapshot to keep in step: its edits are made as they are. Otherwise the
+    /// edit is refused only where where its model edges are isn't known: the model above the sketch is still being worked
+    /// out (<see cref="StillWorkedOut"/>). A sketch that doesn't solve against the model as it now is never refuses an
+    /// edit: its snapshot becomes what the maker is shown, the drawing as stored with the model edges where they now are.
     /// </para>
     /// </summary>
     public static (Node? Sketch, string? Problem) Redrawn(AppState s, NodeId sketch, Func<Node, IReadOnlyDictionary<string, NodeId>, Node> change)
     {
         if (s.Graph.Find(sketch) is not { Node: var node })
         {
-            return (null, "That sketch is no longer in the graph.");
+            return (null, "Nothing was changed: that sketch is no longer in the graph.");
         }
 
         var edited = change(node, SketchText.Ids(s.Graph, node));
@@ -224,32 +224,20 @@ public static partial class SketchCommands
             return (edited, null);
         }
 
-        if (Snapshot(s, sketch) is { } current)
-        {
-            return (change(current, SketchText.Ids(s.Graph, current)), null);
-        }
-
-        if (InStep(s, node))
-        {
-            return (edited, null);
-        }
-
-        var waiting = !ReferenceEquals(s.ResultsOf, s.Graph) || SketchNodes.NodesOf(node).Where(ModelEdges.Is).Any(e => !s.Results.ContainsKey(e.Id));
-        return (null, waiting
-            ? "Nothing was changed: the model is still being worked out, so where the sketch's model edges are now isn't known yet, and the drawing " +
-              "can't be stored beside them. Try again in a moment."
-            : "Nothing was changed: the sketch doesn't solve against the model as it now is, so its drawing can't be brought up to date with its model " +
-              "edges, and a change stored beside an old drawing would be followed wrongly. Take away what is in conflict first, then draw.");
+        return Snapshot(s, sketch) is { } current ? (change(current, SketchText.Ids(s.Graph, current)), null) : (null, StillWorkedOut);
     }
 
+    /// <summary>Why an edit that writes a sketch's positions is refused, where it is: where its model edges are isn't known,
+    /// because the model above the sketch is still being worked out after a change there.</summary>
+    public const string StillWorkedOut = "Nothing was changed: the model above the sketch is still being worked out after a change there, so where the sketch's " +
+                                         "model edges now are isn't known yet, and the drawing can't be stored beside them. Try again in a moment.";
+
     /// <summary>
-    /// The sketch with its snapshot brought up to date: every entity where the solve the view shows puts it, and every model
-    /// edge where that solve had it (<see cref="SketchNodes.WithPositions"/>, the one writer of either); null where that
-    /// solve isn't there: a model edge whose result isn't known yet, or a sketch that can't be built or doesn't solve. The
-    /// view's solve is of the results the view has, which may be of the graph before the last edit: what the maker sees
-    /// and clicks on, and one moment, model edges and drawing alike. A model edge just made, whose result isn't known yet,
-    /// keeps the place it was made with, which is of that same moment (the shape the view showed), so long as nothing is held
-    /// to it yet.
+    /// The sketch with its snapshot brought up to date: every model edge where the model now puts it (<see cref="Known"/>),
+    /// and every entity where the sketch solves to against those, as the view shows it (<see cref="SketchNodes.WithPositions"/>,
+    /// the one writer of either); where the sketch doesn't solve so, or can't be built, the drawing as stored, with the model
+    /// edges where they now are, which is what the maker is shown: the moment they are editing. Null only where a model
+    /// edge's place isn't known (<see cref="Known"/>).
     /// </summary>
     public static Node? Snapshot(AppState s, NodeId sketch)
     {
@@ -258,18 +246,135 @@ public static partial class SketchCommands
             return null;
         }
 
+        var edges = new Dictionary<NodeId, Value>();
+        foreach (var edge in SketchNodes.NodesOf(node).Where(ModelEdges.Is))
+        {
+            if (Known(s, node, edge) is not { } known)
+            {
+                return null;
+            }
+
+            edges[edge.Id] = known;
+        }
+
         var ids = SketchText.Ids(s.Graph, node);
-        var input = SketchInput.Of(node).Input;
-        var pending = SketchNodes.NodesOf(node).Where(e => ModelEdges.Is(e) && !s.Results.ContainsKey(e.Id)).ToList();
-        if (input is null || pending.Any(e => ModelEdges.Projection.Stored(e) is null || ids.FirstOrDefault(kv => kv.Value == e.Id).Key is not { } id || SketchInput.HeldTo(input.Items, id)) ||
-            SketchView.Of(s, sketch) is not { Failed: false } view)
+        var seen = Seen(s);
+        if (SketchInput.Of(node, SketchText.Writer(s.Graph), edges.GetValueOrDefault).Input is { } input &&
+            input.Solve(SketchText.Values(seen, node)) is { Sketch: not null, Solved: { } solved } && solved.TryGetValue(out var solution))
+        {
+            return SketchNodes.WithPositions(node, solution, ids);
+        }
+
+        // Not solving against the model as it now is: the drawing as stored, the model edges where they now are.
+        return SketchNodes.NodesOf(node).Where(ModelEdges.Is).Aggregate(node, (k, edge) => SketchNodes.With(k, edge.Id, e => Placed(e, edges[e.Id])));
+    }
+
+    // A model edge with its place stored as the model now has it (none, where the model can't give one).
+    private static Node Placed(Node edge, Value now)
+    {
+        var cleared = edge with { Arguments = ModelEdges.StoredArguments.Aggregate(edge.Arguments, (a, name) => a.Remove(name)) };
+        return ModelEdges.Projection.From(now) is { } place ? place.Arguments().Aggregate(cleared, (n, a) => n.WithArgument(a.Name, a.Value)) : cleared;
+    }
+
+    /// <summary>
+    /// Where a model edge now is, as its result gives it: the results of this very graph; or, while they are being worked
+    /// out, the last that were (<see cref="AppState.Settled"/>), where nothing its place depends on has changed since: its
+    /// selector, the shape that is of and all that shape depends on, and the sketch's plane. Not the sketch's own nodes, so
+    /// an edit to the sketch, which starts the model being worked out again, doesn't make its model edges unknown. A model
+    /// edge made since those results (sketch mode's pick) is where its stored place says, which was taken from the shape the
+    /// maker clicked. Null where it isn't known: the model above the sketch is truly still being worked out.
+    /// </summary>
+    public static Value? Known(AppState s, Node sketch, Node edge)
+    {
+        if (s.ResultOf(edge.Id) is { } now)
+        {
+            return now;
+        }
+
+        if (s.Settled is not { } settled)
+        {
+            // Nothing worked out yet to judge by: a model edge just made, that nothing is held to, is where it was made.
+            return ModelEdges.Projection.Stored(edge) is { } made && SketchInput.Of(sketch).Input is { } input &&
+                   SketchText.Ids(s.Graph, sketch).FirstOrDefault(kv => kv.Value == edge.Id).Key is { } id && !SketchInput.HeldTo(input.Items, id)
+                ? made.Value() : null;
+        }
+
+        if (!Unchanged(settled.Graph, s.Graph, sketch, edge))
         {
             return null;
         }
 
-        var current = SketchNodes.WithPositions(node, view.Solution, ids);
-        return pending.Aggregate(current, (k, made) => SketchNodes.With(k, made.Id, _ => made));
+        return settled.Results.TryGetValue(edge.Id, out var then) ? then
+            : settled.Graph.Find(edge.Id) is null && ModelEdges.Projection.Stored(edge) is { } picked ? picked.Value()
+            : null;
     }
+
+    // Whether a model edge's place can't have changed between two graphs: its selector and the sketch's plane are as they
+    // were, and so is every node they use, through and through, and the graph's settings, functions and tables.
+    private static bool Unchanged(Graph before, Graph after, Node sketch, Node edge)
+    {
+        if (before.Find(sketch.Id) is not { Node: var was } || !Equals(was.Arguments.GetValueOrDefault("plane"), sketch.Arguments.GetValueOrDefault("plane")) ||
+            before.Find(edge.Id) is { Node: var old } && !Equals(old.Arguments.GetValueOrDefault(ModelEdges.Of), edge.Arguments.GetValueOrDefault(ModelEdges.Of)) ||
+            !Equals(before.Settings, after.Settings) || !Same(before.Functions, after.Functions) || !Same(before.Tables, after.Tables))
+        {
+            return false;
+        }
+
+        var uses = new Dependencies(after);
+        var seen = new HashSet<NodeId>();
+        var next = new Stack<NodeId>();
+        foreach (var argument in new[] { edge.Arguments.GetValueOrDefault(ModelEdges.Of), sketch.Arguments.GetValueOrDefault("plane") })
+        {
+            foreach (var id in Used(argument))
+            {
+                next.Push(id);
+            }
+        }
+
+        while (next.Count > 0)
+        {
+            var id = next.Pop();
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            if (after.Find(id) is not { Node: var now } || before.Find(id) is not { Node: var then } || !(ReferenceEquals(now, then) || Equals(now, then)))
+            {
+                return false;
+            }
+
+            foreach (var used in uses.Uses(id))
+            {
+                next.Push(used);
+            }
+        }
+
+        return true;
+
+        static bool Same<T>(IEnumerable<T> a, IEnumerable<T> b) => ReferenceEquals(a, b) || a.SequenceEqual(b);
+    }
+
+    // The nodes an argument refers to, as a node's uses are counted (Dependencies).
+    private static IEnumerable<NodeId> Used(Argument? argument) => argument switch
+    {
+        NodeReference r => [r.Node],
+        LoopVariable v => [v.Loop],
+        PathReference p => Used(p.Root),
+        Call or Selector => Nested.In(argument).SelectMany(Used),
+        _ => [],
+    };
+
+    // The state as the view sees it for working out a sketch: its own results where they are of this graph; while they are
+    // being worked out, the last that were, with what has come in since over them.
+    private static AppState Seen(AppState s) =>
+        s.Settled is { } settled && !(ReferenceEquals(s.ResultsOf, s.Graph) && !s.Evaluating)
+            ? s with
+            {
+                Results = ReferenceEquals(s.ResultsOf, s.Graph) ? s.Results.Aggregate(new Dictionary<NodeId, Value>(settled.Results), (d, kv) => { d[kv.Key] = kv.Value; return d; }) : settled.Results,
+                ResultsOf = s.Graph,
+            }
+            : s;
 
     /// <summary>Why an edit to one of a sketch's nodes' arguments can't be made, outside sketch mode (the inspector, the
     /// assistants' <c>set</c>): a model edge's stored place, which is Swarf's, or a position that can't be stored now beside
@@ -283,8 +388,8 @@ public static partial class SketchCommands
 
         if (ModelEdges.Is(node) && ModelEdges.StoredArguments.Contains(parameter))
         {
-            return $"{node.Name ?? "A model edge"}'s {parameter} is where the edge was when the sketch was last drawn, which Swarf stores with the drawing and " +
-                   "keeps in step with it: it isn't typed. Change the drawing, or the model, instead.";
+            return $"Nothing was changed: {node.Name ?? "a model edge"}'s {parameter} is where the edge was when the sketch was last drawn, which Swarf stores " +
+                   "with the drawing and keeps in step with it: it isn't typed. Change the drawing, or the model, instead.";
         }
 
         return Redrawn(s, owner.Id, (sketch, _) => SketchNodes.With(sketch, id, n => argument is null ? n with { Arguments = n.Arguments.Remove(parameter) } : n.WithArgument(parameter, argument))).Problem;
@@ -294,11 +399,11 @@ public static partial class SketchCommands
     /// <b>The safety net under every edit</b> (<see cref="Commands.Edit"/>): a graph whose edit wrote a stored position into a
     /// sketch with model edges without bringing its snapshot up to date first (a node of a sketch added from the palette,
     /// duplicated, pasted or moved into it: any way but <see cref="Redrawn"/>) has it done as Redrawn would: the sketch
-    /// brought up to date as the view shows it, and what the edit changed (each node it added or changed) laid over that.
-    /// Where it can't be brought up to date, and the snapshot as stored isn't of the model as it is now, null: the edit
-    /// would store a drawing half new and half old, and isn't made.
+    /// brought up to date (<see cref="Snapshot"/>), and what the edit changed (each node it added or changed) laid over
+    /// that. Where where its model edges are isn't known (the model above it still being worked out), the edit isn't made,
+    /// and why is given (<see cref="StillWorkedOut"/>), for the edit to say.
     /// </summary>
-    public static Graph? InStep(AppState s, Graph graph)
+    public static (Graph? Graph, string? Refused) InStep(AppState s, Graph graph)
     {
         var before = s.Graph.EveryNode().Where(n => n.Operation == Flow.Sketch).ToDictionary(n => n.Id);
         foreach (var after in graph.EveryNode().Where(n => n.Operation == Flow.Sketch).ToList())
@@ -311,12 +416,7 @@ public static partial class SketchCommands
 
             if (Snapshot(s, was.Id) is not { } current)
             {
-                if (InStep(s, was))
-                {
-                    continue;
-                }
-
-                return null;
+                return (null, StillWorkedOut);
             }
 
             // What the edit changed, over the snapshot brought up to date: each node of the sketch as the edit left it where
@@ -327,7 +427,7 @@ public static partial class SketchCommands
             graph = graph.Replace(after.WithBlocks(Block.Of(SketchNodes.Nodes, [.. merged])));
         }
 
-        return graph;
+        return (graph, null);
     }
 
     // Whether an edit's sketch was brought up to date already (through Redrawn): its model edges' places are each as the
@@ -348,14 +448,6 @@ public static partial class SketchCommands
             n.Arguments.Where(a => a.Key is not ("construction" or ModelEdges.Of)).Any(a => !Equals(old.Arguments.GetValueOrDefault(a.Key), a.Value)) ||
             old.Arguments.Keys.Any(k => k is not ("construction" or ModelEdges.Of) && !n.Arguments.ContainsKey(k)));
     }
-
-    // Whether the snapshot as stored is of the model as it is now: every model edge with a place stored is where the model
-    // now puts it (the results of this very graph), to the thousandth of a millimetre it is stored to.
-    private static bool InStep(AppState s, Node sketch) =>
-        SketchNodes.NodesOf(sketch).Where(ModelEdges.Is).All(e => ModelEdges.Projection.Stored(e) is not { } then ||
-            ModelEdges.Projection.From(s.ResultOf(e.Id)) is { } now && now.Shape == then.Shape &&
-            now.Points.Zip(then.Points).All(p => Math.Abs(p.First.X - p.Second.X) <= 5e-4 && Math.Abs(p.First.Y - p.Second.Y) <= 5e-4) &&
-            Math.Abs(now.Radius - then.Radius) <= 5e-4);
 
     private static AppState Said(AppState s, SketchMode m, string words, bool problem) =>
         s with { Sketching = m with { Said = new SketchSaid(words, problem) } };

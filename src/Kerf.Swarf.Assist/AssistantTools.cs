@@ -464,7 +464,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id, settle: false);
             }
 
-            added = a.Selected!.Value;
+            // Never on to another node where the add didn't happen (the net under every edit refused it, or there was
+            // nowhere to put it): the call says why, and nothing is changed.
+            if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was added: Swarf couldn't add {operation} there.");
+            }
+
+            added = made;
             if (drawing is not null)
             {
                 a = SetDrawing(a, added.Value, drawing);
@@ -542,6 +549,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             // In a function's body, that body is being edited, so the copy is the node selected afterwards.
             var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, id)?.Id }, Registry, id);
+            if (ReferenceEquals(a.Graph, s.Graph))
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was duplicated: Swarf couldn't copy {node}.");
+            }
+
             copy = a.Selected;
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
@@ -1154,7 +1166,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             changed = !ReferenceEquals(a.Graph, s.Graph);
             if (!changed)
             {
+                // A command that refused, saying why: that is the call's answer, and nothing is changed.
+                if (a.Refusal is { } refusal)
+                {
+                    refused = new AssistException(refusal);
+                    return s;
+                }
+
                 return a;
+            }
+
+            // A call is several commands, and one of them refused, saying why: the call does nothing, and says so, rather
+            // than leave what the others did.
+            if (a.Refusal is { } partly)
+            {
+                refused = new AssistException(partly);
+                return s;
             }
 
             // A call is several commands: a new Hole is made with its default size, then given the one asked for. A row

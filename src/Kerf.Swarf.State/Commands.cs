@@ -83,10 +83,11 @@ public static class Commands
 
         // A sketch's drawing and its model edges are stored of one moment (D11, C20): an edit that wrote positions into a
         // sketch any other way than through SketchCommands.Redrawn has its snapshot brought up to date under it, or, where
-        // it can't be, isn't made.
-        if (SketchCommands.InStep(s, graph) is not { } inStep)
+        // it can't be (the model above the sketch still being worked out), isn't made, saying why.
+        var (inStep, refused) = SketchCommands.InStep(s, graph);
+        if (inStep is null)
         {
-            return s;
+            return s with { Refusal = refused };
         }
 
         graph = inStep;
@@ -499,7 +500,7 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.Graph.Find(owner) is not { } place)
         {
-            return s;
+            return s with { Refusal = "Nothing was added: the node it was to go into is no longer in the graph." };
         }
 
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
@@ -509,7 +510,11 @@ public static class Commands
         // A model edge is always of a shape (its "of" is a selector, D11): with nothing above the sketch, there is none.
         if (op.Id == Core.Sketching.ModelEdges.Operation && !node.Arguments.ContainsKey(Core.Sketching.ModelEdges.Of))
         {
-            return s;
+            return s with
+            {
+                Refusal = "No model edge was added: a model edge is an edge of a shape made before the sketch, and there is none above it. Make the " +
+                          "part first, then pick its edge in sketch mode with Model edge.",
+            };
         }
 
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
@@ -956,18 +961,18 @@ public static class Commands
 
         // One of a sketch's geometry (the inspector, the assistants' set): written through the one way a sketch is written,
         // so its drawing and its model edges are stored of one moment (D11); a model edge's stored place is never typed.
-        // Refused, the graph is left as it is: the inspector and the tools ask SketchCommands.ArgumentRefused first, to say why.
+        // Refused, the graph is left as it is, and why is said (AppState.Refusal).
         if (place.Owners is [.., (var owner, Core.Sketching.SketchNodes.Nodes)] && owner.Operation == Flow.Sketch && Core.Sketching.SketchNodes.IsGeometry(node))
         {
-            if (SketchCommands.ArgumentRefused(s, id, parameter, argument) is not null)
+            if (SketchCommands.ArgumentRefused(s, id, parameter, argument) is { } refused)
             {
-                return s;
+                return s with { Refusal = refused };
             }
 
-            var (sketch, _) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n => argument is null
+            var (sketch, problem) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n => argument is null
                 ? n with { Arguments = n.Arguments.Remove(parameter) }
                 : n.WithArgument(parameter, argument)));
-            return sketch is null ? s : Edit(s, s.Graph.Replace(sketch));
+            return sketch is null ? s with { Refusal = problem } : Edit(s, s.Graph.Replace(sketch));
         }
 
         var changed = argument is null
@@ -1916,7 +1921,7 @@ public static class Commands
         ReferenceEquals(graph, s.Graph)
             ? SketchCommands.KeepingFrame(s with
             {
-                Results = results, ResultsOf = graph, Evaluating = evaluating,
+                Results = results, ResultsOf = graph, Evaluating = evaluating, Settled = evaluating ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
             }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;

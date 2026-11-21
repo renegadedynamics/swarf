@@ -311,19 +311,18 @@ public sealed class ModelEdgeStateTests
         var centre = Centre(store.State, sketch, drawn.Name!);
         Assert.Equal(-60, centre.X, 6);
         Assert.Equal(10, centre.Y, 6);
-        Assert.DoesNotContain(store.State.ResultOf(sketch)!.Warnings, w => w.Code == ConstrainedSketches.SideChanged);
+        Assert.DoesNotContain(store.State.ResultOf(sketch)!.Warnings, w => w.Code is ConstrainedSketches.SideChanged or ConstrainedSketches.NotFollowed or
+            ConstrainedSketches.FollowFlipped or ConstrainedSketches.FollowJumped);
     }
 
     private static VectorValue Centre(AppState s, NodeId sketch, string circle) =>
         Assert.IsType<VectorValue>(Assert.IsType<GroupValue>(Assert.IsType<SketchValue>(s.ResultOf(sketch)).Parts[circle]).Named["center"]);
 
-    [Fact]
-    public async Task A_point_typed_in_the_inspector_where_the_sketch_cant_be_brought_up_to_date_is_refused_saying_why()
+    // A hole fixed where it was drawn, and held 10 mm from the plate's left edge: on the 60 plate both hold, at (−20, −10).
+    // The plate made 140 long, outside sketch mode: the edge moves to −70 and the two can't both hold, so the sketch doesn't
+    // solve against the model as it now is. Back in sketch mode, with the circle tool.
+    private static async Task<(PumpedStore Store, Node Plate, NodeId Sketch, Node Hole)> NotSolvingOnAGrownPlate()
     {
-        // A hole fixed where it was drawn, and held 10 mm from the left edge: on the 60 plate both hold, at (−20, −10). The
-        // plate made 140 long, the edge moves to −70 and the two can't both hold, so the sketch doesn't solve, and its drawing
-        // can't be brought up to date with the edge: a position typed now would be stored beside where the edge was, so it
-        // isn't, and why is said. A model edge's stored place isn't typed at all.
         var (store, plate, sketch) = await OnThePlate();
         var part = PartOf(store.State, plate.Id);
         store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
@@ -332,29 +331,147 @@ public sealed class ModelEdgeStateTests
             ["circle h1 (-20, -10) 3", "fix h1.center", "distance h1.center edge1 = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
         store.Dispatch(SketchCommands.Exit);
         await store.Settle();
-        var nodes = SketchNodes.NodesOf(store.State.Graph[sketch]);
-        var (hole, edge) = (nodes.Single(n => n.Name == "h1"), nodes.Single(ModelEdges.Is));
-        Assert.Contains("isn't typed", SketchCommands.ArgumentRefused(store.State, edge.Id, "start", new Literal(new VectorValue(0, 0, 0))), StringComparison.Ordinal);
-        Assert.Null(SketchCommands.ArgumentRefused(store.State, hole.Id, "radius", new Literal(new NumberValue(4, Dimension.Length))));
-
+        Assert.IsType<SketchValue>(store.State.ResultOf(sketch));
         store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(140)));
         await store.Settle();
         Assert.IsType<ErrorValue>(store.State.ResultOf(sketch));
-        var refused = SketchCommands.ArgumentRefused(store.State, hole.Id, "center", new Literal(new VectorValue(-60, -10, 0)));
-        Assert.NotNull(refused);
-        Assert.Contains("doesn't solve against the model as it now is", refused, StringComparison.Ordinal);
+        store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, sketch), SketchTool.Circle));
+        return (store, plate, sketch, SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "h1"));
+    }
+
+    private static Node EdgeOf(AppState s, NodeId sketch) => SketchNodes.NodesOf(s.Graph[sketch]).Single(ModelEdges.Is);
+
+    [Fact]
+    public async Task A_maker_is_never_stuck_in_a_sketch_that_doesnt_solve_against_the_model_as_it_now_is()
+    {
+        // The directing session's "never stuck": drawing, adding from the palette, typing a point in the inspector and taking
+        // something away each go through, each storing the drawing as stored with the model edge where it now is (−70), the
+        // moment the maker is shown; the sketch's own error stays until it is put right.
+        var (store, _, sketch, hole) = await NotSolvingOnAGrownPlate();
+        string? refused = null;
+        store.Store.Refused += said => refused = said;
+
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(3, 0), 0.5, snapping: false, adding: false));
+        Assert.Contains(SketchNodes.NodesOf(store.State.Graph[sketch]), n => n.Name == "circle1");
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
+        Assert.Equal(-70, ModelEdges.Projection.Stored(EdgeOf(store.State, sketch))!.Points[0].X, 9);
+        // The first hole as it was stored: the sketch doesn't solve, so there is no other place to store it.
+        Assert.Equal(new VectorValue(-20, -10, 0), Assert.IsType<Literal>(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "h1").Arguments["center"]).Value);
+
+        store.Dispatch(s => Commands.AddInto(s, Registry, "geometry.circle", sketch, SketchNodes.Nodes));
+        Assert.Equal(3, SketchNodes.NodesOf(store.State.Graph[sketch]).Count(n => n.Operation == "geometry.circle"));
+        // Given its centre in the inspector, as a new node waits to be.
+        var palette = store.State.Selected!.Value;
+        store.Dispatch(s => Commands.SetArgument(s, palette, "center", new Literal(new VectorValue(10, 10, 0))));
+        Assert.Equal(new VectorValue(10, 10, 0), Assert.IsType<Literal>(store.State.Graph.Find(palette)!.Node.Arguments["center"]).Value);
+
+        var drawn = SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "circle1");
+        store.Dispatch(s => Commands.DeleteNode(s, drawn.Id, Registry));
+        Assert.DoesNotContain(SketchNodes.NodesOf(store.State.Graph[sketch]), n => n.Name == "circle1");
+        Assert.Null(refused);
+        await store.Settle();
+        Assert.IsType<ErrorValue>(store.State.ResultOf(sketch)); // the hole still fixed at −20 and held 10 from −70
+
+        // The point typed in the inspector goes through too, and puts it right: fixed where it now is, (−60, −10), it is
+        // 10 mm from the edge at −70, and the sketch solves.
         var before = store.State.Graph;
         store.Dispatch(s => Commands.SetArgument(s, hole.Id, "center", new Literal(new VectorValue(-60, -10, 0))));
-        Assert.Same(before, store.State.Graph);
-
-        // Taking the fix away writes no position, so it is made; then the sketch solves, and a position is taken, beside
-        // the drawing brought up to date: the edge stored at −70.
-        store.Dispatch(s => SketchCommands.Remove(s, sketch, "fix1"));
+        Assert.NotSame(before, store.State.Graph);
+        Assert.Null(refused);
         await store.Settle();
-        Assert.IsType<SketchValue>(store.State.ResultOf(sketch));
-        store.Dispatch(s => Commands.SetArgument(s, hole.Id, "center", new Literal(new VectorValue(-55, -10, 0))));
-        Assert.Equal(-70, ModelEdges.Projection.Stored(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(ModelEdges.Is))!.Points[0].X, 9);
+        Assert.True(store.State.ResultOf(sketch) is SketchValue, (store.State.ResultOf(sketch) as ErrorValue)?.Message);
     }
+
+    [Fact]
+    public async Task A_second_circle_drawn_at_once_after_the_first_is_not_refused_while_the_model_is_worked_out()
+    {
+        // The third review: after one circle, the next was refused, "the model is still being worked out", constantly on a
+        // heavy model. Its own edit starts the model being worked out again, but nothing above the sketch has changed, so
+        // where its model edges are is still known. Here the evaluation is held between the two: nothing is pumped.
+        var (store, plate, sketch) = await OnThePlate();
+        var part = PartOf(store.State, plate.Id);
+        store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
+        await store.Settle();
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch],
+            ["circle h1 (-20, -10) 3", "distance h1.center edge1 = 10 mm", "vdistance origin h1.center = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle));
+
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(3, 0), 0.5, snapping: false, adding: false));
+        Assert.True(store.State.Evaluating);
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(10, 0), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(13, 0), 0.5, snapping: false, adding: false));
+        Assert.True(store.State.Sketching!.Said?.Problem != true, store.State.Sketching.Said?.Text);
+        Assert.Equal(3, SketchNodes.NodesOf(store.State.Graph[sketch]).Count(n => n.Operation == "geometry.circle"));
+        Assert.Equal(-30, ModelEdges.Projection.Stored(EdgeOf(store.State, sketch))!.Points[0].X, 9);
+    }
+
+    [Fact]
+    public async Task What_is_still_refused_is_said_where_the_maker_sees_it()
+    {
+        // With the maker never stuck, these are left. 1. A position written while the model above the sketch is still being
+        // worked out after a change there: where its model edges are isn't known, so nothing is stored beside them, and the
+        // bar says why; so does an edit from the graph, which the net under every edit refuses, said by the app.
+        var (store, plate, sketch) = await OnThePlate();
+        var part = PartOf(store.State, plate.Id);
+        store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
+        await store.Settle();
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch],
+            ["circle h1 (-20, -10) 3", "distance h1.center edge1 = 10 mm", "vdistance origin h1.center = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
+        await store.Settle();
+        string? refused = null;
+        store.Store.Refused += said => refused = said;
+
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(140))); // and not worked out yet
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Circle));
+        var before = store.State.Graph;
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(0, 0), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(3, 0), 0.5, snapping: false, adding: false));
+        Assert.Same(before, store.State.Graph);
+        Assert.Equal(SketchCommands.StillWorkedOut, store.State.Sketching!.Said!.Text);
+        Assert.True(store.State.Sketching.Said.Problem);
+
+        var hole = SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "h1");
+        store.Dispatch(s => Commands.Duplicate(s, Registry, hole.Id));
+        Assert.Same(before, store.State.Graph);
+        Assert.Equal(SketchCommands.StillWorkedOut, refused);
+
+        // Worked out, the same go through.
+        await store.Settle();
+        refused = null;
+        store.Dispatch(s => Commands.Duplicate(s, Registry, hole.Id));
+        Assert.NotSame(before, store.State.Graph);
+        Assert.Null(refused);
+
+        // 2. A model edge's stored place typed: it is Swarf's, kept with the drawing.
+        var edge = EdgeOf(store.State, sketch);
+        before = store.State.Graph;
+        store.Dispatch(s => Commands.SetArgument(s, edge.Id, "start", new Literal(new VectorValue(0, 0, 0))));
+        Assert.Same(before, store.State.Graph);
+        Assert.Contains("isn't typed", refused, StringComparison.Ordinal);
+
+        // 3. A sketch gone from the graph.
+        Assert.Equal("Nothing was changed: that sketch is no longer in the graph.", SketchCommands.Redrawn(store.State, NodeId.New(), (k, _) => k).Problem);
+    }
+
+    [Fact]
+    public async Task A_model_edge_added_where_there_is_nothing_above_the_sketch_is_refused_saying_why()
+    {
+        // 4. A model edge is of a shape before the sketch: with none, nothing is added, and why is said.
+        var sketch = Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(SketchNodes.Nodes)).WithName("alone");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "alone.swarf"));
+        string? refused = null;
+        store.Store.Refused += said => refused = said;
+        var before = store.State.Graph;
+        store.Dispatch(s => Commands.AddInto(s, Registry, ModelEdges.Operation, sketch.Id, SketchNodes.Nodes));
+        Assert.Same(before, store.State.Graph);
+        Assert.StartsWith("No model edge was added: a model edge is an edge of a shape made before the sketch", refused, StringComparison.Ordinal);
+        await store.Settle();
+    }
+
     [Fact]
     public async Task Geometry_put_into_a_sketch_from_the_graph_has_the_drawing_brought_up_to_date_under_it()
     {
