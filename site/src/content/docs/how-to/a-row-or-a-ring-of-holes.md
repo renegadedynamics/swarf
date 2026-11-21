@@ -47,7 +47,12 @@ angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
   wrong solid. Check Target and the Move.
 - **Only some holes appear:** the copies past the plate's edge cut nothing; there's no warning while at least one
   hole cuts. Check the step and count against the plate's size.
-- **"The count must be a whole number; it is 2.5":** set a whole number, 1 to 1,000.
+- **"Count must be a whole number; it is 2.5"** or **"Count must be at least 1":** set a whole number, 2 to 1,000:
+  how many there are, the first included.
+- **"A count of 1 makes no copies":** the pattern is the solid alone. That's right if a number you drive it with
+  means it; otherwise set Count to 2 or more.
+- **"Every copy lands on the solid itself":** a round solid turned about its own axis, or a Step of (0, 0, 0), puts
+  every copy where the solid is. Move the solid off the axis first (step 2), or choose another Axis or Step.
 
 See [Pattern in a line](/swarf/reference/operations/patterns/op-pattern-line/) and
 [Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) in the reference.

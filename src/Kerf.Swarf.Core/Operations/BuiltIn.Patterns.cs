@@ -94,7 +94,7 @@ public static partial class BuiltIn
             var shape = i.Part("shape");
             var copies = Enumerable.Range(1, (int)i.Number("count") - 1)
                                    .Select(n => (Shape)(new Location(new Vector3D(n * step.X, n * step.Y, n * step.Z)) * shape).Shape);
-            return Combined(i, "pattern", Joined(shape, copies));
+            return Patterned(i, shape, copies, "Give a Step that moves each copy clear of the last: (0, 0, 0) leaves every copy where the solid is.");
         },
         Export = e => Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
     };
@@ -140,7 +140,8 @@ public static partial class BuiltIn
             var shape = i.Part("shape");
             var axis = i.Axis("axis");
             var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotate(axis, n * step).Shape);
-            return Combined(i, "pattern", Joined(shape, copies));
+            return Patterned(i, shape, copies, "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
+                                               "Move the solid off the axis first, or choose another Axis.");
         },
         Export = e =>
         {
@@ -154,14 +155,50 @@ public static partial class BuiltIn
         new("count", "Count", ValueKind.Number)
         {
             Dimension = Dimension.None, Default = new NumberValue(@default, Dimension.None), Minimum = 1, Maximum = 1000,
-            Documentation = "How many, the solid itself included: a whole number.",
+            Documentation = "How many, the solid itself included: a whole number, 2 or more to make any copies (1 is the solid alone, and says so).",
         };
 
-    // A count is a whole number: rounding 2.5 quietly would be wrong (it must be loud).
+    /// <summary>The warning of a pattern that makes no copies: a count of 1.</summary>
+    public const string PatternOne = "swarf.pattern-one";
+
+    /// <summary>The warning of a pattern whose copies all land on the solid itself, so it changes nothing.</summary>
+    public const string PatternSame = "swarf.pattern-same";
+
+    // A count is a whole number: rounding 2.5 quietly would be wrong (it must be loud). Below 1, the parameter's own
+    // check has said so before the node runs ("Count must be at least 1; it is 0.").
     private static ErrorValue? Whole(Inputs i, string name) =>
         i.Number(name) != Math.Floor(i.Number(name))
-            ? new ErrorValue("swarf.whole-number", $"The count must be a whole number; it is {NumberValue.Format(i.Number(name))}.")
+            ? new ErrorValue("swarf.whole-number", $"Count must be a whole number; it is {NumberValue.Format(i.Number(name))}.")
+            {
+                Try = "Give how many there are, the solid itself included: 3 is the solid and two copies.",
+            }
             : null;
+
+    // The pattern, combined as the node says, and said where it adds nothing (wrong must be loud): a count of 1 is the
+    // solid alone, and copies that all land on it (a round part turned about its own axis) add nothing. Either result is
+    // given as it is, since a count driven by a number may be 1 on purpose, but never in silence. A Boolean that fails
+    // here proves nothing, so says nothing, as Mirror's check.
+    private static Value Patterned(Inputs i, Part shape, IEnumerable<Shape> copies, string same)
+    {
+        var list = copies.ToList();
+        var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
+        var result = Combined(i, "pattern", joined);
+        if (result is not PartValue)
+        {
+            return result;
+        }
+
+        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
+        var warning = list.Count == 0
+            ? new Notice(PatternOne, "A count of 1 makes no copies: the pattern is the solid alone.")
+            {
+                Try = "Give Count 2 or more: it is how many there are, the solid itself included.",
+            }
+            : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume)
+                ? new Notice(PatternSame, "Every copy lands on the solid itself, so the pattern adds nothing to it.") { Try = same }
+                : null;
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
+    }
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
     // All the way round either way (±360°): a share of it; less, the first copy and the last are the angle apart.
@@ -171,10 +208,4 @@ public static partial class BuiltIn
     internal static ErrorValue? NoTurn(double angle) => angle == 0
         ? new ErrorValue("swarf.zero-angle", "The angle can't be 0°: give a positive angle to turn anticlockwise, seen from the axis's tip, or a negative one for the other way.")
         : null;
-
-    private static Result<Part> Joined(Part shape, IEnumerable<Shape> copies)
-    {
-        var list = copies.ToList();
-        return shape.Add(list); // adding nothing (a count of 1) gives the shape itself
-    }
 }
