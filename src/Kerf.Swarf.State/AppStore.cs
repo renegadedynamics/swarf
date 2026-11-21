@@ -1020,7 +1020,10 @@ public sealed class AppStore
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections, bool stale = false)
     {
-        _run?.Cancel();
+        // The run before is cancelled at once (what it would publish is dropped, by its token), but what it was waiting on
+        // unwinds on the thread pool, not here: cancelled here, every node still waiting in a large graph unwound on the
+        // thread that made the edit, before the edit was shown.
+        _ = _run?.CancelAsync();
         var run = new CancellationTokenSource();
         _run = run;
         _finished = false;
