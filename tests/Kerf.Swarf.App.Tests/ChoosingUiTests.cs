@@ -23,16 +23,23 @@ namespace Kerf.Swarf.App.Tests;
 /// nothing chosen puts the view in choosing its edges or faces; each click on the solid, through the view's own pointer
 /// events at a real size, adds one or takes it away; the rule the picks make is shown, with the others they could be,
 /// and written into the node at once; Enter keeps it, Esc leaves nothing chosen, and the whole choice is one undo step.
-/// Measuring and sketch mode keep their own clicks. Every search for a rule is held behind a gate the test controls, so
-/// what happens between a click and its rule is fixed by the order of events, never by a clock; and nothing about a
-/// choice arrives after it has ended (D7).
+/// Measuring and sketch mode keep their own clicks. Every search for a rule in the background is held behind a gate the
+/// test controls, so what happens between a click and its rule is fixed by the order of events, never by a clock; a rule
+/// still being found when anything else happens is found on the spot first (D7), and the background answer is then
+/// stale.
 /// </summary>
 public sealed class ChoosingUiTests
 {
-    private static (Window Window, MainView View) Open(bool strict = true)
+    // The search found on the spot (AppStore.Search) as the store makes it, or one a test gives (that fails, say).
+    private delegate IReadOnlyList<SelectorSteps> Search(ModelShape part, Selects of, int[] picks);
+
+    private static (Window Window, MainView View) Open(bool strict = true, Search? search = null)
     {
         // Strict, as every test's store is, unless a test is of what the app does when the store won't take a change.
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = strict }, new FakeFiles());
+        var store = search is null
+            ? new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = strict }
+            : new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = strict, Search = (part, of, picks) => search(part, of, picks) };
+        var view = new MainView(store, new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -117,9 +124,9 @@ public sealed class ChoosingUiTests
     }
 
     /// <summary>A 30 × 20 × 10 mm box, added from the palette, shown in a view of a real size, looked at whole.</summary>
-    private static async Task<(Window Window, MainView View, Node Box, Part Part)> Box(bool strict = true)
+    private static async Task<(Window Window, MainView View, Node Box, Part Part)> Box(bool strict = true, Search? search = null)
     {
-        var (window, view) = Open(strict);
+        var (window, view) = Open(strict, search);
         Add(view, "part.box");
         await Settle(view);
         var box = view.Store.State.Graph.Nodes[0];
@@ -465,11 +472,23 @@ public sealed class ChoosingUiTests
     // ----- The review of V1: what happens between a click and its rule, held behind a gate the test controls
 
     /// <summary>A box, a gate on the search, and a fillet added after it, choosing; with the fillet, the long top edges
-    /// (two that the view shows) and the undo count once the fillet is added.</summary>
-    private static async Task<(Window Window, MainView View, Node Box, Part Part, Gate Gate, NodeId Fillet, int[] Top, int Added)> Gated(bool strict = true)
+    /// (two that the view shows) and the undo count once the fillet is added. With <paramref name="above"/>, that
+    /// operation is added first: a sketch, left empty, between the box and the fillet; an Edges node, left with nothing
+    /// chosen, after the fillet (which is added after the box, so that its edges are the box's).</summary>
+    private static async Task<(Window Window, MainView View, Node Box, Part Part, Gate Gate, NodeId Fillet, int[] Top, int Added)> Gated(
+        bool strict = true, Search? search = null, string? above = null)
     {
-        var (window, view, box, part) = await Box(strict);
+        var (window, view, box, part) = await Box(strict, search);
         var gate = new Gate(view);
+        if (above is not null)
+        {
+            Add(view, above);
+            await Settle(view, gate: gate);
+            view.Store.Dispatch(SketchCommands.Exit);
+            view.Store.Dispatch(st => above == Core.Operations.BuiltIn.SelectEdges ? Commands.Select(st, box.Id) : st);
+            await Settle(view, gate: gate);
+        }
+
         Add(view, "op.fillet");
         await Settle(view, gate: gate);
         var top = Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
@@ -479,9 +498,10 @@ public sealed class ChoosingUiTests
 
     /// <summary><see cref="Gated"/>, then the first long top edge picked and its rule in, then the second picked, its rule
     /// still being found (search 1, held): the order of events every review of V1 began with.</summary>
-    private static async Task<(Window Window, MainView View, Node Box, Part Part, Gate Gate, NodeId Fillet, int[] Top, int Added, SelectorSteps First)> Pending(bool strict = true)
+    private static async Task<(Window Window, MainView View, Node Box, Part Part, Gate Gate, NodeId Fillet, int[] Top, int Added, SelectorSteps First)> Pending(
+        bool strict = true, Search? search = null, string? above = null)
     {
-        var (window, view, box, part, gate, fillet, top, added) = await Gated(strict);
+        var (window, view, box, part, gate, fillet, top, added) = await Gated(strict, search, above);
         ClickEdge(view, part, top[0]);
         await Settle(view, gate: gate);
         gate.Release(0);
@@ -511,17 +531,6 @@ public sealed class ChoosingUiTests
 
     // An edit as an assistant makes it, through the store from outside the maker's choice (MCP, or the chat).
     private static void Assistant(MainView view, Func<AppState, AppState> command) => new Assist.StoreWorkspace(view.Store, a => a()).Apply(command);
-
-    // The choice finishing, as the bar shows it: still choosing, nothing kept beyond the rule in, Keep as picked in Done's place.
-    private static void AssertFinishing(MainView view)
-    {
-        Assert.True(Choose.Finishing(view.Store.State));
-        Assert.True(view.Model.Choosing.IsVisible);
-        Assert.StartsWith("2 edges picked. Finishing: the rule they make is still being found, and is kept as soon as it is", Picked(view));
-        Assert.True(Find<Button>(view, "ChoosingKeep").IsVisible);
-        Assert.False(Find<Button>(view, "ChoosingDone").IsVisible);
-        Assert.Contains("keeps them as picked", Find<TextBlock>(view, "ChoosingKeys").Text);
-    }
 
     [AvaloniaFact]
     public async Task A_rule_still_being_found_is_written_only_when_it_arrives_and_until_then_the_bar_says_so()
@@ -573,133 +582,433 @@ public sealed class ChoosingUiTests
         Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
     }
 
-    /// <summary>Every way a maker leaves choosing that isn't an edit, while the rule for their second pick is still
-    /// being found.</summary>
-    public enum Leaving
+    // ----- Settling: a rule still being found is found on the spot before anything else happens (D7)
+
+    // Every state the store passes through from now, in order.
+    private static List<AppState> Watch(MainView view)
+    {
+        var seen = new List<AppState>();
+        view.Store.Changed += (_, after) => seen.Add(after);
+        return seen;
+    }
+
+    /// <summary>
+    /// The first change after <paramref name="pending"/> was the choice settled, and nothing else: still choosing the
+    /// fillet, the rule for both picks in the graph (a rule, not their numbers), as the choice's own one step, nothing
+    /// else changed. Returns that state.
+    /// </summary>
+    private static AppState AssertSettledFirst(IReadOnlyList<AppState> seen, AppState pending, NodeId fillet, Part part, int[] top, int added)
+    {
+        var settled = Assert.IsType<AppState>(seen.FirstOrDefault());
+        Assert.Equal(fillet, settled.Choosing?.Node);
+        Assert.False(Choose.Pending(settled));
+        Assert.Same(pending.Picked, settled.Picked);
+        var rule = Selector(settled, fillet);
+        Assert.False(rule.Steps!.IsNumbered);
+        Assert.Equal(top.Order(), EdgesOf(part, rule));
+        Assert.Equal(SelectorSearch.Suggest(part, Selects.Edges, top.Order())[0].Bound(rule.Of), rule.Steps); // the first rule the search finds
+        Assert.Equal(added + 1, settled.History.Undo.Count); // the choice's own step, the picks' rule now in it
+        Assert.Same(pending.History.Undo[^1].Graph, settled.History.Undo[^1].Graph);
+        Assert.Equal(pending.Selected, settled.Selected);
+        Assert.Same(pending.Document, settled.Document);
+        Assert.Same(pending.Library, settled.Library);
+        Assert.Null(settled.Told?.Kept);
+        return settled;
+    }
+
+    /// <summary>The background search's answer, let go now, is stale: it changes nothing, and says nothing.</summary>
+    private static async Task AssertStale(MainView view, Gate gate, int search = 1)
+    {
+        var before = view.Store.State;
+        var message = Message(view);
+        var said = Said(view);
+        gate.Release(search);
+        await Settle(view, gate: gate);
+        var after = view.Store.State;
+        Assert.Same(before.Graph, after.Graph);
+        Assert.Same(before.History, after.History);
+        Assert.Same(before.Told, after.Told);
+        Assert.Same(before.Choosing, after.Choosing);
+        Assert.Equal(message, Message(view));
+        Assert.Equal(said, Said(view));
+    }
+
+    private static double Number(AppState s, NodeId node, string parameter) => ((NumberValue)((Literal)s.Graph[node].Arguments[parameter]).Value).Number;
+
+    /// <summary>Every way of leaving, and every kind of command, while the rule for the second pick is being found.</summary>
+    public enum Doing
     {
         Enter,
         Done,
-        SelectingAnotherNode,
+        ArrowKey,
+        SelectingInTheGraph,
         Measuring,
-        AnotherChoice,
         ShowingWhatItSelects,
+        EditingAFunction,
+        EditOfAnotherNode,
+        EditOfItsRadius,
+        DeletingIt,
+        AddingFromThePalette,
+        Undo,
+        Save,
+        SaveAs,
+        KeepingARow,
+        New,
+        Open,
+        Reload,
+        Assistant,
     }
 
     [AvaloniaTheory]
-    [InlineData(Leaving.Enter)]
-    [InlineData(Leaving.Done)]
-    [InlineData(Leaving.SelectingAnotherNode)]
-    [InlineData(Leaving.Measuring)]
-    [InlineData(Leaving.AnotherChoice)]
-    [InlineData(Leaving.ShowingWhatItSelects)]
-    public async Task Each_way_of_leaving_while_the_rule_is_being_found_finishes_first_and_keeps_the_rule_as_one_step_when_it_arrives(Leaving how)
+    [InlineData(Doing.Enter)]
+    [InlineData(Doing.Done)]
+    [InlineData(Doing.ArrowKey)]
+    [InlineData(Doing.SelectingInTheGraph)]
+    [InlineData(Doing.Measuring)]
+    [InlineData(Doing.ShowingWhatItSelects)]
+    [InlineData(Doing.EditingAFunction)]
+    [InlineData(Doing.EditOfAnotherNode)]
+    [InlineData(Doing.EditOfItsRadius)]
+    [InlineData(Doing.DeletingIt)]
+    [InlineData(Doing.AddingFromThePalette)]
+    [InlineData(Doing.Undo)]
+    [InlineData(Doing.Save)]
+    [InlineData(Doing.SaveAs)]
+    [InlineData(Doing.KeepingARow)]
+    [InlineData(Doing.New)]
+    [InlineData(Doing.Open)]
+    [InlineData(Doing.Reload)]
+    [InlineData(Doing.Assistant)]
+    public async Task Anything_done_while_the_rule_is_being_found_finds_it_on_the_spot_first_then_does_what_it_always_does(Doing doing)
     {
-        var (window, view, box, part, gate, fillet, top, added, first) = await Pending();
-        var graph = view.Store.State.Graph;
-        var registry = view.Store.Registry;
-        switch (how)
+        var (window, view, box, part, gate, fillet, top, added, _) = await Pending();
+        var pending = view.Store.State;
+        Assert.True(pending.Dirty); // picks whose rule is still being found are an unsaved change
+        var files = (FakeFiles)view.Files;
+        var seen = Watch(view);
+        switch (doing)
         {
-            case Leaving.Enter:
+            case Doing.Enter:
                 await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
                 break;
-            case Leaving.Done:
+            case Doing.Done:
                 Pointing.Click(window, Find<Button>(view, "ChoosingDone"), "Done");
                 await Settle(view, gate: gate);
                 break;
-            case Leaving.SelectingAnotherNode:
+            case Doing.ArrowKey:
                 await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate); // the box, the node above
                 break;
-            case Leaving.Measuring:
-                await Press(window, view, Key.M, PhysicalKey.M, gate: gate);
-                break;
-            case Leaving.AnotherChoice:
-                // Choose in the view for a selector, as the inspector starts it (here the same one, which it would offer
-                // once this choice had ended).
-                view.Store.Dispatch(st => Choose.Start(st, registry, fillet, "edges"));
+            case Doing.SelectingInTheGraph:
+                view.Store.Dispatch(st => Commands.Select(st, box.Id)); // as a click on its row in the graph does
                 await Settle(view, gate: gate);
                 break;
-            case Leaving.ShowingWhatItSelects:
+            case Doing.Measuring:
+                await Press(window, view, Key.M, PhysicalKey.M, gate: gate);
+                break;
+            case Doing.ShowingWhatItSelects:
                 view.Store.Dispatch(st => Commands.Inspect(st, "edges"));
                 await Settle(view, gate: gate);
                 break;
+            case Doing.EditingAFunction:
+                view.PaletteCommands().Single(i => i.Title == "New function").Run();
+                await Settle(view, gate: gate);
+                break;
+            case Doing.EditOfAnotherNode:
+                view.Store.Dispatch(st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+                await Settle(view, gate: gate);
+                break;
+            case Doing.EditOfItsRadius:
+                view.Store.Dispatch(st => Commands.SetArgument(st, fillet, "radius", Mm(2)));
+                await Settle(view, gate: gate);
+                break;
+            case Doing.DeletingIt:
+                await view.DeleteAsync();
+                await Settle(view, gate: gate);
+                break;
+            case Doing.AddingFromThePalette:
+                Add(view, "part.box");
+                await Settle(view, gate: gate);
+                break;
+            case Doing.Undo:
+                await Press(window, view, Key.Z, PhysicalKey.Z, RawInputModifiers.Control, gate);
+                break;
+            case Doing.Save:
+            case Doing.SaveAs:
+                await view.SaveAsync(ask: doing == Doing.SaveAs);
+                await Settle(view, gate: gate);
+                break;
+            case Doing.KeepingARow:
+                // What keeping a row as the maker's own dispatches, once it has written the preferences: a library of
+                // the app's, not the document's.
+                view.Store.Dispatch(st => st with { Library = new TableLibrary(st.Library.Shipped, [.. st.Library.Makers]) });
+                await Settle(view, gate: gate);
+                break;
+            case Doing.New:
+            case Doing.Open:
+                if (doing == Doing.Open)
+                {
+                    var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
+                    files.ToOpen = ("plate.swarf", System.Text.Encoding.UTF8.GetBytes(Core.Files.GraphFile.Write(Graph.Of(plate))));
+                }
+
+                await Press(window, view, doing == Doing.New ? Key.N : Key.O, doing == Doing.New ? PhysicalKey.N : PhysicalKey.O, RawInputModifiers.Control, gate);
+                Assert.Empty(seen); // asked first, as of any unsaved change: nothing yet
+                Assert.Contains("has unsaved changes. Discard them and", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text);
+                Pointing.Click(window, view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible), "Discard");
+                await Settle(view, gate: gate);
+                break;
+            case Doing.Reload:
+            {
+                // As the Reload button does, with what the file on disk now holds: the box made taller elsewhere.
+                var onDisk = pending.Graph.Replace(pending.Graph[box.Id].WithArgument("height", Mm(12)));
+                view.Store.Dispatch(st => Commands.Reloaded(st, onDisk));
+                await Settle(view, gate: gate);
+                break;
+            }
+
+            case Doing.Assistant:
+                Assistant(view, st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+                await Settle(view, gate: gate);
+                break;
         }
 
-        // Finishing: nothing kept beyond the rule shown, nothing done yet of what the maker did to leave, and no step.
-        AssertFinishing(view);
+        var settled = AssertSettledFirst(seen, pending, fillet, part, top, added);
+        var both = Selector(settled, fillet).Steps;
         var s = view.Store.State;
-        Assert.Same(graph, s.Graph);
-        Assert.Equal(first, Selector(s, fillet).Steps);
-        Assert.Equal(fillet, s.Selected);
-        Assert.Equal(added + 1, s.History.Undo.Count);
-        Assert.EndsWith(how switch
-        {
-            Leaving.SelectingAnotherNode => "; then node 1 is selected.",
-            Leaving.ShowingWhatItSelects => "; then the view shows what edges selects.",
-            Leaving.AnotherChoice => "; then press Choose in the view again to choose the edges for node 2.",
-            _ => "is kept as soon as it is.",
-        }, Picked(view));
 
-        // The rule arrives: kept, as the choice's own step, and choosing ends; then what the maker did to leave is done.
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        s = view.Store.State;
-        var both = Selector(s, fillet).Steps;
-        Assert.Equal(top.Order(), Selected(part, Selects.Edges, Text(both)).Order());
-        Assert.Equal(added + 1, s.History.Undo.Count);
-        Assert.Null(s.Told?.Kept);
-        switch (how)
+        // Then the command, on the settled state, doing what it does when no rule is being found.
+        switch (doing)
         {
-            case Leaving.AnotherChoice:
-                // Asked again, as the bar said: the new choice begins from what was kept, both edges, the rule in.
+            case Doing.Enter or Doing.Done or Doing.Measuring:
                 Assert.Null(s.Choosing);
-                view.Store.Dispatch(st => Choose.Start(st, registry, fillet, "edges"));
-                await Settle(view, gate: gate);
-                Assert.Equal(fillet, view.Store.State.Choosing?.Node);
-                Assert.Equal(top.Order(), view.Store.State.Picked.Select(p => p.Index).Order());
-                Assert.False(Choose.Pending(view.Store.State));
-                await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-                break;
-            case Leaving.SelectingAnotherNode:
-                Assert.Equal(box.Id, s.Selected);
-                break;
-            case Leaving.ShowingWhatItSelects:
-                Assert.Equal("edges", s.Inspecting);
-                break;
-            case Leaving.Measuring:
+                Assert.Same(settled.Graph, s.Graph);
+                Assert.Equal(fillet, s.Selected);
                 Assert.Empty(view.Model.Measures.Pinned);
                 break;
+            case Doing.ArrowKey or Doing.SelectingInTheGraph:
+                Assert.Null(s.Choosing);
+                Assert.Equal(box.Id, s.Selected);
+                Assert.Same(settled.Graph, s.Graph);
+                break;
+            case Doing.ShowingWhatItSelects:
+                Assert.Null(s.Choosing);
+                Assert.Equal("edges", s.Inspecting);
+                Assert.Same(settled.Graph, s.Graph);
+                break;
+            case Doing.EditingAFunction:
+                Assert.Null(s.Choosing);
+                Assert.NotNull(s.Editing);
+                Assert.Equal(added + 2, s.History.Undo.Count);
+                break;
+            case Doing.EditOfAnotherNode or Doing.Assistant:
+                Assert.Null(s.Choosing);
+                Assert.Equal(12, Number(s, box.Id, "height"));
+                Assert.Equal(both, SelectorOf(view, fillet).Steps);
+                Assert.Equal(added + 2, s.History.Undo.Count); // the picks' rule, then the edit: two steps
+                break;
+            case Doing.EditOfItsRadius:
+                // The node's other input: choosing goes on, its rule in, the radius a step of its own.
+                Assert.Equal(fillet, s.Choosing?.Node);
+                Assert.False(Choose.Pending(s));
+                Assert.Equal(2, Number(s, fillet, "radius"));
+                Assert.Equal(both, SelectorOf(view, fillet).Steps);
+                Assert.Equal(added + 2, s.History.Undo.Count);
+                Assert.Equal("2 edges picked, kept as the rule:", Picked(view));
+                break;
+            case Doing.DeletingIt:
+                Assert.Null(s.Choosing);
+                Assert.Null(s.Graph.Find(fillet));
+                Assert.Equal(added + 2, s.History.Undo.Count);
+                break;
+            case Doing.AddingFromThePalette:
+                Assert.Null(s.Choosing);
+                Assert.Equal(pending.Graph.Nodes.Count + 1, s.Graph.Nodes.Count);
+                Assert.NotEqual(fillet, s.Selected);
+                Assert.Equal(added + 2, s.History.Undo.Count);
+                break;
+            case Doing.Undo:
+                // Undo takes back the last step, which is now the picks': the fillet as it was added.
+                Assert.Null(s.Choosing);
+                Assert.Null(SelectorOf(view, fillet).Steps);
+                Assert.Equal(added, s.History.Undo.Count);
+                Assert.True(s.CanRedo);
+                break;
+            case Doing.Save or Doing.SaveAs:
+                // Saved, clean, under the name given, and the file holds the rule.
+                Assert.Equal("saved.swarf", s.FileName);
+                Assert.False(s.Dirty);
+                Assert.Same(settled.Graph, s.Graph);
+                var written = Core.Files.GraphFile.Read(files.Saved!);
+                Assert.Equal(Text(both), Text(Assert.IsType<Selector>(written[fillet].Arguments["edges"]).Steps));
+                Assert.Equal(fillet, s.Choosing?.Node); // choosing goes on: a save is no way out
+                break;
+            case Doing.KeepingARow:
+                Assert.NotSame(pending.Library, s.Library);
+                Assert.Same(settled.Graph, s.Graph);
+                break;
+            case Doing.New or Doing.Open:
+                Assert.NotSame(pending.Document, s.Document);
+                Assert.Null(s.Graph.Find(fillet));
+                Assert.Null(s.Choosing);
+                break;
+            case Doing.Reload:
+                Assert.Null(s.Choosing);
+                Assert.Equal(12, Number(s, box.Id, "height"));
+                Assert.Equal(added + 2, s.History.Undo.Count);
+                Assert.Null(s.Told);
+                break;
         }
 
-        Assert.Null(view.Store.State.Choosing);
-        Assert.False(view.Model.Choosing.IsVisible);
+        await AssertStale(view, gate);
 
-        // Undo takes the whole choice back, to the fillet as it was added; redo brings it back, both edges.
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Null(SelectorOf(view, fillet).Steps);
-        Assert.Equal(added, view.Store.State.History.Undo.Count);
-        view.Store.Dispatch(Commands.Redo);
-        await Settle(view, gate: gate);
-        Assert.Equal(both, SelectorOf(view, fillet).Steps);
+        // Two steps, in order, where the command was an edit of its own: undo takes it back, then the choice.
+        if (doing is Doing.EditOfAnotherNode or Doing.Assistant or Doing.Reload)
+        {
+            view.Store.Dispatch(Commands.Undo);
+            await Settle(view, gate: gate);
+            Assert.Equal(10, Number(view.Store.State, box.Id, "height"));
+            Assert.Equal(both, SelectorOf(view, fillet).Steps);
+            view.Store.Dispatch(Commands.Undo);
+            await Settle(view, gate: gate);
+            Assert.Null(SelectorOf(view, fillet).Steps);
+        }
+        else if (doing is Doing.Undo)
+        {
+            view.Store.Dispatch(Commands.Redo);
+            await Settle(view, gate: gate);
+            Assert.Equal(both, SelectorOf(view, fillet).Steps);
+        }
     }
 
     [AvaloniaFact]
-    public async Task Leaving_before_the_first_rule_arrives_finishes_and_makes_the_choices_step_when_it_does()
+    public async Task Redo_while_the_rule_is_being_found_finds_it_first_and_that_edit_leaves_nothing_to_redo()
+    {
+        // The first edge's rule in, the radius typed and undone (so there is something to redo), then Choose in the view
+        // again and a second edge picked, its rule still being found: the graph is as it was, the redo still there.
+        var (window, view, _, part, gate, fillet, top, added) = await Gated();
+        ClickEdge(view, part, top[0]);
+        await Settle(view, gate: gate);
+        gate.Release(0);
+        await Settle(view, gate: gate);
+        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
+        view.Store.Dispatch(st => Commands.SetArgument(st, fillet, "radius", Mm(2)));
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view, gate: gate);
+        Pointing.Click(window, Find<Button>(view, "Choose.edges"), "Choose in the view");
+        await Settle(view, gate: gate);
+        ClickEdge(view, part, top[1]);
+        await Settle(view, gate: gate);
+        var pending = view.Store.State;
+        Assert.True(Choose.Pending(pending));
+        Assert.True(pending.CanRedo);
+
+        // Redo: the rule for both found first and kept, an edit, which, as every edit does, leaves nothing to redo; so
+        // redo then does what it does with nothing to redo, nothing, exactly as if the rule had been in all along.
+        var seen = Watch(view);
+        await Press(window, view, Key.Y, PhysicalKey.Y, RawInputModifiers.Control, gate);
+        var settled = seen[0];
+        Assert.Equal(top.Order(), EdgesOf(part, Selector(settled, fillet)));
+        Assert.Equal(added + 2, settled.History.Undo.Count);
+        Assert.False(settled.CanRedo);
+        var s = view.Store.State;
+        Assert.Same(settled.Graph, s.Graph);
+        Assert.Equal(fillet, s.Choosing?.Node);
+        Assert.NotEqual(2, ((NumberValue)((Literal)s.Graph[fillet].Arguments["radius"]).Value).Number);
+        await AssertStale(view, gate);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sketch_mode_and_a_sketch_tool_from_the_palette_while_the_rule_is_being_found_find_it_first_then_begin(bool tool)
+    {
+        var (_, view, _, part, gate, fillet, top, added, _) = await Pending(above: Core.Operations.Flow.Sketch);
+        var sketch = view.Store.State.Graph.Nodes.Single(n => n.Operation == Core.Operations.Flow.Sketch).Id;
+        var pending = view.Store.State;
+        var seen = Watch(view);
+        view.PaletteCommands().Single(i => i.Title == (tool ? "Sketch: Line" : "Draw the selected sketch in the view")).Run();
+        await Settle(view, gate: gate);
+
+        AssertSettledFirst(seen, pending, fillet, part, top, added);
+        var s = view.Store.State;
+        Assert.Null(s.Choosing);
+        Assert.Equal(sketch, s.Sketching?.Node);
+        if (tool)
+        {
+            Assert.Equal(SketchTool.Line, s.Sketching!.Tool); // the tool chosen, in the sketch opened for it
+        }
+
+        await AssertStale(view, gate);
+    }
+
+    [AvaloniaFact]
+    public async Task Choose_in_the_view_on_another_selector_while_the_rule_is_being_found_finds_it_first_then_begins()
+    {
+        var (_, view, _, part, gate, fillet, top, added, _) = await Pending(above: Core.Operations.BuiltIn.SelectEdges);
+        var edges = view.Store.State.Graph.Nodes.Single(n => n.Operation == Core.Operations.BuiltIn.SelectEdges).Id;
+        var pending = view.Store.State;
+        var seen = Watch(view);
+        view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, edges)); // as its Choose in the view does
+        await Settle(view, gate: gate);
+
+        AssertSettledFirst(seen, pending, fillet, part, top, added);
+        var s = view.Store.State;
+        Assert.Equal(edges, s.Choosing?.Node);
+        Assert.Empty(s.Picked);
+        Assert.Equal(edges, s.Selected);
+        await AssertStale(view, gate);
+    }
+
+    [AvaloniaFact]
+    public async Task A_move_while_the_rule_is_being_found_finds_it_first_then_moves_and_says_what_it_did()
+    {
+        var (_, view, box, part, gate, fillet, top, added, _) = await Pending(above: Core.Operations.Flow.Sketch);
+        var pending = view.Store.State;
+        var seen = Watch(view);
+        await view.MoveAsync(-1, MoveMode.Carry);
+        await Settle(view, gate: gate);
+
+        AssertSettledFirst(seen, pending, fillet, part, top, added);
+        var s = view.Store.State;
+        Assert.Null(s.Choosing);
+        Assert.Equal([box.Id, fillet], s.Graph.Nodes.Take(2).Select(n => n.Id)); // moved above the sketch
+        Assert.Equal(added + 2, s.History.Undo.Count);
+        await AssertStale(view, gate);
+    }
+
+    [AvaloniaFact]
+    public async Task Two_picks_in_quick_succession_then_Enter_keep_one_answer_for_both()
+    {
+        var (window, view, _, part, gate, fillet, top, added) = await Gated();
+        ClickEdge(view, part, top[0]);
+        ClickEdge(view, part, top[1]);
+        await Settle(view, gate: gate);
+        Assert.Equal(2, gate.Count); // each pick's search begun, neither answered
+        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
+
+        var s = view.Store.State;
+        Assert.Null(s.Choosing);
+        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
+        Assert.False(SelectorOf(view, fillet).Steps!.IsNumbered);
+        Assert.Equal(added + 1, s.History.Undo.Count);
+        await AssertStale(view, gate, 0);
+        await AssertStale(view, gate, 1);
+    }
+
+    [AvaloniaFact]
+    public async Task Leaving_before_the_first_rule_arrives_finds_it_and_makes_the_choices_step()
     {
         var (window, view, box, part, gate, fillet, top, added) = await Gated();
         ClickEdge(view, part, top[0]);
         await Settle(view, gate: gate);
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        Assert.True(Choose.Finishing(view.Store.State));
         Assert.Null(Selector(view.Store.State, fillet).Steps);
-        Assert.Equal(added, view.Store.State.History.Undo.Count);
-
-        gate.Release(0);
-        await Settle(view, gate: gate);
+        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
         Assert.Null(view.Store.State.Choosing);
         Assert.Equal(box.Id, view.Store.State.Selected);
         Assert.Equal([top[0]], Selected(part, Selects.Edges, Text(Selector(view.Store.State, fillet).Steps)));
         Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
+        await AssertStale(view, gate, 0);
+
         view.Store.Dispatch(Commands.Undo);
         await Settle(view, gate: gate);
         Assert.Null(Selector(view.Store.State, fillet).Steps);
@@ -707,358 +1016,96 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
-    public async Task While_the_choice_finishes_the_makers_other_commands_change_nothing_and_have_the_bar_say_its_line_again()
+    public async Task Escape_while_the_rule_is_being_found_puts_back_what_choosing_found_with_no_search()
     {
-        var (window, view, box, part, gate, fillet, top, added, first) = await Pending();
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        AssertFinishing(view);
-        var held = view.Store.State;
-        var camera = view.Model.Session.Camera.Pose;
-
-        // Undo, redo, selecting by the keys and in the view, an edit, a click on an edge, opening, starting anew: each
-        // changes nothing, and the bar says, plainly, what is waiting and the two ways out.
-        var tries = new (string What, Func<Task> Do)[]
+        var searched = 0;
+        var (window, view, _, _, gate, fillet, _, added, first) = await Pending(search: (part, of, picks) =>
         {
-            ("undo", () => Press(window, view, Key.Z, PhysicalKey.Z, RawInputModifiers.Control, gate)),
-            ("redo", () => Press(window, view, Key.Y, PhysicalKey.Y, RawInputModifiers.Control, gate)),
-            ("the arrow keys", () => Press(window, view, Key.Down, PhysicalKey.ArrowDown, gate: gate)),
-            ("an edit", async () =>
-            {
-                view.Store.Dispatch(st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
-                await Settle(view, gate: gate);
-            }),
-            ("a click on an edge", async () =>
-            {
-                ClickEdge(view, part, top[0]);
-                await Settle(view, gate: gate);
-            }),
-            ("new", () => Press(window, view, Key.N, PhysicalKey.N, RawInputModifiers.Control, gate)),
-            ("enter", () => Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate)),
-            ("M", () => Press(window, view, Key.M, PhysicalKey.M, gate: gate)),
-        };
-        foreach (var (what, run) in tries)
-        {
-            await run();
-            var s = view.Store.State;
-            Assert.True(Choose.Finishing(s), what);
-            Assert.Same(held.Graph, s.Graph);
-            Assert.Same(held.History, s.History);
-            Assert.Equal(held.Selected, s.Selected);
-            Assert.Same(held.Picked, s.Picked);
-            Assert.Same(held.Document, s.Document);
-            Assert.StartsWith("Finishing: the rule for the edges picked is still being found", Said(view));
-            Assert.Contains("Keep them as picked (K) or cancel (Esc)", Said(view));
-            Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible); // no question asked
-        }
-
-        // The view still turns.
-        view.Model.Session.LookAlong(new Vector3(1, 1, -1), animate: false);
-        Assert.NotEqual(camera, view.Model.Session.Camera.Pose);
-        Assert.True(Choose.Finishing(view.Store.State));
-
-        // The rule arrives: kept, one step, and the box is selected, as the first way out asked.
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        var after = view.Store.State;
-        Assert.Null(after.Choosing);
-        Assert.Equal(box.Id, after.Selected);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(added + 1, after.History.Undo.Count);
-        Assert.Equal(10, ((NumberValue)((Literal)after.Graph[box.Id].Arguments["height"]).Value).Number);
-    }
-
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Keep_as_picked_while_finishing_keeps_the_picks_by_number_says_so_once_and_is_one_step(bool byKey)
-    {
-        var (window, view, box, part, gate, fillet, top, added, _) = await Pending();
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        AssertFinishing(view);
-        if (byKey)
-        {
-            await Press(window, view, Key.K, PhysicalKey.K, gate: gate);
-        }
-        else
-        {
-            Pointing.Click(window, Find<Button>(view, "ChoosingKeep"), "Keep as picked");
-            await Settle(view, gate: gate);
-        }
-
-        // Kept by number, as one ordinary edit, the choice's own step; choosing ends, and the box is selected, as asked.
-        var s = view.Store.State;
-        Assert.Null(s.Choosing);
-        Assert.Equal(box.Id, s.Selected);
-        var kept = SelectorOf(view, fillet);
-        Assert.True(kept.Steps!.IsNumbered);
-        Assert.Equal(top.Order(), EdgesOf(part, kept));
-        Assert.Equal(added + 1, s.History.Undo.Count);
-        Assert.Contains(s.ResultOf(fillet)!.Warnings, w => w.Code == Core.Operations.BuiltIn.PickedByNumber); // the node warns
-        var said = Message(view);
-        Assert.Contains("The 2 edges you picked for node 2 are kept by number, as their rule was still being found, so node 2 warns", said);
-        Assert.Contains("select node 2 and press Choose in the view", said);
-
-        // The rule arriving after is for a choice that has ended: nothing changes, nothing more is said.
-        var graph = s.Graph;
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Same(graph, view.Store.State.Graph);
-        Assert.Same(s.Told, view.Store.State.Told);
-
-        // Undo takes the whole choice back; redo brings back the picks by number.
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Null(SelectorOf(view, fillet).Steps);
-        view.Store.Dispatch(Commands.Redo);
-        await Settle(view, gate: gate);
-        Assert.Equal(kept.Steps, SelectorOf(view, fillet).Steps);
-    }
-
-    [AvaloniaFact]
-    public async Task Escape_while_finishing_puts_back_what_choosing_found_and_the_rule_arriving_after_changes_nothing_and_says_nothing()
-    {
-        var (window, view, _, _, gate, fillet, _, added, _) = await Pending();
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        AssertFinishing(view);
-
+            searched++;
+            return SelectorSearch.Suggest(part, of, picks);
+        });
         await Press(window, view, Key.Escape, PhysicalKey.Escape, gate: gate);
         var s = view.Store.State;
+        Assert.Equal(0, searched); // nothing found on the spot: Esc lets the picks go
         Assert.Null(s.Choosing);
         Assert.Null(SelectorOf(view, fillet).Steps); // as choosing found it
-        Assert.Equal(fillet, s.Selected); // what the maker did to leave is let go with the choice
         Assert.Equal(added, s.History.Undo.Count);
-
-        var graph = s.Graph;
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Same(graph, view.Store.State.Graph);
-        Assert.Same(s.Told, view.Store.State.Told);
+        await AssertStale(view, gate);
         Assert.DoesNotContain("kept by number", Message(view));
-    }
 
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Undo_and_redo_while_the_rule_is_being_found_wait_saying_so_and_undo_after_takes_the_whole_choice_back(bool finishing)
-    {
-        var (window, view, _, part, gate, fillet, top, added, first) = await Pending();
-        if (finishing)
-        {
-            await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        }
-
-        var held = view.Store.State;
-        await Press(window, view, Key.Z, PhysicalKey.Z, RawInputModifiers.Control, gate);
-        Assert.Same(held.Graph, view.Store.State.Graph);
-        Assert.Same(held.History, view.Store.State.History);
-        Assert.NotNull(view.Store.State.Choosing);
-        Assert.Equal(finishing, Choose.Finishing(view.Store.State));
-        Assert.Contains(finishing ? "Finishing: the rule for the edges picked is still being found" : "undo and redo wait until it is in", Said(view));
-        await Press(window, view, Key.Y, PhysicalKey.Y, RawInputModifiers.Control, gate);
-        Assert.Same(held.Graph, view.Store.State.Graph);
+        // Redo brings back the rule last shown: the first edge's, never the picks whose rule was still being found.
+        view.Store.Dispatch(Commands.Redo);
+        await Settle(view, gate: gate);
         Assert.Equal(first, SelectorOf(view, fillet).Steps);
-
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        if (!finishing)
-        {
-            Assert.Equal("2 edges picked, kept as the rule:", Picked(view)); // still choosing, the rule in
-            await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        }
-
-        Assert.Null(view.Store.State.Choosing);
-        Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
-        await Press(window, view, Key.Z, PhysicalKey.Z, RawInputModifiers.Control, gate);
-        Assert.Null(SelectorOf(view, fillet).Steps);
-        await Press(window, view, Key.Y, PhysicalKey.Y, RawInputModifiers.Control, gate);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-    }
-
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_edit_from_outside_while_the_rule_is_being_found_keeps_the_picks_by_number_first_then_is_made(bool finishing)
-    {
-        var (window, view, box, part, gate, fillet, top, added, _) = await Pending();
-        if (finishing)
-        {
-            await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-            AssertFinishing(view);
-        }
-
-        // An assistant makes the box taller, through the store, as its tools do.
-        Assistant(view, st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
-        await Settle(view, gate: gate);
-        var s = view.Store.State;
-        Assert.Null(s.Choosing);
-        Assert.Equal(finishing ? box.Id : fillet, s.Selected); // a way out asked for is done once the picks are kept
-        Assert.Equal(added + 2, s.History.Undo.Count); // the picks kept, then the assistant's edit
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(12, ((NumberValue)((Literal)s.Graph[box.Id].Arguments["height"]).Value).Number);
-        Assert.Contains("are kept by number, as their rule was still being found", Message(view));
-
-        // In that order: undo takes the assistant's edit back, then the choice.
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Equal(10, ((NumberValue)((Literal)view.Store.State.Graph[box.Id].Arguments["height"]).Value).Number);
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Null(SelectorOf(view, fillet).Steps);
-
-        // The rule, arriving, is nothing to anyone.
-        var graph = view.Store.State.Graph;
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Same(graph, view.Store.State.Graph);
     }
 
     [AvaloniaFact]
-    public async Task An_edit_of_another_node_while_the_rule_is_being_found_keeps_the_picks_by_number_first()
-    {
-        // The second review's order: a pick whose rule is being found, then another box added from the palette.
-        var (_, view, _, part, gate, fillet, top, added, _) = await Pending();
-        Add(view, "part.box");
-        await Settle(view, gate: gate);
-        var s = view.Store.State;
-        var other = s.Selected!.Value;
-        Assert.NotEqual(fillet, other);
-        Assert.Null(s.Choosing);
-        Assert.Equal(added + 2, s.History.Undo.Count); // the picks kept, then the box
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Contains("kept by number", Message(view));
-
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Null(view.Store.State.Graph.Find(other));
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.Null(SelectorOf(view, fillet).Steps);
-    }
-
-    [AvaloniaFact]
-    public async Task The_node_deleted_from_outside_while_finishing_is_deleted_after_its_picks_are_kept()
-    {
-        var (window, view, _, part, gate, fillet, top, added, _) = await Pending();
-        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        AssertFinishing(view);
-
-        Assistant(view, st => Commands.DeleteNode(st, fillet, view.Store.Registry));
-        await Settle(view, gate: gate);
-        Assert.Null(view.Store.State.Choosing);
-        Assert.Null(view.Store.State.Graph.Find(fillet));
-        Assert.Equal(added + 2, view.Store.State.History.Undo.Count);
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Null(view.Store.State.Graph.Find(fillet));
-
-        // Undo brings the fillet back, as the bar left it: both picks, kept by number.
-        view.Store.Dispatch(Commands.Undo);
-        await Settle(view, gate: gate);
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-    }
-
-    [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task New_or_open_while_the_rule_is_being_found_keeps_the_picks_first_and_asks_whether_to_discard_them(bool open)
-    {
-        var (window, view, _, part, gate, fillet, top, _, _) = await Pending();
-        var document = view.Store.State.Document;
-        if (open)
-        {
-            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10))).WithName("plate");
-            ((FakeFiles)view.Files).ToOpen = ("plate.swarf", System.Text.Encoding.UTF8.GetBytes(Core.Files.GraphFile.Write(Graph.Of(plate))));
-            await Press(window, view, Key.O, PhysicalKey.O, RawInputModifiers.Control, gate);
-        }
-        else
-        {
-            await Press(window, view, Key.N, PhysicalKey.N, RawInputModifiers.Control, gate);
-        }
-
-        // Kept by number first, so the document counts as changed, and the usual question is asked of it.
-        var s = view.Store.State;
-        Assert.Same(document, s.Document);
-        Assert.Null(s.Choosing);
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.True(s.Dirty);
-        var banner = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible);
-        Assert.Contains("has unsaved changes. Discard them and", banner.Text);
-
-        Pointing.Click(window, view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible), "Discard");
-        await Settle(view, gate: gate);
-        Assert.NotSame(document, view.Store.State.Document);
-        var graph = view.Store.State.Graph;
-        Assert.Null(graph.Find(fillet));
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Same(graph, view.Store.State.Graph); // its rule is nothing to the new document
-        Assert.Null(view.Store.State.Told?.Kept);
-    }
-
-    [AvaloniaFact]
-    public async Task A_search_that_fails_while_finishing_keeps_the_picks_by_number_ends_choosing_and_says_why()
-    {
-        var (window, view, box, part, gate, fillet, top, added, _) = await Pending();
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        gate.Fail(1, new InvalidOperationException("no"));
-        await Settle(view, gate: gate);
-        var s = view.Store.State;
-        Assert.Null(s.Choosing);
-        Assert.Equal(box.Id, s.Selected);
-        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered); // kept, by number, and the node warns
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(added + 1, s.History.Undo.Count);
-        Assert.Equal("InvalidOperationException: no", s.Told?.Kept?.Fault);
-        Assert.Contains("Swarf couldn't find the rule for the 2 edges you picked for node 2, which is a fault in Swarf", Message(view));
-    }
-
-    [AvaloniaFact]
-    public async Task The_radius_typed_while_the_rule_is_being_found_keeps_choosing_on_and_the_rule_arrives_as_a_step_of_its_own()
-    {
-        var (window, view, _, part, gate, fillet, top, added, _) = await Pending();
-        view.Store.Dispatch(st => Commands.SetArgument(st, fillet, "radius", Mm(2)));
-        await Settle(view, gate: gate);
-        var s = view.Store.State;
-        Assert.True(Choose.Pending(s)); // still choosing, the rule still being found: nothing kept by number
-        Assert.False(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(added + 2, s.History.Undo.Count); // the first edge's rule, then the radius
-
-        gate.Release(1);
-        await Settle(view, gate: gate);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(added + 3, view.Store.State.History.Undo.Count);
-        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        Assert.Null(view.Store.State.Choosing);
-        Assert.Equal(2, ((NumberValue)((Literal)view.Store.State.Graph[fillet].Arguments["radius"]).Value).Number);
-    }
-
-    [AvaloniaFact]
-    public async Task Enter_while_the_rule_is_being_found_finishes_as_soon_as_it_arrives_with_no_second_press()
+    public async Task A_pick_made_while_the_unsaved_changes_question_is_open_is_found_and_kept_before_the_document_goes()
     {
         var (window, view, _, part, gate, fillet, top, added) = await Gated();
         ClickEdge(view, part, top[0]);
         await Settle(view, gate: gate);
-        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        Assert.NotNull(view.Store.State.Choosing);
-        Assert.StartsWith("1 edge picked. Finishing", Picked(view));
-        Assert.EndsWith("is kept as soon as it is.", Picked(view)); // nothing more asked for
-        Assert.False(Find<Button>(view, "ChoosingDone").IsVisible);
-
         gate.Release(0);
         await Settle(view, gate: gate);
+        var document = view.Store.State.Document;
+
+        // New asks first; the maker picks another edge meanwhile, then discards.
+        await Press(window, view, Key.N, PhysicalKey.N, RawInputModifiers.Control, gate);
+        Assert.Contains("has unsaved changes", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text);
+        ClickEdge(view, part, top[1]);
+        await Settle(view, gate: gate);
+        var pending = view.Store.State;
+        Assert.True(Choose.Pending(pending));
+        var seen = Watch(view);
+        Pointing.Click(window, view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible), "Discard");
+        await Settle(view, gate: gate);
+
+        // The rule for both found and kept in the document as it was, then the new document, as asked: no fault, nothing
+        // said of the choice.
+        var settled = AssertSettledFirst(seen, pending, fillet, part, top, added);
+        Assert.Same(document, settled.Document);
+        var s = view.Store.State;
+        Assert.NotSame(document, s.Document);
+        Assert.Empty(s.Graph.Nodes);
+        Assert.Null(s.Choosing);
+        await AssertStale(view, gate);
+    }
+
+    [AvaloniaFact]
+    public async Task A_search_that_fails_on_the_spot_keeps_the_picks_by_number_and_says_so_once()
+    {
+        var (window, view, box, part, gate, fillet, top, added, _) = await Pending(search: (_, _, _) => throw new InvalidCastException("something Swarf never expected"));
+        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
+
+        // Kept by number, as one ordinary step, and the box selected, as asked; said in that step's message.
         var s = view.Store.State;
         Assert.Null(s.Choosing);
-        Assert.False(view.Model.Choosing.IsVisible);
-        Assert.Equal([top[0]], Selected(part, Selects.Edges, Text(Selector(s, fillet).Steps)));
+        Assert.Equal(box.Id, s.Selected);
+        Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
+        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
         Assert.Equal(added + 1, s.History.Undo.Count);
-        Assert.Equal(fillet, State.Shown.For(s)!.Node); // the fillet's result, as after any finish
+        Assert.Equal("InvalidCastException: something Swarf never expected", s.Told?.Kept?.Fault);
+        Assert.Contains("Swarf couldn't find the rule for the 2 edges you picked for node 2, which is a fault in Swarf", Message(view));
+        Assert.Contains("They are kept by number, so node 2 warns", Message(view));
+        Assert.Contains(s.ResultOf(fillet)!.Warnings, w => w.Code == Core.Operations.BuiltIn.PickedByNumber);
+        await AssertStale(view, gate);
+
+        // Said once: the next edit, which says nothing of its own, doesn't say it again, nor does a reload.
+        view.Store.Dispatch(st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+        await Settle(view, gate: gate);
+        Assert.Null(view.Store.State.Told?.Kept);
+        Assert.DoesNotContain("kept by number", Message(view));
+        var graph = view.Store.State.Graph;
+        view.Store.Dispatch(st => Commands.Reloaded(st, graph));
+        await Settle(view, gate: gate);
+        Assert.Null(view.Store.State.Told);
+        Assert.DoesNotContain("kept by number", Message(view));
+
+        // Undo back to the step that kept them says it again: it is that step's message, and no other's.
+        view.Store.Dispatch(Commands.Undo);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view, gate: gate);
+        Assert.NotNull(view.Store.State.Told?.Kept);
     }
 
     [AvaloniaFact]
@@ -1242,8 +1289,9 @@ public sealed class ChoosingUiTests
         Assert.Equal(added + 2, view.Store.State.History.Undo.Count);
     }
 
-    // ----- The orders of events the reviews of V1 used, as far as they still mean anything: nothing about a choice
-    // arrives after it has ended, so there is never anything pending by the time it can be chosen again
+    // ----- The orders of events the reviews of V1 used, as far as they still mean anything: a rule still being found
+    // is found on the spot before anything else happens, so there is never anything pending by the time it can be
+    // chosen again
 
     [AvaloniaTheory]
     [InlineData(Key.Enter)]
@@ -1251,19 +1299,17 @@ public sealed class ChoosingUiTests
     public async Task Choosing_the_same_node_again_after_leaving_while_its_rule_was_found_begins_from_what_was_kept(Key key)
     {
         var (window, view, box, part, gate, fillet, top, added, _) = await Pending();
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
-        AssertFinishing(view);
 
-        // Choosing the same node again before the rule arrives, as the inspector would ask: it waits, saying so.
+        // Choosing the same node again while its rule is being found, as the inspector would ask (its button is off
+        // then): nothing, the picks as they were.
+        var pending = view.Store.State;
         view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, fillet, "edges"));
-        await Settle(view, gate: gate);
-        Assert.True(Choose.Finishing(view.Store.State));
-        Assert.StartsWith("Finishing:", Said(view));
+        Assert.Same(pending, view.Store.State);
 
-        gate.Release(1);
-        await Settle(view, gate: gate);
+        await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
         Assert.Null(view.Store.State.Choosing);
         Assert.Equal(box.Id, view.Store.State.Selected);
+        await AssertStale(view, gate);
 
         // Then back to the fillet, and Choose in the view: nothing is pending, and the picks shown are what is kept.
         await Press(window, view, Key.Down, PhysicalKey.ArrowDown, gate: gate);
@@ -1355,18 +1401,20 @@ public sealed class ChoosingUiTests
         var faults = 0;
         view.Store.Faulted += _ => faults++;
         view.Model.Choosing.Finder.Write = (_, _, _) => throw new InvalidOperationException("the store won't take it");
-        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
 
         gate.Release(1);
         await Settle(view, gate: gate);
         var s = view.Store.State;
         Assert.Equal(1, faults); // said, as any fault in a command is
-        Assert.Null(s.Choosing); // finishing ended, the picks kept by number, saying why
+        Assert.False(Choose.Pending(s)); // never left waiting: the picks kept by number, saying why
         Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
         Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
         Assert.Contains("couldn't be written into the node", s.Told?.Kept?.Fault);
+        Assert.True(Find<StackPanel>(view, "ChoosingFault").IsVisible);
 
         // Never searched for again, however the state changes after.
+        await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
+        Assert.Null(view.Store.State.Choosing);
         await Press(window, view, Key.Up, PhysicalKey.ArrowUp, gate: gate);
         await Press(window, view, Key.Down, PhysicalKey.ArrowDown, gate: gate);
         Assert.Equal(2, gate.Count);
@@ -1391,7 +1439,7 @@ public sealed class ChoosingUiTests
         Assert.Equal(fillet, view.Store.State.Choosing?.Node);
         var rounded = ((PartValue)view.Store.State.ResultOf(below)!).Part;
 
-        // Two of its top edges picked, then kept by number while their rule is still being found.
+        // Two of its top edges picked, then kept by number, the search for their rule having failed.
         var picks = Selected(rounded, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
         Assert.Equal(2, picks.Length);
         foreach (var edge in picks)
@@ -1400,8 +1448,9 @@ public sealed class ChoosingUiTests
         }
 
         await Settle(view, gate: gate);
+        gate.Fail(gate.Count - 1, new InvalidOperationException("no"));
+        await Settle(view, gate: gate);
         await Press(window, view, Key.Enter, PhysicalKey.Enter, gate: gate);
-        await Press(window, view, Key.K, PhysicalKey.K, gate: gate);
         Assert.Null(view.Store.State.Choosing);
         Assert.True(SelectorOf(view, fillet).Steps!.IsNumbered);
         Assert.NotNull(SelectorOf(view, fillet).Expect); // what they select remembered, as for any selector

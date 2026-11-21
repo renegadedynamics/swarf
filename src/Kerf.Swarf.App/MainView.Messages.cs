@@ -530,7 +530,8 @@ public sealed partial class MainView
 
     public void Copy(NodeId id)
     {
-        if (State.Clip.Of(Store.State.Graph, id) is { } clip)
+        // Settled first, as for a save: a copy of a node whose rule is still being found in the view holds that rule.
+        if (State.Clip.Of(Store.Settled().Graph, id) is { } clip)
         {
             _clip = clip;
             ShowMessage($"Copied {Telling.Name(clip.From, id)}.", error: false);
@@ -540,7 +541,7 @@ public sealed partial class MainView
     /// <summary>Copies a node, then deletes it as Delete does, asking first where others use it (Ctrl+X).</summary>
     public Task CutAsync(NodeId id)
     {
-        if (State.Clip.Of(Store.State.Graph, id) is not { } clip)
+        if (State.Clip.Of(Store.Settled().Graph, id) is not { } clip)
         {
             return Task.CompletedTask;
         }

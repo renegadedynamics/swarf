@@ -42,11 +42,10 @@ public sealed record BroughtFunction(string Id, string? Instead);
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 
-/// <summary>A choice in the view whose picks were kept by number while their rule was still being found
-/// (<see cref="Choose.KeepAsPicked"/>): at the maker's asking, because an edit arrived from outside the choice, or
-/// because the search failed (<paramref name="Fault"/>, what went wrong). The node, its name, what it picks and how
-/// many were picked, for the message after the edit to say so once, with how to get a rule later.</summary>
-public sealed record ChoiceKept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, string? Fault);
+/// <summary>A choice in the view whose picks were kept by number because the search for their rule failed
+/// (<see cref="Choose.Failed"/>; <paramref name="Fault"/>, what went wrong): the node, its name, what it picks and how
+/// many were picked, for the message of that step to say so once, with how to get a rule later.</summary>
+public sealed record ChoiceKept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, string Fault);
 
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
@@ -123,9 +122,16 @@ public sealed record Told
     /// step that passed it over already.</summary>
     public IReadOnlyList<NodeId> Passing { get; init; } = [];
 
-    /// <summary>A choice in the view whose picks this edit kept by number, their rule still being found: said, so the
-    /// maker knows why the node warns, and how to give it a rule.</summary>
+    /// <summary>A choice in the view whose picks this step kept by number, the search for their rule having failed:
+    /// said, so the maker knows why the node warns, and how to give it a rule. Only ever this step's: an edit after it
+    /// that says nothing of its own leaves the rest of what was said, never this (<see cref="Inherited"/>).</summary>
     public ChoiceKept? Kept { get; init; }
+
+    /// <summary>What an edit that says nothing of its own leaves of this: all of it, unless it says a choice's picks
+    /// were kept by number, which was true of the step that kept them and is not repeated after it. Such a message says
+    /// nothing else (<see cref="Choose.Failed"/> makes it alone, so a message dismissed before can't come back with it),
+    /// so nothing is left.</summary>
+    public Told? Inherited => Kept is null ? this : null;
 
     /// <summary>Whether there is anything to say.</summary>
     public bool Any => Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
@@ -317,7 +323,7 @@ public static class Telling
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
     }
 
-    /// <summary>A choice's picks kept by number while their rule was being found (<see cref="Choose.KeepAsPicked"/>):
+    /// <summary>A choice's picks kept by number because the search for their rule failed (<see cref="Choose.Failed"/>):
     /// said once, plainly, with why the node warns and how to get a rule later.</summary>
     public static string Kept(ChoiceKept kept)
     {
@@ -325,10 +331,9 @@ public static class Telling
         var kind = kept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
         var noun = kept.Picked == 1 ? kind[..^1] : kind;
         var picks = $"the {(kept.Picked == 1 ? "" : $"{kept.Picked} ")}{noun} you picked for {name}";
-        var later = $"For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
-        return kept.Fault is { } fault
-            ? $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({fault}). They are kept by number, so {name} warns. {later}"
-            : $"{char.ToUpperInvariant(picks[0])}{picks[1..]} {(kept.Picked == 1 ? "is" : "are")} kept by number, as {(kept.Picked == 1 ? "its" : "their")} rule was still being found, so {name} warns: after a change above, the numbers can mean other {kind}. {later}";
+        var them = kept.Picked == 1 ? "It is" : "They are";
+        return $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({kept.Fault}). {them} kept by number, so {name} warns: " +
+               $"after a change above, the numbers can mean other {kind}. For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
     }
 
     /// <summary>

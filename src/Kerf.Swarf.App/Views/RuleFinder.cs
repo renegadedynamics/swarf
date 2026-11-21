@@ -8,17 +8,17 @@ using Kerf.Swarf.Theme;
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
-/// Finds the rule a choice's picks make (<see cref="Choose"/>), off the UI thread, since the search applies rules to
-/// the solid: only ever for the picks of the choice under way. A choice that has ended has nothing more to come (D7), so
-/// an answer for picks that are no longer the choice's is let go, unsaid. One search for a set of picks, however it
-/// ended, and never a second: a search that fails, however it fails, is said in the bar, and the picks are kept by
-/// number; an answer the store won't take is said by the store, and the picks are kept by number, never searched for
-/// again.
+/// Finds the rule a choice's picks make (<see cref="Choose"/>), off the UI thread, so that a pick is shown at once and
+/// its rule a moment later: only ever for the picks of the choice under way. It is never waited for: before anything
+/// but the choice's own business happens, the store finds the rule on the spot (D7; <see cref="Choose.Settle"/>), and an
+/// answer for picks settled so, or no longer the choice's, is stale and let go, unsaid (<see cref="Choose.Arrived"/>).
+/// One search for a set of picks, however it ended, and never a second: a search that fails, however it fails, is said
+/// in the bar, and the picks are kept by number; an answer the store won't take is said by the store, and the picks are
+/// kept by number, never searched for again.
 /// <para>
 /// Faults outside the search itself are the safety net's (C23): the search runs under <see cref="Ui.Observe"/>, its
-/// answer is written through <see cref="AppStore.DispatchChoosing"/> (a choice's own, so taken while it finishes), and
-/// what is posted to the UI thread is said by the net if it throws. Only the search's own failure is caught here, since
-/// it has a home of its own: the bar, beside the picks.
+/// answer is written through <see cref="AppStore.Dispatch"/>, and what is posted to the UI thread is said by the net if
+/// it throws. Only the search's own failure is caught here, since it has a home of its own: the bar, beside the picks.
 /// </para>
 /// </summary>
 public sealed class RuleFinder
@@ -94,21 +94,19 @@ public sealed class RuleFinder
     // The search, and its answer posted to the UI thread: a rule, or what went wrong.
     private async Task Run(ModelShape part, Selects selects, IReadOnlySet<ElementRef> picks)
     {
-        var numbers = picks.Select(p => p.Index).Order().ToArray();
+        var numbers = Choose.Numbers(picks);
         Found found;
         try
         {
             var rules = await Suggest(part, selects, numbers).ConfigureAwait(false);
-            // Where no rule selects exactly the picks, their numbers: the last resort, which always warns (C14).
-            IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
-            var expect = await Task.Run(() => Selectors.Picked(part, selects, offered[0])).ConfigureAwait(false);
-            found = new Found(offered, expect, null);
+            // Made into an answer as the search on the spot makes it (Choose.Settle): the same rules, the same order.
+            found = await Task.Run(() => Choose.Answer(part, selects, numbers, rules)).ConfigureAwait(false);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             // The search failing, however it fails, is a fault in Swarf with a place to be said: beside the picks, which
             // are kept by number so the maker can still finish or cancel. Caught here, not by the net, for that.
-            found = new Found([SelectorSteps.Numbered(numbers)], null, $"{e.GetType().Name}: {e.Message}");
+            found = Choose.Faulted(numbers, e);
         }
 
         Post(() => Deliver(picks, found));
@@ -121,14 +119,14 @@ public sealed class RuleFinder
         _running.Remove(picks);
         try
         {
-            _store.DispatchChoosing(s => Write(s, picks, found));
+            _store.Dispatch(s => Write(s, picks, found));
             var now = _store.State;
             if (Choose.Pending(now) && ReferenceEquals(now.Picked, picks))
             {
                 // The store didn't take it: it refused the change, or met a fault in Swarf writing it, and said so. It is
                 // never searched again, and the choice keeps its picks by number, saying why, so it never waits for ever.
                 _refused.Add(picks);
-                _store.DispatchChoosing(s => Choose.Failed(s, picks, "the rule found couldn't be written into the node"));
+                _store.Dispatch(s => Choose.Failed(s, picks, "the rule found couldn't be written into the node"));
             }
         }
         finally

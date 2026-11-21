@@ -343,8 +343,10 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                // With the shape the click was on, where it is the choice's: the rule is found on what was clicked.
-                var on = _shown?.Choosing is not null ? _shown.Shape : null;
+                // With the shape the click was on: the rule is found on what was clicked, even before the graph's
+                // evaluation has given the selector its shape (a click straight after adding the node), and so can be
+                // found on the spot whenever the store needs it (Choose.Settle).
+                var on = pick.Top?.Element is { } clicked ? ShapeClicked(clicked) : null;
                 _store.Dispatch(s => Choose.Click(s, pick.Top?.Element, on));
                 return;
             }
@@ -367,7 +369,7 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                var on = _shown?.Choosing is not null ? _shown.Shape : null;
+                var on = box.Count > 0 ? ShapeClicked(box.First()) : null;
                 _store.Dispatch(s => Choose.Box(s, box, on));
             }
             else if (_shown is not { IsWhole: true })
@@ -510,6 +512,11 @@ public sealed partial class ModelView : UserControl
     }
 
     public ViewerSession Session { get; }
+
+    // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
+    // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
+    private ModelShape? ShapeClicked(ElementRef element) =>
+        _shown is { IsWhole: false } shown && element.Item == shown.Node.Value ? shown.Shape : null;
 
     /// <summary>The bar shown while the view chooses for a selector (D7 of docs/format-4.md).</summary>
     public ChoosingBar Choosing { get; }

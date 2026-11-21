@@ -319,8 +319,8 @@ public sealed partial class MainView
     /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
     private void PinMeasurement()
     {
-        // M while choosing for a selector leaves choosing, keeping the rule shown (one still being found once it is: the
-        // choice finishes first), and pins nothing: the picks were the selector's, not a measurement. The view is then
+        // M while choosing for a selector leaves choosing, keeping the rule shown (one still being found is found on the
+        // spot first, by the store), and pins nothing: the picks were the selector's, not a measurement. The view is then
         // the node's again, to measure.
         if (Store.State.Choosing is not null)
         {
@@ -404,12 +404,10 @@ public sealed partial class MainView
             // Esc with the list of what is under the pointer open (a long press, L) closes that list, and does nothing
             // else: never also a choice's cancel, or letting go of the picks.
             (Key.Escape, false, _, _, false) when Model.Session.StackOpen => Model.Session.CloseStack,
-            // Choosing for a selector (D7): Enter keeps the rule shown (once found, if it is still being found: the
-            // choice finishes), Esc puts the selector back as choosing found it, and K, while the choice finishes, keeps
-            // the picks by number at once. Esc and K are the choice's own, so taken while it finishes. Enter only where
-            // the focus is about the node (a focused button takes its own Enter); Esc and K wherever it isn't typing.
-            (Key.Escape, false, _, _, false) when choosing && !_graph.Dragging => () => Store.DispatchChoosing(Choose.Cancel),
-            (Key.K, false, false, false, false) when Choose.Finishing(Store.State) => () => Store.DispatchChoosing(Choose.KeepAsPicked),
+            // Choosing for a selector (D7): Enter keeps the rule shown (one still being found is found on the spot first,
+            // by the store), and Esc puts the selector back as choosing found it. Enter only where the focus is about the
+            // node (a focused button takes its own Enter); Esc wherever it isn't typing.
+            (Key.Escape, false, _, _, false) when choosing && !_graph.Dragging => () => Store.Dispatch(Choose.Cancel),
             (Key.Enter, false, false, false, false) when choosing && pressKeys => () => Store.Dispatch(Choose.Finish),
             // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
             // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs. Neither key is ever

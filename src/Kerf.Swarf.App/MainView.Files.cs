@@ -19,20 +19,6 @@ public sealed partial class MainView
     /// <summary>Asks whether to throw away unsaved changes; true straight away if there are none.</summary>
     public Task<bool> ConfirmDiscardAsync(string doing)
     {
-        // Every way to another document comes here first. While a choice in the view finishes, it waits, its bar saying
-        // so; while the rule for its picks is being found, they are kept by number first, as an edit, so the document
-        // counts as changed and the question below is asked of them (D7: nothing about a choice arrives later).
-        if (Choose.Finishing(Store.State))
-        {
-            Store.Dispatch(Choose.Nudge);
-            return Task.FromResult(false);
-        }
-
-        if (Choose.Pending(Store.State))
-        {
-            Store.DispatchChoosing(Choose.KeepAsPicked);
-        }
-
         if (!Store.State.Dirty)
         {
             return Task.FromResult(true);
@@ -140,8 +126,7 @@ public sealed partial class MainView
             {
                 var graph = ReadGraph(text);
                 _onDisk = text;
-                // From outside the choice in the view, if there is one: picks whose rule is being found are kept first.
-                Store.DispatchFromOutside(s => Commands.Reloaded(s, graph));
+                Store.Dispatch(s => Commands.Reloaded(s, graph));
             }
             catch (GraphFileException e)
             {
@@ -255,7 +240,9 @@ public sealed partial class MainView
     {
         try
         {
-            var s = Store.State;
+            // Settled first: a rule still being found for picks in the view is found and kept, so what is written is
+            // what the graph holds with it (D7).
+            var s = Store.Settled();
             var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
@@ -279,6 +266,7 @@ public sealed partial class MainView
     {
         try
         {
+            Store.Settled(); // as for a save: what is written is the graph with any rule still being found in
             await Store.Idle;
             var s = Store.State;
             // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
@@ -325,7 +313,7 @@ public sealed partial class MainView
     {
         try
         {
-            var s = Store.State;
+            var s = Store.Settled(); // as for a save
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
             var code = CSharpExport.Export(s.Graph, className, Store.Registry);

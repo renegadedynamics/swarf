@@ -19,8 +19,8 @@ namespace Kerf.Swarf.App.Views;
 /// other rules they could be to choose from; a warning where only their numbers fit; the node's own failure with the
 /// picks so far; why a click was refused; a fault in finding the rule; and Done and Cancel, with their keys. The rule
 /// is found by <see cref="RuleFinder"/> (off the UI thread) and written into the selector as it is shown, so what is
-/// kept is always the rule on screen. Left while the rule is being found, the choice finishes (D7): the bar says so,
-/// with what happens then, and offers Keep as picked in Done's place, and Cancel.
+/// kept is always the rule on screen; one still being found when the maker does anything else is found on the spot
+/// first, by the store (D7), so Done never waits.
 /// A thing of its own, beside sketch mode's bar: its own entry and exit, and the view's clicks are its only while it
 /// shows.
 /// </summary>
@@ -31,7 +31,7 @@ public sealed class ChoosingBar : UserControl
     private readonly StackPanel _rules = new() { Spacing = 2, Name = "ChoosingRules" };
     private readonly StackPanel _warning, _said, _fault, _failing;
     private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered;
-    private readonly Button _done, _keep;
+    private readonly Button _done;
 
     private Choosing? _shownFor;
     private IReadOnlySet<ElementRef>? _shownPicks;
@@ -64,20 +64,14 @@ public sealed class ChoosingBar : UserControl
         _done = Ui.Button("Done", () => _store.Dispatch(Choose.Finish), accent: true);
         _done.Name = "ChoosingDone";
         ToolTip.SetTip(_done, $"Keep the rule shown ({Ui.Keys("Enter")})");
-        // While the choice finishes, in Done's place: keep the picks by number now, without waiting for their rule.
-        _keep = Ui.Button("Keep as picked", () => _store.DispatchChoosing(Choose.KeepAsPicked), accent: true);
-        _keep.Name = "ChoosingKeep";
-        _keep.IsVisible = false;
-        ToolTip.SetTip(_keep, $"Keep the picks by number now, without waiting for their rule ({Ui.Keys(Choose.Keys.Keep)}); the node will warn that they are kept so");
-        // Cancel is the choice's own, so it is taken while the choice finishes, as Esc is.
-        var cancel = Ui.Button("Cancel", () => _store.DispatchChoosing(Choose.Cancel));
+        var cancel = Ui.Button("Cancel", () => _store.Dispatch(Choose.Cancel));
         cancel.Name = "ChoosingCancel";
         ToolTip.SetTip(cancel, $"Put them back as they were when choosing began ({Ui.Keys("Esc")}). Redo brings back the rule last shown; if you set the node's other inputs while picking, undo does");
 
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);
         icon.VerticalAlignment = VerticalAlignment.Center;
         icon.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Children = { _done, _keep, cancel } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, VerticalAlignment = VerticalAlignment.Center, Children = { _done, cancel } };
         var top = new DockPanel();
         DockPanel.SetDock(icon, Dock.Left);
         DockPanel.SetDock(buttons, Dock.Right);
@@ -148,17 +142,9 @@ public sealed class ChoosingBar : UserControl
         var picks = $"{count} {(count == 1 ? one : what)} picked";
         _picked.Text = count == 0
             ? $"Nothing picked yet{(parameter?.NothingChosen is { } nothing ? $": {nothing}" : $", so no {what} are chosen")}. Each click picks one; a click on one picked takes it away."
-            // Left while the rule is still being found: the choice finishes as soon as it arrives, with no second press,
-            // and then what the maker did to leave is done.
-            : pending && c.Finishing ? $"{picks}. Finishing: the rule they make is still being found, and is kept as soon as it is{(c.Then is { } then ? $"; then {then.Words}" : "")}."
             : pending ? $"{picks}. Finding the rule they make…"
             : c.Rule is { IsNumbered: true } ? $"{picks}, kept by number:"
             : $"{picks}, kept as the rule:";
-        _done.IsVisible = !c.Finishing;
-        _keep.IsVisible = c.Finishing;
-        _keys.Text = c.Finishing
-            ? $"{Ui.Keys(Choose.Keys.Keep)} keeps them as picked, by number · {Ui.Keys(Choose.Keys.Cancel)} puts them back as they were · the view still turns"
-            : Keys;
 
         _rules.Children.Clear();
         if (!pending && count > 0)

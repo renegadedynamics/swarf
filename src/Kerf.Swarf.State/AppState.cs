@@ -96,8 +96,8 @@ public sealed record AppState
     /// <summary>Choosing in the view (D7 of docs/format-4.md): the selector the view is picking for, the rule the picks
     /// make so far and what else they could be; null when the view isn't. While it is, a click in the view is the
     /// choice's (<see cref="Choose"/>). Not undone. Selecting another node, an edit to another node and redo or undo end
-    /// it, keeping the rule shown; while its rule is still being found, it finishes first, or keeps its picks by number
-    /// before an edit, so that nothing about it arrives after it has ended.</summary>
+    /// it, keeping the rule shown; a rule still being found is found on the spot first, by the store
+    /// (<see cref="Choose.Settle"/>), so that nothing about a choice arrives after it has ended.</summary>
     public Choosing? Choosing { get; init; }
 
     /// <summary>How the model is shown. Not undone.</summary>
@@ -147,8 +147,10 @@ public sealed record AppState
     public Graph Saved { get; init; } = Graph.Empty;
 
     /// <summary>Whether there are changes since the last save. A fill isn't one: it replaces the saved graph with the
-    /// filled one wherever it replaces the shown one (<see cref="Selectors.Filled(AppState, Func{Graph, SelectorPlace, Selector, Core.Selection.Expectation?})"/>).</summary>
-    public bool Dirty => !ReferenceEquals(Graph, Saved);
+    /// filled one wherever it replaces the shown one (<see cref="Selectors.Filled(AppState, Func{Graph, SelectorPlace, Selector, Core.Selection.Expectation?})"/>).
+    /// Picks in the view whose rule is still being found are one (<see cref="Choose.Pending"/>): their rule is kept as
+    /// soon as anything else happens, so a question about unsaved changes is asked of them.</summary>
+    public bool Dirty => !ReferenceEquals(Graph, Saved) || Choose.Pending(this);
 
     public bool CanUndo => History.Undo.Count > 0;
     public bool CanRedo => History.Redo.Count > 0;
