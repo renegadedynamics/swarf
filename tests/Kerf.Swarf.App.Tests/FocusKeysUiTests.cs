@@ -16,7 +16,7 @@ using Xunit;
 namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
-/// Whose keys are whose (Ui.KeysOf, the one rule). The keys that act on the selected node (Delete, a Mac's Backspace,
+/// Whose keys are whose (Ui.Keeps, the one rule). The keys that act on the selected node (Delete, a Mac's Backspace,
 /// cut, copy, paste and duplicate) are the node's only where the focus is about the node (the graph, the view, the
 /// problems list), nowhere, or on a plain push button; on any control that holds a value of its own, in the inspector
 /// or anywhere else in the window, they are that control's, and the node is left alone. Enter and Space press a
@@ -37,7 +37,7 @@ public sealed class FocusKeysUiTests
     ];
 
     /// <summary>A window holding the app, and beside it a strip of the window's own, outside every panel of the app.</summary>
-    private static async Task<(Window Window, MainView View, StackPanel Beside)> Open()
+    internal static async Task<(Window Window, MainView View, StackPanel Beside)> Open()
     {
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { BackspaceDeletesNode = true };
         view.UsePreferences(new MemoryPreferences());
@@ -51,7 +51,7 @@ public sealed class FocusKeysUiTests
         return (window, view, beside);
     }
 
-    private static async Task Settle(Window window, MainView view)
+    internal static async Task Settle(Window window, MainView view)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
         do
@@ -66,20 +66,20 @@ public sealed class FocusKeysUiTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static T Find<T>(Visual root, string name) where T : Control =>
+    internal static T Find<T>(Visual root, string name) where T : Control =>
         root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name && c.IsEffectivelyVisible)
         ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name} is showing.");
 
-    private static IInputElement? Focused(Window window) => TopLevel.GetTopLevel(window)!.FocusManager!.GetFocusedElement();
+    internal static IInputElement? Focused(Window window) => TopLevel.GetTopLevel(window)!.FocusManager!.GetFocusedElement();
 
-    private static async Task Press(Window window, MainView view, Key key, RawInputModifiers modifiers, PhysicalKey physical)
+    internal static async Task Press(Window window, MainView view, Key key, RawInputModifiers modifiers, PhysicalKey physical)
     {
         window.KeyPress(key, modifiers, physical, null);
         window.KeyRelease(key, modifiers, physical, null);
         await Settle(window, view);
     }
 
-    private static string Banners(MainView view) => string.Join(" | ", view.GetVisualDescendants().OfType<TextBlock>()
+    internal static string Banners(MainView view) => string.Join(" | ", view.GetVisualDescendants().OfType<TextBlock>()
         .Where(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Select(t => t.Text));
 
     /// <summary>Presses each of the node's keys with <paramref name="focus"/> focusing a control, and checks none of them
@@ -102,7 +102,7 @@ public sealed class FocusKeysUiTests
     }
 
     /// <summary>A control of each kind that holds a value of its own, made fresh, as a field or tool added later would be.</summary>
-    private static Control Make(string kind) => kind switch
+    internal static Control Make(string kind) => kind switch
     {
         "checkbox" => new CheckBox { Content = "A checkbox" },
         "radio button" => new RadioButton { Content = "A radio button" },
@@ -114,7 +114,7 @@ public sealed class FocusKeysUiTests
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    private static Panel Host(MainView view, StackPanel beside, string place) => place switch
+    internal static Panel Host(MainView view, StackPanel beside, string place) => place switch
     {
         // The inspector's outer panel, which isn't built again when the selection or a result changes.
         "inspector" => view.GetVisualDescendants().OfType<Inspector>().Single().GetVisualDescendants().OfType<StackPanel>().First(),
@@ -336,17 +336,5 @@ public sealed class FocusKeysUiTests
         await Press(window, view, Key.Space, RawInputModifiers.None, PhysicalKey.Space);
         Assert.True(palette.IsOpen);
         window.Close();
-    }
-
-    [AvaloniaFact]
-    public void The_rule_fails_safe_for_a_kind_it_does_not_know()
-    {
-        Assert.Equal(FocusKeys.None, Ui.KeysOf(null));
-        Assert.Equal(FocusKeys.Press, Ui.KeysOf(new Button()));
-        Assert.Equal(FocusKeys.All, Ui.KeysOf(new CheckBox()));
-        Assert.Equal(FocusKeys.All, Ui.KeysOf(new SplitButton()));
-        Assert.Equal(FocusKeys.All, Ui.KeysOf(new NumericUpDown()));
-        Assert.Equal(FocusKeys.All, Ui.KeysOf(new Border { Focusable = true }));
-        Assert.Equal(FocusKeys.None, Ui.KeysOf(new Border { Focusable = true }.AboutTheNode()));
     }
 }

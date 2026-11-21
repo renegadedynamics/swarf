@@ -50,7 +50,7 @@ public sealed partial class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
-        // The graph is about the node: the node's keys are its (Ui.KeysOf).
+        // The graph is about the node: the node's keys are its (Ui.Keeps).
         _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
@@ -64,6 +64,8 @@ public sealed partial class MainView : UserControl
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
         Model.Measures.Failed += message => ShowMessage(message);
         Model.Problems.Home = () => _graph.Focus();
+        // The bar's Delete in sketch mode deletes as the key does, asking where something uses what goes.
+        Model.SketchDelete = () => Ui.Observe(SketchDeleteAsync());
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
@@ -95,7 +97,7 @@ public sealed partial class MainView : UserControl
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
-        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border).Banner(); // the node's keys do nothing in it (Ui.Kinds)
 
         // What the last edit changed besides its own node (D2 of docs/format-4.md): its own place, so it never takes
         // the place of an error or a question, nor they its.
@@ -103,7 +105,7 @@ public sealed partial class MainView : UserControl
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Told",
-        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent);
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent).Banner();
 
         _welcome = new Border
         {
@@ -115,13 +117,13 @@ public sealed partial class MainView : UserControl
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Recovery",
-        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Warning);
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Warning).Banner();
 
         _assistants = new Border
         {
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Assistants",
-        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent);
+        }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Accent).Banner();
 
         // The graph and the inspector share the sidebar's height, with a splitter between; the palette's results
         // drop down over the graph.
@@ -129,6 +131,7 @@ public sealed partial class MainView : UserControl
         panels.Children.Add(_graph);
         var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
         split.DragCompleted += (_, _) => RememberPanels();
+        GivesBackTheFocus(split);
         Grid.SetRow(split, 1);
         panels.Children.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, Tokens.Border).Also(b => Grid.SetRow(b, 1)));
         panels.Children.Add(split);
@@ -156,6 +159,7 @@ public sealed partial class MainView : UserControl
         layout.Children.Add(sidebarBorder);
         var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
         sideSplit.DragCompleted += (_, _) => RememberPanels();
+        GivesBackTheFocus(sideSplit);
         Grid.SetColumn(sideSplit, 1);
         layout.Children.Add(sideSplit);
         Grid.SetColumn(Model, 2);
@@ -174,6 +178,13 @@ public sealed partial class MainView : UserControl
             ShowState();
             ShowTaken(before, after);
             ShowLost(before, after);
+            // A question about the document kept true: worked out again whenever the graph, the document or its being saved
+            // changes under it.
+            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Document, after.Document) || before.Dirty != after.Dirty)
+            {
+                KeepQuestionsTrue(after);
+            }
+
             // The shape a choice was picking on changed under it as it was worked out: choosing ended, and that is said.
             if (Choose.Moved(before, after) is { } moved)
             {
@@ -278,6 +289,28 @@ public sealed partial class MainView : UserControl
     private TopLevel? _top;
 
     // The window losing the focus with a key held (Alt+Tab) never sees its release: no key counts as held after.
+    /// <summary>A divider dragged gives the keyboard's focus back to where it was before the press took it, so the keys
+    /// after a resize go where they went before it (a divider keeps only the arrows, Ui.Kinds).</summary>
+    private static void GivesBackTheFocus(GridSplitter split)
+    {
+        IInputElement? before = null;
+        split.AddHandler(PointerPressedEvent, (_, _) => before = TopLevel.GetTopLevel(split)?.FocusManager?.GetFocusedElement(),
+            Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        split.DragCompleted += (_, _) =>
+        {
+            var back = before;
+            before = null;
+            if (!ReferenceEquals(back, split) && back is Visual { } visual && TopLevel.GetTopLevel(visual) is not null && back.Focusable)
+            {
+                back.Focus();
+            }
+            else if (back is null)
+            {
+                TopLevel.GetTopLevel(split)?.FocusManager?.Focus(null); // the focus was nowhere: put it back there
+            }
+        };
+    }
+
     private void OnDeactivated(object? sender, EventArgs e) => Model.LetGoOfKeys();
 
     private void OnKeyUp(object? sender, KeyEventArgs e) => Ui.Run(() =>

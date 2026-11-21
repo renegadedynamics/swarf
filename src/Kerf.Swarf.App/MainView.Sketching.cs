@@ -29,6 +29,15 @@ public sealed partial class MainView
             Description: "Whether the Polygon tool's sides touch its construction circle (sized across the flats, as a nut is) or its corners lie on it (across the corners).");
     }
 
+    /// <summary>
+    /// Deletes what's selected in sketch mode (Delete, a Mac's delete key, or the bar's Delete), as a delete in the graph
+    /// is: where something else uses what goes (a Number a dimension takes, a named dimension another uses), asked first,
+    /// with the same question and "Don't ask again"; else at once. With nothing to delete, the bar says so.
+    /// </summary>
+    internal Task SketchDeleteAsync() => SketchCommands.DeletionOf(Store.State, Store.Registry) is null
+        ? Task.FromResult(Store.Dispatch(s => SketchCommands.Delete(s, Store.Registry)))
+        : AskThenApplyAsync(s => SketchCommands.DeletionOf(s, Store.Registry), s => SketchCommands.Delete(s, Store.Registry));
+
     // A tool chosen from the palette: in sketch mode at once; else in the sketch selected, or the nearest above it, opened
     // to draw in first; with none, said.
     private void ChooseSketchTool(Func<AppState, AppState> choose)
