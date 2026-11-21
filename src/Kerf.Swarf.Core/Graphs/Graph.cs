@@ -468,59 +468,59 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// its blocks' nodes, then each function's body in turn.</summary>
     public NodePlace? Find(NodeId id)
     {
-        s_finds++;
-        var lookup = Lookups.GetValue(this, static _ => new Lookup());
-        if (Volatile.Read(ref lookup.Places) is { } places)
+        Work.Add(WorkKind.Finds);
+        var recent = s_recent ??= new Recent[LookupsKept];
+        var clock = ++s_clock;
+
+        // This graph among those asked of lately on this thread (by the object itself, never by its value).
+        var oldest = 0;
+        for (var k = 0; k < recent.Length; k++)
         {
-            return places.GetValueOrDefault(id);
+            ref var entry = ref recent[k];
+            if (ReferenceEquals(entry.Graph, this))
+            {
+                entry.Used = clock;
+                // Asked once before, a walk was as quick as building the lookup; asked again (as every edit's graphs
+                // are, many times), it is built, and every later question is answered from it.
+                return (entry.Places ??= Index()).GetValueOrDefault(id);
+            }
+
+            if (entry.Used < recent[oldest].Used)
+            {
+                oldest = k;
+            }
         }
 
-        // Asked once, a walk is as quick as building the lookup; a graph asked again (as every edit's is, many times)
-        // builds it, and every later question is answered from it.
-        if (Interlocked.Increment(ref lookup.Asked) < 2)
-        {
-            return Search(id);
-        }
-
-        var built = Index();
-        return (Interlocked.CompareExchange(ref lookup.Places, built, null) ?? built).GetValueOrDefault(id);
+        // Not among them: the one asked of longest ago makes way, and this is walked.
+        recent[oldest] = new Recent { Graph = this, Used = clock };
+        return Search(id);
     }
 
     /// <summary>
-    /// How many times a node has been looked for (<see cref="Find"/>, and so <see cref="Contains"/> and the indexer) on
-    /// this thread: for the tests that check an edit does work in proportion to its graph, by count rather than by the
-    /// clock, as a search for each node made for each node would show. Counted by thread, so that work elsewhere (the
-    /// evaluator's, another test's) doesn't count.
+    /// How many graphs' lookups each thread keeps (<see cref="Find"/>): those of the graphs asked of most lately. An
+    /// edit asks of a few graphs (the one before, the one after, a few made on the way) many times each; one asked of
+    /// again after the others have taken its place builds its lookup again, in time in proportion to its size. Kept
+    /// for every graph, the undo history's graphs held about 150 MB of lookups at 1,600 nodes.
     /// </summary>
-    public static long Finds => s_finds;
+    public const int LookupsKept = 8;
 
-    /// <summary>How many times a graph's lookup has been built on this thread: for the same tests.</summary>
-    public static long LookupsBuilt => s_lookupsBuilt;
-
-    /// <summary>How many nodes have been visited on this thread finding nodes by walking (before a graph's lookup is
-    /// built, and in building it): for the same tests.</summary>
-    public static long NodesWalked => s_nodesWalked;
+    // The graphs asked of most lately on this thread, and their lookups: where each node is, by id, for one graph. A
+    // lookup can't go stale: a graph never changes once made (its properties are set only as it is made), and every
+    // edit, a `with` included, makes another graph object, never equal by reference to this one. Kept by thread, so no
+    // thread waits on another, nor takes another's place.
+    [ThreadStatic]
+    private static Recent[]? s_recent;
 
     [ThreadStatic]
-    private static long s_finds;
+    private static long s_clock;
 
-    [ThreadStatic]
-    private static long s_lookupsBuilt;
-
-    [ThreadStatic]
-    private static long s_nodesWalked;
-
-    // Where each node is, by id, for one graph. It is kept with the graph object itself (by reference, never by value,
-    // so two equal graphs never share one) for as long as that graph lives, and it can't go stale: a graph never
-    // changes once made (its properties are set only as it is made), and every edit, a `with` included, makes another
-    // graph object, which starts with no lookup of its own.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Lookup> Lookups = new();
-
-    private sealed class Lookup
+    private struct Recent
     {
-        public int Asked;
+        public Graph? Graph;
         public Dictionary<NodeId, NodePlace>? Places;
+        public long Used;
     }
+
 
     // Where a node is, found by walking: the tree, then each function's body.
     private NodePlace? Search(NodeId id)
@@ -552,8 +552,8 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
             Add(f.Body, [], f);
         }
 
-        s_lookupsBuilt++;
-        s_nodesWalked += places.Count;
+        Work.Add(WorkKind.Lookups);
+        Work.Add(WorkKind.Walked, places.Count);
         return places;
 
         void Add(ISchematiqList<Node> nodes, (Node, string)[] owners, Function? function)
@@ -573,7 +573,7 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     {
         var walked = 0;
         var found = Find(nodes, id, owners, ref walked);
-        s_nodesWalked += walked;
+        Work.Add(WorkKind.Walked, walked);
         return found;
     }
 

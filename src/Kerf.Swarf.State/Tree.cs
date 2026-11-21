@@ -140,6 +140,7 @@ public static class Tree
         {
             for (var i = place.Index - 1; i >= 0; i--)
             {
+                Work.Add(WorkKind.Listed);
                 yield return (place.Nodes[i], false);
             }
 
@@ -149,6 +150,7 @@ public static class Tree
             }
 
             var owner = place.Owners[^1].Owner;
+            Work.Add(WorkKind.Listed);
             yield return (owner, true);
             place = graph.Find(owner.Id);
         }
@@ -177,6 +179,7 @@ public static class Tree
             var place = graph.Find(from);
             while (place is not null)
             {
+                Work.Add(WorkKind.Listed);
                 if (First(place.Nodes).TryGetValue(target, out var at) && at < place.Index)
                 {
                     return true;

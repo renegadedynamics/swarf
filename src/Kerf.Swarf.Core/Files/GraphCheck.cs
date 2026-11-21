@@ -157,6 +157,7 @@ internal static class GraphCheck
         {
             for (var scope = this; scope is not null; scope = scope.Outer)
             {
+                Work.Add(WorkKind.Checked);
                 if (scope.Owner == id || scope.Above.Contains(id))
                 {
                     return true;

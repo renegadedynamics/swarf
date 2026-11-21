@@ -444,6 +444,7 @@ public static class Deleting
                     var from = positions.BinarySearch(place.Index + 1);
                     for (var k = from < 0 ? ~from : from; k < positions.Count; k++)
                     {
+                        Work.Add(WorkKind.Followed);
                         found.Add(positions[k]);
                     }
                 }
@@ -512,6 +513,7 @@ public static class Deleting
             NodeId? next = id;
             for (var guard = 0; guard < 256 && next is { } reached; guard++)
             {
+                Work.Add(WorkKind.Followed);
                 if (regular && Depth(reached) is var depth && depth >= 0 && depth < lowest)
                 {
                     break;
@@ -635,6 +637,7 @@ public static class Deleting
         IReadOnlySet<NodeId>? chain = null;
         foreach (var next in place.Nodes.Skip(place.Index + 1))
         {
+            Work.Add(WorkKind.Followed);
             if (Chains.BaseOf(graph, registry, next) is var (_, reference) && References.Resolve(graph, reference) is { Left.Count: 0, Target: var worksOn } &&
                 worksOn != id && (chain ??= Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes).Contains(worksOn))
             {
