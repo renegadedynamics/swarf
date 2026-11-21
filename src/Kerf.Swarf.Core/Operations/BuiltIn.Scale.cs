@@ -41,23 +41,19 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = EvaluateScale,
-        Export = e => $"Scale({e["shape"]}, {e["factor"]}, {AsPoint(e["about"])})",
+        Export = e => $"Scale({e["shape"]}, FeatureDepth.Factor({e["factor"]}), {AsPoint(e["about"])})",
     };
 
     private static Value EvaluateScale(Inputs i)
     {
         var factor = i.Number("factor");
-        if (factor <= 0)
+        try
         {
-            return factor == 0
-                ? new ErrorValue(ScaleFactor, "A factor of 0 would shrink it to nothing.")
-                {
-                    Try = "Give a factor more than 0: 0.5 halves every size, 2 doubles it.",
-                }
-                : new ErrorValue(ScaleFactor, $"A factor of {NumberValue.Format(factor)} is less than 0, which would turn it inside out through the point, mirrored.")
-                {
-                    Try = $"To mirror it, use Mirror; to scale it, give a factor more than 0 ({NumberValue.Format(-factor)}, say), then mirror it if you mean to.",
-                };
+            FeatureDepth.Factor(factor);
+        }
+        catch (FeatureDepth.Refused refused)
+        {
+            return Refusal(refused);
         }
 
         var about = i.Vector("about").ToVector();

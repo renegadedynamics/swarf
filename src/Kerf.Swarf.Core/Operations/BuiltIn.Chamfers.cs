@@ -76,8 +76,8 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels", solid => Chamfered(i, solid)),
         Export = e => (e.Literal("kind") as ChoiceValue)?.Choice switch
         {
-            TwoLengths => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, {e["second"]}, null, {e["face"]}.First()).Value",
-            LengthAndAngle => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, null, {e["angle"]}, {e["face"]}.First()).Value",
+            TwoLengths => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, {e["second"]}, null, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"two lengths\")).Value",
+            LengthAndAngle => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}, null, {e["angle"]}, FeatureDepth.FirstFace({e["face"]}, {e["edges"]}, \"a length and an angle\")).Value",
             _ => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
         },
     };
@@ -91,41 +91,72 @@ public static partial class BuiltIn
             return Results.From(Kerf.Modeling.Operations.Chamfer(solid, edges, i.Number("length")));
         }
 
-        var chosen = i.Faces("face");
-        if (chosen.Count != 1)
+        Face face;
+        try
         {
-            return new ErrorValue(ChamferOneFace, $"A chamfer of {(kind == TwoLengths ? "two lengths" : "a length and an angle")} measures its first length on one face, and {chosen.Count} are chosen.")
-            {
-                Try = "Click the one face the first length lies on in the view, or choose a rule that selects one face.",
-            };
+            face = FeatureDepth.FirstFace(i.Faces("face").Faces, edges, kind == TwoLengths ? "two lengths" : "a length and an angle");
+        }
+        catch (FeatureDepth.Refused refused)
+        {
+            return Refusal(refused);
         }
 
-        var face = chosen.Faces[0];
-        var own = face.Edges();
-        for (var n = 0; n < edges.Count; n++)
-        {
-            if (!own.Any(e => e.IsSame(edges[n])))
-            {
-                return new ErrorValue(ChamferEdgeOffFace, $"Edge {n} (numbered from 0) isn't one of the first face's edges, so which side each length goes on there isn't said.")
-                {
-                    Try = "Chamfer only edges round the first face (the edges of that face), or give the edges of another face a Chamfer of their own.",
-                };
-            }
-        }
-
+        var length = i.Number("length");
+        var second = kind == TwoLengths ? i.Number("second") : length * Math.Tan(i.Number("angle") * Math.PI / 180);
         var made = kind == TwoLengths
-            ? Kerf.Modeling.Operations.Chamfer(solid, edges, i.Number("length"), i.Number("second"), null, face)
-            : Kerf.Modeling.Operations.Chamfer(solid, edges, i.Number("length"), null, i.Number("angle"), face);
+            ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, null, face)
+            : Kerf.Modeling.Operations.Chamfer(solid, edges, length, null, i.Number("angle"), face);
+        if (!made.TryGetValue(out _))
+        {
+            return TooLong(i, solid, edges, face, kind, length, second, ErrorValue.From(made));
+        }
+
         var result = Results.From(made);
-        return kind == LengthAndAngle && result is PartValue chamfered && NotSquare(solid, edges, face, i.Number("length"), i.Number("angle")) is { } warning
+        return kind == LengthAndAngle && result is PartValue chamfered && NotSquare(solid, edges, face, length, i.Number("angle")) is { } warning
             ? chamfered with { Warnings = [.. chamfered.Warnings, warning] }
             : result;
     }
 
     /// <summary>
+    /// A chamfer of two lengths, or a length and an angle, that Kerf couldn't make: said by the figure that doesn't fit.
+    /// Where the Length fits with a sliver on the other face, it is the second length (or the angle that makes it) that
+    /// doesn't: the most that fits is found by trying, to a hundredth, and said, so the figure typed works. Else the
+    /// Length is too long, as for equal lengths, and Kerf's own explanation stands.
+    /// </summary>
+    private static Value TooLong(Inputs i, Part solid, IReadOnlyList<Edge> edges, Face face, string kind, double length, double second, ErrorValue failed)
+    {
+        bool Fits(double other) => Kerf.Modeling.Operations.Chamfer(solid, edges, length, other, null, face).TryGetValue(out _);
+        const double sliver = 0.01;
+        if (second <= sliver || !Fits(sliver))
+        {
+            return failed;
+        }
+
+        var (fits, fails) = (sliver, second);
+        for (var n = 0; n < 16; n++)
+        {
+            var mid = (fits + fails) / 2;
+            (fits, fails) = Fits(mid) ? (mid, fails) : (fits, mid);
+        }
+
+        static double Down(double x) => Math.Floor(x * 100 - 1e-9) / 100;
+        var most = Down(Math.Atan(fits / length) * 180 / Math.PI);
+        var (said, tryThis) = kind == TwoLengths
+            ? ($"The Second length, {NumberValue.Format(second)} mm, is too long for the other face beside the edges: with a Length of " +
+               $"{NumberValue.Format(length)} mm, the most that fits is {NumberValue.Format(Down(fits))} mm.",
+               $"Make the Second length at most {NumberValue.Format(Down(fits))} mm, or the Length smaller.")
+            : ($"The Angle, {NumberValue.Format(i.Number("angle"))}°, makes the bevel cut back {NumberValue.Format(Math.Round(second, 3))} mm along the other " +
+               $"face, more than fits: with a Length of {NumberValue.Format(length)} mm, the most angle that fits is {NumberValue.Format(most)}°.",
+               $"Make the Angle at most {NumberValue.Format(most)}°, or the Length smaller.");
+        return failed with { Message = said, Try = tryThis, Unexplained = false };
+    }
+
+    /// <summary>
     /// Where a chamfer by a length and an angle isn't at that angle: Kerf makes the second length the first times the
-    /// angle's tangent, which puts the bevel at the angle to the first face only where the two faces meet square. The
-    /// first edge whose faces meet otherwise, measured at its middle, is said with the angle they meet at.
+    /// angle's tangent, which puts the bevel at the angle to the first face only where the two faces meet square. Where
+    /// they meet at θ, a bevel cutting back a along the first face and b along the other is at atan(b sin θ / (a − b cos θ))
+    /// to the first face, and the b that gives the angle α asked is a sin α / sin(θ + α). The first edge whose faces meet
+    /// otherwise, measured at its middle, is said with the bevel's real angle and the second length that gives the one asked.
     /// </summary>
     private static Notice? NotSquare(Part solid, IReadOnlyList<Edge> edges, Face first, double length, double angle)
     {
@@ -138,20 +169,24 @@ public static partial class BuiltIn
                 continue;
             }
 
-            var other = beside[0];
-
-            var cos = Math.Clamp(first.NormalAt(middle).Dot(other.NormalAt(middle)), -1, 1);
+            var cos = Math.Clamp(first.NormalAt(middle).Dot(beside[0].NormalAt(middle)), -1, 1);
             if (Math.Abs(cos) > 1e-6)
             {
                 // The faces' outward normals at cos; the faces themselves meet at the supplement.
-                var meet = 180 - Math.Acos(cos) * 180 / Math.PI;
-                var second = length * Math.Tan(angle * Math.PI / 180);
+                var meet = Math.PI - Math.Acos(cos);
+                var alpha = angle * Math.PI / 180;
+                var cut = length * Math.Tan(alpha);
+                var real = Math.Atan2(cut * Math.Sin(meet), length - cut * Math.Cos(meet)) * 180 / Math.PI;
+                var wanted = length * Math.Sin(alpha) / Math.Sin(meet + alpha);
+                static string D(double x) => NumberValue.Format(Math.Round(x, 2));
                 return new Notice(ChamferNotSquare,
-                    $"At edge {n} (numbered from 0) the faces meet at {NumberValue.Format(Math.Round(meet, 2))}°, not square, so the bevel isn't at " +
-                    $"{NumberValue.Format(angle)}° to the first face: Kerf cuts back {NumberValue.Format(Math.Round(second, 3))} mm along the other face, " +
-                    "the length times the angle's tangent, which gives that angle only where the faces meet square.")
+                    $"At edge {n} (numbered from 0) the faces meet at {D(meet * 180 / Math.PI)}°, not square, so the bevel is at {D(real)}° to the first " +
+                    $"face, not {NumberValue.Format(angle)}°: Kerf cuts back {NumberValue.Format(Math.Round(cut, 3))} mm along the other face, the length " +
+                    "times the angle's tangent, which gives the angle only where the faces meet square.")
                 {
-                    Try = "Choose Two lengths and give the length along each face, or chamfer only edges whose faces meet square.",
+                    Try = wanted > 0
+                        ? $"For a bevel at {NumberValue.Format(angle)}° there, choose Two lengths with a Second length of {NumberValue.Format(Math.Round(wanted, 3))} mm."
+                        : "Choose Two lengths and give the length along each face.",
                 };
             }
         }

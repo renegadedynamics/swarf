@@ -86,7 +86,7 @@ public sealed class ChamferAndScaleTests
         var part = Assert.IsType<PartValue>(await Last(box, drafted, chamfer));
         var warning = Assert.Single(part.Warnings, w => w.Code == BuiltIn.ChamferNotSquare);
         Assert.Contains("the faces meet at 100°, not square", warning.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Choose Two lengths", warning.Try, StringComparison.Ordinal);
+        Assert.StartsWith("For a bevel at 30° there, choose Two lengths with a Second length of", warning.Try, StringComparison.Ordinal);
     }
 
     [Fact]
