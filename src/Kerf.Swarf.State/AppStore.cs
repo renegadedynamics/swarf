@@ -1015,12 +1015,36 @@ public sealed class AppStore
          // but never the choice, and changes more than the choosing node's selector.
          (ReferenceEquals(after.History.Undo, before.History.Undo) && Choose.Replaces(before, after)));
 
+    /// <summary>
+    /// Watches work of the store's own that nothing awaits (the cancelling of the run before an edit): a fault in it is
+    /// thrown again through <paramref name="post"/>, which for the store is its own boundary, so it is said as a fault in
+    /// Swarf (<see cref="Faulted"/>), or thrown in a strict store, as loud as it was when the work was done in place. Left
+    /// alone, it would be met only when the task was collected, or never. Cancellation is not a fault.
+    /// </summary>
+    public static void Watch(Task task, Action<Action> post)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        ArgumentNullException.ThrowIfNull(post);
+        _ = task.ContinueWith(done =>
+        {
+            var e = done.Exception!.InnerExceptions.Count == 1 ? done.Exception.InnerExceptions[0] : done.Exception;
+            post(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e));
+        }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+    }
+
     // Stale: the results it starts from are those of before the change it works out (another preview), so what it
     // publishes is stale until it has finished (AppState.Stale).
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections, bool stale = false)
     {
-        _run?.Cancel();
+        // The run before is cancelled at once (what it would publish is dropped, by its token), but what it was waiting on
+        // unwinds on the thread pool, not here: cancelled here, every node still waiting in a large graph unwound on the
+        // thread that made the edit, before the edit was shown. A fault in that unwinding is said as the store says its own.
+        if (_run?.CancelAsync() is { } cancelling)
+        {
+            Watch(cancelling, _post);
+        }
+
         var run = new CancellationTokenSource();
         _run = run;
         _finished = false;

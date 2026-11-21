@@ -461,10 +461,69 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     }
 
     /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
-    public bool Contains(NodeId id) => Find(Nodes, id, []) is not null;
+    public bool Contains(NodeId id) => Find(id) is { Function: null };
 
-    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null.</summary>
+    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null. Where an id is in the graph more
+    /// than once (a file can't hold that, but a graph being built can), the first in the tree's order, each node before
+    /// its blocks' nodes, then each function's body in turn.</summary>
     public NodePlace? Find(NodeId id)
+    {
+        Work.Add(WorkKind.Finds);
+        var recent = s_recent ??= new Recent[LookupsKept];
+        var clock = ++s_clock;
+
+        // This graph among those asked of lately on this thread (by the object itself, never by its value).
+        var oldest = 0;
+        for (var k = 0; k < recent.Length; k++)
+        {
+            ref var entry = ref recent[k];
+            if (ReferenceEquals(entry.Graph, this))
+            {
+                entry.Used = clock;
+                // Asked once before, a walk was as quick as building the lookup; asked again (as every edit's graphs
+                // are, many times), it is built, and every later question is answered from it.
+                return (entry.Places ??= Index()).GetValueOrDefault(id);
+            }
+
+            if (entry.Used < recent[oldest].Used)
+            {
+                oldest = k;
+            }
+        }
+
+        // Not among them: the one asked of longest ago makes way, and this is walked.
+        recent[oldest] = new Recent { Graph = this, Used = clock };
+        return Search(id);
+    }
+
+    /// <summary>
+    /// How many graphs' lookups each thread keeps (<see cref="Find"/>): those of the graphs asked of most lately. An
+    /// edit asks of a few graphs (the one before, the one after, a few made on the way) many times each; one asked of
+    /// again after the others have taken its place builds its lookup again, in time in proportion to its size. Kept
+    /// for every graph, the undo history's graphs held about 150 MB of lookups at 1,600 nodes.
+    /// </summary>
+    public const int LookupsKept = 8;
+
+    // The graphs asked of most lately on this thread, and their lookups: where each node is, by id, for one graph. A
+    // lookup can't go stale: a graph never changes once made (its properties are set only as it is made), and every
+    // edit, a `with` included, makes another graph object, never equal by reference to this one. Kept by thread, so no
+    // thread waits on another, nor takes another's place.
+    [ThreadStatic]
+    private static Recent[]? s_recent;
+
+    [ThreadStatic]
+    private static long s_clock;
+
+    private struct Recent
+    {
+        public Graph? Graph;
+        public Dictionary<NodeId, NodePlace>? Places;
+        public long Used;
+    }
+
+
+    // Where a node is, found by walking: the tree, then each function's body.
+    private NodePlace? Search(NodeId id)
     {
         if (Find(Nodes, id, []) is { } place)
         {
@@ -482,10 +541,47 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return null;
     }
 
+    // Every node's place, in the order Search finds them, so that where an id is held twice the first found is kept, as
+    // a walk would find it. The nodes of one block share one list of owners.
+    private Dictionary<NodeId, NodePlace> Index()
+    {
+        var places = new Dictionary<NodeId, NodePlace>();
+        Add(Nodes, [], null);
+        foreach (var f in Functions)
+        {
+            Add(f.Body, [], f);
+        }
+
+        Work.Add(WorkKind.Lookups);
+        Work.Add(WorkKind.Walked, places.Count);
+        return places;
+
+        void Add(ISchematiqList<Node> nodes, (Node, string)[] owners, Function? function)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                places.TryAdd(nodes[i].Id, new NodePlace(nodes, i, owners) { Function = function });
+                foreach (var block in nodes[i].Blocks)
+                {
+                    Add(block.Nodes, [.. owners, (nodes[i], block.Name)], function);
+                }
+            }
+        }
+    }
+
     private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners)
+    {
+        var walked = 0;
+        var found = Find(nodes, id, owners, ref walked);
+        Work.Add(WorkKind.Walked, walked);
+        return found;
+    }
+
+    private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners, ref int walked)
     {
         for (var i = 0; i < nodes.Count; i++)
         {
+            walked++;
             if (nodes[i].Id == id)
             {
                 return new NodePlace(nodes, i, [.. owners]);
@@ -494,7 +590,7 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
             foreach (var block in nodes[i].Blocks)
             {
                 owners.Add((nodes[i], block.Name));
-                if (Find(block.Nodes, id, owners) is { } found)
+                if (Find(block.Nodes, id, owners, ref walked) is { } found)
                 {
                     return found;
                 }

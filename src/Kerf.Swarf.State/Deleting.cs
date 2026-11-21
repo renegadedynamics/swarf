@@ -362,6 +362,9 @@ public static class Deleting
     public static Left LeftUnused(Graph before, Graph after, Registry registry)
     {
         var (was, now) = (new Dependencies(before), new Dependencies(after));
+        // What every step works on and every chain runs through, worked out once for each graph and shared by every node
+        // asked about: asked node by node, an edit of a graph with many nodes nothing uses cost the cube of its size.
+        var (passingBefore, passingAfter) = (new Passing(before, registry), new Passing(after, registry));
         var (left, by) = (new List<NodeId>(), new List<NodeId>());
         foreach (var node in Tree.AllNodes(after))
         {
@@ -371,8 +374,8 @@ public static class Deleting
             }
 
             // A step that passes it over now, and didn't before the edit: that is the edit's doing.
-            var earlier = PassingOver(before, registry, node.Id).Select(passing => passing.Step).ToHashSet();
-            var passed = PassingOver(after, registry, node.Id).Where(passing => !earlier.Contains(passing.Step)).Select(passing => (NodeId?)passing.Step).FirstOrDefault();
+            var earlier = passingBefore.Over(node.Id).Select(passing => passing.Step).ToHashSet();
+            var passed = passingAfter.Over(node.Id).Where(passing => !earlier.Contains(passing.Step)).Select(passing => (NodeId?)passing.Step).FirstOrDefault();
             if (passed is { } step)
             {
                 by.Add(step);
@@ -406,6 +409,229 @@ public static class Deleting
     public static (NodeId Step, NodeId WorksOn)? PassedOverBy(Graph graph, Registry registry, NodeId id, IReadOnlyCollection<NodeId>? among = null) =>
         PassingOver(graph, registry, id).Where(passing => among?.Contains(passing.Step) != false).Select(passing => ((NodeId, NodeId)?)passing).FirstOrDefault();
 
+    /// <summary>
+    /// <see cref="PassingOver"/> for many nodes of one graph: the same steps in the same order, from what each step works
+    /// on and each node's chain (<see cref="Chains.ChainOf"/>) worked out once for the graph, not again for every node.
+    /// A chain is still followed node by node, as ChainOf follows it, but each link is looked up, not worked out.
+    /// </summary>
+    private sealed class Passing(Graph graph, Registry registry)
+    {
+        // What each step (by the node itself, not its id) works on: its base, followed to a node, with nothing left over.
+        private readonly Dictionary<Node, NodeId?> _worksOn = new(ReferenceEqualityComparer.Instance);
+        // The next link of a chain from each node (by the node itself), as ChainOf takes it: its base, followed.
+        private readonly Dictionary<Node, NodeId?> _next = new(ReferenceEqualityComparer.Instance);
+        // A group's shapes, in turn, as ChainOf runs through them: its shape, that one's if it is a group, and so on.
+        private readonly Dictionary<Node, IReadOnlyList<Node>> _shapes = new(ReferenceEqualityComparer.Instance);
+        // For each list of nodes (a block), the positions of the steps that work on each node.
+        private readonly Dictionary<ISchematiqList<Node>, Steps> _blocks = new(ReferenceEqualityComparer.Instance);
+        // How many links each node's chain runs before it ends (Depth).
+        private readonly Dictionary<NodeId, int> _depths = [];
+
+        /// <summary>The steps after a node, in its block, that pass it over, in order, as <see cref="PassingOver"/> gives them.</summary>
+        public IEnumerable<(NodeId Step, NodeId WorksOn)> Over(NodeId id)
+        {
+            if (graph.Find(id) is not { } place)
+            {
+                return [];
+            }
+
+            var block = Block(place.Nodes);
+            if (place.Index + 1 >= place.Nodes.Count || block.ByWorksOn.Count == 0)
+            {
+                return [];
+            }
+
+            var found = new List<int>();
+            foreach (var on in Chain(id, block.Lowest[place.Index + 1]))
+            {
+                if (on != id && block.ByWorksOn.TryGetValue(on, out var positions))
+                {
+                    // In order already: from the first after the node.
+                    var from = positions.BinarySearch(place.Index + 1);
+                    for (var k = from < 0 ? ~from : from; k < positions.Count; k++)
+                    {
+                        Work.Add(WorkKind.Followed);
+                        found.Add(positions[k]);
+                    }
+                }
+            }
+
+            // In the block's order, as a walk down the block finds them; each step works on one node, so none is twice.
+            found.Sort();
+            return found.Select(p => (place.Nodes[p].Id, WorksOn(place.Nodes[p])!.Value));
+        }
+
+        // What the steps of one block work on: the positions of the steps that work on each node; and, from each position
+        // on, the lowest depth (Depth) of what any step there or after it works on, or -1 where one's depth is unknown.
+        private sealed record Steps(Dictionary<NodeId, List<int>> ByWorksOn, int[] Lowest);
+
+        private Steps Block(ISchematiqList<Node> nodes)
+        {
+            if (!_blocks.TryGetValue(nodes, out var steps))
+            {
+                var byWorksOn = new Dictionary<NodeId, List<int>>();
+                for (var p = 0; p < nodes.Count; p++)
+                {
+                    if (WorksOn(nodes[p]) is { } on)
+                    {
+                        (byWorksOn.TryGetValue(on, out var positions) ? positions : byWorksOn[on] = []).Add(p);
+                    }
+                }
+
+                var lowest = new int[nodes.Count + 1];
+                lowest[nodes.Count] = int.MaxValue;
+                for (var p = nodes.Count - 1; p >= 0; p--)
+                {
+                    lowest[p] = lowest[p + 1];
+                    if (WorksOn(nodes[p]) is { } on)
+                    {
+                        var depth = Depth(on);
+                        lowest[p] = depth < 0 || lowest[p] < 0 ? -1 : Math.Min(lowest[p], depth);
+                    }
+                }
+
+                _blocks[nodes] = steps = new Steps(byWorksOn, lowest);
+            }
+
+            return steps;
+        }
+
+        private NodeId? WorksOn(Node step)
+        {
+            if (!_worksOn.TryGetValue(step, out var on))
+            {
+                _worksOn[step] = on = Chains.BaseOf(graph, registry, step) is var (_, reference) &&
+                                      References.Resolve(graph, reference) is { Left.Count: 0, Target: var target } ? target : null;
+            }
+
+            return on;
+        }
+
+        // Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes, link by link as it goes, each link looked up; but
+        // only as far as it can still reach a node shallower than `lowest` (the depth of the shallowest node a later step
+        // works on). A chain only ever goes one link shallower at a time (Depth), so past that it can't meet one of them,
+        // and what it would hold beyond is never asked about. Where a link isn't the one Depth followed (a group's shapes
+        // cut short, as ChainOf cuts them where a node comes round again), or a depth is unknown, it is followed in full.
+        private HashSet<NodeId> Chain(NodeId id, int lowest)
+        {
+            var nodes = new HashSet<NodeId>();
+            var regular = lowest >= 0;
+            NodeId? next = id;
+            for (var guard = 0; guard < 256 && next is { } reached; guard++)
+            {
+                Work.Add(WorkKind.Followed);
+                if (regular && Depth(reached) is var depth && depth >= 0 && depth < lowest)
+                {
+                    break;
+                }
+
+                if (!nodes.Add(reached) || graph.Find(reached)?.Node is not { } node)
+                {
+                    break;
+                }
+
+                var shapes = Shapes(node);
+                for (var k = 0; k < shapes.Count; k++)
+                {
+                    if (!nodes.Add(shapes[k].Id))
+                    {
+                        regular = false;
+                        break;
+                    }
+
+                    // A shape is as deep as its group (its chain goes on from the same last shape), unless its id stands
+                    // for another node too, which no graph that saves holds: then nothing is assumed, and it is followed.
+                    regular &= ReferenceEquals(graph.Find(shapes[k].Id)?.Node, shapes[k]) && Depth(shapes[k].Id) == Depth(reached);
+                    node = shapes[k];
+                }
+
+                next = Next(node);
+            }
+
+            return nodes;
+        }
+
+        // How many links a chain runs from a node before it ends, following each node's last shape's base (Next), as
+        // ChainOf follows it where nothing comes round again: 0 for a node whose chain ends with it. -1 where it never ends
+        // (a chain that comes back on itself, which no graph that saves holds) or the node is part of such a chain.
+        private int Depth(NodeId id)
+        {
+            if (_depths.TryGetValue(id, out var known))
+            {
+                return known;
+            }
+
+            // Followed up to a node whose depth is known, or the end; then each node on the way is one more than the next.
+            var path = new List<NodeId>();
+            var onPath = new HashSet<NodeId>();
+            var at = (NodeId?)id;
+            int end;
+            while (true)
+            {
+                if (at is not { } here)
+                {
+                    end = 0; // the last node on the path ends the chain
+                    break;
+                }
+
+                if (_depths.TryGetValue(here, out var depth))
+                {
+                    end = depth < 0 ? -1 : depth + 1;
+                    break;
+                }
+
+                if (!onPath.Add(here))
+                {
+                    end = -1; // round again
+                    break;
+                }
+
+                path.Add(here);
+                at = graph.Find(here)?.Node is { } node ? Next(Last(node)) : null;
+            }
+
+            // `end` is the depth of the last node on the path; the others count up from it.
+            for (var k = path.Count - 1; k >= 0; k--)
+            {
+                _depths[path[k]] = end < 0 ? -1 : end + (path.Count - 1 - k);
+            }
+
+            return _depths[id];
+        }
+
+        // A node's last shape, through groups, or the node itself.
+        private Node Last(Node node) => Shapes(node) is { Count: > 0 } shapes ? shapes[^1] : node;
+
+        private NodeId? Next(Node node)
+        {
+            if (!_next.TryGetValue(node, out var next))
+            {
+                // A base that is a function's input ends the chain there, as does one that isn't a whole node's result.
+                _next[node] = next = Chains.BaseOf(graph, registry, node)?.Reference is { } reference and (NodeReference or PathReference) &&
+                                     References.Resolve(graph, reference) is { Left.Count: 0, Target: var target } ? target : null;
+            }
+
+            return next;
+        }
+
+        private IReadOnlyList<Node> Shapes(Node node)
+        {
+            if (!_shapes.TryGetValue(node, out var shapes))
+            {
+                var list = new List<Node>();
+                var seen = new HashSet<Node>(ReferenceEqualityComparer.Instance) { node };
+                for (var at = node; at.Operation == Flow.Group && Flow.ShapeOf(at, registry.Find) is { } made && seen.Add(made); at = made)
+                {
+                    list.Add(made);
+                }
+
+                _shapes[node] = shapes = list;
+            }
+
+            return shapes;
+        }
+    }
+
     // Every step after a node, in its block, whose base is an earlier version of the node's own shape, in order.
     private static IEnumerable<(NodeId Step, NodeId WorksOn)> PassingOver(Graph graph, Registry registry, NodeId id)
     {
@@ -417,6 +643,7 @@ public static class Deleting
         IReadOnlySet<NodeId>? chain = null;
         foreach (var next in place.Nodes.Skip(place.Index + 1))
         {
+            Work.Add(WorkKind.Followed);
             if (Chains.BaseOf(graph, registry, next) is var (_, reference) && References.Resolve(graph, reference) is { Left.Count: 0, Target: var worksOn } &&
                 worksOn != id && (chain ??= Chains.ChainOf(graph, registry, new NodeReference(id)).Nodes).Contains(worksOn))
             {
