@@ -2434,8 +2434,14 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   says its number, its name, its operation as the row describes it, what it gave or its error ("error: …", "not run:
   waits on …") where the description doesn't already say it, whose block it is in ("in drilled's body"), and whether it
   is a parameter, an assistant's, changed by the last edit, used by several, and how many inside it failed or warned
-  (`GraphPanel.RowWords`). The graph is "The graph", a list whose selection is the selected node's row, the change told
-  to the platform as the list's selection and as the row's (`ListPeer`). **What Avalonia 12.1.6 can't do:** move the
+  (`GraphPanel.RowWords`). The graph is "The graph", a list whose selection is the selected node's row (`ListPeer`).
+  It tells the platform only of real changes (*changed* after the second review, 21 November 2026): the list's
+  selection and the rows' own only when another node is selected (by its id, never because the graph was built again),
+  and the selected row's words once, when its result is in, never "still being worked out" and never twice the same
+  (`ListRow.Words`). A node's row is kept from build to build while its place in the graph is the same, its contents and
+  look made again, so the row a screen reader is on, and its peer, survive an edit (a row moved, or under a node added
+  above it, is made anew). A palette result selected through assistive technology is highlighted;
+  only invoking it runs it. **What Avalonia 12.1.6 can't do:** move the
   platform's focus to a row that doesn't hold the keyboard's own. Its way to (an embedded root) can't be implemented
   outside Avalonia, so the focus stays on the graph itself, and whether a screen reader says the newly selected row as
   the arrows move depends on its following a list's selection; that hasn't been heard.
@@ -2449,11 +2455,15 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   once); a failure to show the model, at once; the banner's message as it is shown (a question or a failure that waits,
   at once); what an edit changed; what sketch mode says (a refusal at once); the palette's highlighted result as the
   arrows move (which, of how many, and its description); Claude's reply, by its first sentence, and a failed or declined
-  turn. Never the pointer's hover, never "working it out", never the same words twice running.
-- **A question takes the focus.** A question the maker's own action has just asked (a delete, a move, closing) takes
-  the keyboard's focus to its first answer, whose help, as each answer's, is the question; Esc still answers it Cancel,
-  and once it is answered the focus goes back where it was. One Swarf asks by itself (an update) waits its turn and takes
-  nothing.
+  turn. Never the pointer's hover (over the view or over the palette's results), never "working it out". An urgent
+  message (a refusal, a failure, a question) is always said, even the same words again, as a refusal repeated must be
+  heard to have been; a polite one is dropped only if it repeats the one just before it with nothing else said, and no key
+  or press by the maker, between.
+- **A question moves no focus** (*changed* after the second review, 21 November 2026: a question took the focus to its
+  first answer, so a Delete followed by Enter or Space deleted the node, and a question while typing committed the box
+  half typed). It is heard, at once, with its answers ("Delete plate…? Delete, or Cancel: Esc answers Cancel. Tab goes
+  to the answers."); each answer's help is the question; while it waits, Tab from outside the banner goes to its first
+  answer (`MainView.Answering`), and Esc answers it Cancel as before. A key meant for anything else does what it did.
 - **The view** is drawn, not made of controls: it is one thing, "The view" (`ModelView.ViewName`), an image, which can
   take the focus, described (its help) by the words the bars already show (`ModelView.DescribeView`): in sketch mode
   the tool, what sketch mode says and how free the sketch is; what is picked, by kind ("2 faces and 1 edge picked",
