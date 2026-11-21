@@ -806,9 +806,9 @@ the file, so it is a row of its own in the work table, V1, and may land after th
 palette with a selector that has no rule, or **Choose in the view** in the inspector (offered for any selector, with
 a rule or without), puts the view in choosing for that selector: the shape it is of, only its kind lit under the
 pointer, and a bar above the view in the operation's words ("Click the edges to round."). Each click adds an element
-or takes it away; the rule `SelectorSearch.Suggest` proves for the picks is written into the selector at once and
-shown in words, with the other rules that select exactly the picks to choose from, and by number only as the last
-resort, said to warn. Enter, Done or selecting another node keeps it; Esc puts the selector back as choosing found it.
+or takes it away; the rule `SelectorSearch.Suggest` proves for the picks is found and written into the selector by
+the same command, and shown in words, with the other rules that select exactly the picks to choose from, and by number
+only as the last resort, said to warn. Enter, Done or selecting another node keeps it; Esc puts the selector back as choosing found it.
 Where this bullet left things open, V1 chose: with nothing picked, the bar offers the operation's rules with what each
 would select ("Outer edges of the top faces · 4"), as the inspector does, and choosing one ends choosing; once
 something is picked, the rules offered are those that select exactly **the picks**; the view shows the shape picked
@@ -817,59 +817,45 @@ is **one undo step** after the add's; and the assistants' `add` is unchanged.
 
 *Decided with the review of V1* (21 November 2026, by the session directing the work): **what is kept is always the
 rule the maker saw, and nothing they picked is lost without a word.**
-- **A rule still being found is found on the spot before anything else happens** (*settled*, 21 November 2026, by the
-  session directing V1, in place of *finishing*, settled earlier the same day, which had itself replaced the *late
-  rule*, first proposed and then settled that day). The late rule wrote a rule arriving after the maker had left into
-  the history after the fact; finishing waited for it, holding back every other command meanwhile, keeping picks by
-  number before an outside edit, refusing undo and redo, remembering one way out. Each review in turn found silent
-  faults and false messages in that machinery (a Save as written while the store held back the save; a pick made
-  during the unsaved-changes question faulting a New after the files had been let go; a message that went on saying
-  something no longer true). The search takes **3 to 25 ms** on the repository's largest examples (measured by hand,
-  in Release, on the sketched link and the bracket), so all of it was taken out, whole, for this:
-  - **The background search** (`RuleFinder`) stays for one purpose only: a pick is shown at once and its rule appears
-    in the bar a moment later. It is only ever for the choice under way, and never waited for.
-  - **Settling.** Before any command but the choice's own, the store first **settles** the choice
-    (`AppStore.Dispatch`, `Choose.Settle`): the same search, run there and then on the picks as they are and the shape
-    they were picked on, and its answer applied exactly as the background answer would be (`Choose.Arrived`: the rule
-    shown and kept as the choice's step), a change of its own through the store's ordinary checks (the edit check
-    among them). Then the command runs on the settled state, as if the rule had been in all along, and is checked as a
-    change of its own. A command is the choice's own business (`Choose.Own`, from what it makes of the state) when it
-    only turns the view; adds or takes away a pick, or is a click refused, the same choice going on; writes a rule for
-    the picks (the background answer, or picks back to none or to those it began with); or is Cancel, which lets the
-    picks go on purpose. Anything else settles first: leaving in any way (Enter, Done, the arrow keys, selecting
-    another node, M, Choose in the view on another selector, showing what a selector selects, editing a function,
-    sketch mode or a sketch tool), an edit by the maker (another node's, the node's own radius, a delete, a node added,
-    a move) or from outside (an assistant's or an MCP tool's, through `StoreWorkspace.Apply`; a reload from disk),
-    undo, redo, keeping a row, another document. A command that changes nothing settles nothing. A caller that acts
-    on the document outside the store (a save, an export, a copy) asks for the state settled first
-    (`AppStore.Settled`), so what it writes is what the graph holds with the rule in: a Save as is saved, clean, under
-    its new name, the rule in the file. Nothing is held back, swapped or refused because of a choice, and nothing
-    outside the store checks one.
-  - **After settling,** everything is as with the rule in: leaving keeps the rule shown; an edit of the node's other
-    inputs keeps choosing on (the rule its own step, the edit another); an edit elsewhere ends choosing, the rule kept,
-    and undo takes the edit back, then the choice; undo takes back the last step, which is the picks'; redo, after the
-    edit the rule is, has nothing to redo, as after any edit. A background answer that arrives afterwards is stale and
-    let go, as an answer overtaken by a newer pick already is.
-  - **Picks still being found are an unsaved change** (`AppState.Dirty`), so New, Open, Restore and the showcase ask
-    the usual question of them; a pick made while the question is open is settled when the answer comes, before the
-    document goes.
-  - **Esc** needs no search: it puts back what choosing found.
-  - **Picks are kept by number in one case only: the search fails**, in the background or on the spot. They are kept
-    so as one ordinary step, the choice's own, with what they select owed and remembered as any selector's is
-    (`swarf.picked-by-number`; `swarf.selection-changed` when a change above makes the numbers mean other elements),
-    and that is said once, in the message of that step and no other (`Told.Kept`, made alone, so a message dismissed
-    before can't come back with it): later edits, reloads and other steps never inherit or repeat it. The search can
-    be run on the spot whenever the picks are pending, since every way of picking records the shape the picks were
-    made on (`Choosing.On`: the view's shape for a click or a box, the shape shown before a node was added for the
-    picks made before it), so it needs nothing that is still being worked out. Were that shape ever unknown, that would
-    be a fault in Swarf, and the picks are kept by number, saying so.
-  - **Known:** the search on the spot runs on the thread the store runs on, so on a very large solid the app pauses for
-    as long as the search takes (3 to 25 ms on the largest examples). It is deterministic and needs no clock; there is
-    no timeout.
+- **The rule is found at the pick itself** (*settled*, 21 November 2026, by the session directing V1). A click, a
+  Shift+click or a box that changes the picks runs the search there and then (`SelectorSearch.Suggest`, through
+  `AppStore.Search`), and the same command returns the state with the picks and their rule both in: one command, one
+  transition, the choice's one undo step (`Choose.Click`, `Choose.Box`; and `Choose.Added` for picks made before a node
+  is added, the add's step and then the choice's). **Between two commands the graph always holds exactly what the bar
+  shows**: there is nothing still to be found, nothing to wait for, and no state in which a choice is half made. So
+  everything after a pick is as for any rule that is in: leaving in any way keeps the rule shown; an edit of the
+  node's other inputs keeps choosing on (a step of its own); an edit elsewhere ends choosing, the rule kept, and undo
+  takes the edit back, then the choice; undo and redo are the ordinary ones (a pick is an edit, and like any edit
+  after an undo it lets the redo line go); a save, an export or a copy reads the state as it is. No command is run
+  twice, held back, swapped or refused because of a choice.
+  - **What the search needs:** the shape the picks are on (`Choose.Part`: the graph's evaluation, else `Choosing.On`,
+    which every way of picking records: the view's shape for a click or a box, the shape shown before a node was
+    added for the picks made before it). So a pick straight after adding, or while the graph is worked out again,
+    finds its rule on what the view showed. Were that shape ever unknown, that would be a fault in Swarf, and the
+    picks are kept by number, saying so.
+  - **Picks are kept by number in one case only: the search fails.** They are kept so as one ordinary step, the
+    choice's own, with what they select owed and remembered as any selector's is (`swarf.picked-by-number`;
+    `swarf.selection-changed` when a change above makes the numbers mean other elements), and that is said once, in
+    the message of that step and no other (`Told.Kept`, made alone, so a message dismissed before can't come back with
+    it): later edits, reloads and other steps never inherit or repeat it (`Told.Inherited`).
+  - **Known:** a pick takes as long as its search, on the thread the store runs on. Measured once by hand, in Release
+    on the owner's Mac, as the whole command (the store's dispatch: the search, the rule written in, the edit check,
+    the evaluation started), on the example solid with most edges (the bracket's, 44 edges), twelve picks each: one
+    edge 6.5 to 9.9 ms (median 7.3), five edges 5.8 to 8.5 ms (median 6.7), a box of all 44 edges 7.5 to 21.2 ms
+    (median 8.2); the search alone was 3 to 25 ms on the sketched link and the bracket. On a very large solid the pick
+    will take longer, and the app waits with it: accepted, with no timeout, no background search and no progress state.
+  - *History.* The search first ran in the background, so that a pick showed at once and its rule a moment later,
+    which left a moment in which a choice was **pending**. Four settlements in one day tried to make that moment
+    safe: a rule arriving late written into every later graph that held what it held, then into its own step and those
+    up to the one shown (the *late rule*, twice); the choice *finishing* first, the store holding back every other
+    command; and the rule *found on the spot* by the store before any other command, which ran the command once to see
+    whether it was the choice's own and then again. Each review found faults that existed only because the
+    search was in the background (a selection that stopped following an assistant's edit and a note said twice, as the
+    command ran twice; a redo line lost; an unsaved mark with nothing to lose; a guide picture taken on a clock), and the
+    search proved to take milliseconds, so it was moved into the pick itself and all of that taken out.
 - **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else. Otherwise it
   leaves the selector as choosing found it, always. Where the choice's step is the last and began with that
-  selector, it is taken back as undo takes a step back, so **redo** brings back the rule last shown (never picks whose
-  rule was still being found, which were never kept). Where an edit of the node's other inputs came between (the
+  selector, it is taken back as undo takes a step back, so **redo** brings back the rule last shown. Where an edit of the node's other inputs came between (the
   radius typed), the steps the choice made before and after it stay in the history and the selector is put back by an
   edit of its own: **undo** takes the cancel back, to the rule last shown, and redo makes it again.
 - **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
@@ -880,7 +866,7 @@ rule the maker saw, and nothing they picked is lost without a word.**
   the picks begin as what it selects now; Enter with them unchanged changes nothing. Not where nothing can be
   picked (a selector of a function's input or a loop's running result): the inspector says why.
 - **An edit of the same node's other inputs** (the radius, typed beside the picks) leaves choosing on; an edit
-  elsewhere ends it, keeping the rule shown (found on the spot first, while it is being found).
+  elsewhere ends it, keeping the rule shown.
 - **Said in the bar:** the node's own failure with the picks so far, in its own words; and picks made before adding
   that don't fit, named with why, the rest kept.
 - **Shift+click** in the view is a click with Shift (it adds to or takes from the picks); only a Shift+drag is a box. In

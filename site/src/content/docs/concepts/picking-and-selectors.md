@@ -129,7 +129,7 @@ in the node's own words: "Click the edges to round.", "Click the faces to leave 
 on one already picked takes it away, so no key needs holding. Before you pick anything, the bar also offers the
 node's rules with how many each would select, as the inspector does: choosing one there chooses it, and you're done.
 
-As you pick, Swarf finds the rule that selects exactly what you picked, and the bar shows it in words beside the
+With each pick, Swarf finds the rule that selects exactly what you've picked, and the bar shows it in words beside the
 count: "2 edges picked, kept as the rule: top edges". That rule, not the clicks, is what the node keeps, so you see
 what will be remembered before you keep it. Where other rules select the same edges, they are listed too, and you can
 choose one: "outer edges of the top faces" rather than "top edges", say, if you'd rather it followed the top face.
@@ -138,29 +138,25 @@ result follows as you pick; the view shows it once you're done.
 
 ![A new fillet choosing its edges: the box's two long top edges picked, and the bar above the view saying "Click the edges to round." and the rule they make.](../../../assets/generated/screens/choosing-edges.png)
 
-- **Enter**, or **Done**, keeps the rule shown. If the rule is still being found, it is found there and then, and kept.
+- **Enter**, or **Done**, keeps the rule shown.
 - **Esc**, or **Cancel**, puts the node's edges back as they were when you began, at any moment; anything you typed in
   its other boxes meanwhile stays. If the Esc was a slip, **redo** brings back the rule the bar last showed, if it showed
-  one (or **undo** does, if you had set the node's other values while you picked); edges whose rule was still being found
-  weren't kept, so pick them again. (With the list of what's under the pointer open, Esc closes that list first, and
-  nothing else.)
+  one (or **undo** does, if you had set the node's other values while you picked). (With the list of what's under the
+  pointer open, Esc closes that list first, and nothing else.)
 - Undo after you're done takes the whole choice back in one step, to the node as it was added.
 
-Finding the rule takes a moment, and the bar says "Finding the rule they make…" meanwhile. Whatever you do next (select
-another node, press **M**, undo, save, an edit of another node, or an assistant's), Swarf finds the rule for what you've
-picked first, there and then, and keeps it, as one step; then what you did happens, just as if the rule had been there
-all along. So an edit of another node made meanwhile is a step of its own after the choice's, and undo takes it back
-first; undo straight away takes back what you picked. Picks whose rule is still being found count as an unsaved
-change, so starting a new graph or opening another asks first. On a very large solid, finding the rule there and then
-can make Swarf pause for a moment. Nothing about a choice happens after it has ended, so what the node keeps is always
-what the bar showed you.
+The rule is found as part of each pick, so by the time you see the pick the node already holds its rule, and what the
+node keeps is always what the bar shows. Whatever you do next (select another node, press **M**, undo, save, edit
+another node, or let an assistant edit) happens just as it would with any rule: an edit of another node ends choosing
+and is a step of its own after the choice's, so undo takes it back first; undo straight away takes back what you
+picked. On a very large solid, each pick takes as long as finding its rule does.
 
 If Swarf can't find the rule at all (a fault in Swarf), the bar says so, and the edges you picked are kept by number, so
 the node warns that they are: the message after that step says so too, once. To give them a rule later, select the
 node and press **Choose in the view**.
 
-You can set the node's other values while you pick, such as a fillet's **Radius**: the view stays choosing. If the node fails with what you've picked (a radius too big for those edges), the bar says so,
-in the node's own words.
+You can set the node's other values while you pick, such as a fillet's **Radius**: the view stays choosing. If the
+node fails with what you've picked (a radius too big for those edges), the bar says so, in the node's own words.
 
 A click on anything that can't be one of them (another shape's edge) is refused, and the bar says why; a click on
 empty space does nothing, so a stray click never loses what you've picked. Edges picked before you add the node are
