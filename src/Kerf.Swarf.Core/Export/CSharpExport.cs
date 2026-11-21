@@ -1187,6 +1187,35 @@ public static class CSharpExport
                         throw new ExportException($"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
                     }
 
+                    // What a node made is Kerf's record of it, asked of the Part the code makes (Select.Last): exported
+                    // only where it means what the graph means by it (F14). The graph refuses the rest, and so does this,
+                    // rather than write code that selects what some earlier operation made.
+                    foreach (var made in steps.Steps.OfType<MadeByStep>())
+                    {
+                        if (!Literals.Same(made.Node, selector.Of))
+                        {
+                            throw new ExportException($"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
+                                                      $"what a node made through the steps after it, in the graph or in C#.");
+                        }
+
+                        if (SwarfSteps.Reached(made.Node, id => _graph.Find(id)?.Node) is { } node &&
+                            (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) || Operation(node) is not { } op ||
+                             Flow.HasBlocks(op) && op.Id != Flow.Sketch || op.Id is "op.move" or "op.rotate"))
+                        {
+                            throw new ExportException($"{where}: it selects what {node.Name ?? "a node"} made, which makes nothing of its own that Kerf records " +
+                                                      "(it moves what it is given, or its result is made by the nodes inside it).");
+                        }
+
+                        // A list of tools is folded in one at a time, so Kerf's record is of the last item's alone, as in
+                        // the graph, which refuses it; so does this.
+                        if (SwarfSteps.Reached(made.Node, id => _graph.Find(id)?.Node) is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
+                            boolean.Arguments.GetValueOrDefault("tool") is NodeReference tool && _graph.Find(tool.Node)?.Node.Operation == Flow.List)
+                        {
+                            throw new ExportException($"{where}: it selects what {boolean.Name ?? "a node"} made, whose tool is a list, taken one item at a time, " +
+                                                      "and Kerf's record is of the last item's alone.");
+                        }
+                    }
+
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
                     var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
                     // What a step takes that isn't written in is the argument's own C#: which group (a loop's pass, a
@@ -1196,6 +1225,26 @@ public static class CSharpExport
                     {
                         var name = steps.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, argument)).Key;
                         var written = Value(argument, false, context, nodes, index, where).Expression;
+                        // A maker reached by a path is judged by the node it reaches, as in the graph; a function's input
+                        // by the shape given, which the code can check only for a record.
+                        if (name == "node" && (SwarfSteps.Reached(argument, id => _graph.Find(id)?.Node) is { } made ? made : null) is var reached &&
+                            (reached is not null || argument is Input))
+                        {
+                            // The node that made them, checked when the code runs as the graph checks it (F14): a record
+                            // there, and not merely the one of the shape it was given (a pattern of one by a count set
+                            // elsewhere), else it throws, saying so, rather than select what another operation made.
+                            var given = reached is not null && Operation(reached)?.Base(reached.Arguments) is { } basis && reached.Arguments.GetValueOrDefault(basis.Name) is { } input
+                                ? input switch
+                                {
+                                    NodeReference => Value(input, false, context, nodes, index, where).Expression,
+                                    Selector { Of: var shapeOf } => Value(shapeOf, false, context, nodes, index, where).Expression,
+                                    _ => null,
+                                }
+                                : null;
+                            var label = (SwarfSteps.Called(argument, id => _graph.Find(id)?.Node) ?? (reached is null ? null : Operation(reached)?.DisplayName) ?? "the node").Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal);
+                            return $"Maker({written}, {given ?? "null"}, \"{label}\")";
+                        }
+
                         return name == "take" ? $"GroupPlace({written})" : written;
                     }
                     return (steps.CSharp(shape, selector.Selects, Taken),

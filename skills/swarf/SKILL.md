@@ -127,7 +127,12 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
   one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
   `Near`: its point stays where it is in space while the part moves or grows, so after a change it may select
-  another. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
+  another. `.MadeBy(@cut1)` keeps what that node's operation made (the wall and rims a cut or a hole made, the faces
+  a fillet made, a boss's walls and top): `edges(@drilled: .MadeBy(@drilled).Where(GeomType.Circle))` is the hole's two
+  rims, whatever the plate's size. For now the node must be the selector's own shape; another node, a move (which
+  makes nothing), a shell, a split or a sweep (whose history Kerf doesn't keep), a loop, and a cut with a list of tools
+  are each the node's error (`swarf.made-by-elsewhere`, `swarf.made-by-unrecorded`, `swarf.made-by-nothing`), never a
+  guess. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
   about it (`swarf.picked-by-number`). `selection` (MCP) offers rules that select exactly what the maker picked.
 - **A Fillet, a Chamfer, a Shell and a Draft have no `shape`.** They work on the solid their `edges`, `openings` or
   `faces` are selected of. **That is the step before, as for any step:** leave the shape out of the selector, or

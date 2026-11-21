@@ -151,12 +151,14 @@ public sealed class ChoosingBar : UserControl
         _rules.Children.Clear();
         if (count > 0)
         {
+            // A rule's words name the node a made-by step names: the selector's own shape, once bound to it.
+            var of = graph.Find(c.Node) is { } at && Selectors.In(at.Node, c.Parameter) is { } choosing ? choosing.Of : null;
             for (var i = 0; i < c.Offered.Count; i++)
             {
                 var rule = c.Offered[i];
                 var radio = new RadioButton
                 {
-                    Content = Selectors.Describe(rule, c.Selects), GroupName = "ChoosingRule", IsChecked = Equals(rule, c.Rule), FontSize = Tokens.TextBody,
+                    Content = Selectors.Describe(of is null ? rule : rule.Bound(of), c.Selects, graph), GroupName = "ChoosingRule", IsChecked = Equals(rule, c.Rule), FontSize = Tokens.TextBody,
                     Name = $"Rule{i + 1}",
                 };
                 radio.IsCheckedChanged += (_, _) =>

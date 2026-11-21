@@ -506,7 +506,7 @@ public static class Telling
             // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
             // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
             var given = change.Now is Selector selected && parameter?.Verb is null
-                ? $"{Selectors.Describe(selected.Steps, selected.Selects)} of {Argument(graph, registry, change.Node, selected.Of)}"
+                ? $"{Selectors.Describe(selected.Steps, selected.Selects, graph)} of {Argument(graph, registry, change.Node, selected.Of)}"
                 : change.Now is { } now ? Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
             var name = Name(graph, change.Node);

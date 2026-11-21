@@ -280,12 +280,17 @@ public static partial class BuiltIn
 
         // A list's items are each said above; the checks of the whole still say what the whole did (a cut that left
         // pieces, or nothing at all), but not again that the tool missed.
-        var result = Checked(id, start, most, new PartValue(part), "tool", "target", hint);
+        var result = Checked(id, start, most, new PartValue(part) { Unrecorded = OneAtATime(display, tools.Count) }, "tool", "target", hint);
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
             Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or CutMissed or JoinNothing or IntersectNothing or JoinApart))],
         };
     }
+
+    // A list of tools is taken one at a time, each a Kerf operation of its own, so the record the result carries is of the
+    // last item's alone: what the node made can't be read from it (D5's made-by step, F14), and that is said.
+    private static string? OneAtATime(string display, int tools) =>
+        tools > 1 ? $"its tool is a list, taken one item at a time, and Kerf's record is of the last item's {display.ToLowerInvariant()} alone" : null;
 
     private static Result<Part> Apply(string id, Part a, Part b) => id switch
     {
@@ -385,7 +390,7 @@ public static partial class BuiltIn
 
         if (warnings.Count > 0)
         {
-            return new SketchValue(sketch) { Warnings = warnings };
+            return new SketchValue(sketch) { Warnings = warnings, Unrecorded = OneAtATime(display, tools.Count) };
         }
 
         Notice? nothing = !Same(sketch.Area, target.Area) ? null : id switch
@@ -394,7 +399,9 @@ public static partial class BuiltIn
             "op.join" => new Notice(JoinNothing, "The tool lies wholly inside the target: joining it adds nothing."),
             _ => new Notice(IntersectNothing, "The tool holds the whole target: intersecting them keeps all of the target, so nothing changes."),
         };
-        return nothing is null ? new SketchValue(sketch) : new SketchValue(sketch) { Warnings = [nothing with { Try = hint }] };
+        return nothing is null
+            ? new SketchValue(sketch) { Unrecorded = OneAtATime(display, tools.Count) }
+            : new SketchValue(sketch) { Warnings = [nothing with { Try = hint }], Unrecorded = OneAtATime(display, tools.Count) };
     }
 
     /// <summary>The Boolean as C#: Kerf's own call on the target, the same for a solid and a sketch; a list of tools folded

@@ -28,7 +28,13 @@ public sealed record Deletion(NodeId? Node, string Name, Graph After, Told Told)
 public static class Deleting
 {
     /// <summary>What deleting a node would do; null if it isn't in the graph.</summary>
-    public static Deletion? Plan(Graph graph, Registry registry, NodeId id)
+    /// <param name="graph">The graph.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="id">The node.</param>
+    /// <param name="moving">Whether the node is being taken out to be put in elsewhere (a splice), not deleted: a made-by
+    /// step naming it keeps naming it (F14), since it is still in the model, and wherever it lands the step says what is
+    /// so of it (a step after it, or a node below, each its own error), never that it was deleted.</param>
+    public static Deletion? Plan(Graph graph, Registry registry, NodeId id, bool moving = false)
     {
         if (graph.Find(id) is not { } place)
         {
@@ -108,12 +114,30 @@ public static class Deleting
                     // on (D4): its shape, or a number one of its steps takes (D5). Neither is ever left out, so one
                     // that can't be handed on says what it was. It is the same selector, its references followed.
                     var (handedAny, lostAny) = (false, false);
+                    // The shape comes first (Following), then each step's arguments: told apart by order as well as by
+                    // reference, as one object may stand in both places (a made-by step naming the selector's shape).
+                    var first = true;
                     var followed = selector.Following(inner =>
                     {
                         // What the argument is given as: the shape, or by its name in its step (which group, an axis, an
-                        // "of" step's faces, a point, how many).
-                        var takes = ReferenceEquals(inner, selector.Of) ? Selectors.Shape
+                        // "of" step's faces, a point, how many, the node that made them).
+                        var isShape = first && ReferenceEquals(inner, selector.Of);
+                        first = false;
+                        var takes = isShape ? Selectors.Shape
                             : Core.Selection.SelectorStep.ParameterFor(selector.Steps?.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, inner)).Key ?? "take");
+                        // The node a made-by step names (F14) is never handed on: the deleted node's base didn't make
+                        // what it made, so the step is left naming nothing, which says what it was (D2's delete).
+                        if (ReferenceEquals(takes, Core.Selection.SelectorStep.MakerParameter) && Reaches(inner) is not null)
+                        {
+                            if (moving)
+                            {
+                                return inner;
+                            }
+
+                            lostAny = true;
+                            return Gone(user, takes, inner);
+                        }
+
                         var (now, wasHanded, lost) = Again(user, takes, inner);
                         (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
                         return wasHanded || lost ? now ?? Gone(user, takes, inner) : inner;

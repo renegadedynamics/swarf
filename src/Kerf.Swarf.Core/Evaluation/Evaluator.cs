@@ -235,6 +235,20 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
+            // A loop's, an if's, a switch's or a call's result is made by the nodes inside it: marked so where it is made, so
+            // whatever later asks what made it (a made-by step, F14), by this node's name or through an input, a path or a
+            // list's item, hears the same (SwarfSteps.Problem). A group's and a list's own values are their nodes' results.
+            if (result.Value is PartValue or SketchValue && MadeInsideKind(node) is { } kind)
+            {
+                var mark = (node.Name ?? $"the {kind[(kind.IndexOf(' ', StringComparison.Ordinal) + 1)..]}", kind);
+                result = (result.Value switch
+                {
+                    PartValue p => p with { MadeInside = mark },
+                    SketchValue s => s with { MadeInside = mark },
+                    var other => other,
+                }, result.FromCache);
+            }
+
             // A failure is this node's own until it is given to another (D17): what waits on it names it as the cause.
             if (result.Value is ErrorValue { Cause: null, IsNotRun: false, Code: not "swarf.not-taken" } failed)
             {
@@ -249,6 +263,12 @@ public sealed class Evaluator
 
             return result.Value;
         }
+
+        // What a node is whose result the nodes inside it made ("a Repeat", "a call of the function Ease"); null for any other.
+        private string? MadeInsideKind(Node node) =>
+            node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
+                ? $"a call of the function {graph.Function(node.Operation)?.Name ?? node.Operation}"
+                : evaluator._registry.Find(node.Operation) is { } op && Flow.TakesFrom(op.Id) ? Article(op.DisplayName) : null;
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
         /// didn't run.</summary>
@@ -662,10 +682,10 @@ public sealed class Evaluator
                 values[operation.Parameters.ToList().IndexOf(@base)] is SelectionValue { NoRule: true, Of: Part unchanged } none)
             {
                 var what = none is EdgesValue ? "edges" : "faces";
-                return (new PartValue(unchanged)
+                return (Recorded(operation, values, new PartValue(unchanged)
                 {
                     Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {@base.NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                }, false);
+                }), false);
             }
 
             // No rule chosen yet for what an operation that carries another shape on works with (an Extrude or a Thicken of
@@ -677,15 +697,16 @@ public sealed class Evaluator
                     if (values[p] is SelectionValue { NoRule: true } unchosen && Carried(operation, arguments, p))
                     {
                         var what = unchosen is EdgesValue ? "edges" : "faces";
-                        return (kept with
+                        return (Recorded(operation, values, kept with
                         {
                             Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {operation.Parameters[p].NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                        }, false);
+                        }), false);
                     }
                 }
             }
 
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
+            value = Recorded(operation, values, value);
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
             // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
@@ -720,6 +741,40 @@ public sealed class Evaluator
             }
 
             return inline.Count == 0 ? (value, fromCache) : (value with { Warnings = [.. value.Warnings, .. inline] }, fromCache);
+        }
+
+        /// <summary>
+        /// A result marked where the record of Kerf's it carries doesn't say what this operation made (D5's made-by step,
+        /// F14): where it is the very record of a shape the operation was given, the operation gave that shape back
+        /// (unchanged, or moved, as a Move does, whose copy shares its record), so the record says what some earlier
+        /// operation made, which a made-by step naming this node would take for its own. Found by what the result is,
+        /// never from a list of operations; the operations that know more say it themselves (a cut with a list of tools).
+        /// </summary>
+        private static Value Recorded(Operation operation, Value[] values, Value value)
+        {
+            var record = value switch { PartValue p => p.Part.History, SketchValue s => s.Sketch.History, _ => null };
+            if (record is null || SwarfSteps.Unrecorded(value) is not null || !values.Any(given => Shapes(given).Any(m => ReferenceEquals(m.History, record))))
+            {
+                return value;
+            }
+
+            var why = $"a {operation.DisplayName} gives back the shape it was given{(operation.Id is "op.move" or "op.rotate" ? ", moved" : "")}, so it made nothing of its own";
+            return value switch
+            {
+                PartValue p => p with { Unrecorded = why },
+                SketchValue s => s with { Unrecorded = why },
+                _ => value,
+            };
+
+            static IEnumerable<ModelShape> Shapes(Value? given) => given switch
+            {
+                PartValue p => [p.Part],
+                SketchValue s => [s.Sketch],
+                SelectionValue selection => [selection.Of],
+                ListValue list => list.Items.SelectMany(Shapes),
+                GroupValue { Shape: { } shape } => Shapes(shape),
+                _ => [],
+            };
         }
 
         /// <summary>Every argument's value, in the parameters' order, awaited together and checked; or the error that
@@ -1060,7 +1115,13 @@ public sealed class Evaluator
                         if (!o.Named.TryGetValue(p.Name, out var next))
                         {
                             var has = o.Named.Count == 0 ? "none" : string.Join(", ", o.Named.Keys.Order(StringComparer.Ordinal));
-                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.");
+                            // A node inside renamed since (a path names it by its name): either way back works.
+                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.")
+                            {
+                                Try = o.Named.Count == 0
+                                    ? $"Give the input a shape that has a node named \"{p.Name}\", or choose another."
+                                    : $"If one of them was \"{p.Name}\" and was renamed, rename it back to \"{p.Name}\"; or choose the input again, by the name it has now.",
+                            };
                         }
 
                         value = next;
@@ -1150,6 +1211,46 @@ public sealed class Evaluator
             // known by its own place, within this one's (SelectorPlace: "edges/steps/0/faces"), so it is owed, paid and
             // remembered as any selector is. The rule is then applied with everything written in, and cached by that.
             var inner = new List<Notice>();
+            // A made-by step names a node for what its operation made (F14). Each is judged here, by the one judge
+            // (SwarfSteps.Problem), against the node's own result as it was given (its warnings too), before anything is
+            // cached: whether the node can be named, and whether it is this selector's shape, are never part of what a
+            // cached selection shares with another selector. The step is told the node's name for what it says itself.
+            var makers = new Dictionary<Argument, (string Name, string? Inside)>(ReferenceEqualityComparer.Instance);
+            if (steps.Steps.Any(step => step is MadeByStep))
+            {
+                var named = new List<SelectorStep>();
+                foreach (var step in steps.Steps)
+                {
+                    if (step is MadeByStep { Node: Missing gone })
+                    {
+                        // Said as the step says it (Selectors.Describe), whichever way the node went.
+                        return new ErrorValue(MissingInputCode, $"These {what} are those made by {gone.Was}, which {gone.Gone}.")
+                        {
+                            Try = gone.Gone == Missing.WasDeleted ? $"Choose another rule for the {what}, or undo the delete." : $"Choose another rule for the {what}.",
+                        };
+                    }
+
+                    // The maker in whatever form the selector's shape may take (F14): a node, a path into a group to one
+                    // (judged by the node it reaches), or a function's input (judged by the shape given).
+                    if (step is MadeByStep made && made.Node is NodeReference or PathReference or Input)
+                    {
+                        var node = SwarfSteps.Reached(made.Node, id => Find(scope, id));
+                        var operation = node is null ? null : evaluator._registry.Find(node.Operation);
+                        var name = SwarfSteps.Called(made.Node, id => Find(scope, id)) ?? $"the {operation?.DisplayName ?? "node"}";
+                        var inside = node is null ? null
+                            : operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? Article(operation.DisplayName) : null;
+                        var stepNamed = made with { Name = name };
+                        makers[stepNamed.Node] = (name, inside);
+                        named.Add(stepNamed);
+                        continue;
+                    }
+
+                    named.Add(step);
+                }
+
+                steps = SelectorSteps.Of(named);
+            }
+
             if (!steps.IsWrittenIn)
             {
                 var taken = new Dictionary<Argument, (Task<Value> Value, string Source, Parameter Parameter)>(ReferenceEqualityComparer.Instance);
@@ -1205,6 +1306,16 @@ public sealed class Evaluator
                     if (given is SelectionValue && given.Warnings.Count > 0)
                     {
                         inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                    }
+
+                    if (makers.TryGetValue(argument, out var maker))
+                    {
+                        var shapeName = SwarfSteps.Called(selector.Of, id => Find(scope, id));
+                        var here = scope.Nodes[index].Name;
+                        if (SwarfSteps.Problem(given, selector.Selects, maker.Name, model, shapeName, here, maker.Inside) is { } refused)
+                        {
+                            return BuiltIn.Refused(refused);
+                        }
                     }
 
                     values[argument] = given with { Warnings = [] };
@@ -1303,6 +1414,26 @@ public sealed class Evaluator
 
             return null;
         }
+
+        // A node by its id, as a reference from this scope would reach it: in this block or an enclosing one. Null if
+        // there is none (the reference's own error says why).
+        private static Node? Find(Scope scope, NodeId id)
+        {
+            for (var s = scope; s is not null; s = s.Parent)
+            {
+                foreach (var node in s.Nodes)
+                {
+                    if (node.Id == id)
+                    {
+                        return node;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static string Article(string name) => (name.Length > 0 && "AEIOU".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
 
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.
         private static readonly Parameter SelectorShape = new("of", "The selector's shape", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
