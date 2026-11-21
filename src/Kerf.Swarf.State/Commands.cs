@@ -199,6 +199,14 @@ public static class Commands
                 continue;
             }
 
+            // An option kept out of the way (an Extrude's Taper) is left out, and means its default; and a selection
+            // another choice reveals (the face an Extrude goes up to) is left for the maker, since nothing chooses which
+            // shape it is of, and the node says what it needs once it is used.
+            if (p.Tucked || p.OnlyWhen is not null && Chain.IsSelection(p.Kind))
+            {
+                continue;
+            }
+
             if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
             {
                 // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).

@@ -80,6 +80,12 @@ public static class CSharpExport
             code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
+        // An Extrude up to a face or through its target, only where the code has one.
+        if (new[] { "ExtrudeUpTo(", "ThroughDistance(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
+        {
+            code.Append(BuiltIn.ExtentsCode);
+        }
+
         // Swarf's own selector steps (D5), only where the code calls one.
         if (Selection.SwarfSteps.Used(build + methods.ToString()))
         {
@@ -1008,8 +1014,9 @@ public static class CSharpExport
                     makes = operation.Gives(arguments, _ => follows);
                 }
 
-                // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges.
-                if (operation.Chain.Base == parameter.Name && given.Shape.IsSelection)
+                // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges; and a
+                // selection only a solid's will do (the face an Extrude goes up to), which Kerf takes with its solid.
+                if ((operation.Chain.Base == parameter.Name || parameter.OfSolid) && given.Shape.IsSelection)
                 {
                     shapes[parameter.Name] = SolidOf(given, where);
                 }

@@ -155,6 +155,31 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool TakesClosedSketch { get; init; }
 
+    /// <summary>
+    /// Whether it is an option most nodes never change (an Extrude's Taper), kept out of the way so the simple case stays
+    /// simple: a new node leaves it out, so it means its default; the inspector shows it under More options while it holds
+    /// its default, and in its place once it doesn't; and a node's text says it only when it isn't the default. It must
+    /// have a default: the registry checks.
+    /// </summary>
+    public bool Tucked { get; init; }
+
+    /// <summary>Whether an argument means this parameter's default: left out, or written in as it (a number of the same size
+    /// and kind, whatever its unit; the same choice).</summary>
+    public bool IsDefault(Argument? argument) => argument switch
+    {
+        null => HasDefault,
+        Literal { Value: NumberValue n } => Default is NumberValue d && n.Number == d.Number && n.Dimension == d.Dimension,
+        Literal { Value: ChoiceValue c } => Default is ChoiceValue d && c.Choice == d.Choice,
+        Literal { Value: var v } => Equals(v, Default),
+        _ => false,
+    };
+
+    /// <summary>
+    /// For edges or faces: only a solid's will do (the face an Extrude goes up to, the face a Chamfer's first length lies
+    /// on), so a selector written here is of the nearest solid above, never of a sketch.
+    /// </summary>
+    public bool OfSolid { get; init; }
+
     /// <summary>What to do when nothing is given for it and it has no default: the next step, in the words on screen, which
     /// the node's "needs" error says (after "Sweep needs Path."). Null: choose it in the inspector.</summary>
     public string? WhenMissing { get; init; }
