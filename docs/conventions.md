@@ -1376,7 +1376,12 @@ written inline in an argument.
        So a body's selector remembers the last pass, the one shown, and its `expect` says which (`"pass"`, from 0,
        present only there); it is checked at that pass, or at the last where the loop now runs fewer, and every later
        pass says what that pass said, naming it ("In pass 2, where it was remembered, …"). Changed with the second
-       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction. A function's
+       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction.
+       *Changed* (*proposed*, 21 November 2026, fix/operations-after-the-soak): **"or at the last where the loop now
+       runs fewer" is gone**: a pass before the one remembered has nothing remembered of its own, and differs from that
+       pass by design, so it isn't compared, and where the loop no longer reaches the pass remembered, nothing is said
+       until it does (the soak: a Repeat's count lowered from 2 to 1 warned of its one pass, which took its own group as
+       the rule says). A function's
        reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
        format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
        nothing calls it, whichever call is looked at.

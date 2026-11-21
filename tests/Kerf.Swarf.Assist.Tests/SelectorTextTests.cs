@@ -553,15 +553,11 @@ public sealed class SelectorTextTests
         Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
         Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
 
-        // Fewer passes than the one remembered at: checked at the last the loop runs, and warning or not as the selection
-        // there deserves, saying which pass it speaks of. With two passes, the second's top edges lie between the top and
-        // the first bevel, at 45°; the third's, remembered, lay between the top and a bevel of that bevel, at 22.5°.
-        // They face otherwise, so they are other edges: it warns.
-        Assert.Contains("In pass 2, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "2")), Token),
-            StringComparison.Ordinal);
-        // With one, the first pass's top edges lie between the top and the upright sides: it warns too.
-        Assert.Contains("In pass 1, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "1")), Token),
-            StringComparison.Ordinal);
+        // Fewer passes than the one remembered at (changed by the soak, 21 November 2026): a pass has only what was
+        // remembered at its own pass to be judged against, and the passes run now have nothing, so nothing is said. They
+        // were compared with the third pass's edges, and warned because a loop's passes differ, as they are meant to.
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "2")), Token), StringComparison.Ordinal);
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "1")), Token), StringComparison.Ordinal);
 
         // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
         // at every pass. It warns at the third pass, and says so.

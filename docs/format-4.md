@@ -738,6 +738,11 @@ shown:
   pass 1, the last the loop runs (it was remembered in pass 3), …"), with no marks where that pass's shape isn't the
   one shown. A selector moved out of a loop keeps its pass, which is then not read (a move doesn't change what a
   selector remembers); it is checked as any other, and remembering it anew drops the pass.
+  *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C14): **a pass before the one remembered
+  isn't compared**, as nothing was remembered of it, and another pass's selection differs from it by design: so where
+  the loop now runs fewer passes than that, nothing is said ("In pass 1, the last the loop runs …" is gone). The soak
+  found the kept `group-by-a-loops-pass` with its count lowered from 2 to 1 warning of its one pass, which took its own
+  group as the rule says. The remembered pass, and those after it, are checked as above.
 - **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)

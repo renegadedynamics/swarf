@@ -1154,9 +1154,9 @@ public sealed class Evaluator
 
         /// <summary>
         /// A selection checked against what its selector remembers (D6). In a loop's body the selection says which pass it
-        /// is of, and the selector is checked at the pass it was remembered at: a pass before that is checked in its own
-        /// right (it is the last the loop reaches, if the loop now runs fewer), that pass is checked, and every pass
-        /// after it says what that pass said, so the last pass, the one shown, does. One more pass is the commonest edit
+        /// is of, and the selector is checked at the pass it was remembered at: a pass before that is not compared, having
+        /// nothing remembered of its own (so a loop that now runs fewer says nothing until it reaches that pass again),
+        /// that pass is checked, and every pass after it says what that pass said, so the last pass, the one shown, does. One more pass is the commonest edit
         /// a loop has, and compared with the old last pass, the new last pass's selection would warn by construction.
         /// What is said names the pass. Anywhere else, the selection is checked as it is.
         /// </summary>
@@ -1180,8 +1180,17 @@ public sealed class Evaluator
                 return said.Count == 0 || selection is ErrorValue ? selection : selection with { Warnings = [.. selection.Warnings, .. said.Select(w => w with { Where = [] })] };
             }
 
+            // A pass before the one remembered has nothing remembered of its own to be judged against: another pass's
+            // selection differs from it by design, as a loop's passes are meant to differ (the soak, 21 November 2026: a
+            // Repeat's count lowered from 2 to 1 warned of its one pass, which took its own group as the rule says, for
+            // not being pass 2). Where the remembered pass no longer runs, nothing is said; it is judged again once it
+            // runs. What isn't a comparison (a selection picked by number) is still said.
+            if (at.Pass < remembered)
+            {
+                return selection;
+            }
+
             var which = at.Pass == remembered ? $"In pass {remembered + 1}, where it was remembered, "
-                : at.Pass < remembered ? $"In pass {at.Pass + 1}, the last the loop runs (it was remembered in pass {remembered + 1}), "
                 : $"In pass {at.Pass + 1} (pass {remembered + 1}, where it was remembered, wasn't worked out), ";
             var value = BuiltIn.Remembered(selection, expect, selector.Selects);
             if (value is not ErrorValue && value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
