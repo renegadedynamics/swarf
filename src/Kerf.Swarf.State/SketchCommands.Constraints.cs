@@ -244,6 +244,13 @@ public static partial class SketchCommands
             };
         }
 
+        if (offer == "delete")
+        {
+            // As a delete in the graph is (DeletionOf): what used what goes is handed on or left missing, never left
+            // referring to nothing. Where something uses it, the app asks first (MainView), as for any delete.
+            return Delete(s, registry);
+        }
+
         if (m.Selected.Count == 0)
         {
             // Nothing to put it on (the palette lists every constraint): said, so choosing it doesn't quietly do nothing.
@@ -251,15 +258,6 @@ public static partial class SketchCommands
         }
 
         var selected = m.Selected;
-
-        if (offer == "delete")
-        {
-            // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
-            // constraints on the point would quietly unjoin it, with nothing to see.
-            var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
-            var deleted = Edit(s, m.Node, (sketch, ids) => entities.Aggregate(sketch, (k, id) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(k, gone) : k));
-            return Selecting(deleted, deleted.Sketching ?? m, []);
-        }
 
         if (offer == "construction")
         {

@@ -50,7 +50,7 @@ public sealed partial class MainView : UserControl
             _palette.Show();
             _into = into;
         }) { Focusable = true };
-        // The graph is about the node: the node's keys are its (Ui.KeysOf).
+        // The graph is about the node: the node's keys are its (Ui.Keeps).
         _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
@@ -64,6 +64,8 @@ public sealed partial class MainView : UserControl
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
         Model.Measures.Failed += message => ShowMessage(message);
         Model.Problems.Home = () => _graph.Focus();
+        // The bar's Delete in sketch mode deletes as the key does, asking where something uses what goes.
+        Model.SketchDelete = () => Ui.Observe(SketchDeleteAsync());
         Chat = Chats?.Invoke(this);
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
