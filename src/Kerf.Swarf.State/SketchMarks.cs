@@ -85,6 +85,9 @@ public sealed record SketchView(
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
 
+    /// <summary>Whether the solve failed, so <see cref="Solution"/> is only where it stopped.</summary>
+    public bool Failed { get; init; }
+
     /// <summary>The view of a node, if it's a sketch whose drawing can be read and built. Worked out once for each graph,
     /// its results, the node and what's selected: sketch mode asks for it as the pointer moves (the preview, what a click
     /// would infer, the toolbar), and solving the sketch each time would make it lag in the browser.</summary>
@@ -138,7 +141,7 @@ public sealed record SketchView(
             return null;
         }
 
-        // As the evaluator solves it (SketchInput.Solve): from the drawing moved with its model edges, keeping sides.
+        // As the evaluator solves it (SketchInput.Solve): from the drawing as stored, started where it keeps its sides.
         if (input.Solve(SketchText.Values(s, node)) is not { Sketch: { } sketch, Refused: null, Solved: { } solved })
         {
             return null;
@@ -152,7 +155,7 @@ public sealed record SketchView(
 
         // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing };
+        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>

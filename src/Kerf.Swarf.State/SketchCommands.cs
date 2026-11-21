@@ -57,7 +57,14 @@ public static partial class SketchCommands
         var (drawn, refused) = Core.Sketching.SketchNodes.Add(sketch, Core.Sketching.Starters.Of(kind, sides).Split('\n'));
         if (drawn is not null)
         {
-            var edited = Commands.Edit(s, s.Graph.Replace(WithModelEdgesStored(s, drawn)), m.Node);
+            // Through the one way a sketch is written, so its drawing and its model edges are stored of one moment.
+            var (redrawn, cant) = Redrawn(s, m.Node, (current, _) => Core.Sketching.SketchNodes.Add(current, Core.Sketching.Starters.Of(kind, sides).Split('\n')).Sketch ?? current);
+            if (redrawn is null)
+            {
+                return s with { Sketching = m with { Said = new SketchSaid(cant!, Problem: true) } };
+            }
+
+            var edited = Commands.Edit(s, s.Graph.Replace(redrawn), m.Node);
             var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
             return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
         }

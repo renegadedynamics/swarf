@@ -946,6 +946,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
             else
             {
+                // One of a sketch's geometry is written with its drawing and model edges of one moment, or not at all, said.
+                if (SketchCommands.ArgumentRefused(s, id, p.Name, given.Argument) is { } refused)
+                {
+                    throw new AssistException(refused);
+                }
+
                 s = Commands.SetArgument(s, id, p.Name, given.Argument);
             }
         }

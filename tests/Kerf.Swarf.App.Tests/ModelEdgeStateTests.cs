@@ -275,4 +275,84 @@ public sealed class ModelEdgeStateTests
         Assert.Equal("2 nodes made with it carry this", Problems.WaitingText(one));
         Assert.Contains(store.State.ResultOf(peg.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
     }
+    [Fact]
+    public async Task A_hole_drawn_after_the_model_changed_outside_sketch_mode_lands_where_it_was_drawn()
+    {
+        // The second review's fault 3, by sketch mode. A hole 10 mm from the left top edge of the 60 mm plate, drawn at
+        // (−20, −10), the edge stored at x = −30 beside it. The plate made 140 long outside sketch mode: the edge at −70 and
+        // the hole at (−60, −10). In sketch mode a circle is drawn at (−60, 10), where the maker sees room for it, and held
+        // 10 mm from the edge: the click's edit brings the drawing up to date with the edge first (the first hole stored at
+        // −60, the edge at −70), so the circle lands at (−60, 10), not 10 mm outside the plate at (−80, 10).
+        var (store, plate, sketch) = await OnThePlate();
+        var part = PartOf(store.State, plate.Id);
+        store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
+        await store.Settle();
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch],
+            ["circle h1 (-20, -10) 3", "distance h1.center edge1 = 10 mm", "vdistance origin h1.center = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
+        store.Dispatch(SketchCommands.Exit);
+        await store.Settle();
+        Assert.Equal(-30, ModelEdges.Projection.Stored(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(ModelEdges.Is))!.Points[0].X, 9);
+
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(140)));
+        await store.Settle();
+        Assert.Equal(-60, Centre(store.State, sketch, "h1").X, 6);
+
+        store.Dispatch(s => SketchCommands.Tool(SketchCommands.Enter(s, sketch), SketchTool.Circle));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-60, 10), 0.5, snapping: false, adding: false));
+        store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-57, 10), 0.5, snapping: false, adding: false));
+        var drawn = SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Operation == "geometry.circle" && n.Name != "h1");
+        // The snapshot, of one moment: the first hole and the edge both where the plate of 140 puts them.
+        var stored = SketchNodes.NodesOf(store.State.Graph[sketch]);
+        Assert.Equal(-70, ModelEdges.Projection.Stored(stored.Single(ModelEdges.Is))!.Points[0].X, 9);
+        Assert.Equal(new VectorValue(-60, -10, 0), Assert.IsType<Literal>(stored.Single(n => n.Name == "h1").Arguments["center"]).Value);
+
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch], [$"distance {drawn.Name}.center edge1 = 10 mm"]).Sketch!)));
+        await store.Settle();
+        var centre = Centre(store.State, sketch, drawn.Name!);
+        Assert.Equal(-60, centre.X, 6);
+        Assert.Equal(10, centre.Y, 6);
+        Assert.DoesNotContain(store.State.ResultOf(sketch)!.Warnings, w => w.Code == ConstrainedSketches.SideChanged);
+    }
+
+    private static VectorValue Centre(AppState s, NodeId sketch, string circle) =>
+        Assert.IsType<VectorValue>(Assert.IsType<GroupValue>(Assert.IsType<SketchValue>(s.ResultOf(sketch)).Parts[circle]).Named["center"]);
+
+    [Fact]
+    public async Task A_point_typed_in_the_inspector_where_the_sketch_cant_be_brought_up_to_date_is_refused_saying_why()
+    {
+        // A hole fixed where it was drawn, and held 10 mm from the left edge: on the 60 plate both hold, at (−20, −10). The
+        // plate made 140 long, the edge moves to −70 and the two can't both hold, so the sketch doesn't solve, and its drawing
+        // can't be brought up to date with the edge: a position typed now would be stored beside where the edge was, so it
+        // isn't, and why is said. A model edge's stored place isn't typed at all.
+        var (store, plate, sketch) = await OnThePlate();
+        var part = PartOf(store.State, plate.Id);
+        store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
+        await store.Settle();
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch],
+            ["circle h1 (-20, -10) 3", "fix h1.center", "distance h1.center edge1 = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
+        store.Dispatch(SketchCommands.Exit);
+        await store.Settle();
+        var nodes = SketchNodes.NodesOf(store.State.Graph[sketch]);
+        var (hole, edge) = (nodes.Single(n => n.Name == "h1"), nodes.Single(ModelEdges.Is));
+        Assert.Contains("isn't typed", SketchCommands.ArgumentRefused(store.State, edge.Id, "start", new Literal(new VectorValue(0, 0, 0))), StringComparison.Ordinal);
+        Assert.Null(SketchCommands.ArgumentRefused(store.State, hole.Id, "radius", new Literal(new NumberValue(4, Dimension.Length))));
+
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(140)));
+        await store.Settle();
+        Assert.IsType<ErrorValue>(store.State.ResultOf(sketch));
+        var refused = SketchCommands.ArgumentRefused(store.State, hole.Id, "center", new Literal(new VectorValue(-60, -10, 0)));
+        Assert.NotNull(refused);
+        Assert.Contains("doesn't solve against the model as it now is", refused, StringComparison.Ordinal);
+        var before = store.State.Graph;
+        store.Dispatch(s => Commands.SetArgument(s, hole.Id, "center", new Literal(new VectorValue(-60, -10, 0))));
+        Assert.Same(before, store.State.Graph);
+
+        // Taking the fix away writes no position, so it is made; then the sketch solves, and a position is taken, beside
+        // the drawing brought up to date: the edge stored at −70.
+        store.Dispatch(s => SketchCommands.Remove(s, sketch, "fix1"));
+        await store.Settle();
+        Assert.IsType<SketchValue>(store.State.ResultOf(sketch));
+        store.Dispatch(s => Commands.SetArgument(s, hole.Id, "center", new Literal(new VectorValue(-55, -10, 0))));
+        Assert.Equal(-70, ModelEdges.Projection.Stored(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(ModelEdges.Is))!.Points[0].X, 9);
+    }
 }

@@ -101,6 +101,31 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_hole_added_after_the_model_changed_lands_where_it_was_asked_for_not_beside_an_old_drawing()
+    {
+        // The second review's fault 3, by the assistants' tool. A hole 10 mm from the left top edge of a 60 mm plate, at
+        // (−20, −10), the edge stored at x = −30 beside it. The plate made 140 long: the edge is at −70 and the hole at
+        // (−60, −10). A second hole added where the solve shows the first, (−60, 10), 10 mm from the edge: the drawing is
+        // brought up to date with the edge before it is added (the first hole stored at −60, the edge at −70), so it lands
+        // at (−60, 10), not at (−80, 10), 10 mm outside the plate, as when it was stored beside the drawing of the 60 plate.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+        await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
+        await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
+            into: "2.nodes", name: "left", cancellationToken: Token);
+        await tools.SketchAdd("holes", "circle h1 (-20, -10) 3\ndistance h1.center left = 10 mm\nvdistance origin h1.center = 10 mm\nradius h1 = 3 mm", Token);
+        await tools.Set("plate", Args(("length", "140 mm")), Token);
+        Assert.Contains("h1: circle at (-60, -10), radius 3", await tools.Sketch("holes", Token));
+
+        await tools.SketchAdd("holes", "circle h2 (-60, 10) 3\ndistance h2.center left = 10 mm\nvdistance origin h2.center = 10 mm\nradius h2 = 3 mm", Token);
+        var report = await tools.Sketch("holes", Token);
+        Assert.Contains("h2: circle at (-60, 10), radius 3", report);
+        Assert.Contains("h1: circle at (-60, -10), radius 3", report);
+        Assert.DoesNotContain("swarf.sketch-side-changed", await tools.Check(Token));
+    }
+
+    [Fact]
     public async Task A_slot_is_built_to_fully_constrained_and_the_state_says_so_at_each_step()
     {
         var (w, tools) = await Started();

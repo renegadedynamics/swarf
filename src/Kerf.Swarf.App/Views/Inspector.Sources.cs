@@ -181,7 +181,18 @@ public sealed partial class Inspector
         }
 
         void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
-        void SetTo(Argument a) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+        // One of a sketch's geometry may not be storable now beside its model edges (D11): why is said under the box, and
+        // nothing is changed.
+        string? SetTo(Argument a)
+        {
+            if (SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, a) is { } refused)
+            {
+                return refused;
+            }
+
+            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+            return null;
+        }
         switch (argument)
         {
             case Literal { Value: NumberValue } n:

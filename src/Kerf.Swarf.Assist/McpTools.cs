@@ -169,8 +169,10 @@ public static class McpTools
         add geometry.model-edge into its nodes block (into 3.nodes, before its constraints) with of=edges(@plate:
         .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()), a selector of exactly one edge of a shape
         before the sketch, and a name (edge1); the edge, seen on the sketch's plane, is a line, circle or arc held where
-        the model puts it, which moves with the model, and what is held to it moves with it, keeping its side. A line's
-        start is its end with the smaller x on the sketch's plane (the smaller y where it is upright). Constrain and
+        the model puts it, which moves with the model; what is held at a distance from it keeps its side and distance,
+        and a side the sketch couldn't keep is a warning (swarf.sketch-side-changed). A line's start is the end nearer
+        where its start was when the sketch was last drawn; when it is made, its end with the smaller x on the sketch's
+        plane (the smaller y where it is upright). Constrain and
         dimension to it by name in the drawing (distance hole.center edge1 = 10 mm; concentric ring edge1; edge1.start).
         It is written model-edge edge1 in the drawing, which keeps it but can't make one. An edge seen end-on, a circle at
         an angle or edge-on, or a selector of more or fewer than one edge is the model edge's error, saying what works.

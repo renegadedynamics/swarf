@@ -726,7 +726,8 @@ public static partial class SketchCommands
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
         SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!;
 
-    // An edit to a sketch's nodes, given Kerf's ids for them: one undo step.
+    // An edit to a sketch's nodes, given Kerf's ids for them, made through the one way a sketch is written (Redrawn, so its
+    // drawing and its model edges are stored of one moment): one undo step. One that can't be stored now is said in the bar.
     private static AppState Edit(AppState s, NodeId node, Func<Node, IReadOnlyDictionary<string, NodeId>, Node> change)
     {
         if (s.Graph.Find(node) is not { } place)
@@ -734,8 +735,13 @@ public static partial class SketchCommands
             return s;
         }
 
-        var edited = change(place.Node, SketchText.Ids(s.Graph, place.Node));
-        return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(WithModelEdgesStored(s, edited)), s.Selected);
+        var (edited, problem) = Redrawn(s, node, change);
+        if (edited is null)
+        {
+            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(problem!, Problem: true) } } : s;
+        }
+
+        return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);
     }
 
     // New geometry, constraints or dimensions, in the text form, added at the end of the sketch.

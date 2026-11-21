@@ -69,9 +69,10 @@ internal static class Editors
     /// <summary>
     /// A number for a parameter that takes any value (a switch's): a number, with its unit or a decimal comma, or an
     /// expression, read as the inspector's number boxes read them (D8 of docs/format-4.md). What it can't read is said,
-    /// with what it still is; nothing is changed until it reads.
+    /// with what it still is; nothing is changed until it reads. <paramref name="set"/> gives why it couldn't be set, if it
+    /// couldn't (a sketch's geometry that can't be stored now beside its model edges), which is said the same way.
     /// </summary>
-    internal static Control NumberEditor(Graph graph, NodeId node, Parameter p, Literal n, Action<Argument> set, string name)
+    internal static Control NumberEditor(Graph graph, NodeId node, Parameter p, Literal n, Func<Argument, string?> set, string name)
     {
         var shown = Expressions.Number(n);
         var box = new TextBox { Text = shown, Name = name, MinWidth = 80 };
@@ -91,11 +92,7 @@ internal static class Editors
                 return;
             }
 
-            Say(message, null);
-            if (!Literals.Same(typed, n))
-            {
-                set(typed);
-            }
+            Say(message, !Literals.Same(typed, n) && set(typed) is { } refused ? refused : null);
         });
         return new StackPanel { Spacing = 2, Children = { box, message } };
     }
@@ -104,9 +101,9 @@ internal static class Editors
     /// A vector written in (D9 of docs/format-4.md): three boxes, x, y and z, each taking whatever a number's box takes
     /// (a length with its unit, a bare number in the document's unit, a decimal comma, a name, an expression). What a box
     /// can't read is said under them, naming the box, and nothing changes until all three read. A sketch's point, where
-    /// it was drawn, has two, and takes numbers alone.
+    /// it was drawn, has two, and takes numbers alone. Why it couldn't be set, if <paramref name="set"/> says, is said there too.
     /// </summary>
-    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Action<Argument> set, string name)
+    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Func<Argument, string?> set, string name)
     {
         var point = current is Literal { Value: VectorValue };
         string[] axes = point ? ["x", "y"] : ["x", "y", "z"];
@@ -158,15 +155,11 @@ internal static class Editors
                     read.Add(argument);
                 }
 
-                Say(message, null);
                 Argument made = point
                     ? new Literal(new VectorValue(((NumberValue)((Literal)read[0]).Value).Number, ((NumberValue)((Literal)read[1]).Value).Number, 0))
                     : Literals.Vector(read[0], read[1], read[2]);
                 // Compared as a value, each number with its typed unit, never as text, which rounds.
-                if (!Literals.Same(made, current))
-                {
-                    set(made);
-                }
+                Say(message, !Literals.Same(made, current) && set(made) is { } refused ? refused : null);
             });
         }
 

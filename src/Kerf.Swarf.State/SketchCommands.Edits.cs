@@ -121,10 +121,19 @@ public static partial class SketchCommands
             return s;
         }
 
-        var ids = SketchText.Ids(s.Graph, place.Node);
-        if (Rewritten(s, m.Node, place.Node, before.Solution, ids, rewrite) is not { } changed)
+        // Through the one way a sketch is written (Redrawn); the rewrite draws every entity where the view's solve put it,
+        // which is that very snapshot.
+        var unwritten = false;
+        var (changed, cant) = Redrawn(s, m.Node, (sketch, ids) => Rewritten(s, m.Node, sketch, before.Solution, ids, rewrite) ?? Unwritten(sketch));
+        Node Unwritten(Node sketch)
         {
-            return Refuse(s, m, $"{tool} wasn't done: the change couldn't be written into the sketch, so the sketch was left as it was. Make it by hand instead.");
+            unwritten = true;
+            return sketch;
+        }
+
+        if (unwritten || changed is null)
+        {
+            return Refuse(s, m, cant ?? $"{tool} wasn't done: the change couldn't be written into the sketch, so the sketch was left as it was. Make it by hand instead.");
         }
 
         var edited = Commands.Edit(s, s.Graph.Replace(changed), s.Selected);

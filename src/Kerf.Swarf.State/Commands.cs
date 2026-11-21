@@ -944,6 +944,22 @@ public static class Commands
             return s;
         }
 
+        // One of a sketch's geometry (the inspector, the assistants' set): written through the one way a sketch is written,
+        // so its drawing and its model edges are stored of one moment (D11); a model edge's stored place is never typed.
+        // Refused, the graph is left as it is: the inspector and the tools ask SketchCommands.ArgumentRefused first, to say why.
+        if (place.Owners is [.., (var owner, Core.Sketching.SketchNodes.Nodes)] && owner.Operation == Flow.Sketch && Core.Sketching.SketchNodes.IsGeometry(node))
+        {
+            if (SketchCommands.ArgumentRefused(s, id, parameter, argument) is not null)
+            {
+                return s;
+            }
+
+            var (sketch, _) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n => argument is null
+                ? n with { Arguments = n.Arguments.Remove(parameter) }
+                : n.WithArgument(parameter, argument)));
+            return sketch is null ? s : Edit(s, s.Graph.Replace(sketch));
+        }
+
         var changed = argument is null
             ? node with { Arguments = node.Arguments.Remove(parameter) }
             : node.WithArgument(parameter, argument);
