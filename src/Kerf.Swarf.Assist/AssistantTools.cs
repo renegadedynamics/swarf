@@ -31,6 +31,37 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private static bool Mm(Graph graph) => graph.Settings.Length == NumberUnit.Millimetre;
     private Registry Registry => workspace.Registry;
 
+    /// <summary>
+    /// A tool call's work, with what the store said while it ran of what it did unasked (<see cref="IWorkspace.Noticed"/>:
+    /// sketches given the snapshot they owed, D11) added to its reply, each as a NOTE in the store's own words: the
+    /// assistant, like the maker, is told to look. The MCP server, the chat and the command line each run a call so.
+    /// </summary>
+    public static async Task<string> Noting(IWorkspace workspace, Func<Task<string>> work)
+    {
+        var notes = new List<string>();
+        void Hear(string words)
+        {
+            lock (notes)
+            {
+                notes.Add(words);
+            }
+        }
+
+        workspace.Noticed += Hear;
+        try
+        {
+            var said = await work().ConfigureAwait(false);
+            lock (notes)
+            {
+                return notes.Count == 0 ? said : $"{said.TrimEnd()}\n{string.Join("\n", notes.Select(n => "NOTE " + n))}";
+            }
+        }
+        finally
+        {
+            workspace.Noticed -= Hear;
+        }
+    }
+
     // ----- Reading
 
     /// <summary>The whole graph: every node with its place, name, operation and result; then the functions; then how

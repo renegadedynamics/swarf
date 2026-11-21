@@ -182,6 +182,9 @@ public sealed partial class MainView : UserControl
         };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);
+        // What the store did without being asked that the maker should look at (sketches given the snapshot they owed,
+        // D11): said as a choice ended under the maker is, a warning that waits to be read, once, never on the node.
+        store.Noticed += said => ShowMessage(said, error: false, warning: true, waits: true);
         // A fault in Swarf's own code, caught at the store's boundary: said, and written to the log (C23).
         store.Faulted += fault => SayFault(fault);
         ShowState();

@@ -320,9 +320,13 @@ half of the sketch's snapshot, written only with the drawing's positions, of one
 purpose goes through `SketchCommands.Redrawn`, which brings the whole snapshot up to date first; and under every edit,
 `SketchCommands.InStep` (from `Commands.Edit`) does the same for an edit that wrote a sketch's positions any other way
 (a node of it duplicated, pasted, moved or added from the palette), laying what the edit changed over the snapshot
-brought up to date. Where a model edge is now somewhere else than the snapshot has it, the sketch follows it there step
+brought up to date. A sketch whose model edges have no place stored at all (a file written by an assistant, by hand or
+by Swarf's own tools) owes its snapshot, and is filled at the first evaluation in which it solves, as a selector's
+`expect` is, both halves together; until then it warns that its model edges have no remembered place
+(`swarf.model-edges-not-remembered`; D11). Where a model edge is now somewhere else than the snapshot has it, the sketch follows it there step
 by step, as it follows a drag, its dimensions' values going evenly with it from what the drawing gives them to what they
-now are (one change, one path), each step's solve started where the steps before predict, and says what it met on the
+now are (one change, one path), each step's solve started where the steps before predict (but what Kerf reports free,
+which starts where the last step left it), and says what it met on the
 way that might be wrong (a side gone across, a part turned over on an unbroken path); where it can't get there, the
 sketch has no answer, which is its error (`SketchFollow`; C20).
 It is no part of
