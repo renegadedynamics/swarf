@@ -2618,6 +2618,48 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
 
+*Proposed* (21 November 2026, fix/small-loud-fixes; for the directing session to settle): **a pattern that adds
+nothing says so, and a new node works with its defaults or says what it needs.**
+
+- **A pattern's Count of 1 is a warning,** `swarf.pattern-one` ("A count of 1 makes no copies: the pattern is the
+  solid alone."), on both patterns, whatever the Result: the solid alone is still given, combined as the node says,
+  since a count driven by a number may be 1 on purpose, but never in silence. So are copies that all land on the
+  solid (`swarf.pattern-same`: a round part turned about its own axis, a Step of nothing), as Mirror's
+  `swarf.mirror-same` is. A count that isn't whole stays the node's error (`swarf.whole-number`, now "Count must be…",
+  the inspector's word, with what to try); below 1 it is refused before the node runs, as any number out of its range
+  is ("Count must be at least 1; it is 0."). Repeat's count is not a pattern's: 0 runs its nodes not at all, as a C#
+  loop does (C8), and stays as it was. A new pattern after a new Box makes copies that show (a bar three boxes long; a
+  star of six), and says nothing.
+  A copy lands on the solid when the volumes agree and each of its corners is a corner of the solid or on it, to the
+  tolerance a point on a face is judged by (`Holes.OnFace`): the volumes alone took three 1 mm pins on a metre-square
+  plate for nothing (the branch's review).
+- **A new Revolve's axis is its sketch plane's own vertical,** the plane's Y through its origin, always (decided by the
+  session directing this work, on the branch's review, 21 November 2026; `Parameter.StartsInSketchPlane`,
+  `Planes.OwnVertical`), as a new Split's plane starts through its solid: Z, its default, is square to XY, a new
+  sketch's plane, so a Revolve added straight after a Sketch was an error that read like the maker's mistake. Written
+  as the maker sees and can change it: a standard axis where it is one (Y on XY, Z on XZ and YZ), else that axis
+  through the plane's origin (`axis.through`: Y through (0, 0, 10) mm on a box's top face, Y through (0, 0, 15) mm on
+  XY + 15 mm). No other axis is chosen by where the sketch lies. Where the sketch isn't known yet, Z stays; on a plane
+  at a slant too, as no axis written in can say its vertical yet (a form of the sketch's own axes, `{"sketch": "y"}`,
+  is left room for in the file but not built: a format decision, not taken here), and the revolution then warns,
+  `swarf.axis-slant`. **Where the sketch's faces cross the axis, the node says so before Kerf is asked,** for any axis
+  in the sketch's plane (`swarf.axis-crosses`: "The sketch crosses the Axis, Y: a shape can only be turned about an
+  axis it lies to one side of.", with the axes in its plane that it lies beside, by name), judged on the faces alone,
+  never a point or an open curve; touching is fine. **Faces on both sides of the axis, turned more than half a turn,
+  sweep through each other** and are an error too (`swarf.axis-both-sides`, the re-review: a full turn gave two coincident
+  rings, twice the volume, shown as right); at half a turn or less they sweep apart, and stand. An axis square to the plane stays `swarf.no-volume` ("The Axis,
+  Z, is square to the sketch's plane (XY), …"), naming the plane only where it has a name the inspector shows. The
+  parameter's default, and so what a file without the argument means, is unchanged; a new node's file holds its axis.
+- **A Hole's messages use the words on screen and a way that works:** the target (not "the solid"), At, and, for a
+  sketch of points off the face, "select the target, click that face in the view and choose Selector node; then select
+  the sketch and choose the new Faces node in its Plane list" (followed headlessly by `HoleAdviceUiTests`), not Place,
+  which a maker drawing points on a face since F11 needn't meet, nor picking the face with the sketch selected, which
+  the view doesn't allow (it shows only the sketch). Where the sketch comes before the target, the advice says so first: move it below the target (Move the node down), as
+  a node uses only what is above it (the re-review; the evaluator, which knows the order, puts that in). Where At is a
+  point or a list, the advice is to move that point. The Plane hint says the same where no solid is above the sketch.
+  The inspector's hint under a Sketch's, a Text's or a Place's Plane says the same way, and Sketch on it for a new
+  sketch. Place stays, for a finished sketch put on another plane.
+
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11, 20 November 2026): **what a
 Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is replaced again for sketches themselves:
 

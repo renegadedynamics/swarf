@@ -291,8 +291,12 @@ radius left = 8 mm                            # or a value written here
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), an
   item of a list that missed ("Item 1 of the tool cut nothing"), a Split whose plane misses (`swarf.split-nothing`), a
-  Mirror onto itself (`swarf.mirror-same`). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY
-  revolved about Z gives. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  Mirror onto itself (`swarf.mirror-same`), a pattern of Count 1, which makes no copies (`swarf.pattern-one`), and one
+  whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
+  nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a
+  sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`), or lie on both sides of it with a turn past 180°
+  (`swarf.axis-both-sides`); an axis at a slant to the sketch's plane warns
+  (`swarf.axis-slant`). An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
@@ -301,9 +305,9 @@ radius left = 8 mm                            # or a value written here
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
   list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
   `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; ends `Through` or
-  `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a` …) and `sketch.place` it
-  on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies
-  on. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the
+  `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a` …) whose own `plane` is
+  the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies
+  on, and a new Hole after it fills in its target from that face. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the
   document's own:** giving a size copies Swarf's row into the document's screw table, which is all a Hole reads, so the
   file means the same everywhere; `swarf table FILE` lists them, and `swarf table FILE M3 clearance=3.5mm` changes the
   document's M3 for every M3 hole (its source then says it was edited, and from what). A size given to a function's
@@ -324,8 +328,9 @@ radius left = 8 mm                            # or a value written here
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred on its origin and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
-  `op.extrude`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
-  `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  `op.extrude`, `op.revolve` (a new one's axis is its sketch plane's own vertical, the plane's Y through its origin:
+  `Y` on XY, `Z` on XZ and YZ, `Y through (0 mm, 0 mm, 10 mm)` on a box's top face; draw the profile to one side of
+  it), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's

@@ -117,6 +117,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool StartsThroughMiddle { get; init; }
 
+    /// <summary>
+    /// For an axis a sketch is turned about (a revolve's): a new node starts with the vertical of the plane of the sketch
+    /// its lead gives, its Y through its origin, where that sketch is known (<see cref="Planes.OwnVertical"/>). Left as the
+    /// default, Z, a sketch on XY (a new sketch's plane) turns only within its plane and makes no solid.
+    /// </summary>
+    public bool StartsInSketchPlane { get; init; }
+
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 

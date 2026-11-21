@@ -2,6 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -89,14 +90,83 @@ public sealed class PatternTests
         Assert.Equal(-2, quarter.Shape.Bounds().Min.Y, 6);
     }
 
-    [Fact]
-    public async Task A_count_that_isnt_whole_is_an_error_and_one_is_the_shape_itself()
+    [Theory]
+    [InlineData("op.pattern-line")]
+    [InlineData("op.pattern-circle")]
+    public async Task A_count_that_isnt_whole_is_an_error_and_one_is_the_shape_itself_said(string operation)
     {
+        // A box off the Z axis, so the round pattern's copies don't land on it.
         var box = Box(4, 4, 4);
-        var half = await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(2.5)), ("result", Choice("new"))));
-        Assert.Equal("swarf.whole-number", Assert.IsType<ErrorValue>(half).Code);
-        var one = PartOf(await Last(box, Node("op.pattern-line", ("shape", Up), ("count", Plain(1)), ("result", Choice("new")))));
-        Assert.Equal(64, one.Volume, 6);
+        var moved = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
+        Node Pattern(double count) => Node(operation, ("shape", Up), ("count", Plain(count)), ("result", Choice("new")));
+
+        var half = Assert.IsType<ErrorValue>(await Last(box, moved, Pattern(2.5)));
+        Assert.Equal("swarf.whole-number", half.Code);
+        Assert.Equal("Count must be a whole number; it is 2.5.", half.Message);
+        Assert.NotNull(half.Try);
+
+        // Nothing, or less: refused before the node runs, in the inspector's word.
+        foreach (var none in new[] { 0.0, -2.0 })
+        {
+            var refused = Assert.IsType<ErrorValue>(await Last(box, moved, Pattern(none)));
+            Assert.Equal("swarf.wrong-argument", refused.Code);
+            Assert.StartsWith("Count must be at least 1; it is", refused.Message, StringComparison.Ordinal);
+        }
+
+        // One is the solid alone: given, since a count driven by a number may be 1 on purpose, but never in silence
+        // (proposed, 21 November 2026).
+        var one = Assert.IsType<PartValue>(await Last(box, moved, Pattern(1)));
+        Assert.Equal(64, one.Part.Volume, 6);
+        var said = Assert.Single(one.Warnings);
+        Assert.Equal(BuiltIn.PatternOne, said.Code);
+        Assert.Equal("A count of 1 makes no copies: the pattern is the solid alone.", said.Message);
+        Assert.Contains("Count 2 or more", said.Try, StringComparison.Ordinal);
+
+        // Two or more copy, and say nothing.
+        Assert.Empty(Assert.IsType<PartValue>(await Last(box, moved, Pattern(2))).Warnings);
+    }
+
+    [Fact]
+    public async Task Copies_that_all_land_on_the_solid_say_so()
+    {
+        // A cylinder on the Z axis turned about Z stays where it is: six copies in one place, a pattern that adds nothing.
+        var pin = Node("part.cylinder");
+        var round = Assert.IsType<PartValue>(await Last(pin, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("axis", AxisOf("Z")),
+            ("result", Choice("join")), ("target", Ref(pin)))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(round.Warnings).Code);
+        Assert.Contains("choose another Axis", Assert.Single(round.Warnings).Try, StringComparison.Ordinal);
+
+        // A step of nothing leaves every copy where the solid is.
+        var box = Box(4, 4, 4);
+        var still = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 0, 0)), ("count", Plain(3)),
+            ("result", Choice("new")))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(still.Warnings).Code);
+
+        // A square box in quarter turns about its middle, and a step a thousand times finer than anything modelled: each
+        // copy is the solid where it is.
+        var quarters = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("axis", AxisOf("Z")),
+            ("result", Choice("new")))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(quarters.Warnings).Code);
+        var hair = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(1e-9, 0, 0)), ("count", Plain(3)),
+            ("result", Choice("new")))));
+        Assert.Equal(BuiltIn.PatternSame, Assert.Single(hair.Warnings).Code);
+    }
+
+    [Theory]
+    // A metre-square plate with a 1 mm pin near its edge, and a 200 mm plate with a 0.4 mm nub: four round Z add three
+    // pins (or nubs), a speck beside the plate's volume, which the review found told "the pattern adds nothing to it".
+    [InlineData(1000, 10, 1, 400)]
+    [InlineData(200, 5, 0.4, 80)]
+    public async Task A_big_solid_with_a_small_feature_is_copied_without_a_false_warning(double side, double thick, double feature, double at)
+    {
+        var plate = Box(side, side, thick);
+        var pin = Node("part.box", ("length", Mm(feature)), ("width", Mm(feature)), ("height", Mm(feature)), ("align", Choice("centre")));
+        var placed = Node("op.move", ("shape", Up), ("by", Vector(at, 0, thick / 2 + feature / 2)));
+        var joined = Node("op.join", ("target", Ref(plate)), ("tool", Ref(placed)));
+        var pattern = Node("op.pattern-circle", ("shape", Ref(joined)), ("count", Plain(4)), ("axis", AxisOf("Z")), ("result", Choice("new")));
+        var result = Assert.IsType<PartValue>(await Last(plate, pin, placed, joined, pattern));
+        Assert.Equal(side * side * thick + 4 * Math.Pow(feature, 3), result.Part.Volume, 4);
+        Assert.Empty(result.Warnings);
     }
 
     [Fact]

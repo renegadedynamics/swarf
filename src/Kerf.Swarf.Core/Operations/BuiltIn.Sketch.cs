@@ -365,7 +365,7 @@ public static partial class BuiltIn
     private static Operation Loft() => new()
     {
         Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
-        Documentation = "A solid through a list of sketches, in order, each placed where it belongs with Place, on a plane such as XY + 15 mm: a funnel, a " +
+        Documentation = "A solid through a list of sketches, in order, each drawn where it belongs, its Plane one such as XY + 15 mm: a funnel, a " +
                         "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
                         "number of holes.",
         Parameters =
@@ -425,8 +425,8 @@ public static partial class BuiltIn
     private static Operation Revolve() => new()
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
-        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. Place the " +
-                        "sketch on a plane containing the axis, to one side of it. " + Turning,
+        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. The axis " +
+                        "lies in the sketch's plane, with the sketch to one side of it. " + Turning,
         Parameters =
         [
             SketchInput("sketch", "Sketch") with
@@ -435,7 +435,10 @@ public static partial class BuiltIn
             },
             AxisInput("axis", "Axis", "Z") with
             {
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
+                StartsInSketchPlane = true,
+                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face. A new " +
+                                "Revolve starts with its sketch plane's own vertical, the plane's Y through its origin: Y on XY, Z on XZ and YZ, and " +
+                                "Y through the face on a box's top face. A sketch that crosses the axis is said, never turned about another.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
@@ -445,8 +448,107 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ??
-                        Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
+        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
+                        AtASlant(i, Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
+
+    /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>
+    public const string AxisCrosses = "swarf.axis-crosses";
+
+    /// <summary>The error of a revolve whose sketch has faces on both sides of its axis, turned past half a turn.</summary>
+    public const string AxisBothSides = "swarf.axis-both-sides";
+
+    /// <summary>The warning of a revolve whose axis is at a slant to its sketch's plane.</summary>
+    public const string AxisAtASlant = "swarf.axis-slant";
+
+    // An axis Revolve can't turn the sketch about, said in the inspector's words before Kerf is asked: one square to the
+    // sketch's plane turns it only within that plane, so makes no solid (Kerf would give a solid of no volume, which
+    // WithVolume refuses less plainly); one the sketch's faces cross would pass the shape through itself (Kerf says only
+    // "couldn't build this revolution"). Each says which axes would work.
+    private static ErrorValue? AxisRefused(Inputs i)
+    {
+        if (i["sketch"] is not SketchValue { Frame: { } plane } sketch)
+        {
+            return null;
+        }
+
+        var axis = i.Axis("axis");
+        var named = Planes.Describe(axis, NumberUnit.Millimetre);
+        if (Planes.SquareTo(axis, sketch))
+        {
+            // The plane by name only where it has one the inspector shows (XY, XY + 10 mm); a face's plane is "its plane".
+            var on = Planes.Describe(plane, NumberUnit.Millimetre) is var words && !words.StartsWith("a plane", StringComparison.Ordinal) ? $" ({words})" : "";
+            return new ErrorValue(NoVolume, $"The Axis, {named}, is square to the sketch's plane{on}, so turning the sketch about it makes no solid.")
+            {
+                Try = ChooseAnother(sketch, plane, axis),
+            };
+        }
+
+        if (Planes.Crosses(axis, sketch))
+        {
+            return new ErrorValue(AxisCrosses, $"The sketch crosses the Axis, {named}: a shape can only be turned about an axis it lies to one side of.")
+            {
+                Try = "Move the sketch to one side of the axis (touching it is fine), or " + ChooseAnother(sketch, plane, axis, lower: true),
+            };
+        }
+
+        // Faces either side, each to one side of the axis: turned more than half a turn, each sweeps through the other
+        // (a full turn gave two coincident rings, twice the volume, shown as right). At half a turn or less they sweep
+        // apart, and stand.
+        return Math.Abs(i.Number("angle")) > 180 && Planes.BothSides(axis, sketch)
+            ? new ErrorValue(AxisBothSides, $"The sketch has faces on both sides of the Axis, {named}: turned more than half a turn, they sweep through each other.")
+            {
+                Try = "Keep the faces to one side of the axis, turn half a turn (180°) or less, or " + ChooseAnother(sketch, plane, axis, lower: true),
+            }
+            : null;
+    }
+
+    // A revolution about an axis at a slant to the sketch's plane: given, as Kerf made it, but never in silence, as no
+    // lathe section means one (a new Revolve on a plane at a slant keeps Z, as no axis written in can say that plane's
+    // own vertical yet).
+    private static Value AtASlant(Inputs i, Value made) =>
+        made is PartValue && i["sketch"] is SketchValue { Frame: { } plane } sketch && Planes.AtASlantTo(i.Axis("axis"), sketch)
+            ? made with
+            {
+                Warnings =
+                [
+                    .. made.Warnings,
+                    new Notice(AxisAtASlant, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, is at a slant to the sketch's plane, " +
+                                             "so the sketch is turned at a slant to it.")
+                    {
+                        Try = ChooseAnother(sketch, plane, i.Axis("axis")),
+                    },
+                ],
+            }
+            : made;
+
+    // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows;
+    // where none of X, Y and Z will do, the plane's own vertical, which an Axis through a point node gives.
+    private static string ChooseAnother(SketchValue sketch, Plane plane, Axis current, bool lower = false)
+    {
+        var start = lower ? "choose another Axis in the inspector" : "Choose another Axis in the inspector";
+        var now = Planes.Describe(current, NumberUnit.Millimetre);
+        var beside = Planes.StandardAxesIn(plane).Where(k => k != now && AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch)).ToList();
+        if (beside.Count > 0)
+        {
+            return $"{start}: {string.Join(" or ", beside)}, which {(beside.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side.";
+        }
+
+        if (Planes.OwnVertical(plane) is { } vertical)
+        {
+            var (key, through) = vertical;
+            if (through is null && key != now)
+            {
+                return $"{start}: {key}, which lies in the sketch's plane, once the sketch is to one side of it.";
+            }
+
+            if (through is { } q && $"{key} through ({NumberValue.Format(q.X)}, {NumberValue.Format(q.Y)}, {NumberValue.Format(q.Z)}) mm" is var own && own != now)
+            {
+                return $"{start}: one in the sketch's plane with the sketch to one side, such as {own}, which an Axis through a point node gives.";
+            }
+        }
+
+        return $"{start}: one in the sketch's plane that the sketch lies to one side of, such as a straight edge or an axis node.";
+    }
 }

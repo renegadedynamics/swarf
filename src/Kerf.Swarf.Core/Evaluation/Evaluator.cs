@@ -670,6 +670,14 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
 
+            // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
+            // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
+            if (value is ErrorValue { Code: Holes.HolePoint } && arguments.GetValueOrDefault("at") is NodeReference at &&
+                arguments.GetValueOrDefault("target") is NodeReference target && Position(scope, at.Node) is { } atPlace && Position(scope, target.Node) is { } targetPlace && atPlace < targetPlace)
+            {
+                value = Holes.SketchFirst(value);
+            }
+
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
             var inline = new List<Notice>();
@@ -1210,6 +1218,21 @@ public sealed class Evaluator
         private static readonly Parameter SelectorShape = new("of", "The selector's shape", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
+
+        // Where a node is among the nodes of the block being run; null where it is in another (places compare only within
+        // one block).
+        private static int? Position(Scope scope, NodeId id)
+        {
+            for (var n = 0; n < scope.Nodes.Count; n++)
+            {
+                if (scope.Nodes[n].Id == id)
+                {
+                    return n;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>The error of an input whose source was deleted (D2 of docs/format-4.md): what it needs and what
         /// went, with what it was as the thing to go by. Never the parameter's default.</summary>

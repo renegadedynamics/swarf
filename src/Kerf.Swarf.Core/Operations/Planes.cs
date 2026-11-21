@@ -240,6 +240,101 @@ public static class Planes
             : $"pointing {(d.Z > Hair ? "upward" : d.Z < -Hair ? "downward" : "level")}, along {Direction(d.X, d.Y, d.Z)}";
     }
 
+    // ----- An axis to turn a sketch about
+
+    /// <summary>
+    /// The standard axes (X, Y, Z through the origin) that lie in a plane, the plane's own Y first, then its X: what a
+    /// sketch on it can be turned about. None for a plane off the origin, or one at a slant.
+    /// </summary>
+    public static IReadOnlyList<string> StandardAxesIn(Plane plane) =>
+        [.. AxisValue.Standard.Where(s => InPlane(s.Axis, plane))
+                              .OrderByDescending(s => Math.Abs(Dot(s.Axis.Direction, plane.YDir)))
+                              .Select(s => s.Key)];
+
+    /// <summary>Whether an axis lies in a plane: along it, and through it.</summary>
+    public static bool InPlane(Axis axis, Plane plane)
+    {
+        var (p, o, n) = (axis.Position, plane.Origin, plane.ZDir);
+        return Math.Abs(Dot(axis.Direction, n)) < Hair && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6;
+    }
+
+    /// <summary>
+    /// Whether an axis is square to a sketch's plane, so that turning the sketch about it only turns it within its plane
+    /// and makes no solid (a circle on XY about Z). Unknown, where the sketch's plane isn't known: false.
+    /// </summary>
+    public static bool SquareTo(Axis axis, SketchValue sketch) =>
+        sketch.Frame is { ZDir: var n } && Math.Abs(Math.Abs(Dot(axis.Direction, n)) - 1) < Hair;
+
+    /// <summary>
+    /// Whether an axis neither lies along a sketch's plane nor is square to it, so that turning the sketch about it turns
+    /// it at a slant, which no lathe section means. Unknown, where the sketch's plane isn't known: false.
+    /// </summary>
+    public static bool AtASlantTo(Axis axis, SketchValue sketch) =>
+        sketch.Frame is { ZDir: var n } && Math.Abs(Dot(axis.Direction, n)) is var c && c >= Hair && Math.Abs(c - 1) >= Hair;
+
+    /// <summary>
+    /// Whether a sketch's faces cross an axis in its plane, so that turning them about it would pass the shape through
+    /// itself: a shape can only be turned about an axis it lies to one side of. Judged on the faces alone (a point or an
+    /// open curve beside them is never turned), each by its extent across the axis in the plane; touching the axis is
+    /// fine. False for an axis not in the plane, or a sketch whose plane isn't known.
+    /// </summary>
+    public static bool Crosses(Axis axis, SketchValue sketch) => Across(axis, sketch).Any(x => x.Min < -Touching && x.Max > Touching);
+
+    /// <summary>
+    /// Whether a sketch has faces on both sides of an axis in its plane (each to one side, but not all the same side): turned
+    /// more than half a turn, they sweep through each other. False for an axis not in the plane, or a plane not known.
+    /// </summary>
+    public static bool BothSides(Axis axis, SketchValue sketch) =>
+        Across(axis, sketch) is var spans && spans.Any(x => x.Min < -Touching) && spans.Any(x => x.Max > Touching);
+
+    // How near the axis a face may come and still be taken as touching it, in millimetres.
+    private const double Touching = 1e-5;
+
+    // Each face's extent across an axis in the sketch's plane: the sketch seen from a frame on the axis, its X across the
+    // axis within the plane. None for an axis not in the plane, or a sketch whose plane isn't known.
+    private static IReadOnlyList<(double Min, double Max)> Across(Axis axis, SketchValue sketch)
+    {
+        if (sketch.Frame is not { } plane || !InPlane(axis, plane))
+        {
+            return [];
+        }
+
+        var n = plane.ZDir;
+        var d = axis.Direction;
+        var across = new Vector3D(d.Y * n.Z - d.Z * n.Y, d.Z * n.X - d.X * n.Z, d.X * n.Y - d.Y * n.X);
+        var onAxis = new Location(new Plane(axis.Position, across, new Vector3D(n.X, n.Y, n.Z))).Inverse() * sketch.Sketch;
+        return [.. onAxis.Faces().Select(f => ((Shape)f).Bounds() is var box ? (box.Min.X, box.Max.X) : default)];
+    }
+
+    /// <summary>
+    /// A sketch plane's own vertical, the line along its Y through its origin, as the standard axis it lies along and the
+    /// point it passes through (null where it passes through the model's origin): Y on XY, Z on XZ and YZ, Y through
+    /// (0, 0, 10) on a box's top face. Null where the plane's Y lies along none of X, Y and Z (a plane at a slant), which
+    /// no axis written in can say yet.
+    /// </summary>
+    public static (string Key, Point3D? Through)? OwnVertical(Plane plane)
+    {
+        foreach (var (key, standard) in AxisValue.Standard)
+        {
+            var d = standard.Direction;
+            if (Math.Abs(Math.Abs(Dot(plane.YDir, d)) - 1) < Hair)
+            {
+                // The point of the line nearest the model's origin, so the figures are the plane's offset alone.
+                var o = plane.Origin;
+                var t = o.X * d.X + o.Y * d.Y + o.Z * d.Z;
+                var q = new Point3D(Tidy(o.X - d.X * t), Tidy(o.Y - d.Y * t), Tidy(o.Z - d.Z * t));
+                return (key, Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z) < 1e-9 ? null : q);
+            }
+        }
+
+        return null;
+    }
+
+    // A figure to a millionth of a millimetre, so a frame's rounding (9.999999999) is written as the maker reads it.
+    private static double Tidy(double x) => Math.Round(x, 6) is var r && r == 0 ? 0 : r;
+
+    private static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
     private static ErrorValue NotAnAxis(string input, string given) =>
         new("swarf.not-an-axis", $"{input} takes an axis, one straight edge or one round face; it was given {given}.")
         {
