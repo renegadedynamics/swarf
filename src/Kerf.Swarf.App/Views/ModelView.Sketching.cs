@@ -120,7 +120,7 @@ public sealed partial class ModelView
 
     /// <summary>
     /// The text box a dimension's value or a size is typed into: a real one, so it takes every key a text box takes and
-    /// the window's shortcuts that it has no use for still work (MainView.OnKey, Ui.KeysOf), out of sight in sketch mode's
+    /// the window's shortcuts that it has no use for still work (MainView.OnKey, Ui.Keeps), out of sight in sketch mode's
     /// bar (not over the view, where the browser's canvas would cover it), the viewer drawing what it holds. Named for a
     /// screen reader by what it's for.
     /// </summary>

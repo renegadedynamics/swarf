@@ -1,0 +1,167 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+
+namespace Kerf.Swarf.Theme;
+
+// Whose keys are whose (C15): the one rule, and its table of kinds. It handles no key itself, so the keys page's check
+// of what the handlers act on passes over this file (tools/Kerf.Swarf.Docs/Keys.cs), and prints its table instead.
+
+/// <summary>What a kind of control does with keys itself (<see cref="Ui.Kinds"/>): the window's keys it keeps from the
+/// window's shortcuts (<see cref="Ui.Keeps(object?, KeyEventArgs)"/>), as well as the node's keys, which every control of
+/// its own keeps.</summary>
+[Flags]
+public enum KeyUse
+{
+    /// <summary>None of the window's keys.</summary>
+    None = 0,
+
+    /// <summary>Enter and Space, which press it, tick it or open it.</summary>
+    Press = 1,
+
+    /// <summary>The arrows, Home, End, Page Up and Page Down, with Shift or without, which move in it or move it.</summary>
+    Moving = 2,
+
+    /// <summary>Esc, which closes or cancels it.</summary>
+    Escape = 4,
+
+    /// <summary>A letter or a figure, which finds a choice by its first letters.</summary>
+    Finding = 8,
+
+    /// <summary>Every key but the window's own chords, which edit nothing it holds (Ctrl+K, Ctrl+N, Ctrl+O, Ctrl+S, F1):
+    /// a box being typed in, whose letters, arrows, Delete, Esc, Enter, undo and the rest are its, and under whose edit the
+    /// selection mustn't change; and any kind of control the rule doesn't know, as it fails safe.</summary>
+    Everything = 16,
+}
+
+/// <summary>A kind of control the focus can be on, and whose its keys are (<see cref="Ui.Kinds"/>).</summary>
+/// <param name="Name">The kind, as the keys page names it.</param>
+/// <param name="Keeps">What it keeps of the window's keys, in words, for the keys page.</param>
+/// <param name="NodeKeys">Whether the node's keys (<see cref="Ui.IsNodeKey"/>) act on the node with the focus here: only
+/// where the focus is about the node, nowhere, or on a plain push button, which holds nothing they could mean.</param>
+/// <param name="Is">Whether a focused element is of this kind.</param>
+/// <param name="Uses">The window's keys it keeps, for the element focused.</param>
+public sealed record ControlKeys(string Name, string Keeps, bool NodeKeys, Func<object?, bool> Is, Func<object?, KeyUse> Uses);
+
+public static partial class Ui
+{
+    /// <summary>
+    /// Marks a control whose keys are the selected node's: the graph, the view, a row of the problems list. Each is
+    /// about the node, and holds nothing of its own that Delete or Ctrl+C could mean.
+    /// </summary>
+    public static readonly AttachedProperty<bool> AboutTheNodeProperty =
+        AvaloniaProperty.RegisterAttached<InputElement, bool>("AboutTheNode", typeof(Ui));
+
+    /// <summary>The window's keys a control about the node keeps for itself (<see cref="AboutTheNode{T}"/>): a row of the
+    /// problems list moves and chooses with its own.</summary>
+    public static readonly AttachedProperty<KeyUse> UsesProperty =
+        AvaloniaProperty.RegisterAttached<InputElement, KeyUse>("Uses", typeof(Ui));
+
+    /// <summary>Marks <paramref name="control"/> as about the node (<see cref="AboutTheNodeProperty"/>), keeping
+    /// <paramref name="uses"/> of the window's keys for itself.</summary>
+    public static T AboutTheNode<T>(this T control, KeyUse uses = KeyUse.None) where T : InputElement
+    {
+        control.SetValue(AboutTheNodeProperty, true);
+        control.SetValue(UsesProperty, uses);
+        return control;
+    }
+
+    /// <summary>
+    /// Whose keys are whose, by kind of control, in the order the rule asks (the first that fits): what each kind keeps
+    /// of the window's keys for itself, and whether the node's keys are the node's there. The one list:
+    /// <see cref="Keeps(object?, KeyEventArgs)"/> reads it, and the guide's keys page prints it. A checkbox, a radio
+    /// button and a toggle are buttons to Avalonia, so "is a Button" would hand them over; a plain push button is exactly
+    /// a <see cref="Button"/>. A kind not here keeps every key but the window's chords: the rule fails safe.
+    /// </summary>
+    public static IReadOnlyList<ControlKeys> Kinds { get; } =
+    [
+        new("Nothing: you've clicked an empty part of the window", "nothing", true, f => f is null or TopLevel, _ => KeyUse.None),
+        new("The graph, the view, a row of the problems list", "nothing in the graph and the view; in the problems list, the arrows, **Enter**, **Space** and **Esc**",
+            true, f => f is AvaloniaObject o && o.GetValue(AboutTheNodeProperty), f => ((AvaloniaObject)f!).GetValue(UsesProperty)),
+        new("A box you type in: the inspector's boxes, the palette's search, the chat's box, a name, a dimension's value",
+            "every key but **Ctrl+K**, **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** and **F1**", false,
+            f => f is TextBox or NumericUpDown or AutoCompleteBox, _ => KeyUse.Everything),
+        new("A choice's open list, or any list", "the arrows, **Enter**, **Space**, **Esc**, and letters to find a choice", false,
+            f => f is ListBoxItem or ListBox or TreeViewItem or TreeView, _ => KeyUse.Moving | KeyUse.Press | KeyUse.Escape | KeyUse.Finding),
+        new("A choice: a combo box", "the arrows, **Enter** and **Space** (which open it), letters to find a choice, and **Esc** while it's open", false,
+            f => f is ComboBox, f => KeyUse.Moving | KeyUse.Press | (((ComboBox)f!).IsDropDownOpen ? KeyUse.Escape : KeyUse.None) |
+                                     (((ComboBox)f!).IsTextSearchEnabled ? KeyUse.Finding : KeyUse.None)),
+        new("A slider", "the arrows, **Home** and **End**", false, f => f is Slider, _ => KeyUse.Moving),
+        new("A checkbox, a radio button, a toggle", "**Space** and **Enter**, which tick it", false, f => f is ToggleButton or ToggleSwitch, _ => KeyUse.Press),
+        new("A button", "**Space** and **Enter**, which press it", true, f => f is Button b && b.GetType() == typeof(Button), _ => KeyUse.Press),
+        new("Text you can select: an error, to copy into a report", "nothing more", false, f => f is SelectableTextBlock, _ => KeyUse.None),
+    ];
+
+    /// <summary>What the rule does with a kind it doesn't know: keeps every key but the window's chords.</summary>
+    public static ControlKeys Unknown { get; } = new("Anything else", "every key but the window's chords", false, _ => true, _ => KeyUse.Everything);
+
+    /// <summary>The kind of control <paramref name="focused"/> is (<see cref="Kinds"/>).</summary>
+    public static ControlKeys KindOf(object? focused) => Kinds.FirstOrDefault(k => k.Is(focused)) ?? Unknown;
+
+    /// <summary>
+    /// The node's keys: those that act on the selected node or move which node is selected (in sketch mode, on what's
+    /// selected in the sketch). Delete and Backspace; cut, copy, paste and duplicate; F2 and Enter, which name it (or keep
+    /// a choice's rule, or open a dimension); and the arrows, with any keys held, which select, expand and move it. They
+    /// act only where the focus is about the node, nowhere, or on a plain push button (<see cref="ControlKeys.NodeKeys"/>):
+    /// on any control of its own they are that control's, used or not, so nothing is done to a node the maker isn't
+    /// looking at.
+    /// </summary>
+    public static bool IsNodeKey(Key key, KeyModifiers modifiers) => key switch
+    {
+        Key.Delete or Key.Back or Key.F2 or Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right => true,
+        Key.C or Key.X or Key.V or Key.D => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Shift) && !modifiers.HasFlag(KeyModifiers.Alt),
+        _ => false,
+    };
+
+    /// <summary>The window's own chords, which no control keeps, as they edit nothing it holds: the palette, new, open,
+    /// save, save as, and the guide.</summary>
+    public static bool IsWindowChord(Key key, KeyModifiers modifiers) =>
+        key == Key.F1 || Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Alt) && key is Key.K or Key.N or Key.O or Key.S;
+
+    /// <summary>
+    /// Whose key it is (C15): whether the focused control keeps a key for itself, so that the window's shortcuts leave it
+    /// alone. A key is first the focused control's where it has a use for it (<see cref="Kinds"/>); a node's key
+    /// (<see cref="IsNodeKey"/>) is also kept by any control of its own; every other key travels on to the window's
+    /// shortcuts. The app's shortcuts are handled at the window, before the focused control sees a key (a text box's
+    /// letters come as text, after the key, so a shortcut can't wait to see whether the control took it), so this is
+    /// asked first, once, for every key.
+    /// </summary>
+    public static bool Keeps(object? focused, KeyEventArgs e) => Keeps(focused, e.Key, e.KeyModifiers);
+
+    /// <inheritdoc cref="Keeps(object?, KeyEventArgs)"/>
+    public static bool Keeps(object? focused, Key key, KeyModifiers modifiers)
+    {
+        var kind = KindOf(focused);
+        var uses = kind.Uses(focused);
+        if (uses.HasFlag(KeyUse.Everything))
+        {
+            return !IsWindowChord(key, modifiers);
+        }
+
+        return (uses & Use(key, modifiers)) != KeyUse.None || !kind.NodeKeys && IsNodeKey(key, modifiers);
+    }
+
+    // What use a key is to a control, as KeyUse says: Enter or Space, a key that moves, Esc, a letter or a figure. With
+    // Ctrl, Cmd or Alt held, none: those are chords.
+    private static KeyUse Use(Key key, KeyModifiers modifiers)
+    {
+        if (Command(modifiers) || modifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return KeyUse.None;
+        }
+
+        return key switch
+        {
+            Key.Enter => KeyUse.Press,
+            Key.Space => KeyUse.Press | KeyUse.Finding,
+            Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown => KeyUse.Moving,
+            Key.Escape => KeyUse.Escape,
+            >= Key.A and <= Key.Z or >= Key.D0 and <= Key.D9 or >= Key.NumPad0 and <= Key.NumPad9 => KeyUse.Finding,
+            _ => KeyUse.None,
+        };
+    }
+
+    // Ctrl, or Cmd on a Mac: either counts, as below.
+    private static bool Command(KeyModifiers modifiers) => modifiers.HasFlag(KeyModifiers.Control) || modifiers.HasFlag(KeyModifiers.Meta);
+}
