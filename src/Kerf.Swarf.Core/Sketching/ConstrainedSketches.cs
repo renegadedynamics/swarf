@@ -57,7 +57,9 @@ public static class ConstrainedSketches
             // Following that couldn't be finished has no answer (C20): the sketch's error, in Swarf's words, with Kerf's where it
             // had them, and what was met on the way before it stopped. What the failure carries is only for the view.
             var shown = solved.TryGetInvalid(out var carried) ? carried : null;
-            return new(new ErrorValue(unfinished.Code, unfinished.Message)
+            // Following's own words (SketchFollow), Swarf's; Kerf's are its detail.
+            var words = unfinished.Message;
+            return new(new ErrorValue(unfinished.Code, words)
             {
                 Try = unfinished.Try, Detail = unfinished.Detail, Where = unfinished.Where, Warnings = [.. said],
             }, shown, Failed: true);
