@@ -308,6 +308,10 @@ public static partial class BuiltIn
     private static ErrorValue? Refused(Inputs i, string kind, HoleSizing size, bool through, double depth)
     {
         static string F(double x) => NumberValue.Format(x) + " mm";
+        // A least figure put in words rounded up, to the four places a figure is shown to, so the figure the message gives
+        // is accepted when typed: the cone of a 6.5 mm countersink at 90° works out as 3.2500000000000004, and 3.45110… would
+        // show as 3.4511, each less than the least it stands for.
+        static string AtLeast(double x) => F(Math.Ceiling(Math.Round(x * 1e4, 6)) / 1e4);
         var chosen = i.Choice("size");
         var row = chosen == CustomSize ? null : chosen;
         var head = kind == "counterbored" ? "counterbore" : "countersink";
@@ -332,22 +336,24 @@ public static partial class BuiltIn
             };
         }
 
-        if (kind == "counterbored" && !through && depth <= size.BoreDepth)
+        // Compared within a tolerance far below the four places shown, so arithmetic's last bit never refuses a figure typed.
+        const double tolerance = 1e-9;
+        if (kind == "counterbored" && !through && depth <= size.BoreDepth + tolerance)
         {
             var bore = row is null ? "the Counterbore depth" : $"{row}'s Counterbore depth";
             return new ErrorValue("swarf.hole-size", $"The Depth must be more than {bore}: it is {F(depth)}, and the Counterbore depth {F(size.BoreDepth)}.")
             {
-                Try = $"Make the Depth more than {F(size.BoreDepth)}, or choose Through for Ends.",
+                Try = $"Make the Depth more than {AtLeast(size.BoreDepth)}, or choose Through for Ends.",
             };
         }
 
         var cone = size.HeadRadius / Math.Tan(size.Angle / 2 * Math.PI / 180);
-        if (kind == "countersunk" && !through && depth < cone)
+        if (kind == "countersunk" && !through && depth < cone - tolerance)
         {
-            return new ErrorValue("swarf.hole-size", $"The Depth must be at least {F(cone)}, the depth of the countersink's cone to its tip, or the tip " +
+            return new ErrorValue("swarf.hole-size", $"The Depth must be at least {AtLeast(cone)}, the depth of the countersink's cone to its tip, or the tip " +
                                                      $"would poke out below the hole's floor: it is {F(depth)}.")
             {
-                Try = $"Make the Depth at least {F(cone)}, or choose Through for Ends.",
+                Try = $"Make the Depth at least {AtLeast(cone)}, or choose Through for Ends.",
             };
         }
 

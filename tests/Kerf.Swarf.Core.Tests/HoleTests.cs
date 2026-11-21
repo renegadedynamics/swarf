@@ -283,6 +283,28 @@ public sealed class HoleTests
         Assert.Equal(advice, error.Try);
     }
 
+    [Theory]
+    [InlineData("countersunk", 6.5, 90.0, 1.0)] // the cone 3.25 to its tip, worked out as 3.2500000000000004
+    [InlineData("countersunk", 6.0, 82.0, 1.0)] // 3.45110…, which "0.####" rounds down to 3.4511
+    [InlineData("countersunk", 6.5, 82.0, 1.0)]
+    [InlineData("counterbored", 6.5, 90.0, 2.0)]
+    [InlineData("counterbored", 6.5, 82.0, 2.0)]
+    public async Task The_depth_a_hole_size_message_gives_is_accepted_when_typed(string kind, double head, double angle, double depth)
+    {
+        // The advice's own figure, typed as it reads, makes the hole: a least figure is rounded up when put in words, and
+        // compared within a tolerance, so "at least 3.25 mm" never refuses 3.25. "More than" a figure is followed by the
+        // next figure the inspector shows (four places).
+        (string, Argument)[] Sized(double d) =>
+            [("kind", Choice(kind)), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(head)), ("bore", Mm(3.3333333)),
+             ("angle", Deg(angle)), ("ends", Choice("to-depth")), ("depth", Mm(d))];
+        var refused = Assert.IsType<ErrorValue>(await Last(Drilled("point a (0, 0)\nfix a", Sized(depth))));
+        var match = System.Text.RegularExpressions.Regex.Match(refused.Try!, @"Make the Depth (at least|more than) ([0-9.]+) mm");
+        Assert.True(match.Success, refused.Try);
+        var figure = double.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var typed = match.Groups[1].Value == "at least" ? figure : figure + 0.0001;
+        Assert.IsType<PartValue>(await Last(Drilled("point a (0, 0)\nfix a", Sized(typed))));
+    }
+
     [Fact]
     public async Task A_screw_rows_head_no_wider_than_its_hole_names_the_rows_figures_as_the_inspector_shows_them()
     {
