@@ -322,21 +322,28 @@ public static partial class BuiltIn
     public const double LeastShoulder = 1;
 
     /// <summary>
-    /// Whether each counterbore or countersink sits on the target, and leaves it a shoulder under the screw's head (the
-    /// soak, 21 November 2026: an M5 counterbore, 5.4 mm deep, in a plate made 4 mm thick cut right through and left four
-    /// plain holes as wide as the head, said nowhere). Points are probed, not Booleaned, round each hole at 16 angles.
+    /// Whether each counterbore or countersink leaves the target a shoulder under the screw's head, and whether the part
+    /// ends sideways before the head does (the soak, 21 November 2026: an M5 counterbore, 5.4 mm deep, in a plate made
+    /// 4 mm thick cut right through and left four plain holes as wide as the head, said nowhere). Points are probed, not
+    /// Booleaned, at 16 angles round each hole, all **against the seat** (a counterbore's floor, or where a countersink's
+    /// cone narrows to the hole: a place on the hole's axis at its depth from the start point), never against the plane
+    /// the hole starts on, as a start face that curves or slopes away (a cylinder's side, a dome, a chamfer, an edge's
+    /// round) isn't a side (the re-review: a sound hole on a round part was said to overhang an edge it hasn't).
     /// <list type="bullet">
-    /// <item>At the head's own radius, just under the face the hole starts on: any probe there off the target is a head
-    /// that reaches past its side (<see cref="HolePastSide"/>), by 1 mm as by 5. That is its own warning, in its own
-    /// words, and never told to make the part thicker (the review: it was read as a thin shoulder).</item>
-    /// <item>Under the seat, which ends at the counterbore's depth or where the countersink's cone narrows to the hole, at
-    /// half way between the hole and the head, only at the angles where the seat is over the part: just below it, half
-    /// <see cref="LeastShoulder"/> below it, and the least below it. No material just below the seat at any of those
-    /// angles is no shoulder, the node's error (<c>swarf.hole-size</c>), for a table's size as for a custom one, through or
-    /// blind; any of them empty is a thin one, a warning (<see cref="HoleShoulder"/>).</item>
+    /// <item><b>Past the side</b> (<see cref="HolePastSide"/>): at an angle where there is material just under the seat
+    /// on the axis but none at the head's own radius there, the part ends sideways before the head does, by 1 mm as by
+    /// 5. That is its own warning, and never told to make the part thicker.</item>
+    /// <item><b>The shoulder</b>, at every other angle: half way between the hole and the head, just under the seat, half
+    /// <see cref="LeastShoulder"/> under it and the least under it, wherever the start face is. No material just under
+    /// the seat at any of those angles is no shoulder, the node's error (<c>swarf.hole-size</c>), for a table's size as
+    /// for a custom one, through or blind (a dome's shell thinner than the seat is deep); any of them empty is a thin one,
+    /// a warning (<see cref="HoleShoulder"/>).</item>
     /// </list>
-    /// What it can't see: a gap narrower than the 22.5° between two probes, or thinner than the half millimetre between two
-    /// depths, and anything under the seat nearer the hole or the head than half way (C22).
+    /// Where both could be said at one angle (no material at the head's radius, and none half way), the angle is past the
+    /// side if there is material under the seat on the axis, as the part then ends sideways; else it is the shoulder's,
+    /// as the part ends below. What it can't see: a gap narrower than the 22.5° between two probes, or thinner than the
+    /// half millimetre between two depths; anything under the seat nearer the hole or the head than half way; and a part
+    /// ending sideways between two of the probes at the head's radius (C22).
     /// </summary>
     private static (ErrorValue? None, List<Notice> Said) Shoulders(Part target, IReadOnlyList<Location> locations, string kind, HoleSizing size)
     {
@@ -355,20 +362,23 @@ public static partial class BuiltIn
             var frame = new Plane(locations[n]);
             bool Material(double angle, double r, double depth) =>
                 target.IsInside(frame.Origin + frame.XDir * (r * Math.Cos(angle)) + frame.YDir * (r * Math.Sin(angle)) - frame.ZDir * depth);
-            var over = 0;
+            // Under the seat on the axis: the part is there at the seat's depth, so where it isn't at the head's radius,
+            // it ends sideways. A hair inside the head's radius, so a head flush with a side is on the part.
+            var onAxis = Material(0, 0, seat + hair);
+            var judged = 0;
             var under = 0;
             var enough = 0;
-            var outside = false;
+            var side = false;
             for (var k = 0; k < round; k++)
             {
                 var angle = 2 * Math.PI * k / round;
-                outside |= !Material(angle, size.HeadRadius, hair);
-                if (!Material(angle, radius, hair))
+                if (onAxis && !Material(angle, size.HeadRadius - hair, seat + hair))
                 {
-                    continue; // the seat isn't over the part here: what is under it is no shoulder's business
+                    side = true;
+                    continue; // the part ends sideways here: said as that, not as a shoulder
                 }
 
-                over++;
+                judged++;
                 if (Material(angle, radius, depths[0]))
                 {
                     under++;
@@ -376,28 +386,27 @@ public static partial class BuiltIn
                 }
             }
 
-            if (outside)
+            if (side)
             {
                 past.Add(n + 1);
             }
 
-            if (over > 0 && under == 0)
+            if (judged > 0 && under == 0)
             {
                 none.Add(n + 1);
             }
-            else if (enough < over)
+            else if (enough < judged)
             {
                 thin.Add(n + 1);
-                everywhere &= enough == 0 && over == round;
+                everywhere &= enough == 0 && judged == round;
             }
         }
 
-        // A figure a maker is told to give is rounded the way that is always accepted when typed: a least one up
-        // (LeastInWords), so the thickness advised never warns again.
+        // Every figure to the hundredth; a least one a maker is told to give rounded up (LeastInWords), so it is accepted
+        // when typed.
         string F(double x) => NumberValue.Format(Math.Round(x, 2));
-        string Up(double x) => LeastInWords(x);
         var what = bored ? $"counterbore is {F(seat)} mm deep" : $"countersink is {F(seat)} mm deep to where it narrows to the hole";
-        var thicker = $"make the target at least {Up(seat + LeastShoulder)} mm thick there";
+        var thicker = $"make the target at least {LeastInWords(seat + LeastShoulder)} mm thick there";
         var lower = bored ? "; or choose Custom for Size and a shallower Counterbore depth, for a screw with a lower head" : "";
         if (none.Count > 0)
         {
@@ -416,11 +425,11 @@ public static partial class BuiltIn
             var one = past.Count == 1;
             var seatName = bored ? "counterbore" : "countersink";
             said.Add(new Notice(HolePastSide,
-                $"The {seatName}{(one ? "" : "s")} of {Numbered("hole", past)} reach{(one ? "es" : "")} past the side of the target: the screw's head, " +
-                $"{F(2 * size.HeadRadius)} mm across, would overhang its edge{(one ? "" : " at each")}.")
+                $"The {seatName}{(one ? "" : "s")} of {Numbered("hole", past)} reach{(one ? "es" : "")} past the side of the target: at the {seatName}'s " +
+                $"depth, {F(seat)} mm, the part ends before the screw's head, {F(2 * size.HeadRadius)} mm across, does, so the head would overhang it.")
             {
-                Try = $"Move the hole in, so that its centre is at least {Up(size.HeadRadius)} mm from every edge of the face; or choose a smaller Size; " +
-                      "or choose Plain for Kind.",
+                Try = $"Move the hole away from where the part ends beside it, until the head's rim, {LeastInWords(size.HeadRadius)} mm from the hole's centre, " +
+                      $"is over the part at the {seatName}'s depth; or choose a smaller Size; or choose Plain for Kind.",
             });
         }
 
@@ -475,12 +484,13 @@ public static partial class BuiltIn
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>
-    /// A least figure put in words, the one way every hole message does it: rounded up, to the four places a figure is
-    /// shown to, so the figure a message gives is accepted when typed (the cone of a 6.5 mm countersink at 90° works out
-    /// as 3.2500000000000004, and 3.45110… would show as 3.4511, each less than the least it stands for; #4-40's
-    /// counterbore and a millimetre, 4.2512, rounded down to 4.25, warned when typed).
+    /// A least figure put in words, the one way every hole message does it: rounded up to the hundredth, which is
+    /// always accepted when typed and is what a maker would type (#4-40's counterbore and a millimetre, 4.2512, is 4.26;
+    /// rounded down, 4.25 warned when typed), the other figures of the message given to the same places. Rounded to six
+    /// places first, so arithmetic's last bit doesn't push a whole hundredth up (the cone of a 6.5 mm countersink at 90°
+    /// works out as 3.2500000000000004, and is 3.25).
     /// </summary>
-    private static string LeastInWords(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 1e4, 6)) / 1e4);
+    private static string LeastInWords(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 100, 6)) / 100);
 
     /// <summary>
     /// Sizes that would make a hole other than the one asked for, refused rather than cut (wrong must be loud): a head no
@@ -491,7 +501,8 @@ public static partial class BuiltIn
     /// </summary>
     private static ErrorValue? Refused(Inputs i, string kind, HoleSizing size, bool through, double depth)
     {
-        static string F(double x) => NumberValue.Format(x) + " mm";
+        // Every figure of a message to the hundredth, as its least one is.
+        static string F(double x) => NumberValue.Format(Math.Round(x, 2)) + " mm";
         // A least figure put in words rounded up, as every hole message does it (LeastInWords).
         static string AtLeast(double x) => LeastInWords(x) + " mm";
         var chosen = i.Choice("size");

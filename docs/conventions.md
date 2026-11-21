@@ -2998,9 +2998,35 @@ wrong after a change of size is loud.**
   - **A figure a message advises is rounded the way that is always accepted when typed**: a least one up, a most one
     down. (4.25 mm, advised for #4-40's 3.2512 mm counterbore and a millimetre, warned when typed; ten of the table's 36
     rows and kinds did so.) Tested by typing the advised thickness for every row, counterbored and countersunk.
+  - *Changed after the re-review:* **everything is judged against the seat, along the hole's own axis, never the plane
+    the hole starts on**, as a face that curves or slopes away (a cylinder's side, a dome, a chamfer, an edge's round) is
+    no side: past the side said every counterbore on a round part ("… at least 5 mm from every edge of the face", where
+    it has none), and a dome's shell thinner than the seat drilled a plain hole through, said only so. The seat is a
+    place on the axis at its depth from the start point (a counterbore's floor; where a countersink's cone meets the
+    hole). **Past the side**: at an angle where there is material just under the seat on the axis but none at the
+    head's own radius (a hair inside it, so a head flush with a side is on the part), the part ends sideways before the
+    head does: "… reach past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the
+    screw's head, 10 mm across, does …", with "move the hole away from where the part ends beside it, until the head's
+    rim, 5 mm from the hole's centre, is over the part at the counterbore's depth", true of an edge, a corner or a
+    pocket. **The shoulder** is judged at every other angle, half way between the hole and the head, at the three depths
+    under the seat, wherever the start face is. Where both could be said at one angle, it is past the side if there is
+    material under the seat on the axis (the part ends sideways), the shoulder's if there isn't (it ends below).
+    *As the rule gives them:* a sound hole on a cylinder (d20 with M3 or M5 counterbored, M3 countersunk; d60 with M5),
+    a tube's 5 mm wall with M3, a sphere's top, a tilted plate, round bosses d11 and d10.2 under M5, and an M5 head flush
+    with a side say nothing; a dome's 4 mm shell and a tube's 3 mm wall under M5 are the error; M3 on the shell warns
+    of a thin shoulder; the part ending under the head (y = 7 or 5.01 on a plate 20 wide, a corner, ribs 6, 7.5, 8 and,
+    countersunk, 10 wide; a pocket under the head deeper than the seat) is past the side. **A head whose seat has
+    material under it all round is not past the side, even where the surface's edge is rounded or chamfered away above
+    it** (a fillet r3 from y = 7 with M5 at y = 4; a 1 mm chamfer from y = 9 with M5 counterbored at y = 4.5 and
+    countersunk at y = 3.5), as the head bears on the seat, not on the surface; a pocket 3 mm from the hole's wall,
+    beyond the head, is nothing to it.
+  - **Figures in a hole's messages are to the hundredth, and a least one is rounded up to it** (one helper,
+    `LeastInWords`, for every hole message: "The counterbore is 3.25 mm deep … make the target at least 4.26 mm thick
+    there"), which is always accepted when typed and is what a maker would type (*changed after the re-review*, from
+    four places beside two).
   - **What the probes can't see** (recorded, *known*): a gap under the seat narrower than the 22.5° between two probes
     at half way, or thinner than the half millimetre between two depths; anything under the seat nearer the hole or
-    the head than half way; and a head reaching past the side between two of the sixteen probes at its rim.
+    the head than half way; and the part ending sideways between two of the sixteen probes at the head's radius.
 - **Every way a combining step can do nothing is said once, by its verb's code**, whether the step is a Join, Cut or
   Intersect node, a feature's Result, a Mirror or a pattern, or a Hole; for the whole step, for an item of a list of
   tools (numbered as the list is, from 0), and for some of a pattern's count (numbered as the maker counts them, the
@@ -3132,7 +3158,9 @@ same day): **quiet faults around sketches made loud.**
   more than its Clearance hole", mended there); and each says what to change (Plain for Kind, Through for Ends, the
   Depth, the row's figures, another Size). **A figure a message gives is accepted when typed:** a least figure is
   rounded up when put in words, to the four places shown (the cone of a 6.5 mm countersink at 90° works out as
-  3.2500000000000004), and the depths are compared within 1e-9 mm.
+  3.2500000000000004), and the depths are compared within 1e-9 mm. *Changed* (fix/operations-after-the-soak, after its
+  re-review, 21 November 2026): to the hundredth, every figure of the message to the same places, by the one helper
+  every hole message uses (above, under "what was quiet and wrong after a change of size").
 
 ## Assistants
 

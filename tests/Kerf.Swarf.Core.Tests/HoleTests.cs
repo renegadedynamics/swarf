@@ -411,6 +411,15 @@ public sealed class HoleTests
         Assert.Empty(Assert.IsType<PartValue>(await Last(One(typed))).Warnings);
     }
 
+    [Fact]
+    public async Task A_least_figure_is_rounded_up_to_the_hundredth_beside_figures_to_the_hundredth()
+    {
+        // #4-40's counterbore is 0.128 in, 3.2512 mm: the message says 3.25, and the least thickness, 4.2512, as 4.26.
+        var error = Assert.IsType<ErrorValue>(await Last(Thin(2, "counterbored", "#4-40")));
+        Assert.StartsWith("The counterbore is 3.25 mm deep", error.Message, StringComparison.Ordinal);
+        Assert.Contains("make the target at least 4.26 mm thick there", error.Try, StringComparison.Ordinal);
+    }
+
     /// <summary>One M5 counterbored hole, or several, on the top of a plate of this size, 8 mm thick.</summary>
     private static Node[] Bored(double length, double width, string points)
     {
@@ -422,13 +431,136 @@ public sealed class HoleTests
 
     private const string FourHoles = "point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d";
 
+    // ----- Judged against the seat, along the hole's axis, never the plane it starts on (the re-review)
+
+    private static Node Centred(double diameter, double height) => Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(height)), ("align", Choice("centre")));
+
+    private static Node Ball(double diameter) => Node("part.sphere", ("diameter", Mm(diameter)), ("align", Choice("centre")));
+
+    private static Node Less(Node target, Node tool) => Node("op.cut", ("target", Ref(target)), ("tool", Ref(tool)));
+
+    private static Node Drill(Node target, (double X, double Y, double Z) at, string kind, string size) =>
+        Node("op.hole", ("at", Vector(at.X, at.Y, at.Z)), ("target", Ref(target)), ("kind", Choice(kind)), ("size", Choice(size)));
+
+    // Each case: the solid, the nodes it is made of, and where its hole goes. Kerf's boxes, cylinders and spheres are
+    // centred, so a plate 8 thick has its top at z = 4.
+    private static Node[] Case(string name, string kind, string size)
+    {
+        Node[] On(Node[] made, (double, double, double) at) => [.. made, Drill(made[^1], at, kind, size)];
+        Node[] Plate(double length, double width, (double, double, double) at) => On([Box(length, width, 8)], at);
+        Node[] Edged(string op, (string, Argument) amount, (double, double, double) at)
+        {
+            var plate = Box(60, 20, 8);
+            var edge = Select("select.edges", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()");
+            return On([plate, Node(op, ("edges", edge), amount)], at);
+        }
+
+        Node[] Pocketed(double from)
+        {
+            var plate = Box(60, 40, 8);
+            var pocket = Box(10, 10, 12);
+            var placed = Node("op.move", ("shape", Up), ("by", Vector(from + 5, 0, 4)));
+            return On([plate, pocket, placed, Less(plate, placed)], (0, 0, 4));
+        }
+
+        switch (name)
+        {
+            case "cylinder d20": return On([Centred(20, 40)], (10, 0, 0));
+            case "cylinder d60": return On([Centred(60, 40)], (30, 0, 0));
+            case "tube, 5 mm wall": { var (o, i) = (Centred(40, 40), Centred(30, 50)); return On([o, i, Less(o, i)], (20, 0, 0)); }
+            case "tube, 3 mm wall": { var (o, i) = (Centred(40, 40), Centred(34, 50)); return On([o, i, Less(o, i)], (20, 0, 0)); }
+            case "sphere d40": return On([Ball(40)], (0, 0, 20));
+            case "dome shell, 4 mm": { var (o, i) = (Ball(40), Ball(32)); return On([o, i, Less(o, i)], (0, 0, 20)); }
+            case "tilted plate":
+            {
+                var plate = Box(40, 40, 8);
+                var tilted = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(30)));
+                return On([plate, tilted], (0, -4 * Math.Sin(Math.PI / 6), 4 * Math.Cos(Math.PI / 6)));
+            }
+
+            case "boss d11": { var boss = Centred(11, 10); return On([boss], (0, 0, 5)); }
+            case "boss d10.2": { var boss = Centred(10.2, 10); return On([boss], (0, 0, 5)); }
+            case "flush at y = 5": return Plate(40, 20, (0, 5, 4));
+            case "y = 7": return Plate(40, 20, (0, 7, 4));
+            case "y = 5.01": return Plate(40, 20, (0, 5.01, 4));
+            case "a corner": return Plate(40, 40, (17, 17, 4));
+            case "rib 6": return Plate(60, 6, (0, 0, 4));
+            case "rib 7.5": return Plate(60, 7.5, (0, 0, 4));
+            case "rib 8": return Plate(60, 8, (0, 0, 4));
+            case "rib 10": return Plate(60, 10, (0, 0, 4));
+            case "a fillet r3, the hole at y = 4": return Edged("op.fillet", ("radius", Mm(3)), (0, 4, 4));
+            case "a chamfer of 1 mm, the hole at y = 4.5": return Edged("op.chamfer", ("length", Mm(1)), (0, 4.5, 4));
+            case "a chamfer of 1 mm, the hole at y = 3.5": return Edged("op.chamfer", ("length", Mm(1)), (0, 3.5, 4));
+            case "a pocket 3 mm from the hole's wall": return Pocketed(2.75 + 3);
+            case "a pocket under the head, deeper than the seat": return Pocketed(4);
+            default: throw new ArgumentException(name);
+        }
+    }
+
+    [Theory]
+    // A sound hole on a curved or sloping face is no hole past a side (the re-review: each warned "would overhang its
+    // edge … at least 5 mm from every edge of the face", where the face has none).
+    [InlineData("cylinder d20", "counterbored", "M3", null)]
+    [InlineData("cylinder d20", "counterbored", "M5", null)]
+    [InlineData("cylinder d20", "countersunk", "M3", null)]
+    [InlineData("cylinder d60", "counterbored", "M5", null)]
+    [InlineData("tube, 5 mm wall", "counterbored", "M3", null)]
+    [InlineData("sphere d40", "counterbored", "M5", null)]
+    [InlineData("sphere d40", "countersunk", "M3", null)]
+    [InlineData("tilted plate", "counterbored", "M5", null)]
+    [InlineData("boss d11", "counterbored", "M5", null)]
+    [InlineData("boss d10.2", "counterbored", "M5", null)]
+    [InlineData("flush at y = 5", "counterbored", "M5", null)]
+    // No shoulder, and a thin one, judged under the seat however the face curves (the re-review: the dome shell drilled
+    // a plain hole through, said only as past the side).
+    [InlineData("dome shell, 4 mm", "counterbored", "M5", "swarf.hole-size")]
+    [InlineData("tube, 3 mm wall", "counterbored", "M5", "swarf.hole-size")]
+    [InlineData("dome shell, 4 mm", "counterbored", "M3", BuiltIn.HoleShoulder)]
+    // The part ending sideways before the head does.
+    [InlineData("y = 7", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("y = 5.01", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("a corner", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("rib 6", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("rib 7.5", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("rib 8", "counterbored", "M5", BuiltIn.HolePastSide)]
+    [InlineData("rib 10", "countersunk", "M5", BuiltIn.HolePastSide)]
+    // The arguable ones, as the rule gives them (C22): a seat with material under it all round is not past the side,
+    // even where the surface's edge is rounded or chamfered away above it; a pocket is a side where it is under the head
+    // at the seat's depth.
+    [InlineData("a fillet r3, the hole at y = 4", "counterbored", "M5", null)]
+    [InlineData("a chamfer of 1 mm, the hole at y = 4.5", "counterbored", "M5", null)]
+    [InlineData("a chamfer of 1 mm, the hole at y = 3.5", "countersunk", "M5", null)]
+    [InlineData("a pocket 3 mm from the hole's wall", "counterbored", "M5", null)]
+    [InlineData("a pocket under the head, deeper than the seat", "counterbored", "M5", BuiltIn.HolePastSide)]
+    public async Task Where_the_material_is_is_judged_along_the_holes_axis_from_its_seat(string name, string kind, string size, string? expected)
+    {
+        var value = await Last(Case(name, kind, size));
+        if (expected == "swarf.hole-size")
+        {
+            Assert.Equal(expected, Assert.IsType<ErrorValue>(value).Code);
+            return;
+        }
+
+        var part = Assert.IsType<PartValue>(value);
+        if (expected is null)
+        {
+            Assert.Empty(part.Warnings);
+            return;
+        }
+
+        var warning = Assert.Single(part.Warnings);
+        Assert.Equal(expected, warning.Code);
+        Assert.DoesNotContain("every edge of the face", warning.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("thick", expected == BuiltIn.HolePastSide ? warning.Try : "", StringComparison.Ordinal);
+    }
+
     [Theory]
     // The guide's screw holes with the plate 15 wide (holes at y = ±7, the edge at 7.5, M5's head 10 across): the head
     // overhangs by 4.5 mm; 48 long, it overhangs the ends by 1 mm. A rib 8 wide, and a hole near a corner.
-    [InlineData(60, 15, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm across, would overhang its edge at each.")]
-    [InlineData(48, 30, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm across, would overhang its edge at each.")]
-    [InlineData(60, 8, "point a (0, 0)\nfix a", "The counterbore of hole 1 reaches past the side of the target: the screw's head, 10 mm across, would overhang its edge.")]
-    [InlineData(40, 40, "point a (17, 17)\nfix a", "The counterbore of hole 1 reaches past the side of the target: the screw's head, 10 mm across, would overhang its edge.")]
+    [InlineData(60, 15, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the screw's head, 10 mm across, does, so the head would overhang it.")]
+    [InlineData(48, 30, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the screw's head, 10 mm across, does, so the head would overhang it.")]
+    [InlineData(60, 8, "point a (0, 0)\nfix a", "The counterbore of hole 1 reaches past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the screw's head, 10 mm across, does, so the head would overhang it.")]
+    [InlineData(40, 40, "point a (17, 17)\nfix a", "The counterbore of hole 1 reaches past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the screw's head, 10 mm across, does, so the head would overhang it.")]
     public async Task A_head_that_reaches_past_the_side_is_said_as_that_and_never_told_to_thicken_the_part(double length, double width, string points, string expected)
     {
         // The plate is 8 thick, and the seat 5.4 deep: the shoulder is whole wherever the seat is over the part.
@@ -436,7 +568,8 @@ public sealed class HoleTests
         var warning = Assert.Single(Assert.IsType<PartValue>(value).Warnings);
         Assert.Equal(BuiltIn.HolePastSide, warning.Code);
         Assert.Equal(expected, warning.Message);
-        Assert.Equal("Move the hole in, so that its centre is at least 5 mm from every edge of the face; or choose a smaller Size; or choose Plain for Kind.", warning.Try);
+        Assert.Equal("Move the hole away from where the part ends beside it, until the head's rim, 5 mm from the hole's centre, is over the part at the " +
+                     "counterbore's depth; or choose a smaller Size; or choose Plain for Kind.", warning.Try);
         Assert.DoesNotContain("thick", warning.Try, StringComparison.Ordinal);
     }
 

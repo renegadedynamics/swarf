@@ -105,7 +105,7 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a
   sketch whose points are all construction).
-- **"The Depth must be more than the Counterbore depth"** or **"The Depth must be at least …, the depth of the
+- **"The Depth must be more than the Counterbore depth"** (with a screw size, "… more than M5's Counterbore depth") or **"The Depth must be at least …, the depth of the
   countersink's cone":** a blind hole too shallow for its head. Make the Depth more, or choose Through for Ends.
 - **"The Head diameter must be more than the Diameter":** with Custom, the counterbore's or countersink's diameter must
   be more than the hole's. With a screw size, the message names its row's figures ("M3's Counterbore must be more than
@@ -119,7 +119,10 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   smaller Size, or choose Plain for Kind. (A countersink says the same where its cone reaches the far side.)
 - **"… leave less than 1 mm of the target under the screw's head":** the shoulder the head sits on is thin, and may
   break when the screw is tightened. Make the part thicker, as the message says, or choose a smaller Size.
-- **"The counterbore of hole 1 reaches past the side of the target":** the head is too near an edge, and would
-  overhang it. Move the point in, at least the head's radius from every edge, or choose a smaller Size.
+- **"The counterbore of hole 1 reaches past the side of the target":** at the counterbore's depth the part ends
+  before the head does, near an edge or over a pocket, so the head would overhang it. Move the point away from where
+  the part ends, until the head's rim is over the part, or choose a smaller Size. (A face that curves or slopes away,
+  on a round part or past a fillet or a chamfer, isn't a side: what counts is whether there is material under the
+  head's seat.)
 
 For a row or a ring of identical holes without a sketch, see [a row or a ring of holes](/swarf/how-to/a-row-or-a-ring-of-holes/).
