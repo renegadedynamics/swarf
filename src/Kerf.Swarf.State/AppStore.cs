@@ -222,11 +222,11 @@ public sealed class AppStore
         // file holds, or blocks deeper than Swarf works out, is the one refusal that isn't a fault: a maker can build it,
         // and is told what to do instead. It costs well under a millisecond on the largest example (EditCheckTests), so
         // even a drag's many edits can afford it.
-        if (!IsEdit(before, after) && edited && after.History.Undo.Count == 0 && Core.Files.GraphFile.Problem(after.Graph, Registry) is { IsLimit: true } deep)
+        if (!IsEdit(before, after) && edited && after.History.Undo.Count == 0 && Core.Files.GraphFile.AlreadyTooDeep(after.Graph, Registry) is { } deep)
         {
             // A graph put in whole (a file opened) that nests more deeply than Swarf works out: it opens, as nothing in it
             // is lost, and says so once, here; the node where it is too deep says so too, once.
-            Noticed?.Invoke($"This model can't all be worked out as it is. {deep.Message}");
+            Noticed?.Invoke($"This model can't all be worked out as it is. {deep}");
         }
 
         if (IsEdit(before, after))

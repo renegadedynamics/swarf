@@ -1083,6 +1083,13 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   different things at each are solved each for itself (the review found pass 2 served pass 1's solve, and a changed
   selection never said). An evaluator that caches nothing at all (`Caches = false`, for tests) is what the soak and the
   tests compare against, node by node and each function's body for each call.
+- **A warning is on the node that owns it** (*proposed*, 21 November 2026, for the owner's eye; the rule `Value.Warnings`
+  always stated): a node using a value doesn't carry its warnings, and one that must be seen downstream is raised to
+  travel (`RaisedAt`), which the evaluator gives on, after the cache, to every node given a value carrying it. Since
+  inputs reach an operation without their warnings, a Number, a Yes or no or a Choice node no longer echoes the
+  warnings of the value it takes, as it did by returning its input as it was: a sketch's dimension `extra` that is
+  redundant says `sketching.redundant`, but a Number `n1` taking `sk.extra`, and a Number `n2` taking `n1`, now say
+  nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`).
 - **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
   solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
   raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
@@ -2168,7 +2175,11 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     so forgetting to listen is loud. Two such stores are made outside the tests: the app's (`MainView` says each fault
     in the banner and the log) and a workspace on a file (`FileWorkspace`, for the command line and `swarf mcp` without
     the app), which keeps each fault and throws it to the tool, from opening the graph, from each command and from
-    settling, and once it has met one is never saved (C21).
+    settling, and once it has met one is never saved (C21). *Changed* (21 November 2026, *proposed*): the store now
+    raises any failure of the evaluator through `Faulted` too (a fault in a sketch's solve, say, where before only the
+    nodes said it), so on a file such a failure is now the reply, and the file isn't saved. A workspace on a file lives
+    for one command or tool call: the next opens the file afresh, as it was, so a session on a file recovers by itself at
+    its next call; the app's own store, which isn't marked broken, carries on with its next run.
   - **What the maker sees:** in the banner, in the error colour, waiting until dismissed (above): what they were doing
     didn't happen (or was made, but what's shown may be out of date), that it's a fault in Swarf and not something they
     did, what became of their model, and how to report it. The exception's type, message and stack are under

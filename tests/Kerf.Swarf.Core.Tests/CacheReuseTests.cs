@@ -511,6 +511,32 @@ public sealed class CacheReuseTests
         Assert.Equal(2, faults);
     }
 
+    [Fact]
+    public async Task A_warning_is_on_the_node_that_owns_it_and_only_a_travelling_one_goes_on_with_what_takes_it()
+    {
+        // Value.Warnings: not passed on. A sketch's dimension that is redundant says so; a Number taking it, and one taking
+        // that, don't (they once echoed it, being given their input as it was). A warning raised to travel (RaisedAt) goes
+        // on with every node given a value that carries it.
+        var sketch = SketchNodes.Add(Rect(20, 10), ["extra: length top = 20 mm"]).Sketch!.Named("sk");
+        var n1 = Node("value.number", ("value", new PathReference(Ref(sketch), SchematiqList.Create<PathStep>(new NameStep("extra")))), ("kind", Choice("length")));
+        var n2 = Node("value.number", ("value", Ref(n1)), ("kind", Choice("length")));
+        var travelling = new Notice("swarf.test-travelling", "Raised to travel.") { RaisedAt = sketch.Id };
+        var given = Node("value.number", ("value", new Literal(new NumberValue(5, Dimension.Length) { Warnings = [travelling] })), ("kind", Choice("length")));
+        var n3 = Node("value.number", ("value", Ref(given)), ("kind", Choice("length")));
+        var n4 = Node("value.number", ("value", Ref(n3)), ("kind", Choice("length")));
+        var graph = Graph.Of(sketch, n1, n2, given, n3, n4);
+        var run = await Checked(new Evaluator(), graph);
+
+        var extra = Inner(sketch, "extra").Id;
+        Assert.Contains(run.Values[extra].Warnings, w => w.Code == "sketching.redundant");
+        Assert.Empty(run.Values[n1.Id].Warnings);
+        Assert.Empty(run.Values[n2.Id].Warnings);
+        foreach (var node in new[] { n3, n4 })
+        {
+            Assert.Equal(sketch.Id, Assert.Single(run.Values[node.Id].Warnings).RaisedAt);
+        }
+    }
+
     // ----- The shipped files that hold sketches
 
     public static TheoryData<string> SketchFiles() =>

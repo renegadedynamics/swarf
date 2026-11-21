@@ -153,7 +153,9 @@ public sealed class EditCheckTests
         store.Dispatch(_ => Commands.Opened(Groups(Evaluator.MaxBlocks + 3, Node.Create("part.box", 1)), "deep.swarf"));
         Assert.Equal(Evaluator.MaxBlocks + 4, Tree.AllNodes(store.State.Graph).Count); // opened as it is
         var said = Assert.Single(told);
-        Assert.StartsWith("This model can't all be worked out as it is. node 1, at node 1 inside it: this would put blocks", said, StringComparison.Ordinal);
+        Assert.Equal("This model can't all be worked out as it is. node 1, at node 1 inside it: it puts blocks (groups, lists, loops, ifs, switches and " +
+                     $"sketches) more than {Evaluator.MaxBlocks} inside each other, and Swarf works them out at most {Evaluator.MaxBlocks} deep. Take something " +
+                     "out of the blocks round it.", said);
     }
 
     [Fact]

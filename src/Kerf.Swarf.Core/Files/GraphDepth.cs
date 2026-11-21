@@ -26,7 +26,13 @@ public static partial class GraphFile
     // null if it isn't. Counted, nothing written: a node counted once is known by what it is (nodes are immutable), so
     // an edit counts again only the nodes it made and the path to them. Where it is too deep, counted again node by node,
     // to name the innermost.
-    private static GraphFileException? TooDeepIn(Graph graph, Registry registry)
+    /// <summary>
+    /// For a graph put in whole (a file opened), not an edit: where it already nests more deeply than Swarf works out or
+    /// a file holds, said as what is; null if it doesn't.
+    /// </summary>
+    public static string? AlreadyTooDeep(Graph graph, Registry? registry = null) => TooDeepIn(graph, registry ?? Registry.Default, already: true)?.Message;
+
+    private static GraphFileException? TooDeepIn(Graph graph, Registry registry, bool already = false)
     {
         try
         {
@@ -41,7 +47,7 @@ public static partial class GraphFile
             }
             catch (TooDeep deep)
             {
-                return TooDeepToSave(deep);
+                return TooDeepToSave(deep, already);
             }
 
             return new GraphFileException("This graph's depth was counted two ways that disagree. This is a fault in Swarf; please report it.");
@@ -65,15 +71,16 @@ public static partial class GraphFile
         public int Limit { get; } = limit;
     }
 
-    private static GraphFileException TooDeepToSave(TooDeep deep)
+    // What is too deep: of an edit, what it would do; of a graph opened, what it does.
+    private static GraphFileException TooDeepToSave(TooDeep deep, bool already = false)
     {
         // The outermost node, and where inside it: never every level between, which would run to pages.
         var where = deep.Where.Count == 1 ? deep.Where[0] : $"{deep.Where[0]}, at {deep.Where[^1]} inside it";
         return new GraphFileException(deep.Blocks
-            ? $"{where}: this would put blocks (groups, lists, loops, ifs, switches and sketches) more than {deep.Limit} inside each other, and Swarf " +
+            ? $"{where}: {(already ? "it puts" : "this would put")} blocks (groups, lists, loops, ifs, switches and sketches) more than {deep.Limit} inside each other, and Swarf " +
               $"works them out at most {deep.Limit} deep{(deep.Limit < Evaluator.MaxBlocks ? " in a function's body, as its call is one more" : "")}. " +
               "Take something out of the blocks round it."
-            : $"{where}: this would be nested too deeply for a file to hold: expressions, selectors and blocks inside each other may go {MaxDepth} " +
+            : $"{where}: {(already ? "it is" : "this would be")} nested too deeply for a file to hold: expressions, selectors and blocks inside each other may go {MaxDepth} " +
               "levels into a Swarf file, and this goes further. Work part of a long expression out in a Number node of its own and use that, or take " +
               "something out of a group or a loop.")
         {
