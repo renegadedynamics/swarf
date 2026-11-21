@@ -191,4 +191,77 @@ public sealed class CommandLineTests : IDisposable
         Assert.Null(State.MakersRows.Read(new State.FilePreferences(Data)).Library.Row(Core.Graphs.TableKind.Screws, "M3.5"));
         Assert.NotNull(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken)).Row(Core.Graphs.TableKind.Screws, "M3.5"));
     }
+
+    // A data folder that can't be made, because where it would be is a file: every write to its preferences fails.
+    private string Blocked()
+    {
+        System.IO.File.WriteAllText(File("not-a-folder"), "");
+        return Path.Combine(File("not-a-folder"), "data");
+    }
+
+    [Fact]
+    public async Task Keeping_or_forgetting_your_own_row_fails_saying_so_when_the_preferences_cant_be_written()
+    {
+        var graph = File("insert.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["table", graph, "M3"], Data); // Swarf's M3, copied into the document
+        var before = await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken);
+        var blocked = Blocked();
+
+        var keep = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["table", graph, "M3", "mine=keep"], blocked));
+        Assert.StartsWith("Your own rows weren't changed: Swarf's preferences couldn't be saved to ", keep.Message, StringComparison.Ordinal);
+        Assert.EndsWith("so M3 wasn't kept.", keep.Message, StringComparison.Ordinal);
+        Assert.Equal(before, await System.IO.File.ReadAllBytesAsync(graph, TestContext.Current.CancellationToken));
+
+        // Forgetting one: kept first where it can be, then forgotten where it can't.
+        await Program.Run(["table", graph, "M3", "mine=keep"], Data);
+        var forgetting = Path.Combine(_folder, "forgetting");
+        Directory.CreateDirectory(forgetting);
+        System.IO.File.Copy(Path.Combine(Data, "preferences.json"), Path.Combine(forgetting, "preferences.json"));
+        System.IO.File.WriteAllText(Path.Combine(forgetting, "preferences.lock"), "");
+        using (new FileStream(Path.Combine(forgetting, "preferences.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            // Another Swarf holding the lock past its wait: nothing is written.
+            var forget = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["table", graph, "M3", "mine=forget"], forgetting));
+            Assert.EndsWith("so M3 wasn't forgotten.", forget.Message, StringComparison.Ordinal);
+        }
+
+        Assert.NotNull(State.MakersRows.Read(new State.FilePreferences(forgetting)).Library.Makers.FirstOrDefault()?.Row("M3"));
+    }
+
+    [Fact]
+    public async Task The_command_exits_with_1_saying_so_when_your_own_row_cant_be_kept_with_SWARF_DATA_naming_the_folder()
+    {
+        // swarf as a maker or a script runs it, in a process of its own: the data folder named by SWARF_DATA, outermost.
+        var graph = File("insert.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["table", graph, "M3"], Data);
+        var start = new System.Diagnostics.ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            ArgumentList = { Path.Combine(AppContext.BaseDirectory, "swarf.dll"), "table", graph, "M3", "mine=keep" },
+            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false,
+        };
+        start.Environment[State.DataFolder.Variable] = Blocked();
+        using var swarf = System.Diagnostics.Process.Start(start)!;
+        // Both read as they come, so neither pipe can fill and stop it.
+        var output = swarf.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = swarf.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(2)); // only so a command that never ends fails rather than hangs
+        try
+        {
+            await swarf.WaitForExitAsync(limit.Token);
+        }
+        finally
+        {
+            if (!swarf.HasExited)
+            {
+                swarf.Kill(entireProcessTree: true);
+            }
+        }
+
+        Assert.Equal(1, swarf.ExitCode);
+        Assert.Contains("Your own rows weren't changed", await error, StringComparison.Ordinal);
+        Assert.Equal("", await output);
+    }
 }

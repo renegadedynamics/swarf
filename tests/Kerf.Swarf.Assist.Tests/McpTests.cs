@@ -90,6 +90,23 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task A_tool_that_cant_keep_your_own_row_replies_that_it_failed()
+    {
+        var file = Path.Combine(_folder, "insert.swarf");
+        await GraphFiles.Save(file, Graph.Empty, Token);
+        File.WriteAllText(Path.Combine(_folder, "not-a-folder"), ""); // where the data folder would be is a file
+        await using var host = new AssistHost(() => null, _pipe, dataFolder: Path.Combine(_folder, "not-a-folder", "data"));
+        host.Start();
+        await using var client = await ConnectToHost();
+        Assert.True((await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["file"] = file }, cancellationToken: Token)).IsError is null or false);
+
+        var kept = await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["mine"] = "keep", ["file"] = file }, cancellationToken: Token);
+
+        Assert.True(kept.IsError is true);
+        Assert.Contains("Your own rows weren't changed: Swarf's preferences couldn't be saved", TextOf(kept), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Swarf_mcp_relays_to_a_running_Swarf()
     {
         var live = new FileWorkspace(Graph.Empty);

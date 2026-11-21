@@ -1815,7 +1815,8 @@ folder is read once, by each head as it starts (`DataFolder.ForThisUser()`: the 
 and `swarf mcp`), and handed down from there (`Program.Run`, `GraphFiles.Work`, `McpTools.Options`, `AssistHost`); in
 the app the tools keep the maker's rows in the app's own preferences (`IWorkspace.Makers`). Nothing below a head reads
 the variable, so each test names a data folder of its own, made for it and removed after, and none shares one through
-a variable of the whole process or touches the maker's.
+a variable of the whole process or touches the maker's. A row the tools are asked to keep or forget that can't be
+written to the preferences fails the call, saying so (on the command line, exit 1), never only a note for this run.
 
 **C24. Failure is shown where it is, and listed root first.** *Settled* (20 November 2026, by the session directing
 "Closing the gap" under the owner's terms of 19 November, and reported to him; proposed by Claude with the roadmap's

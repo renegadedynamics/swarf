@@ -795,6 +795,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     throw new AssistException($"mine is keep or forget; not \"{mine}\".");
             }
 
+            // Written, or the call fails saying so: a row the reply said was kept must be there next time. (In the app the
+            // banner says it too; on the command line there is nothing else to.)
+            if (preferences.Unsaved is { } unsaved)
+            {
+                throw new AssistException($"Your own rows weren't changed: {unsaved}, so {size} wasn't {(mine.Equals("keep", StringComparison.OrdinalIgnoreCase) ? "kept" : "forgotten")}.");
+            }
+
             workspace.Apply(s => s with { Library = library });
         }
 
