@@ -163,4 +163,74 @@ public sealed class ModelEdgeExportTests
         Assert.IsType<InvalidOperationException>(thrown.InnerException);
         Assert.Contains("hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges (swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
+
+    // The app's sketch and the exported one at these values, each one face, whose centres are the same to the last digit.
+    private static async Task<Kerf.Geometry.Point3D> Exactly(Graph graph, string code, IReadOnlyDictionary<string, double> values)
+    {
+        var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
+        var exported = Assert.IsType<Kerf.Modeling.Sketch>(Run(code, values));
+        var (a, b) = (Assert.Single(app.Sketch.Faces()).Center(), Assert.Single(exported.Faces()).Center());
+        Assert.Equal((a.X, a.Y, a.Z), (b.X, b.Y, b.Z));
+        return a;
+    }
+
+    [Fact]
+    public async Task An_ordinary_case_at_changed_values_is_the_same_as_the_app_to_the_last_digit()
+    {
+        // The hole held to two edges, the plate grown, shrunk past the drawing and moved: the exported code follows by the same
+        // code, step for step, so its hole is the app's to the last digit, not merely near it.
+        var graph = await OnAPlate("circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "radius hole = 3 mm");
+        var code = CSharpExport.Export(graph);
+        var grown = await Exactly(graph, code, new Dictionary<string, double> { ["length"] = 100, ["width"] = 80 });
+        Assert.True(Math.Abs(grown.X + 40) < 1e-6 && Math.Abs(grown.Y + 30) < 1e-6, $"({grown.X}, {grown.Y})");
+        await Exactly(graph, code, new Dictionary<string, double> { ["length"] = 30, ["width"] = 16 });
+        await Exactly(graph, code, new Dictionary<string, double> { ["dx"] = 15, ["dy"] = -7, ["dz"] = 3 });
+    }
+
+    [Fact]
+    public async Task Where_following_cant_be_finished_the_exported_code_throws_as_the_app_has_no_answer()
+    {
+        // The hole fixed at (−20, −10) and held 10 mm from the left edge: the plate made 140, it has no answer from the moment
+        // the edges move (the front one grows with the plate). The app's sketch is that error; the exported code throws,
+        // saying the same, and never solves the rest in one go.
+        var graph = await OnAPlate("circle hole (-20, -10) 3", "fix hole.center at (-20, -10)", "distance hole.center left = 10 mm", "radius hole = 3 mm");
+        var code = CSharpExport.Export(graph);
+        var values = new Dictionary<string, double> { ["length"] = 140 };
+        var error = Assert.IsType<ErrorValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
+        Assert.Equal(ConstrainedSketches.NotFollowed, error.Code);
+        Assert.IsType<Kerf.Modeling.Sketch>(Run(code, new Dictionary<string, double>()));
+        var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
+        Assert.IsType<InvalidOperationException>(thrown.InnerException);
+        Assert.Contains("The sketch couldn't follow its model edges to where they now are: it had no answer as soon as left and front began to move (swarf.sketch-not-followed).",
+            thrown.InnerException!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_circle_tangent_inside_a_rim_is_where_the_app_puts_it_and_throws_where_the_app_warns()
+    {
+        // A boss whose diameter is the graph's parameter, its top rim a model edge; ti of radius 3 tangent inside it, level
+        // with its centre. Made 24 across, ti is at (9, 0) in both, to the last digit; made 4 across, ti can no longer be
+        // inside it: the app warns, and the exported code throws, saying the same.
+        var diameter = Number("diameter", 12);
+        var boss = Node("part.cylinder", ("diameter", Ref(diameter)), ("height", Mm(20))).Named("boss");
+        var sketch = ModelEdges.Add(Node(Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes)),
+            Select(BuiltIn.SelectEdges, Ref(boss), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
+        sketch = SketchNodes.Add(sketch, ["circle ti (3, 0) 3", "tangent ti rim", "radius ti = 3 mm", "horizontal ti.center rim.center"]).Sketch!.Named("rings");
+        var graph = await Filled(Linked(diameter, boss, sketch));
+        var results = await Results(graph);
+        var solved = SketchInput.Of(graph.Nodes[^1], null, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value>());
+        Assert.True(solved.Solved!.Value.TryGetValue(out var solution));
+        var stored = SketchNodes.WithPositions(graph.Nodes[^1], solution!, SketchNodes.Names(graph.Nodes[^1]).ToDictionary(kv => kv.Value, kv => kv.Key));
+        graph = graph with { Nodes = graph.Nodes.SetItem(graph.Nodes.Count - 1, stored) };
+        var code = CSharpExport.Export(graph);
+
+        var large = await Exactly(graph, code, new Dictionary<string, double> { ["diameter"] = 24 });
+        Assert.True(Math.Abs(large.X - 9) < 1e-6 && Math.Abs(large.Y) < 1e-6, $"({large.X}, {large.Y})");
+
+        var small = new Dictionary<string, double> { ["diameter"] = 4 };
+        Assert.Contains((await Results(At(graph, small)))[graph.Nodes[^1].Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
+        var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, small));
+        Assert.Contains("ti is now round rim, where it was drawn inside it", thrown.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Contains("(swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
+    }
 }
