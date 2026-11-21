@@ -292,11 +292,91 @@ public static class SwarfSteps
         return new ShapeList<Shape>(measured.Take(count).Select(x => x.Shape));
     }
 
+    /// <summary>The code of a made-by step naming another shape than the selector's own (F14).</summary>
+    public const string MadeByElsewhere = "swarf.made-by-elsewhere";
+
+    /// <summary>The code of a made-by step whose node's operation has no record Swarf can trust for what it made.</summary>
+    public const string MadeByUnrecorded = "swarf.made-by-unrecorded";
+
+    /// <summary>The code of a made-by step whose node made none of the kind selected.</summary>
+    public const string MadeByNothing = "swarf.made-by-nothing";
+
+    /// <summary>
+    /// The edges or faces so far that the step's node made (D5; F14), by Kerf's record of its operation: those it brought
+    /// in or created (<c>Select.Last</c>). The node must have been given its value (the evaluator does that, and checks
+    /// it there, saying which node; this says it again in fewer words for a rule applied in hand). Its shape must be the
+    /// selector's own, its record must be there, and it must have made some of the kind selected: anything else is an
+    /// error saying so, never nothing in silence.
+    /// </summary>
+    public static ShapeList<Shape> MadeBy(ModelShape part, Selects of, ShapeList<Shape> current, MadeByStep step)
+    {
+        var name = step.Name ?? "the node it names";
+        var what = of == Selects.Edges ? "edges" : "faces";
+        if (step.Node is not Literal { Value: PartValue or SketchValue } given)
+        {
+            throw new SelectorException($"The step .MadeBy(…) needs the node it names worked out first.");
+        }
+
+        var maker = given.Value switch { PartValue p => (ModelShape)p.Part, var s => ((SketchValue)s).Sketch };
+        if (!Own(maker, part))
+        {
+            throw new SelectorException($"Swarf can't yet follow the {what} {name} made through the steps after it: this selector selects of another shape.")
+            {
+                Code = MadeByElsewhere,
+                Try = $"Select of {name} itself (the rule .MadeBy names the shape it selects of), or choose another rule for the {what}.",
+            };
+        }
+
+        if (Unrecorded(given.Value) is { } why)
+        {
+            throw new SelectorException($"Swarf can't say which {what} {name} made: {why}.") { Code = MadeByUnrecorded, Try = "Choose another rule for them." };
+        }
+
+        if (maker.History is null)
+        {
+            throw new SelectorException($"Swarf can't say which {what} {name} made: Kerf keeps no record of what that operation makes.")
+            {
+                Code = MadeByUnrecorded,
+                Try = "Choose another rule for them. Kerf 0.9.0 records what extrusions without a taper, revolutions, lofts, joins, cuts and intersections, " +
+                      "holes, fillets, chamfers, drafts, mirrors, patterns and the primitives make; not shells, splits, offsets of a sketch, or a sweep or " +
+                      "thickening made a new solid.",
+            };
+        }
+
+        var made = of == Selects.Edges ? maker.Edges(Select.Last).Upcast() : maker.Faces(Select.Last).Upcast();
+        if (made.Count == 0)
+        {
+            throw new SelectorException($"{Capital(name)} made no {what}: everything of its result was there before it.")
+            {
+                Code = MadeByNothing,
+                Try = $"Name the node that made the {what}, as the selector's shape, or choose another rule.",
+            };
+        }
+
+        return new ShapeList<Shape>(current.Where(e => made.Any(m => m.IsSame(e))));
+    }
+
+    /// <summary>Whether a maker's shape is the selector's own: the same shape, with the same record, so the record answers
+    /// for what is selected.</summary>
+    public static bool Own(ModelShape maker, ModelShape part) =>
+        ReferenceEquals(maker, part) || maker.Equals(part) && ReferenceEquals(maker.History, part.History) && maker.GetType() == part.GetType();
+
+    /// <summary>Why a node's result, though it carries Kerf's record, doesn't say what that node made (see
+    /// <see cref="PartValue.Unrecorded"/>); null where it does.</summary>
+    public static string? Unrecorded(Value value) => value switch
+    {
+        PartValue p => p.Unrecorded,
+        SketchValue s => s.Unrecorded,
+        _ => null,
+    };
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
     private static string Nth(int n) => n.ToString(CultureInfo.InvariantCulture) + (n % 100 is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
     /// <summary>Whether exported code calls one of the helpers.</summary>
     public static bool Used(string code) =>
-        System.Text.RegularExpressions.Regex.IsMatch(code, @"(?<![\w.])(EdgesOf|OuterEdgesOf|HoleEdgesOf|Chain|Near)\(");
+        System.Text.RegularExpressions.Regex.IsMatch(code, @"(?<![\w.])(EdgesOf|OuterEdgesOf|HoleEdgesOf|Chain|Near|MadeBy)\(");
 
     /// <summary>
     /// The three steps as C#, written into the exported class where it uses one (C9; D5): the same rules as above, so the
@@ -447,6 +527,10 @@ public static class SwarfSteps
 
                 return new ShapeList<T>(measured.Take(n).Select(x => x.Shape));
             }
+
+            /// <summary>The shapes so far that an operation made, by Kerf's record of it (made: its Select.Last).</summary>
+            private static ShapeList<T> MadeBy<T>(ShapeList<T> shapes, ShapeList<T> made) where T : IShape =>
+                new(shapes.Where(s => made.Any(m => m.AsShape().IsSame(s.AsShape()))));
 
         """;
 }

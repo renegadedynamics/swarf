@@ -34,7 +34,7 @@ public static class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 13;
+    public const int Draft = 15;
 
     private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
 
@@ -451,6 +451,12 @@ public static class GraphFile
                         WriteArgument(w, near.Point, registry);
                         w.WritePropertyName("count");
                         WriteArgument(w, near.Count, registry);
+                        break;
+                    case Selection.MadeByStep made:
+                        // What a node's operation made (D5, F14): the node by reference, as any argument is written.
+                        w.WriteString("step", "made-by");
+                        w.WritePropertyName("node");
+                        WriteArgument(w, made.Node, registry);
                         break;
                     default:
                         throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
@@ -1286,6 +1292,10 @@ public static class GraphFile
                     break;
                 }
 
+                case "made-by":
+                    Fields(step, here, "step", "node");
+                    steps.Add(new Selection.MadeByStep(Argument(Property(step, "node", here, JsonValueKind.Object), $"{here}, its node")));
+                    break;
                 case "numbered":
                     Fields(step, here, "step", "numbers");
                     numbers = [.. Property(step, "numbers", here, JsonValueKind.Array).EnumerateArray().Select(x =>

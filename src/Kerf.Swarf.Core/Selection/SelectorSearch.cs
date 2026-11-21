@@ -74,6 +74,83 @@ public static class SelectorSearch
         return found;
     }
 
+    /// <summary>
+    /// The rules that select exactly the picks by what the shape's own operation made (D5's made-by step, F14), best
+    /// first: that alone, then that narrowed by one step (a geometry type, or the first or last group along an axis), each
+    /// proved by applying it. None where the shape has no record, where it made everything of the kind (a primitive's
+    /// record: every face is new, and "all" says it more simply), or where nothing it made fits the picks. The step names
+    /// <see cref="ThisShape"/>, which <see cref="SelectorSteps.Bound"/> makes the node the selector is written of.
+    /// <para>
+    /// Only the caller knows whether the shape's record answers for its node (a Move's result carries the record of what
+    /// it moved, a loop's its last pass's: <see cref="SwarfSteps.Unrecorded"/> and the node's operation say), so only it
+    /// asks: <see cref="Suggest"/> doesn't. It costs one reading of the record and a few list steps over what was made.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<SelectorSteps> MadeBy(ModelShape part, Selects of, IEnumerable<int> picked, int count = 2)
+    {
+        if (part.History is null)
+        {
+            return [];
+        }
+
+        var all = All(part, of);
+        var target = picked.Distinct().Order().ToArray();
+        var made = (of == Selects.Edges ? part.Edges(Select.Last).Upcast() : part.Faces(Select.Last).Upcast());
+        if (target.Length == 0 || made.Count < target.Length || made.Count >= all.Count)
+        {
+            return [];
+        }
+
+        int[] Numbers(IEnumerable<Shape> shapes) => [.. shapes.Select(s => IndexOf(all, s)).Where(i => i >= 0).Distinct().Order()];
+        var by = new MadeByStep(ThisShape);
+        var candidates = new List<SelectorSteps>();
+        var numbers = Numbers(made);
+        if (numbers.SequenceEqual(target))
+        {
+            candidates.Add(SelectorSteps.Of([by]));
+        }
+        else if (target.All(t => Array.BinarySearch(numbers, t) >= 0))
+        {
+            // Some of what it made, and nothing else (a pick of something else costs no more than reading the record).
+            // Narrowed by one step, worked out on what was made alone: cheap, and the same as the rule applied whole.
+            var types = made.Select(TypeOf).OfType<GeomType>().Distinct().Order();
+            IEnumerable<(SelectorStep Step, Func<ShapeList<Shape>> Apply)> narrowings =
+            [
+                .. types.Select(t => ((SelectorStep)new TypeStep(t), (Func<ShapeList<Shape>>)(() => made.Where(t)))),
+                .. new[] { "Z", "X", "Y" }.SelectMany(axis => new[] { -1, 0 }.Select(take => ((SelectorStep)GroupStep.AlongAxis(SelectorStep.Axis(axis), take),
+                    (Func<ShapeList<Shape>>)(() => Group(made, Values.AxisValue.Named(axis)!.Axis, take))))),
+            ];
+            foreach (var (step, apply) in narrowings)
+            {
+                try
+                {
+                    if (Numbers(apply()).SequenceEqual(target))
+                    {
+                        candidates.Add(SelectorSteps.Of([by, step]));
+                    }
+                }
+                catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+                {
+                    // A step that can't be applied to these is no candidate.
+                }
+
+                if (candidates.Count >= count)
+                {
+                    break;
+                }
+            }
+        }
+
+        // Proved as every suggestion is, applied whole to the shape in Swarf's numbering (C17).
+        return [.. candidates.Where(c => Proved(part, of, c, all, target)).Take(count)];
+    }
+
+    private static ShapeList<Shape> Group(ShapeList<Shape> shapes, Axis axis, int take)
+    {
+        var groups = shapes.GroupBy(axis);
+        return groups.Count == 0 ? [] : groups[take < 0 ? groups.Count + take : take];
+    }
+
     // Kerf's own selectors for the picks, as Swarf's steps; one Swarf can't write is passed over.
     private static IEnumerable<SelectorSteps> Kerfs(ModelShape part, ShapeList<Shape> all, int[] target, int count, int maxSteps)
     {

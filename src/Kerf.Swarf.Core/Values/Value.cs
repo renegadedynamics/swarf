@@ -194,6 +194,15 @@ public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
     public override string Summary => $"solid, {NumberValue.Format(Part.Volume)} mm³";
+
+    /// <summary>
+    /// Why Kerf's record on this solid doesn't say what the node that gave it made, though it carries one (D5's made-by
+    /// step, F14): it is the record of the shape the node was given (a move, a fillet with nothing chosen), or of the last
+    /// of several steps (a cut with a list of tools). Null where the record answers for the node, or there is none.
+    /// Never part of what the value is.
+    /// </summary>
+    public string? Unrecorded { get; init; }
+
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);
 }
@@ -230,6 +239,9 @@ public sealed record SketchValue(Sketch Sketch) : Value
     /// <summary>The plane a Sketch or a Text was drawn on (D11 of docs/format-4.md), where its own XY is in the model: what
     /// sketch mode draws on and looks square at. Null for a sketch some other operation made.</summary>
     public Plane? Frame { get; init; }
+
+    /// <summary>Why Kerf's record on this sketch doesn't say what its node made (<see cref="PartValue.Unrecorded"/>).</summary>
+    public string? Unrecorded { get; init; }
 
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);

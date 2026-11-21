@@ -554,6 +554,17 @@ internal static class GraphCheck
                             // A point is a vector (D9): three lengths written in, or what gives one.
                             Argument(argument, Selection.SelectorStep.PointParameter, here, builtIn: true, inSketch: false, inputs);
                             continue;
+                        case "node":
+                            // The node a made-by step names (F14): a node, by reference ({"node": "…"}), checked as any
+                            // reference is (there, and above this one), or missing once it was deleted. Never a path, an
+                            // input or a value: a step names what made the faces, which only a node is.
+                            if (argument is not (NodeReference or Missing))
+                            {
+                                throw new GraphFileException($"{here}: a \"made-by\" step names a node by reference ({{\"node\": \"…\"}}).");
+                            }
+
+                            Argument(argument, Selection.SelectorStep.MakerParameter, here, builtIn: true, inSketch: false, inputs);
+                            continue;
                         case "count":
                             if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is not > 0)
                             {

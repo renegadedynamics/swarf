@@ -1089,6 +1089,26 @@ public static class CSharpExport
                         throw new ExportException($"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
                     }
 
+                    // What a node made is Kerf's record of it, asked of the Part the code makes (Select.Last): exported
+                    // only where it means what the graph means by it (F14). The graph refuses the rest, and so does this,
+                    // rather than write code that selects what some earlier operation made.
+                    foreach (var made in steps.Steps.OfType<MadeByStep>())
+                    {
+                        if (!Literals.Same(made.Node, selector.Of))
+                        {
+                            throw new ExportException($"{where}: its rule .MadeBy(…) names another node than the one it selects of, and Swarf can't yet follow " +
+                                                      $"what a node made through the steps after it, in the graph or in C#.");
+                        }
+
+                        if (made.Node is NodeReference maker && _graph.Find(maker.Node)?.Node is { } node &&
+                            (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) || Operation(node) is not { } op ||
+                             Flow.HasBlocks(op) && op.Id != Flow.Sketch || op.Id is "op.move" or "op.rotate"))
+                        {
+                            throw new ExportException($"{where}: its rule .MadeBy(…) names {node.Name ?? "a node"}, which makes nothing of its own that Kerf records " +
+                                                      "(it moves what it is given, or its result is made by the nodes inside it).");
+                        }
+                    }
+
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
                     var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
                     // What a step takes that isn't written in is the argument's own C#: which group (a loop's pass, a
