@@ -553,11 +553,13 @@ public sealed class SelectorTextTests
         Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
         Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
 
-        // Fewer passes than the one remembered at (changed by the soak, 21 November 2026): a pass has only what was
-        // remembered at its own pass to be judged against, and the passes run now have nothing, so nothing is said. They
-        // were compared with the third pass's edges, and warned because a loop's passes differ, as they are meant to.
-        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "2")), Token), StringComparison.Ordinal);
-        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "1")), Token), StringComparison.Ordinal);
+        // Fewer passes than the one remembered at (changed by the soak, 21 November 2026): the passes run now have
+        // nothing remembered of their own, so they aren't compared with the third pass's edges (which warned because a
+        // loop's passes differ, as they are meant to), and the last says it can't be checked.
+        Assert.Contains("were remembered in pass 3 of the loop, which it doesn't reach now (this is pass 2)", await tools.Set("stepped", Args(("count", "2")), Token),
+            StringComparison.Ordinal);
+        Assert.Contains("were remembered in pass 3 of the loop, which it doesn't reach now (this is pass 1)", await tools.Set("stepped", Args(("count", "1")), Token),
+            StringComparison.Ordinal);
 
         // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
         // at every pass. It warns at the third pass, and says so.

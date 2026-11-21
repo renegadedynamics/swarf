@@ -461,7 +461,7 @@ public static class Selectors
     public static Value Unremembered(Value value) =>
         value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
 
-    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered;
+    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered or BuiltIn.SelectionUnchecked;
 
     /// <summary>
     /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As

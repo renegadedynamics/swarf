@@ -739,10 +739,19 @@ shown:
   one shown. A selector moved out of a loop keeps its pass, which is then not read (a move doesn't change what a
   selector remembers); it is checked as any other, and remembering it anew drops the pass.
   *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C14): **a pass before the one remembered
-  isn't compared**, as nothing was remembered of it, and another pass's selection differs from it by design: so where
-  the loop now runs fewer passes than that, nothing is said ("In pass 1, the last the loop runs …" is gone). The soak
-  found the kept `group-by-a-loops-pass` with its count lowered from 2 to 1 warning of its one pass, which took its own
-  group as the rule says. The remembered pass, and those after it, are checked as above.
+  isn't compared**, as nothing was remembered of it, and another pass's selection differs from it by design ("In pass
+  1, the last the loop runs …", which claimed a change that might not have happened, is gone). It says, truly, that it
+  can't be checked (`swarf.selection-unchecked`: "This selector's edges were remembered in pass 3 of the loop, which it
+  doesn't reach now (this is pass 1), so they can't be checked against what was remembered.", with Remember this
+  selection, or the passes given back), so where the loop now runs fewer passes, the last pass, the one shown, says so;
+  never silence, which would show an unchecked selection as checked and hide a real change. Where the loop reaches the
+  remembered pass, that pass and those after it are checked as above, and the last says what that pass said. Not
+  `swarf.selection-not-remembered`, which the store reads as a selector owed what it selects. The soak found the kept
+  `group-by-a-loops-pass` with its count lowered from 2 to 1 warning that its one pass's selection had changed, though it
+  took its own group as the rule says; it now says it can't be checked.
+  *Open, for the owner before the freeze:* whether a selector in a loop's body should remember every pass, or its first,
+  so that changing a count never leaves it unchecked. Remembering the last, as now, leaves it unchecked whenever the
+  count is lowered.
 - **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)

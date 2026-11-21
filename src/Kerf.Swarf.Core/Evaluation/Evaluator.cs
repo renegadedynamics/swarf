@@ -1183,11 +1183,25 @@ public sealed class Evaluator
             // A pass before the one remembered has nothing remembered of its own to be judged against: another pass's
             // selection differs from it by design, as a loop's passes are meant to differ (the soak, 21 November 2026: a
             // Repeat's count lowered from 2 to 1 warned of its one pass, which took its own group as the rule says, for
-            // not being pass 2). Where the remembered pass no longer runs, nothing is said; it is judged again once it
-            // runs. What isn't a comparison (a selection picked by number) is still said.
+            // not being pass 2). So it isn't compared, and says so: where the loop then reaches the remembered pass, that
+            // pass's verdict is what the last pass, the one shown, says; where it doesn't, the last pass says it can't be
+            // checked, which is true, never silence, which would show an unchecked selection as checked (the review).
             if (at.Pass < remembered)
             {
-                return selection;
+                return selection is not SelectionValue ? selection : selection with
+                {
+                    Warnings =
+                    [
+                        .. selection.Warnings,
+                        new Notice(BuiltIn.SelectionUnchecked,
+                            $"This selector's {(selector.Selects == Selects.Edges ? "edges" : "faces")} were remembered in pass {remembered + 1} of the loop, which " +
+                            $"it doesn't reach now (this is pass {at.Pass + 1}), so they can't be checked against what was remembered.")
+                        {
+                            Try = "Check the selection, then choose Remember this selection, to remember it at a pass the loop runs; or give the loop " +
+                                  $"its passes back, at least {remembered + 1}.",
+                        },
+                    ],
+                };
             }
 
             var which = at.Pass == remembered ? $"In pass {remembered + 1}, where it was remembered, "

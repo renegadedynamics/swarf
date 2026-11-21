@@ -84,21 +84,29 @@ public sealed class SelectorArgumentTests
         // takes its own group, the pair at −15, as the rule says, and warned for not being pass 2's pair at +15.
         Expectation Remembered(double take) => Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges,
             SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), Plain(take))]))! with { Pass = 1 };
-        async Task<bool> Warns(Expectation remembered, double count)
+        async Task<IReadOnlyList<Notice>> Said(Expectation remembered, double count)
         {
             var box = Box(30, 20, 10);
             var loop = Node("flow.repeat", ("count", Plain(count)));
             var edges = Node("select.edges", ("select", Group(Ref(box), new LoopVariable(loop.Id)) with { Expect = remembered }));
             loop = loop.WithBlocks(Block.Of("body", edges));
             var (results, _) = await Run(Graph.Of(box, loop));
-            return results[edges.Id].Warnings.Any(w => w.Code == BuiltIn.SelectionChanged);
+            return results[edges.Id].Warnings;
         }
 
-        Assert.False(await Warns(Remembered(1), 2));
-        Assert.False(await Warns(Remembered(1), 1));
+        // Reaching the pass remembered, the last pass says what that pass said: here nothing.
+        Assert.Empty(await Said(Remembered(1), 2));
+
+        // Not reaching it, the one pass isn't compared with pass 2's pair, but says, truly, that it can't be checked
+        // (the review: silence showed an unchecked selection as checked, and hid a real change).
+        var unchecked_ = Assert.Single(await Said(Remembered(1), 1));
+        Assert.Equal(BuiltIn.SelectionUnchecked, unchecked_.Code);
+        Assert.Equal("This selector's edges were remembered in pass 2 of the loop, which it doesn't reach now (this is pass 1), so they can't be " +
+                     "checked against what was remembered.", unchecked_.Message);
+        Assert.Contains("Remember this selection", unchecked_.Try, StringComparison.Ordinal);
 
         // At the pass remembered, a change is still said: remembered as the pair at −15, pass 2 now takes the pair at +15.
-        Assert.True(await Warns(Remembered(0), 2));
+        Assert.Contains(await Said(Remembered(0), 2), w => w.Code == BuiltIn.SelectionChanged);
     }
 
     [Theory]
