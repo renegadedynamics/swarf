@@ -45,7 +45,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                Verb = "draft", NothingChosen = "nothing is drafted",
+                Verb = "draft", NothingChosen = "nothing is drafted", Picking = "to tilt",
                 Documentation = "The faces to tilt, and so the solid: pick a solid's sides. A new node has none chosen; the faces halfway up (a block's sides) are offered first.",
                 Suggestions = [Selection.SelectorSteps.Of([Selection.GroupStep.AlongAxis(Selection.SelectorStep.Axis("Z"), 1)])],
             },
@@ -102,7 +102,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened",
+                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened", Picking = "to thicken",
                 Documentation = "A sketch, or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },

@@ -114,6 +114,8 @@ public static class Commands
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, select ?? s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            // Choosing in the view ends with any edit: the choice's own puts it back (Choose.Rule).
+            Choosing = null,
             Editing = editing,
             Told = told ?? s.Told,
             // What sketch mode holds by Kerf's ids is checked against the sketch as the edit left it.
@@ -1179,7 +1181,7 @@ public static class Commands
     public static AppState EditFunction(AppState s, string? id) =>
         s.Editing == id || (id is not null && s.Graph.Function(id) is null)
             ? s
-            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), PreviewWith = null };
+            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, PreviewWith = null };
 
     /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
     public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
@@ -1361,6 +1363,7 @@ public static class Commands
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
             Selected = Keep(graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = null,
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
@@ -1396,6 +1399,7 @@ public static class Commands
             History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(new Step(s.Graph, s.Told))),
             Selected = Keep(previous.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = previous.Told,
             Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
@@ -1417,6 +1421,7 @@ public static class Commands
             History = new History(s.History.Undo.Push(new Step(s.Graph, s.Told)), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
             Selected = Keep(next.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = next.Told,
             Sketching = SketchCommands.Kept(s.Graph, next.Graph, s.Sketching),
@@ -1433,6 +1438,8 @@ public static class Commands
             : s with
             {
                 Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
+                // Selecting another node leaves choosing in the view, keeping the rule chosen (D7).
+                Choosing = null,
                 View = s.View with
                 {
                     Focus = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? null : s.View.Focus,
@@ -1448,7 +1455,7 @@ public static class Commands
     public static AppState Unfocus(AppState s) => s.View.Focus is { } among ? Select(View(s, v => v with { Focus = null }), among) : s;
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
-    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
+    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>(), Choosing = null };
 
     /// <summary>Selects the node a number of places away from the selected one, in reading order, the nodes of expanded
     /// blocks included (the first or last if none is selected).</summary>

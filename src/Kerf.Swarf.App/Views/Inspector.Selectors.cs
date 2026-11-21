@@ -92,6 +92,27 @@ public sealed partial class Inspector
         // editor never works a selector out a second time and risks another answer.
         var selection = Selectors.Selection(S, node.Id, parameter);
         panel.Children.Add(StepsEditor(node, parameter, selector, selection));
+        if (selector.Steps is null && selector.Of is not Missing)
+        {
+            // No rule yet (D7): the view picks for it, as it did when the node was added; the rules above stay, for those
+            // who prefer them.
+            var choosing = S.Choosing is { } c && c.Node == node.Id && c.Parameter == parameter;
+            var choose = new Button
+            {
+                Name = $"Choose.{holder}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), IsEnabled = !choosing,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+                    Children = { Icons.Create(Icons.MousePointerClick, 14), Ui.Text(choosing ? $"Choosing in the view…" : "Choose in the view") },
+                },
+            };
+            ToolTip.SetTip(choose, $"Pick the {what} on the solid in the view; Swarf keeps the rule they make");
+            Named(choose, $"{Label(node, parameter)}: choose the {what} in the view");
+            choose.Click += (_, _) => _store.Dispatch(s => Choose.Start(s, Registry, node.Id, parameter));
+            panel.Children.Add(choose);
+        }
+
         Remembered(panel, node, parameter, selector, selection);
 
         if (parameter is null)

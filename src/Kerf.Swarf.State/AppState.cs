@@ -93,6 +93,11 @@ public sealed record AppState
     /// selects from), or null to show the node's result. Not undone; cleared when the node changes.</summary>
     public string? Inspecting { get; init; }
 
+    /// <summary>Choosing in the view (D7 of docs/format-4.md): the selector with no rule yet that the view is picking
+    /// for, the rule the picks make so far and what else they could be; null when the view isn't. While it is, a click in
+    /// the view is the choice's (<see cref="Choose"/>). Not undone; any edit but the choice's own ends it.</summary>
+    public Choosing? Choosing { get; init; }
+
     /// <summary>How the model is shown. Not undone.</summary>
     public ViewOptions View { get; init; } = new();
 

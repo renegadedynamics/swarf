@@ -77,6 +77,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
         var label = Tree.Label(graph, target.Id);
         label = char.ToUpperInvariant(label[0]) + label[1..];
+        if (s.Choosing is { } choosing && s.SelectedNode is { } chooser && chooser.Id == choosing.Node && Chosen(s, chooser, choosing) is { } chosen)
+        {
+            return chosen;
+        }
+
         if (s.Inspecting is { } parameter && s.SelectedNode is { } selected && Inspected(s, selected, parameter) is { } inspected)
         {
             return inspected;
@@ -289,6 +294,30 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             _ => null,
         };
     }
+
+    /// <summary>
+    /// What the view shows while choosing for a selector (D7 of docs/format-4.md): the shape the selector is of, as it
+    /// was given it, to pick on, with what the rule chosen so far selects marked (the picks are marked besides). Null
+    /// while that shape isn't known yet; the view then shows the node as it would otherwise.
+    /// </summary>
+    private static Shown? Chosen(AppState s, Node node, Choosing choosing)
+    {
+        if (Selectors.In(node, choosing.Parameter) is not { } selector || Given(s, node, selector) is not { } source)
+        {
+            return null;
+        }
+
+        var label = Tree.Label(s.Graph, node.Id);
+        return Selectors.Selection(s, node.Id, selector) switch
+        {
+            EdgesValue { NoRule: false } e => new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], NoNode(s, source.Node, label)) { Choosing = choosing },
+            FacesValue { NoRule: false } f => new Shown(source.Node, source.Part, [], IndicesOf(f.Faces, source.Part.Faces()), NoNode(s, source.Node, label)) { Choosing = choosing },
+            _ => new Shown(source.Node, source.Part, [], [], NoNode(s, source.Node, label)) { Choosing = choosing },
+        };
+    }
+
+    /// <summary>What the view is choosing for, while this is the shape it picks on.</summary>
+    public Choosing? Choosing { get; init; }
 
     /// <summary>The parameter whose inline selector this shows, if it shows one.</summary>
     public string? Inspecting { get; init; }

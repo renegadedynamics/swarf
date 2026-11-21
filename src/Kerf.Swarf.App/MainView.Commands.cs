@@ -64,7 +64,9 @@ public sealed partial class MainView
             return;
         }
 
-        Store.Dispatch(s => into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation));
+        // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
+        // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
+        Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry));
     }
 
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
@@ -317,6 +319,14 @@ public sealed partial class MainView
     /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
     private void PinMeasurement()
     {
+        // M while choosing for a selector leaves choosing, keeping the rule shown, and pins nothing: the picks were the
+        // selector's, not a measurement. The view is then the node's again, to measure.
+        if (Store.State.Choosing is not null)
+        {
+            Store.Dispatch(Choose.Leave);
+            return;
+        }
+
         if (Model.PinMeasurement() is { } problem)
         {
             ShowMessage(problem);
@@ -383,8 +393,13 @@ public sealed partial class MainView
         var keeps = FocusKeeps();
         var nodeKeys = keeps != FocusKeys.All;
         var pressKeys = keeps == FocusKeys.None;
+        var choosing = Store.State.Choosing is not null;
         Action? action = (e.Key, ctrl, shift, alt, typing) switch
         {
+            // Choosing for a selector (D7): Enter keeps the rule shown, Esc leaves it with nothing chosen. Enter only where
+            // the focus is about the node (a focused button takes its own Enter); Esc wherever it isn't typing.
+            (Key.Escape, false, _, _, false) when choosing => () => Store.Dispatch(Choose.Cancel),
+            (Key.Enter, false, false, false, false) when choosing && pressKeys => () => Store.Dispatch(Choose.Finish),
             // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
             // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs. Neither key is ever
             // the node's in sketch mode, and neither is the sketch's where the focused control keeps it (FocusKeeps).
@@ -437,8 +452,8 @@ public sealed partial class MainView
             (Key.C, true, false, false, false) when selected is { } copied && !sketching && nodeKeys => () => Copy(copied),
             (Key.X, true, false, false, false) when selected is { } cut && !sketching && nodeKeys => () => _ = CutAsync(cut),
             (Key.V, true, false, false, false) when !sketching && nodeKeys => Paste,
-            (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
-            (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
+            (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Choosing(s, Commands.SelectBy(s, -1))),
+            (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Choosing(s, Commands.SelectBy(s, 1))),
             // As in a tree: Right expands the selected node, Left collapses it or goes up to the node holding it (C8).
             (Key.Right, false, false, false, false) when selected is { } id => () => Store.Dispatch(s => Commands.Expand(s, id, true)),
             (Key.Left, false, false, false, false) => () => Store.Dispatch(Commands.CollapseOrUp),
@@ -468,6 +483,10 @@ public sealed partial class MainView
             e.Handled = true;
         }
     }
+
+    // A node selected by the keys goes straight to choosing if it has nothing chosen yet (Choose.Select).
+    private AppState Choosing(AppState before, AppState s) =>
+        s.Selected is { } id && id != before.Selected && s.Choosing is null ? Choose.Select(s, Store.Registry, id) : s;
 
     /// <summary>Commands a head adds to the palette: the desktop's registering of .swarf files and setting up Claude.</summary>
     public List<PaletteItem> HeadCommands { get; } = [];

@@ -30,7 +30,7 @@ public static partial class SketchCommands
             {
                 Said = Core.Sketching.SketchNodes.NodesOf(sketch).Any(n => Core.Sketching.SketchNodes.InSketchOnly(n.Operation)) ? null : new SketchSaid(EmptyHint, false),
             },
-            Picked = new HashSet<ElementRef>(), Inspecting = null,
+            Picked = new HashSet<ElementRef>(), Inspecting = null, Choosing = null, // a sketch's clicks are its own
         });
     }
 
