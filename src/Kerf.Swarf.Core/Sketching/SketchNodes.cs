@@ -1092,14 +1092,14 @@ public static partial class SketchNodes
         // Number two dimensions used leaves both without a value): the first, then up to three more of those that failed
         // themselves (not those that only didn't run because something before them failed), then how many beyond.
         var order = nodes.Select((n, i) => (n.Id, i)).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().i);
-        var bad = values.Where(v => v.Value is ErrorValue).Select(v => (Id: v.Key, Error: (ErrorValue)v.Value))
+        var bad = values.Where(v => v.Value is ErrorValue).Select(v => (Id: v.Key, Failure: (ErrorValue)v.Value))
                         .OrderBy(v => order.GetValueOrDefault(v.Id, int.MaxValue)).ThenBy(v => v.Id.Value, StringComparer.Ordinal).ToList();
         if (bad.Count > 0)
         {
-            var others = bad.Skip(1).Where(b => !b.Error.IsNotRun).ToList();
-            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Error.Message}")) +
-                       (others.Count > MoreNamed ? $" And {others.Count - MoreNamed} more of its dimensions have no value." : "");
-            return Failed(bad[0].Id, bad[0].Error, "dimensions", more.Length == 0 ? null : more);
+            var others = bad.Skip(1).Where(b => !b.Failure.IsNotRun).ToList();
+            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Failure.Message}")) +
+                       (others.Count > MoreNamed ? $" And {others.Count - MoreNamed} more of its dimensions can't be worked out." : "");
+            return Failed(bad[0].Id, bad[0].Failure, "dimensions", more.Length == 0 ? null : more);
         }
 
         // What a model edge says travels with the sketch, and with what is made from it (C24: said once, at the model edge,
