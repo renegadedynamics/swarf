@@ -1941,6 +1941,94 @@ written inline in an argument.
   in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
   dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
   names what its graph hasn't got.
+- *Changed* (21 November 2026, fixing whose keys are whose; *proposed*): **a key is first the focused control's, if it
+  has a use for it, and one rule in one place says so** (`Ui.Keeps`, reading `Ui.Kinds`, the one table of what each
+  kind of control keeps, which the guide's keys page prints). The rule of pull request #175 covered only Delete, a
+  Mac's Backspace, cut, copy, paste and duplicate; every other key the window handles was guarded, if at all, by
+  "is a text box focused" (`Ui.Typing`) or not at all, so a slider's and a closed combo box's arrows moved the graph's
+  selection (the control never saw them, as the window's handler runs on the tunnel phase and marked them handled),
+  F2 on a checkbox, a slider or a combo box began naming the node and took the focus away, and the problems list had
+  an exception of its own in `MainView`. The window still handles its keys before the focused control (a text box's
+  letters come as text, after their key, so a shortcut can't wait to see whether the control took it), but asks the
+  rule first, once, for every key:
+  - **The node's keys** are those that act on the selected node or move which node is selected: Delete and Backspace,
+    cut, copy, paste and duplicate (as before), and now also **the arrows** (with any keys held: select, expand,
+    collapse, move), **F2** and **Enter** (naming the node, keeping a choice's rule, opening a dimension). They act only
+    where the focus is about the node (the graph, the view, a row of the problems list), nowhere, or on a plain push
+    button (Enter and Space excepted, which press it); on any other control they are that control's, used or not.
+  - **Every other key** (the view's letters and figures, Space for the palette, Esc, undo, F8) travels on to the
+    window's shortcuts unless the focused control uses it: Enter and Space press a button, tick a checkbox, a radio
+    button or a toggle, or open a combo box; the arrows, Home, End, Page Up and Page Down move a slider, a list or a
+    combo box; Esc closes an open combo box's list or a list; letters and figures find a choice in a combo box or a
+    list; and a box being typed in (or any kind the rule doesn't know, as it fails safe) keeps every key but the
+    window's chords, Ctrl+K, Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S and F1. A control about the node says what it uses
+    when it is marked (`Ui.AboutTheNode(KeyUse)`): a problems row the arrows, Enter, Space and Esc.
+  - Changed by it: Space opens the palette from wherever the focused control has no use for it (a slider, selectable
+    text), not only from the graph and the view; F2 and the arrows act only where the node's keys do.
+  - **Esc's owners, in order:** a drag in the graph (wherever the focus is, as the pointer is held in it); the box sketch
+    mode's typing goes into; the focused control, if it uses Esc (a text box, an open combo box's list, a problems
+    row, the palette's search); the list of what's under the pointer; choosing (cancel); sketch mode (step back); the
+    view's picks, then its focus. **Enter's:** the sketch's typing box; the focused control (a box keeps what's typed, a
+    button presses, a combo box opens or chooses, a problems row chooses, the palette runs); then, only where the node's
+    keys act, choosing (keep the rule), a selected dimension in sketch mode (open it), naming the node. A banner's
+    buttons are plain push buttons: Esc on one is the window's, and no banner takes Esc for itself (changed below: the
+    banner is Esc's first owner).
+  - **Deleting in sketch mode asks as deleting in the graph does** (D2): what goes (what's selected in the sketch, an
+    entity with the constraints and dimensions on it; or, with nothing selected there, the sketch's own Number or
+    Calculate selected in the graph) is worked out as one delete before it is done (`SketchCommands.DeletionOf`, each
+    node through `Deleting.Plan`, the last first), and where anything else uses it (a Number a dimension takes, a named
+    dimension another dimension or a node after the sketch uses) the app asks with the same question and the same
+    "Don't ask again" (`AskThenApplyAsync`); unasked, what it changed is said after. What used it is left missing, never
+    referring to nothing: until now such a delete was refused by the store as a fault in Swarf, and a Number selected
+    in the graph in sketch mode wasn't deleted at all, with nothing said. With nothing to delete, the bar says so.
+  - *Changed* (the review of the fix, 21 November 2026, decided by the session directing it; *proposed* for the owner):
+    **nothing in a banner gives the node its keys.** A question, a fault, a message, what an edit changed, the
+    recovery and the assistants' panels are banners (`Ui.Banner`): there the node's keys do nothing to the node, the
+    buttons keep Enter and Space, and the arrows move the focus among the banner's own controls (XY focus, as the
+    toolkit does). Which buttons give the node its keys is said by where they are, in the one table (`Ui.Kinds`): a
+    plain push button anywhere but a banner (the toolbar's, a panel's, the inspector's) does, as a click leaves the
+    focus there; one in a banner doesn't. A pane's divider is a kind of its own: it keeps the arrows, and a drag gives
+    the focus back to where it was. A number box's spinner and step buttons are the box's. A test walks every view the
+    app shows and fails on a control that can take the focus and is of no kind the table names, so the unknown kind's
+    rule (keep every key but the window's chords) is a last resort no one meets.
+  - **Esc answers a question Cancel**, its safe answer, wherever the focus is, before any other owner of Esc (an
+    offer, Later; the file changed on disk, Keep mine); with the focus in the banner, Esc dismisses a message or a fault.
+    A second Esc goes on to the next owner. So Esc's order is now: the banner; a drag; the sketch's typing box; the
+    focused control; the list under the pointer; choosing; sketch mode; the picks, then focus. A question about the
+    document's graph is answered so wherever the focus is; any other question (an offer, a missing recent file) only
+    with the focus in the banner.
+  - **A question about the document waiting is kept true** (the second review, 21 November 2026, decided by the
+    session directing it; it replaces a hold, proposed and withdrawn the same day, under which the store refused every
+    edit while a question waited: actions that do part of their work outside the store, an open, a new document, a
+    cut, a value committed as the focus left, were refused half-way, and one saved the old graph over the file the
+    maker had opened; a store can refuse only the last step of an action). Nothing is refused because a question
+    waits. Whenever the graph or the document changes while one waits, by the maker from anywhere, an assistant, a
+    reload or an undo, the question is worked out again at once, where it lives (the main view's banner, listening to
+    the store's change; `KeepQuestionsTrue`): the same words, it stays; other words, it is taken down and asked anew
+    with them; no longer applying (what it would remove is gone, nothing uses it now so it needs no question, the
+    document it was about isn't open), it is withdrawn, answered Cancel, and the banner says so in one line
+    ("Withdrawn: \"Delete block? …\" …"). A click on the buttons of words taken down finds the question answered and
+    counts for nothing, and the delete or move is made only as the words the maker answered said (worked out again
+    when answered, as before). A flow that asks a question of its own (a delete, a move, discarding changes for New,
+    Open, an example or the showcase) withdraws one still waiting first, said, before it touches anything. Closing the
+    window is the exception, as settled with the banner's queue: its question is shown at once and the one it displaces
+    waits to be answered after it (kept true meanwhile). A question not about the document's graph (an offer, a missing
+    recent file) is left alone.
+    *Changed* (the third check, 21 November 2026): once a question has been asked, its action is made only on a yes to
+    words that were showing: where its words went stale and the graph then needs no question (several edits in one turn,
+    as an assistant makes), it is withdrawn, never made. The discard and close questions are kept true of the document's
+    being saved too: saved while one waits, the flow goes ahead as it does for a saved document (New makes the new graph,
+    the window closes), as nothing can be lost by it and it is what the maker asked for. A withdrawal's line is shown when
+    it happens, in front of a message that waits, and let go when the next thing is said or asked: one at a time, never
+    queued behind a later question (where a question is showing, it isn't hidden by the line). The bodies list's eyes
+    are about the view, not the node (`Ui.ViewOnly`): the node's keys do nothing there.
+  - **A sketch's node is called one way, wherever it's said** (`SketchNodes.Called`, which `Tree.Label` and the
+    sketch's own problems use): by its name; an unnamed shape as its drawing writes it; a dimension by what it measures
+    ("the length of left", "the distance between a and b"); a constraint by what it holds ("the horizontal constraint on
+    bottom"); never by its place in the tree ("node 1, nodes 16"). Deleting in sketch mode says what the maker selected
+    and what goes with it: "Delete bottom (the line the point bottom.end is on), with the 5 constraints and dimensions on
+    it?", a point taking its line or curve as it did before this fix. The palette's delete in sketch mode is the key's
+    ("Delete what's selected in the sketch"), and `SketchCommands.Remove`, which nothing but tests called, is gone.
 - *Proposed* (21 November 2026, with the rest of the model behind the selected node, C17): **G shows or hides the rest
   of the model** in the view, as **Model** in the view's bar does: a palette command with its key, like Q's focus,
   handled with the view's other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the

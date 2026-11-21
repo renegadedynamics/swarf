@@ -1101,6 +1101,9 @@ public sealed class ChoosingUiTests
         ClickEdge(view, part, top[1]);
         Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
         Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
+        // The question beside it is still true (the document is still unsaved), so it stays as it was.
+        await Settle(view);
+        Assert.Contains("has unsaved changes", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text);
         await Settle(view);
         var seen = Watch(view);
         Pointing.Click(window, view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible), "Discard");

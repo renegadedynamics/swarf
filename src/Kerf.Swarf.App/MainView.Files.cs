@@ -24,6 +24,8 @@ public sealed partial class MainView
             return Task.FromResult(true);
         }
 
+        // Another question about the document still waiting is withdrawn first, said, before anything is touched.
+        WithdrawQuestions("another was asked in its place.");
         var answer = new TaskCompletionSource<bool>();
         BannerMessage? asked = null;
         void Answer(bool discard)
@@ -44,7 +46,9 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        }, unprompted: false); // New, Open, a file opened from the system: the maker's choice
+        }, unprompted: false, () => Answer(false), Replaced(Store.State.Document),
+            // Saved while it waited: nothing would be discarded, so the flow goes ahead, as it does for a saved document.
+            settled: s => !s.Dirty, proceed: () => Answer(true)); // New, Open, a file opened from the system: the maker's choice
         return answer.Task;
     }
 
@@ -150,7 +154,11 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
-        }, unprompted: true); // the file changed outside Swarf
+        }, unprompted: true, () =>
+        {
+            Dealt(asked);
+            _onDisk = text; // Esc keeps the maker's, the safe answer
+        }); // the file changed outside Swarf
     }
 
     public async Task NewAsync()

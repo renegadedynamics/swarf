@@ -1129,10 +1129,13 @@ public sealed class EditSweepTests
         foreach (var node in reported)
         {
             var called = Called(question is { Length: > 0 } ? graph : after.Graph, node);
-            // A tool's reply names a node by its address, with its name ("4 (rounded)"), and may start a sentence with it.
+            // A tool's reply names a node by its address, with its name ("4 (rounded)"), and may start a sentence with it; so may
+            // a question, with a sketch's node as the sketch calls it ("The length of left's value will be missing").
             var address = words is null || after.Graph.Find(node) is null ? null : Assist.Addresses.Of(after.Graph, node);
-            if (!said.Contains(called, StringComparison.Ordinal) && !(words is not null && (said.Contains(char.ToUpperInvariant(called[0]) + called[1..], StringComparison.Ordinal) ||
-                                                                                          address is not null && said.Contains(address, StringComparison.Ordinal))))
+            var capital = char.ToUpperInvariant(called[0]) + called[1..];
+            if (!said.Contains(called, StringComparison.Ordinal) &&
+                !((words is not null || question is { Length: > 0 }) && said.Contains(capital, StringComparison.Ordinal)) &&
+                !(words is not null && address is not null && said.Contains(address, StringComparison.Ordinal)))
             {
                 failures.Add($"{called} is changed, and \"{said}\" doesn't name it.");
             }
