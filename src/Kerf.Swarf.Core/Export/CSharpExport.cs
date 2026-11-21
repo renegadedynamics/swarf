@@ -72,6 +72,12 @@ public static class CSharpExport
             code.Append(GroupPlaceCode);
         }
 
+        // A sketch's references to the model's edges (F11b), only where the code has one.
+        if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
+        {
+            code.Append(Sketching.SketchReferences.CSharpHelper);
+        }
+
         // Swarf's own selector steps (D5), only where the code calls one.
         if (Selection.SwarfSteps.Used(build + methods.ToString()))
         {
@@ -573,7 +579,6 @@ public static class CSharpExport
                 string Dimension(string name) =>
                     expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException($"{where}: there's no value called {name}.");
                 UsesSketching = true;
-                _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 // Drawn in its own XY, then put on its plane (D11), as the evaluator does: as it is on XY written in.
                 var plane = node.Arguments.ContainsKey("plane") ? Arg("plane") : "Plane.XY";
                 var literal = node.Arguments.GetValueOrDefault("plane") switch
@@ -582,6 +587,26 @@ public static class CSharpExport
                     null => operation.Parameter("plane")?.Default,
                     _ => null, // a face, a node, a plane moved: put where it is worked out to be
                 };
+
+                // Each reference's edge (F11b), as the evaluator takes it: its selector's one edge, in the sketch's own
+                // coordinates, for Kerf's Project.
+                var edges = new Dictionary<string, string>(StringComparer.Ordinal);
+                var names = Sketching.SketchNodes.Names(node);
+                for (var i = 0; i < inside.Count; i++)
+                {
+                    if (!Sketching.SketchReferences.Is(inside[i]))
+                    {
+                        continue;
+                    }
+
+                    var reference = Operations.Registry.Default.Find(inside[i].Operation)!;
+                    var selected = Argument(reference, reference.Parameter(Sketching.SketchReferences.Of)!, inside[i].Arguments, context with { Owners = ownerAsSeed }, inside, i, where);
+                    var items = Items(selected);
+                    edges[names[inside[i].Id]] = literal is PlaneValue { Key: "XY" } ? $"SketchEdge({items})" : $"SketchEdge({items}, {Wrapped(plane)})";
+                }
+
+                string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no reference called {name}.");
+                _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
                 if (drawing.Lines.Count == 0)
                 {
@@ -592,13 +617,13 @@ public static class CSharpExport
 
                 if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
                 {
-                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent))).AppendLine(";");
+                    s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge))).AppendLine(";");
                     return;
                 }
 
                 // Its points need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
-                s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent)).AppendLine(";");
+                s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge)).AppendLine(";");
                 s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved))).AppendLine(";");
                 return;
             }

@@ -361,7 +361,36 @@ public sealed class Evaluator
                             : await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false);
                     }
 
-                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name);
+                    // Each reference's edge (F11b): its selector worked out where it is written, as any selector is (so it is
+                    // owed, paid and checked against what it remembers), then projected onto the sketch's plane.
+                    var references = new Dictionary<NodeId, Value>();
+                    for (var at = 0; at < block.Nodes.Count; at++)
+                    {
+                        if (!Sketching.SketchReferences.Is(block.Nodes[at]))
+                        {
+                            continue;
+                        }
+
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)!.Parameter(Sketching.SketchReferences.Of)!;
+                        Value selected;
+                        if (block.Nodes[at].Arguments.TryGetValue(parameter.Name, out var edge))
+                        {
+                            var (pending, source) = Resolve(edge, parameter, block, at, parameter.Name);
+                            selected = await pending.ConfigureAwait(false);
+                            selected = selected is ErrorValue notSelected && source != "" ? ErrorValue.NotRun(source, notSelected) : selected;
+                        }
+                        else
+                        {
+                            selected = new ErrorValue(Sketching.SketchReferences.NoEdge, "No edge chosen yet: a reference refers to one edge of the model.")
+                            {
+                                Try = "Pick the edge in the view, in sketch mode, with Reference.",
+                            };
+                        }
+
+                        references[block.Nodes[at].Id] = Sketching.SketchReferences.Project(selected, (PlaneValue)values[0]);
+                    }
+
+                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name, references);
                     foreach (var (id, done) in waiting)
                     {
                         var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);

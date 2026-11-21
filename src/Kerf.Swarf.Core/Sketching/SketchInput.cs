@@ -49,6 +49,10 @@ public sealed partial class SketchInput
         /// <see cref="Build"/>'s values under this name.</summary>
         public string? Key { get; init; }
 
+        /// <summary>A reference's edge, projected onto the sketch's plane (F11b): where the model puts it, from the
+        /// evaluation, so null where that isn't known (or the edge couldn't be projected).</summary>
+        public SketchReferences.Projection? Projected { get; init; }
+
         public bool IsEntity => Drawing.Entities.Contains(Kind);
     }
 
@@ -62,7 +66,11 @@ public sealed partial class SketchInput
     /// named as <paramref name="value"/> names it (the evaluator: a name of its own for the value it worked out; the
     /// graph: a reference as it reads); without that, a node of the sketch by its name.
     /// </summary>
-    public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null)
+    /// <param name="references">Where each reference's edge is now, by its node: the reference node's result (the
+    /// evaluator's projection, or the results the view has). A reference without one can be written as text, but not
+    /// built for the solve.</param>
+    public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null,
+        Func<NodeId, Value?>? references = null)
     {
         var nodes = SketchNodes.NodesOf(sketch);
         var names = SketchNodes.Names(sketch);
@@ -75,7 +83,7 @@ public sealed partial class SketchInput
                 return (null, problem, node.Id);
             }
 
-            items.Add(item!);
+            items.Add(item!.Kind == SketchReferences.Kind ? item with { Projected = SketchReferences.Projection.From(references?.Invoke(node.Id)) } : item);
         }
 
         return (new SketchInput(Ids(items)), null, null);
@@ -272,6 +280,11 @@ public sealed partial class SketchInput
             case "line": return (s.Line(id, Point(p[0]), Point(p[1])), null);
             case "circle": return (s.Circle(id, Point(p[0]), Number(item.Radius!)!.Number), null);
             case "arc": return (s.Arc(id, Point(p[0]), Point(p[1]), Point(p[2])), null);
+            case SketchReferences.Kind:
+                // Where the model puts its edge, held there: Kerf's reference geometry, which the solve never moves.
+                return item.Projected is { } projected
+                    ? (projected.AddTo(s, id), null)
+                    : (null, $"{id} refers to an edge of the model, and where that edge is isn't known yet.");
             case "coincident": return (s.Coincident(id, w[0], w[1]), null);
             case "parallel": return (s.Parallel(id, w[0], w[1]), null);
             case "perpendicular": return (s.Perpendicular(id, w[0], w[1]), null);

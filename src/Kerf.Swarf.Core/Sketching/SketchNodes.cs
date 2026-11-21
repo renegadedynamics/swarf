@@ -38,6 +38,8 @@ public static partial class SketchNodes
         ["line"] = [("start", "P"), ("end", "P")],
         ["circle"] = [("center", "P"), ("radius", "L")],
         ["arc"] = [("center", "P"), ("start", "P"), ("end", "P")],
+        // An edge of the model (S: a selector of edges), which the text form doesn't write: it is the graph's.
+        [SketchReferences.Kind] = [(SketchReferences.Of, "S")],
         ["coincident"] = [("a", "R"), ("b", "R")],
         ["on"] = [("point", "R"), ("curve", "R"), ("within", "within")],
         ["horizontal"] = [("a", "R"), ("b", "R?")],
@@ -67,6 +69,9 @@ public static partial class SketchNodes
         ["line"] = ("Line", "A straight line from its start to its end."),
         ["circle"] = ("Circle", "A circle: its centre and radius."),
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
+        [SketchReferences.Kind] = ("Reference", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
+                                                "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
+                                                "changes, and isn't part of the sketch's faces."),
         ["coincident"] = ("Coincident", "Two points in the same place: joins lines and arcs end to end."),
         ["on"] = ("On", "A point on a line, circle or arc; within its ends if asked."),
         ["horizontal"] = ("Horizontal", "A line horizontal, or two points level."),
@@ -147,6 +152,11 @@ public static partial class SketchNodes
                 {
                     Default = new BooleanValue(false), Documentation = "Keep the point between the curve's ends, not anywhere along it.",
                 },
+                "S" => new Parameter(name, "Edge", ValueKind.Edges)
+                {
+                    Documentation = "The one edge of the model it refers to: a selector of the edges of a shape before the sketch, which remembers " +
+                                    "the edge it selected and warns if it now selects another. Picked in the view in sketch mode, with Reference.",
+                },
                 _ => new Parameter(name, Title(name), ValueKind.Any)
                 {
                     Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line." : "A point, line, circle or arc of the sketch, or a point of one (bottom.end).",
@@ -154,7 +164,8 @@ public static partial class SketchNodes
             });
         }
 
-        if (geometry)
+        // A reference is the model's, not drawn, so it is never construction: it is never part of the faces anyway.
+        if (geometry && Drawing.Drawn.Contains(kind))
         {
             parameters.Add(new Parameter("construction", "Construction", ValueKind.Boolean)
             {
@@ -178,7 +189,8 @@ public static partial class SketchNodes
 
         return new Operation
         {
-            Id = OperationOf(kind), DisplayName = display, Icon = "pen-line", NameStem = kind,
+            Id = OperationOf(kind), DisplayName = display, Icon = "pen-line",
+            NameStem = kind == SketchReferences.Kind ? SketchReferences.Stem : kind,
             Category = geometry ? "Sketch geometry" : dimension ? "Sketch dimensions" : "Sketch constraints",
             Documentation = doc + " Only in a sketch.",
             Parameters = parameters,
@@ -302,6 +314,8 @@ public static partial class SketchNodes
                 case "within":
                     within = given is Literal { Value: BooleanValue { Boolean: true } };
                     break;
+                case "S":
+                    break; // a reference's edge: where it is comes from the evaluation (SketchInput.Item.Projected)
                 default:
                     if (given is null && slot == "R?")
                     {
@@ -433,6 +447,8 @@ public static partial class SketchNodes
                     }
 
                     break;
+                case "S":
+                    break; // a reference's edge is the graph's selector, not the text's
                 default:
                     if (r >= item.References.Count)
                     {
@@ -542,6 +558,18 @@ public static partial class SketchNodes
                 // Geometry by name: the node of that name, if there was one, keeps its id.
                 var name = line.Words[0];
                 var old = nodes.FirstOrDefault(n => IsGeometry(n) && (n.Name ?? Unnamed(n)) == name && n.Operation == node!.Operation);
+                if (line.Kind == SketchReferences.Kind)
+                {
+                    // Its edge is its node's selector, which the text doesn't carry: the reference there is is kept whole,
+                    // with what it remembers; one the sketch hasn't got can't be made from words alone.
+                    if (old is null)
+                    {
+                        return (null, $"Line {line.Number}: {NoReferenceInText(name)}");
+                    }
+
+                    node = old;
+                }
+
                 node = old is not null ? node! with { Id = old.Id } : node;
                 read.Geometry[name] = node!.Id;
                 names[node.Id] = node.Name ?? Unnamed(node);
@@ -599,6 +627,11 @@ public static partial class SketchNodes
         var added = new List<Node>();
         foreach (var line in drawing.Lines)
         {
+            if (line.Kind == SketchReferences.Kind)
+            {
+                return (null, $"Line {line.Number}: {NoReferenceInText(line.Words[0])}");
+            }
+
             var (node, problem) = Convert(line, read);
             if (problem is not null)
             {
@@ -620,6 +653,12 @@ public static partial class SketchNodes
     // What a line being read can refer to: the nodes before it (numbers and named dimensions, by name), the geometry by
     // name, and else what the caller finds.
     private sealed record Reading(List<Node> Earlier, Dictionary<string, NodeId> Geometry, Func<string, Dimension, Argument?>? Resolve, NumberUnit Bare);
+
+    // A reference written in the text that the sketch hasn't got: the text can't say which edge, so it isn't guessed.
+    private static string NoReferenceInText(string name) =>
+        $"there's no reference called {name} in the sketch. A reference to an edge of the model is made by picking the edge in sketch mode " +
+        $"(Reference, F), or by adding a {SketchReferences.Operation} node to the sketch with its edge as a selector (of=edges(@plate: …)); " +
+        "the text form keeps the references a sketch has, by name, but can't make one.";
 
     private static string Refused(string where) =>
         $"{where}: this document isn't in millimetres, so a length needs its unit: write it, as (40 mm, 0 mm) or 1.5 in.";
@@ -700,6 +739,8 @@ public static partial class SketchNodes
                     }
 
                     break;
+                case "S":
+                    break; // a reference's edge: kept from the node of its name (WithText), never read from the text
                 default:
                     if (slot == "about")
                     {
@@ -831,7 +872,7 @@ public static partial class SketchNodes
         static Literal P(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
         var byNode = ids.ToDictionary(kv => kv.Value, kv => kv.Key);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
+            !IsGeometry(n) || SketchReferences.Is(n) || !byNode.TryGetValue(n.Id, out var id) ? n // a reference is where the model puts it
             : solution.Entities.FirstOrDefault(e => e.Id == id) switch
             {
                 SketchPoint e => n.WithArgument("at", P(e.Position)),
@@ -967,7 +1008,10 @@ public static partial class SketchNodes
     /// name those values in Kerf's messages. The solver's input is read from the nodes (<see cref="SketchInput"/>), not
     /// through the text form.
     /// </summary>
-    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
+    /// <param name="references">Each reference's edge projected onto the sketch's plane (<see cref="SketchReferences.Project"/>),
+    /// by its node: its projection's named values, or why it has none, which is that node's error and so the sketch's.</param>
+    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf,
+        IReadOnlyDictionary<NodeId, Value>? references = null)
     {
         var nodes = NodesOf(sketch);
         var all = nodes.Where(InSketchOnly).ToList();
@@ -987,8 +1031,20 @@ public static partial class SketchNodes
             return Failed(failed.Key, bad, "dimensions");
         }
 
+        // A reference whose edge has gone, or can't be held by a sketch, is its own error and the sketch's: never a
+        // sketch solved as if the edge were somewhere else, or not there.
+        references ??= new Dictionary<NodeId, Value>();
+        foreach (var reference in nodes.Where(SketchReferences.Is))
+        {
+            if (references.GetValueOrDefault(reference.Id) is not GroupValue)
+            {
+                return Failed(reference.Id, references.GetValueOrDefault(reference.Id) as ErrorValue ??
+                                            new ErrorValue("swarf.internal", "Where its edge is wasn't worked out."), "references");
+            }
+        }
+
         var (key, dimensions) = Keys(nodes, values, nameOf);
-        var (input, problem, at) = SketchInput.Of(sketch, key);
+        var (input, problem, at) = SketchInput.Of(sketch, key, references.GetValueOrDefault);
         if (input is null)
         {
             return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
@@ -1024,30 +1080,45 @@ public static partial class SketchNodes
         var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
+        var referred = new List<Notice>();
         foreach (var item in input.Items)
         {
             var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id));
+            // What a reference's selector says (a changed selection, a pick by number) is said on it, and on the sketch.
+            var selector = item.Kind == SketchReferences.Kind ? references[item.Node].Warnings : [];
             if (outcome.Failed)
             {
-                parts[item.Node] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = item.Node } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
+                // A reference is where the model puts it whatever the solve did: what conflicts with it is the maker's
+                // geometry or constraints, whose errors name it.
+                parts[item.Node] = item.Kind == SketchReferences.Kind ? references[item.Node]
+                    : error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = item.Node } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
                 continue;
             }
 
             Value value = item.Kind switch
             {
-                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
+                "point" or "line" or "circle" or "arc" or SketchReferences.Kind => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
                 _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
             var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();
-            parts[item.Node] = said.Count > 0 ? value with { Warnings = Explain.Notices(Flow.Sketch, "Sketch", null, said) } : value;
+            IReadOnlyList<Notice> notices = said.Count > 0 ? Explain.Notices(Flow.Sketch, "Sketch", null, said) : [];
+            if (selector.Count > 0)
+            {
+                notices = [.. selector, .. notices];
+                referred.AddRange(selector.Select(w => w with { Message = $"{item.Id}: {w.Message}" }));
+            }
+
+            parts[item.Node] = notices.Count > 0 ? value with { Warnings = notices } : value;
             if (nodes.First(n => n.Id == item.Node).Name is { } name)
             {
                 named[name] = parts[item.Node];
             }
         }
 
-        return new Solved(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result, parts);
+        return new Solved(outcome.Result is SketchValue sketched
+            ? sketched with { Parts = named, Warnings = referred.Count == 0 ? sketched.Warnings : [.. referred, .. sketched.Warnings] }
+            : outcome.Result, parts);
     }
 
     // The name each value from elsewhere goes to Kerf by, as a dimension is read, and the values by those names: one of
@@ -1099,7 +1170,7 @@ public static partial class SketchNodes
 
     private static string Label(Node sketch, NodeId? id) =>
         NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { } node
-            ? node.Name ?? $"the {Kinds[KindOf(node.Operation) ?? "line"].Display.ToLowerInvariant()} constraint"
+            ? node.Name ?? (IsGeometry(node) ? Unnamed(node) : $"the {Kinds[KindOf(node.Operation) ?? "line"].Display.ToLowerInvariant()} constraint")
             : "the sketch";
 
     // A solved entity as a group of values: where it ended up, how big, and what of it is still free, if anything.

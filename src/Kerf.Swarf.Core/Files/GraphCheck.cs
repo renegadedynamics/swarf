@@ -207,6 +207,15 @@ internal static class GraphCheck
                                                  $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
                 }
 
+                // A reference to an edge of the model (F11b) is of a shape before the sketch: never the sketch it is in,
+                // whose result it is part of, nor anything in it, which has no edges of the model.
+                if (inSketch && SketchReferences.Is(node) && node.Arguments.GetValueOrDefault(SketchReferences.Of) is { } edge &&
+                    Root(edge is Selector s ? s.Of : edge) is { } root && (root == _sketch || nodes.Any(n => n.Id.Value == root)))
+                {
+                    throw new GraphFileException($"{Places.Argument(where, SketchReferences.Of)}: a reference refers to an edge of a shape before the sketch, " +
+                                                 $"and {(root == _sketch ? "this is the sketch itself" : $"{Named(root)} is in the sketch")}.");
+                }
+
                 (_visible, _loops) = (above, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
@@ -237,6 +246,14 @@ internal static class GraphCheck
                 above.Add(node.Id.Value);
             }
         }
+
+        // The node an argument refers to, through a path to its root; null for anything else.
+        private static string? Root(Argument argument) => argument switch
+        {
+            NodeReference r => r.Node.Value,
+            PathReference p => Root(p.Root),
+            _ => null,
+        };
 
         // A node as a message names it: by name, or by its id where it has none (its place isn't known here).
         private string Named(string id) => names.GetValueOrDefault(id) is { Length: > 0 } name ? $"\"{name}\"" : $"the node \"{id}\"";

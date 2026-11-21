@@ -35,7 +35,10 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>. A
 /// dimension may say where its value's label goes, placed by hand in sketch mode: <c>label (dx, dy)</c> before any
 /// value, how far the label is from the middle of what it measures (a circle's centre), in millimetres; without it the
-/// label goes beside what it measures.
+/// label goes beside what it measures. A reference to an edge of the model (D11 of docs/format-4.md, F11b) is
+/// <c>reference ID</c>: its edge is its node's selector, which the text form doesn't carry (it is the graph's), so the text
+/// keeps a reference there is but can't make one. It is the edge projected onto the sketch's plane, a line, circle or arc
+/// held where the model puts it, with the points a line, a circle or an arc has.
 /// </summary>
 public sealed partial class Drawing
 {
@@ -64,7 +67,13 @@ public sealed partial class Drawing
 
     public IReadOnlyList<Line> Lines { get; }
 
-    public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc" };
+    /// <summary>What a line can draw or refer to, each named by its id: a point, line, circle or arc, and a reference to an
+    /// edge of the model (<see cref="SketchReferences"/>).</summary>
+    public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc", SketchReferences.Kind };
+
+    /// <summary>What the maker draws: a point, line, circle or arc, where it was drawn. A reference is where the model puts
+    /// it, so it has no drawn position.</summary>
+    public static readonly IReadOnlySet<string> Drawn = new HashSet<string> { "point", "line", "circle", "arc" };
 
     public static readonly IReadOnlySet<string> Relations = new HashSet<string>
     {
@@ -178,7 +187,7 @@ public sealed partial class Drawing
             }
 
             var problem = !Entities.Contains(kind) && !Relations.Contains(kind) && !Dimensions.Contains(kind)
-                ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Entities)}; constraints: {string.Join(", ", Relations)}; " +
+                ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Drawn)}, and {SketchReferences.Kind} (an edge of the model); constraints: {string.Join(", ", Relations)}; " +
                   $"dimensions: {string.Join(", ", Dimensions)}."
                 : value is not null && !Dimensions.Contains(kind) ? $"only a dimension takes a value, and {kind} isn't one."
                 : construction && kind is not ("point" or "line" or "circle" or "arc") ? "only a point, line, circle or arc can be construction."
@@ -291,7 +300,7 @@ public sealed partial class Drawing
         static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
         static string P(Point2D p) => $"({N(p.X)}, {N(p.Y)})";
         var text = (string[])_text.Clone();
-        foreach (var line in Lines.Where(l => Entities.Contains(l.Kind)))
+        foreach (var line in Lines.Where(l => Drawn.Contains(l.Kind)))
         {
             var id = line.Words[0];
             string? drawn = solution.Entities.FirstOrDefault(e => e.Id == id) switch
@@ -517,6 +526,7 @@ public sealed partial class Drawing
 
     private static int Arity(string kind) => kind switch
     {
+        SketchReferences.Kind => 1,
         "point" => 2,
         "line" or "circle" => 3,
         "arc" => 4,
@@ -560,7 +570,7 @@ public sealed partial class Drawing
             radius = r.Number;
         }
 
-        var needed = line.Kind switch { "point" => 1, "line" => 2, "circle" => 1, "arc" => 3, _ => points.Count };
+        var needed = line.Kind switch { "point" => 1, "line" => 2, "circle" => 1, "arc" => 3, SketchReferences.Kind => 0, _ => points.Count };
         return points.Count != needed ? (null, $"{line.Kind} needs {needed} point{(needed == 1 ? "" : "s")}, as in: {Example(line.Kind)}.") : (new Parsed(points, radius), null);
     }
 
@@ -572,6 +582,7 @@ public sealed partial class Drawing
         "line" => "line bottom (0, 0) (40, 0)",
         "circle" => "circle hole (20, 10) 4",
         "arc" => "arc end (40, 10) (40, 0) (40, 20)",
+        SketchReferences.Kind => "reference edge1",
         "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = 10 mm",
         "angle" => "angle bottom side = 30°",
         "arc-angle" => "arc-angle end = 180°",
@@ -602,7 +613,8 @@ public sealed partial class Drawing
     /// solved, and faces made of the curves that aren't construction. Only for a drawing that builds and has no points:
     /// one that has is written as <see cref="CSharpSolved"/> held in a local, then <see cref="CSharpWithPoints"/>.
     /// </summary>
-    public string CSharp(Func<string, string> node, string indent) => $"MakeRegions({Edges(CSharpSolved(node, indent))}).Value";
+    public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null) =>
+        $"MakeRegions({Edges(CSharpSolved(node, indent, reference))}).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
@@ -619,8 +631,10 @@ public sealed partial class Drawing
             : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
-    /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>.</summary>
-    public string CSharpSolved(Func<string, string> node, string indent)
+    /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A reference is
+    /// written as Kerf's <c>Project</c> of the edge <paramref name="reference"/> gives for its id, in the sketch's own
+    /// coordinates.</summary>
+    public string CSharpSolved(Func<string, string> node, string indent, Func<string, string>? reference = null)
     {
         static string N(double x)
         {
@@ -646,6 +660,8 @@ public sealed partial class Drawing
             {
                 call = line.Kind switch
                 {
+                    // An edge of the model, in the sketch's own coordinates, projected by Kerf as the evaluator projects it.
+                    SketchReferences.Kind => $".Project({Q(w[0])}, {(reference ?? throw new InvalidOperationException("A sketch with a reference is written with its edges."))(w[0])})",
                     "point" => $".Point({Q(w[0])}, {P(w[1])})",
                     "line" => $".Line({Q(w[0])}, {P(w[1])}, {P(w[2])})",
                     "circle" => $".Circle({Q(w[0])}, {P(w[1])}, {N(Literal(w[2])!.Number)})",
