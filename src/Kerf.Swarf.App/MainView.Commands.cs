@@ -140,8 +140,12 @@ public sealed partial class MainView
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
-            new("Delete the node", "Edit", Icons.Trash2, () => Ui.Observe(DeleteAsync()), "Delete",
-                Description: "A node nothing uses goes at once. One that others use is asked about first: they are handed what it worked on, or their inputs are left missing."),
+            // In sketch mode Delete deletes what's selected in the sketch, never the node: the palette's entry is the key's.
+            state.Sketching is null
+                ? new("Delete the node", "Edit", Icons.Trash2, () => Ui.Observe(DeleteAsync()), "Delete",
+                    Description: "A node nothing uses goes at once. One that others use is asked about first: they are handed what it worked on, or their inputs are left missing.")
+                : new("Delete what's selected in the sketch", "Sketch", Icons.Trash2, () => Ui.Observe(SketchDeleteAsync()), "Delete",
+                    Description: "What's selected in the sketch (a point takes its line or curve, with what holds it), or the sketch's Number selected in the graph. Where something else uses it, you're asked first."),
             new("Duplicate the node", "Edit", Icons.Layers2, () => { if (selected is { } id) Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)); },
                 "Ctrl+D",
                 Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node."),
@@ -360,6 +364,8 @@ public sealed partial class MainView
     /// A key pressed anywhere in the window, seen before the focused control sees it (C15, whose keys are whose). In this
     /// order, each owner taking the key only if every one before it left it:
     /// <list type="number">
+    /// <item>the banner: Esc answers a question about the document Cancel, wherever the focus is, and with the focus in the
+    /// banner answers its question or dismisses its message;</item>
     /// <item>a drag in the graph: Esc cancels it, wherever the focus is, as the pointer is held in it;</item>
     /// <item>the box sketch mode's typing goes into, which takes a few keys a text box wouldn't (ModelView.EntryKey);</item>
     /// <item>the focused control, for every key it has a use for, and for the node's keys wherever the focus isn't
@@ -373,6 +379,14 @@ public sealed partial class MainView
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
+        // Esc answers a question about the document Cancel, wherever the focus is, or deals with the banner the focus is
+        // in, before any other owner of Esc.
+        if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && BannerEscape())
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && _graph.Dragging)
         {
             _graph.CancelDrag();

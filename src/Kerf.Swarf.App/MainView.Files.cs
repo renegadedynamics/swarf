@@ -44,7 +44,7 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        }, unprompted: false); // New, Open, a file opened from the system: the maker's choice
+        }, unprompted: false, () => Answer(false)); // New, Open, a file opened from the system: the maker's choice
         return answer.Task;
     }
 
@@ -150,7 +150,11 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
-        }, unprompted: true); // the file changed outside Swarf
+        }, unprompted: true, () =>
+        {
+            Dealt(asked);
+            _onDisk = text; // Esc keeps the maker's, the safe answer
+        }); // the file changed outside Swarf
     }
 
     public async Task NewAsync()

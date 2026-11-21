@@ -340,7 +340,7 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, discard, cancel } } },
-        }, unprompted: false); // the maker is closing the window
+        }, unprompted: false, () => Answer("cancel")); // the maker is closing the window
 
         switch (await answer.Task)
         {

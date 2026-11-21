@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 
 namespace Kerf.Swarf.Theme;
 
 // Whose keys are whose (C15): the one rule, and its table of kinds. It handles no key itself, so the keys page's check
-// of what the handlers act on passes over this file (tools/Kerf.Swarf.Docs/Keys.cs), and prints its table instead.
+// of what the handlers act on passes over this file (tools/Kerf.Swarf.Docs/Keys.cs) by its mark, and prints its table
+// instead; a handler added here would fail the guide's build. keys-page: sorts keys, handles none.
 
 /// <summary>What a kind of control does with keys itself (<see cref="Ui.Kinds"/>): the window's keys it keeps from the
 /// window's shortcuts (<see cref="Ui.Keeps(object?, KeyEventArgs)"/>), as well as the node's keys, which every control of
@@ -77,27 +79,58 @@ public static partial class Ui
     public static IReadOnlyList<ControlKeys> Kinds { get; } =
     [
         new("Nothing: you've clicked an empty part of the window", "nothing", true, f => f is null or TopLevel, _ => KeyUse.None),
+        // Before every kind below, as a banner holds buttons, checkboxes and text of every kind: what its control keeps,
+        // and the arrows, which move among its controls; never the node's keys, as a question about one node, or a fault,
+        // is no place to act on the node selected (the review of the fix, 21 November 2026).
+        new("Anything in a banner: a question, a fault, a message, what an edit changed", "what that control keeps, and the arrows, which move among the banner's controls; **Esc** answers a question Cancel or dismisses a message (see above)",
+            false, InBanner, f => KindOf(f, banner: false).Uses(f) | KeyUse.Moving),
         new("The graph, the view, a row of the problems list", "nothing in the graph and the view; in the problems list, the arrows, **Enter**, **Space** and **Esc**",
             true, f => f is AvaloniaObject o && o.GetValue(AboutTheNodeProperty), f => ((AvaloniaObject)f!).GetValue(UsesProperty)),
-        new("A box you type in: the inspector's boxes, the palette's search, the chat's box, a name, a dimension's value",
+        new("A box you type in: the inspector's boxes, the palette's search, the chat's box, a name, a dimension's value, a number box and its step buttons",
             "every key but **Ctrl+K**, **Ctrl+N**, **Ctrl+O**, **Ctrl+S**, **Ctrl+Shift+S** and **F1**", false,
-            f => f is TextBox or NumericUpDown or AutoCompleteBox, _ => KeyUse.Everything),
-        new("A choice's open list, or any list", "the arrows, **Enter**, **Space**, **Esc**, and letters to find a choice", false,
+            f => f is TextBox or NumericUpDown or AutoCompleteBox or ButtonSpinner or RepeatButton, _ => KeyUse.Everything),
+        new("A choice's open list", "the arrows, **Enter**, **Space**, **Esc**, and letters to find a choice", false,
             f => f is ListBoxItem or ListBox or TreeViewItem or TreeView, _ => KeyUse.Moving | KeyUse.Press | KeyUse.Escape | KeyUse.Finding),
         new("A choice: a combo box", "the arrows, **Enter** and **Space** (which open it), letters to find a choice, and **Esc** while it's open", false,
             f => f is ComboBox, f => KeyUse.Moving | KeyUse.Press | (((ComboBox)f!).IsDropDownOpen ? KeyUse.Escape : KeyUse.None) |
                                      (((ComboBox)f!).IsTextSearchEnabled ? KeyUse.Finding : KeyUse.None)),
-        new("A slider", "the arrows, **Home** and **End**", false, f => f is Slider, _ => KeyUse.Moving),
+        new("A slider", "the arrows, **Home**, **End**, **Page Up** and **Page Down**", false, f => f is Slider, _ => KeyUse.Moving),
         new("A checkbox, a radio button, a toggle", "**Space** and **Enter**, which tick it", false, f => f is ToggleButton or ToggleSwitch, _ => KeyUse.Press),
-        new("A button", "**Space** and **Enter**, which press it", true, f => f is Button b && b.GetType() == typeof(Button), _ => KeyUse.Press),
+        // A divider holds nothing the node's keys could mean, as a push button doesn't; it resizes with the arrows.
+        new("A divider between panes, after dragging it", "the arrows, which move it", true, f => f is GridSplitter, _ => KeyUse.Moving),
+        new("A button anywhere but a banner: the toolbar's, a panel's, the inspector's", "**Space** and **Enter**, which press it", true,
+            f => f is Button b && b.GetType() == typeof(Button), _ => KeyUse.Press),
         new("Text you can select: an error, to copy into a report", "nothing more", false, f => f is SelectableTextBlock, _ => KeyUse.None),
     ];
 
-    /// <summary>What the rule does with a kind it doesn't know: keeps every key but the window's chords.</summary>
-    public static ControlKeys Unknown { get; } = new("Anything else", "every key but the window's chords", false, _ => true, _ => KeyUse.Everything);
+    /// <summary>Marks a banner (a question, a fault, a message, what an edit changed): nothing in it gives the node its keys
+    /// (<see cref="Kinds"/>), and the arrows move among its controls.</summary>
+    public static readonly AttachedProperty<bool> BannerProperty = AvaloniaProperty.RegisterAttached<InputElement, bool>("Banner", typeof(Ui));
+
+    /// <summary>Marks <paramref name="control"/> as a banner (<see cref="BannerProperty"/>), its arrows moving the focus
+    /// among its controls.</summary>
+    public static T Banner<T>(this T control) where T : InputElement
+    {
+        control.SetValue(BannerProperty, true);
+        XYFocus.SetNavigationModes(control, XYFocusNavigationModes.Keyboard);
+        return control;
+    }
+
+    /// <summary>Whether <paramref name="focused"/> is in a banner (<see cref="Banner{T}"/>).</summary>
+    public static bool InBanner(object? focused) =>
+        focused is Visual v && v.GetSelfAndVisualAncestors().Any(a => a.GetValue(BannerProperty));
+
+    // The kind, by the table, passing over the banner's row where that is what's asked for (what a control in a banner keeps).
+    private static ControlKeys KindOf(object? focused, bool banner) =>
+        Kinds.Skip(banner ? 0 : 2).FirstOrDefault(k => k.Is(focused)) ?? Unknown;
+
+    /// <summary>What the rule does with a kind it doesn't know: keeps every key but the window's chords. A test walks every
+    /// view the app shows and fails on any control that can take the focus and comes to this (WhoseKeysUiTests), so it is
+    /// a last resort no one should meet.</summary>
+    public static ControlKeys Unknown { get; } = new("Anything else (a test keeps there from being any)", "every key but the window's chords", false, _ => true, _ => KeyUse.Everything);
 
     /// <summary>The kind of control <paramref name="focused"/> is (<see cref="Kinds"/>).</summary>
-    public static ControlKeys KindOf(object? focused) => Kinds.FirstOrDefault(k => k.Is(focused)) ?? Unknown;
+    public static ControlKeys KindOf(object? focused) => KindOf(focused, banner: true);
 
     /// <summary>
     /// The node's keys: those that act on the selected node or move which node is selected (in sketch mode, on what's

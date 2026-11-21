@@ -76,7 +76,7 @@ public sealed partial class MainView
                 new StackPanel { Spacing = Tokens.SpaceS, Children = { text, report, details } },
             },
         };
-        said = Say(new BannerMessage(words, content, Waits: true));
+        said = Say(new BannerMessage(words, content, Waits: true) { Escape = () => Dealt(said) });
     }
 
     /// <summary>

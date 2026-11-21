@@ -22,7 +22,63 @@ public sealed partial class MainView
     /// a click that waits behind an error did nothing. It's shown at once, and what it displaces waits at the front, to
     /// come back when the question is answered.
     /// </summary>
-    private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false);
+    private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false)
+    {
+        /// <summary>What Esc does to it: a question answered Cancel, its safe answer; an offer answered Later; a message
+        /// dismissed. Null where Esc can't deal with it.</summary>
+        public Action? Escape { get; init; }
+
+        /// <summary>Whether it's a question about the document the maker has just asked for (a delete, a move, discarding
+        /// changes): while it's shown, nothing else changes the document (<see cref="AQuestionWaits"/>).</summary>
+        public bool Holds { get; init; }
+
+        /// <summary>Its line saying the question must be answered first, shown when an edit was held back behind it.</summary>
+        public TextBlock? First { get; init; }
+    }
+
+    /// <summary>
+    /// Whether a question about the document is waiting for its answer, shown in the banner: then no command changes the
+    /// document behind it (AppStore.HoldsTheDocument), and nothing that would ask a question of its own (a delete, a move) is begun.
+    /// What was held back isn't done, and the question says to answer it first: nothing is lost or done twice, and the
+    /// maker never ends with a node deleted while the banner still asks about another (the review of the keys fix).
+    /// </summary>
+    internal bool AQuestionWaits => _banner.IsVisible && _bannerShown is { Holds: true };
+
+    /// <summary>Something that would have changed the document was held back behind the question: the question says so.</summary>
+    private void HeldBack()
+    {
+        if (_bannerShown?.First is { } first)
+        {
+            first.IsVisible = true;
+        }
+    }
+
+    /// <summary>
+    /// Esc for the banner, before any other owner of Esc: a question about the document is answered Cancel, wherever the
+    /// focus is; with the focus in the banner, a question or an offer is answered Cancel (or Later) and a message is
+    /// dismissed. A second Esc goes on to the next owner. False where Esc isn't the banner's.
+    /// </summary>
+    private bool BannerEscape()
+    {
+        if (!_banner.IsVisible || _bannerShown is not { Escape: { } escape } shown || !(shown.Holds || _banner.IsKeyboardFocusWithin))
+        {
+            return false;
+        }
+
+        escape();
+        return true;
+    }
+
+    // The line a question shows when something was held back behind it.
+    private static TextBlock FirstLine()
+    {
+        var first = Ui.Text("Answer this question first: nothing else was changed while it waits.", Tokens.TextSmall, Tokens.Warning);
+        first.TextWrapping = TextWrapping.Wrap;
+        first.TextTrimming = TextTrimming.None;
+        first.IsVisible = false;
+        first.Name = "BannerFirst";
+        return first;
+    }
 
     private BannerMessage? _bannerShown;
     private readonly List<BannerMessage> _bannerWaiting = [];
@@ -148,7 +204,14 @@ public sealed partial class MainView
         });
         notNow.Name = $"Offer.{name}.Later";
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Margin = new Thickness(0, Tokens.SpaceS, 0, 0), Children = { go, notNow } };
-        said = Ask(message, new StackPanel { Children = { text, buttons } }, unprompted: true);
+        said = Say(new BannerMessage(message, new StackPanel { Children = { text, buttons } }, Waits: true, Question: true)
+        {
+            Escape = () =>
+            {
+                Dealt(said);
+                later?.Invoke();
+            },
+        });
     }
 
     /// <summary>Shows a message in the banner. An error waits its turn, as does a warning said with
@@ -188,7 +251,14 @@ public sealed partial class MainView
                 body,
             },
         };
-        said = Say(new BannerMessage(message, content, waits ?? error));
+        said = Say(new BannerMessage(message, content, waits ?? error)
+        {
+            Escape = () =>
+            {
+                Dealt(said);
+                dismissed?.Invoke();
+            },
+        });
     }
 
     /// <summary>
@@ -250,9 +320,17 @@ public sealed partial class MainView
 
     /// <summary>A question or an offer. One Swarf asks by itself (<paramref name="unprompted"/>: at start, or because
     /// something changed outside it) waits its turn; one the maker's action has just asked for is shown at once (see
-    /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with.</summary>
-    private BannerMessage Ask(string text, Control content, bool unprompted) =>
-        Say(new BannerMessage(text, content, Waits: true, Question: true, Now: !unprompted));
+    /// <see cref="BannerMessage"/>). What the banner keeps for it, so its answer can say it's dealt with. One the maker
+    /// asked for holds the document while it waits (<see cref="AQuestionWaits"/>); <paramref name="escape"/> is its safe answer,
+    /// which Esc gives.</summary>
+    private BannerMessage Ask(string text, Control content, bool unprompted, Action escape)
+    {
+        var first = FirstLine();
+        return Say(new BannerMessage(text, new StackPanel { Spacing = Tokens.SpaceS, Children = { content, first } }, Waits: true, Question: true, Now: !unprompted)
+        {
+            Escape = escape, Holds = !unprompted, First = first,
+        });
+    }
 
     /// <summary>Takes a message out of the banner if it's still there, shown or waiting (it was true when said, and no
     /// longer is); anything else is left.</summary>
@@ -288,11 +366,15 @@ public sealed partial class MainView
         text.Name = "BannerText";
         var ok = Ui.Button(yes, () => Answer(true), accent: true);
         ok.Name = "BannerYes";
-        asked = Ask(question, new StackPanel
+        var first = FirstLine();
+        asked = Say(new BannerMessage(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
-            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button(no, () => Answer(false)).Also(b => b.Name = "BannerNo") } } },
-        }, unprompted);
+            Children = { text, first, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, Ui.Button(no, () => Answer(false)).Also(b => b.Name = "BannerNo") } } },
+        }, Waits: true, Question: true, Now: !unprompted)
+        {
+            Escape = () => Answer(false), Holds = !unprompted, First = first,
+        });
         return answer.Task;
     }
 
@@ -436,6 +518,12 @@ public sealed partial class MainView
     /// <param name="apply">The removal.</param>
     public async Task AskThenApplyAsync(Func<AppState, Deletion?> plan, Func<AppState, AppState> apply)
     {
+        if (AQuestionWaits)
+        {
+            HeldBack(); // a question already waits: this one isn't asked over it, nor the removal made behind it
+            return;
+        }
+
         string? agreed = null;
         while (plan(Store.State) is { } now)
         {
@@ -453,7 +541,7 @@ public sealed partial class MainView
             }
 
             _askedDelete = asked;
-            Store.Dispatch(apply);
+            Store.Unheld(() => Store.Dispatch(apply)); // the answer's own edit, whatever is shown by then
             _askedDelete = false;
             return;
         }
@@ -476,6 +564,12 @@ public sealed partial class MainView
     /// </summary>
     private async Task ApplyMoveAsync(Func<AppState, MoveOutcome> move)
     {
+        if (AQuestionWaits)
+        {
+            HeldBack();
+            return;
+        }
+
         string? agreed = null;
         while (true)
         {
@@ -501,7 +595,7 @@ public sealed partial class MainView
             }
 
             _askedDelete = asked;
-            Store.Dispatch(s => ReferenceEquals(s, at) ? outcome.State : move(s).State);
+            Store.Unheld(() => Store.Dispatch(s => ReferenceEquals(s, at) ? outcome.State : move(s).State));
             _askedDelete = false;
             if (outcome.Note is { } note)
             {
@@ -605,11 +699,16 @@ public sealed partial class MainView
         ok.Name = "BannerYes";
         var cancel = Ui.Button("Cancel", () => Answer(false));
         cancel.Name = "BannerNo";
-        asked = Ask(question, new StackPanel
+        var first = FirstLine();
+        // A delete, move or splice the maker has just chosen: shown at once, and holding the document until it's answered.
+        asked = Say(new BannerMessage(question, new StackPanel
         {
             Spacing = Tokens.SpaceS,
-            Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, cancel, again } } },
-        }, unprompted: false); // a delete, move or splice the maker has just chosen
+            Children = { text, first, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { ok, cancel, again } } },
+        }, Waits: true, Question: true, Now: true)
+        {
+            Escape = () => Answer(false), Holds = true, First = first,
+        });
         return await answer.Task;
     }
 
