@@ -178,8 +178,11 @@ public sealed class SketchTakesTests
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(old));
         Assert.Contains("{\"sketch\": \"origin\"} now", refused.Message, StringComparison.Ordinal);
 
-        // The sketch's own axes aren't in this version's files; nor is anything else by that word, or another field beside it.
-        Assert.Contains("the only one is \"origin\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"x\"}", StringComparison.Ordinal))).Message,
+        // The sketch's own axes (F9b) are an axis of an operation that takes a sketch, never anything in a sketch, which takes
+        // none; nothing else is by that word, and no other field goes beside it.
+        Assert.Contains("it names the sketch's horizontal, which only an axis of an operation that takes a sketch",
+            Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"x\"}", StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        Assert.Contains("not \"middle\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"middle\"}", StringComparison.Ordinal))).Message,
             StringComparison.Ordinal);
         Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"origin\", \"node\": \"a\"}", StringComparison.Ordinal)));
 

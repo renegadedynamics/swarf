@@ -538,6 +538,13 @@ public static partial class BuiltIn
             return $"{start}: {string.Join(" or ", beside)}, which {(beside.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side.";
         }
 
+        // None the sketch lies beside yet (a circle about its origin): the first of its own that it isn't now, which will
+        // do once the sketch is moved to one side.
+        if (own.FirstOrDefault(o => !Planes.SameLine(o.Axis, current)) is { Words: { } next })
+        {
+            return $"{start}: {next}, which lies in the sketch's plane, once the sketch is to one side of it.";
+        }
+
         return $"{start}: one in the sketch's plane that the sketch lies to one side of, such as a straight edge or an axis node.";
     }
 }
