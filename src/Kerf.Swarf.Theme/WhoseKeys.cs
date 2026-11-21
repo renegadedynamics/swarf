@@ -44,7 +44,9 @@ public enum KeyUse
 /// where the focus is about the node, nowhere, or on a plain push button, which holds nothing they could mean.</param>
 /// <param name="Is">Whether a focused element is of this kind.</param>
 /// <param name="Uses">The window's keys it keeps, for the element focused.</param>
-public sealed record ControlKeys(string Name, string Keeps, bool NodeKeys, Func<object?, bool> Is, Func<object?, KeyUse> Uses);
+/// <param name="Around">Whether it is a place holding controls of other kinds (a banner, the bodies list), whose own kind
+/// says what each keeps there (<see cref="Ui.OwnKindOf"/>).</param>
+public sealed record ControlKeys(string Name, string Keeps, bool NodeKeys, Func<object?, bool> Is, Func<object?, KeyUse> Uses, bool Around = false);
 
 public static partial class Ui
 {
@@ -83,7 +85,11 @@ public static partial class Ui
         // and the arrows, which move among its controls; never the node's keys, as a question about one node, or a fault,
         // is no place to act on the node selected (the review of the fix, 21 November 2026).
         new("Anything in a banner: a question, a fault, a message, what an edit changed", "what that control keeps, and the arrows, which move among the banner's controls; **Esc** answers a question Cancel or dismisses a message (see above)",
-            false, InBanner, f => KindOf(f, banner: false).Uses(f) | KeyUse.Moving),
+            false, InBanner, f => KindOf(f, banner: false).Uses(f) | KeyUse.Moving, Around: true),
+        // The view's own controls in the sidebar, about what the view shows and not about the node: hiding a body is no
+        // reason for Delete to act on the node selected.
+        new("The view's own controls in the sidebar: the bodies list's eyes", "what that control keeps, and the arrows, which move among them",
+            false, InViewOnly, f => KindOf(f, banner: false).Uses(f) | KeyUse.Moving, Around: true),
         new("The graph, the view, a row of the problems list", "nothing in the graph and the view; in the problems list, the arrows, **Enter**, **Space** and **Esc**",
             true, f => f is AvaloniaObject o && o.GetValue(AboutTheNodeProperty), f => ((AvaloniaObject)f!).GetValue(UsesProperty)),
         new("A box you type in: the inspector's boxes, the palette's search, the chat's box, a name, a dimension's value, a number box and its step buttons",
@@ -116,16 +122,33 @@ public static partial class Ui
         return control;
     }
 
+    /// <summary>Marks a place in the sidebar whose controls are about what the view shows, not about the node (the bodies
+    /// list): nothing in it gives the node its keys (<see cref="Kinds"/>), and the arrows move among its controls.</summary>
+    public static readonly AttachedProperty<bool> ViewOnlyProperty = AvaloniaProperty.RegisterAttached<InputElement, bool>("ViewOnly", typeof(Ui));
+
+    /// <summary>Marks <paramref name="control"/> as about the view only (<see cref="ViewOnlyProperty"/>).</summary>
+    public static T ViewOnly<T>(this T control) where T : InputElement
+    {
+        control.SetValue(ViewOnlyProperty, true);
+        XYFocus.SetNavigationModes(control, XYFocusNavigationModes.Keyboard);
+        return control;
+    }
+
+    /// <summary>Whether <paramref name="focused"/> is in a place about the view only (<see cref="ViewOnly{T}"/>).</summary>
+    public static bool InViewOnly(object? focused) =>
+        focused is Visual v && v.GetSelfAndVisualAncestors().Any(a => a.GetValue(ViewOnlyProperty));
+
     /// <summary>Whether <paramref name="focused"/> is in a banner (<see cref="Banner{T}"/>).</summary>
     public static bool InBanner(object? focused) =>
         focused is Visual v && v.GetSelfAndVisualAncestors().Any(a => a.GetValue(BannerProperty));
 
-    /// <summary>The kind <paramref name="focused"/> is of itself, passing over the banner's row: what it keeps in a banner.</summary>
+    /// <summary>The kind <paramref name="focused"/> is of itself, passing over the rows of places (a banner, the bodies
+    /// list): what it keeps there.</summary>
     public static ControlKeys OwnKindOf(object? focused) => KindOf(focused, banner: false);
 
     // The kind, by the table, passing over the banner's row where that is what's asked for (what a control in a banner keeps).
     private static ControlKeys KindOf(object? focused, bool banner) =>
-        Kinds.Where((_, i) => banner || i != 1).FirstOrDefault(k => k.Is(focused)) ?? Unknown;
+        Kinds.Where(k => banner || !k.Around).FirstOrDefault(k => k.Is(focused)) ?? Unknown;
 
     /// <summary>What the rule does with a kind it doesn't know: keeps every key but the window's chords. A test walks every
     /// view the app shows and fails on any control that can take the focus and comes to this (WhoseKeysUiTests), so it is

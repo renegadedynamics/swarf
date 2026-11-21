@@ -1993,6 +1993,14 @@ written inline in an argument.
     window is the exception, as settled with the banner's queue: its question is shown at once and the one it displaces
     waits to be answered after it (kept true meanwhile). A question not about the document's graph (an offer, a missing
     recent file) is left alone.
+    *Changed* (the third check, 21 November 2026): once a question has been asked, its action is made only on a yes to
+    words that were showing: where its words went stale and the graph then needs no question (several edits in one turn,
+    as an assistant makes), it is withdrawn, never made. The discard and close questions are kept true of the document's
+    being saved too: saved while one waits, the flow goes ahead as it does for a saved document (New makes the new graph,
+    the window closes), as nothing can be lost by it and it is what the maker asked for. A withdrawal's line is shown when
+    it happens, in front of a message that waits, and let go when the next thing is said or asked: one at a time, never
+    queued behind a later question (where a question is showing, it isn't hidden by the line). The bodies list's eyes
+    are about the view, not the node (`Ui.ViewOnly`): the node's keys do nothing there.
   - **A sketch's node is called one way, wherever it's said** (`SketchNodes.Called`, which `Tree.Label` and the
     sketch's own problems use): by its name; an unnamed shape as its drawing writes it; a dimension by what it measures
     ("the length of left", "the distance between a and b"); a constraint by what it holds ("the horizontal constraint on

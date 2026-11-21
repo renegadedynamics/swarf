@@ -252,7 +252,9 @@ public static class Keys
                     "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V** and **Ctrl+D**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
                     "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
-                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf.\n\n" +
+                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +
+                    "and figures (such as **G** and **A**) change only what the view shows, so they act with the focus on a " +
+                    "button in a banner or an eye in the bodies list too.\n\n" +
                     "**Esc** goes first to a question in the banner, wherever you are (it answers Cancel), or to a message " +
                     "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
                     "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +

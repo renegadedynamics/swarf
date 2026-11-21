@@ -76,7 +76,7 @@ public sealed partial class ModelView
         {
             Name = "BodiesPanel", IsVisible = false,
             Child = new StackPanel { Spacing = Tokens.SpaceXs, Children = { Ui.Label("Bodies"), _bodiesList, _bodiesNote } },
-        };
+        }.ViewOnly(); // about what the view shows: the node's keys do nothing here (Ui.Kinds)
     }
 
     /// <summary>Turns the rest of the model on or off (G).</summary>

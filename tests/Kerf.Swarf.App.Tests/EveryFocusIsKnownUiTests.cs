@@ -43,7 +43,7 @@ public sealed class EveryFocusIsKnownUiTests
         foreach (var c in window.GetVisualDescendants().OfType<InputElement>().Where(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled))
         {
             // In a banner, the banner's row comes first; the control's own kind is what it keeps there, so it must be known too.
-            if (ReferenceEquals(Ui.KindOf(c), Ui.Unknown) || Ui.InBanner(c) && ReferenceEquals(Ui.OwnKindOf(c), Ui.Unknown))
+            if (ReferenceEquals(Ui.KindOf(c), Ui.Unknown) || (Ui.InBanner(c) || Ui.InViewOnly(c)) && ReferenceEquals(Ui.OwnKindOf(c), Ui.Unknown))
             {
                 Unknown.Add($"{c.GetType().Name}{(c is Control { Name: { Length: > 0 } name } ? $" {name}" : "")} ({where})");
             }
