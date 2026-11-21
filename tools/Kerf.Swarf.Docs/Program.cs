@@ -260,6 +260,8 @@ public static class Reference
         return p switch
         {
             { Default: { } value } => p.Shown(value),
+            // One of the sketch's own axes (D10): a Revolve's Axis, which follows its sketch onto any plane.
+            { DefaultFrame: { } frame } => $"{frame.Words} (its plane's {(frame.Part == Core.Graphs.SketchFrame.VerticalName ? "Y" : "X")}, through its origin)",
             // An Edges or a Faces node holds its own selector, never another node's selection.
             _ when BuiltIn.IsSelectorNode(op.Id) && Chain.IsSelection(p.Kind) => $"a selector of {of}, with no {what} chosen yet",
             { Lead: true } when Chain.IsSelection(p.Kind) =>

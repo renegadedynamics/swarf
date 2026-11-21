@@ -440,7 +440,10 @@ public static partial class BuiltIn
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("shape"), i.Number("distance"))),
+        // Grown where it lies, so its own plane is the sketch's (D10): a Revolve after it turns about its own vertical.
+        Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("shape"), i.Number("distance"))) is var made && made is SketchValue grown
+            ? grown with { Frame = (i["shape"] as SketchValue)?.Frame }
+            : made,
         Export = e => $"Offset({e["shape"]}, {e["distance"]}).Value",
     };
 }

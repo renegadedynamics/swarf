@@ -736,6 +736,8 @@ public sealed class Evaluator
             var values = new Value[operation.Parameters.Count];
             var pending = new Task<Value>[operation.Parameters.Count];
             var sources = new string[operation.Parameters.Count];
+            // An axis that is one of the sketch's own (D10: a Revolve's vertical), worked out once that sketch is known.
+            var own = new SketchFrame?[operation.Parameters.Count];
             for (var p = 0; p < operation.Parameters.Count; p++)
             {
                 var parameter = operation.Parameters[p];
@@ -748,14 +750,14 @@ public sealed class Evaluator
 
                 if (!arguments.TryGetValue(parameter.Name, out var argument))
                 {
-                    if (parameter.Default is null && parameter.Optional)
+                    if (!parameter.HasDefault && parameter.Optional)
                     {
                         // Left out, and the operation does without (a flow node's From): no value, as one not used.
                         (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
                         continue;
                     }
 
-                    if (parameter.Default is null)
+                    if (parameter.DefaultArgument is not { } fallback)
                     {
                         return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}.")
                         {
@@ -763,7 +765,7 @@ public sealed class Evaluator
                         });
                     }
 
-                    argument = new Literal(parameter.Default);
+                    argument = fallback;
                 }
 
                 // What it used was deleted (D2): the node's own error, whatever the parameter would accept or fall back to.
@@ -772,12 +774,29 @@ public sealed class Evaluator
                     return ([], MissingInput(parameter, gone));
                 }
 
+                // One of the sketch's own axes, where this parameter takes them: of the sketch the node is given, which is
+                // worked out beside it, so it is resolved below, once that is known.
+                if (argument is SketchFrame { IsAxis: true } frame && parameter.SketchAxesOf is not null)
+                {
+                    own[p] = frame;
+                    (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
+                    continue;
+                }
+
                 (pending[p], sources[p]) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(within, parameter.Name));
             }
 
             for (var p = 0; p < pending.Length; p++)
             {
                 values[p] = await pending[p].ConfigureAwait(false);
+            }
+
+            for (var p = 0; p < own.Length; p++)
+            {
+                if (own[p] is { } frame)
+                {
+                    (values[p], sources[p]) = SketchAxis(operation, operation.Parameters[p], frame, values, sources);
+                }
             }
 
             for (var p = 0; p < values.Length; p++)
@@ -852,6 +871,36 @@ public sealed class Evaluator
             return (values, null);
         }
 
+        // One of a sketch's own axes (D10 of docs/format-4.md; a Revolve's Axis by default, its sketch's vertical): from the
+        // plane of the sketch the node is given, as it is now, so the axis follows the sketch onto another plane. A sketch
+        // with no plane of its own (moved, rotated, joined) has no vertical, and that is said, never another axis taken.
+        private static (Value Value, string Source) SketchAxis(Operation operation, Parameter parameter, SketchFrame frame, Value[] values, string[] sources)
+        {
+            var at = operation.Parameters.ToList().FindIndex(q => q.Name == parameter.SketchAxesOf);
+            var given = values[at];
+            if (given is ErrorValue)
+            {
+                return (given, sources[at]); // the sketch's own failure, said where the sketch is
+            }
+
+            var sketch = given is GroupValue { Shape: { } shape } ? shape : given;
+            if (sketch is SketchValue { Frame: { } plane })
+            {
+                return (new AxisValue(Planes.OwnAxis(plane, frame.Part)) { Said = frame.Words }, "");
+            }
+
+            var input = operation.Parameters[at].DisplayName;
+            var from = sources[at] is { Length: > 0 } named ? named : $"the {input}";
+            return sketch is SketchValue
+                ? (new ErrorValue(BuiltIn.NoSketchPlane, $"The {parameter.DisplayName} is {frame.Words}, and {from} is a sketch with no plane of its own " +
+                                                          "(moved, rotated or joined), so it has none.")
+                {
+                    Try = $"Choose another {parameter.DisplayName} in the inspector (X, Y or Z, an axis node, a straight edge or a round face), " +
+                          $"or give the {operation.DisplayName} a sketch drawn on the plane you want, or one placed there with Place.",
+                }, "")
+                : (new ErrorValue("swarf.wrong-argument", $"The {parameter.DisplayName} is {frame.Words}, and {from} isn't a sketch."), "");
+        }
+
         // A size the document's table hasn't a row for (D18): said, with where to find one. Never Swarf's own row read in
         // its place, which would make the file mean something else on a machine whose table differs.
         private ErrorValue MissingRow(Parameter parameter, TableKind table, string key) =>
@@ -905,6 +954,11 @@ public sealed class Evaluator
                     return (Select(selector, scope, index, path), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
+                case SketchFrame { IsAxis: true } axis:
+                    // A sketch's own axis where no sketch is taken to have one of (the check refuses it in a file; this is
+                    // for a graph made some other way): said, never resolved to some other axis (D10).
+                    return (Fail("swarf.sketch-axis", $"{parameter.DisplayName} is {axis.Words}, and only an axis of an operation that takes a sketch " +
+                                                      "(a Revolve's) can be one of a sketch's own.", $"Choose another {parameter.DisplayName} in the inspector."), "");
                 case SketchFrame:
                     // A sketch's origin is held to by its constraints in the solve, never worked out as a value (D11).
                     return (Fail("swarf.sketch-origin", $"{parameter.DisplayName} takes a value, and the sketch's origin is a point its constraints hold things to, not a value."), "");

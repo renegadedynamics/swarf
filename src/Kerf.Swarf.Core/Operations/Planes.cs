@@ -266,13 +266,6 @@ public static class Planes
         sketch.Frame is { ZDir: var n } && Math.Abs(Math.Abs(Dot(axis.Direction, n)) - 1) < Hair;
 
     /// <summary>
-    /// Whether an axis neither lies along a sketch's plane nor is square to it, so that turning the sketch about it turns
-    /// it at a slant, which no lathe section means. Unknown, where the sketch's plane isn't known: false.
-    /// </summary>
-    public static bool AtASlantTo(Axis axis, SketchValue sketch) =>
-        sketch.Frame is { ZDir: var n } && Math.Abs(Dot(axis.Direction, n)) is var c && c >= Hair && Math.Abs(c - 1) >= Hair;
-
-    /// <summary>
     /// Whether a sketch's faces cross an axis in its plane, so that turning them about it would pass the shape through
     /// itself: a shape can only be turned about an axis it lies to one side of. Judged on the faces alone (a point or an
     /// open curve beside them is never turned), each by its extent across the axis in the plane; touching the axis is
@@ -307,31 +300,31 @@ public static class Planes
     }
 
     /// <summary>
-    /// A sketch plane's own vertical, the line along its Y through its origin, as the standard axis it lies along and the
-    /// point it passes through (null where it passes through the model's origin): Y on XY, Z on XZ and YZ, Y through
-    /// (0, 0, 10) on a box's top face. Null where the plane's Y lies along none of X, Y and Z (a plane at a slant), which
-    /// no axis written in can say yet.
+    /// One of a sketch plane's own axes (D10 of docs/format-4.md; <see cref="Graphs.SketchFrame"/>): its vertical, the
+    /// line along its Y through its origin (<paramref name="part"/> <c>y</c>), or its horizontal, along its X (<c>x</c>),
+    /// pointing the plane's own way. Y on XY, Z on XZ and YZ, Y through (0, 0, 10) on a box's top face, and on a plane at
+    /// a slant the line up it: whatever plane the sketch is on, its vertical lies in it.
     /// </summary>
-    public static (string Key, Point3D? Through)? OwnVertical(Plane plane)
+    public static Axis OwnAxis(Plane plane, string part)
     {
-        foreach (var (key, standard) in AxisValue.Standard)
-        {
-            var d = standard.Direction;
-            if (Math.Abs(Math.Abs(Dot(plane.YDir, d)) - 1) < Hair)
-            {
-                // The point of the line nearest the model's origin, so the figures are the plane's offset alone.
-                var o = plane.Origin;
-                var t = o.X * d.X + o.Y * d.Y + o.Z * d.Z;
-                var q = new Point3D(Tidy(o.X - d.X * t), Tidy(o.Y - d.Y * t), Tidy(o.Z - d.Z * t));
-                return (key, Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z) < 1e-9 ? null : q);
-            }
-        }
-
-        return null;
+        var d = part == Graphs.SketchFrame.HorizontalName ? plane.XDir : plane.YDir;
+        return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
     }
 
-    // A figure to a millionth of a millimetre, so a frame's rounding (9.999999999) is written as the maker reads it.
-    private static double Tidy(double x) => Math.Round(x, 6) is var r && r == 0 ? 0 : r;
+    /// <summary>Whether two axes are one line, either way along it: an axis offered as another is no other.</summary>
+    public static bool SameLine(Axis a, Axis b)
+    {
+        if (Math.Abs(Math.Abs(Dot(a.Direction, b.Direction)) - 1) >= Hair)
+        {
+            return false;
+        }
+
+        // b's point, seen from a's: nothing of it off the line.
+        var (p, q, d) = (a.Position, b.Position, a.Direction);
+        var (x, y, z) = (q.X - p.X, q.Y - p.Y, q.Z - p.Z);
+        var t = x * d.X + y * d.Y + z * d.Z;
+        return Math.Sqrt(Math.Pow(x - d.X * t, 2) + Math.Pow(y - d.Y * t, 2) + Math.Pow(z - d.Z * t, 2)) < 1e-6;
+    }
 
     private static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
@@ -496,6 +489,14 @@ public static class Planes
 
             /// <summary>An axis moved to pass through a point.</summary>
             private static Axis AxisThrough(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));
+
+            /// <summary>A sketch's own axis, from the plane it is drawn on: its vertical (the plane's Y through its
+            /// origin) or its horizontal (X), so it follows the sketch onto any plane.</summary>
+            private static Axis SketchAxis(Plane plane, bool vertical)
+            {
+                var d = vertical ? plane.YDir : plane.XDir;
+                return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
+            }
 
         """;
 }

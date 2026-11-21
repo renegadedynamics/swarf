@@ -126,6 +126,43 @@ public sealed class PlaneEditorUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_revolves_axis_offers_the_sketchs_own_first_and_says_where_each_is_now()
+    {
+        // F9b (D10): the sketch's vertical, a new Revolve's, and its horizontal head the list, by the words the messages
+        // use; the words under the input say which line each is now. A fixed axis is chosen as before.
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, Core.Operations.Flow.Sketch));
+        await Settle(view);
+        var sketch = view.Store.State.Graph.Nodes[^1].Id;
+        view.Store.Dispatch(s => Commands.SetArgument(s, sketch, "plane", new Literal(PlaneValue.Named("XZ")!), registry));
+        view.Store.Dispatch(s => Commands.AddNode(s with { Sketching = null, Selected = sketch }, registry, "op.revolve"));
+        await Settle(view);
+        Assert.Same(SketchFrame.Vertical, Argument(view, "axis"));
+        Assert.Equal("the sketch's vertical: Z", Find<TextBlock>(view, "Words.axis").Text);
+        var source = Find<ComboBox>(view, "Source.axis");
+        Assert.Equal(["The sketch's vertical", "The sketch's horizontal", "X", "Y", "Z", "An edge or a round face, picked in the view"],
+            source.Items.Take(6).Select(i => i!.ToString()));
+        Assert.Equal("The sketch's vertical", source.SelectedItem!.ToString());
+
+        source.SelectedItem = source.Items.First(i => i!.ToString() == "The sketch's horizontal");
+        await Settle(view);
+        Assert.Same(SketchFrame.Horizontal, Argument(view, "axis"));
+        Assert.Equal("the sketch's horizontal: X", Find<TextBlock>(view, "Words.axis").Text);
+
+        // Its sketch put on YZ, the same choice is now YZ's horizontal, Y: it went with the sketch.
+        view.Store.Dispatch(s => Commands.SetArgument(s, sketch, "plane", new Literal(PlaneValue.Named("YZ")!), registry));
+        await Settle(view);
+        Assert.Equal("the sketch's horizontal: Y", Find<TextBlock>(view, "Words.axis").Text);
+
+        source = Find<ComboBox>(view, "Source.axis");
+        source.SelectedItem = source.Items.First(i => i!.ToString() == "Z");
+        await Settle(view);
+        Assert.Equal(new Literal(AxisValue.Named("Z")!), Argument(view, "axis"));
+        Assert.Equal("Z", Find<TextBlock>(view, "Words.axis").Text);
+    }
+
+    [AvaloniaFact]
     public async Task An_axis_is_chosen_from_the_list_and_offers_an_edge_or_a_round_face()
     {
         var (_, view) = Open();

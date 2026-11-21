@@ -67,7 +67,9 @@ public static class OperationPictures
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
             s = Add(s, r, "op.move", ("by", Literals.Vector(15, 0, 0)));
             s = Add(s, r, "sketch.place", ("plane", new Literal(PlaneValue.Named("XZ")!)));
-            return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
+            // A sketch moved keeps no plane of its own, so neither does its Place, and it has no vertical to turn about
+            // (D10): Z, which it was moved beside, is given, the picture it always was.
+            return Add(s, r, "op.revolve", ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
         ["op.hole"] = r =>
         {

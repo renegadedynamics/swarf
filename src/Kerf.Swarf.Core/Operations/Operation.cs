@@ -118,11 +118,27 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool StartsThroughMiddle { get; init; }
 
     /// <summary>
-    /// For an axis a sketch is turned about (a revolve's): a new node starts with the vertical of the plane of the sketch
-    /// its lead gives, its Y through its origin, where that sketch is known (<see cref="Planes.OwnVertical"/>). Left as the
-    /// default, Z, a sketch on XY (a new sketch's plane) turns only within its plane and makes no solid.
+    /// For an axis of an operation that takes a sketch (a Revolve's): the name of that sketch's parameter, whose own axes
+    /// this may be given (<see cref="SketchFrame.Vertical"/>, <see cref="SketchFrame.Horizontal"/>; <c>{"sketch": "y"}</c>
+    /// in the file, D10 of docs/format-4.md): its plane's Y or X through its origin, worked out when the node runs from the
+    /// sketch it is given, so they follow the sketch onto another plane. Null: they are refused here, by the check, the
+    /// reader and the tools, never resolved to something else.
     /// </summary>
-    public bool StartsInSketchPlane { get; init; }
+    public string? SketchAxesOf { get; init; }
+
+    /// <summary>
+    /// What a node that leaves this out is given where that is one of the sketch's own axes rather than a value (a
+    /// Revolve's Axis: the sketch's vertical), in place of <see cref="Default"/>, which is then null. Only with
+    /// <see cref="SketchAxesOf"/>: the registry checks.
+    /// </summary>
+    public SketchFrame? DefaultFrame { get; init; }
+
+    /// <summary>What a node that leaves this out is given, as an argument: its <see cref="DefaultFrame"/>, else its
+    /// <see cref="Default"/> written in; null where it must be given.</summary>
+    public Argument? DefaultArgument => DefaultFrame is { } frame ? frame : Default is { } value ? new Literal(value) : null;
+
+    /// <summary>Whether a node may leave this out: it has a default, as a value or as one of the sketch's own axes.</summary>
+    public bool HasDefault => Default is not null || DefaultFrame is not null;
 
     /// <summary>
     /// For a sketch that is a profile, beside a lead that takes a sketch too (a sweep's Sketch, beside its Path): a new

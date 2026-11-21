@@ -88,7 +88,7 @@ public static class CSharpExport
 
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
-        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
+        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
         {
             code.Append(Planes.ExportedCode);
         }
@@ -198,6 +198,11 @@ public static class CSharpExport
         private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
         private readonly HashSet<NodeId> _attempts = [];
         private readonly Dictionary<NodeId, Shape> _shapes = [];
+
+        // The plane each sketch written so far is drawn on, as C# (D10, D11): a Sketch's and a Text's, and a sketch placed,
+        // offset or rounded from one, as the graph's sketch keeps it; so one of a sketch's own axes (a Revolve's vertical)
+        // is worked out from it where the code runs.
+        private readonly Dictionary<NodeId, string> _frames = [];
 
         // What each function written so far gives, where that is a selection: carried with its shape (D4), so a call's
         // result is typed as the tuple. A function not yet written gives what C# finds when it runs, as before.
@@ -408,6 +413,34 @@ public static class CSharpExport
                 : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
+        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame): a Text's own; a
+        // Place's, its sketch's moved onto its plane; an Offset's or a Round corners', its sketch's. Any other has none.
+        private void KeepFrame(Node node, Operation operation, Context context, IReadOnlyList<Node> nodes, int index, string where)
+        {
+            string? Of(string input) => node.Arguments.GetValueOrDefault(input) is NodeReference r && _frames.TryGetValue(r.Node, out var f) ? f : null;
+            string Plane() => Argument(operation, operation.Parameter("plane")!, node.Arguments, context, nodes, index, where).Expression;
+            var frame = operation.Id switch
+            {
+                "sketch.text" => Plane(),
+                "sketch.place" => Of("sketch") is { } f ? $"(new Location({Plane()}) * {f})" : null,
+                "sketch.round-corners" => Of("sketch"),
+                "op.offset" => Of("shape"),
+                _ => null,
+            };
+            if (frame is not null)
+            {
+                _frames[node.Id] = frame;
+            }
+        }
+
+        // The plane of the sketch a node is given, as C#, for one of that sketch's own axes; refused, saying so, where the
+        // export can't follow it, rather than written to give another axis.
+        private string FrameOf(Argument? sketch, Parameter parameter, string where, SketchFrame frame) =>
+            sketch is NodeReference r && _frames.TryGetValue(r.Node, out var plane)
+                ? plane
+                : throw new ExportException($"{where}: its axis is {frame.Words}, and the C# export follows a sketch's plane only from a Sketch or a Text " +
+                                            $"given as its {parameter.DisplayName} (or one placed, offset or rounded from one). Choose a fixed axis to export it.");
+
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
         private Shape ShapeOf(NodeId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
@@ -451,6 +484,7 @@ public static class CSharpExport
 
             UsesHoles |= operation.Id == "op.hole";
             _shapes[node.Id] = shape;
+            KeepFrame(node, operation, inner, nodes, index, where);
             // No rule chosen yet (D7): the statement gives the shape unchanged, as the node does, and a comment keeps the
             // node's warning, so the code says why a fillet rounds nothing.
             if (operation.Base(node.Arguments) is { } @base && Chain.IsSelection(@base.Kind) && node.Arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
@@ -646,6 +680,7 @@ public static class CSharpExport
 
                 string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no model edge called {name}.");
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
+                _frames[node.Id] = plane;
                 string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
                 if (drawing.Lines.Count == 0)
                 {
@@ -900,7 +935,7 @@ public static class CSharpExport
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                               (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
+                               parameter.DefaultArgument ?? throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
                 if (argument is Literal literal)
                 {
                     // A row of the document's table (a Hole's size, D18) goes with its key: its figures are written as numbers.
@@ -970,7 +1005,17 @@ public static class CSharpExport
             Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                           (parameter.Default is { } d ? new Literal(d) : throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}."));
+                           parameter.DefaultArgument ?? throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
+
+            // One of the sketch's own axes (D10; a Revolve's by default): worked out where the code runs from the plane of the
+            // sketch it is given, as the graph works it out, so the code gives the same axis at any values.
+            if (argument is SketchFrame { IsAxis: true } frame && parameter.SketchAxesOf is { } of && operation.Parameter(of) is { } sketchParameter)
+            {
+                var plane = FrameOf(arguments.GetValueOrDefault(of) ?? sketchParameter.DefaultArgument, sketchParameter, where, frame);
+                var axis = ($"SketchAxis({plane}, vertical: {(frame.Part == SketchFrame.VerticalName ? "true" : "false")})", new Shape(ValueKind.Axis));
+                return (axis, axis);
+            }
+
             var value = Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
 
             // A group goes where a shape goes as its shape, as in the graph.
@@ -1041,6 +1086,8 @@ public static class CSharpExport
                     return context.Inputs?.TryGetValue(i.Name, out var input) == true
                         ? input
                         : throw new ExportException($"{where}: takes the input \"{i.Name}\" outside a function that has it.");
+                case SketchFrame { IsAxis: true } axis:
+                    throw new ExportException($"{where}: takes {axis.Words}, which only an axis of an operation that takes a sketch can.");
                 case SketchFrame:
                     throw new ExportException($"{where}: takes a sketch's origin, which only its constraints hold things to.");
                 case PathReference p:

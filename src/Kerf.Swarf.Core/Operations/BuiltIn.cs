@@ -238,7 +238,8 @@ public static partial class BuiltIn
             {
                 Try = operation.Id == "op.revolve"
                     ? "A sketch turned about an axis square to its plane only turns within that plane, as a circle on XY does about Z. " +
-                      "Choose the axis to turn round in the inspector: one in the sketch's plane, with the sketch to one side of it; or draw " +
+                      "Choose the axis to turn round in the inspector: the sketch's vertical or horizontal, or another in the sketch's plane, " +
+                      "with the sketch to one side of it; or draw " +
                       "the sketch on a plane that holds the axis (XZ or YZ, for Z)."
                     : "Check its sizes, and that what it works on has a volume.",
             }
