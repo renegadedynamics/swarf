@@ -229,8 +229,9 @@ public sealed class ExtentTests
         var square = Rect(10, 10);
         var closed = ErrorOf(await Last(square, Distance(square, 10, 45)));
         Assert.Equal(BuiltIn.TaperCloses, closed.Code);
-        Assert.Contains("each side moves 10 mm", closed.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Make the taper smaller or the distance shorter", closed.Try, StringComparison.Ordinal);
+        // A 10 mm square at 45°: each side meets the middle 5 mm along.
+        Assert.Contains("the profile closes 5 mm along", closed.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most 26.56°, or the distance at most 4.99 mm.", closed.Try);
     }
 
     [Fact]
@@ -259,14 +260,15 @@ public sealed class ExtentTests
     }
 
     [Fact]
-    public async Task What_an_extrusion_up_to_a_face_and_through_made_can_be_named()
+    public async Task What_an_extrusion_through_made_can_be_named_and_up_to_a_face_as_a_new_solid_says_it_cant()
     {
+        // Up to a face is the prism split by the face, and Kerf keeps the split's record only inside its own operations:
+        // as a new solid, what it made can't be named, and that is said. Joined or cut, the Boolean's record names it.
         var (box, tilted, slab) = Slab();
         var square = Rect(10, 10);
         var boss = UpTo(square, Select("select.faces", Ref(slab), ".Near(0, 0, 15)")).Named("boss");
         var made = Node("select.faces", ("select", new Selector(Selects.Faces, Ref(boss), SelectorSteps.Of([new MadeByStep(Ref(boss))]), null)));
-        var faces = Assert.IsType<FacesValue>(await Last(box, tilted, slab, square, boss, made));
-        Assert.Equal(6, faces.Count); // all of a new solid is its own
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, ErrorOf(await Last(box, tilted, slab, square, boss, made)).Code);
 
         var block = Box(40, 40, 20).Named("block");
         var top = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 10));

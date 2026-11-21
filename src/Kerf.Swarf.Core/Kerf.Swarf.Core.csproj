@@ -18,5 +18,6 @@
     <!-- How a sketch keeps its sides (C20): compiled here, and its own text written into exported C# (C9), so the two run
          the same code. -->
     <EmbeddedResource Include="Sketching/SketchFollow.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFollow.cs" />
+    <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
   </ItemGroup>
 </Project>

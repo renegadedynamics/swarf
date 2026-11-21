@@ -1,0 +1,325 @@
+using System.Reflection;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The review of phase 3's feature depth (21 November 2026), case by case, each with its figures worked by hand: Up to a
+/// face judged by the face itself, never by corners; the first face into a solid from a sketch on it, and a face in the
+/// middle; a taper that closes a round profile or a hole, caught before Kerf is asked; Through judged by the material in
+/// line, not a box; a chamfer too long said by the figure that doesn't fit; and every refusal thrown by the exported code
+/// with its code.
+/// </summary>
+public sealed class FeatureDepthReviewTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static async Task<Value> Last(params Node[] nodes) => (await new Evaluator().Evaluate(Graph.Of(nodes), Token))[nodes[^1].Id];
+
+    private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
+
+    private static ErrorValue ErrorOf(Value v) => v as ErrorValue ?? throw new Xunit.Sdk.XunitException($"Not an error: {v}");
+
+    private static Node UpTo(Node profile, Selector face, string result = "new", Node? target = null)
+    {
+        var node = Node("op.extrude", ("profile", Ref(profile)), ("extent", Choice(BuiltIn.UpToFace)), ("face", face), ("result", Choice(result)));
+        return target is null ? node : node.WithArgument("target", Ref(target));
+    }
+
+    private static Node Distance(Node profile, double distance, double taper, string extent = "distance", string result = "new", Node? target = null)
+    {
+        var node = Node("op.extrude", ("profile", Ref(profile)), ("distance", Mm(distance)), ("extent", Choice(extent)), ("taper", Deg(taper)), ("result", Choice(result)));
+        return target is null ? node : node.WithArgument("target", Ref(target));
+    }
+
+    private static Node Through(Node profile, string result, Node target, double taper = 0) =>
+        Node("op.extrude", ("profile", Ref(profile)), ("extent", Choice("through")), ("taper", Deg(taper)), ("result", Choice(result)), ("target", Ref(target)));
+
+    private static Node Moved(Node shape, double x, double y, double z) => Node("op.move", ("shape", Ref(shape)), ("by", Vector(x, y, z)));
+
+    // A ring: a disc of radius r with a hole of radius h, the small disc cut from the large.
+    private static Node[] Ring(double r, double h)
+    {
+        var (outer, inner) = (Disc(r), Disc(h));
+        return [outer, inner, Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)))];
+    }
+
+    // ----- B1: the far end judged over every face, never by its corners
+
+    [Theory]
+    [InlineData("op.chamfer")]
+    [InlineData("op.fillet")]
+    public async Task A_disc_partly_under_a_chamfer_or_a_round_beside_the_face_is_refused(string edge)
+    {
+        // A slab 40 × 40 × 4, its bottom at z = 18, its bottom edge at x = -20 bevelled or rounded 3 mm; a disc of radius 5
+        // at (-14.5, 0) reaches x = -19.5, under the bevel, so the bottom face doesn't lie across all of it.
+        var box = Box(40, 40, 4);
+        var slab = Moved(box, 0, 0, 20);
+        var edges = Select("select.edges", Ref(slab), ".GroupBy(Axis.Z).First().GroupBy(Axis.X).First()");
+        var worked = edge == "op.chamfer" ? Node("op.chamfer", ("edges", edges), ("length", Mm(3))) : Node("op.fillet", ("edges", edges), ("radius", Mm(3)));
+        var disc = Disc(5);
+        var placed = Moved(disc, -14.5, 0, 0);
+        var refused = ErrorOf(await Last(box, slab, worked, disc, placed, UpTo(placed, Select("select.faces", Ref(worked), ".Near(0, 0, 10)"))));
+        Assert.Equal(BuiltIn.UpToPastTheFace, refused.Code);
+
+        // Clear of the edge, the boss ends on the bottom: π × 25 × 18.
+        var clear = Moved(disc, -10, 0, 0);
+        Assert.Equal(Math.PI * 25 * 18, PartOf(await Last(box, slab, worked, disc, clear, UpTo(clear, Select("select.faces", Ref(worked), ".Near(0, 0, 10)")))).Volume, 6);
+    }
+
+    // ----- B2: the first face into the material, and a face in the middle
+
+    [Fact]
+    public async Task A_cut_from_a_block_top_goes_down_to_the_ceiling_of_the_void_inside()
+    {
+        // A 40 mm cube (z from -20 to 20) with a closed 20 mm void (z from -10 to 10); a 4 × 4 square on its top, cut down
+        // to the void's ceiling: 4 × 4 × 10 = 160 more taken away.
+        var cube = Box(40, 40, 40);
+        var hollow = Box(20, 20, 20);
+        var block = Node("op.cut", ("target", Ref(cube)), ("tool", Ref(hollow))).Named("block");
+        var square = Rect(4, 4).WithArgument("plane", PlaneOf("XY", 20));
+        var cut = PartOf(await Last(cube, hollow, block, square, UpTo(square, Select("select.faces", Ref(block), ".Near(0, 0, 11)"), "cut", block)));
+        Assert.Equal(64000 - 8000 - 160, cut.Volume, 6);
+
+        // The void's floor, beyond the ceiling: a new solid from the top to it, 4 × 4 × 30.
+        var down = PartOf(await Last(cube, hollow, block, square, UpTo(square, Select("select.faces", Ref(block), ".Near(0, 0, -11)"))));
+        Assert.Equal(480, down.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_window_is_cut_through_a_cup_wall_up_to_its_inside_face()
+    {
+        // A box 40 × 40 × 20 centred on the origin, shelled 2 mm inside, its top open: a 6 × 6 square on the outside of the
+        // +X wall (drawn about the origin's place on that face's plane, the wall's middle), cut up to the wall's inside
+        // face, takes 6 × 6 × 2 = 72.
+        var box = Box(40, 40, 20);
+        var cup = Node("op.shell", ("openings", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2))).Named("cup");
+        var square = Rect(6, 6).WithArgument("plane", Select("select.faces", Ref(cup), ".GroupBy(Axis.X).Last()"));
+        var before = PartOf(await Last(box, cup)).Volume;
+        var cut = PartOf(await Last(box, cup, square, UpTo(square, Select("select.faces", Ref(cup), ".Near(17, 0, 0)"), "cut", cup)));
+        Assert.Equal(before - 72, cut.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_face_along_the_way_is_not_in_the_way_and_the_sound_cases_keep_their_volumes()
+    {
+        // A block's side, parallel to the profile's normal: not reached, never "wider than the face".
+        var box = Box(40, 40, 4);
+        var block = Moved(box, 0, 0, 20);
+        var square = Rect(10, 10);
+        var along = ErrorOf(await Last(box, block, square, UpTo(square, Select("select.faces", Ref(block), ".GroupBy(Axis.X).Last()"))));
+        Assert.Equal(BuiltIn.UpToNotReached, along.Code);
+        Assert.Contains("along the way the profile goes", along.Message, StringComparison.Ordinal);
+
+        // Flat, 18 up: 1800; from inside a sphere of radius 20, a 6 × 6 square up to its face.
+        Assert.Equal(1800, PartOf(await Last(box, block, square, UpTo(square, Select("select.faces", Ref(block), ".GroupBy(Axis.Z).First()")))).Volume, 6);
+        var ball = Node("part.sphere", ("diameter", Mm(40)), ("align", Choice("centre")));
+        var small = Rect(6, 6);
+        Assert.Equal(714.5713, PartOf(await Last(ball, small, UpTo(small, Select("select.faces", Ref(ball), "")))).Volume, 3);
+    }
+
+    [Fact]
+    public async Task A_boss_up_to_a_cylinders_side_and_a_spheres_underside_ends_on_the_curve()
+    {
+        // A rod of diameter 16 lying along X, 20 up: under a 10 × 10 square the boss is 20 - √(64 - y²) tall, so its
+        // volume is 10 (200 - ∫ √(64 - y²) dy over -5..5) = 10 (200 - 5√39 - 64 asin(5/8)).
+        var cylinder = Node("part.cylinder", ("diameter", Mm(16)), ("height", Mm(40)), ("align", Choice("centre")));
+        var lying = Node("op.rotate", ("shape", Ref(cylinder)), ("axis", AxisOf("Y")), ("angle", Deg(90)));
+        var rod = Moved(lying, 0, 0, 20);
+        var square = Rect(10, 10);
+        var expected = 10 * (200 - 5 * Math.Sqrt(39) - 64 * Math.Asin(5.0 / 8));
+        Assert.Equal(expected, PartOf(await Last(cylinder, lying, rod, square, UpTo(square, Select("select.faces", Ref(rod), ".Where(GeomType.Cylinder)")))).Volume, 4);
+
+        // A ball of diameter 30 centred 30 up: the boss under it is 30 - √(225 - x² - y²) tall, summed numerically.
+        var sphere = Node("part.sphere", ("diameter", Mm(30)), ("align", Choice("centre")));
+        var ball = Moved(sphere, 0, 0, 30);
+        var sum = 0.0;
+        const int steps = 400;
+        for (var i = 0; i < steps; i++)
+        {
+            for (var j = 0; j < steps; j++)
+            {
+                var (x, y) = (-5 + 10 * (i + 0.5) / steps, -5 + 10 * (j + 0.5) / steps);
+                sum += 30 - Math.Sqrt(225 - x * x - y * y);
+            }
+        }
+
+        Assert.Equal(sum * 100 / (steps * steps), PartOf(await Last(sphere, ball, square, UpTo(square, Select("select.faces", Ref(ball), "")))).Volume, 2);
+    }
+
+    // ----- B3: a taper that closes, caught before Kerf is asked
+
+    [Fact]
+    public async Task A_disc_tapered_past_its_centre_is_refused_with_the_most_that_fits()
+    {
+        // A disc of radius 5 at 45°: it closes 5 mm along. Kerf would give a valid hourglass.
+        var disc = Disc(5);
+        var closed = ErrorOf(await Last(disc, Distance(disc, 6, 45)));
+        Assert.Equal(BuiltIn.TaperCloses, closed.Code);
+        Assert.Contains("the profile closes 5 mm along", closed.Message, StringComparison.Ordinal);
+        Assert.Equal("Make the taper at most 39.8°, or the distance at most 4.99 mm.", closed.Try);
+
+        // Each figure it gives works when typed.
+        Assert.IsType<PartValue>(await Last(disc, Distance(disc, 6, 39.8)));
+        Assert.IsType<PartValue>(await Last(disc, Distance(disc, 4.99, 45)));
+    }
+
+    [Theory]
+    [InlineData(10, 4, 45, 4, "distance", "a hole runs into the edge or another hole 3 mm along")]
+    [InlineData(10, 4, -45, 5, "distance", "a hole closes 4 mm along")]
+    [InlineData(10, 4, 45, 8, "symmetric", "a hole runs into the edge or another hole 3 mm along")]
+    public async Task A_ring_whose_taper_closes_its_hole_or_meets_it_is_refused(double r, double h, double taper, double distance, string extent, string said)
+    {
+        var ring = Ring(r, h);
+        var closed = ErrorOf(await Last([.. ring, Distance(ring[^1], distance, taper, extent)]));
+        Assert.Equal(BuiltIn.TaperCloses, closed.Code);
+        Assert.Contains(said, closed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_square_ring_and_a_tapered_pocket_that_would_meet_are_refused_and_a_short_one_is_made()
+    {
+        // A square 20 with a square hole 8: at 45° the outside moves in and the hole out, and they meet 3 mm along.
+        var outer = Rect(20, 20);
+        var inner = Rect(8, 8);
+        var ring = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(outer, inner, ring, Distance(ring, 4, 45))).Code);
+
+        // The round ring cut 4 deep into a block at 45°: the same, as a pocket.
+        var block = Box(40, 40, 10).Named("block");
+        var rings = Ring(10, 4);
+        var placed = Node("op.move", ("shape", Ref(rings[^1])), ("by", Vector(0, 0, 5)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([block, .. rings, placed, Distance(placed, 4, 45, result: "cut", target: block)])).Code);
+
+        // 2.9 mm along, the round ring stays whole: a ring of cones, the outside narrowing and the hole widening.
+        var tan = 1.0;
+        var made = PartOf(await Last([.. rings, Distance(rings[^1], 2.9, 45)]));
+        double Cone(double radius, double height, double t) => Math.PI * height / 3 * (radius * radius + radius * (radius - height * t) + (radius - height * t) * (radius - height * t));
+        Assert.Equal(Cone(10, 2.9, tan) - Cone(4, 2.9, -tan), made.Volume, 4);
+    }
+
+    // ----- B6: Through judged by the material in line, along the profile's own direction
+
+    [Fact]
+    public async Task Through_from_a_tilted_sketch_cuts_the_sphere_in_its_way()
+    {
+        // A sphere of diameter 20 centred 17 up; a 60 × 60 square on XY turned 45° about X: the sphere's centre is
+        // 17 cos 45° = 12.02 in front of it, more than its radius, so all of it is on the normal's side, in line.
+        var sphere = Node("part.sphere", ("diameter", Mm(20)), ("align", Choice("centre")));
+        var ball = Moved(sphere, 0, 0, 17);
+        var square = Rect(60, 60);
+        var turned = Node("op.rotate", ("shape", Ref(square)), ("axis", AxisOf("X")), ("angle", Deg(45)));
+        Assert.Equal(4000 * Math.PI / 3, PartOf(await Last(sphere, ball, square, turned, Through(turned, "intersect", ball))).Volume, 3);
+        Assert.Equal(BuiltIn.EmptyCut, ErrorOf(await Last(sphere, ball, square, turned, Through(turned, "cut", ball))).Code);
+    }
+
+    [Fact]
+    public async Task Through_from_the_middle_of_a_block_cuts_the_side_the_sketch_faces_and_says_so()
+    {
+        // A box 40 × 40 × 20 (z from -10 to 10), a 10 × 10 square on XY: material both ways. It cuts up, 10 deep.
+        var block = Box(40, 40, 20).Named("block");
+        var square = Rect(10, 10);
+        var cut = Assert.IsType<PartValue>(await Last(block, square, Through(square, "cut", block)));
+        Assert.Equal(32000 - 1000, cut.Part.Volume, 6);
+        Assert.Equal(10, cut.Part.Faces().GroupBy(Axis.Z).Last().First().Bounds().Max.Z, 6);
+        var warning = Assert.Single(cut.Warnings, w => w.Code == BuiltIn.ThroughOneSide);
+        Assert.Contains("the way the sketch faces, 10 mm", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("One way with a Distance of 11 mm", warning.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Faces_facing_different_ways_have_a_code_of_their_own()
+    {
+        // Every face of a block, as the profile of a cut through it: they face six ways.
+        var block = Box(40, 40, 20).Named("block");
+        var all = Select("select.faces", Ref(block), "");
+        var refused = ErrorOf(await Last(block, Node("op.extrude", ("profile", all), ("extent", Choice("through")), ("result", Choice("cut")), ("target", Ref(block)))));
+        Assert.Equal("swarf.profile-faces-differ", refused.Code);
+    }
+
+    // ----- B5: a chamfer too long, said by the figure that doesn't fit
+
+    [Fact]
+    public async Task A_second_length_or_an_angle_too_large_is_said_and_the_most_that_fits_works()
+    {
+        var box = Box(20, 20, 20);
+        Node Chamfer(string kind, (string, Argument) figure) => Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+            ("kind", Choice(kind)), ("length", Mm(2)), figure, ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")));
+        var second = ErrorOf(await Last(box, Chamfer("two-lengths", ("second", Mm(25)))));
+        Assert.StartsWith("The Second length, 25 mm, is too long", second.Message, StringComparison.Ordinal);
+        var most = double.Parse(System.Text.RegularExpressions.Regex.Match(second.Try!, @"at most ([0-9.]+) mm").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(most, 19, 20);
+        Assert.IsType<PartValue>(await Last(box, Chamfer("two-lengths", ("second", Mm(most)))));
+
+        var angle = ErrorOf(await Last(box, Chamfer("angle", ("angle", Deg(89)))));
+        Assert.StartsWith("The Angle, 89°, makes the bevel cut back 114.58 mm", angle.Message, StringComparison.Ordinal);
+        var steepest = double.Parse(System.Text.RegularExpressions.Regex.Match(angle.Try!, @"at most ([0-9.]+)°").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsType<PartValue>(await Last(box, Chamfer("angle", ("angle", Deg(steepest)))));
+    }
+
+    [Fact]
+    public async Task An_angle_on_an_edge_not_square_gives_the_bevels_real_angle_and_the_length_to_type()
+    {
+        // A box whose sides are drafted 10° about its foot: they meet the bottom at 80°. 1 mm along the bottom at 45°:
+        // Kerf cuts back 1 along the side, a bevel at atan(sin 80° / (1 - cos 80°)) = 50°; 45° needs sin 45° / sin 125°.
+        var box = Box(20, 20, 20);
+        var drafted = Node("op.draft", ("faces", Select("select.faces", Ref(box), ".GroupBy(Axis.Z)[1]")), ("angle", Deg(10)), ("plane", PlaneOf("XY", -10)));
+        var bottom = ".GroupBy(Axis.Z).First()";
+        var chamfer = Node("op.chamfer", ("edges", Select("select.edges", Ref(drafted), bottom + ".GroupBy(Axis.Y).First()")), ("kind", Choice("angle")),
+            ("length", Mm(1)), ("angle", Deg(45)), ("face", Select("select.faces", Ref(drafted), bottom)));
+        var warning = Assert.Single(Assert.IsType<PartValue>(await Last(box, drafted, chamfer)).Warnings, w => w.Code == BuiltIn.ChamferNotSquare);
+        Assert.Contains("the faces meet at 80°, not square, so the bevel is at 50° to the first face, not 45°", warning.Message, StringComparison.Ordinal);
+        Assert.Equal("For a bevel at 45° there, choose Two lengths with a Second length of 0.863 mm.", warning.Try);
+    }
+
+    // ----- B4: what the node refuses, the exported code throws, with its code
+
+    public static TheoryData<string> Refusals => new()
+    {
+        "taper up to a face", "through a join", "scale by -2", "up to a face too small", "up to a face missed", "taper closes", "through misses",
+        "chamfer of two first faces", "chamfer edge off its face",
+    };
+
+    private static Graph Refusing(string name)
+    {
+        var square = Rect(10, 10);
+        var box = Box(20, 20, 20).Named("block");
+        Selector Faces(Node of, string steps) => Select("select.faces", Ref(of), steps);
+        Node Chamfer(string edges, string faces) => Node("op.chamfer", ("edges", Select("select.edges", Ref(box), edges)), ("kind", Choice("two-lengths")),
+            ("length", Mm(1)), ("second", Mm(2)), ("face", Faces(box, faces)));
+        var small = Node("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4)));
+        var above = Moved(small, 0, 0, 20);
+        var aside = Moved(small, 100, 0, 20);
+        return name switch
+        {
+            "taper up to a face" => Linked(small, above, square, UpTo(square, Faces(above, ".GroupBy(Axis.Z).First()")).WithArgument("taper", Deg(5))),
+            "through a join" => Linked(box, square, Through(square, "join", box)),
+            "scale by -2" => Linked(box, Node("op.scale", ("shape", Ref(box)), ("factor", Plain(-2)))),
+            "up to a face too small" => Linked(small, above, square, UpTo(square, Faces(above, ".GroupBy(Axis.Z).First()"))),
+            "up to a face missed" => Linked(small, aside, square, UpTo(square, Faces(aside, ".GroupBy(Axis.Z).First()"))),
+            "taper closes" => Linked(square, Distance(square, 10, 45)),
+            "through misses" => Linked(small, aside, square, Through(square, "cut", aside)),
+            "chamfer of two first faces" => Linked(box, Chamfer(".GroupBy(Axis.Z).Last()", ".GroupBy(Axis.X)[1]")),
+            "chamfer edge off its face" => Linked(box, Chamfer("", ".GroupBy(Axis.Z).Last()")),
+            _ => throw new ArgumentOutOfRangeException(nameof(name)),
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(Refusals))]
+    public async Task What_the_node_refuses_the_exported_code_throws_with_its_code(string name)
+    {
+        var graph = Refusing(name);
+        var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id]);
+        Assert.StartsWith("swarf.", error.Code, StringComparison.Ordinal);
+        var thrown = Assert.Throws<TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
+        Assert.StartsWith(error.Code + ": " + error.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
+    }
+}

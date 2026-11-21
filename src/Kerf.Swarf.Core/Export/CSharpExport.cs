@@ -80,10 +80,10 @@ public static class CSharpExport
             code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
-        // An Extrude up to a face or through its target, only where the code has one.
-        if (new[] { "ExtrudeUpTo(", "ThroughDistance(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
+        // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor), only where the code calls one.
+        if ((build + methods.ToString()).Contains("FeatureDepth.", StringComparison.Ordinal))
         {
-            code.Append(BuiltIn.ExtentsCode);
+            code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
         // Swarf's own selector steps (D5), only where the code calls one.
