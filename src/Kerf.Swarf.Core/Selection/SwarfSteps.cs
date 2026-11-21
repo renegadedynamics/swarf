@@ -356,6 +356,13 @@ public static class SwarfSteps
                                              string? inside = null)
     {
         var what = of == Selects.Edges ? "edges" : "faces";
+        // A result the nodes inside its node made says so wherever it goes (PartValue.MadeInside): named or given through
+        // an input, a path or a list's item, the same error, in the same words, naming that node.
+        if (inside is null && ((result as PartValue)?.MadeInside ?? (result as SketchValue)?.MadeInside) is { } mark)
+        {
+            (name, inside) = mark;
+        }
+
         if (inside is not null)
         {
             var where = inside.Contains("function", StringComparison.Ordinal) ? "inside the function" : $"inside {name}'s block";

@@ -489,6 +489,116 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(12, (await Selected(plate, cube, lifted, alone, Selecting(MadeBy(Selects.Faces, alone, alone)))).Count);
     }
 
+    // ----- Through a function's input, and anywhere else a value goes (N3): the mark travels with the value
+
+    // A function "Round rims": a fillet of 1 mm on the edges its input shape made, narrowed to circles.
+    private static Function RoundRims() =>
+        new("fn.round-rims", "Round rims", Schematiq.Collections.SchematiqList.ToSchematiqList(new[] { new FunctionInput("shape", ValueKind.Part) }),
+            Schematiq.Collections.SchematiqList.ToSchematiqList(new[]
+            {
+                Node("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"),
+                    SelectorSteps.Of([new MadeByStep(new Input("shape")), new TypeStep(GeomType.Circle)]), null)), ("radius", Mm(1))),
+            }));
+
+    private static Node Bore() => Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", Choice("centre"))).Named("bore");
+
+    // A 40 × 30 × 10 box (centred) drilled at x = −8 and +8 by a Repeat: each pass moves the bore 16 along and cuts.
+    private static (Node Box, Node Bore, Node Holes) Drilled2()
+    {
+        var box = Box(40, 30, 10).Named("box");
+        var bore = Bore();
+        var holes = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(box))).Named("holes");
+        var step = Node("op.move", ("shape", Ref(bore)), ("by", Operations.Literals.Vector(Expression(Mm(-8), "+", Expression(new LoopVariable(holes.Id), "×", Mm(16))), Mm(0), Mm(0))));
+        holes = holes.WithBlocks(Block.Of("body", step, Node("op.cut", ("target", Ref(holes)), ("tool", Ref(step)))));
+        return (box, bore, holes);
+    }
+
+    private static Node Call(Argument shape) => Node("fn.round-rims", ("shape", shape)).Named("rounded");
+
+    private static async Task<Value> Called(params Node[] nodes)
+    {
+        var graph = Graph.Of(nodes) with { Functions = Schematiq.Collections.SchematiqList.ToSchematiqList(new[] { RoundRims() }) };
+        return (await Run(graph))[nodes[^1].Id];
+    }
+
+    [Fact]
+    public async Task A_loop_s_result_given_to_a_function_is_the_same_error_as_naming_it_never_its_last_pass()
+    {
+        // Two holes; the same Repeat named directly says it can't be named; given through the function's input, the same
+        // words, naming the Repeat: never the last pass's one hole rounded (11,425.8 mm³) as if it were both.
+        var (box, bore, holes) = Drilled2();
+        var drilledTwice = (await Run(Graph.Of(box, bore, holes)))[holes.Id];
+        Assert.True(drilledTwice is PartValue, drilledTwice.ToString());
+        Assert.Equal(40 * 30 * 10 - 2 * Math.PI * 9 * 10, ((PartValue)drilledTwice).Part.Volume, 6);
+        var direct = await Failed(box, bore, holes, Selecting(MadeBy(Selects.Edges, holes, holes)));
+        var given = Assert.IsType<ErrorValue>(await Called(box, bore, holes, Call(Ref(holes))));
+        Assert.Equal(SwarfSteps.MadeByUnrecorded, direct.Code);
+        Assert.Contains(SwarfSteps.MadeByUnrecorded, given.Code + given.Message + (given.Detail ?? ""), StringComparison.Ordinal);
+        Assert.Contains("Swarf can't say which edges holes made: it is a Repeat, whose result the nodes inside it made", given.Message, StringComparison.Ordinal);
+        Assert.Contains(direct.Message, given.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_if_s_a_switch_s_and_a_call_s_result_passed_in_can_t_be_named_either()
+    {
+        var plate = Plate();
+        var bore = Bore();
+        var cut = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).Named("drilled");
+        var choice = Node("flow.if", ("condition", new Literal(new BooleanValue(true))), ("from", Ref(plate))).Named("choice");
+        var inIf = Node("op.cut", ("target", Ref(choice)), ("tool", Ref(bore)));
+        choice = choice.WithBlocks(Block.Of("then", inIf), Block.Of("else"));
+        Assert.Contains("choice made: it is an If", (await Called(plate, bore, choice, Call(Ref(choice)))) is ErrorValue e1 ? e1.Message : "worked", StringComparison.Ordinal);
+
+        var pick = Node("flow.switch", ("value", new Literal(new TextValue("a"))), ("from", Ref(plate))).Named("pick");
+        var inCase = Node("op.cut", ("target", Ref(pick)), ("tool", Ref(bore)));
+        pick = pick.WithBlocks(Block.Of(Operations.Flow.CasePrefix + "a", inCase), Block.Of(Operations.Flow.Default));
+        Assert.Contains("pick made: it is a Switch", (await Called(plate, bore, pick, Call(Ref(pick)))) is ErrorValue e2 ? e2.Message : "worked", StringComparison.Ordinal);
+
+        // A call's result given to another call: made by the nodes in the first call's body.
+        var first = Node("fn.round-rims", ("shape", Ref(cut))).Named("first");
+        Assert.Contains("first made: it is a call of the function Round rims", (await Called(plate, bore, cut, first, Call(Ref(first)))) is ErrorValue e3 ? e3.Message : "worked",
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_loop_s_result_by_a_path_or_as_a_list_s_item_says_the_same()
+    {
+        var (box, bore, holes) = Drilled2();
+        var parts = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(holes)), ("by", Vector(0, 0, 0))))).Named("parts");
+        // Through a path to the list's item: the move of the Repeat's result gives back what it moved, which says so.
+        var item = new PathReference(Ref(parts), Schematiq.Collections.SchematiqList.ToSchematiqList(new PathStep[] { new IndexStep(0) }));
+        Assert.IsType<ErrorValue>(await Called(box, bore, holes, parts, Call(item)));
+
+        // The Repeat itself as the list's item, reached by a path: the Repeat's own words.
+        var direct = Node("value.list").WithBlocks(Block.Of("items", Node("value.group").WithBlocks(Block.Of("nodes", holes)).Named("g"))).Named("direct");
+        var group = Node("value.group").WithBlocks(Block.Of("nodes", holes)).Named("feature");
+        var path = new PathReference(Ref(group), Schematiq.Collections.SchematiqList.ToSchematiqList(new PathStep[] { new NameStep("holes") }));
+        var byPath = Assert.IsType<ErrorValue>(await Called(box, bore, group, Call(path)));
+        Assert.Contains("holes made: it is a Repeat", byPath.Message, StringComparison.Ordinal);
+        _ = direct;
+    }
+
+    [Fact]
+    public async Task A_cut_s_a_hole_s_or_a_fillet_s_result_passed_in_still_gives_its_own()
+    {
+        // A cut's: the two rims rounded, 2 × (1 − π/4)·π·6 mm of ring cross-section... checked by the selection's count
+        // through a second function's selection: the fillet works, and rounds two circles.
+        var plate = Plate();
+        var bore = Bore();
+        var cut = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).Named("drilled");
+        var worked = Assert.IsType<PartValue>(await Called(plate, bore, cut, Call(Ref(cut))));
+        var direct = Assert.IsType<PartValue>(await Last(Graph.Of(plate, bore, cut,
+            Node("op.fillet", ("edges", MadeBy(Selects.Edges, cut, cut, ".Where(GeomType.Circle)")), ("radius", Mm(1))))));
+        Assert.Equal(direct.Part.Volume, worked.Part.Volume, 6);
+
+        var nodes = Drilled(Plate());
+        Assert.IsType<PartValue>(await Called([.. nodes, Call(Ref(nodes[^1]))]));
+
+        // A group that ends in the cut stands for the cut's own result: still works.
+        var feature = Node("value.group").WithBlocks(Block.Of("nodes", cut)).Named("feature");
+        Assert.IsType<PartValue>(await Called(plate, bore, feature, Call(Ref(feature))));
+    }
+
     // ----- One evaluator, two selectors, one shape: never sharing an answer (B1)
 
     [Theory]

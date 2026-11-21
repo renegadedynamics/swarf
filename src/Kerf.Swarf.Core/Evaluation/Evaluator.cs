@@ -235,6 +235,20 @@ public sealed class Evaluator
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
             }
 
+            // A loop's, an if's, a switch's or a call's result is made by the nodes inside it: marked so where it is made, so
+            // whatever later asks what made it (a made-by step, F14), by this node's name or through an input, a path or a
+            // list's item, hears the same (SwarfSteps.Problem). A group's and a list's own values are their nodes' results.
+            if (result.Value is PartValue or SketchValue && MadeInsideKind(node) is { } kind)
+            {
+                var mark = (node.Name ?? $"the {kind[(kind.IndexOf(' ', StringComparison.Ordinal) + 1)..]}", kind);
+                result = (result.Value switch
+                {
+                    PartValue p => p with { MadeInside = mark },
+                    SketchValue s => s with { MadeInside = mark },
+                    var other => other,
+                }, result.FromCache);
+            }
+
             // A failure is this node's own until it is given to another (D17): what waits on it names it as the cause.
             if (result.Value is ErrorValue { Cause: null, IsNotRun: false, Code: not "swarf.not-taken" } failed)
             {
@@ -249,6 +263,12 @@ public sealed class Evaluator
 
             return result.Value;
         }
+
+        // What a node is whose result the nodes inside it made ("a Repeat", "a call of the function Ease"); null for any other.
+        private string? MadeInsideKind(Node node) =>
+            node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
+                ? $"a call of the function {graph.Function(node.Operation)?.Name ?? node.Operation}"
+                : evaluator._registry.Find(node.Operation) is { } op && Flow.TakesFrom(op.Id) ? Article(op.DisplayName) : null;
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
         /// didn't run.</summary>
@@ -1095,7 +1115,13 @@ public sealed class Evaluator
                         if (!o.Named.TryGetValue(p.Name, out var next))
                         {
                             var has = o.Named.Count == 0 ? "none" : string.Join(", ", o.Named.Keys.Order(StringComparer.Ordinal));
-                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.");
+                            // A node inside renamed since (a path names it by its name): either way back works.
+                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.")
+                            {
+                                Try = o.Named.Count == 0
+                                    ? $"Give the input a shape that has a node named \"{p.Name}\", or choose another."
+                                    : $"If one of them was \"{p.Name}\" and was renamed, rename it back to \"{p.Name}\"; or choose the input again, by the name it has now.",
+                            };
                         }
 
                         value = next;

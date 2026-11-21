@@ -207,6 +207,14 @@ public sealed record PartValue(Part Part) : Value
     /// </summary>
     public string? Unrecorded { get; init; }
 
+    /// <summary>
+    /// Where this solid is the result of a node whose result the nodes inside it made (a loop, an if, a switch, a
+    /// function's call): that node, as a maker reads it, and what it is ("a Repeat"). Set where the result is produced, so
+    /// it travels with the value (through a function's input, a list's item, a path) and the one judge of what a node
+    /// made (F14) sees it wherever the value goes. Never part of what the value is.
+    /// </summary>
+    public (string Name, string Kind)? MadeInside { get; init; }
+
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);
 }
@@ -246,6 +254,10 @@ public sealed record SketchValue(Sketch Sketch) : Value
 
     /// <summary>Why Kerf's record on this sketch doesn't say what its node made (<see cref="PartValue.Unrecorded"/>).</summary>
     public string? Unrecorded { get; init; }
+
+    /// <summary>Where this sketch is the result of a node whose result the nodes inside it made (see
+    /// <see cref="PartValue.MadeInside"/>).</summary>
+    public (string Name, string Kind)? MadeInside { get; init; }
 
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);
