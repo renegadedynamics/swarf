@@ -76,6 +76,14 @@ public sealed class Evaluator
         return Task.FromResult(work());
     };
 
+    /// <summary>How many blocks (groups, lists, loops, ifs, switches, sketches) the evaluator works out inside each other,
+    /// a function's body counting its call as one: deeper is an error where it is met, and an edit is refused that
+    /// would make it (<see cref="Files.GraphFile.Fault"/>).</summary>
+    public const int MaxBlocks = 32;
+
+    /// <summary>The error of blocks nested more deeply than <see cref="MaxBlocks"/>, or functions calling each other so.</summary>
+    public const string TooDeep = "swarf.too-deep";
+
     /// <summary>How many operations have been computed (not served from the cache) since this evaluator was made: a
     /// sketch's solve and a selector's selection count as one each.</summary>
     public long Computations => Interlocked.Read(ref _computations);
@@ -193,7 +201,7 @@ public sealed class Evaluator
     /// <summary>One evaluation of one graph.</summary>
     private sealed class Run(Evaluator evaluator, Graph graph, CancellationToken token, Action<NodeResult>? onResult)
     {
-        private const int MaxDepth = 32;
+        private const int MaxDepth = MaxBlocks;
 
         /// <summary>This run's number, in the order runs start: the cache marks what each run uses with it.</summary>
         public long Number { get; } = Interlocked.Increment(ref evaluator._runs);
@@ -339,7 +347,11 @@ public sealed class Evaluator
 
             if (scope.Depth >= MaxDepth)
             {
-                return new ErrorValue("swarf.too-deep", $"Blocks nest more than {MaxDepth} deep.");
+                return new ErrorValue(TooDeep, $"Blocks nest more than {MaxDepth} deep here: Swarf works out groups, lists, loops, ifs, switches and sketches " +
+                                               $"at most {MaxDepth} inside each other (a function's body one fewer, as its call is one).")
+                {
+                    Try = "Take something out of the blocks round it.",
+                };
             }
 
             // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From, said by the node
@@ -374,7 +386,7 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
-                            return e with { Message = $"Its node \"{name}\" failed: {e.Message}" };
+                            return Within(e, $"Its node \"{name}\" failed: {e.Message}");
                         }
 
                         named = named.SetItem(name, value);
@@ -389,7 +401,7 @@ public sealed class Evaluator
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
-                            return e with { Message = $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}" };
+                            return Within(e, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
                         }
                     }
 
@@ -497,7 +509,7 @@ public sealed class Evaluator
                         var value = await block.Tasks[i].ConfigureAwait(false);
                         if (value is ErrorValue e)
                         {
-                            return e with { Message = $"Item {i} failed: {e.Message}" };
+                            return Within(e, $"Item {i} failed: {e.Message}");
                         }
 
                         items.Add(value);
@@ -691,6 +703,11 @@ public sealed class Evaluator
             });
         }
 
+        // A failure inside a group or a list, said by it as its own. But blocks nested too deeply are one fault, said once
+        // where they are too deep: each group round it giving it on as it is, its cause the node where it was met, so it is
+        // one sentence however many levels there are, never a sentence for each.
+        private static ErrorValue Within(ErrorValue e, string message) => e.Code == TooDeep ? e : e with { Message = message };
+
         // A loop's condition block: its last node's result, which must be true or false.
         private async Task<Value> Condition(Scope scope)
         {
@@ -714,7 +731,7 @@ public sealed class Evaluator
 
             if (scope.Depth >= MaxDepth)
             {
-                return new ErrorValue("swarf.too-deep", $"Functions call each other more than {MaxDepth} deep (a function calling itself?).");
+                return new ErrorValue(TooDeep, $"Functions call each other more than {MaxDepth} deep (a function calling itself?).");
             }
 
             var operation = Functions.AsOperation(function);

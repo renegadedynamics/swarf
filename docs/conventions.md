@@ -1361,12 +1361,21 @@ every recorded result the same to the byte; five are new, `selectors/made-by` (a
 what the cut made, narrowed to circles) and under `problems/` `made-by-a-step-before`, `made-by-a-move`,
 `made-by-a-shell` and `made-by-nothing`, one for each way the step says it can't answer.
 
-*Changed* (21 November 2026; *proposed*): **a file nests at most 256 levels of JSON** (`GraphFile.MaxDepth`), the
-writer and the reader alike, and the check every edit passes writes the graph and reads it back by the reader that
-opens files, with its options, so what Swarf lets a maker build and save it opens. An edit that would go deeper is
-refused, saying where and what to do (not a fault in Swarf); a deeper file made elsewhere is refused on opening, saying
-so. The reader's limit had been JSON's default, 64, which the check (then `GraphCheck` alone) never saw: groups fifteen
-deep saved and wouldn't open. Not a change of form (`docs/format-4.md`, D16).
+*Changed* (21 November 2026, after the branch's review; *proposed*): **two limits on nesting, and one count of it.**
+Blocks (groups, lists, loops, ifs, switches, sketches) nest at most as deep as the evaluator works them out
+(`Evaluator.MaxBlocks`, 32; a function's body one fewer, as its call is one), and a file's JSON at most 256 levels
+(`GraphFile.MaxDepth`), which long expressions meet. Both are counted by the walk that writes the file, run with
+nothing written (`GraphFile.Depths`; raw parts, a selector's remembered elements, by the depth each is made with; a
+node counted once is known by what it is, so an edit counts only what it made): the check every edit passes
+(`GraphFile.Fault`, by the app's store and the assistants' tools alike, so a paste, a move into a group or a tool's add
+too) uses that count with `GraphCheck`, and a test holds the count to the written JSON's for every kept file and a
+hundred made ones. What the store fills in (selectors' memory, sketches' snapshots) is kept within the limits too: a
+fill that would go over isn't made, and the selector stays owed. A save writes the file and reads it back by the reader
+that opens files, writing nothing if they ever disagree, which would be a fault in Swarf. An edit over a limit is
+refused in a sentence naming the outermost node and where inside it, and what to do; a file over the blocks' limit
+opens, says so once, and the node where it is too deep says so once; one over the JSON limit is refused on opening,
+saying so. The reader's limit had been JSON's default, 64, which the check (then `GraphCheck` alone) never saw: groups
+fifteen deep saved and wouldn't open. Not a change of form (`docs/format-4.md`, D16).
 
 ## Selectors
 

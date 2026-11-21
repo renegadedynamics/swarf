@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
 
@@ -35,8 +38,8 @@ public sealed class EditCheckTests
 
             var each = clock.Elapsed.TotalMilliseconds / runs;
             TestContext.Current.TestOutputHelper?.WriteLine($"{Tree.AllNodes(graph).Count} nodes: {each:0.000} ms a check.");
-            // Generous, for a slow machine under load: measured at about 0.1 ms for the sketched link's 68 nodes while it
-            // only checked, and about 0.8 ms once it wrote the file and read it back by the reader that opens files.
+            // Generous, for a slow machine under load: measured at about 0.1 ms for the sketched link's 68 nodes. Counting
+            // its depths adds next to nothing once its nodes have been counted (about 0.5 ms at 8,400 nodes).
             Assert.True(each < 2, $"The check took {each:0.000} ms.");
         }
     }
@@ -53,7 +56,7 @@ public sealed class EditCheckTests
     }
 
     [Fact]
-    public void An_edit_that_would_nest_deeper_than_a_file_holds_is_refused_plainly_and_changes_nothing()
+    public void An_edit_that_would_nest_blocks_deeper_than_Swarf_works_out_is_refused_plainly_and_changes_nothing()
     {
         // Strict, as every test's store is: this is no fault in Swarf, so it is said, not thrown.
         var store = new AppStore(_ => { });
@@ -66,6 +69,7 @@ public sealed class EditCheckTests
             most++;
         }
 
+        Assert.Equal(Evaluator.MaxBlocks, most);
         store.Dispatch(s => Commands.Edit(s, Groups(most, box)));
         Assert.Null(refused);
         var before = store.State;
@@ -76,10 +80,80 @@ public sealed class EditCheckTests
         store.Dispatch(s => Commands.Edit(s, Graph.Of(Node.Create(Flow.Group, 1).WithBlocks(Block.Of("nodes", s.Graph.Nodes[0])))));
         Assert.Same(before, store.State);
         Assert.NotNull(refused);
-        Assert.StartsWith("Swarf didn't make that change, as it couldn't then save the model: node 1, block \"nodes\",", refused, StringComparison.Ordinal);
-        Assert.Contains("nested too deeply for a file to hold", refused, StringComparison.Ordinal);
-        Assert.DoesNotContain("fault", refused, StringComparison.Ordinal);
-        Assert.DoesNotContain("JSON", refused, StringComparison.Ordinal);
+        Assert.Equal("Swarf didn't make that change: node 1, at node 1 inside it: this would put blocks (groups, lists, loops, ifs, switches and sketches) " +
+                     $"more than {Evaluator.MaxBlocks} inside each other, and Swarf works them out at most {Evaluator.MaxBlocks} deep. Take something out of the blocks " +
+                     "round it.", refused);
+
+        // The same by a group put round a node from inside, and by a paste of a group into the innermost one.
+        refused = null;
+        var innermost = Tree.AllNodes(before.Graph).Single(n => n.Operation == "part.box");
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(Node.Create(Flow.Group, 1).WithBlocks(Block.Of("nodes", innermost)) with { Id = innermost.Id })));
+        Assert.Same(before, store.State);
+        Assert.NotNull(refused);
+    }
+
+    // A Split by a plane offset from a block's top face, as many times over as a file holds: its face's selector
+    // remembering nothing yet, so its expectation (written raw, several levels deep) isn't in the file.
+    private static (Graph Graph, SelectorPlace Place) Split(int offsets)
+    {
+        var box = Node.Create("part.box", 1).WithName("block");
+        Argument plane = new Selector(Selects.Faces, new NodeReference(box.Id), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+        for (var i = 0; i < offsets; i++)
+        {
+            plane = new Call("plane.offset", 1, Node.Args(("plane", plane), ("distance", new Literal(new NumberValue(0, Dimension.Length)))));
+        }
+
+        var split = Node.Create("op.split", 1, ("shape", new NodeReference(box.Id)), ("plane", plane));
+        var graph = Graph.Of(box, split);
+        return (graph, Selectors.All(graph).Single().Place);
+    }
+
+    [Fact]
+    public async Task A_fill_that_would_nest_deeper_than_a_file_holds_isnt_made_and_the_selector_stays_owed()
+    {
+        // The review's case, through the store: an edit makes a graph as deep as a file holds with its selector owed; once
+        // it settles, the selector would be given what it selects, which would take the file past what it holds. The fill
+        // isn't made, so nothing the store does leaves a document it couldn't save, nor one it would refuse to open.
+        var most = 0;
+        while (GraphFile.Fits(Split(most + 1).Graph))
+        {
+            most++;
+        }
+
+        var (graph, place) = Split(most);
+        var store = new PumpedStore();
+        store.Dispatch(s => Commands.Edit(s, graph));
+        Assert.Same(graph, store.State.Graph); // the edit is made: it fits
+        await store.Settle();
+
+        var now = store.State.Graph;
+        var selector = Selectors.All(now).Single(s => s.Place == place).Selector;
+        Assert.True(selector.IsOwed);                     // the fill wasn't made
+        var filled = Selectors.Filled(now, (_, at, _) => at == place ? Expected(store.State, now) : null);
+        Assert.False(GraphFile.Fits(filled));             // as it would have gone too deep
+        Assert.True(GraphFile.Fits(now));
+        var text = GraphFile.Write(now);                  // and the graph saves, and opens the same
+        Assert.Equal(text, GraphFile.Write(GraphFile.Read(text)));
+    }
+
+    // What the block's top face selector selects, as a fill would give it.
+    private static Expectation Expected(AppState s, Graph graph)
+    {
+        var box = Tree.AllNodes(graph).Single(n => n.Name == "block");
+        var part = ((PartValue)s.ResultOf(box.Id)!).Part;
+        return ((SelectionValue)BuiltIn.Select(part, Selects.Faces, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"))).Now!;
+    }
+
+    [Fact]
+    public void A_file_whose_blocks_nest_deeper_than_Swarf_works_out_opens_and_says_so_once()
+    {
+        var store = new PumpedStore();
+        var told = new List<string>();
+        store.Store.Noticed += told.Add;
+        store.Dispatch(_ => Commands.Opened(Groups(Evaluator.MaxBlocks + 3, Node.Create("part.box", 1)), "deep.swarf"));
+        Assert.Equal(Evaluator.MaxBlocks + 4, Tree.AllNodes(store.State.Graph).Count); // opened as it is
+        var said = Assert.Single(told);
+        Assert.StartsWith("This model can't all be worked out as it is. node 1, at node 1 inside it: this would put blocks", said, StringComparison.Ordinal);
     }
 
     [Fact]

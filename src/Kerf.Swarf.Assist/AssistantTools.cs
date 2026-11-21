@@ -1258,9 +1258,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.
-            if (GraphFile.Fault(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
+            if (GraphFile.Problem(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
             {
-                refused = new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
+                refused = new AssistException(fault.IsLimit ? $"Nothing was changed: {fault.Message}" : $"Nothing was changed: that would leave a graph Swarf couldn't save. {fault.Message}");
                 return s;
             }
 
