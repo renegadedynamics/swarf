@@ -47,7 +47,7 @@ left geometry.line: error swarf.not-run "Not run: the sketch's solve failed." tr
 - dimension.length: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 results for 16 nodes
 == construction: sketch 1
-sketch: error swarf.drawing "the concentric constraint (concentric guide centre): Kerf can't add this to the sketch." try "" detail "'centre' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
+sketch: error swarf.drawing "the concentric constraint on guide and centre (concentric guide centre): Kerf can't add this to the sketch." try "" detail "'centre' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
 guide geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 centre geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
@@ -118,7 +118,7 @@ l geometry.line: {end=(12, 12.7, 0), length=17.472549899771355 Length, start=(-5
 - constraint.coincident: True
 results for 8 nodes
 == fixed point: sketch 1
-sketch: error swarf.drawing "the concentric constraint (concentric c p): Kerf can't add this to the sketch." try "" detail "'p' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
+sketch: error swarf.drawing "the concentric constraint on c and p (concentric c p): Kerf can't add this to the sketch." try "" detail "'p' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
 p geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 hole geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
@@ -231,7 +231,7 @@ results for 2 nodes
 sketch: sketch 0 faces, 0 edges, area 0, "an empty sketch" parts []
 results for 0 nodes
 == Kerf refuses a point: sketch 1
-sketch: error swarf.drawing "the coincident constraint (coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause  where []
+sketch: error swarf.drawing "the coincident constraint on a.middle and b.start (coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
 b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
 - constraint.coincident: error swarf.drawing "coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause #2 where []
@@ -318,7 +318,7 @@ left geometry.line: {end=(-9.521512079860884E-55, -5.640456493754321E-66, 0), le
 - dimension.length: 20 Length
 results for 15 nodes
 == an angle for a length: sketch 1
-sketch: error swarf.drawing "the length constraint: length needs a length, and turn is 90°." try "" detail "" cause  where []
+sketch: error swarf.drawing "the length of bottom: length needs a length, and turn is 90°." try "" detail "" cause  where []
 bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
@@ -337,7 +337,7 @@ turn dimension.angle: error swarf.not-run "Not run: the sketch's drawing failed.
 - dimension.length: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 results for 16 nodes
 == a length for an angle: sketch 1
-sketch: error swarf.drawing "the angle constraint: angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause  where []
+sketch: error swarf.drawing "the angle between a and b: angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
 b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
 - constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
@@ -346,7 +346,7 @@ b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try
 - dimension.angle: error swarf.drawing "angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause #5 where []
 results for 6 nodes
 == plain numbers: sketch 1
-sketch: error swarf.drawing "the angle constraint: angle needs an angle, and 90 is 90." try "" detail "" cause  where []
+sketch: error swarf.drawing "the angle between bottom and right: angle needs an angle, and 90 is 90." try "" detail "" cause  where []
 bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []

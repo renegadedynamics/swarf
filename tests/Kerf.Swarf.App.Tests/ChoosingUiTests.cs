@@ -1088,19 +1088,24 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_pick_made_while_the_unsaved_changes_question_is_open_is_in_the_document_until_it_goes()
+    public async Task A_pick_made_while_the_unsaved_changes_question_is_open_is_held_back_until_it_is_answered()
     {
         var (window, view, _, part, fillet, top, added) = await Fillet();
         ClickEdge(view, part, top[0]);
         await Settle(view);
         var document = view.Store.State.Document;
+        var picked = EdgesOf(part, SelectorOf(view, fillet));
+        var steps = view.Store.State.History.Undo.Count;
 
-        // New asks first; the maker picks another edge meanwhile, its rule in at once, then discards.
+        // New asks first; the maker picks another edge meanwhile: a question about the document holds it (C15), so the
+        // pick changes nothing and the question says to answer it first. Then the maker discards.
         await Press(window, view, Key.N, PhysicalKey.N, RawInputModifiers.Control);
         Assert.Contains("has unsaved changes", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text);
         ClickEdge(view, part, top[1]);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
+        Assert.Equal(picked, EdgesOf(part, SelectorOf(view, fillet)));
+        Assert.Equal(steps, view.Store.State.History.Undo.Count);
+        Assert.True(view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "BannerFirst").IsVisible);
+        _ = added;
         await Settle(view);
         var seen = Watch(view);
         Pointing.Click(window, view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible), "Discard");
