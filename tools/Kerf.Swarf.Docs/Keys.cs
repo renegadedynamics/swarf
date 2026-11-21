@@ -250,14 +250,21 @@ public static class Keys
                     "no use for goes on to Swarf's shortcuts. The keys that act on the selected node or move the selection " +
                     "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V** and **Ctrl+D**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
-                    "not, so nothing happens to a node you aren't looking at. **Esc** goes first to a drag in the graph, then " +
-                    "to what you've clicked, then closes the list of what's under the pointer, then cancels choosing edges or " +
-                    "faces, then steps back in sketch mode, then lets go of the picks. **Enter** goes to what you've clicked, " +
-                    "then keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n");
+                    "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
+                    "does nothing there: click the graph, or an empty part of the window, to give it to Swarf.\n\n" +
+                    "**Esc** goes first to a question in the banner, wherever you are (it answers Cancel), or to a message " +
+                    "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
+                    "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
+                    "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
+                    "the picks. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
+                    "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
+                    "While a question about the document waits in the banner (deleting a node others use, a move, " +
+                    "discarding changes), nothing else changes the document: what would is not done, and the question says " +
+                    "**Answer this question first**. Selecting, the view and the palette's searching still work.\n\n");
         part.Append("| What you've clicked | Keeps for itself | The node's keys act on the node |\n| --- | --- | --- |\n");
         foreach (var kind in Ui.Kinds.Append(Ui.Unknown))
         {
-            part.Append($"| {kind.Name} | {char.ToUpperInvariant(kind.Keeps[0])}{kind.Keeps[1..]} | {(kind.NodeKeys ? "Yes" : "No: they're its own")} |\n");
+            part.Append($"| {kind.Name} | {char.ToUpperInvariant(kind.Keeps[0])}{kind.Keeps[1..]} | {(kind.NodeKeys ? "Yes" : "No")} |\n");
         }
 
         return part.ToString();
@@ -280,6 +287,12 @@ public static class Keys
         _ => null,
     };
 
+    /// <summary>The mark of a file that sorts keys (the rule of whose keys are whose) and handles none.</summary>
+    private const string SortsKeys = "keys-page: sorts keys, handles none";
+
+    // What handling a key looks like: a key event's handler added, overridden or taken as an argument, or key bindings.
+    private static readonly Regex Handler = new(@"KeyDownEvent|KeyUpEvent|TextInputEvent|\.KeyDown\s*\+=|\.KeyUp\s*\+=|OnKeyDown|OnKeyUp|OnTextInput|KeyBindings|\(object\?\s+sender,\s*KeyEventArgs", RegexOptions.Compiled);
+
     private static readonly Regex Tuple = new(@"\((?<keys>Key\.\w+(?:\s+or\s+Key\.\w+)*),\s*(?<ctrl>[^,]+),\s*(?<shift>[^,]+),\s*(?<alt>[^,)]+)(?:,\s*[^)]+)?\)", RegexOptions.Compiled);
 
     private static readonly Regex AnyKey = new(@"(?<![\w])(?:Avalonia\.Input\.)?Key\.(?<key>\w+)", RegexOptions.Compiled);
@@ -292,14 +305,20 @@ public static class Keys
         var names = Enum.GetNames<Avalonia.Input.Key>().ToHashSet();
         foreach (var file in Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
-            // The rule of whose keys are whose names keys to classify them, and acts on none: the page prints its table
-            // (Whose) rather than finding its keys here.
-            if (Path.GetFileName(file) == "WhoseKeys.cs")
+            // The rule of whose keys are whose (marked so) names keys to sort them, and acts on none: the page prints its
+            // table (Whose) rather than finding its keys here. A file so marked that handles a key is refused, so a handler
+            // can't hide behind the mark.
+            var code = File.ReadAllText(file);
+            if (code.Contains(SortsKeys, StringComparison.Ordinal))
             {
+                if (Handler.IsMatch(code))
+                {
+                    throw new KeysOutOfStepException($"{Path.GetFileName(file)} is marked as only sorting keys ({SortsKeys}), and handles a key: move the handler out, so the keys page can find its keys.");
+                }
+
                 continue;
             }
 
-            var code = File.ReadAllText(file);
             if (!code.Contains("KeyEventArgs", StringComparison.Ordinal) && !code.Contains("KeyDown", StringComparison.Ordinal))
             {
                 continue;

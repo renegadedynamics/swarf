@@ -1867,7 +1867,8 @@ written inline in an argument.
     view's picks, then its focus. **Enter's:** the sketch's typing box; the focused control (a box keeps what's typed, a
     button presses, a combo box opens or chooses, a problems row chooses, the palette runs); then, only where the node's
     keys act, choosing (keep the rule), a selected dimension in sketch mode (open it), naming the node. A banner's
-    buttons are plain push buttons: Esc on one is the window's, and no banner takes Esc for itself.
+    buttons are plain push buttons: Esc on one is the window's, and no banner takes Esc for itself (changed below: the
+    banner is Esc's first owner).
   - **Deleting in sketch mode asks as deleting in the graph does** (D2): what goes (what's selected in the sketch, an
     entity with the constraints and dimensions on it; or, with nothing selected there, the sketch's own Number or
     Calculate selected in the graph) is worked out as one delete before it is done (`SketchCommands.DeletionOf`, each
@@ -1876,6 +1877,36 @@ written inline in an argument.
     "Don't ask again" (`AskThenApplyAsync`); unasked, what it changed is said after. What used it is left missing, never
     referring to nothing: until now such a delete was refused by the store as a fault in Swarf, and a Number selected
     in the graph in sketch mode wasn't deleted at all, with nothing said. With nothing to delete, the bar says so.
+  - *Changed* (the review of the fix, 21 November 2026, decided by the session directing it; *proposed* for the owner):
+    **nothing in a banner gives the node its keys.** A question, a fault, a message, what an edit changed, the
+    recovery and the assistants' panels are banners (`Ui.Banner`): there the node's keys do nothing to the node, the
+    buttons keep Enter and Space, and the arrows move the focus among the banner's own controls (XY focus, as the
+    toolkit does). Which buttons give the node its keys is said by where they are, in the one table (`Ui.Kinds`): a
+    plain push button anywhere but a banner (the toolbar's, a panel's, the inspector's) does, as a click leaves the
+    focus there; one in a banner doesn't. A pane's divider is a kind of its own: it keeps the arrows, and a drag gives
+    the focus back to where it was. A number box's spinner and step buttons are the box's. A test walks every view the
+    app shows and fails on a control that can take the focus and is of no kind the table names, so the unknown kind's
+    rule (keep every key but the window's chords) is a last resort no one meets.
+  - **Esc answers a question Cancel**, its safe answer, wherever the focus is, before any other owner of Esc (an
+    offer, Later; the file changed on disk, Keep mine); with the focus in the banner, Esc dismisses a message or a fault.
+    A second Esc goes on to the next owner. So Esc's order is now: the banner; a drag; the sketch's typing box; the
+    focused control; the list under the pointer; choosing; sketch mode; the picks, then focus.
+  - **While a question about the document waits** (one the maker's action asked: a delete, a move or splice,
+    discarding changes, closing), **nothing changes the document behind it, wherever the focus is**: the store holds
+    every command that would change the graph (`AppStore.HoldsTheDocument`), and nothing that would ask a question of
+    its own is begun; what was held back is not done, and the question shows "Answer this question first: nothing else
+    was changed while it waits." Not done, rather than the question cancelled first: that is the choice that can't lose
+    or duplicate anything, and the maker can't end with a node deleted while the banner asks about another. Selecting,
+    the view, the palette's search and sketch mode's tools still work, as they change no document. The question's own
+    answer is made unheld (`AppStore.Unheld`), as is an assistant's call, which the question doesn't hold back: what the
+    question would do is worked out again when it's answered.
+  - **A sketch's node is called one way, wherever it's said** (`SketchNodes.Called`, which `Tree.Label` and the
+    sketch's own problems use): by its name; an unnamed shape as its drawing writes it; a dimension by what it measures
+    ("the length of left", "the distance between a and b"); a constraint by what it holds ("the horizontal constraint on
+    bottom"); never by its place in the tree ("node 1, nodes 16"). Deleting in sketch mode says what the maker selected
+    and what goes with it: "Delete bottom (the line the point bottom.end is on), with the 5 constraints and dimensions on
+    it?", a point taking its line or curve as it did before this fix. The palette's delete in sketch mode is the key's
+    ("Delete what's selected in the sketch"), and `SketchCommands.Remove`, which nothing but tests called, is gone.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
