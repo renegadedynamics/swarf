@@ -85,12 +85,21 @@ public sealed partial class SketchInput
         }
 
         var items = new List<Item>();
+        // Dimensions whose value went with what it used: each is named, not only the first (a delete of a Number two
+        // dimensions used leaves both without one). Any other problem after them is for later: what is missing is said first.
+        var missing = new List<Node>();
         foreach (var node in nodes.Where(n => SketchNodes.InSketchOnly(n.Operation)))
         {
             var (item, problem) = SketchNodes.Read(node, names, nodes, value);
+            if (problem is not null && Drawing.Dimensions.Contains(SketchNodes.KindOf(node.Operation) ?? "") && node.Arguments.GetValueOrDefault("value") is Missing)
+            {
+                missing.Add(node);
+                continue;
+            }
+
             if (problem is not null)
             {
-                return (null, problem, node.Id);
+                return missing.Count > 0 ? (null, SketchNodes.MissingValues(nodes, missing), missing[0].Id) : (null, problem, node.Id);
             }
 
             if (item!.Kind == ModelEdges.Kind && edges is not null)
@@ -100,6 +109,11 @@ public sealed partial class SketchInput
             }
 
             items.Add(item);
+        }
+
+        if (missing.Count > 0)
+        {
+            return (null, SketchNodes.MissingValues(nodes, missing), missing[0].Id);
         }
 
         items = Ids(items);

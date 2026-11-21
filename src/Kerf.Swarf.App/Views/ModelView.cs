@@ -157,10 +157,10 @@ public sealed partial class ModelView : UserControl
     }
     private IReadOnlyList<Note> _sketchNotes = [];
 
-    public ModelView(AppStore store)
+    public ModelView(AppStore store, TimeProvider? time = null)
     {
         _store = store;
-        Session = ViewerControls.NewSession();
+        Session = ViewerControls.NewSession(time);
         // The view is about the node (it shows it): the node's keys are its (Ui.Keeps).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
         _viewer = viewer;
@@ -431,6 +431,10 @@ public sealed partial class ModelView : UserControl
             _store.Dispatch(st => SketchCommands.Click(st, Local(point), tolerance, !modifiers.HasFlag(Modifiers.Alt),
                                                        modifiers.HasFlag(Modifiers.Shift), dimension));
         };
+        // A double-click on a sketch's lines, where the view shows the sketch (selected, or the nearest above, or among
+        // several), enters sketch mode on it, selecting what was double-clicked: what a newcomer expects of lines they see.
+        // On anything else (a solid's face) it faces the surface, as it always has (C17).
+        Session.DoubleClickTaken = SketchDoubleClicked;
         // A double-click on a dimension's value opens it to type over, where it is.
         Session.PlaneDoubleClicked += point =>
         {
@@ -555,6 +559,33 @@ public sealed partial class ModelView : UserControl
     }
 
     public ViewerSession Session { get; }
+
+    // A double-click on the model, outside sketch mode and choosing: on a sketch the view shows (a Sketch node's, by itself
+    // or among several), sketch mode on it, what is under the pointer selected in it; anything else isn't taken, and the
+    // view faces the surface. The ghosted rest of the model can't be picked, so it is never what is double-clicked.
+    private bool SketchDoubleClicked(PickResult pick)
+    {
+        var s = _store.State;
+        if (s.Sketching is not null || s.Choosing is not null || pick.Top is not { } top)
+        {
+            return false;
+        }
+
+        var item = top.Element.Item;
+        Core.Graphs.NodeId? node = _shown is { IsWhole: true } whole ? whole.Items.FirstOrDefault(i => i.Id == item)?.Node
+            : _shown is { } one && item == one.Node.Value ? one.Node : null;
+        if (node is not { } of || s.Graph.Find(of)?.Node is not { } shown ||
+            (shown.Operation != Core.Operations.Flow.Sketch && State.Tree.SketchOf(s.Graph, of) is null))
+        {
+            return false;
+        }
+
+        // Where on the sketch, as drawn (an exploded view draws it moved), and within a few pixels there, as a click is.
+        var at = top.Point - Session.Scene.OffsetOf(item);
+        var tolerance = Session.WorldPerPixel(top.Point) * 8;
+        _store.Dispatch(st => SketchCommands.EnterAt(st, of, at, tolerance));
+        return true;
+    }
 
     // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
     // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
@@ -1085,8 +1116,10 @@ public sealed partial class ModelView : UserControl
         var choosing = _store.State.Choosing;
         Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
         _filter.IsEnabled = choosing is null;
-        // A second click on an edge picked takes it away: never half of a double-click that turns the view.
-        Session.DoubleClickFaces = choosing is null;
+        // A second click on an edge picked takes it away: never half of a double-click that turns the view. Nor, picking
+        // model edges in sketch mode, would a second click on the model turn the view away from the sketch: it is a pick,
+        // which says the edge is a model edge already.
+        Session.DoubleClickFaces = choosing is null && _store.State.Sketching is not { Tool: SketchTool.ModelEdge };
         Session.HiddenEdges = v.HiddenEdges;
         Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;

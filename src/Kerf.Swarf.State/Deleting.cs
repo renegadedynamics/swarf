@@ -191,6 +191,16 @@ public static class Deleting
                 PathReference { Root: NodeReference r } => r.Node,
                 _ => reached.Target,
             };
+
+            // A path into a sketch from outside it reaches its geometry or a named dimension by name (outline.top.length,
+            // outline.size), which a path through a group or a list doesn't follow: that node is what it reaches, so its
+            // delete leaves the path missing, saying so, never naming nothing (C7).
+            if (!gone.Contains(reached.Target) && reached.Left is [NameStep step, ..] && graph.Find(reached.Target)?.Node is { Operation: Flow.Sketch } sketch &&
+                InSketch(sketch, step.Name) is { } named && gone.Contains(named))
+            {
+                return named == id && reached.Left.Count == 1;
+            }
+
             return gone.Contains(reached.Target) || gone.Contains(root) ? reached.Target == id && reached.Left.Count == 0 : null;
         }
 
@@ -227,6 +237,15 @@ public static class Deleting
         // what was deleted does.
         Missing Gone(Node user, Parameter? parameter, Argument was) =>
             new(was is NodeReference r && graph.Find(r.Node) is { Node.Name: null } ? name : NodeText.Argument(graph, registry, user.Id, was, parameter), name);
+    }
+
+    // The node of a sketch a path's name reaches: a point, line, circle or arc by the name its drawing gives it, or a named
+    // dimension or a number in it by its name.
+    private static NodeId? InSketch(Node sketch, string name)
+    {
+        var drawn = Core.Sketching.SketchNodes.Names(sketch);
+        return Core.Sketching.SketchNodes.NodesOf(sketch)
+            .FirstOrDefault(n => string.Equals(drawn.TryGetValue(n.Id, out var called) ? called : n.Name, name, StringComparison.Ordinal))?.Id;
     }
 
     /// <summary>

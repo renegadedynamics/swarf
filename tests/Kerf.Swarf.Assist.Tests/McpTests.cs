@@ -76,6 +76,24 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task Sketch_remove_on_the_pipe_leaves_what_used_the_entity_missing_and_says_so()
+    {
+        // C7, D2: as a delete in sketch mode leaves it; an assistant can't be asked first, so the reply says it.
+        var live = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(live);
+        await tools.Add("sketch.drawn", new Dictionary<string, string> { ["drawing"] = "line top (0, 8) (50, 8)\nline bottom (0, 0) (50, 0)" }, name: "outline", cancellationToken: Token);
+        await tools.Add("value.number", new Dictionary<string, string> { ["value"] = "@outline.top.length" }, name: "span", cancellationToken: Token);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        await using var client = await ConnectToHost();
+
+        var reply = await client.CallToolAsync("sketch_remove", new Dictionary<string, object?> { ["node"] = "outline", ["id"] = "top" }, cancellationToken: Token);
+        Assert.True(reply.IsError is null or false, TextOf(reply));
+        Assert.Contains("Left missing (1 input): 2 (span)'s value was outline.top.length.", TextOf(reply), StringComparison.Ordinal);
+        Assert.IsType<Missing>(live.State.Graph.Nodes[1].Arguments["value"]);
+    }
+
+    [Fact]
     public async Task Swarf_mcp_without_Swarf_running_works_on_files()
     {
         var file = Path.Combine(_folder, "part.swarf");

@@ -138,8 +138,11 @@ sketch", with nothing wrong (extrude it and the Extrude says it's empty, and to 
 constraint says it holds, or is red if it can't. Select a node in the graph and it's marked in the view; select
 something in the view and its node is selected in the graph.
 
-Click **Draw in the view** in the inspector. The view looks square at the sketch's plane (straight down, on XY), and
-gives you back the view you had when you click **Finish**. A bar above it has the
+Click **Draw in the view** in the inspector, or double-click the sketch's lines in the view, or its row in the graph
+(away from its name, which double-clicking names). Double-clicked in the view, what you double-clicked is selected to
+work on: a line, or a point near where you clicked. (A double-click on a solid's face, one made from a sketch too,
+turns the view to face it, as it always does.) The view looks square at the sketch's plane (straight down, on XY), and
+gives you back the view you had when you click **Finish**, or press **Esc** until you're out. A bar above it has the
 tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
 (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
 what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, with
