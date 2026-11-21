@@ -103,6 +103,47 @@ public sealed class RowTextTests
     }
 
     [Fact]
+    public void An_extrusions_extent_and_taper_read_only_when_they_arent_what_a_new_node_does()
+    {
+        // Phase 3's feature depth: a taper of 0° is said nowhere; one given reads "taper 5°"; up to a face reads with its
+        // face, and through as the extent. The distance a choice hides isn't said.
+        var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
+        s = Sel.Ruled(Commands.AddNode(s, Registry, "op.extrude"));
+        s = Commands.Rename(s, s.Graph.Nodes[0].Id, "plate");
+        var extrusion = s.Graph.Nodes[1].Id;
+        s = Commands.SetArgument(s, extrusion, "taper", new Literal(new NumberValue(0, Dimension.Angle)));
+        Assert.Equal("Extrude: top faces, 10 mm, joined to plate", Row(s.Graph, s.Graph[extrusion]));
+        s = Commands.SetArgument(s, extrusion, "taper", new Literal(new NumberValue(5, Dimension.Angle)));
+        Assert.Equal("Extrude: top faces, 10 mm, taper 5°, joined to plate", Row(s.Graph, s.Graph[extrusion]));
+
+        s = Commands.SetArgument(s, extrusion, "taper", null);
+        s = Commands.SetArgument(s, extrusion, "result", new Literal(new ChoiceValue("cut")));
+        s = Commands.SetArgument(s, extrusion, "extent", new Literal(new ChoiceValue("through")));
+        Assert.Equal("Extrude: top faces, cut from plate, through", Row(s.Graph, s.Graph[extrusion]));
+
+        s = Commands.SetArgument(s, extrusion, "extent", new Literal(new ChoiceValue(BuiltIn.UpToFace)));
+        s = Commands.SetArgument(s, extrusion, "face", Sel.Faces(Ref(s.Graph.Nodes[0].Id), ".GroupBy(Axis.Z).First()"));
+        Assert.Equal("Extrude: top faces, up to bottom faces, cut from plate", Row(s.Graph, s.Graph[extrusion]));
+    }
+
+    [Fact]
+    public void A_chamfers_kind_and_its_second_figure_read_with_their_names()
+    {
+        // Equal lengths, as a new Chamfer is, reads as a Chamfer always did; the others say their kind, and their second
+        // figure and first face by name, so neither is read as the Length.
+        var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
+        s = Sel.Ruled(Commands.AddNode(s, Registry, "op.chamfer"));
+        var chamfer = s.Graph.Nodes[1].Id;
+        Assert.Equal("Chamfer: top edges, 1 mm", Row(s.Graph, s.Graph[chamfer]));
+        s = Commands.SetArgument(s, chamfer, "kind", new Literal(new ChoiceValue("two-lengths")));
+        s = Commands.SetArgument(s, chamfer, "second", Mm(3));
+        s = Commands.SetArgument(s, chamfer, "face", Sel.Faces(Ref(s.Graph.Nodes[0].Id), ".GroupBy(Axis.Z).Last()"));
+        Assert.Equal("Chamfer: top edges, 1 mm, second length 3 mm, first face top faces, two lengths", Row(s.Graph, s.Graph[chamfer]));
+        s = Commands.SetArgument(s, chamfer, "kind", new Literal(new ChoiceValue("angle")));
+        Assert.Equal("Chamfer: top edges, 1 mm, angle 45°, first face top faces, length and angle", Row(s.Graph, s.Graph[chamfer]));
+    }
+
+    [Fact]
     public void For_the_assistants_every_input_is_named_and_labelled()
     {
         var plate = Plate(null);

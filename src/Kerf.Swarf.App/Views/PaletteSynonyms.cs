@@ -34,6 +34,7 @@ public static class PaletteSynonyms
         // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
         ["op.move"] = ["translate", "position", "shift", "nudge", "place", "move sketch", "translate sketch", "position sketch"],
         ["op.rotate"] = ["turn", "orient", "angle", "tilt"],
+        ["op.scale"] = ["resize", "enlarge", "shrink", "bigger", "smaller", "scale up", "scale down", "size up", "magnify"],
 
         // ----- Booleans
         ["op.join"] = ["union", "combine", "merge", "add", "fuse", "weld", "group", "boolean add", "union all", "sketch union", "combine sketches", "merge sketches", "many"],
@@ -42,9 +43,9 @@ public static class PaletteSynonyms
 
         // ----- Features
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
-        ["op.chamfer"] = ["bevel", "angled edge", "edge break"],
+        ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
