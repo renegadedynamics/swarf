@@ -320,7 +320,7 @@ public static class SketchFollow
         var kept = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
         // The model edges (or other fixed references) each of the maker's entities is tied to, nearest first (Ties): what
         // carries what is free of it from one step to the next.
-        var ties = Ties(sketch);
+        var ties = Ties(sketch, paths);
 
         // A step to next, from the answers so far: its prediction, its solve, and how it went. Off is how far the answer
         // lies from its prediction, over all the maker's geometry but what Kerf says it can place only loosely (its
@@ -656,14 +656,22 @@ public static class SketchFollow
         SketchSolution? Solution, bool Ok, System.Collections.Generic.List<string> Turned, System.Collections.Generic.List<string> KerfOnly, double Off, double Wrong,
         System.Collections.Generic.List<string> Loose, System.Collections.Generic.Dictionary<string, int> Free, System.Collections.Generic.List<string> Crossing);
 
-    // Each of the maker's entities' ties, nearest first: the references (model edges, the origin) reached from it through the
-    // sketch's constraints, at the fewest constraints away; through the maker's other geometry where none is named beside it
-    // directly. Not through a reference: a model edge is where the model puts it, and passes nothing on.
-    private static System.Collections.Generic.Dictionary<string, string[]> Ties(ConstrainedSketch s)
+    // Each of the maker's entities' ties: the model edges that move (moving, by id) reached from it through the sketch's
+    // constraints that hold something, at the fewest constraints away; through the maker's other geometry where none is
+    // named beside it directly. Not through a reference: a model edge is where the model puts it, and passes nothing on.
+    // A driven dimension holds nothing, so it ties nothing (after the second review: a driven distance to the origin had
+    // halved the carry). A reference that doesn't move (the origin, an unmoved edge) is no tie: where something holds the
+    // entity to it, the solve places it in that respect, and in what is still free it goes with the edge that moves.
+    private static System.Collections.Generic.Dictionary<string, string[]> Ties(ConstrainedSketch s, System.Collections.Generic.List<Path> paths)
     {
         var beside = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(System.StringComparer.Ordinal);
         foreach (var c in s.Constraints)
         {
+            if (c.IsDriven)
+            {
+                continue;
+            }
+
             var heads = new System.Collections.Generic.List<string>();
             foreach (var r in c.References)
             {
@@ -714,14 +722,14 @@ public static class SketchFollow
                     }
                 }
 
-                var references = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(next, id => Entity(s, id) is { IsReference: true }));
-                if (references.Length > 0)
+                var moving = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(next, id => System.Linq.Enumerable.Any(paths, p => p.Id == id)));
+                if (moving.Length > 0)
                 {
-                    ties[e.Id] = references;
+                    ties[e.Id] = moving;
                     break;
                 }
 
-                frontier = next;
+                frontier = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(next, id => Entity(s, id) is { IsReference: false }));
             }
         }
 

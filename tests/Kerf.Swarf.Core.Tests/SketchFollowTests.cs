@@ -759,6 +759,98 @@ public sealed class SketchFollowTests
         Assert.True((r1.X - b1.X) * up.X + (r1.Y - b1.Y) * up.Y > 0, "the rectangle's right side runs inward");
     }
 
+    // ----- After the second review (21 November 2026): a driven dimension ties nothing, and a reference that doesn't move
+    // isn't averaged in with one that does.
+
+    [Theory]
+    [InlineData(0.0, 0.0, 300.0)]
+    [InlineData(30.0, 300.0, 0.0)]
+    public void A_driven_distance_to_the_origin_doesnt_halve_the_carry_of_a_hole_held_to_one_edge(double degrees, double dx, double dy)
+    {
+        // A hole 10 mm from the left edge alone, and a driven (measuring) distance from it to the origin, which holds
+        // nothing. Before, the origin counted as a tie and was averaged in, so the hole went half the way: slid 300 along
+        // the edge it landed at y = 155, off the part though 10 mm inside the edge's line; on the part slanted 30° slid 300,
+        // at (242.7, 59.3). Now it is carried rigidly with the edge: (−20, 305), and (280.2, −5.7), nothing said.
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", Turned(new(-20, 5), degrees, new(0, 0), new(0, 0)), 3).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 3)
+            .Distance("d2", "h.center", "origin"));
+        var followed = SketchFollow.Follow(sketch, LeftTurned(degrees));
+        Assert.Null(followed.Stopped);
+        Assert.True(followed.Troubles.Length == 0, string.Join(" | ", followed.Troubles.Select(t => t.Words)));
+        var c = followed.Solved.Value.Position("h.center");
+        Near(Turned(new(-20, 5), degrees, new(0, 0), new(dx, dy)), c, "the hole");
+        Assert.Equal(10, Inward(c, degrees, dx, dy), 6);
+    }
+
+    [Fact]
+    public void A_free_point_held_only_by_driven_distances_stays_where_one_solve_leaves_it()
+    {
+        // A point measured from the origin and from the left edge, held by nothing: driven dimensions tie nothing, so it is
+        // tied to nothing and stays where it was drawn, as one solve leaves it (before: carried half the edge's way, to
+        // x = 162 after 87 solves, said as gone across). Slid 300 along the edge, nothing is said; slid 300 across it, the
+        // edge really passes the point, and the driven distance's side changing is said, truly.
+        foreach (var (dx, dy, crossed) in new[] { (0.0, 300.0, false), (300.0, 0.0, true) })
+        {
+            var sketch = OnThePlate(0, new(0, 0), new(dx, dy), s => s.Point("p", new(-10, 5)).Distance("d1", "p", "origin").Distance("d2", "p", "left"));
+            var once = sketch.Solve().Value.Position("p");
+            var followed = SketchFollow.Follow(sketch, Plate);
+            Assert.Null(followed.Stopped);
+            Near(once, followed.Solved.Value.Position("p"), "the free point");
+            Near(new(-10, 5), followed.Solved.Value.Position("p"), "the free point");
+            if (crossed)
+            {
+                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Assert.Single(followed.Troubles).Words,
+                    StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Empty(followed.Troubles);
+            }
+
+            Assert.True(followed.Solves <= 100, $"{followed.Solves} solves");
+        }
+    }
+
+    [Fact]
+    public void Geometry_tied_only_to_an_edge_that_doesnt_move_stays_and_what_is_tied_to_the_left_stays_when_only_the_right_moves()
+    {
+        // The right edge moved out by 140, the left and front where they were (the front, from −30 to 170, stored so, an edge
+        // that doesn't move): a hole 10 mm from the front alone (free along it), and a hole 10 mm from the left alone, each
+        // stays where it was drawn; one held to the right goes with it.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("left", new(-30, -20), new(-30, 20)).Reference("left").Line("front", new(-30, -20), new(170, -20)).Reference("front")
+            .Line("right", new(170, -20), new(170, 20)).Reference("right")
+            .Circle("a", new(5, -10), 2).Distance("d1", "a.center", "front", 10).Radius("r1", "a", 2)
+            .Circle("b", new(-20, 3), 2).Distance("d2", "b.center", "left", 10).Radius("r2", "b", 2)
+            .Circle("k", new(20, 0), 2).Distance("d3", "k.center", "right", 10).Horizontal("h1", "k.center", "origin").Radius("r3", "k", 2);
+        SketchFollow.Was[] was = [new("left", Start: new(-30, -20), End: new(-30, 20)), new("front", Start: new(-30, -20), End: new(170, -20)), new("right", Start: new(30, -20), End: new(30, 20))];
+        var solved = Quietly(sketch, "only the right edge moved out by 140", 40, was);
+        Near(new(5, -10), solved.Position("a.center"), "the hole tied to the front");
+        Near(new(-20, 3), solved.Position("b.center"), "the hole tied to the left");
+        Near(new(160, 0), solved.Position("k.center"), "the hole held to the right");
+    }
+
+    [Fact]
+    public void A_chain_a_parallel_line_and_an_equal_line_are_carried_rigidly_with_the_edge()
+    {
+        // Slid 300 along the left edge: a hole held 10 mm from it, one 15 mm from that and one 8 mm from that (a chain of
+        // three); a line parallel to the edge 10 mm in, free along it; and a free line equal in length to that one. Each
+        // carried rigidly, 300 up, nothing said.
+        var sketch = OnThePlate(0, new(0, 0), new(0, 300), s => s
+            .Circle("h", new(-20, 0), 2).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 2)
+            .Circle("g", new(-5, 0), 2).Distance("d2", "g.center", "h.center", 15).Radius("r2", "g", 2)
+            .Circle("k", new(3, 0), 2).Distance("d3", "k.center", "g.center", 8).Radius("r3", "k", 2)
+            .Line("l", new(-20, -15), new(-20, -5)).Parallel("p1", "l", "left").Distance("d4", "l.start", "left", 10)
+            .Line("m", new(0, 10), new(10, 10)).Equal("e1", "m", "l"));
+        var solved = Quietly(sketch, "a chain, a parallel and an equal line slid 300", 40);
+        Near(new(-20, 300), solved.Position("h.center"), "h");
+        Near(new(-5, 300), solved.Position("g.center"), "g");
+        Near(new(3, 300), solved.Position("k.center"), "k");
+        Near(new(-20, 285), solved.Position("l.start"), "the parallel line's start");
+        Near(new(0, 310), solved.Position("m.start"), "the equal line's start");
+    }
+
     // A place's distance inward from the left edge as the plate now lies: the edge's inward normal is the plate's +X turned.
     private static double Inward(Point2D c, double degrees, double dx, double dy)
     {
