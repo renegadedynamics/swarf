@@ -17,8 +17,9 @@ namespace Kerf.Swarf.App.Tests;
 /// always is <see cref="GraphLookupTests"/>, which counts). It writes its table to <c>SWARF_COST_OUT</c> (a folder; the
 /// test's output folder if unset). <c>SWARF_COST_SIZES</c>, if set, is the sizes to build, comma-separated.
 /// <para>
-/// One thread: the commands run on the test's thread, and the store is given an evaluator that never starts, so nothing
-/// else competes and evaluation's own cost is measured apart, on one thread, warm, as an edit finds it.
+/// One thread, nearly: the commands run on the test's thread, and the store is given an evaluator whose every operation
+/// answers at once (its run, on the thread pool, does no modelling), so evaluation's own cost is measured apart, on one
+/// thread, warm, as an edit finds it.
 /// </para>
 /// </summary>
 public sealed class EditCostTests
@@ -191,8 +192,9 @@ public sealed class EditCostTests
         return times[times.Count / 2];
     }
 
-    private static Evaluator Dormant() => new(scheduler: (_, token) =>
-        Task.Delay(Timeout.Infinite, token).ContinueWith<Value>(_ => throw new OperationCanceledException(token), TaskScheduler.Default));
+    // An evaluator whose every operation answers at once with a placeholder, and nothing posted back: the store's own
+    // part in an edit is measured, its run finished before the next edit starts another, as a quick model's is.
+    private static Evaluator Instant() => new(scheduler: (_, _) => Task.FromResult<Value>(new NumberValue(0, Dimension.None)));
 
     /// <summary>The commands measured on one graph, and the file's reading, writing and check: all done on the caller's
     /// thread, from the graph alone, so their work can be counted as well as timed (<see cref="GraphLookupTests"/>).</summary>
@@ -232,7 +234,7 @@ public sealed class EditCostTests
         var s0 = Commands.Select(Commands.Opened(graph, "cost.swarf"), target.Id);
         var edited = Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3));
 
-        var store = new AppStore(_ => { }, evaluator: Dormant()) { Strict = true };
+        var store = new AppStore(_ => { }, evaluator: Instant()) { Strict = true };
         store.Dispatch(_ => Commands.Select(Commands.Opened(graph, "cost.swarf"), target.Id));
         var flip = 0;
 
