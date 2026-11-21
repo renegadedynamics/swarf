@@ -461,10 +461,69 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     }
 
     /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
-    public bool Contains(NodeId id) => Find(Nodes, id, []) is not null;
+    public bool Contains(NodeId id) => Find(id) is { Function: null };
 
-    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null.</summary>
+    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null. Where an id is in the graph more
+    /// than once (a file can't hold that, but a graph being built can), the first in the tree's order, each node before
+    /// its blocks' nodes, then each function's body in turn.</summary>
     public NodePlace? Find(NodeId id)
+    {
+        s_finds++;
+        var lookup = Lookups.GetValue(this, static _ => new Lookup());
+        if (Volatile.Read(ref lookup.Places) is { } places)
+        {
+            return places.GetValueOrDefault(id);
+        }
+
+        // Asked once, a walk is as quick as building the lookup; a graph asked again (as every edit's is, many times)
+        // builds it, and every later question is answered from it.
+        if (Interlocked.Increment(ref lookup.Asked) < 2)
+        {
+            return Search(id);
+        }
+
+        var built = Index();
+        return (Interlocked.CompareExchange(ref lookup.Places, built, null) ?? built).GetValueOrDefault(id);
+    }
+
+    /// <summary>
+    /// How many times a node has been looked for (<see cref="Find"/>, and so <see cref="Contains"/> and the indexer) on
+    /// this thread: for the tests that check an edit does work in proportion to its graph, by count rather than by the
+    /// clock, as a search for each node made for each node would show. Counted by thread, so that work elsewhere (the
+    /// evaluator's, another test's) doesn't count.
+    /// </summary>
+    public static long Finds => s_finds;
+
+    /// <summary>How many times a graph's lookup has been built on this thread: for the same tests.</summary>
+    public static long LookupsBuilt => s_lookupsBuilt;
+
+    /// <summary>How many nodes have been visited on this thread finding nodes by walking (before a graph's lookup is
+    /// built, and in building it): for the same tests.</summary>
+    public static long NodesWalked => s_nodesWalked;
+
+    [ThreadStatic]
+    private static long s_finds;
+
+    [ThreadStatic]
+    private static long s_lookupsBuilt;
+
+    [ThreadStatic]
+    private static long s_nodesWalked;
+
+    // Where each node is, by id, for one graph. It is kept with the graph object itself (by reference, never by value,
+    // so two equal graphs never share one) for as long as that graph lives, and it can't go stale: a graph never
+    // changes once made (its properties are set only as it is made), and every edit, a `with` included, makes another
+    // graph object, which starts with no lookup of its own.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Lookup> Lookups = new();
+
+    private sealed class Lookup
+    {
+        public int Asked;
+        public Dictionary<NodeId, NodePlace>? Places;
+    }
+
+    // Where a node is, found by walking: the tree, then each function's body.
+    private NodePlace? Search(NodeId id)
     {
         if (Find(Nodes, id, []) is { } place)
         {
@@ -482,10 +541,47 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return null;
     }
 
+    // Every node's place, in the order Search finds them, so that where an id is held twice the first found is kept, as
+    // a walk would find it. The nodes of one block share one list of owners.
+    private Dictionary<NodeId, NodePlace> Index()
+    {
+        var places = new Dictionary<NodeId, NodePlace>();
+        Add(Nodes, [], null);
+        foreach (var f in Functions)
+        {
+            Add(f.Body, [], f);
+        }
+
+        s_lookupsBuilt++;
+        s_nodesWalked += places.Count;
+        return places;
+
+        void Add(ISchematiqList<Node> nodes, (Node, string)[] owners, Function? function)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                places.TryAdd(nodes[i].Id, new NodePlace(nodes, i, owners) { Function = function });
+                foreach (var block in nodes[i].Blocks)
+                {
+                    Add(block.Nodes, [.. owners, (nodes[i], block.Name)], function);
+                }
+            }
+        }
+    }
+
     private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners)
+    {
+        var walked = 0;
+        var found = Find(nodes, id, owners, ref walked);
+        s_nodesWalked += walked;
+        return found;
+    }
+
+    private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners, ref int walked)
     {
         for (var i = 0; i < nodes.Count; i++)
         {
+            walked++;
             if (nodes[i].Id == id)
             {
                 return new NodePlace(nodes, i, [.. owners]);
@@ -494,7 +590,7 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
             foreach (var block in nodes[i].Blocks)
             {
                 owners.Add((nodes[i], block.Name));
-                if (Find(block.Nodes, id, owners) is { } found)
+                if (Find(block.Nodes, id, owners, ref walked) is { } found)
                 {
                     return found;
                 }
