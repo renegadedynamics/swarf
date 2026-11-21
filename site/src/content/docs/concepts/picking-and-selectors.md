@@ -94,7 +94,8 @@ What a node made, exactly, is what Kerf's record of its operation says it brough
   the boss's faces; joining the plate to the boss, the plate's.
 - A face merged from what was there and what was brought counts as made: a boss flush with the plate's corner makes
   the plate's two side faces there, merged with its walls, and the plate's corner edge.
-- A Pattern made the copies, not the solid it copies (that was given); cut from a plate, every hole.
+- A Pattern made as a new solid made the copies, not the solid it copies (that was given); cut from a plate or joined
+  to one, all of it, the first too. A copy that misses the plate cuts nothing, and the rest are still what it made.
 - A Cut, Join or Intersect that changed nothing made nothing, and says so.
 
 When you pick exactly what one node made, or some of it that one more step tells apart, such as a hole's two rims or
@@ -105,8 +106,10 @@ offers it too, under **Add a step…**, as "made by" the node the selector selec
 For now the node must be the one the selector selects **of**: naming an earlier one, such as the boss's edges after a
 fillet has rounded them, is the node's error, saying so, and so is a step put after the boss that the selector now
 selects of. That is a limit for now, meant to go once Kerf can follow what a step made through the steps after it; a
-file that names an earlier node will then simply work. Until then, to select what the boss made, the step must work
-on the boss itself: splice it up to straight after the boss (**Alt+Shift+Up**, or **Shift** as you drag).
+file that names an earlier node will then simply work. Until then, choose another rule; or, for the one step that
+must select by what the boss made, splice it up to straight after the boss (**Alt+Shift+Up**, or **Shift** as you
+drag). Only one step can sit there, so any other that selects by what the boss made needs another rule. Where the
+selector selects of a node inside a group, by a path such as `@feature.drilled`, "made by" names the node the same way.
 
 Some nodes can't be named, and say why: a Move or a Rotate makes nothing (it moves what it was given), nor does a
 Fillet with nothing chosen; Kerf keeps no record of what a Shell, a Split, an Offset of a sketch, or a Sweep or a

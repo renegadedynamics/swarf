@@ -466,7 +466,14 @@ Where the design above was complete it was built as it says: the step's form (`{
   joined to a target nothing. One reading goes further, from the same record: where nothing was brought and what the
   operation was given held no solid (an Extrude, a Revolve or a Loft of a sketch or of faces, made a new solid),
   everything of the result is the operation's: `Last` leaves out the profile's own face (5 of an extruded
-  rectangle's 6) and a full revolve's seams, which the review found a surprise; now 6 of 6 and 12 of 12 edges.
+  rectangle's 6) and a full revolve's seams, which the review found a surprise; now 6 of 6 and 12 of 12 edges. That
+  rule is for a solid's result only: a sketch's operation gives what its record says, and one whose record names no
+  input at all (Round corners records its sketch as made from nothing, which would count the straight lines it only
+  trimmed) can't be named (`made-by-unrecorded`). *After the re-check:* **a step made nothing only by what happened,
+  never by a warning's code**: where none of what its record calls made is its own (new, generated from what was there,
+  or from what it brought alone, rather than what was there kept or rebuilt), as for a Boolean whose tool only touched.
+  So a pattern one of whose copies is off its target made the holes it cut (a pin from x = −20 in steps of 12 across a
+  60 mm plate, 6 or 7 of them: five walls), where the code `swarf.cut-missed`, said of one copy, had made it "nothing".
 - **What it gives, operation by operation** (each tested, `MadeByTests`, with the review's cases):
 
   | Node | Made by it |
@@ -477,7 +484,8 @@ Where the design above was complete it was built as it says: the step's form (`{
   | Join, Intersect | the tool's faces that remain, so the order of the operands decides: Join(plate, boss) gives the boss's, Join(boss, plate) the plate's |
   | Fillet, Chamfer, Draft | the new faces and their edges, not the faces trimmed |
   | Pattern cut from a target | every copy's faces, the first's too (the whole pattern is the tool) |
-  | Pattern joined, or made new | the copies, not the solid copied, which was given |
+  | Pattern joined to a target | every copy's faces, the first's too (the whole pattern is the tool) |
+  | Pattern made new | the copies, not the solid copied, which was given |
   | Mirror joined to its solid | the copy's faces, and faces merged with the original's |
   | Thicken or Sweep joined to a target | what the slab brought (its foot merged into the target's face isn't) |
   | Box, Cylinder and the other primitives | everything of itself |
@@ -496,13 +504,15 @@ Where the design above was complete it was built as it says: the step's form (`{
   an if, a switch, a group, a list or a function's call); or records nothing brought and every face and edge as one
   it was given, rebuilt (a **Mirror made as a new solid**: its copy is new, but the record can't tell its faces from
   the original's, so it can't be named, and says so; before the review it said, untruly, that it made nothing).
-  `swarf.made-by-nothing` where it made none of the kind, or is a Join, Cut or Intersect that changed nothing (its own
-  warning said so: a cut whose tool only touches the plate counted the plate's top face as made, which was untrue).
+  `swarf.made-by-nothing` where it made none of the kind, or none of its own (a Cut whose tool only touches the plate
+  counted the plate's top face as made, which was untrue).
 - **Its words** say what to do in the words on the screen, never the tools' text or a parameter's inner name.
   Elsewhere: "Swarf can't yet follow the faces boss made through the steps after it: these faces are selected of
-  rounded.", and "Choose another rule for the faces; or work on boss itself: splice chamfer up to straight after boss
-  (Alt+Shift+Up, or Shift as you drag), so the steps after it work on its result. A step after it that also
-  selects by what boss made then needs another rule." (The review found that "select of boss itself", followed, made
+  rounded.", and "Choose another rule for the faces. Only one step can sit straight after boss and select by what it
+  made: if this is to be that one, splice chamfer up to straight after boss (Alt+Shift+Up, or Shift as you drag), so
+  the steps after it work on its result; any other step that selects by what boss made then needs another rule."
+  (Another rule first, after the re-check: splicing the bevel up left the fillet in the same error, whose own advice
+  undid the splice.) (The review found that "select of boss itself", followed, made
   the fillet between them drop out of the model, said only as nothing remembered.) For a block: "Make the selection
   inside drilled's block, of the node there that made them, or choose another rule for them." A missing maker says
   which way it went, the same in the step's words and the error: "made by drilled, which was deleted" and "These edges
@@ -517,8 +527,19 @@ Where the design above was complete it was built as it says: the step's form (`{
   were checked: the operations' keys take values by identity (a selection by its list, a solid by its Part), which
   decide their results; the other steps' arguments decide what they select; the graph's own comparisons see steps
   with no name.
-- **In the file and the check:** the node is a reference by id, or a missing input once it was deleted or pasted out
-  of sight (`GraphCheck`: never a path, an input or a value).
+- **In the file and the check** (*decided* by the directing session with the re-check): **the maker is whatever the
+  selector's own shape is, in whatever form a shape may take**: a reference by id, a path into a group or a list
+  (`{"path": {"root": …, …}}`, as a shape's), a function's input, or a missing input once it was deleted or pasted out
+  of sight; never a value. It is accepted and refused exactly where a selector's shape is (`GraphCheck`: the same
+  forms; in a sketch, before it), and so in the tools' text (`.MadeBy(@feature.drilled)`) and the export (by the node
+  the path reaches). A maker by path is judged by the node it reaches, as any other (a loop reached by path is still a
+  loop), and named as the inspector shows a path ("made by feature.drilled"). The edits rewrite it as they rewrite the
+  shape: moved out of a group by a plain move, both become `@feature.drilled`; by a splice, the shape takes the group
+  (whose shape is the same solid) and the maker the path, still the same shape; the group renamed, both follow; the
+  group deleted, the maker is missing and says so. (Before, a node holding a made-by step moved out of its group was
+  given a path the file refused, so the document couldn't be saved.) One thing found and not changed: a rename of the
+  node inside a group doesn't rewrite a path naming it, for a shape or a maker alike, which then fails loudly (nothing
+  of that name).
 - **Every edit:** rename, duplicate, paste, moves and "what uses what" reach the node as any reference; a step taking
   its place leaves it alone (D2.3), so a step put after the maker makes the selector `swarf.made-by-elsewhere`, loud;
   a delete never hands it to the deleted node's base, which didn't make what it made. The maker's reference is always

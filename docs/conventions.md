@@ -1286,8 +1286,10 @@ draft 14, which hasn't left this branch. No kept file's result changed with them
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step, pull request F14, 21 November 2026;
 *proposed*, for the directing session to settle): **draft 15**, after F9b's 14 (merged first). A selector's step may be
-`{"step": "made-by", "node": {"node": "…"}}`: the node is a reference by id, or a missing input once it was deleted
-(`{"missing": …}`), and nothing else (`GraphCheck`: not a path, an input or a value). It is an addition: nothing stored
+`{"step": "made-by", "node": {"node": "…"}}`: the node is the selector's own shape in whatever form a shape takes, a
+reference by id, a path into a group or a list, a function's input, or a missing input once it was deleted
+(`{"missing": …}`), accepted and refused exactly where a selector's shape is (`GraphCheck`; *decided* with the
+re-check, 21 November 2026); never a value. It is an addition: nothing stored
 before changes its form. The kept files were written again: every file's draft is 15 and nothing else in them changed,
 every recorded result the same to the byte; five are new, `selectors/made-by` (a drilled plate's two rims rounded by
 what the cut made, narrowed to circles) and under `problems/` `made-by-a-step-before`, `made-by-a-move`,
@@ -1661,8 +1663,9 @@ written inline in an argument.
   the judge says the node can be named, with the count it will give. The C# export reads the record by the same rule
   through helpers (`MadeEdges`, `MadeFaces`, `MadeBy`), its node checked when the code runs (`Maker`, throwing where
   the graph would refuse: a pattern of one by a parameter), and refuses outright another node, a move or a rotate, a
-  loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)` and refuse a
-  path or an input in it (C21).
+  loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)`, the maker in
+  whatever form the selector's shape takes (`.MadeBy(@feature.drilled)`, `.MadeBy(input(shape))`), never a value (C21).
+  A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
 
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
   same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to
