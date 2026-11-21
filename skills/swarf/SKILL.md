@@ -254,14 +254,17 @@ radius left = 8 mm                            # or a value written here
   arc held where the model puts it; hold to it by name (`distance hole.center edge1 = 10 mm`, `concentric ring edge1`,
   `edge1.start`). When the model changes, the sketch follows its model edges there step by step, as it follows a drag.
   A line's `start` is the end that keeps it running within a quarter turn of the way it ran when the sketch was last
-  drawn (turned more than 45°, it warns, `swarf.model-edge-turned-far`; exactly a quarter, `swarf.model-edge-ends-unclear`);
+  drawn (turned more than 45°, it warns, `swarf.model-edge-turned-far`; exactly a quarter, `swarf.model-edge-ends-unclear`;
+  turned more than 135°, nothing can tell, and its ends are taken the other way round: look after turning a part far);
   when it is made, its end with the smaller x on the sketch's plane (the smaller y where it is upright). The drawing writes it `model-edge edge1`, and keeps it, but can't make one. An edge seen end-on, a circle at
   an angle (an ellipse) or edge-on, or a selector of more or fewer than one edge is the model edge's error where
   something is held to it (a warning where nothing is); a selector that now selects another edge warns once, at the
-  model edge, carried by the sketch and what is made from it; what following meets that might be wrong is a warning:
-  part of the sketch turned over or jumped on the way (`swarf.sketch-follow-flipped`, `swarf.sketch-follow-jumped`),
-  something measured gone across what it is measured from (`swarf.sketch-side-changed`), following not finished
-  (`swarf.sketch-not-followed`). Any edit to the sketch stores it as it is now, and it is followed from there.
+  model edge, carried by the sketch and what is made from it; something measured gone across what it is measured from on
+  the way, or a circle drawn inside another now round it, is a warning (`swarf.sketch-side-changed`); where the sketch
+  can't follow there, it has no answer, which is its error: part of it turned over (it can't fit,
+  `swarf.sketch-follow-flipped`), jumped (`swarf.sketch-follow-jumped`), or no answer on the way, or too many solves
+  (`swarf.sketch-not-followed`). Any edit to the sketch stores it as it is now; where it couldn't follow, the edit solves
+  it afresh against the model as it now is, and says so: look at what is held to its model edges.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
   `swarf sketch F outline` says **Fully constrained**, holding one point to `origin` or fixing it. A conflict names the

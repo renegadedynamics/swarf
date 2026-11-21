@@ -299,17 +299,25 @@ is drawn into it.
 
 *Model edges (format 4's F11b, [format-4.md](format-4.md) D11, 21 November 2026):* a sketch's block may hold
 `geometry.model-edge` nodes, each holding `of`, a selector of one edge of a shape before the sketch, and where that edge
-was when the sketch was last drawn (`start` and `end` for a line, as a line's node stores where it was drawn). The
+was when the sketch was last drawn, as the drawn geometry's nodes store where they were drawn: a line's `start` and
+`end`; a circle's `center` and `radius`; an arc's `center`, `start` and `end` (its radius is the centre's distance from
+its start). The
 evaluator works the selector out where it is written and projects its edge onto the sketch's plane; the reading of the
 nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf's reference geometry, by its name, so
 constraints and dimensions refer to it and its points as to any entity's. A line's `start` is the end that keeps it
 running within a quarter turn of the way it ran from its stored `start` to its stored `end`, or, with nothing stored,
 its end with the smaller x (the smaller y where it is upright), whichever way the model's edge runs; turned more than
-45° it warns that its ends may have changed places. Where it was is half of the sketch's snapshot, written only with
-the drawing's positions, of one moment, by one function every edit goes through (`SketchCommands.Redrawn`). Where a
-model edge is now somewhere else than the snapshot has it, the sketch follows it there step by step, as it follows a
-drag, solved at each step from the step before, and says what it met on the way that might be wrong (`SketchFollow`;
-C20). It is no part of
+45° it warns that its ends may have changed places; turned by more than 135° it can't tell at all (a turn of 150° looks
+like one of 30° the other way, a half turn like none), and Kerf 0.9.0 gives nothing that could (D11). Where it was is
+half of the sketch's snapshot, written only with the drawing's positions, of one moment, by one function
+(`SketchNodes.WithPositions`). An edit reaches it by one of two paths: every edit that writes a stored position on
+purpose goes through `SketchCommands.Redrawn`, which brings the whole snapshot up to date first; and under every edit,
+`SketchCommands.InStep` (from `Commands.Edit`) does the same for an edit that wrote a sketch's positions any other way
+(a node of it duplicated, pasted, moved or added from the palette), laying what the edit changed over the snapshot
+brought up to date. Where a model edge is now somewhere else than the snapshot has it, the sketch follows it there step
+by step, as it follows a drag, each step's solve started where the steps before predict, and says what it met on the
+way that might be wrong; where it can't get there, the sketch has no answer, which is its error (`SketchFollow`; C20).
+It is no part of
 the faces, never construction, and never moved, trimmed, extended or filleted.
 The text form writes `model-edge edge1` and keeps it by name; it can't make one, as the edge is the graph's selector.
 Sketch mode makes one with Model edge (N), a click on an edge of the model shown behind the sketch.

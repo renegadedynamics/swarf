@@ -81,18 +81,23 @@ changes, the model edge moves with the edge and what you held to it moves with i
 the plate's left and front edges stays 10 mm inside them when the plate grows, shrinks or moves. A model edge isn't
 part of the sketch's faces.
 
-When the part changes, the sketch doesn't jump to where the model edges now are: it follows them there in small
-steps, as it follows your pointer when you drag something, so everything held to them comes along the way you'd
-expect, on the side you drew it. If something on the way can't be followed smoothly (part of the sketch turns over,
-something you measured goes across what you measured it from, or the change is too far to follow in full), the sketch
-says so, and names what. Open the sketch and put it right: any change you make there stores the sketch as it is now,
-and it's followed from there.
+When the part changes, the sketch doesn't jump to where the model edges now are: it follows them there in steps, as
+it follows your pointer when you drag something, so everything held to them comes along the way you'd expect, on the
+side you drew it. If something you measured goes across what you measured it from on the way, or a circle you drew
+inside another is now round it, the sketch warns, and names what. If it can't get there at all (a rib held to two
+edges that come closer than it fits, or something held where it can't be), the sketch has no answer: its error says
+how far it got and what it was following. Open the sketch and put it right. Any change you make there stores the
+sketch as it then is; where it couldn't follow, that change solves it afresh against the part as it now is, and says
+so, as what you held to a model edge may have landed on another side of it: look.
 
 A line's **start** is, when you make it, its end further left on the sketch (the lower end, if it runs straight up the
 sketch); after that, it's the end that keeps the edge running the way it ran when you last drew in the sketch,
 whichever way the part's edge happens to run, so `edge1.start` stays the same end when you add a fillet elsewhere or
 the part moves. An edge can't tell a small turn from a large one the other way, so if the part turns the edge by more
-than 45°, the edge says its ends may have changed places, until you next draw in the sketch.
+than 45°, the edge says its ends may have changed places, until you next draw in the sketch. Turned by more than
+135°, nothing can tell at all: a turn of 150° looks like one of 30° the other way, and a half turn like none, so the
+ends are taken the other way round, and only the selector says anything (where it now selects an edge that has
+moved). If you turn a part a long way under a sketch held to the ends of its edges, look at the sketch.
 
 A model edge remembers the edge it is, as every selector does: if a change to the part makes it select another edge,
 it says so once, on the model edge, and the sketch and what you made from it are listed under it. One the sketch can't

@@ -170,11 +170,12 @@ public static class McpTools
         .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()), a selector of exactly one edge of a shape
         before the sketch, and a name (edge1); the edge, seen on the sketch's plane, is a line, circle or arc held where
         the model puts it, which moves with the model, and the sketch follows it there step by step, as it follows a
-        drag; what that meets that might be wrong is a warning (swarf.sketch-follow-flipped, swarf.sketch-follow-jumped,
-        swarf.sketch-side-changed, swarf.sketch-not-followed). A line's start is the end that keeps it running within a
-        quarter turn of the way it ran when the sketch was last drawn (it warns, swarf.model-edge-turned-far, where it has
-        turned more than 45°); when it is made, its end with the smaller x on the sketch's plane (the smaller y where it
-        is upright). Constrain and
+        drag; something gone across what it is measured from on the way is a warning (swarf.sketch-side-changed), and
+        where the sketch can't follow there it has no answer, its error (swarf.sketch-follow-flipped: it can't fit;
+        swarf.sketch-follow-jumped; swarf.sketch-not-followed); an edit to it then solves it afresh, and says so. A
+        line's start is the end that keeps it running within a quarter turn of the way it ran when the sketch was last
+        drawn (it warns, swarf.model-edge-turned-far, where it has turned more than 45°; past 135° nothing can tell);
+        when it is made, its end with the smaller x on the sketch's plane (the smaller y where it is upright). Constrain and
         dimension to it by name in the drawing (distance hole.center edge1 = 10 mm; concentric ring edge1; edge1.start).
         It is written model-edge edge1 in the drawing, which keeps it but can't make one. An edge seen end-on, a circle at
         an angle or edge-on, or a selector of more or fewer than one edge is the model edge's error, saying what works.
