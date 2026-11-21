@@ -1,0 +1,136 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 15,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "x8rvset8gw",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "28d6ynfr5k",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "94dyi3c45w",
+      "name": "feature",
+      "operation": "value.group",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "f3n9ga5fqr",
+              "name": "drilled",
+              "operation": "op.cut",
+              "arguments": {
+                "target": {
+                  "node": "x8rvset8gw"
+                },
+                "tool": {
+                  "node": "28d6ynfr5k"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ieuk24qzn7",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "path": {
+              "root": {
+                "node": "94dyi3c45w"
+              },
+              "steps": [
+                "drilled"
+              ]
+            }
+          },
+          "steps": [
+            {
+              "step": "made-by",
+              "node": {
+                "path": {
+                  "root": {
+                    "node": "94dyi3c45w"
+                  },
+                  "steps": [
+                    "drilled"
+                  ]
+                }
+              }
+            },
+            {
+              "step": "type",
+              "is": "circle"
+            }
+          ],
+          "expect": {
+            "count": 2,
+            "types": [
+              "circle"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0.6, 0, 5]},
+            "elements": [
+              {"type": "circle", "at": [-3, 0, 10], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, 1], [1, 0, 0]]},
+              {"type": "circle", "at": [-3, 0, 0], "size": [6, 6, 0], "measure": 18.8496, "facing": [[0, 0, -1], [1, 0, 0]]}
+            ]
+          }
+        },
+        "radius": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

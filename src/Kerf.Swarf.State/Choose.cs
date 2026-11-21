@@ -482,6 +482,14 @@ public static class Choose
             return Failed(s, picked, $"{e.GetType().Name}: {e.Message}");
         }
 
+        // Picks that are exactly what the shape's own operation made are offered that rule first (F14): it names no place
+        // or size, so a change above that moves or resizes them leaves it selecting the same ones. Only of a node, by
+        // reference: the step names a node.
+        if (s.Graph.Find(c.Node) is { } holder && Selectors.In(holder.Node, c.Parameter) is { Of: NodeReference of } && Source(s, c) == of.Node)
+        {
+            rules = Selectors.MadeByFirst(s, of.Node, part, c.Selects, numbers, rules);
+        }
+
         IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
         return Rule(s, picked, offered[0], Selectors.Picked(part, c.Selects, offered[0]), offered);
     }

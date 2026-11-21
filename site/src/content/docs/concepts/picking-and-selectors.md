@@ -17,8 +17,9 @@ gesture](/swarf/reference/shortcuts/)). A selector chooses one kind of thing, so
 one solid or sketch. (No selector selects vertices: picking one says so.)
 
 The picks panel then offers **selectors that select exactly what you picked**, each checked against the solid:
-first the edges round a face (its outer edge, or its holes', where those are what you picked) and a chain of edges
-that run smoothly into one another; then the simplest rules by position and kind; then, for a single pick, the one
+first what one node made, where what you picked is exactly that ([below](#what-a-node-made)); then the edges round a
+face (its outer edge, or its holes', where those are what you picked) and a chain of edges that run smoothly into one
+another; then the simplest rules by position and kind; then, for a single pick, the one
 nearest where you picked, which comes after the others because that point stays where it is in space while the part
 moves or grows round it, so after a change above it may find another edge. It offers them and what you can do with them: Fillet, Chamfer or Sweep along for edges, Extrude, Thicken, Shell or Draft
 for faces, a selector node of its own, or **Use for…** the selected node's own edges or faces (or, for one flat face,
@@ -39,7 +40,7 @@ group the edges by height, and take the last (highest) group. The graph shows it
 taller, wider or rounder and the selector still finds the top edges, because it describes them by where they are, not
 by their place in a list.
 
-There are seven kinds of step:
+There are eight kinds of step:
 
 | Step | Selects | In the graph | As text |
 | --- | --- | --- | --- |
@@ -49,6 +50,7 @@ There are seven kinds of step:
 | Round some faces | the edges round faces chosen by a selector of their own, taken together: all of them, the outside of the region they make, or the edges round its holes | "outer edges of the top faces" | `.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`, `.EdgesOf(…)`, `.HoleEdgesOf(…)` |
 | Chain | each edge carried on along the edges that run smoothly into it, such as a rounded outline | "carried on along smooth edges" | `.Chain()` |
 | Nearest a point | the edge or face nearest a point, or the nearest few | "the nearest a point" | `.Near(10 mm, 0 mm, 5 mm)`, `.Near(10 mm, 0 mm, 5 mm, 2)` |
+| Made by | what one node made: the wall and rims a cut made, the faces a fillet made, a boss's walls and top ([below](#what-a-node-made)) | "made by drilled" | `.MadeBy(@drilled)` |
 | By number | edges or faces by their numbers, alone ([below](#when-no-selector-fits)) | "edges 3, 7 (by number)" | `.Numbered(3, 7)` |
 
 "The top edges, but not the hole's rim" is the outer edges of the top face. Several faces are taken together, as the
@@ -70,6 +72,52 @@ the group that a Number node named `count` says (0 is the first, −1 the last),
 one group after another, a pass at a time. A number that isn't a whole number, or that names a group that isn't
 there, is the node's error. An axis can come from another node the same way: `.ParallelTo(@pivot)` takes the edges
 parallel to the axis node `pivot`, wherever it points.
+
+## What a node made
+
+**Made by** keeps what one node made, by Kerf's own record of what its operation did: the faces and edges it brought
+in or created, not those that were there before it. A cut made its tool's faces where they are inside the solid (a
+hole's wall) and the edges where they meet it (the rims); a fillet made its rounded faces, not the faces it trimmed; a
+boss extruded onto a plate made its walls and its top. It names no place and no size, so it keeps finding them however
+the rest of the model changes.
+
+For example, a plate 60 × 40 × 10 mm, a 20 × 10 rectangle sketched on its top and extruded 8 mm, joined to it, as
+`boss`, and a fillet of 1 mm on `edges(@boss: .MadeBy(@boss).ParallelTo(Axis.Z))`: the boss's four upright edges. The
+solid is 25,593 mm³. Make the plate 6 mm thick, and the fillet still rounds the boss's four upright edges: 15,993 mm³.
+"The shortest upright edges", which picked the same four while the plate was thicker than the boss was tall, rounds
+the plate's corners instead.
+
+What a node made, exactly, is what Kerf's record of its operation says it brought, and a few cases surprise:
+
+- An Extrude, a Revolve or a Loft made as a new solid made all of it, the sketch's own face too.
+- A Cut or a Join made what its **tool** brought, so the order of its two inputs decides: joining a boss to a plate,
+  the boss's faces; joining the plate to the boss, the plate's.
+- A face merged from what was there and what was brought counts as made: a boss flush with the plate's corner makes
+  the plate's two side faces there, merged with its walls, and the plate's corner edge.
+- A Pattern made as a new solid made the copies, not the solid it copies (that was given); cut from a plate or joined
+  to one, all of it, the first too. A copy that misses the plate cuts nothing, and the rest are still what it made.
+- A Cut, Join or Intersect that changed nothing made nothing, and says so.
+
+When you pick exactly what one node made, or some of it that one more step tells apart, such as a hole's two rims or
+a boss's four upright edges, the picks panel and the bar offer that rule first ("made by drilled › circles", "made by
+boss › parallel to Z"), so you get it without having to know it is there; the other rules follow it. The inspector
+offers it too, under **Add a step…**, as "made by" the node the selector selects of, where that node can be named.
+
+For now the node must be the one the selector selects **of**: naming an earlier one, such as the boss's edges after a
+fillet has rounded them, is the node's error, saying so, and so is a step put after the boss that the selector now
+selects of. That is a limit for now, meant to go once Kerf can follow what a step made through the steps after it; a
+file that names an earlier node will then simply work. Until then, choose another rule; or, for the one step that
+must select by what the boss made, splice it up to straight after the boss (**Alt+Shift+Up**, or **Shift** as you
+drag). Only one step can sit there, so any other that selects by what the boss made needs another rule. Where the
+selector selects of a node inside a group, by a path such as `@feature.drilled`, "made by" names the node the same way.
+
+Some nodes can't be named, and say why: a Move or a Rotate makes nothing (it moves what it was given), nor does a
+Fillet with nothing chosen; Kerf keeps no record of what a Shell, a Split, an Offset of a sketch, or a Sweep or a
+Thicken made a new solid makes; a Mirror made as a new solid records its copy as the faces it was given, so which it
+made can't be told (joined to its solid, it can); a loop, an if or a group is made by the nodes inside it, so make the
+selection inside it; and a Cut, Join or Intersect with a list of tools is worked one tool at a time, and Kerf's record
+is of the last. None of them is ever shown as an empty or a guessed selection. Delete the node it names, and the step
+says what it was, as a selector's missing shape does.
 
 ## A selection knows its shape
 

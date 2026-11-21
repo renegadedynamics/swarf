@@ -289,9 +289,16 @@ public sealed partial class Inspector
                 return null;
             }
 
+            // A made-by step whose node can't be named counts nothing here: the graph says why.
+            if (candidate.Steps.Any(step => step is MadeByStep { Node: NodeReference maker } && (Selectors.Naming(S, maker.Node, of) is not ({ } result, null) ||
+                                                                                                !ReferenceEquals(Shown.ShapeOf(result), shape))))
+            {
+                return null;
+            }
+
             try
             {
-                return Selectors.Count(shape, of, candidate);
+                return Selectors.Count(shape, of, candidate, selector.Of);
             }
             catch (SelectorException)
             {
@@ -344,13 +351,13 @@ public sealed partial class Inspector
                 var n = 0;
                 foreach (var rule in Selectors.Suggestions(parameterOf, of, selector.Of))
                 {
-                    var selects = shape is null ? null : Selectors.Count(shape, of, rule);
+                    var selects = shape is null ? null : Selectors.Count(shape, of, rule, selector.Of);
                     if (selects is 0)
                     {
                         continue; // a rule that would select nothing here isn't offered
                     }
 
-                    var words = Selectors.Describe(rule, of);
+                    var words = Selectors.Describe(rule, of, S.Graph);
                     var label = (char.ToUpperInvariant(words[0]) + words[1..]) + (selects is { } k ? $" · {k}" : "");
                     var chosen = rule;
                     var offer = Ui.Button(label, () => Set(chosen));
@@ -376,16 +383,20 @@ public sealed partial class Inspector
                 var at = i;
                 var line = new DockPanel();
                 var remove = Ui.IconButton(Icons.X, "Remove this step", () => Set(SelectorSteps.Of(start.Steps.Where((_, j) => j != at))), $"Remove.{name}.{i + 1}");
-                Named(remove, $"Remove step {i + 1}: {Selectors.Describe(start.Steps[i])}");
+                Named(remove, $"Remove step {i + 1}: {Selectors.Describe(start.Steps[i], S.Graph)}");
                 DockPanel.SetDock(remove, Dock.Right);
                 line.Children.Add(remove);
-                line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(start.Steps[i])}"));
+                line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(start.Steps[i], S.Graph)}"));
                 ToolTip.SetTip(line, Selectors.Text(S.Graph, node.Id, SelectorSteps.Of([start.Steps[i]])));
                 panel.Children.Add(line);
             }
 
             // Steps to add, with how many each would leave; none that would leave nothing.
-            var candidates = Candidates(of).Select(c => new StepChoice(c, Count(start.Then(c)))).Where(c => c.Count is null or > 0).ToList();
+            // Made by the selector's own shape's node is offered only where the graph will give it (F14), judged as the
+            // evaluator judges it, on the very shape counted here.
+            var nameable = selector.Of is NodeReference own && shape is not null && Selectors.Naming(S, own.Node, of) is ({ } ownResult, null) &&
+                           ReferenceEquals(Shown.ShapeOf(ownResult), shape);
+            var candidates = Candidates(of, nameable ? selector.Of : null).Select(c => new StepChoice(c, Count(start.Then(c)), Selectors.Describe(c, S.Graph))).Where(c => c.Count is null or > 0).ToList();
             var add = new ComboBox
             {
                 ItemsSource = candidates, PlaceholderText = steps is null ? "Choose a first step…" : "Add a step…", HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -462,13 +473,20 @@ public sealed partial class Inspector
     }
 
     /// <summary>A step the wizard offers, with how many it would leave.</summary>
-    private sealed record StepChoice(SelectorStep Step, int? Count)
+    private sealed record StepChoice(SelectorStep Step, int? Count, string Words)
     {
-        public override string ToString() => Count is { } n ? $"{Selectors.Describe(Step)}  (→ {n})" : Selectors.Describe(Step);
+        public override string ToString() => Count is { } n ? $"{Words}  (→ {n})" : Words;
     }
 
-    private static IEnumerable<SelectorStep> Candidates(Selects of)
+    // The steps offered to add. What the selector's own shape's operation made comes first, where that shape is a node
+    // (F14): the one rule that names no place or size; its count says whether that node made any.
+    private static IEnumerable<SelectorStep> Candidates(Selects of, Argument? shape)
     {
+        if (shape is NodeReference)
+        {
+            yield return new MadeByStep(shape with { }); // its own object, never the shape's: traversals tell them apart by reference
+        }
+
         if (of == Selects.Edges)
         {
             yield return new TypeStep(GeomType.Line);

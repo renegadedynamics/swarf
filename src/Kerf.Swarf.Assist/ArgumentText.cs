@@ -326,6 +326,16 @@ public static partial class ArgumentText
         }
 
         var given = Parse(graph, parameter, text, from);
+        if (ReferenceEquals(parameter, SelectorStep.MakerParameter))
+        {
+            // A made-by step names what made them as a selector names its shape (F14): a node, a path into a group to one, or
+            // a function's input; never a value.
+            return given.Target is { } maker
+                ? given.Path is { Count: > 0 } steps ? new PathReference(new NodeReference(maker), steps.ToSchematiqList()) : new NodeReference(maker)
+                : given.Argument is Input input ? input
+                : throw new AssistException($"The step .MadeBy(…) names what made them as the selector names its shape, as @cut1 or @feature.drilled; not \"{text}\".");
+        }
+
         return given.Target is { } target
             ? given.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
             : given.Argument ?? throw new AssistException(ReferenceEquals(parameter, SelectorStep.TakeParameter)

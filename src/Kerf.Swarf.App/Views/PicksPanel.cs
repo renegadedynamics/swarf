@@ -122,7 +122,8 @@ public sealed class PicksPanel : UserControl
         IReadOnlyList<SelectorSteps> found;
         try
         {
-            found = await Task.Run(() => SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers));
+            var state = _store.State;
+            found = await Task.Run(() => Suggested(state, picks, 5));
         }
         catch (Exception e) when (e is SelectorException or ArgumentException or InvalidOperationException)
         {
@@ -156,7 +157,7 @@ public sealed class PicksPanel : UserControl
         {
             var radio = new RadioButton
             {
-                Content = Selectors.Describe(option, picks.Of), GroupName = $"picks{_version}", IsChecked = option == chosen,
+                Content = Selectors.Describe(option.Bound(new NodeReference(picks.Source)), picks.Of, _store.State.Graph), GroupName = $"picks{_version}", IsChecked = option == chosen,
                 FontSize = Tokens.TextBody, Name = $"Suggestion{buttons.Count + 1}",
             };
             ToolTip.SetTip(radio, option.CSharp("shape", picks.Of, _ => "…")); // the C# it writes: a pick's steps are all written in
@@ -239,7 +240,7 @@ public sealed class PicksPanel : UserControl
             return;
         }
 
-        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var found = Suggested(store.State, picks, 1);
         var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
         var operation = action switch
         {
@@ -262,7 +263,7 @@ public sealed class PicksPanel : UserControl
     {
         if (steps is null)
         {
-            var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+            var found = Suggested(store.State, picks, 1);
             steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
             selected = Selectors.Picked(picks.Part, picks.Of, steps);
         }
@@ -278,11 +279,16 @@ public sealed class PicksPanel : UserControl
     /// is the sketch's plane, and the shape is centred on the sketch's origin, the model's origin dropped onto the face.</summary>
     public static void StarterOn(AppStore store, Picks picks, string kind, int sides)
     {
-        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var found = Suggested(store.State, picks, 1);
         var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
         var selected = Selectors.Picked(picks.Part, picks.Of, steps);
         store.Dispatch(s => Commands.AddStarterOn(s, store.Registry, kind, sides, steps, selected, picks.Source));
     }
+
+    // The rules for the picks, simplest first: what the node's own operation made first, where they are exactly that
+    // (F14), then the search's.
+    private static IReadOnlyList<SelectorSteps> Suggested(AppState s, Picks picks, int count) =>
+        Selectors.MadeByFirst(s, picks.Source, picks.Part, picks.Of, picks.Numbers, SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: count));
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>
     public static void SelectSimilar(AppStore store, Picks picks)

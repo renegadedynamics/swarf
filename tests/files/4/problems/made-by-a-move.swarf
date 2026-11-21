@@ -1,0 +1,91 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 15,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "99a6j5jwmh",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "uv8ib3unun",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "99a6j5jwmh"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 5,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "jidjhxpbaj",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "uv8ib3unun"
+          },
+          "steps": [
+            {
+              "step": "made-by",
+              "node": {
+                "node": "uv8ib3unun"
+              }
+            }
+          ],
+          "expect": "unset"
+        },
+        "radius": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

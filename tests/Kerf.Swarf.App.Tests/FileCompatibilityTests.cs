@@ -453,6 +453,28 @@ public sealed class FileCompatibilityTests
             var along = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new ParallelStep(Ref(pivot))]), null);
             yield return ("axis-from-a-node", Graph.Of(box, pivot, N("op.fillet", ("edges", along), ("radius", Mm(2)))));
         }
+
+        {
+            // What a node made (D5; F14): the drilled plate's hole, its two rims rounded by what the cut made, narrowed to
+            // circles. The node it names is the selector's own shape, by reference.
+            var plate = Box();
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
+            var rims = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new MadeByStep(Ref(drilled)), new TypeStep(GeomType.Circle)]), null);
+            yield return ("made-by", Graph.Of(plate, bore, drilled, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
+        }
+
+        {
+            // The same, the cut inside a group: the selector's shape is a path into the group, and so is the node the
+            // step names, in the same form (F14).
+            var plate = Box();
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
+            var feature = N("value.group").WithBlocks(Block.Of("nodes", drilled)).WithName("feature");
+            PathReference Path() => new(Ref(feature), Schematiq.Collections.SchematiqList.ToSchematiqList(new PathStep[] { new NameStep("drilled") }));
+            var rims = new Selector(Selects.Edges, Path(), SelectorSteps.Of([new MadeByStep(Path()), new TypeStep(GeomType.Circle)]), null);
+            yield return ("made-by-a-path", Graph.Of(plate, bore, feature, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
+        }
     }
 
     /// <summary>
@@ -693,6 +715,43 @@ public sealed class FileCompatibilityTests
             var box = Box();
             var tie = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(20, 0, 10), SelectorStep.Plain(1))]), null);
             yield return ("near-a-tie", Graph.Of(box, N("op.fillet", ("edges", tie), ("radius", Mm(2)))));
+        }
+
+        // What a node made (F14), where it can't be said: never an empty or a guessed selection.
+        {
+            // Of a later step than the node named: Swarf can't yet follow what the cut made through the fillet.
+            var plate = Box();
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
+            var rounded = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null)), ("radius", Mm(1)));
+            var through = new Selector(Selects.Edges, Ref(rounded), SelectorSteps.Of([new MadeByStep(Ref(drilled))]), null);
+            yield return ("made-by-a-step-before", Graph.Of(plate, bore, drilled, rounded, N("op.chamfer", ("edges", through), ("length", Mm(0.5)))));
+        }
+
+        {
+            // A move gives back what it moved, whose record it carries: it made nothing of its own.
+            var box = Box();
+            var moved = N("op.move", ("shape", Ref(box)), ("by", By(5)));
+            var made = new Selector(Selects.Edges, Ref(moved), SelectorSteps.Of([new MadeByStep(Ref(moved))]), null);
+            yield return ("made-by-a-move", Graph.Of(box, moved, N("op.fillet", ("edges", made), ("radius", Mm(1)))));
+        }
+
+        {
+            // A shell, which Kerf 0.9.0 keeps no record of.
+            var box = Box();
+            var hollow = N("op.shell", ("openings", new Selector(Selects.Faces, Ref(box), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null)), ("thickness", Mm(2)));
+            var made = new Selector(Selects.Edges, Ref(hollow), SelectorSteps.Of([new MadeByStep(Ref(hollow))]), null);
+            yield return ("made-by-a-shell", Graph.Of(box, hollow, N("op.fillet", ("edges", made), ("radius", Mm(0.5)))));
+        }
+
+        {
+            // A join of a box wholly inside another, its middle 10 mm up: it made no faces.
+            var box = Box();
+            var small = N("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4)), ("align", new Literal(new ChoiceValue("centre"))));
+            var inside = N("op.move", ("shape", Ref(small)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 10)));
+            var joined = N("op.join", ("target", Ref(box)), ("tool", Ref(inside)));
+            var made = new Selector(Selects.Faces, Ref(joined), SelectorSteps.Of([new MadeByStep(Ref(joined))]), null);
+            yield return ("made-by-nothing", Graph.Of(box, small, inside, joined, N("select.faces", ("select", made))));
         }
 
         yield return ("font-not-installed", Graph.Of(N("sketch.text", ("text", Text("Swarf")), ("size", Mm(10)), ("font", Text("No Such Font Anywhere")))));
