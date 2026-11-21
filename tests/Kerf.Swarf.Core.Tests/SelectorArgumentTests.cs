@@ -100,7 +100,7 @@ public sealed class SelectorArgumentTests
         // Not reaching it, the one pass isn't compared with pass 2's pair, but says, truly, that it can't be checked
         // (the review: silence showed an unchecked selection as checked, and hid a real change).
         var unchecked_ = Assert.Single(await Said(Remembered(1), 1));
-        Assert.Equal(BuiltIn.SelectionUnchecked, unchecked_.Code);
+        Assert.Equal(BuiltIn.PassNotRun, unchecked_.Code);
         Assert.Equal("This selector's edges were remembered in pass 2 of the loop, which it doesn't reach now (this is pass 1), so they can't be " +
                      "checked against what was remembered.", unchecked_.Message);
         Assert.Contains("Remember this selection", unchecked_.Try, StringComparison.Ordinal);

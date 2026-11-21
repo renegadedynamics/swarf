@@ -741,9 +741,9 @@ shown:
   *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C14): **a pass before the one remembered
   isn't compared**, as nothing was remembered of it, and another pass's selection differs from it by design ("In pass
   1, the last the loop runs …", which claimed a change that might not have happened, is gone). It says, truly, that it
-  can't be checked (`swarf.selection-unchecked`: "This selector's edges were remembered in pass 3 of the loop, which it
+  can't be checked (`swarf.selection-pass-not-run`: "This selector's edges were remembered in pass 3 of the loop, which it
   doesn't reach now (this is pass 1), so they can't be checked against what was remembered.", with Remember this
-  selection, or the passes given back), so where the loop now runs fewer passes, the last pass, the one shown, says so;
+  selection, which remembers it at the last pass the loop runs, as a fill would, or the passes given back; its code is its own, not the function body's `swarf.selection-unchecked`, which Remember refuses), so where the loop now runs fewer passes, the last pass, the one shown, says so;
   never silence, which would show an unchecked selection as checked and hide a real change. Where the loop reaches the
   remembered pass, that pass and those after it are checked as above, and the last says what that pass said. Not
   `swarf.selection-not-remembered`, which the store reads as a selector owed what it selects. The soak found the kept

@@ -297,7 +297,7 @@ radius left = 8 mm                            # or a value written here
   the solid itself as number 1): the last, number 5, clear of the target"), a counterbore or countersink that leaves
   less than 1 mm under the head (`swarf.hole-shoulder`; none at all is the error `swarf.hole-size`) or whose head reaches
   past the side of the part (`swarf.hole-past-side`), a selector in a loop remembered at a pass the loop no longer runs
-  (`swarf.selection-unchecked`), a Split whose plane misses (`swarf.split-nothing`), a
+  (`swarf.selection-pass-not-run`), a Split whose plane misses (`swarf.split-nothing`), a
   Mirror onto itself (`swarf.mirror-same`), a pattern of Count 1, which makes no copies (`swarf.pattern-one`), and one
   whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
   nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a

@@ -202,7 +202,7 @@ public sealed partial class Inspector
     {
         if (selection is not SelectionValue { NoRule: false } selected ||
             selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
-                                                      or Core.Operations.BuiltIn.SelectionUnchecked) is not { } warning)
+                                                      or Core.Operations.BuiltIn.PassNotRun) is not { } warning)
         {
             return;
         }

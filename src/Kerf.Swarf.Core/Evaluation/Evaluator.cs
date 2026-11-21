@@ -1193,7 +1193,7 @@ public sealed class Evaluator
                     Warnings =
                     [
                         .. selection.Warnings,
-                        new Notice(BuiltIn.SelectionUnchecked,
+                        new Notice(BuiltIn.PassNotRun,
                             $"This selector's {(selector.Selects == Selects.Edges ? "edges" : "faces")} were remembered in pass {remembered + 1} of the loop, which " +
                             $"it doesn't reach now (this is pass {at.Pass + 1}), so they can't be checked against what was remembered.")
                         {

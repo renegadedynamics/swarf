@@ -1380,7 +1380,7 @@ written inline in an argument.
        *Changed* (*proposed*, 21 November 2026, fix/operations-after-the-soak): **"or at the last where the loop now
        runs fewer" is gone**: a pass before the one remembered has nothing remembered of its own, and differs from that
        pass by design, so it isn't compared; where the loop no longer reaches the pass remembered, the last pass says it
-       can't be checked (`swarf.selection-unchecked`, with Remember this selection offered), never silence (the soak: a
+       can't be checked (`swarf.selection-pass-not-run`, with Remember this selection offered, which remembers it at the last pass the loop runs), never silence (the soak: a
        Repeat's count lowered from 2 to 1 warned of a change in its one pass, which took its own group as the rule
        says; the review: silence then hid a real change). Open for the owner before the freeze (D6): whether such a
        selector should remember every pass, or its first. A function's
