@@ -355,4 +355,28 @@ public sealed class ModelEdgeStateTests
         store.Dispatch(s => Commands.SetArgument(s, hole.Id, "center", new Literal(new VectorValue(-55, -10, 0))));
         Assert.Equal(-70, ModelEdges.Projection.Stored(SketchNodes.NodesOf(store.State.Graph[sketch]).Single(ModelEdges.Is))!.Points[0].X, 9);
     }
+    [Fact]
+    public async Task Geometry_put_into_a_sketch_from_the_graph_has_the_drawing_brought_up_to_date_under_it()
+    {
+        // Any other way into a sketch than sketch mode or the tools (a copy of a node in it, a node from the palette): the
+        // edit is laid over the drawing brought up to date, so the drawing and its model edge are still of one moment. The
+        // hole drawn on the 60 plate, the plate made 140: a copy of the hole made in the graph leaves the hole and the
+        // edge stored where the 140 plate puts them, (−60, −10) and −70.
+        var (store, plate, sketch) = await OnThePlate();
+        var part = PartOf(store.State, plate.Id);
+        store.Dispatch(s => SketchCommands.PickModelEdge(s, plate.Id, part, ElementKind.Edge, LeftTop(part)));
+        await store.Settle();
+        store.Dispatch(s => Commands.Edit(s, s.Graph.Replace(SketchNodes.Add(s.Graph[sketch],
+            ["circle h1 (-20, -10) 3", "distance h1.center edge1 = 10 mm", "vdistance origin h1.center = 10 mm", "radius h1 = 3 mm"]).Sketch!)));
+        store.Dispatch(SketchCommands.Exit);
+        store.Dispatch(s => Commands.SetArgument(s, plate.Id, "length", Mm(140)));
+        await store.Settle();
+
+        var hole = SketchNodes.NodesOf(store.State.Graph[sketch]).Single(n => n.Name == "h1");
+        store.Dispatch(s => Commands.Duplicate(s, Registry, hole.Id));
+        var nodes = SketchNodes.NodesOf(store.State.Graph[sketch]);
+        Assert.Equal(2, nodes.Count(n => n.Operation == "geometry.circle"));
+        Assert.Equal(-70, ModelEdges.Projection.Stored(nodes.Single(ModelEdges.Is))!.Points[0].X, 9);
+        Assert.Equal(new VectorValue(-60, -10, 0), Assert.IsType<Literal>(nodes.Single(n => n.Name == "h1").Arguments["center"]).Value);
+    }
 }

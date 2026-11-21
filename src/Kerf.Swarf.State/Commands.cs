@@ -81,6 +81,16 @@ public static class Commands
             return s;
         }
 
+        // A sketch's drawing and its model edges are stored of one moment (D11, C20): an edit that wrote positions into a
+        // sketch any other way than through SketchCommands.Redrawn has its snapshot brought up to date under it, or, where
+        // it can't be, isn't made.
+        if (SketchCommands.InStep(s, graph) is not { } inStep)
+        {
+            return s;
+        }
+
+        graph = inStep;
+
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);

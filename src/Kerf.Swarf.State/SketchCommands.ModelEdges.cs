@@ -290,6 +290,55 @@ public static partial class SketchCommands
         return Redrawn(s, owner.Id, (sketch, _) => SketchNodes.With(sketch, id, n => argument is null ? n with { Arguments = n.Arguments.Remove(parameter) } : n.WithArgument(parameter, argument))).Problem;
     }
 
+    /// <summary>
+    /// <b>The safety net under every edit</b> (<see cref="Commands.Edit"/>): a graph whose edit wrote a stored position into a
+    /// sketch with model edges without bringing its snapshot up to date first (a node of a sketch added from the palette,
+    /// duplicated, pasted or moved into it: any way but <see cref="Redrawn"/>) has it done as Redrawn would: the sketch
+    /// brought up to date as the view shows it, and what the edit changed (each node it added or changed) laid over that.
+    /// Where it can't be brought up to date, and the snapshot as stored isn't of the model as it is now, null: the edit
+    /// would store a drawing half new and half old, and isn't made.
+    /// </summary>
+    public static Graph? InStep(AppState s, Graph graph)
+    {
+        var before = s.Graph.EveryNode().Where(n => n.Operation == Flow.Sketch).ToDictionary(n => n.Id);
+        foreach (var after in graph.EveryNode().Where(n => n.Operation == Flow.Sketch).ToList())
+        {
+            if (!before.TryGetValue(after.Id, out var was) || ReferenceEquals(was, after) || !SketchNodes.NodesOf(was).Any(ModelEdges.Is) ||
+                !WritesPositions(was, after) || Refreshed(was, after))
+            {
+                continue;
+            }
+
+            if (Snapshot(s, was.Id) is not { } current)
+            {
+                if (InStep(s, was))
+                {
+                    continue;
+                }
+
+                return null;
+            }
+
+            // What the edit changed, over the snapshot brought up to date: each node of the sketch as the edit left it where
+            // it differs from before, else as brought up to date.
+            var old = SketchNodes.NodesOf(was).ToDictionary(n => n.Id);
+            var fresh = SketchNodes.NodesOf(current).ToDictionary(n => n.Id);
+            var merged = SketchNodes.NodesOf(after).Select(n => old.TryGetValue(n.Id, out var o) && Equals(o, n) && fresh.TryGetValue(n.Id, out var f) ? f : n);
+            graph = graph.Replace(after.WithBlocks(Block.Of(SketchNodes.Nodes, [.. merged])));
+        }
+
+        return graph;
+    }
+
+    // Whether an edit's sketch was brought up to date already (through Redrawn): its model edges' places are each as the
+    // edit stored them anew, or none had one to bring up to date.
+    private static bool Refreshed(Node before, Node after)
+    {
+        var was = SketchNodes.NodesOf(before).Where(ModelEdges.Is).ToDictionary(n => n.Id);
+        return SketchNodes.NodesOf(after).Where(ModelEdges.Is).Any(e => was.TryGetValue(e.Id, out var o) &&
+            ModelEdges.StoredArguments.Any(a => !Equals(o.Arguments.GetValueOrDefault(a), e.Arguments.GetValueOrDefault(a))));
+    }
+
     // Whether an edit writes a stored position: geometry added, or any of its positions changed, or a model edge's place.
     private static bool WritesPositions(Node before, Node after)
     {
