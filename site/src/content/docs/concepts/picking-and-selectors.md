@@ -140,14 +140,18 @@ result follows as you pick; the view shows it once you finish.
 
 - **Enter**, or **Done**, keeps the rule shown. If the rule is still being found, the bar says it is finishing, and it
   finishes as soon as the rule is found: there is no need to press again.
-- **Esc**, or **Cancel**, puts the node back as it was when you began. **Redo** brings your choice back, if the Esc
-  was a slip. (With the list of what's under the pointer open, Esc closes that list first, and nothing else.)
+- **Esc**, or **Cancel**, puts the node's edges back as they were when you began; anything you typed in its other
+  boxes meanwhile stays. If the Esc was a slip, **redo** brings your choice back (or **undo**, if you had set the
+  node's other values while you picked). (With the list of what's under the pointer open, Esc closes that list first,
+  and nothing else.)
 - Undo after finishing takes the whole choice back in one step, to the node as it was added.
 
 Doing something else keeps what you picked: selecting another node, pressing **M**, or changing another node keeps the
 choice, even if the rule for your last click was still being found. It is kept when it is found, wherever you are by
-then, and undo still takes the whole choice back in one step. If it can't be kept (you deleted the node meanwhile),
-the message after your edit says so. You can set the node's other values while you pick, such as a fillet's
+then, and undo still takes the whole choice back in one step. Press **Choose in the view** on the same node before it
+is found, and you carry on where you left off, your last picks still picked. If it can't be kept (you undid the
+choice, deleted the node or changed its edges meanwhile, or went to another document), the message after your edit
+says so, and why. You can set the node's other values while you pick, such as a fillet's
 **Radius**: the view stays choosing. If the node fails with what you've picked (a radius too big for those edges), the
 bar says so, in the node's own words.
 

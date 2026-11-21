@@ -387,8 +387,9 @@ how to use it all.
   and the view shows the solid with a bar above it: "Click the edges to round." Each click picks an edge, a second
   click takes it away, and the bar shows the rule Swarf will keep, in words ("2 edges picked, kept as the rule: top
   edges"), with any other rule that fits to choose instead; **Enter** keeps it (waiting for the rule if it is still
-  being found), **Esc** puts the node back as it was (redo brings the choice back), and undo takes the whole choice back
-  in one step. Going on to something else keeps every pick, even one whose rule was still being found. Edges picked
+  being found), **Esc** puts its edges back as they were (redo brings the choice back), and undo takes the whole choice back
+  in one step. Going on to something else keeps every pick, even one whose rule was still being found; choosing the
+  same node again carries on with them, and if they can't be kept, the message says why. Edges picked
   before you add the node are its first picks; **Choose in the view** in the inspector chooses again, from what the
   rule selects now. The node's other values can be set while you pick.
 - **Shift+click in the view adds to the picks, as the guide said.** It picked nothing: Shift held as the button went

@@ -1570,12 +1570,20 @@ written inline in an argument.
     the rule is still being found, the bar says it is finishing, and it finishes when the rule arrives. Selecting
     another node, M, an edit to another node, undo, redo and entering sketch mode end choosing, keeping it, and never
     make the maker wait: a rule still being found goes on being found (`AppState.Settling`, `Choose.Ending`), and is
-    written into the node as part of the choice's own undo step, wherever the maker is by then (`Choose.Settle`, which
-    gives it to the graph left in and every graph since that still holds what the selector held); where it can't be
-    (the node has gone, or its selector was changed since), the message after an edit says what was left out
-    (`Told.Unkept`). An edit of the same node's other inputs (its radius, typed beside the picks) leaves choosing on.
-    Esc closes the list of what is under the pointer first, if it is open, and does nothing else; otherwise Esc or
-    Cancel puts the selector back as choosing found it (`Choose.Cancel`), as undo would, so redo takes the reflex back.
+    written when it arrives by the late rule, *settled* (21 November 2026, by the session directing V1; D7 of
+    docs/format-4.md): into the choice's own step and every graph from it up to and including the one shown, where
+    each still holds what the choice left there, all of them or none; never into the redo line, which is let go as an
+    edit lets it go; each graph written checked as any edit is; and the records settled in the order the choices were
+    left, a later answer waiting for the earlier (`Unsettled.Answer`, `Choose.Settle`). Where it can't be written, the
+    message after an edit says what was left out with the true reason and what to do next (`Told.Unkept`, one
+    `UnkeptWhy` for each way: undone, changed on purpose since, deleted, unsaveable, gone from the undo history,
+    another document, not taken by the store). Choosing the same node again while its rule is being found takes that
+    choice over, picks and all (`Choose.TakeOver`); another document says what it left behind (`Choose.LeftBehind`).
+    An edit of the same node's other inputs (its radius, typed beside the picks) leaves choosing on. Esc closes the
+    list of what is under the pointer first, if it is open, and does nothing else; otherwise Esc or Cancel always
+    leaves the selector as choosing found it (`Choose.Cancel`): as undo would where the choice's step is the last, so
+    redo takes the reflex back; by an edit of its own where the node's other inputs were edited between, which undo
+    takes back. A cancel leaves nothing to settle.
     **One undo step** for the whole choice, after the add's own: the first change pushes, the rest replace it, and a
     change back to what the step began with (a pick taken away again) takes the step away, so there is no step where
     nothing changed. An edit of the node's other inputs between is a step of its own, after which the choice's next
@@ -1600,11 +1608,13 @@ written inline in an argument.
 - **Commands** turn one state into the next. Views show the state and send commands. Undo and redo are a history of
   sheets.
 - The camera and hover aren't in the undo history.
-- *Proposed* (21 November 2026, the review of V1): one command may give a change to more than the graph shown: a
-  choice in the view left while its rule was being found (`AppState.Settling`) is written, when the rule arrives, into
-  the graph it was left in and every graph of the history since that still holds what its selector held then
-  (`Choose.Settle`), so the choice stays one undo step whatever was done meanwhile. As with paying a selector what it
-  is owed, nothing else rewrites the history.
+- *Settled* (21 November 2026, by the session directing V1, in place of the proposed "one command may give a change
+  to more than the graph shown"): a choice in the view left while its rule was being found (`AppState.Settling`) is
+  written, when the rule arrives, into its own step and every graph from it up to and including the one shown, where
+  each still holds what the choice left there, all of them or none, and never into the redo line, which is let go as
+  any edit lets it go (`Choose.Settle`); each graph so written passes the check any edit does. Such choices settle in
+  the order they were left. So the choice stays one undo step whatever was done meanwhile, in the place the maker made
+  it. As with paying a selector what it is owed, nothing else rewrites the history.
 - *As built in step 6:* `AppState` holds the sheet, the selected row, the elements picked in the view, the results and
   the sheet they belong to (so a result is never shown against a sheet it wasn't made from), the history (up to 500
   sheets), and the file's name and last saved sheet. `Commands` are pure functions; one that changes nothing returns

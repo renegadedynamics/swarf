@@ -819,12 +819,37 @@ is **one undo step** after the add's; and the assistants' `add` is unchanged.
 rule the maker saw, and nothing they picked is lost without a word.**
 - **Leaving never loses picks.** Leaving while a rule is still being found (another node selected, M, an edit to
   another node, undo, a sketch) never makes the maker wait: the search under way finishes for the picks as they stood,
-  and its rule is written into the node as part of the choice's own undo step, wherever the maker is by then
-  (`Choose.Settle`: the graph left in and every graph since that still holds what the selector held). Where it can't
-  be (the node has gone, or its selector was changed meanwhile), the message after an edit says what was left out
-  (`Told.Unkept`). Enter while a rule is being found says it is finishing, and finishes when the rule arrives.
-- **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else; cancelling a choice
-  is taken back as undo takes a step back, so redo brings it back.
+  and its rule is written when it arrives (`Choose.Settle`, by the rule below). Enter while a rule is being found says
+  it is finishing, and finishes when the rule arrives.
+- **The late rule** (*settled*, 21 November 2026, by the session directing V1, in place of the proposed "every later
+  graph that holds what it held"). A rule that arrives after the maker has left choosing is written into **the
+  choice's own step and every graph from it up to and including the one shown**, where each of them still holds for
+  that node and input what the choice left there: **all of them or none**. Never into the redo line, which is let go,
+  as an edit lets it go (a rule found at once would have been an edit, and let it go too). Each graph written is put
+  through the check every edit is (one Swarf can save). **Records settle in the order the choices were left**: a later
+  one's rule that arrives first waits (`Unsettled.Answer`) until every earlier one has been written or dropped, and a
+  later choice left in a graph an earlier one is written into is written after it, into the graphs as written; so the
+  history never depends on which search answered first. Where a rule can't be written whole, nothing is, and the
+  message after an edit says so with **the true reason** and what to do next (`Told.Unkept`, `UnkeptWhy`): the choice
+  was undone (marked as the undo is made, so the reason holds even once an edit has let the redo line go); the
+  selector was changed on purpose since; the node was deleted; writing it would have left a graph Swarf can't save;
+  so much was done that its step has left the undo history; another document was opened or started; or the store
+  wouldn't take it (a fault in Swarf, said when met: the record is dropped and its picks never searched for again).
+- **Choosing the same node again** while its last choice's rule is being found takes that choice over
+  (`Choose.TakeOver`): its picks are shown as picked, its rule as being found, exactly as if the maker had never left,
+  and the record goes, so nothing is written behind the bar's back; the rule arrives into the choice in the ordinary
+  way. What Esc puts back is what the selector held before the first of those picks changed it.
+- **Another document** while a rule is being found: the choice can't be written into a document no longer open, so
+  the new document's message says what was lost, in which document, and how to pick it again (`Choose.LeftBehind`,
+  run by the store whenever the document changes). Saving while a rule is being found saves the rule shown until
+  then; when the new rule lands, the document is unsaved again, as after any edit.
+- **Esc** closes the list of what is under the pointer first, if it is open, and does nothing else. Otherwise it
+  leaves the selector as choosing found it, always, and what was typed in the node's other boxes meanwhile stays.
+  Where the choice's step is the last and began with that selector, it is taken back as undo takes a step back, so
+  redo brings it back. Where an edit of the node's other inputs came between (the radius typed), the steps the choice
+  made before and after it stay in the history and the selector is put back by an edit of its own: undo takes the
+  cancel back (to the rule last shown), redo makes it again. A cancel leaves no choice to settle: a rule still being
+  found for it is let go and says nothing when it arrives.
 - **A search that fails**, however it fails, is said in the bar as a fault in Swarf, with what went wrong; the picks are
   kept by number (which warns), and the maker can still finish or cancel. No step where nothing changed: a pick taken
   away again takes the step away.
