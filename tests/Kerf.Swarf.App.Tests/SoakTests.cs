@@ -367,7 +367,7 @@ public sealed class SoakTests
     {
         var s = value switch
         {
-            PartValue p => $"part s={p.Part.Solids().Count} f={p.Part.Faces().Count} e={p.Part.Edges().Count} v={G(p.Part.Volume)} b={Extent(p.Part)}" + Holes(p.Part),
+            PartValue p => $"part s={p.Part.Solids().Count} f={p.Part.Faces().Count} e={p.Part.Edges().Count} v={G(p.Part.Volume)} b={Extent(p.Part)}" + Holes(p.Part) + Pieces(p.Part),
             SketchValue k => $"sketch f={k.Sketch.Faces().Count} e={k.Sketch.Edges().Count} a={G(k.Sketch.Area)} b={Extent(k.Sketch)}",
             NumberValue n => $"number {G(n.Number)}",
             VectorValue v => $"vector {V(v)}",
@@ -385,6 +385,10 @@ public sealed class SoakTests
         };
         return value.Warnings.Count == 0 ? s : s + " w=[" + string.Join(",", value.Warnings.Select(w => w.Code)) + "]";
     }
+
+    // A part of several solids: each one's volume, smallest first, so a split moved is seen though the whole is the same.
+    private static string Pieces(Kerf.Modeling.Part part) =>
+        part.Solids().Count < 2 ? "" : " pieces=[" + string.Join(" ", part.Solids().Select(s => s.Volume).Order().Select(G)) + "]";
 
     // Where a part's holes and bosses are: the centres of its cylindrical faces' boxes, the first eight in order.
     private static string Holes(Kerf.Modeling.Part part)
@@ -817,7 +821,7 @@ public sealed class SoakTests
             baseline.Append('\n');
             if (before.Codes.Count > 0)
             {
-                findings.Add($"{model.Name}: not clean as saved: {string.Join("; ", before.Codes.Select(c => $"{c.Key}: {c.Value}"))}");
+                findings.Add($"{model.Name}: not clean as saved: {string.Join("; ", before.Codes.OrderBy(c => c.Key, StringComparer.Ordinal).Select(c => $"{c.Key}: {c.Value}"))}");
             }
 
             var result = before.Nodes[^1].Key; // the model's result: its last node
@@ -846,8 +850,8 @@ public sealed class SoakTests
                     }
                     else
                     {
-                        var added = now.Codes.Keys.Where(k => !before.Codes.ContainsKey(k)).ToList();
-                        var lost = before.Codes.Keys.Where(k => !now.Codes.ContainsKey(k)).ToList();
+                        var added = now.Codes.Keys.Where(k => !before.Codes.ContainsKey(k)).Order(StringComparer.Ordinal).ToList();
+                        var lost = before.Codes.Keys.Where(k => !now.Codes.ContainsKey(k)).Order(StringComparer.Ordinal).ToList();
                         var codes = added.Select(k => k.Split('|')[2]).Distinct(StringComparer.Ordinal).ToList();
                         var newErrors = added.Any(k => k.Split('|')[1] == "error");
                         cls = codes.Any(FaultCodes.Contains) ? "fault"
@@ -868,7 +872,7 @@ public sealed class SoakTests
                             f.Add("no-effect");
                         }
 
-                        foreach (var (key, part) in now.Parts)
+                        foreach (var (key, part) in now.Parts.OrderBy(p => p.Key, StringComparer.Ordinal))
                         {
                             if (before.Parts.TryGetValue(key, out var was))
                             {
@@ -887,12 +891,12 @@ public sealed class SoakTests
                             }
                         }
 
-                        foreach (var key in before.Parts.Keys.Where(k => !now.Parts.ContainsKey(k)))
+                        foreach (var key in before.Parts.Keys.Where(k => !now.Parts.ContainsKey(k)).Order(StringComparer.Ordinal))
                         {
                             f.Add($"part-lost:{key}");
                         }
 
-                        foreach (var (place, (count, _)) in now.Selections)
+                        foreach (var (place, (count, _)) in now.Selections.OrderBy(s => s.Key, StringComparer.Ordinal))
                         {
                             if (before.Selections.TryGetValue(place, out var was) && was.Count != count)
                             {
