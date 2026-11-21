@@ -439,11 +439,10 @@ public sealed partial class Inspector : UserControl
         message.Name = $"Problem.{p.Name}";
         var comes = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         comes.Name = $"Comes.{p.Name}";
-        void Show(string? problem)
-        {
-            message.Text = problem ?? "";
-            message.IsVisible = problem is not null;
-        }
+        // What the box can't read is said under it, is its help while it shows, and is heard at once (C26).
+        About(message, box);
+        void Show(string? problem) => Say(message, problem);
+        comes.Note(); // what it comes to is the box's help too
 
         // What it comes to, when that isn't plain from the box: a name's value, a sum's.
         if (plain is null && current is not null and not Literal)
@@ -654,16 +653,18 @@ public sealed partial class Inspector : UserControl
                 Orientation = Orientation.Horizontal, Spacing = 2,
                 Children = { Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted), Ui.Label(NodeText.DetailLabel(countsGiven)) },
             };
-            var toggle = new Button
+            // A fold: whether Kerf's words are open is its expand state.
+            var toggle = new FoldButton
             {
                 Content = label, Padding = new Thickness(0, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Name = $"{name}.kerf",
-                Classes = { "flat" },
+                Classes = { "flat" }, IsExpanded = !s_kerfFolded,
             };
             ToolTip.SetTip(toggle, "Kerf's own words (the geometry library's): they can say more, such as the largest size that fits. Click to fold them away.");
             toggle.Click += (_, _) =>
             {
                 s_kerfFolded = !s_kerfFolded;
                 words.IsVisible = !s_kerfFolded;
+                toggle.IsExpanded = !s_kerfFolded;
                 label.Children[0] = Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted);
             };
             _properties.Children.Add(toggle);

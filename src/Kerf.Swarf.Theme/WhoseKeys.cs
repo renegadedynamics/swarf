@@ -105,7 +105,8 @@ public static partial class Ui
         // A divider holds nothing the node's keys could mean, as a push button doesn't; it resizes with the arrows.
         new("A divider between panes, after dragging it", "the arrows, which move it", true, f => f is GridSplitter, _ => KeyUse.Moving),
         new("A button anywhere but a banner: the toolbar's, a panel's, the inspector's", "**Space** and **Enter**, which press it", true,
-            f => f is Button b && b.GetType() == typeof(Button), _ => KeyUse.Press),
+            // A fold (FoldButton) is a push button with an expand state for assistive technology: the same keys.
+            f => f is Button b && (b.GetType() == typeof(Button) || b is FoldButton), _ => KeyUse.Press),
         new("Text you can select: an error, to copy into a report", "nothing more", false, f => f is SelectableTextBlock, _ => KeyUse.None),
     ];
 

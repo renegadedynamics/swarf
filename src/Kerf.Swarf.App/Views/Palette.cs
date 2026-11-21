@@ -262,8 +262,11 @@ public sealed class Palette : UserControl
             grid.Children.Add(shortcut);
         }
 
-        var border = new Border { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent }
-            .Item(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
+        // A list's item to assistive technology: the highlighted result is its list's selection.
+        var border = new ListRow { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent, Choose = () => Run(item) }
+            .Named(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
+        Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
+        Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, _shown.Count);
         border.PointerEntered += (_, _) =>
         {
             _index = index;
@@ -287,13 +290,18 @@ public sealed class Palette : UserControl
         // The focus stays in the search box as the arrows move through the results, so the result they come to is said
         // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
         var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
-        _results.Named(_shown.Count == 0 ? _note.Text ?? "Nothing matches"
-            : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}").Live();
+        _results.Pane("The palette's results");
+        if (_results.IsVisible)
+        {
+            Announcer.Say(this, _shown.Count == 0 ? _note.Text ?? "Nothing matches"
+                : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}");
+        }
         _description.Text = description ?? "";
         _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)
         {
-            var b = (Border)_list.Children[i];
+            var b = (ListRow)_list.Children[i];
+            b.Selected(i == _index);
             if (i == _index)
             {
                 b.Token(Border.BackgroundProperty, Tokens.Hover);

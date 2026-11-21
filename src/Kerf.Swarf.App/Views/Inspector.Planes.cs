@@ -169,7 +169,7 @@ public sealed partial class Inspector
             Text = shown, Name = $"Edit.{p.Name}.distance", MinWidth = 80, PlaceholderText = "0: on the plane itself",
             InnerLeftContent = Ui.Text("along its normal", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, Tokens.SpaceXs, 0)),
         }.Part("distance along its normal");
-        var problem = Editors.Problem($"Problem.{p.Name}.distance");
+        var problem = Editors.About(Editors.Problem($"Problem.{p.Name}.distance"), box);
         Ui.OnCommit(box, () =>
         {
             if ((box.Text ?? "") == shown || start is null)

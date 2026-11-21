@@ -1,7 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
@@ -209,9 +212,34 @@ public sealed partial class MainView
         }
 
         // Heard as it is shown, wherever the focus is: a question, or a failure that waits to be dealt with, at once; a
-        // passing notice after what is being said. The banner is named by the message's own words.
-        _banner.Named(message.Text).Live(assertive: message.Question || message.Waits);
+        // passing notice after what is being said. The banner is a group named by the message's own words.
+        _banner.Pane(message.Text);
+        Announcer.Say(message.Text, urgent: message.Question || message.Waits);
         _banner.IsVisible = true;
+        if (message.Question)
+        {
+            // A question's buttons say what they answer: the question is their help, so coming to one says it again.
+            foreach (var answer in message.Content.GetLogicalDescendants().OfType<Button>().Where(b => b.Name != "BannerDismiss"))
+            {
+                Avalonia.Automation.AutomationProperties.SetHelpText(answer, message.Text);
+            }
+        }
+
+        if (message is { Question: true, Now: true } &&
+            message.Content.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name != "BannerDismiss") is { } first)
+        {
+            // A question the maker's own action has just asked takes the focus to its first answer, so the keyboard and a
+            // screen reader are where the question is (C26); Esc still answers it Cancel. The focus goes back where it was
+            // once it is answered (Dealt).
+            _focusBefore ??= TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (first.IsEffectivelyVisible)
+                {
+                    first.Focus();
+                }
+            });
+        }
     }
 
     /// <summary>Lets go of the banner's content: a control has one parent, and a message may be shown again in a new
@@ -236,6 +264,7 @@ public sealed partial class MainView
             return;
         }
 
+        var focusInBanner = _banner.IsKeyboardFocusWithin;
         Clear();
         _bannerShown = null;
         if (_bannerWaiting.Count > 0)
@@ -243,11 +272,31 @@ public sealed partial class MainView
             var next = _bannerWaiting[0];
             _bannerWaiting.RemoveAt(0);
             Put(next);
-            return;
+            if (next.Question)
+            {
+                return; // the next question keeps the focus where its asking put it
+            }
+        }
+        else
+        {
+            _banner.IsVisible = false;
         }
 
-        _banner.IsVisible = false;
+        // The focus a question took goes back where it was, if it is still in the banner (or nowhere, as the banner's
+        // button went), and where it was is still in the window.
+        if (_focusBefore is { } before)
+        {
+            _focusBefore = null;
+            var now = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+            if ((focusInBanner || now is null) && before is Visual v && TopLevel.GetTopLevel(v) is not null && before.Focusable)
+            {
+                before.Focus();
+            }
+        }
     }
+
+    // Where the focus was before a question took it (Put), to give it back once the question is answered.
+    private IInputElement? _focusBefore;
 
     /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later. It
     /// waits its turn, as a question Swarf asks by itself does: the update is offered unasked.</summary>
@@ -533,7 +582,8 @@ public sealed partial class MainView
         var text = Ui.Text(said);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "ToldText";
-        _told.Named(said).Live(); // heard as the edit is made, wherever the focus is
+        _told.Pane(said);
+        Announcer.Say(said); // heard as the edit is made, wherever the focus is
         var panel = new StackPanel { Spacing = Tokens.SpaceS, Children = { text } };
         // Each input an added step took over (or a swap sent back) can be put back from here (rule 4): one button a name
         // in the message, while that input is still as the message left it.

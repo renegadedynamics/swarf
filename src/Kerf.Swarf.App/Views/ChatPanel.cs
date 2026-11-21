@@ -87,7 +87,7 @@ public sealed class ChatPanel : UserControl
         {
             Content = Icons.Create(Icons.Globe, 16, Tokens.Text), IsChecked = true, Name = "ChatWeb", Padding = new Thickness(6), Margin = new Thickness(0, 0, Tokens.SpaceXs, 0),
             Background = Brushes.Transparent, CornerRadius = new CornerRadius(Tokens.RadiusS),
-        }.Named("The web"); // shown only as a globe: whether it is on is its toggle's state, and its tooltip says more
+        }.Named("Search the web"); // shown only as a globe: whether it may is its toggle's state, and its tooltip says more
         ToolTip.SetTip(_web, WebTip(true));
         _web.IsCheckedChanged += (_, _) =>
         {
@@ -206,6 +206,8 @@ public sealed class ChatPanel : UserControl
         {
             case ChatEvent.Said said:
                 Add(Wrapped(Plain(said.Text), Tokens.Text), "Said");
+                // Heard as it arrives, wherever the focus is: by its first sentence, which says what the reply is (C26).
+                Announcer.Say(this, $"Claude: {FirstSentence(Plain(said.Text))}");
                 break;
             case ChatEvent.UsedTool used:
                 AddTool(used);
@@ -224,11 +226,21 @@ public sealed class ChatPanel : UserControl
                 break;
             case ChatEvent.Declined declined:
                 Add(Wrapped(declined.Text, Tokens.Warning), "Declined");
+                Announcer.Say(this, declined.Text);
                 break;
             case ChatEvent.Failed failed:
                 Add(Wrapped(failed.Text, Tokens.Error), "Failed");
+                Announcer.Say(this, failed.Text, urgent: true);
                 break;
         }
+    }
+
+    // A reply's first sentence, to be heard as it comes; the whole is in the panel to read on.
+    private static string FirstSentence(string text)
+    {
+        var line = text.Trim().Split('\n', 2)[0];
+        var end = line.IndexOf(". ", StringComparison.Ordinal);
+        return end > 0 ? line[..(end + 1)] : line;
     }
 
     /// <summary>Shows the maker's message (the showcase shows its recorded ones this way).</summary>

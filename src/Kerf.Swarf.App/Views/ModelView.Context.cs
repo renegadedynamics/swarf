@@ -60,7 +60,7 @@ public sealed partial class ModelView
     /// <summary>The switch for the rest of the model, beside the view's others, and the list of bodies.</summary>
     private void MakeContextControls()
     {
-        _modelBehindView = Toggle("ModelBehind", "Model", "Show the rest of the model, ghosted, behind the selected node: the model as it finally is (G)", "Model: the rest of the model", keys: "G");
+        _modelBehindView = Toggle("ModelBehind", "Model", "Show the rest of the model, ghosted, behind the selected node: the model as it finally is", "Model: the rest of the model", keys: "G");
         _modelBehindView.IsCheckedChanged += (_, _) =>
         {
             if (_modelBehindView.IsChecked is { } on && on != _store.State.View.ModelBehind)
@@ -241,7 +241,7 @@ public sealed partial class ModelView
                 Name = $"Body.{body.Item}.{body.Index}", Padding = new Thickness(6, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(Tokens.RadiusS), Classes = { "flat" },
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { eye, swatch, name } },
-            }.Named($"{body.Name}, {(body.Hidden ? "hidden" : "shown")}"); // the eye, open or shut, in words
+            }.Named(body.Hidden ? $"Show {body.Name}" : $"Hide {body.Name}"); // what the eye does, as its tooltip begins
             ToolTip.SetTip(button, body.Hidden
                 ? $"Show {body.Name} again"
                 : $"Hide {body.Name} in the view: only the view, so the model, the file, an export and what's measured keep it");

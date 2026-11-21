@@ -228,6 +228,7 @@ public sealed partial class GraphPanel
             {
                 Text = shown, PlaceholderText = input.Kind == ValueKind.Vector ? "(0, 0, 0)" : "default", Name = $"InputDefault{index + 1}",
             }.Named($"Input {index + 1}: default");
+            Editors.About(problem, value);
             Ui.OnCommit(value, () =>
             {
                 var text = value.Text?.Trim() ?? "";

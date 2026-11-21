@@ -390,7 +390,8 @@ public sealed class ProblemsPanel : UserControl
             // Kerf's own words, folded under a "Kerf" label as in the inspector: what to try can point to them ("Kerf's
             // words below say the most that fits"), so they're here to unfold, not only in the inspector.
             var unfolded = _words.Contains(problem.Node);
-            var words = new Button
+            // A fold: whether Kerf's words are open is its expand state, never a word in its name.
+            var words = new FoldButton
             {
                 Content = new StackPanel
                 {
@@ -398,7 +399,8 @@ public sealed class ProblemsPanel : UserControl
                     Children = { Icons.Create(unfolded ? Icons.ChevronDown : Icons.ChevronRight, 12, Tokens.Muted), Ui.Label(NodeText.DetailLabel(problem.DetailCountsGiven)) },
                 },
                 Padding = new Thickness(0, 1), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Classes = { "flat" }, Name = $"ProblemKerf.{index}",
-            }.Named($"{NodeText.DetailLabel(problem.DetailCountsGiven)}: its words on {nodeName}, {(unfolded ? "unfolded" : "folded")}");
+                IsExpanded = unfolded,
+            }.Named($"{NodeText.DetailLabel(problem.DetailCountsGiven)}: its words on {nodeName}");
             ToolTip.SetTip(words, "Kerf's own words (the geometry library's): they can say more, such as the largest size that fits");
             words.Click += (_, _) =>
             {
@@ -433,17 +435,18 @@ public sealed class ProblemsPanel : UserControl
 
         var selected = s.Selected == problem.Node;
         // A row the keyboard can reach: Enter or Space chooses it, as a click does (OnListKey moves between rows).
-        var row = new Border
+        // What the row shows, in its words; its colour and icon (error, warning, or not run because of another) in words
+        // too; whether its node is the one selected, its selection.
+        var row = new ListRow
         {
             Child = new DockPanel { Children = { icon, body } }, Padding = new Thickness(Tokens.SpaceS, Tokens.SpaceXs), CornerRadius = new CornerRadius(Tokens.RadiusM),
             Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.Hand), Name = $"Problem.{index}", Focusable = true, IsTabStop = true,
             BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Tag = problem.Node,
-        }.Item(string.Join(", ", new[]
+            IsSelected = selected, Choose = () => Choose(problem),
+        }.Named(string.Join(", ", new[]
         {
-            // What the row shows, in its words; its colour and icon (error, warning, or not run because of another) in words too.
             $"{(problem.Kind == ProblemKind.Error ? problem.Orphan ? "Not run" : "Error" : "Warning")} at {nodeName}: {NodeText.Counted(problem.Message, problem.Count)}",
             problem.Try is { } said ? $"Try: {said}" : null,
-            selected ? "selected" : null,
         }.OfType<string>()));
         if (selected)
         {
@@ -497,7 +500,8 @@ public sealed class ProblemsPanel : UserControl
 
         // What waits on it, folded: one failure reads as one problem, not as every node after it.
         var open = _open.Contains(problem.Node);
-        var fold = new Button
+        // A fold, whose being open is its expand state; named so it can't be read as if the node named were what waits.
+        var fold = new FoldButton
         {
             Content = new StackPanel
             {
@@ -505,8 +509,10 @@ public sealed class ProblemsPanel : UserControl
                 Children = { Icons.Create(open ? Icons.ChevronDown : Icons.ChevronRight, 12, Tokens.Muted), Ui.Text(Problems.WaitingText(problem), Tokens.TextSmall, Tokens.Muted) },
             },
             Padding = new Thickness(2), Margin = new Thickness(26, 0, 0, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-            Classes = { "flat" }, Name = $"ProblemWaiting.{index}",
-        }.Named($"{Problems.WaitingText(problem)}: {nodeName}, {(open ? "unfolded" : "folded")}");
+            Classes = { "flat" }, Name = $"ProblemWaiting.{index}", IsExpanded = open,
+        }.Named(problem.Kind == ProblemKind.Error
+            ? $"{(problem.Waiting.Count == 1 ? "1 node waits" : $"{problem.Waiting.Count} nodes wait")} on {nodeName}'s failure"
+            : $"{(problem.Waiting.Count == 1 ? "1 node made with" : $"{problem.Waiting.Count} nodes made with")} {nodeName} {(problem.Waiting.Count == 1 ? "carries" : "carry")} its warning");
         ToolTip.SetTip(fold, problem.Kind == ProblemKind.Error ? "The nodes not run, or failed only because of it: fixing it runs them again"
             : "The nodes made with it, which carry this warning: what they make may be wrong too");
         fold.Tag = problem.Node;

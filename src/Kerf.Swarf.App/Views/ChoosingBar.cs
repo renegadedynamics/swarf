@@ -65,12 +65,12 @@ public sealed class ChoosingBar : UserControl
         _done = Ui.Button("Done", () => _store.Dispatch(Choose.Finish), accent: true);
         _done.Name = "ChoosingDone";
         // Its words, then what it finishes, so it is told apart from a banner's question's buttons, shown with it.
-        _done.Named("Done choosing", Ui.Keys("Enter"));
-        ToolTip.SetTip(_done, $"Keep the rule shown ({Ui.Keys("Enter")})");
+        _done.Named("Done choosing").Explained("Keep the rule shown", Ui.Keys("Enter"));
+
         var cancel = Ui.Button("Cancel", () => _store.Dispatch(Choose.Cancel));
         cancel.Name = "ChoosingCancel";
-        cancel.Named("Cancel choosing", Ui.Keys("Esc"));
-        ToolTip.SetTip(cancel, $"Put them back as they were when choosing began ({Ui.Keys("Esc")}). Redo brings back the rule last shown; if you set the node's other inputs while picking, undo does");
+        cancel.Named("Cancel choosing").Explained("Put them back as they were when choosing began. Redo brings back the rule last shown; if you set the node's other inputs while picking, undo does", Ui.Keys("Esc"));
+
 
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);
         icon.VerticalAlignment = VerticalAlignment.Center;
@@ -194,6 +194,9 @@ public sealed class ChoosingBar : UserControl
                 var offer = Ui.Button(char.ToUpperInvariant(words[0]) + words[1..] + (selects is { } k ? $" · {k}" : ""), () =>
                     _store.Dispatch(st => st.Choosing is { } now ? Commands.SetSteps(st, now.Node, now.Parameter, rule) : st));
                 offer.Name = $"Offer{offers.Children.Count + 1}";
+                // Said as words: the arrow between steps as "then", and the bare count as what it counts.
+                var plural = Choose.Plural(c.Selects);
+                offer.Named(Ui.Spoken(char.ToUpperInvariant(words[0]) + words[1..]) + (selects is { } n ? $", {n} {(n == 1 ? plural[..^1] : plural)}" : ""));
                 offers.Children.Add(offer);
             }
 

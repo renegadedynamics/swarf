@@ -254,7 +254,7 @@ public sealed partial class Inspector
     // it or the picture on it).
     private static T Named<T>(T control, string name) where T : Control
     {
-        Avalonia.Automation.AutomationProperties.SetName(control, name);
+        Avalonia.Automation.AutomationProperties.SetName(control, Ui.Spoken(name));
         return control;
     }
 
@@ -328,7 +328,7 @@ public sealed partial class Inspector
             };
         }
 
-        var count = Ui.Text(summary, Tokens.TextBody, colour, FontWeight.SemiBold);
+        var count = Ui.Text(summary, Tokens.TextBody, colour, FontWeight.SemiBold).Note(); // the selector's help (C26)
         count.TextWrapping = TextWrapping.Wrap;
         count.Name = $"Count.{name}";
         panel.Children.Add(count);

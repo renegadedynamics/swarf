@@ -128,7 +128,7 @@ public sealed class MeasurePanel : UserControl
 
             // Called by the figure, then what it is (the reading's label, its prefix, which of several), and whose, for a pin:
             // the figures of one view are told apart by ear as by eye.
-            var which = string.Join(", ", new[] { reading.Label, figure.Prefix?.Trim(), reading.Figures.Count > 1 && figure.Prefix is null ? $"{i + 1} of {reading.Figures.Count}" : null, of }
+            var which = string.Join(", ", new[] { reading.Label, Said(figure.Prefix), reading.Figures.Count > 1 && figure.Prefix is null ? $"{i + 1} of {reading.Figures.Count}" : null, of }
                 .Where(w => !string.IsNullOrEmpty(w)));
             row.Children.Add(FigureButton(figure, $"{name}.{i}").Named($"{figure.Text}: {which}"));
         }
@@ -140,6 +140,16 @@ public sealed class MeasurePanel : UserControl
 
         return row;
     }
+
+    // A figure's prefix as words, for assistive technology: a size's L, W and H, and an axis's letter, say what they are.
+    private static string? Said(string? prefix) => prefix?.Trim() switch
+    {
+        "L" => "length, along X",
+        "W" => "width, along Y",
+        "H" => "height, along Z",
+        "X" or "Y" or "Z" => $"along {prefix.Trim()}",
+        var other => other,
+    };
 
     /// <summary>A figure as a flat button showing it; a click copies it, with its unit, as the app's other copies do.</summary>
     private Button FigureButton(Figure figure, string name)

@@ -133,7 +133,7 @@ public sealed partial class Inspector
             var literal = row.Values[column.Key];
             var shown = Expressions.Number(literal);
             var box = new TextBox { Text = shown, Name = $"Row.{column.Key}", MinWidth = 80 };
-            var problem = Editors.Problem($"RowProblem.{column.Key}");
+            var problem = Editors.About(Editors.Problem($"RowProblem.{column.Key}"), box);
             Ui.OnCommit(box, () =>
             {
                 var text = box.Text ?? "";
@@ -230,7 +230,7 @@ public sealed partial class Inspector
 
         var shown = string.Join(", ", held.Of!);
         var options = new TextBox { Text = shown, Name = "Edit.options", PlaceholderText = "M3, M4" };
-        var problem = Editors.Problem("Problem.options");
+        var problem = Editors.About(Editors.Problem("Problem.options"), options);
         Ui.OnCommit(options, () =>
         {
             var text = options.Text ?? "";
@@ -281,7 +281,7 @@ public sealed partial class Inspector
         {
             var shown = Expressions.Number(value);
             var box = new TextBox { Text = shown, Name = $"Export.{name}", MinWidth = 80 };
-            var problem = Editors.Problem($"ExportProblem.{name}");
+            var problem = Editors.About(Editors.Problem($"ExportProblem.{name}"), box);
             Ui.OnCommit(box, () =>
             {
                 var text = box.Text ?? "";

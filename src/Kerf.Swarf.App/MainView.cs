@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -153,7 +154,10 @@ public sealed partial class MainView : UserControl
         }
 
         sidebar.Children.Add(panels);
-        var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
+        // The panes, named, so a screen reader's list of landmarks moves from one to the next (C26).
+        inspector.Pane("The inspector", AutomationLandmarkType.Region);
+        Model.Pane("The view's pane", AutomationLandmarkType.Main);
+        var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }.Pane("The sidebar", AutomationLandmarkType.Navigation)
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
         var layout = _layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
@@ -172,6 +176,9 @@ public sealed partial class MainView : UserControl
             layout.Children.Add(Chat);
         }
 
+        // The one place what a maker must hear is said from (C26): of no size, so the layout is as it was.
+        layout.Children.Add(Announcer);
+        _ = new Announcements(Announcer, store, Model);
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 
@@ -271,6 +278,9 @@ public sealed partial class MainView : UserControl
             Chat.IsVisible = !Chat.IsVisible;
         }
     }
+    /// <summary>What the window says to assistive technology without the focus moving (C26).</summary>
+    public Announcer Announcer { get; } = new() { Name = "Announcer" };
+
     public IDocumentFiles Files { get; }
     public ModelView Model { get; }
 
@@ -282,6 +292,9 @@ public sealed partial class MainView : UserControl
         _title.Text = (s.Dirty ? "• " : "") + (s.FileName ?? "Untitled");
         _undo.IsEnabled = s.CanUndo;
         _redo.IsEnabled = s.CanRedo;
+        // A button that can't be pressed says why (C26).
+        Avalonia.Automation.AutomationProperties.SetHelpText(_undo, s.CanUndo ? null : "Nothing to undo");
+        Avalonia.Automation.AutomationProperties.SetHelpText(_redo, s.CanRedo ? null : "Nothing to redo");
         if (TopLevel.GetTopLevel(this) is Window window)
         {
             window.Title = s.Title;

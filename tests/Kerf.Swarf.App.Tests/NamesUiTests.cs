@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -41,8 +42,10 @@ public sealed class NamesUiTests
 
     private static Node Made(MainView view, string op, params (string, Argument)[] arguments) => Node.Create(op, view.Store.Registry.Find(op)!.Version, arguments);
 
+    private static ListRow Row(Visual view, string name) => Find<ListRow>(view, name);
+
     [AvaloniaFact]
-    public async Task A_row_of_the_graph_says_its_node_its_operation_and_its_state()
+    public async Task A_row_of_the_graph_says_its_node_its_operation_and_its_state_as_a_list_item()
     {
         var (window, view) = Open();
         var plate = Made(view, "part.box").WithName("plate");
@@ -50,21 +53,48 @@ public sealed class NamesUiTests
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, lost), "rows.swarf") with { Selected = plate.Id });
         await Settle(window, view);
 
-        var first = Peer(Find<Border>(view, "Node1")).GetName();
-        Assert.StartsWith("1. plate: Box", first, StringComparison.Ordinal);
-        Assert.Contains("selected", first, StringComparison.Ordinal);
-        Assert.DoesNotContain("error", first, StringComparison.Ordinal);
-        Assert.Equal(AutomationControlType.ListItem, Peer(Find<Border>(view, "Node1")).GetAutomationControlType());
+        var first = Peer(Row(view, "Node1"));
+        Assert.StartsWith("1. plate: Box", first.GetName(), StringComparison.Ordinal);
+        Assert.DoesNotContain("error", first.GetName(), StringComparison.Ordinal);
+        Assert.DoesNotContain("selected", first.GetName(), StringComparison.Ordinal); // its selection is its state
+        Assert.Equal(AutomationControlType.ListItem, first.GetAutomationControlType());
+        Assert.True(first.GetProvider<ISelectionItemProvider>()!.IsSelected);
+        Assert.Null(first.GetProvider<IExpandCollapseProvider>()); // a box folds nothing
+        Assert.Equal((1, 2), (AutomationProperties.GetPositionInSet(Row(view, "Node1")), AutomationProperties.GetSizeOfSet(Row(view, "Node1"))));
 
-        var second = Peer(Find<Border>(view, "Node2")).GetName();
-        Assert.StartsWith("2. lost: Move", second, StringComparison.Ordinal);
-        Assert.Contains("error: ", second, StringComparison.Ordinal); // the red mark, in words
-        Assert.DoesNotContain("selected", second, StringComparison.Ordinal);
+        var second = Peer(Row(view, "Node2"));
+        Assert.StartsWith("2. lost: Move", second.GetName(), StringComparison.Ordinal);
+        Assert.Contains("error: ", second.GetName(), StringComparison.Ordinal); // the red mark, in words
+        Assert.False(second.GetProvider<ISelectionItemProvider>()!.IsSelected);
+
+        // Choosing it through assistive technology selects its node, as a click does.
+        second.GetProvider<ISelectionItemProvider>()!.Select();
+        await Settle(window, view);
+        Assert.Equal(lost.Id, view.Store.State.Selected);
         window.Close();
     }
 
     [AvaloniaFact]
-    public async Task The_graph_is_named_and_its_value_is_the_selected_node_told_as_it_changes()
+    public async Task A_row_in_a_block_says_whose_block_and_folds_by_its_expand_state()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Examples.HolePlate(), "plate.swarf"));
+        view.Store.Dispatch(Commands.ExpandAll);
+        await Settle(window, view);
+        var folding = view.GetVisualDescendants().OfType<ListRow>().First(r => r.IsExpanded is not null);
+        var peer = Peer(folding);
+        Assert.Equal(ExpandCollapseState.Expanded, peer.GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+        var inner = view.GetVisualDescendants().OfType<ListRow>().First(r => r.Name is { } n && n.Count(ch => ch == '.') >= 2);
+        Assert.Contains("'s ", Peer(inner).GetName(), StringComparison.Ordinal); // "…, in drilled's body"
+        Assert.Matches(@", in .+'s \w+", Peer(inner).GetName());
+        peer.GetProvider<IExpandCollapseProvider>()!.Collapse();
+        await Settle(window, view);
+        Assert.Equal(ExpandCollapseState.Collapsed, Peer(view.GetVisualDescendants().OfType<ListRow>().First(r => r.Name == folding.Name)).GetProvider<IExpandCollapseProvider>()!.ExpandCollapseState);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_graph_is_a_list_whose_selection_follows_the_selected_node_told_as_it_changes()
     {
         var (window, view) = Open();
         var plate = Made(view, "part.box").WithName("plate");
@@ -76,22 +106,15 @@ public sealed class NamesUiTests
         var peer = Peer(graph);
         Assert.Equal("The graph", peer.GetName());
         Assert.Equal(AutomationControlType.List, peer.GetAutomationControlType());
-        var value = Assert.IsAssignableFrom<IValueProvider>(peer);
-        Assert.True(value.IsReadOnly);
-        Assert.StartsWith("1. plate: Box", value.Value, StringComparison.Ordinal);
+        var selection = peer.GetProvider<ISelectionProvider>()!;
+        Assert.StartsWith("1. plate: Box", Assert.Single(selection.GetSelection()).GetName(), StringComparison.Ordinal);
 
-        var told = new List<object?>();
-        peer.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == ValuePatternIdentifiers.ValueProperty)
-            {
-                told.Add(e.NewValue);
-            }
-        };
+        var told = 0;
+        peer.PropertyChanged += (_, e) => told += e.Property == SelectionPatternIdentifiers.SelectionProperty ? 1 : 0;
         view.Store.Dispatch(s => Commands.Select(s, post.Id));
         await Settle(window, view);
-        Assert.StartsWith("2. post: Cylinder", value.Value, StringComparison.Ordinal);
-        Assert.Contains(told, v => v is string s && s.StartsWith("2. post", StringComparison.Ordinal));
+        Assert.StartsWith("2. post: Cylinder", Assert.Single(selection.GetSelection()).GetName(), StringComparison.Ordinal);
+        Assert.True(told >= 1, "The list's selection changing wasn't told to the platform.");
         window.Close();
     }
 
@@ -116,39 +139,149 @@ public sealed class NamesUiTests
         window.Close();
     }
 
+    // Everything the window's announcer says, as the platform is told it (its name changing, live).
+    private static List<string> Heard(MainView view)
+    {
+        var heard = new List<string>();
+        Peer(view.Announcer).PropertyChanged += (_, e) =>
+        {
+            if (e.Property == AutomationElementIdentifiers.NameProperty && e.NewValue is string said)
+            {
+                heard.Add(said);
+            }
+        };
+        return heard;
+    }
+
+    /// <summary>The review's three actions: a pass of the pointer across the model says nothing; a pick says once what
+    /// was picked and what it measures; a number typed says once, when its result is in, the node's size. The status
+    /// line, which changes all the while, is not live.</summary>
     [AvaloniaFact]
-    public async Task The_status_line_and_the_banner_are_heard_as_they_change()
+    public async Task What_is_heard_is_short_and_said_once()
     {
         var (window, view) = Open();
+        var plate = Made(view, "part.box").WithName("plate");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate), "heard.swarf") with { Selected = plate.Id });
         await Settle(window, view);
-        var status = Find<TextBlock>(view, "ViewStatus");
-        Assert.Equal(AutomationLiveSetting.Polite, Peer(status).GetLiveSetting());
+        Assert.Equal(AutomationLiveSetting.Off, Peer(Find<TextBlock>(view, "ViewStatus")).GetLiveSetting());
+        var heard = Heard(view);
 
-        _ = view.AskAsync("A question, as a test asks?", "Yes");
+        // A pass of the pointer across the view.
+        var viewer = view.Model.GetVisualDescendants().OfType<Control>().Single(c => AutomationProperties.GetName(c) == ModelView.ViewName);
+        for (var i = 0; i <= 60; i++)
+        {
+            window.MouseMove(Pointing.On(window, viewer, new Point(viewer.Bounds.Width * i / 60, viewer.Bounds.Height / 2), "the view"));
+        }
+
         await Settle(window, view);
-        var banner = Find<Border>(view, "Banner");
-        var peer = Peer(banner);
-        Assert.True(peer.IsControlElement());
-        Assert.Equal("A question, as a test asks?", peer.GetName());
-        Assert.Equal(AutomationLiveSetting.Assertive, peer.GetLiveSetting());
+        Assert.Empty(heard);
+
+        // A pick.
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(plate.Id.Value, Scene.ElementKind.Edge, 0) }));
+        await Settle(window, view);
+        await view.Model.Measures.Idle;
+        await Settle(window, view);
+        Assert.Equal("1 edge picked: ", Assert.Single(heard)[..15]);
+
+        // A number typed.
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+        await Settle(window, view);
+        heard.Clear();
+        var length = Find<TextBox>(view, "Edit.length");
+        length.Focus();
+        length.Text = "90";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(window, view);
+        await view.Model.Measures.Idle;
+        await Settle(window, view);
+        var said = Assert.Single(heard);
+        Assert.StartsWith("plate: ", said, StringComparison.Ordinal);
+        Assert.Contains("90", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("lengths in", said, StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>A box that refuses what was typed says so at once, and its refusal is its help while it shows.</summary>
+    [AvaloniaFact]
+    public async Task A_refusal_under_a_box_is_heard_and_is_the_boxs_help()
+    {
+        var (window, view) = Open();
+        var plate = Made(view, "part.box").WithName("plate");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate), "refused.swarf") with { Selected = plate.Id });
+        await Settle(window, view);
+        var urgent = new List<(string Words, bool Urgent)>();
+        view.Announcer.Announced += (words, now) => urgent.Add((words, now));
+
+        var length = Find<TextBox>(view, "Edit.length");
+        length.Focus();
+        length.Text = "abc mm";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(window, view);
+        length = Find<TextBox>(view, "Edit.length");
+        var (words, now) = Assert.Single(urgent);
+        Assert.True(now, "A refusal is said at once.");
+        Assert.Contains("can't be read", words, StringComparison.Ordinal);
+        Assert.Equal(words, Peer(length).GetHelpText());
         window.Close();
     }
 
     [AvaloniaFact]
-    public void An_icon_buttons_tooltip_and_its_name_come_from_one_source()
+    public async Task A_question_takes_the_focus_to_its_answer_and_gives_it_back()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
+        await Settle(window, view);
+        var graph = view.GetVisualDescendants().OfType<GraphPanel>().Single();
+        graph.Focus();
+        var asked = view.AskAsync("A question, as a test asks?", "Yes");
+        await Settle(window, view);
+        var banner = Find<Border>(view, "Banner");
+        Assert.Equal(AutomationControlType.Group, Peer(banner).GetAutomationControlType());
+        Assert.Equal("A question, as a test asks?", Peer(banner).GetName());
+        var yes = Find<Button>(view, "BannerYes");
+        Assert.Same(yes, window.FocusManager!.GetFocusedElement());
+        Assert.Equal("A question, as a test asks?", Peer(yes).GetHelpText()); // what it answers
+        Assert.Equal("A question, as a test asks?", view.Announcer.Said);
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); // Esc still answers Cancel
+        await Settle(window, view);
+        Assert.False(await asked);
+        Assert.Same(graph, window.FocusManager!.GetFocusedElement());
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_icon_buttons_tooltip_and_its_name_come_from_one_source_and_nothing_is_said_twice()
     {
         var undo = Ui.IconButton(Icons.Undo2, "Undo", () => { }, keys: "Ctrl+Z");
-        Assert.Equal("Undo (Ctrl+Z)", ToolTip.GetTip(undo));
-        Assert.Equal("Undo", AutomationProperties.GetName(undo));
-        Assert.Equal("Ctrl+Z", AutomationProperties.GetAcceleratorKey(undo));
+        Assert.Equal("Undo (Ctrl+Z)", Ui.TooltipWords(undo));
+        var peer = Peer(undo);
+        Assert.Equal("Undo", peer.GetName());
+        Assert.Equal("Ctrl+Z", peer.GetAcceleratorKey());
+        Assert.Equal("", peer.GetHelpText()); // not the name again, nor the keys
 
         var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture", () => { }, help: "a photo of the object");
-        Assert.Equal("Attach a picture: a photo of the object", ToolTip.GetTip(attach));
-        Assert.Equal("Attach a picture", AutomationProperties.GetName(attach));
-        Assert.Equal("a photo of the object", AutomationProperties.GetHelpText(attach));
+        Assert.Equal("Attach a picture: a photo of the object", Ui.TooltipWords(attach));
+        Assert.Equal("a photo of the object", Peer(attach).GetHelpText());
 
         // The icon itself is only drawn: nothing to a screen reader.
         Assert.Equal(AccessibilityView.Raw, AutomationProperties.GetAccessibilityView((Control)undo.Content!));
+    }
+
+    [AvaloniaFact]
+    public void A_number_boxs_step_buttons_are_named_however_the_box_is()
+    {
+        var label = new TextBlock { Text = "Count" };
+        var box = new NumericUpDown { Value = 3 };
+        AutomationProperties.SetLabeledBy(box, label);
+        var window = new Window { Content = new StackPanel { Children = { label, box } } };
+        window.Show();
+        window.UpdateLayout();
+        var parts = box.GetVisualDescendants().OfType<Control>().ToList();
+        Assert.Equal("Count: one more", Peer(parts.OfType<RepeatButton>().Single(b => b.Name == "PART_IncreaseButton")).GetName());
+        Assert.Equal("Count: one fewer", Peer(parts.OfType<RepeatButton>().Single(b => b.Name == "PART_DecreaseButton")).GetName());
+        Assert.Equal("Count", Peer(parts.OfType<TextBox>().Single()).GetName());
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -170,18 +303,13 @@ public sealed class NamesUiTests
         window.Close();
     }
 
-    /// <summary>Tab goes down the view as it is drawn (what a screen reader's user acts on is reached in an order that
-    /// follows the screen): the sidebar, the divider, the view, then the status line's bar under it. Before, the dock's
-    /// own order put the bar first and the view after it.</summary>
-    [AvaloniaFact]
-    public async Task Tab_goes_down_the_view_as_it_is_drawn()
+    // The order Tab goes in, from the window's start, by each control's own name or its name for assistive technology.
+    private static async Task<List<string>> TabOrder(Window window, MainView view)
     {
-        var (window, view) = Open();
-        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
-        await Settle(window, view);
+        window.FocusManager!.Focus(null);
         var order = new List<string>();
         var seen = new HashSet<IInputElement>();
-        for (var i = 0; i < 120; i++)
+        for (var i = 0; i < 160; i++)
         {
             window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
             await Settle(window, view);
@@ -193,10 +321,47 @@ public sealed class NamesUiTests
             order.Add(focused.Name is { Length: > 0 } name ? name : AutomationProperties.GetName(focused) ?? focused.GetType().Name);
         }
 
+        return order;
+    }
+
+    // The order assistive technology's tree gives the view's parts in, depth first.
+    private static List<string> TreeOrder(AutomationPeer peer) =>
+        [peer.GetName(), .. peer.GetChildren().SelectMany(TreeOrder)];
+
+    /// <summary>Tab, and the tree, go down the view as it is drawn: the bar of the mode the maker is in (sketch mode's,
+    /// choosing's) first, then the view, then the status line's bar with the view's standing options. Before, the view
+    /// came after the bottom bar, and in sketch mode the tools after Bed.</summary>
+    [AvaloniaFact]
+    public async Task Tab_and_the_tree_go_down_the_view_as_it_is_drawn_in_every_mode()
+    {
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
+        await Settle(window, view);
+        var order = await TabOrder(window, view);
         var divider = order.IndexOf("The divider between the sidebar and the view");
-        var shown = order.IndexOf(ModelView.ViewName);
-        var bar = order.IndexOf("ProblemsCount");
-        Assert.True(divider >= 0 && shown == divider + 1 && bar == shown + 1, "Tab's order: " + string.Join(" → ", order));
+        Assert.True(divider >= 0 && order.IndexOf(ModelView.ViewName) == divider + 1 && order.IndexOf("ProblemsCount") == divider + 2, "Tab's order: " + string.Join(" → ", order));
+        var tree = TreeOrder(Peer(view.Model));
+        Assert.True(tree.IndexOf(ModelView.ViewName) < tree.IndexOf("The view's bar"), "The tree's order: " + string.Join(" → ", tree));
+
+        // Sketch mode: its tools, then the view, then the bar.
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "sketch.swarf"));
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(window, view);
+        order = await TabOrder(window, view);
+        Assert.True(order.IndexOf("SketchSelect") >= 0 && order.IndexOf("SketchFinish") < order.IndexOf(ModelView.ViewName) &&
+                    order.IndexOf(ModelView.ViewName) < order.IndexOf("ProblemsCount"), "Tab's order in sketch mode: " + string.Join(" → ", order));
+        view.Store.Dispatch(SketchCommands.Exit);
+
+        // Choosing: Done and Cancel, then the view, then the bar.
+        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
+        await Settle(window, view);
+        view.PaletteCommands().Single(i => i.Id == "op.fillet").Run();
+        await Settle(window, view);
+        Assert.NotNull(view.Store.State.Choosing);
+        order = await TabOrder(window, view);
+        Assert.True(order.IndexOf("ChoosingDone") >= 0 && order.IndexOf("ChoosingCancel") < order.IndexOf(ModelView.ViewName) &&
+                    order.IndexOf(ModelView.ViewName) < order.IndexOf("ProblemsCount"), "Tab's order while choosing: " + string.Join(" → ", order));
         window.Close();
     }
 }

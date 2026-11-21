@@ -109,11 +109,11 @@ public sealed partial class GraphPanel : UserControl
         Rebuild();
     }
 
-    // The selected node's row in words, the graph's value to assistive technology (Ui.SaysPeer): what a screen reader
-    // says as the arrows move the selection, the focus staying on the graph.
-    private string _selectedWords = "Nothing selected";
+    // The selected node's row, the graph's selection to assistive technology (ListPeer): what a screen reader is told
+    // of as the arrows move the selection, the keyboard's focus staying on the graph.
+    private ListRow? _selectedRow;
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new Ui.SaysPeer(this, AutomationControlType.List, () => _selectedWords);
+    protected override AutomationPeer OnCreateAutomationPeer() => new ListPeer(this, () => _selectedRow);
 
     private static ColumnDefinitions Columns() => new($"{NumberWidth},{NameWidth},*,{OutputWidth}");
 
@@ -249,16 +249,11 @@ public sealed partial class GraphPanel : UserControl
         Parameters(s, function is null);
 
         var top = Tree.Nodes(s);
-        _selectedWords = top.Count == 0 ? "No nodes yet" : "Nothing selected";
+        _selectedRow = null;
         AddNodes(s, top, "", 0, null, null);
-        if (s.Selected is { } chosen && !_views.ContainsKey(chosen) && s.Graph.Find(chosen) is { } place)
-        {
-            // Selected but not drawn (inside a node folded, or in a stretch folded while dragging): said, never "nothing".
-            _selectedWords = $"{place.Node.Name ?? Tree.Label(s.Graph, chosen)} selected, inside a node folded away";
-        }
-
         Mark();
-        (ControlAutomationPeer.FromElement(this) as Ui.SaysPeer)?.Changed();
+        // A node selected but not drawn (inside a node folded) has no row to select: the list has no selection then.
+        (ControlAutomationPeer.FromElement(this) as ListPeer)?.Changed();
     }
 
     /// <summary>Adds a block's nodes, each followed by its own blocks. <paramref name="path"/> names the controls (for
@@ -284,7 +279,9 @@ public sealed partial class GraphPanel : UserControl
             }
 
             var at = path.Length == 0 ? $"{i + 1}" : $"{path}.{i + 1}";
-            var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count);
+            // Within a block, a row says whose block it is in, so "1. x" in a body isn't heard as the graph's own first node.
+            var within = owner is { } holder && s.Graph.Find(holder) is { } of ? $"in {of.Node.Name ?? Tree.Label(s.Graph, holder)}'s {blockName}" : null;
+            var view = NodeView(s, node, i, at, depth, _dependencies.UsedBy(node.Id).Count, within, nodes.Count);
             Join((Border)view, node, depth, joinsAbove, joinsBelow, i == 0 && Moves.Joined(s.Graph, nodes, 0, _store.Registry));
             _nodes.Children.Add(view);
             _views[node.Id] = (Border)view;
@@ -395,7 +392,7 @@ public sealed partial class GraphPanel : UserControl
                 InnerLeftContent = Ui.Text(node.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
                 InnerRightContent = Ui.Text(beside ? unit?.Written.Trim() ?? "" : "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
             }.Named($"The parameter {node.Name}");
-            var problem = Editors.Problem($"ParameterProblem.{node.Name}");
+            var problem = Editors.About(Editors.Problem($"ParameterProblem.{node.Name}"), box);
             problem.MaxWidth = 240;
             var id = node.Id;
             Ui.OnCommit(box, () =>
@@ -459,7 +456,7 @@ public sealed partial class GraphPanel : UserControl
         }
     }
 
-    private Control NodeView(AppState s, Node node, int index, string path, int depth, int useCount)
+    private Control NodeView(AppState s, Node node, int index, string path, int depth, int useCount, string? within, int count)
     {
         var op = Commands.OperationOf(s.Graph, _store.Registry, node.Operation);
         var grid = new Grid { ColumnDefinitions = Columns(), Margin = new Thickness(depth * Indent, 0, 0, 0) };
@@ -564,13 +561,10 @@ public sealed partial class GraphPanel : UserControl
         _bars.Add((node.Id, bar, hidden));
 
         var selected = s.Selected == node.Id;
-        var words = RowWords(s, node, index, text, useCount, hidden, expanded, selected);
-        if (selected)
-        {
-            _selectedWords = words;
-        }
-
-        var border = new Border
+        var id = node.Id;
+        // A list's item to assistive technology: its words, whether it is selected, whether it is open (where it folds),
+        // and its place in its block.
+        var border = new ListRow
         {
             Child = new Panel { Children = { grid, bar } },
             Padding = new Thickness(Tokens.SpaceS, 5),
@@ -579,7 +573,18 @@ public sealed partial class GraphPanel : UserControl
             Background = Brushes.Transparent,
             Name = $"Node{path}",
             Cursor = new Cursor(StandardCursorType.Hand),
-        }.Item(words);
+            IsSelected = selected,
+            IsExpanded = node.Blocks.Count > 0 ? expanded : null,
+            Choose = () => _store.Dispatch(st => Commands.Select(st, id)),
+            Fold = () => _store.Dispatch(st => Commands.Toggle(st, id)),
+        }.Named(RowWords(s, node, index, text, useCount, hidden, within));
+        Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
+        Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, count);
+        if (selected)
+        {
+            _selectedRow = border;
+        }
+
         if (selected)
         {
             border.Token(Border.BackgroundProperty, Tokens.Selected);
@@ -709,26 +714,33 @@ public sealed partial class GraphPanel : UserControl
 
     /// <summary>
     /// A node's row in words, for assistive technology: its number, its name, its operation as the row describes it,
-    /// what it gave (or its error, or that it is still worked out), and what the row shows only as a colour or a mark:
-    /// selected, a parameter, an assistant's, changed by the last edit, how many use it, folded and what it hides that
-    /// needs attention. A maker who can't see the red mark is told.
+    /// what it gave (or its error, or that it is still worked out) where that isn't what the description already says,
+    /// whose block it is in, and what the row shows only as a colour or a mark: a parameter, an assistant's, changed by
+    /// the last edit, how many use it, and what a folded node hides that needs attention. A maker who can't see the red
+    /// mark is told. Whether it is selected or folded is the row's state (<see cref="ListRow"/>), never a word here.
     /// </summary>
-    internal static string RowWords(AppState s, Node node, int index, string described, int useCount, IReadOnlyList<NodeId> hidden, bool expanded, bool selected)
+    internal static string RowWords(AppState s, Node node, int index, string described, int useCount, IReadOnlyList<NodeId> hidden, string? within = null)
     {
         // A node with no name shows none: its number and operation say which it is, as the row does.
         var words = new List<string> { $"{index + 1}. {(node.Name is { } name ? $"{name}: " : "")}{described}" };
         var value = s.ResultOf(node.Id);
-        words.Add(value switch
+        var gave = value switch
         {
             null => "still being worked out",
             ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => ProblemText.WaitingOn(s, node.Id) is { } cause ? $"not run: waits on {cause}" : e.Message,
             ErrorValue e => $"error: {e.Message}",
             { Warnings.Count: > 0 } warned => $"{(warned.Warnings.Count == 1 ? "a warning" : $"{warned.Warnings.Count} warnings")}: {NodeText.Output(warned, node.Operation, s.Graph.Settings)}",
             _ => NodeText.Output(value, node.Operation, s.Graph.Settings),
-        });
-        if (selected)
+        };
+        // A Number's description is its value ("Number: 90 mm"): its result again would be said twice.
+        if (!described.EndsWith(gave, StringComparison.Ordinal))
         {
-            words.Add("selected");
+            words.Add(gave);
+        }
+
+        if (within is not null)
+        {
+            words.Add(within);
         }
 
         if (node.IsParameter)
@@ -749,11 +761,6 @@ public sealed partial class GraphPanel : UserControl
         if (useCount > 1)
         {
             words.Add($"{useCount} nodes use it");
-        }
-
-        if (node.Blocks.Count > 0)
-        {
-            words.Add(expanded ? "expanded" : "collapsed");
         }
 
         var failed = hidden.Count(id => s.ResultOf(id) is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
