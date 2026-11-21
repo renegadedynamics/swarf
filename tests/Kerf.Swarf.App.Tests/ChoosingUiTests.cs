@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
@@ -31,12 +32,12 @@ public sealed class ChoosingUiTests
     // The search for a pick's rule (AppStore.Search) as the store makes it, or one a test gives (that fails, say).
     private delegate IReadOnlyList<SelectorSteps> Search(ModelShape part, Selects of, int[] picks);
 
-    private static (Window Window, MainView View) Open(bool strict = true, Search? search = null)
+    private static (Window Window, MainView View) Open(bool strict = true, Search? search = null, Evaluator? evaluator = null)
     {
         // Strict, as every test's store is, unless a test is of what the app does when the store won't take a change.
         var store = search is null
-            ? new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = strict }
-            : new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = strict, Search = (part, of, picks) => search(part, of, picks) };
+            ? new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: evaluator) { Strict = strict }
+            : new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: evaluator) { Strict = strict, Search = (part, of, picks) => search(part, of, picks) };
         var view = new MainView(store, new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -77,9 +78,9 @@ public sealed class ChoosingUiTests
     }
 
     /// <summary>A 30 × 20 × 10 mm box, added from the palette, shown in a view of a real size, looked at whole.</summary>
-    private static async Task<(Window Window, MainView View, Node Box, Part Part)> Box(bool strict = true, Search? search = null)
+    private static async Task<(Window Window, MainView View, Node Box, Part Part)> Box(bool strict = true, Search? search = null, Evaluator? evaluator = null)
     {
-        var (window, view) = Open(strict, search);
+        var (window, view) = Open(strict, search, evaluator);
         Add(view, "part.box");
         await Settle(view);
         var box = view.Store.State.Graph.Nodes[0];
@@ -429,9 +430,9 @@ public sealed class ChoosingUiTests
     /// sketch, left empty, between the box and the fillet; an Edges node, left with nothing chosen, after the fillet
     /// (which is added after the box, so that its edges are the box's).</summary>
     private static async Task<(Window Window, MainView View, Node Box, Part Part, NodeId Fillet, int[] Top, int Added)> Fillet(
-        bool strict = true, Search? search = null, string? above = null)
+        bool strict = true, Search? search = null, string? above = null, Evaluator? evaluator = null)
     {
-        var (window, view, box, part) = await Box(strict, search);
+        var (window, view, box, part) = await Box(strict, search, evaluator);
         if (above is not null)
         {
             Add(view, above);
@@ -462,6 +463,35 @@ public sealed class ChoosingUiTests
         Assert.Equal("2 edges picked, kept as the rule:", Picked(view));
         Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
         return (window, view, box, part, fillet, top, added, both);
+    }
+
+    /// <summary>
+    /// The evaluator's work behind a gate the test shuts and opens (as MeasureUiTests holds it): while shut, nothing the
+    /// graph's evaluation works out afresh comes back, however fast or loaded the machine, so "before the evaluation has
+    /// answered" is made so, never hoped for. What it has kept from before (the box, unchanged) still comes back at once.
+    /// </summary>
+    private sealed class Held
+    {
+        private TaskCompletionSource _gate = Opened();
+
+        public Held() => Evaluator = new Evaluator(scheduler: async (work, token) =>
+        {
+            await Volatile.Read(ref _gate).Task.WaitAsync(token).ConfigureAwait(false);
+            return await Task.Run(work, token).ConfigureAwait(false);
+        });
+
+        public Evaluator Evaluator { get; }
+
+        public void Shut() => Volatile.Write(ref _gate, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+
+        public void Open() => Volatile.Read(ref _gate).TrySetResult();
+
+        private static TaskCompletionSource Opened()
+        {
+            var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            open.SetResult();
+            return open;
+        }
     }
 
     private static string Picked(MainView view) => Find<TextBlock>(view, "ChoosingPicked").Text ?? "";
@@ -994,28 +1024,62 @@ public sealed class ChoosingUiTests
     [AvaloniaFact]
     public async Task Two_picks_in_quick_succession_then_Enter_keep_the_rule_for_both()
     {
-        var (window, view, _, part, fillet, top, added) = await Fillet();
+        // In quick succession, made so rather than left to how fast the machine is: the evaluation each pick starts is held
+        // until both picks and Enter are made, with the UI thread's own work run between them, as it is between a maker's
+        // clicks. (Without the hold, how much of it had answered by Enter was the machine's to say.)
+        var held = new Held();
+        var (window, view, _, part, fillet, top, added) = await Fillet(evaluator: held.Evaluator);
+        held.Shut();
         ClickEdge(view, part, top[0]);
+        Pointing.Drawn(window);
+        Assert.True(view.Store.State.Evaluating);
+        Assert.Null(view.Store.State.ResultOf(fillet)); // the first pick not yet evaluated again
         ClickEdge(view, part, top[1]);
-        await Press(window, view, Key.Enter, PhysicalKey.Enter);
+        Pointing.Drawn(window);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
 
-        var s = view.Store.State;
-        Assert.Null(s.Choosing);
-        Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.False(SelectorOf(view, fillet).Steps!.IsNumbered);
-        Assert.Equal(added + 1, s.History.Undo.Count);
+        // Both count, their rule kept and choosing over, before the evaluation has answered; and so still once it has.
+        void Kept()
+        {
+            var s = view.Store.State;
+            Assert.Null(s.Choosing);
+            Assert.Equal(top.Order(), EdgesOf(part, SelectorOf(view, fillet)));
+            Assert.False(SelectorOf(view, fillet).Steps!.IsNumbered);
+            Assert.Equal(added + 1, s.History.Undo.Count);
+        }
+
+        Assert.Null(view.Store.State.ResultOf(fillet));
+        Kept();
+        held.Open();
+        await Settle(view);
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(fillet));
+        Kept();
     }
 
     [AvaloniaFact]
     public async Task Leaving_straight_after_the_first_pick_keeps_its_rule_as_the_choices_step()
     {
-        var (window, view, box, part, fillet, top, added) = await Fillet();
+        // Straight after, made so: the pick's evaluation held until the key is pressed (as above).
+        var held = new Held();
+        var (window, view, box, part, fillet, top, added) = await Fillet(evaluator: held.Evaluator);
+        held.Shut();
         ClickEdge(view, part, top[0]);
-        await Press(window, view, Key.Up, PhysicalKey.ArrowUp);
-        Assert.Null(view.Store.State.Choosing);
-        Assert.Equal(box.Id, view.Store.State.Selected);
-        Assert.Equal([top[0]], EdgesOf(part, SelectorOf(view, fillet)));
-        Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
+        window.KeyPress(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        window.KeyRelease(Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp, null);
+        Assert.Null(view.Store.State.ResultOf(fillet)); // not yet evaluated again
+        void Kept()
+        {
+            Assert.Null(view.Store.State.Choosing);
+            Assert.Equal(box.Id, view.Store.State.Selected);
+            Assert.Equal([top[0]], EdgesOf(part, SelectorOf(view, fillet)));
+            Assert.Equal(added + 1, view.Store.State.History.Undo.Count);
+        }
+
+        Kept();
+        held.Open();
+        await Settle(view);
+        Kept();
 
         view.Store.Dispatch(Commands.Undo);
         await Settle(view);
