@@ -242,9 +242,11 @@ public sealed partial class ModelView
                 CornerRadius = new CornerRadius(Tokens.RadiusS), Classes = { "flat" },
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { eye, swatch, name } },
             }.Named(body.Hidden ? $"Show {body.Name}" : $"Hide {body.Name}"); // what the eye does, as its tooltip begins
-            ToolTip.SetTip(button, body.Hidden
+            // The tooltip as it was; its help only what it says beyond the button's name.
+            button.TipBeyond(body.Hidden
                 ? $"Show {body.Name} again"
-                : $"Hide {body.Name} in the view: only the view, so the model, the file, an export and what's measured keep it");
+                : $"Hide {body.Name} in the view: only the view, so the model, the file, an export and what's measured keep it",
+                body.Hidden ? $"Show {body.Name}" : $"Hide {body.Name}");
             var shown = body.Hidden;
             button.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => State.Bodies.Show(st, body, shown)));
             _bodiesList.Children.Add(button);

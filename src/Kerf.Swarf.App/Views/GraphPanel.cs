@@ -113,6 +113,10 @@ public sealed partial class GraphPanel : UserControl
     // of as the arrows move the selection, the keyboard's focus staying on the graph.
     private ListRow? _selectedRow;
 
+    // Each node's row, kept from build to build, and what its pointer handlers read of it now.
+    private readonly Dictionary<NodeId, ListRow> _rows = [];
+    private readonly Dictionary<NodeId, (bool Selected, Grid Grid)> _rowNow = [];
+
     protected override AutomationPeer OnCreateAutomationPeer() => new ListPeer(this, () => _selectedRow);
 
     private static ColumnDefinitions Columns() => new($"{NumberWidth},{NameWidth},*,{OutputWidth}");
@@ -251,6 +255,13 @@ public sealed partial class GraphPanel : UserControl
         var top = Tree.Nodes(s);
         _selectedRow = null;
         AddNodes(s, top, "", 0, null, null);
+        // The rows of nodes no longer shown go.
+        foreach (var gone in _rows.Keys.Where(k => !_views.ContainsKey(k)).ToList())
+        {
+            _rows.Remove(gone);
+            _rowNow.Remove(gone);
+        }
+
         Mark();
         // A node selected but not drawn (inside a node folded) has no row to select: the list has no selection then.
         (ControlAutomationPeer.FromElement(this) as ListPeer)?.Changed();
@@ -563,21 +574,40 @@ public sealed partial class GraphPanel : UserControl
         var selected = s.Selected == node.Id;
         var id = node.Id;
         // A list's item to assistive technology: its words, whether it is selected, whether it is open (where it folds),
-        // and its place in its block.
-        var border = new ListRow
+        // and its place in its block. The node's row is kept from one build to the next (by its id), its contents and
+        // look made again, so the row a screen reader is on, and its peer, survive an edit (C26). A row whose place has
+        // changed (moved, or a node added above it) is made anew: its name, the place it has for tests, is fixed once
+        // the row is styled.
+        var made = false;
+        if (!_rows.TryGetValue(id, out var border) || border.Name != $"Node{path}")
         {
-            Child = new Panel { Children = { grid, bar } },
-            Padding = new Thickness(Tokens.SpaceS, 5),
-            Margin = new Thickness(Tokens.SpaceXs, 0),
-            CornerRadius = new CornerRadius(Tokens.RadiusM),
-            Background = Brushes.Transparent,
-            Name = $"Node{path}",
-            Cursor = new Cursor(StandardCursorType.Hand),
-            IsSelected = selected,
-            IsExpanded = node.Blocks.Count > 0 ? expanded : null,
-            Choose = () => _store.Dispatch(st => Commands.Select(st, id)),
-            Fold = () => _store.Dispatch(st => Commands.Toggle(st, id)),
-        }.Named(RowWords(s, node, index, text, useCount, hidden, within));
+            (border, made) = (new ListRow { Key = id, Name = $"Node{path}" }, true);
+            _rows[id] = border;
+        }
+
+        if (border.Parent is Panel holding)
+        {
+            holding.Children.Remove(border); // still in the panel of a build this one replaces
+        }
+
+        foreach (var drawn in new AvaloniaProperty[] { Border.BackgroundProperty, Border.BoxShadowProperty, ZIndexProperty, RenderTransformProperty })
+        {
+            border.ClearValue(drawn); // as a new row has them: what a drag or a slide set on it last time is gone
+        }
+
+        border.Child = new Panel { Children = { grid, bar } };
+        border.Padding = new Thickness(Tokens.SpaceS, 5);
+        border.Margin = new Thickness(Tokens.SpaceXs, 0);
+        border.CornerRadius = new CornerRadius(Tokens.RadiusM);
+        border.Background = Brushes.Transparent;
+        border.Cursor = new Cursor(StandardCursorType.Hand);
+        border.IsExpanded = node.Blocks.Count > 0 ? expanded : null;
+        border.Choose = () => _store.Dispatch(st => Commands.Select(st, id));
+        border.Fold = () => _store.Dispatch(st => Commands.Toggle(st, id));
+        _rowNow[id] = (selected, grid);
+        // Its words, told only once settled (never "still being worked out"), then its selection, told only as it changes.
+        border.Words(RowWords(s, node, index, text, useCount, hidden, within), settled: s.ResultOf(id) is not null);
+        border.Selected(selected);
         Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
         Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, count);
         if (selected)
@@ -591,19 +621,25 @@ public sealed partial class GraphPanel : UserControl
         }
 
         Highlight(border, node.Id);
+        if (!made)
+        {
+            return border; // its handlers are its already, reading the row's state as it is now (_rowNow)
+        }
 
+        // What the pointer does on the row, given once, as the row lives from build to build: what is selected, and the
+        // row's grid, are read as they are now.
         border.PointerEntered += (_, _) =>
         {
-            if (!selected)
+            if (!_rowNow[id].Selected)
             {
                 border.Token(Border.BackgroundProperty, Tokens.Hover);
             }
 
-            SetHovered(node.Id);
+            SetHovered(id);
         };
         border.PointerExited += (_, _) =>
         {
-            if (!selected)
+            if (!_rowNow[id].Selected)
             {
                 border.Background = Brushes.Transparent;
             }
@@ -612,12 +648,13 @@ public sealed partial class GraphPanel : UserControl
         };
         border.PointerPressed += (_, e) =>
         {
-            if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
+            if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed && _store.State.Graph.Find(id) is { } held)
             {
+                var node = held.Node;
                 // A double-click on the name names it; anywhere else on a sketch's row, or one of its nodes', it enters sketch
                 // mode on the sketch, as the inspector's Draw does, that node selected in it (C20). Checked on the row, as
                 // the first click selects and rebuilds it.
-                var x = e.GetPosition(grid).X;
+                var x = e.GetPosition(_rowNow[id].Grid).X;
                 var onName = x >= NumberWidth && x < NumberWidth + NameWidth;
                 var now = DateTime.UtcNow;
                 var within = Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse) ?? TimeSpan.FromMilliseconds(500);

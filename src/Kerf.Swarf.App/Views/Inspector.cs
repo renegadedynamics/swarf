@@ -360,7 +360,7 @@ public sealed partial class Inspector : UserControl
             panel.Children.Add(line);
         }
 
-        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" }.Named("A new case's value");
+        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" }.Named("A new case's value", help: "Enter, or Add, adds it");
         void Add()
         {
             var key = box.Text?.Trim() ?? "";
@@ -681,7 +681,7 @@ public sealed partial class Inspector : UserControl
         }
 
         var copyButton = SmallButton(Icons.FileText, "Copy", () => Ui.Observe(CopyAsync(copy())), $"{name}.copy");
-        ToolTip.SetTip(copyButton, "Copy all of it, Kerf's words and the code too, for a bug report");
+        copyButton.TipBeyond("Copy all of it, Kerf's words and the code too, for a bug report", "Copy"); // help: what the name doesn't say
         buttons.Children.Add(copyButton);
         _properties.Children.Add(buttons);
     }

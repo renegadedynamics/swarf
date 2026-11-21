@@ -22,7 +22,7 @@ public sealed class ProblemsPanel : UserControl
 {
     private readonly AppStore _store;
     private readonly Action _frame;
-    private readonly StackPanel _list = new() { Spacing = 2, Name = "ProblemsList" };
+    private readonly StackPanel _list = new StackPanel { Spacing = 2, Name = "ProblemsList" }.ListOf("The problems"); // its rows' list
     private readonly TextBlock _summary = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
     private readonly SelectableTextBlock _checked = new() { FontSize = Tokens.TextSmall, TextWrapping = TextWrapping.Wrap, IsVisible = false, Name = "ProblemsChecked" };
     private readonly ScrollViewer _scroll;

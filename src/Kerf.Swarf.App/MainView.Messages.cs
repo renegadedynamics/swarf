@@ -214,31 +214,25 @@ public sealed partial class MainView
         // Heard as it is shown, wherever the focus is: a question, or a failure that waits to be dealt with, at once; a
         // passing notice after what is being said. The banner is a group named by the message's own words.
         _banner.Pane(message.Text);
-        Announcer.Say(message.Text, urgent: message.Question || message.Waits);
         _banner.IsVisible = true;
         if (message.Question)
         {
-            // A question's buttons say what they answer: the question is their help, so coming to one says it again.
-            foreach (var answer in message.Content.GetLogicalDescendants().OfType<Button>().Where(b => b.Name != "BannerDismiss"))
+            // A question's buttons say what they answer: the question is their help, so coming to one says it again. The
+            // focus stays where it was (a sighted maker's keys do what they did): the question is heard with its answers,
+            // Tab goes to them first while it waits (Answering), and Esc answers it Cancel from anywhere, as before.
+            var answers = Answers(message);
+            foreach (var answer in answers)
             {
                 Avalonia.Automation.AutomationProperties.SetHelpText(answer, message.Text);
             }
-        }
 
-        if (message is { Question: true, Now: true } &&
-            message.Content.GetLogicalDescendants().OfType<Button>().FirstOrDefault(b => b.Name != "BannerDismiss") is { } first)
+            var said = answers.Select(a => a.Content as string ?? Avalonia.Automation.AutomationProperties.GetName(a)).Where(w => !string.IsNullOrEmpty(w)).ToList();
+            Announcer.Say(said.Count == 0 ? message.Text
+                : $"{message.Text} {string.Join(", or ", said)}{(message.Escape is not null ? ": Esc answers " + said[^1] : "")}. Tab goes to the answers.", urgent: true);
+        }
+        else
         {
-            // A question the maker's own action has just asked takes the focus to its first answer, so the keyboard and a
-            // screen reader are where the question is (C26); Esc still answers it Cancel. The focus goes back where it was
-            // once it is answered (Dealt).
-            _focusBefore ??= TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (first.IsEffectivelyVisible)
-                {
-                    first.Focus();
-                }
-            });
+            Announcer.Say(message.Text, urgent: message.Waits);
         }
     }
 
@@ -264,7 +258,6 @@ public sealed partial class MainView
             return;
         }
 
-        var focusInBanner = _banner.IsKeyboardFocusWithin;
         Clear();
         _bannerShown = null;
         if (_bannerWaiting.Count > 0)
@@ -272,31 +265,32 @@ public sealed partial class MainView
             var next = _bannerWaiting[0];
             _bannerWaiting.RemoveAt(0);
             Put(next);
-            if (next.Question)
-            {
-                return; // the next question keeps the focus where its asking put it
-            }
-        }
-        else
-        {
-            _banner.IsVisible = false;
+            return;
         }
 
-        // The focus a question took goes back where it was, if it is still in the banner (or nowhere, as the banner's
-        // button went), and where it was is still in the window.
-        if (_focusBefore is { } before)
-        {
-            _focusBefore = null;
-            var now = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            if ((focusInBanner || now is null) && before is Visual v && TopLevel.GetTopLevel(v) is not null && before.Focusable)
-            {
-                before.Focus();
-            }
-        }
+        _banner.IsVisible = false;
     }
 
-    // Where the focus was before a question took it (Put), to give it back once the question is answered.
-    private IInputElement? _focusBefore;
+    // A question's answers: its buttons but the dismissing ×.
+    private static List<Button> Answers(BannerMessage message) =>
+        [.. message.Content.GetLogicalDescendants().OfType<Button>().Where(b => b.Name != "BannerDismiss")];
+
+    /// <summary>
+    /// Tab while a question waits and the focus is outside the banner goes to its first answer, so a maker on the keyboard
+    /// or with a screen reader reaches what to answer first (C26); from there Tab goes on as ever. Nothing moves the focus
+    /// unasked: a key pressed meanwhile (Delete, Enter, Space, typing in a box) does what it did.
+    /// </summary>
+    private bool Answering(KeyEventArgs e)
+    {
+        if (e.Key != Key.Tab || e.KeyModifiers != KeyModifiers.None || !_banner.IsVisible || _bannerShown is not { Question: true } shown ||
+            _banner.IsKeyboardFocusWithin || Answers(shown).FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled) is not { } first)
+        {
+            return false;
+        }
+
+        first.Focus(NavigationMethod.Tab);
+        return true;
+    }
 
     /// <summary>A message with an action to take or leave (an update to install): the action's button, and Later. It
     /// waits its turn, as a question Swarf asks by itself does: the update is offered unasked.</summary>

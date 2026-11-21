@@ -1622,7 +1622,7 @@ public sealed partial class ModelView : UserControl
             panel.Children.Insert(0, _freeIcon);
         }
 
-        ToolTip.SetTip(_free, freedom.Tip);
+        _free.TipBeyond(freedom.Tip, freedom.Label); // help: only what the tooltip says beyond the button's words
     }
 
     // The sketch's lines as marks, and the view and colour its arrows of what's free were drawn from: the arrows are drawn

@@ -193,6 +193,29 @@ public static partial class Ui
         return control.Named(name);
     }
 
+    /// <summary>
+    /// A tooltip that begins with the control's name ("Hide pair: …", "Fully constrained: …"): shown as it is, with only
+    /// what it says beyond the name as the control's help, so the name isn't read twice.
+    /// </summary>
+    public static T TipBeyond<T>(this T control, string? tooltip, string name) where T : Control
+    {
+        control.Tooltip(tooltip);
+        var beyond = tooltip is not null && tooltip.StartsWith(name, StringComparison.OrdinalIgnoreCase)
+            ? tooltip[name.Length..].TrimStart(' ', ':', ',', '.', ';')
+            : tooltip;
+        AutomationProperties.SetHelpText(control, string.IsNullOrWhiteSpace(beyond) ? null : beyond);
+        return control;
+    }
+
+    /// <summary>Marks a panel of drawn rows (<see cref="ListRow"/>) as a list named for what it is, so its rows sit in
+    /// a list a screen reader can name and count, not in a scroller.</summary>
+    public static T ListOf<T>(this T control, string name) where T : Control
+    {
+        AutomationProperties.SetIsControlElementOverride(control, true);
+        AutomationProperties.SetControlTypeOverride(control, AutomationControlType.List);
+        return control.Named(name);
+    }
+
     private static bool s_partsNamed;
 
     /// <summary>
@@ -334,27 +357,60 @@ public sealed class FoldButton : Button
 /// A row of a list Swarf draws itself (a node of the graph, a result of the palette, a problem): to assistive
 /// technology a list item, with its words as its name, whether it is selected as its selection, whether it is open as
 /// its expand state where it folds, and its place among its list's rows. Without it a drawn row is nothing to a screen
-/// reader, its texts read one by one with nothing to say they belong together.
+/// reader, its texts read one by one with nothing to say they belong together. A list that is built again (the graph's,
+/// at every change) keeps each row by what it stands for (<see cref="Key"/>), so the row a screen reader is on, and its
+/// peer, survive the rebuild.
 /// </summary>
 public sealed class ListRow : Border
 {
+    private string _words = "";
+    private bool _settled;
+    private string? _toldWords;
+
+    /// <summary>What the row stands for (a node's id), by which a list that is built again keeps it and tells its
+    /// selection: the same key is the same row.</summary>
+    public object? Key { get; set; }
+
     /// <summary>Whether it is the row chosen in its list now (the selected node, the highlighted result).</summary>
     public bool IsSelected { get; set; }
 
     /// <summary>Whether what it holds is shown (true), folded away (false), or it folds nothing (null).</summary>
-    public bool? IsExpanded { get; init; }
+    public bool? IsExpanded { get; set; }
 
-    /// <summary>Chooses it, as a click does.</summary>
-    public Action? Choose { get; init; }
+    /// <summary>Selects it, as assistive technology's "select" asks: the graph's node selected, the palette's result
+    /// highlighted. Never runs anything.</summary>
+    public Action? Choose { get; set; }
+
+    /// <summary>Acts on it, as a click or Enter does (the palette's result run); null where a row is only selected.</summary>
+    public Action? Invoke { get; set; }
 
     /// <summary>Folds or opens it, as its arrow does.</summary>
-    public Action? Fold { get; init; }
+    public Action? Fold { get; set; }
 
     protected override Type StyleKeyOverride => typeof(Border);
 
     protected override AutomationPeer OnCreateAutomationPeer() => new RowPeer(this);
 
-    /// <summary>Tells the platform the row's selection has changed (a row kept when another is chosen, the palette's).</summary>
+    /// <summary>Gives the row its words. Their change is told to the platform only for the row selected, only once its
+    /// words are settled (<paramref name="settled"/>: never "still being worked out"), and never twice for the same words,
+    /// so a list built again at every step of an edit says the selected row's new words once, when its result is in.</summary>
+    public void Words(string words, bool settled = true)
+    {
+        (_words, _settled) = (words, settled);
+        AutomationProperties.SetName(this, words);
+        if (!settled || !IsSelected || words == _toldWords)
+        {
+            return;
+        }
+
+        var was = _toldWords ?? "";
+        _toldWords = words;
+        (ControlAutomationPeer.FromElement(this) as RowPeer)?.Raise(AutomationElementIdentifiers.NameProperty, was, words);
+    }
+
+    /// <summary>Sets whether the row is selected, telling the platform only if that changes; called after
+    /// <see cref="Words"/>. A row newly selected is heard by its selection, with its words as they are: they are told as a
+    /// change only once they change again, or, if it was selected while still worked out, once they are settled.</summary>
     public void Selected(bool selected)
     {
         if (selected == IsSelected)
@@ -363,19 +419,13 @@ public sealed class ListRow : Border
         }
 
         IsSelected = selected;
-        (ControlAutomationPeer.FromElement(this) as RowPeer)?.Told(!selected, selected);
+        _toldWords = selected && _settled ? _words : null;
+        (ControlAutomationPeer.FromElement(this) as RowPeer)?.Raise(SelectionItemPatternIdentifiers.IsSelectedProperty, !selected, selected);
     }
 
-    /// <summary>What a row's peer tells the platform of itself.</summary>
-    public interface ITold
+    private sealed class RowPeer(ListRow owner) : ControlAutomationPeer(owner), ISelectionItemProvider, IExpandCollapseProvider, IInvokeProvider
     {
-        /// <summary>That the row has just become the one selected.</summary>
-        void Selected();
-    }
-
-    private sealed class RowPeer(ListRow owner) : ControlAutomationPeer(owner), ISelectionItemProvider, IExpandCollapseProvider, ITold
-    {
-        void ITold.Selected() => RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
+        public void Raise(AutomationProperty property, object? was, object? now) => RaisePropertyChangedEvent(property, was, now);
 
         public bool IsSelected => owner.IsSelected;
 
@@ -390,6 +440,8 @@ public sealed class ListRow : Border
         }
 
         public void Select() => owner.Choose?.Invoke();
+
+        void IInvokeProvider.Invoke() => owner.Invoke?.Invoke();
 
         public ExpandCollapseState ExpandCollapseState => owner.IsExpanded == true ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
 
@@ -411,30 +463,31 @@ public sealed class ListRow : Border
             }
         }
 
-        public void Told(bool was, bool now) => RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, was, now);
-
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
 
         protected override bool IsControlElementCore() => true;
 
         protected override bool IsContentElementCore() => true;
 
-        // A row that folds nothing has no expand state to give.
+        // A row that folds nothing has no expand state to give, and one only selected nothing to invoke.
         protected override object? GetProviderCore(Type providerType) =>
-            providerType == typeof(IExpandCollapseProvider) && owner.IsExpanded is null ? null : base.GetProviderCore(providerType);
+            providerType == typeof(IExpandCollapseProvider) && owner.IsExpanded is null || providerType == typeof(IInvokeProvider) && owner.Invoke is null
+                ? null : base.GetProviderCore(providerType);
     }
 }
 
 /// <summary>
 /// A list Swarf draws itself that holds the keyboard's focus while the arrows move its selection (the graph): to
-/// assistive technology a list whose selection is its selected row (each row a <see cref="ListRow"/>), the change told to
-/// the platform as the list's selection and as the rows' own, so a screen reader can say the row the arrows come to.
-/// Avalonia 12.1.6 can't move the platform's focus to a row that doesn't hold the keyboard's own (its embedded roots,
-/// which would, can't be implemented outside it), so the focus stays on the list itself.
+/// assistive technology a list whose selection is its selected row (each a <see cref="ListRow"/>). The change is told to
+/// the platform only when the row selected is another (by its <see cref="ListRow.Key"/>), never because the list was
+/// built again. Avalonia 12.1.6 can't move the platform's focus to a row that doesn't hold the keyboard's own (its
+/// embedded roots, which would, can't be implemented outside it), so the focus stays on the list itself.
 /// </summary>
 public sealed class ListPeer(Control owner, Func<ListRow?> selected) : ControlAutomationPeer(owner), ISelectionProvider
 {
-    private ListRow? _told;
+    // What the platform was last told is selected: as it is when the peer is made, which the platform reads then.
+    private object? _told = selected()?.Key;
+    private bool _toldOnce = true;
 
     public bool CanSelectMultiple => false;
 
@@ -442,21 +495,16 @@ public sealed class ListPeer(Control owner, Func<ListRow?> selected) : ControlAu
 
     public IReadOnlyList<AutomationPeer> GetSelection() => selected() is { } row ? [CreatePeerForElement(row)] : [];
 
-    /// <summary>Tells the platform the selection has moved, if it has: the list's selection, and the row's being selected.</summary>
+    /// <summary>Tells the platform the selection has moved to another row, if it has.</summary>
     public void Changed()
     {
-        var now = selected();
-        if (ReferenceEquals(now, _told))
+        var now = selected()?.Key;
+        if (_toldOnce && Equals(now, _told))
         {
             return;
         }
 
-        _told = now;
-        if (now is not null)
-        {
-            (FromElement(now) as ListRow.ITold)?.Selected();
-        }
-
+        (_told, _toldOnce) = (now, true);
         RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, GetSelection());
     }
 
@@ -470,11 +518,15 @@ public sealed class ListPeer(Control owner, Func<ListRow?> selected) : ControlAu
 /// <summary>
 /// The one place the app says what a maker must hear without moving to it (C26): a live region, out of sight and of
 /// no size, whose name is the last thing said. Polite by default, at once where it can't wait (a failure, a refusal, a
-/// question). The same words twice running are said once. What is said, and when, is decided by its callers' rules
-/// (the app's <c>Announcements</c>); this only says it.
+/// question). An urgent message is always said, even the same words again (a refusal repeated must be heard to have
+/// been); a polite one is dropped only if it repeats the one just before it with nothing else said, and nothing done
+/// by the maker (a key, a press), between. What is said, and when, is decided by its callers' rules (the app's
+/// <c>Announcements</c>); this only says it.
 /// </summary>
 public sealed class Announcer : Control
 {
+    private bool _actedSince;
+
     public Announcer()
     {
         Width = 0;
@@ -489,20 +541,32 @@ public sealed class Announcer : Control
     /// <summary>Raised with each thing said and whether it was urgent, for the tests and the log of what was heard.</summary>
     public event Action<string, bool>? Announced;
 
-    /// <summary>Says <paramref name="words"/>, unless they are what was said last.</summary>
+    /// <summary>Says <paramref name="words"/>, unless they are polite and repeat what was just said.</summary>
     public void Say(string words, bool urgent = false)
     {
         words = words.Trim();
-        if (words.Length == 0 || words == Said)
+        if (words.Length == 0 || !urgent && words == Said && !_actedSince)
         {
             return;
         }
 
         var was = Said;
         Said = words;
+        _actedSince = false;
         AutomationProperties.SetLiveSetting(this, urgent ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         (ControlAutomationPeer.FromElement(this) as SaidPeer)?.Told(was, words);
         Announced?.Invoke(words, urgent);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        // What the maker does between two of the same polite words makes the second news again.
+        if (TopLevel.GetTopLevel(this) is { } top)
+        {
+            top.AddHandler(KeyDownEvent, (_, _) => _actedSince = true, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+            top.AddHandler(PointerPressedEvent, (_, _) => _actedSince = true, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        }
     }
 
     /// <summary>The announcer of the window <paramref name="from"/> is in, if it has one.</summary>

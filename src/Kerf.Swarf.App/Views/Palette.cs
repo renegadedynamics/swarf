@@ -28,7 +28,7 @@ public sealed class Palette : UserControl
     private readonly Func<IPreferences?> _preferences;
     private readonly TextBox _search;
     private readonly TextBlock _note;
-    private readonly StackPanel _list = new();
+    private readonly StackPanel _list = new StackPanel().ListOf("The palette's results");
     private readonly Border _results;
     private readonly TextBlock _description;
     private readonly Border _descriptionBox;
@@ -56,7 +56,8 @@ public sealed class Palette : UserControl
             PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
-        }.Named("Add a node or run a command", Ui.Keys("Ctrl+K")); // the placeholder's words, which a maker sees there
+        }.Named("Add a node or run a command", Ui.Keys("Ctrl+K"), // the placeholder's words, which a maker sees there
+            "Type a few letters; Up and Down move through the results, Enter runs the one highlighted, Esc closes");
         _search.TextChanged += (_, _) => Filter();
         _search.GotFocus += (_, _) => Open();
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -263,14 +264,20 @@ public sealed class Palette : UserControl
         }
 
         // A list's item to assistive technology: the highlighted result is its list's selection.
-        var border = new ListRow { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent, Choose = () => Run(item) }
+        var border = new ListRow { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent, Invoke = () => Run(item) }
             .Named(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
         Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
         Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, _shown.Count);
-        border.PointerEntered += (_, _) =>
+        // Selecting it through assistive technology highlights it, as the arrows do; invoking it runs it.
+        border.Choose = () =>
         {
             _index = index;
             Highlight();
+        };
+        border.PointerEntered += (_, _) =>
+        {
+            _index = index;
+            Highlight(announce: false); // the pointer's hover is never heard
         };
         border.PointerPressed += (_, e) =>
         {
@@ -285,13 +292,12 @@ public sealed class Palette : UserControl
     private static string Words(PaletteFound found) =>
         string.Join(", ", new[] { found.Item.Title, found.Item.Detail, found.Hint }.Where(w => !string.IsNullOrWhiteSpace(w)));
 
-    private void Highlight()
+    private void Highlight(bool announce = true)
     {
         // The focus stays in the search box as the arrows move through the results, so the result they come to is said
         // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
         var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
-        _results.Pane("The palette's results");
-        if (_results.IsVisible)
+        if (announce && _results.IsVisible)
         {
             Announcer.Say(this, _shown.Count == 0 ? _note.Text ?? "Nothing matches"
                 : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}");
