@@ -63,6 +63,7 @@ public sealed partial class MainView : UserControl
         Model.PlaceHovered += inspector.HighlightPlace;
         // A fault in showing a measurement is told in the message bar, as any unexpected failure is.
         Model.Measures.Failed += message => ShowMessage(message);
+        Model.Choosing.Finder.Failed += message => ShowMessage(message);
         Model.Problems.Home = () => _graph.Focus();
         Chat = Chats?.Invoke(this);
 

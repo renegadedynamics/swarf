@@ -708,8 +708,10 @@ public sealed class AppStore
         !ReferenceEquals(before.Graph, after.Graph) &&
         ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
          // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
-         // (Choose.Rule): an edit all the same.
-         (before.Choosing is { Changed: true } && after.Choosing is { Changed: true }));
+         // (Choose.Rule), and a choice left while its rule was being found is written into its own step when it arrives
+         // (Choose.Settle): edits all the same.
+         (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)) ||
+         (ReferenceEquals(before.Document, after.Document) && after.Settling.Count < before.Settling.Count));
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections)

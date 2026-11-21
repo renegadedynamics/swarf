@@ -343,7 +343,9 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                _store.Dispatch(s => Choose.Click(s, pick.Top?.Element));
+                // With the shape the click was on, where it is the choice's: the rule is found on what was clicked.
+                var on = _shown?.Choosing is not null ? _shown.Shape : null;
+                _store.Dispatch(s => Choose.Click(s, pick.Top?.Element, on));
                 return;
             }
 
@@ -365,7 +367,8 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                _store.Dispatch(s => Choose.Box(s, box));
+                var on = _shown?.Choosing is not null ? _shown.Shape : null;
+                _store.Dispatch(s => Choose.Box(s, box, on));
             }
             else if (_shown is not { IsWhole: true })
             {
@@ -1028,6 +1031,8 @@ public sealed partial class ModelView : UserControl
         var choosing = _store.State.Choosing;
         Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
         _filter.IsEnabled = choosing is null;
+        // A second click on an edge picked takes it away: never half of a double-click that turns the view.
+        Session.DoubleClickFaces = choosing is null;
         Session.HiddenEdges = v.HiddenEdges;
         Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;
@@ -1190,6 +1195,14 @@ public sealed partial class ModelView : UserControl
     private void Update()
     {
         var shown = State.Shown.For(_store.State);
+        if (shown is null && _store.State.Choosing is { } choosing && _shown?.Choosing is { } was && was.Node == choosing.Node && was.Parameter == choosing.Parameter)
+        {
+            // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside
+            // it): the shape picked on stays, so a click meanwhile is read against the shape it was made on, never lost
+            // on an empty view.
+            shown = _shown with { Choosing = choosing };
+        }
+
         var tool = Tool(_store.State, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
         var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&

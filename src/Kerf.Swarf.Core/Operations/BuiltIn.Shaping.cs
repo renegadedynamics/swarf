@@ -45,7 +45,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                Verb = "draft", NothingChosen = "nothing is drafted", Picking = "to tilt",
+                Verb = "draft", NothingChosen = "nothing is drafted",
                 Documentation = "The faces to tilt, and so the solid: pick a solid's sides. A new node has none chosen; the faces halfway up (a block's sides) are offered first.",
                 Suggestions = [Selection.SelectorSteps.Of([Selection.GroupStep.AlongAxis(Selection.SelectorStep.Axis("Z"), 1)])],
             },

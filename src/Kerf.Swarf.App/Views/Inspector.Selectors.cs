@@ -92,14 +92,16 @@ public sealed partial class Inspector
         // editor never works a selector out a second time and risks another answer.
         var selection = Selectors.Selection(S, node.Id, parameter);
         panel.Children.Add(StepsEditor(node, parameter, selector, selection));
-        if (selector.Steps is null && selector.Of is not Missing)
+        if (selector.Of is not Missing)
         {
-            // No rule yet (D7): the view picks for it, as it did when the node was added; the rules above stay, for those
-            // who prefer them.
+            // Picking in the view (D7), with a rule or without: with one, the picks begin as what it selects now, so an
+            // edge forgotten can be added; the rules above stay, for those who prefer them. Where nothing can be picked
+            // (a shape no node's result, as a function's input is), why is said in its place.
             var choosing = S.Choosing is { } c && c.Node == node.Id && c.Parameter == parameter;
+            var cannot = choosing ? null : Choose.CannotStart(S, node.Id, parameter);
             var choose = new Button
             {
-                Name = $"Choose.{holder}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), IsEnabled = !choosing,
+                Name = $"Choose.{holder}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), IsEnabled = !choosing && cannot is null,
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Content = new StackPanel
                 {
@@ -107,10 +109,19 @@ public sealed partial class Inspector
                     Children = { Icons.Create(Icons.MousePointerClick, 14), Ui.Text(choosing ? $"Choosing in the view…" : "Choose in the view") },
                 },
             };
-            ToolTip.SetTip(choose, $"Pick the {what} on the solid in the view; Swarf keeps the rule they make");
+            ToolTip.SetTip(choose, cannot ?? (selector.Steps is null
+                ? $"Pick the {what} on the solid in the view; Swarf keeps the rule they make"
+                : $"Pick in the view, beginning with the {what} the rule selects now; Swarf keeps the rule the picks make"));
             Named(choose, $"{Label(node, parameter)}: choose the {what} in the view");
             choose.Click += (_, _) => _store.Dispatch(s => Choose.Start(s, Registry, node.Id, parameter));
             panel.Children.Add(choose);
+            if (cannot is not null)
+            {
+                var why = Ui.Text(cannot, Tokens.TextSmall, Tokens.Muted);
+                why.TextWrapping = TextWrapping.Wrap;
+                why.Name = $"Choose.{holder}.why";
+                panel.Children.Add(why);
+            }
         }
 
         Remembered(panel, node, parameter, selector, selection);

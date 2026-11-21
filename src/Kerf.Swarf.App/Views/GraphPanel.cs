@@ -605,8 +605,7 @@ public sealed partial class GraphPanel : UserControl
                 }
 
                 _press = (node.Id, e.GetPosition(_nodes));
-                // A node with nothing chosen yet goes straight to choosing in the view (D7).
-                _store.Dispatch(st => Choose.Select(st, _store.Registry, node.Id));
+                _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
         return border;

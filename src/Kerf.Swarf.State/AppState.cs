@@ -93,10 +93,15 @@ public sealed record AppState
     /// selects from), or null to show the node's result. Not undone; cleared when the node changes.</summary>
     public string? Inspecting { get; init; }
 
-    /// <summary>Choosing in the view (D7 of docs/format-4.md): the selector with no rule yet that the view is picking
-    /// for, the rule the picks make so far and what else they could be; null when the view isn't. While it is, a click in
-    /// the view is the choice's (<see cref="Choose"/>). Not undone; any edit but the choice's own ends it.</summary>
+    /// <summary>Choosing in the view (D7 of docs/format-4.md): the selector the view is picking for, the rule the picks
+    /// make so far and what else they could be; null when the view isn't. While it is, a click in the view is the
+    /// choice's (<see cref="Choose"/>). Not undone; an edit to another node, undo, redo or selecting another node ends it.</summary>
     public Choosing? Choosing { get; init; }
+
+    /// <summary>Choices left while the rule for their last picks was still being found (<see cref="Choose.Ending"/>):
+    /// each is written into its node when the rule arrives, wherever the maker is by then, or said if it can't be
+    /// (<see cref="Choose.Settle"/>). Not undone.</summary>
+    public IReadOnlyList<Unsettled> Settling { get; init; } = [];
 
     /// <summary>How the model is shown. Not undone.</summary>
     public ViewOptions View { get; init; } = new();

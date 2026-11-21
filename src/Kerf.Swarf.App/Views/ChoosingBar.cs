@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -15,9 +16,10 @@ namespace Kerf.Swarf.App.Views;
 /// <summary>
 /// The bar above the view while it chooses for a selector (D7 of docs/format-4.md; <see cref="Choose"/>): what to do
 /// in a line, in the operation's own words; how many are picked and the rule they make, in the maker's words, with the
-/// other rules they could be to choose from; a warning where only their numbers fit; why a click was refused; and Done
-/// and Cancel, with their keys. It finds the rule for the picks off the UI thread (the search applies rules to the
-/// solid), and writes it into the selector as soon as it is shown, so what is kept is always the rule on screen.
+/// other rules they could be to choose from; a warning where only their numbers fit; the node's own failure with the
+/// picks so far; why a click was refused; a fault in finding the rule; and Done and Cancel, with their keys. The rule
+/// is found by <see cref="RuleFinder"/> (off the UI thread) and written into the selector as it is shown, so what is
+/// kept is always the rule on screen.
 /// A thing of its own, beside sketch mode's bar: its own entry and exit, and the view's clicks are its only while it
 /// shows.
 /// </summary>
@@ -26,14 +28,10 @@ public sealed class ChoosingBar : UserControl
     private readonly AppStore _store;
     private readonly TextBlock _prompt, _picked, _keys;
     private readonly StackPanel _rules = new() { Spacing = 2, Name = "ChoosingRules" };
-    private readonly StackPanel _warning, _said;
-    private readonly TextBlock _warningText, _saidText;
+    private readonly StackPanel _warning, _said, _fault, _failing;
+    private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered;
     private readonly Button _done;
 
-    // The picks a rule is being found for, and the shape it was found on (to work out what another rule selects).
-    private IReadOnlySet<ElementRef>? _searching;
-    private ModelShape? _part;
-    private int _version;
     private Choosing? _shownFor;
     private IReadOnlySet<ElementRef>? _shownPicks;
     private object? _shownResults;
@@ -41,6 +39,7 @@ public sealed class ChoosingBar : UserControl
     public ChoosingBar(AppStore store)
     {
         _store = store;
+        Finder = new RuleFinder(store);
         Name = "ChoosingBar";
         IsVisible = false;
         _prompt = Ui.Text("", Tokens.TextBody, weight: FontWeight.SemiBold);
@@ -49,18 +48,23 @@ public sealed class ChoosingBar : UserControl
         _picked = Ui.Text("", Tokens.TextSmall);
         _picked.Name = "ChoosingPicked";
         _picked.TextWrapping = TextWrapping.Wrap;
-        _keys = Ui.Text($"{Ui.Keys("Enter")} keeps the rule · {Ui.Keys("Esc")} leaves nothing chosen · or choose a rule in the inspector", Tokens.TextSmall, Tokens.Muted);
+        _keys = Ui.Text($"{Ui.Keys("Enter")} keeps the rule · {Ui.Keys("Esc")} puts it back as it was · or choose a rule in the inspector", Tokens.TextSmall, Tokens.Muted);
         _keys.TextWrapping = TextWrapping.Wrap;
         // Warnings and refusals carry an icon as well as their colour: colour is never all that says it (C24).
         (_warning, _warningText) = Note(Icons.CircleAlert, Tokens.Warning, "ChoosingNumbered");
         (_said, _saidText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingSaid");
+        (_fault, _faultText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFault");
+        (_failing, _failingText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFails");
+        _remembered = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _remembered.Name = "ChoosingRemembered";
+        _remembered.TextWrapping = TextWrapping.Wrap;
 
         _done = Ui.Button("Done", () => _store.Dispatch(Choose.Finish), accent: true);
         _done.Name = "ChoosingDone";
         ToolTip.SetTip(_done, $"Keep the rule shown ({Ui.Keys("Enter")})");
         var cancel = Ui.Button("Cancel", () => _store.Dispatch(Choose.Cancel));
         cancel.Name = "ChoosingCancel";
-        ToolTip.SetTip(cancel, $"Leave it with nothing chosen ({Ui.Keys("Esc")})");
+        ToolTip.SetTip(cancel, $"Put it back as it was ({Ui.Keys("Esc")}); redo brings the choice back");
 
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);
         icon.VerticalAlignment = VerticalAlignment.Center;
@@ -75,7 +79,7 @@ public sealed class ChoosingBar : UserControl
 
         Content = new Border
         {
-            Child = new StackPanel { Spacing = 4, Children = { top, _picked, _rules, _warning, _said, _keys } },
+            Child = new StackPanel { Spacing = 4, Children = { top, _picked, _rules, _warning, _remembered, _failing, _fault, _said, _keys } },
             Padding = new Thickness(Tokens.SpaceM, 6), BorderThickness = new Thickness(0, 0, 0, 1),
         }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Accent);
 
@@ -88,6 +92,9 @@ public sealed class ChoosingBar : UserControl
         };
         Update();
     }
+
+    /// <summary>What finds the rule the picks make, for the choice under way and for those left while it was found.</summary>
+    public RuleFinder Finder { get; }
 
     private static (StackPanel Panel, TextBlock Text) Note(string icon, string colour, string name)
     {
@@ -106,11 +113,10 @@ public sealed class ChoosingBar : UserControl
         IsVisible = s.Choosing is not null;
         if (s.Choosing is not { } c)
         {
-            (_searching, _part, _shownFor, _shownPicks, _shownResults) = (null, null, null, null, null);
+            (_shownFor, _shownPicks, _shownResults) = (null, null, null);
             return;
         }
 
-        Find(s, c);
         if (ReferenceEquals(_shownFor, c) && ReferenceEquals(_shownPicks, s.Picked) && ReferenceEquals(_shownResults, s.Results))
         {
             return;
@@ -118,68 +124,6 @@ public sealed class ChoosingBar : UserControl
 
         (_shownFor, _shownPicks, _shownResults) = (c, s.Picked, s.Results);
         Show(s, c);
-    }
-
-    // Starts finding the rule for the picks, if they've changed since it was last found and the shape is known.
-    private void Find(AppState s, Choosing c)
-    {
-        if (!Choose.Pending(s) || ReferenceEquals(_searching, s.Picked))
-        {
-            return;
-        }
-
-        var picks = s.Picked;
-        if (picks.Count == 0)
-        {
-            // Nothing picked: nothing chosen. Nothing to search for, so it is written at once (not from inside the
-            // store's notification).
-            _searching = picks;
-            Dispatcher.UIThread.Post(() => _store.Dispatch(st => Choose.Rule(st, picks, null, null, [])));
-            return;
-        }
-
-        if (Part(s, c) is not { } part)
-        {
-            return; // the shape is still being worked out: found when it is
-        }
-
-        _searching = picks;
-        _part = part;
-        var numbers = picks.Select(p => p.Index).Order().ToArray();
-        _ = Search(part, c.Selects, picks, numbers, ++_version);
-    }
-
-    /// <summary>The shape the selector is of, as the graph's evaluation gave it; null until it is known.</summary>
-    private static ModelShape? Part(AppState s, Choosing c) =>
-        s.Graph.Find(c.Node) is { } place && Selectors.In(place.Node, c.Parameter) is { } selector ? Shown.SolidOf(s, c.Node, selector)?.Part : null;
-
-    private async Task Search(ModelShape part, Selects selects, IReadOnlySet<ElementRef> picks, int[] numbers, int version)
-    {
-        IReadOnlyList<SelectorSteps> found;
-        Kerf.Swarf.Core.Selection.Expectation? expect;
-        try
-        {
-            (found, expect) = await Task.Run(() =>
-            {
-                var rules = SelectorSearch.Suggest(part, selects, numbers);
-                // Where no rule selects exactly the picks, their numbers: the last resort, which always warns (C14).
-                IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
-                return (offered, Selectors.Picked(part, selects, offered[0]));
-            });
-        }
-        catch (Exception e) when (e is SelectorException or ArgumentException or InvalidOperationException)
-        {
-            (found, expect) = ([SelectorSteps.Numbered(numbers)], null);
-        }
-
-        await Dispatcher.UIThread.InvokeAsync(() =>
-        {
-            // Written only if the picks are still these (Choose.Rule checks): a later click has its own search.
-            if (version == _version)
-            {
-                _store.Dispatch(s => Choose.Rule(s, picks, found[0], expect, found));
-            }
-        });
     }
 
     private void Show(AppState s, Choosing c)
@@ -191,11 +135,15 @@ public sealed class ChoosingBar : UserControl
         var parameter = c.Parameter is { } name && graph.Find(c.Node) is { } place ? Commands.OperationOf(graph, _store.Registry, place.Node.Operation)?.Parameter(name) : null;
         var count = s.Picked.Count;
         var pending = Choose.Pending(s);
+        var picks = $"{count} {(count == 1 ? one : what)} picked";
         _picked.Text = count == 0
             ? $"Nothing picked yet{(parameter?.NothingChosen is { } nothing ? $": {nothing}" : $", so no {what} are chosen")}. Each click picks one; a click on one picked takes it away."
-            : pending ? $"{count} {(count == 1 ? one : what)} picked. Finding the rule they make…"
-            : $"{count} {(count == 1 ? one : what)} picked, kept as the rule:";
-        _done.IsEnabled = !pending;
+            // Enter while the rule is still being found: it finishes as soon as the rule arrives, with no second press.
+            : pending && c.Finishing ? $"{picks}. Finishing: keeping the rule they make as soon as it is found…"
+            : pending ? $"{picks}. Finding the rule they make…"
+            : c.Rule is { IsNumbered: true } ? $"{picks}, kept by number:"
+            : $"{picks}, kept as the rule:";
+        _done.IsEnabled = !c.Finishing;
 
         _rules.Children.Clear();
         if (!pending && count > 0)
@@ -224,7 +172,7 @@ public sealed class ChoosingBar : UserControl
             // Nothing picked yet: the operation's own rules, as the inspector offers them, each with what it would select
             // of the shape ("Outer edges of the top faces · 4"); one that would select nothing here isn't offered.
             // Choosing one is choosing a rule, as there, and ends choosing.
-            var part = Part(s, c);
+            var part = Choose.Part(s, c);
             var offers = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
             foreach (var rule in Selectors.Suggestions(parameter, c.Selects, selector.Of))
             {
@@ -253,7 +201,28 @@ public sealed class ChoosingBar : UserControl
         _warningText.Text = $"No rule selects exactly these, so they are kept by number, and the node will warn: after a change above, the numbers can mean other {what}.";
         _said.IsVisible = c.Said is not null;
         _saidText.Text = c.Said ?? "";
+
+        // A function's body previewed with another call: what the rule selects is remembered from the reference case
+        // (D6), and that is said, as beside the inspector's Remember.
+        var remembered = Choose.RememberedFrom(s, c);
+        _remembered.IsVisible = remembered is not null && count > 0;
+        _remembered.Text = remembered ?? "";
+
+        // The node's own failure with the picks so far (a radius too big for them), in its own words: what the picks
+        // do is seen here, where they are made, not only in the graph.
+        var fails = count > 0 && !pending && s.ResultOf(c.Node) is ErrorValue { Code: not ErrorValue.NotRunCode } error ? error : null;
+        _failing.IsVisible = fails is not null;
+        _failingText.Text = fails is null ? "" : $"{Capital(Telling.Name(graph, c.Node))} fails with these {what}: {fails.Message}{(fails.Try is { } t ? $" {t}" : "")}";
+
+        // Finding the rule failed (a fault in Swarf): said in plain words, with what went wrong; the picks are kept by
+        // number, so Done keeps them (with the warning that carries) and Cancel leaves them.
+        _fault.IsVisible = c.Fault is not null;
+        _faultText.Text = c.Fault is { } fault
+            ? $"Swarf couldn't find the rule these {what} make, which is a fault in Swarf; please report it. They are kept by number until you change them: Done keeps them so, Cancel leaves them. ({fault})"
+            : "";
     }
+
+    private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
 
     private static int? Count(ModelShape part, Selects selects, SelectorSteps rule)
     {
@@ -270,7 +239,7 @@ public sealed class ChoosingBar : UserControl
     // Another of the rules the picks could be, chosen: written into the selector with what it selects.
     private void ChooseRule(SelectorSteps rule)
     {
-        var expect = _part is { } part && _store.State.Choosing is { } c ? Selectors.Picked(part, c.Selects, rule) : null;
+        var expect = _store.State.Choosing is { } c && Choose.Part(_store.State, c) is { } part ? Selectors.Picked(part, c.Selects, rule) : null;
         _store.Dispatch(s => s.Choosing is { } now ? Choose.Rule(s, s.Picked, rule, expect, now.Offered) : s);
     }
 }

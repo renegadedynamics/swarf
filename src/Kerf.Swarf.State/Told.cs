@@ -42,6 +42,26 @@ public sealed record BroughtFunction(string Id, string? Instead);
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 
+/// <summary>Why the rule for a choice left while it was being found couldn't be kept as it was meant
+/// (<see cref="Choose.Settle"/>).</summary>
+public enum UnkeptWhy
+{
+    /// <summary>The node has gone since.</summary>
+    Gone,
+
+    /// <summary>Its selector was changed since, or the history it was left in has gone, so the rule is no longer the
+    /// one for those picks.</summary>
+    Changed,
+
+    /// <summary>Finding the rule failed, unexpectedly (a fault in Swarf): the picks were kept by number.</summary>
+    Fault,
+}
+
+/// <summary>A choice in the view left while the rule for its last picks was still being found, whose rule couldn't be
+/// written as it was meant (fault 1 of the review of V1): the node, what it picks, how many were picked, and why; with
+/// what went wrong, for a fault.</summary>
+public sealed record ChoiceUnkept(NodeId Node, Core.Selection.Selects Selects, int Picked, UnkeptWhy Why, string? Fault);
+
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
 /// a step that carries a shape on takes its base's place for everything below, and that is said, not asked, with the
@@ -117,8 +137,11 @@ public sealed record Told
     /// step that passed it over already.</summary>
     public IReadOnlyList<NodeId> Passing { get; init; } = [];
 
+    /// <summary>A choice in the view whose rule couldn't be kept as it was meant: said, so no pick is lost unsaid.</summary>
+    public ChoiceUnkept? Unkept { get; init; }
+
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+    public bool Any => Unkept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
                        Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
@@ -288,6 +311,11 @@ public static class Telling
             }
         }
 
+        if (told.Unkept is { } unkept)
+        {
+            sentences.Add(Unkept(graph, unkept));
+        }
+
         // Never in a question, so said whether or not the edit was asked about.
         if (Parameters(graph, told) is { } order)
         {
@@ -300,6 +328,22 @@ public static class Telling
         }
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
+    }
+
+    /// <summary>What of a choice in the view couldn't be kept as it was meant, and why (<see cref="Choose.Settle"/>).</summary>
+    public static string Unkept(Graph graph, ChoiceUnkept unkept)
+    {
+        var name = Name(graph, unkept.Node);
+        var noun = unkept.Selects == Core.Selection.Selects.Edges ? (unkept.Picked == 1 ? "edge" : "edges") : (unkept.Picked == 1 ? "face" : "faces");
+        var picks = $"the {(unkept.Picked == 1 ? "" : $"{unkept.Picked} ")}{noun} you picked for {name}";
+        return unkept.Why switch
+        {
+            UnkeptWhy.Gone => $"The rule for {picks} wasn't kept: it was still being found when you went on, and {name} has been deleted since.",
+            UnkeptWhy.Fault => $"Swarf couldn't find the rule for {picks}, which is a fault in Swarf; please report it ({unkept.Fault}). " +
+                               $"They are kept by number, so {name} warns: choose a rule for it in the inspector.",
+            _ => $"The rule for {picks} wasn't kept: it was still being found when you went on, and {name}'s {(unkept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces")} " +
+                 "were changed since. Select it and press Choose in the view to pick them again.",
+        };
     }
 
     /// <summary>

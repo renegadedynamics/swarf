@@ -316,6 +316,28 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         };
     }
 
+    /// <summary>
+    /// What a selector with a rule selects now, as picks on the shape it is of, by that node's id (C17), with the shape:
+    /// what choosing in the view begins with for it (<see cref="Choose.Start"/>). Null while it isn't worked out, where
+    /// it failed, or where its shape is no node's result.
+    /// </summary>
+    internal static (ModelShape Part, IReadOnlySet<Scene.ElementRef> Picks)? Picks(AppState s, Node node, Selector selector)
+    {
+        if (Given(s, node, selector) is not { } source || s.Graph.Find(source.Node) is null)
+        {
+            return null;
+        }
+
+        static IReadOnlySet<Scene.ElementRef> Refs(NodeId of, Scene.ElementKind kind, int[] indices) =>
+            indices.Select(i => new Scene.ElementRef(of.Value, kind, i)).ToHashSet();
+        return Selectors.Selection(s, node.Id, selector) switch
+        {
+            EdgesValue { NoRule: false } e => (source.Part, Refs(source.Node, Scene.ElementKind.Edge, IndicesOf(e.Edges, source.Part.Edges()))),
+            FacesValue { NoRule: false } f => (source.Part, Refs(source.Node, Scene.ElementKind.Face, IndicesOf(f.Faces, source.Part.Faces()))),
+            _ => null,
+        };
+    }
+
     /// <summary>What the view is choosing for, while this is the shape it picks on.</summary>
     public Choosing? Choosing { get; init; }
 
