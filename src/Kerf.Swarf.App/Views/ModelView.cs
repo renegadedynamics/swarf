@@ -1206,14 +1206,10 @@ public sealed partial class ModelView : UserControl
 
     private void Update()
     {
+        // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside it),
+        // shows the shape picked on (Shown.Chosen, from Choosing.On), so a click meanwhile counts; once the evaluation has
+        // answered, its answer.
         var shown = State.Shown.For(_store.State);
-        if (shown is null && _store.State.Choosing is { } choosing && _shown?.Choosing is { } was && was.Node == choosing.Node && was.Parameter == choosing.Parameter)
-        {
-            // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside
-            // it): the shape picked on stays, so a click meanwhile is read against the shape it was made on, never lost
-            // on an empty view.
-            shown = _shown with { Choosing = choosing };
-        }
 
         var tool = Tool(_store.State, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.

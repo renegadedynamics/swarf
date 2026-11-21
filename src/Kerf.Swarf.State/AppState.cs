@@ -117,6 +117,12 @@ public sealed record AppState
 
     public bool Evaluating { get; init; }
 
+    /// <summary>Whether <see cref="Results"/> and <see cref="Selections"/> are still, in part, those of before a change
+    /// the store is working out without clearing them (another call previewed, another function edited): shown
+    /// meanwhile, as they were, but never taken as the shape a choice in the view picks on (<see cref="Choose.Part"/>).
+    /// False once that change is worked out, and after an edit, whose results start afresh.</summary>
+    public bool Stale { get; init; }
+
     /// <summary>What the last edit that changed something besides its own node changed (D2 of docs/format-4.md): the
     /// inputs that now use an added step, what a delete handed on or left missing, what a block's owner now gives. Said
     /// to the maker, its rows marked, and each change able to be put back while that input is as it left it. It stays

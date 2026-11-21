@@ -144,11 +144,9 @@ public sealed class ChoosingBar : UserControl
 
         // Nothing to pick on yet (the shape the selector is of is still being worked out, or gave nothing): said, so a
         // click on an empty view is never silent.
-        var waiting = Choose.Part(s, c) is null;
-        _waiting.IsVisible = waiting;
-        _waiting.Text = !waiting ? ""
-            : s.Evaluating ? $"The shape to pick on is still being worked out: a moment, then click the {what}."
-            : $"There is no shape to pick on: what the {what} are of gave none, so a click picks nothing. Its problem says why; or choose a rule in the inspector.";
+        var waiting = Choose.NoShape(s, c);
+        _waiting.IsVisible = waiting is not null;
+        _waiting.Text = waiting ?? "";
 
         _rules.Children.Clear();
         if (count > 0)

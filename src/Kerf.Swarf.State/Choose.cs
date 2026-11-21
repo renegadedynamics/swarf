@@ -176,7 +176,7 @@ public static class Choose
         }
 
         // Choosing for another selector ends this choice, keeping the rule shown, as any way out does.
-        var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, On = Part(s, node, chosen.Selector) ?? on };
+        var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, On = Answered(s, node, chosen.Selector) ? Part(s, node, chosen.Selector) : on };
         var ended = s with { Choosing = null };
         var selected = Commands.Select(ended, node);
         if (chosen.Selector.Steps is { } rule)
@@ -205,6 +205,18 @@ public static class Choose
         }
 
         var started = selected with { Choosing = choosing with { Said = said }, Picked = kept, Inspecting = null };
+        if (kept.Count > 0 && Part(started, started.Choosing!) is null)
+        {
+            // Picked on a shape shown while it was still being worked out (another preview's, say): what they were picked
+            // on can't be known, so they aren't taken, and that is said.
+            var what = Plural(chosen.Selector.Selects);
+            return started with
+            {
+                Picked = None,
+                Choosing = started.Choosing! with { Said = $"The {kept.Count} {(kept.Count == 1 ? what[..^1] : what)} picked before adding were picked while the shape was still being worked out, so they aren't taken: pick them again once it is shown." },
+            };
+        }
+
         return kept.Count == 0 ? started : Found(started, kept, search);
     }
 
@@ -222,16 +234,18 @@ public static class Choose
             : added;
 
     // The shape picks made before a node was added are on: the result of the node they name, as the view showed it then
-    // (the graph's new evaluation hasn't given the new node's selector its shape yet). Null if they name more than one.
+    // (the graph's new evaluation hasn't given the new node's selector its shape yet). Null if they name more than one,
+    // or where the results before the add were stale (another preview's, still being worked out): nothing is carried.
     private static ModelShape? PickedOn(AppState before) =>
-        before.Picked.Select(p => p.Item).Distinct().ToList() is [var item] && before.Graph.Find(new NodeId(item)) is not null
+        !before.Stale && before.Picked.Select(p => p.Item).Distinct().ToList() is [var item] && before.Graph.Find(new NodeId(item)) is not null
             ? Shown.ShapeOf(before.ResultOf(new NodeId(item)))
             : null;
 
     // The shape a node just added picks on, as the state before the add had it: the result of the node its selector is of,
-    // which the add didn't change (it is above the new node). Null where there is none, or it wasn't worked out.
+    // which the add didn't change (it is above the new node). Null where there is none, or it wasn't worked out, or the
+    // results before the add were stale (another preview's, still being worked out): only current results are carried.
     private static ModelShape? InputOn(AppState before, AppState added, Registry registry, NodeId id) =>
-        added.Graph.Find(id) is { } place && Unchosen(added.Graph, registry, place.Node) is { } chosen &&
+        !before.Stale && added.Graph.Find(id) is { } place && Unchosen(added.Graph, registry, place.Node) is { } chosen &&
         Source(added, new Choosing(id, chosen.Parameter, chosen.Selector.Selects)) is { } source && before.Graph.Find(source) is not null
             ? Shown.ShapeOf(before.ResultOf(source))
             : null;
@@ -261,12 +275,89 @@ public static class Choose
         };
     }
 
-    /// <summary>The shape the choice's picks are on, as the graph's evaluation gave it; else the one the view showed
-    /// when they were made; null while neither is known.</summary>
+    /// <summary>The shape the choice's picks are on: once the evaluation has answered for the selector (and its results
+    /// are current, <see cref="AppState.Stale"/>), its answer, a shape or nothing (an error); until then, the one the view
+    /// showed (<see cref="Choosing.On"/>); null while neither is known.</summary>
     public static ModelShape? Part(AppState s, Choosing c) =>
-        s.Graph.Find(c.Node) is { } place && Selectors.In(place.Node, c.Parameter) is { } selector ? Part(s, c.Node, selector) ?? c.On : c.On;
+        s.Graph.Find(c.Node) is { } place && Selectors.In(place.Node, c.Parameter) is { } selector
+            ? Answered(s, c.Node, selector) ? Part(s, c.Node, selector) : c.On
+            : c.On;
 
-    private static ModelShape? Part(AppState s, NodeId node, Selector selector) => Shown.SolidOf(s, node, selector)?.Part;
+    // The evaluation's answer for a selector's shape, from current results only.
+    private static ModelShape? Part(AppState s, NodeId node, Selector selector) => s.Stale ? null : Shown.SolidOf(s, node, selector)?.Part;
+
+    // Whether the evaluation has answered for this very selector (a shape, or an error), in results that are current.
+    private static bool Answered(AppState s, NodeId node, Selector selector) => Shown.Answered(s, node, selector);
+
+    /// <summary>Why there is nothing to pick on yet, in the maker's words, for the bar and for a click meanwhile; null
+    /// where there is a shape.</summary>
+    public static string? NoShape(AppState s, Choosing c)
+    {
+        if (Part(s, c) is not null)
+        {
+            return null;
+        }
+
+        var what = Plural(c.Selects);
+        return s.Evaluating
+            ? $"The shape to pick on is still being worked out: a moment, then click the {what}."
+            : $"There is no shape to pick on: what the {what} are of gave none, so a click picks nothing. Its problem says why; or choose a rule in the inspector.";
+    }
+
+    /// <summary>
+    /// The evaluation's answer, told to a choice (<see cref="Commands.WithResults"/>): once it has answered for the shape
+    /// the selector is of, in current results, that answer is what is picked on from then (<see cref="Choosing.On"/>
+    /// follows it). Where picks were made already on another shape (other edges, other numbers; or none now, an error),
+    /// choosing ends, keeping the rule, as an edit elsewhere ends it, and that is said (<see cref="Moved"/>). With no
+    /// picks yet, choosing goes on with the shape answered.
+    /// </summary>
+    public static AppState Answer(AppState s)
+    {
+        if (s.Choosing is not { } c || s.Graph.Find(c.Node) is not { } place || Selectors.In(place.Node, c.Parameter) is not { } selector ||
+            !Answered(s, c.Node, selector))
+        {
+            return s;
+        }
+
+        var part = Part(s, c.Node, selector);
+        if (ReferenceEquals(part, c.On))
+        {
+            return s;
+        }
+
+        if (s.Picked.Count > 0 && c.On is { } on && (part is null || !SameNumbering(on, part)))
+        {
+            return Ended(s);
+        }
+
+        return s with { Choosing = c with { On = part } };
+    }
+
+    /// <summary>Where the evaluation's answer ended a choice (<see cref="Answer"/>: the shape picked on changed under it),
+    /// what the maker is told, once; null for any other change.</summary>
+    public static string? Moved(AppState before, AppState after)
+    {
+        if (before.Choosing is not { } c || before.Picked.Count == 0 || after.Choosing is not null || !ReferenceEquals(before.Graph, after.Graph) ||
+            ReferenceEquals(before.Results, after.Results))
+        {
+            return null;
+        }
+
+        var name = Name(after.Graph, c.Node);
+        var what = Plural(c.Selects);
+        return $"The shape {name}'s {what} are of changed while you were picking them (it was worked out again), so choosing ended, keeping the rule " +
+               $"the picks made. If it no longer selects the {what} you meant, select {name} and press Choose in the view to pick again.";
+    }
+
+    // Whether two shapes number their edges and faces alike: the same counts, each at the same place. Picks are numbers,
+    // so a shape worked out again to the same geometry keeps them; any other is another shape for them.
+    private static bool SameNumbering(ModelShape a, ModelShape b)
+    {
+        static bool Near(Kerf.Geometry.Point3D p, Kerf.Geometry.Point3D q) => Math.Abs(p.X - q.X) < 1e-6 && Math.Abs(p.Y - q.Y) < 1e-6 && Math.Abs(p.Z - q.Z) < 1e-6;
+        var (ae, be, af, bf) = (a.Edges(), b.Edges(), a.Faces(), b.Faces());
+        return ae.Count == be.Count && af.Count == bf.Count &&
+               ae.Zip(be).All(p => Near(p.First.Center(), p.Second.Center())) && af.Zip(bf).All(p => Near(p.First.Center(), p.Second.Center()));
+    }
 
     /// <summary>
     /// A click on the view while choosing: the edge or face clicked is added to the picks, or taken from them if it was
@@ -288,6 +379,11 @@ public static class Choose
             return s with { Choosing = c with { Said = why } };
         }
 
+        if (NoShape(s, c) is { } waiting)
+        {
+            return s with { Choosing = c with { Said = waiting } }; // a click waits for the shape, saying so
+        }
+
         var picked = new HashSet<ElementRef>(s.Picked);
         if (!picked.Remove(e))
         {
@@ -305,6 +401,11 @@ public static class Choose
         if (s.Choosing is not { } c || box.Count == 0)
         {
             return s;
+        }
+
+        if (NoShape(s, c) is { } waiting)
+        {
+            return s with { Choosing = c with { Said = waiting } };
         }
 
         var fits = box.Where(e => Refusal(s, c, e) is null).ToList();

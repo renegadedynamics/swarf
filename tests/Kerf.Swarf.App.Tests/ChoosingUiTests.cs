@@ -1685,4 +1685,175 @@ public sealed class ChoosingUiTests
         Assert.Equal(news.Changes.Count, s.Told?.Changes.Count);
         Assert.Equal(said, Message(view));
     }
+
+    // ----- The check of the sixth round: a carried shape, and a dismissed message
+
+    /// <summary>Ease(shape): moved = Move(shape), eased = Fillet(edges of moved); called with a 30 × 20 × 10 box (a) and a
+    /// cylinder (b); edited, previewed with a, worked out.</summary>
+    private static async Task<(Window Window, MainView View, Node Moved, Node Eased, NodeId A, NodeId B)> Eased()
+    {
+        var moved = N("op.move", ("shape", new Input("shape"))).WithName("moved");
+        var eased = N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(moved.Id), null, null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part)], [moved, eased]);
+        var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var rod = N("part.cylinder").WithName("rod");
+        var a = N("fn.ease", ("shape", new NodeReference(plate.Id))).WithName("a");
+        var b = N("fn.ease", ("shape", new NodeReference(rod.Id))).WithName("b");
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, rod, a, b) with { Functions = [function] }, "ease.swarf") with { Editing = function.Id, PreviewWith = a.Id });
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        return (window, view, moved, eased, a.Id, b.Id);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Choosing_begun_while_another_preview_is_worked_out_carries_no_shape_and_waits_for_it(bool adding)
+    {
+        var (_, view, moved, eased, _, b) = await Eased();
+        var box = ((PartValue)view.Store.State.ResultOf(moved.Id)!).Part;
+        var top = Selected(box, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()");
+
+        // The preview switched to b, the cylinder, and choosing begun before that is worked out: by Choose in the view on
+        // eased, or by a Chamfer added after moved from the palette.
+        view.Store.Dispatch(st => Commands.PreviewWith(st, b));
+        if (adding)
+        {
+            view.Store.Dispatch(st => Commands.Select(st, moved.Id));
+            Add(view, "op.chamfer");
+        }
+        else
+        {
+            view.Store.Dispatch(st => Choose.Start(st, view.Store.Registry, eased.Id));
+        }
+
+        // The box the old preview showed is never carried: nothing to pick on yet, and the bar says so.
+        var s = view.Store.State;
+        var chooser = s.Choosing!.Node;
+        Assert.Null(Choose.Part(s, s.Choosing));
+        Assert.Null(s.Choosing.On);
+        // The bar's words, read before anything is laid out (that would let the evaluation's answer in).
+        var waiting = Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Model.Choosing).OfType<TextBlock>().Single(t => t.Name == "ChoosingWaiting");
+        Assert.True(waiting.IsVisible);
+        Assert.Contains("still being worked out", waiting.Text);
+
+        // Two of the box's top edges clicked meanwhile: neither taken, each click saying why, the graph as it was.
+        var graph = s.Graph;
+        foreach (var edge in top)
+        {
+            view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, edge), box, view.Store.Search));
+        }
+
+        Assert.Same(graph, view.Store.State.Graph);
+        Assert.Empty(view.Store.State.Picked);
+        Assert.Contains("still being worked out", view.Store.State.Choosing!.Said);
+
+        // Worked out: the cylinder is the shape to pick on, and a click on its edge finds its rule there.
+        await Settle(view);
+        s = view.Store.State;
+        Assert.Equal(chooser, s.Choosing?.Node);
+        var cylinder = Assert.IsAssignableFrom<Part>(Choose.Part(s, s.Choosing!));
+        Assert.Equal(3, cylinder.Edges().Count);
+        Assert.False(waiting.IsVisible);
+        view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, 2), cylinder, view.Store.Search));
+        var steps = Sel.In(view.Store.State.Graph.Find(chooser)!.Node).Steps!;
+        Assert.Equal([2], SelectorSearch.Selected(cylinder, Selects.Edges, steps));
+    }
+
+    [AvaloniaFact]
+    public async Task An_assistants_edit_above_while_choosing_with_picks_ends_choosing_keeping_the_rule()
+    {
+        var (_, view, box, _, fillet, _, added, both) = await TwoPicked();
+        Assistant(view, st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+        Assert.Null(view.Store.State.Choosing);
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.Null(s.Choosing);
+        Assert.Empty(s.Picked);
+        Assert.Equal(both, SelectorOf(view, fillet).Steps);
+        Assert.Equal(added + 2, s.History.Undo.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task Where_the_evaluation_answers_another_shape_than_the_picks_were_made_on_choosing_ends_and_says_so()
+    {
+        var (_, view, _, _, fillet, _, _, both) = await TwoPicked();
+
+        // The picks made on another shape than the one the evaluation will answer (the fillet's own result, numbered
+        // otherwise), then the radius typed, which leaves choosing on while the graph is worked out again.
+        var other = ((PartValue)view.Store.State.ResultOf(fillet)!).Part;
+        view.Store.Dispatch(st => st with { Choosing = st.Choosing! with { On = other } });
+        view.Store.Dispatch(st => Commands.SetArgument(st, fillet, "radius", Mm(2)));
+        Assert.NotNull(view.Store.State.Choosing);
+        await Settle(view);
+
+        // The answer is the box, not the shape the picks were made on: choosing ends, the rule kept, and that is said.
+        var s = view.Store.State;
+        Assert.Null(s.Choosing);
+        Assert.Empty(s.Picked);
+        Assert.Equal(both, SelectorOf(view, fillet).Steps);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible &&
+                                                                            t.Text!.Contains("changed while you were picking", StringComparison.Ordinal));
+    }
+
+    /// <summary>A box, a Move of it, and a Fillet added between them (which says that the move now uses it), whose search
+    /// fails until <paramref name="fail"/> says otherwise.</summary>
+    private static async Task<(Window Window, MainView View, Node Box, Part Part, NodeId Fillet, int[] Top, string Said)> Between(Func<bool> fail)
+    {
+        var (window, view, box, part) = await Box(search: (p, of, picks) => fail() ? throw new InvalidCastException("no") : SelectorSearch.Suggest(p, of, picks));
+        Add(view, "op.move");
+        await Settle(view);
+        view.Store.Dispatch(st => Commands.Select(st, box.Id));
+        Add(view, "op.fillet");
+        await Settle(view);
+        var said = Message(view);
+        Assert.NotEqual("", said);
+        return (window, view, box, part, view.Store.State.Choosing!.Node, Selected(part, Selects.Edges, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()"), said);
+    }
+
+    private static async Task Dismiss(Window window, MainView view)
+    {
+        Pointing.Click(window, Find<Button>(view, "ToldDismiss"), "the message's Dismiss");
+        await Settle(view);
+        Assert.Equal("", Message(view));
+    }
+
+    [AvaloniaFact]
+    public async Task A_dismissed_message_stays_dismissed_when_a_good_pick_takes_away_only_the_kept_by_number_sentence()
+    {
+        var fail = true;
+        var (window, view, _, part, _, top, _) = await Between(() => fail);
+        await Dismiss(window, view);
+
+        // A failed pick is news: said, with the add's sentence beside it.
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        Assert.Contains("kept by number", Message(view));
+        await Dismiss(window, view);
+
+        // A good pick takes the kept-by-number sentence away: what is left was dismissed already, and stays so.
+        fail = false;
+        ClickEdge(view, part, top[1]);
+        await Settle(view);
+        Assert.Null(view.Store.State.Told?.Kept);
+        Assert.Equal("", Message(view));
+    }
+
+    [AvaloniaFact]
+    public async Task An_edit_that_says_nothing_after_a_dismissed_failed_pick_brings_no_older_message_back()
+    {
+        var (window, view, box, part, _, top, _) = await Between(() => true);
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+        Assert.Contains("kept by number", Message(view));
+        await Dismiss(window, view);
+        await Press(window, view, Key.Enter, PhysicalKey.Enter);
+
+        // The box's height: an edit with nothing of its own to say. The add's message isn't its news.
+        view.Store.Dispatch(st => Commands.SetArgument(st, box.Id, "height", Mm(12)));
+        await Settle(view);
+        Assert.Equal("", Message(view));
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Control>(), c => c.Name == "ToldPutBack" && c.IsEffectivelyVisible);
+    }
 }

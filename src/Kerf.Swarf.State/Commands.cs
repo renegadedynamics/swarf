@@ -1883,21 +1883,23 @@ public static class Commands
 
     // ----- Results, from the store's evaluation
 
-    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way).</summary>
+    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way). A choice
+    /// in the view is told what they answer for the shape it picks on (<see cref="Choose.Answer"/>).</summary>
     /// <param name="s">The state.</param>
     /// <param name="graph">The graph the results are of.</param>
     /// <param name="results">Each node's result so far.</param>
     /// <param name="evaluating">Whether more are still to come.</param>
     /// <param name="selections">What each selector gave so far (<see cref="AppState.Selections"/>); null keeps what
     /// there was for this graph.</param>
+    /// <param name="stale">Whether they are still, in part, those of before a change being worked out (<see cref="AppState.Stale"/>).</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
-                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
+                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false) =>
         ReferenceEquals(graph, s.Graph)
-            ? SketchCommands.KeepingFrame(s with
+            ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
-                Results = results, ResultsOf = graph, Evaluating = evaluating,
+                Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale,
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-            }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
+            })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)

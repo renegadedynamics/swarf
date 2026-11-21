@@ -335,7 +335,11 @@ public sealed partial class MainView
             return;
         }
 
-        var fresh = !ReferenceEquals(s.Told, _shownTold);
+        // The message shown with only a choice's kept-by-number sentence taken away (a later pick found the rule, or an
+        // edit after it that says nothing of its own, Told.Inherited) is no news: a dismissal stands, and an older
+        // message never comes back as if it were the new edit's.
+        var fresh = !ReferenceEquals(s.Told, _shownTold) &&
+                    !(s.Told is { Kept: null } now && _shownTold is { Kept: not null } shown && Equals(now, shown with { Kept = null }));
         _shownTold = s.Told;
         _toldOf = s.Graph;
         var asked = _askedDelete;

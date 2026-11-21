@@ -209,7 +209,7 @@ public sealed class AppStore
 
         // The same graph, previewed another way: the graph's results stay while the previews are worked out again.
         return before.Editing != after.Editing || before.PreviewWith != after.PreviewWith
-            ? Commands.WithResults(after, after.Graph, after.Results, evaluating: true)
+            ? Commands.WithResults(after, after.Graph, after.Results, evaluating: true, stale: true)
             : after;
     }
 
@@ -231,7 +231,7 @@ public sealed class AppStore
         else if (before.Editing != after.Editing || before.PreviewWith != after.PreviewWith)
         {
             State = after;
-            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
+            Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: true);
         }
 
         State = after;
@@ -747,9 +747,10 @@ public sealed class AppStore
             _good = after.Graph; // a selector given what it selects saves as surely as it did without
         }
 
-        after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true);
+        // Still stale where the results it starts from were (a preview being worked out when the fill came).
+        after = Commands.WithResults(after, after.Graph, Withheld(after.Results), evaluating: true, stale: before.Stale);
         State = after;
-        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections);
+        Evaluate(after.Graph, after.Editing, after.PreviewWith, after.Results, after.Selections, stale: before.Stale);
         Changed?.Invoke(before, after);
     }
 
@@ -829,8 +830,10 @@ public sealed class AppStore
          // but never the choice, and changes more than the choosing node's selector.
          (ReferenceEquals(after.History.Undo, before.History.Undo) && Choose.Replaces(before, after)));
 
+    // Stale: the results it starts from are those of before the change it works out (another preview), so what it
+    // publishes is stale until it has finished (AppState.Stale).
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
-                          IReadOnlyDictionary<SelectorPlace, Value>? startSelections)
+                          IReadOnlyDictionary<SelectorPlace, Value>? startSelections, bool stale = false)
     {
         _run?.Cancel();
         var run = new CancellationTokenSource();
@@ -874,7 +877,7 @@ public sealed class AppStore
                 // While the shown graph waits to be paid, or owes anything and is still being worked out, it hasn't
                 // settled: what would warn that nothing is remembered is held back.
                 var waiting = Waiting || paying || (!finished && Owes);
-                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected), results: true);
+                Dispatch(s => Commands.WithResults(s, graph, Said(waiting ? Withheld(copy) : copy), evaluating: !finished || waiting, selected, stale: stale && !finished), results: true);
                 if (finished)
                 {
                     Pump(); // what was paid, given; the wait for what is owed, timed from now; and idle, if so

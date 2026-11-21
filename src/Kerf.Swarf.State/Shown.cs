@@ -297,11 +297,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
     /// <summary>
     /// What the view shows while choosing for a selector (D7 of docs/format-4.md): the shape the selector is of, as it
-    /// was given it, to pick on, with what the rule chosen so far selects marked (the picks are marked besides). Before
-    /// the evaluation has given it (straight after adding the node, or while the graph is worked out again after the
-    /// node's own change), the shape the picks are on as the view showed it (<see cref="Choosing.On"/>), so a click
-    /// counts at once. Null while neither is known; the view then shows the node as it would otherwise, and the bar says
-    /// the shape is still being worked out.
+    /// was given it, to pick on, with what the rule chosen so far selects marked (the picks are marked besides). Until
+    /// the evaluation has answered for it in current results (straight after adding the node, or while the graph is
+    /// worked out again after the node's own change), the shape the picks are on as the view showed it
+    /// (<see cref="Choosing.On"/>), so a click counts at once; once it has answered, its answer, never the shape carried.
+    /// Null while neither is known, or where the answer is no shape; the view then shows the node as it would
+    /// otherwise, and the bar says why there is nothing to pick on.
     /// </summary>
     private static Shown? Chosen(AppState s, Node node, Choosing choosing)
     {
@@ -311,11 +312,16 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var label = Tree.Label(s.Graph, node.Id);
-        if (Given(s, node, selector) is not { } source)
+        if (!Answered(s, node.Id, selector))
         {
             return choosing.On is { } on && Choose.Source(s, choosing) is { } of && s.Graph.Find(of) is not null
                 ? new Shown(of, on, [], [], NoNode(s, of, label)) { Choosing = choosing }
                 : null;
+        }
+
+        if (Given(s, node, selector) is not { } source)
+        {
+            return null;
         }
 
         return Selectors.Selection(s, node.Id, selector) switch
@@ -333,7 +339,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     internal static (ModelShape Part, IReadOnlySet<Scene.ElementRef> Picks)? Picks(AppState s, Node node, Selector selector)
     {
-        if (Given(s, node, selector) is not { } source || s.Graph.Find(source.Node) is null)
+        if (s.Stale || Given(s, node, selector) is not { } source || s.Graph.Find(source.Node) is null)
         {
             return null;
         }
@@ -347,6 +353,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             _ => null,
         };
     }
+
+    /// <summary>Whether the evaluation has answered what a selector selects (a selection, or an error), for this very
+    /// selector, in results that are current (<see cref="AppState.Stale"/>): from then its answer, not a shape carried,
+    /// is what a choice picks on.</summary>
+    internal static bool Answered(AppState s, NodeId node, Selector selector) => !s.Stale && Selectors.Selection(s, node, selector) is not null;
 
     /// <summary>What the view is choosing for, while this is the shape it picks on.</summary>
     public Choosing? Choosing { get; init; }
