@@ -55,7 +55,7 @@ public sealed class NamingUiTests
 
         // Double-click the second node's name column.
         var row = Find<Border>(view, "Node2")!;
-        var point = Avalonia.VisualExtensions.TranslatePoint(row, new Avalonia.Point(80, row.Bounds.Height / 2), window)!.Value;
+        var point = Pointing.On(window, row, new Avalonia.Point(80, row.Bounds.Height / 2), "the second node's name");
         HeadlessWindowExtensions.MouseDown(window, point, MouseButton.Left, RawInputModifiers.None);
         HeadlessWindowExtensions.MouseUp(window, point, MouseButton.Left, RawInputModifiers.None);
         await Settle(view);

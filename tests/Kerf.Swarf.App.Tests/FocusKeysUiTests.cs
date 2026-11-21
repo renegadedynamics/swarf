@@ -174,12 +174,9 @@ public sealed class FocusKeysUiTests
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "value.number"));
         await Settle(window, view);
         var number = view.Store.State.Selected!.Value;
+        // Clicked on its box, through the pointer, as the maker does, so the focus is left where a click leaves it.
         var parameter = Find<CheckBox>(view, "Edit.parameter");
-        parameter.BringIntoView();
-        await Settle(window, view);
-        var centre = parameter.TranslatePoint(new Point(8, parameter.Bounds.Height / 2), window)!.Value;
-        window.MouseDown(centre, MouseButton.Left);
-        window.MouseUp(centre, MouseButton.Left);
+        Pointing.Click(window, parameter, "the Number's parameter checkbox", new Point(8, parameter.Bounds.Height / 2));
         await Settle(window, view);
         Assert.True(view.Store.State.Graph.Find(number)!.Node.IsParameter);
         await LeavesTheNode(window, view, () => Find<CheckBox>(view, "Edit.parameter"), "the Number's parameter checkbox");
