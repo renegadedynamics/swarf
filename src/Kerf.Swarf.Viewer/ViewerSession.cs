@@ -1542,16 +1542,18 @@ public sealed class ViewerSession
 
         if (_boxing)
         {
-            var dragged = _dragging;
-            (_button, _dragging, _boxing) = (null, false, false);
-            if (dragged)
+            _boxing = false;
+            if (_dragging)
             {
+                (_button, _dragging) = (null, false);
                 (_boxX, _boxY) = (x, y);
                 BoxPicked?.Invoke(InBox(BoxRect(), inside: x >= _downX), modifiers);
+                Request();
+                return;
             }
 
-            Request();
-            return;
+            // Shift held from the press but let go without moving: not a box, but a click with Shift, which adds to the
+            // picks or takes away (the guide's "Shift+click"), as a hand does it. Only a Shift+drag draws a box.
         }
 
         var click = !_dragging;
@@ -1575,7 +1577,7 @@ public sealed class ViewerSession
                     PlaneClick(point, x, y, modifiers);
                 }
             }
-            else if (modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
+            else if (DoubleClickFaces && modifiers == Modifiers.None && _lastClick is { } last && Now - last.Time <= DoubleClick.TotalMilliseconds &&
                      Math.Max(Math.Abs(x - last.X), Math.Abs(y - last.Y)) <= 2 * ClickSlop * Scale)
             {
                 // A double-click: the first click picked; the second turns to face the surface rather than pick again.
@@ -1592,6 +1594,11 @@ public sealed class ViewerSession
         UpdateHover(x, y);
         Request();
     }
+
+    /// <summary>Whether a quick second click in the same place turns the view to face the surface (a double-click).
+    /// Off while a click is wanted for itself each time: choosing edges or faces, where a second click on one picked
+    /// takes it away again, and must never be taken for half of a double-click.</summary>
+    public bool DoubleClickFaces { get; set; } = true;
 
     /// <summary>How soon a second click makes a double-click.</summary>
     public static readonly TimeSpan DoubleClick = TimeSpan.FromMilliseconds(400);
