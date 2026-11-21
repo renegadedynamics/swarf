@@ -225,28 +225,232 @@ public sealed class NamesUiTests
         window.Close();
     }
 
-    [AvaloniaFact]
-    public async Task A_question_takes_the_focus_to_its_answer_and_gives_it_back()
+    // A plate that a fillet uses, the plate selected and the graph focused: deleting it asks first (D2).
+    private static async Task<(Window Window, MainView View, Node Plate, GraphPanel Graph)> UsedPlate()
     {
         var (window, view) = Open();
-        view.Store.Dispatch(_ => Commands.Opened(Examples.Bracket(), "bracket.swarf"));
+        var plate = Made(view, "part.box").WithName("plate");
+        var rounded = Made(view, "op.fillet", ("shape", new NodeReference(plate.Id)), ("radius", new Literal(new Core.Values.NumberValue(1, Core.Values.Dimension.Length)))).WithName("rounded");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, rounded), "used.swarf") with { Selected = plate.Id });
         await Settle(window, view);
         var graph = view.GetVisualDescendants().OfType<GraphPanel>().Single();
         graph.Focus();
-        var asked = view.AskAsync("A question, as a test asks?", "Yes");
-        await Settle(window, view);
-        var banner = Find<Border>(view, "Banner");
-        Assert.Equal(AutomationControlType.Group, Peer(banner).GetAutomationControlType());
-        Assert.Equal("A question, as a test asks?", Peer(banner).GetName());
-        var yes = Find<Button>(view, "BannerYes");
-        Assert.Same(yes, window.FocusManager!.GetFocusedElement());
-        Assert.Equal("A question, as a test asks?", Peer(yes).GetHelpText()); // what it answers
-        Assert.Equal("A question, as a test asks?", view.Announcer.Said);
+        return (window, view, plate, graph);
+    }
 
-        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); // Esc still answers Cancel
+    /// <summary>A question appearing moves no focus, so a key pressed after it does what it did before the question
+    /// (the base's behaviour): Enter names the node, Space opens the palette, Delete again asks again; the node is never
+    /// deleted by a key meant for the graph.</summary>
+    [AvaloniaTheory]
+    [InlineData(Key.Enter, PhysicalKey.Enter)]
+    [InlineData(Key.Space, PhysicalKey.Space)]
+    [InlineData(Key.Delete, PhysicalKey.Delete)]
+    public async Task A_question_moves_no_focus_so_the_next_key_deletes_nothing(Key key, PhysicalKey physical)
+    {
+        var (window, view, plate, graph) = await UsedPlate();
+        window.KeyPress(Key.Delete, RawInputModifiers.None, PhysicalKey.Delete, null);
         await Settle(window, view);
-        Assert.False(await asked);
-        Assert.Same(graph, window.FocusManager!.GetFocusedElement());
+        Assert.True(Find<Border>(view, "Banner").IsVisible, "Deleting what others use asks first.");
+        Assert.True(graph.IsKeyboardFocusWithin, "The question took the focus.");
+        Assert.StartsWith("Delete", view.Announcer.Said, StringComparison.Ordinal); // heard, with its answers
+        Assert.Contains("Esc answers Cancel", view.Announcer.Said, StringComparison.Ordinal);
+
+        window.KeyPress(key, RawInputModifiers.None, physical, key == Key.Space ? " " : null);
+        await Settle(window, view);
+        Assert.NotNull(view.Store.State.Graph.Find(plate.Id));
+
+        // Tab goes to the question's answers first, and Esc answers it Cancel from anywhere.
+        graph.Focus();
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+        await Settle(window, view);
+        if (Find<Border>(view, "Banner").IsVisible)
+        {
+            Assert.Equal("BannerYes", (window.FocusManager!.GetFocusedElement() as Control)?.Name);
+        }
+
+        window.Close();
+    }
+
+    /// <summary>A question asked while a box is being typed in, by the maker's own act (Ctrl+N with unsaved changes) or by
+    /// Swarf itself (an offer), leaves the focus in the box: what is half typed is neither committed nor lost, and Esc
+    /// answers the question, the focus still there.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_question_while_typing_leaves_the_box_as_it_was(bool own)
+    {
+        var (window, view) = Open();
+        var plate = Made(view, "part.box").WithName("plate");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate), "typing.swarf") with { Selected = plate.Id });
+        await Settle(window, view);
+        view.Store.Dispatch(s => Commands.Rename(s, plate.Id, "slab")); // unsaved changes, so New asks
+        await Settle(window, view);
+        var length = Find<TextBox>(view, "Edit.length");
+        var before = view.Store.State.Graph;
+        length.Focus();
+        length.Text = "25";
+        if (own)
+        {
+            window.KeyPress(Key.N, RawInputModifiers.Control, PhysicalKey.N, null);
+        }
+        else
+        {
+            view.ShowOffer("An offer, as a test makes.", "Take it", () => { }, "Test");
+        }
+
+        await Settle(window, view);
+        Assert.True(view.Store.State.Dirty, "Not dirty, so New asks nothing.");
+        Assert.True(Find<Border>(view, "Banner").IsVisible);
+        Assert.Same(length, window.FocusManager!.GetFocusedElement());
+        Assert.Equal("25", length.Text);
+        Assert.Same(before, view.Store.State.Graph); // not committed
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(window, view);
+        if (own)
+        {
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<Border>(), x => x.Name == "Banner" && x.IsVisible); // answered Cancel
+        }
+
+        Assert.Same(length, window.FocusManager!.GetFocusedElement());
+        window.Close();
+    }
+
+    // Every change the graph tells the platform of: its selection, a row's being selected, a row's words.
+    private static List<string> GraphTold(MainView view)
+    {
+        var told = new List<string>();
+        void Watch(AutomationPeer peer, string what) => peer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == SelectionPatternIdentifiers.SelectionProperty || e.Property == SelectionItemPatternIdentifiers.IsSelectedProperty ||
+                e.Property == AutomationElementIdentifiers.NameProperty)
+            {
+                told.Add($"{what}: {e.NewValue}");
+            }
+        };
+        Watch(Peer(view.GetVisualDescendants().OfType<GraphPanel>().Single()), "the graph");
+        foreach (var row in view.GetVisualDescendants().OfType<GraphPanel>().Single().GetVisualDescendants().OfType<ListRow>())
+        {
+            Watch(Peer(row), row.Name ?? "a row");
+        }
+
+        return told;
+    }
+
+    /// <summary>The graph tells assistive technology of a change only when there is one: its selection when another node
+    /// is selected, the selected row's words once, when its result is in; never because the graph was built again, and
+    /// never "still being worked out". Its rows, and their peers, are kept across a rebuild.</summary>
+    [AvaloniaFact]
+    public async Task The_graph_tells_only_real_changes_and_keeps_its_rows()
+    {
+        var (window, view) = Open();
+        var plate = Made(view, "part.box").WithName("plate");
+        var post = Made(view, "part.cylinder").WithName("post");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, post), "told.swarf") with { Selected = plate.Id });
+        await Settle(window, view);
+        var row = Find<ListRow>(view, "Node1");
+        var peer = Peer(row);
+
+        var told = GraphTold(view);
+        var length = Find<TextBox>(view, "Edit.length");
+        length.Focus();
+        length.Text = "90";
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(window, view);
+        Assert.True(told.Count <= 1, "A number typed: " + string.Join(" | ", told));
+        Assert.DoesNotContain(told, t => t.Contains("still being worked out", StringComparison.Ordinal));
+        Assert.Same(row, Find<ListRow>(view, "Node1")); // the same row, and so the same peer
+        Assert.Same(peer, Peer(Find<ListRow>(view, "Node1")));
+
+        told = GraphTold(view);
+        view.Store.Dispatch(s => Commands.Rename(s, plate.Id, "slab"));
+        await Settle(window, view);
+        Assert.True(told.Count == 1, "A rename: " + string.Join(" | ", told));
+
+        told = GraphTold(view);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(window, view);
+        Assert.True(told.Count == 1, "An undo: " + string.Join(" | ", told));
+
+        told = GraphTold(view);
+        view.Store.Dispatch(s => Commands.Select(s, post.Id));
+        await Settle(window, view);
+        Assert.Contains(told, t => t.StartsWith("the graph", StringComparison.Ordinal));
+        Assert.True(told.Count <= 3, "Another node selected: the list's selection, and the two rows' own: " + string.Join(" | ", told));
+
+        // A line drawn in sketch mode: nothing from the graph unless the selected row's words changed.
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "sketch.swarf"));
+        view.Store.Dispatch(s => SketchCommands.Enter(s, sketch.Id));
+        await Settle(window, view);
+        view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Line));
+        await Settle(window, view);
+        told = GraphTold(view);
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(100, 100), 0.5, snapping: false, adding: false));
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(140, 100), 0.5, snapping: false, adding: false));
+        await Settle(window, view);
+        Assert.True(told.Count <= 1 && told.All(t => !t.StartsWith("the graph", StringComparison.Ordinal)), "A line drawn: " + string.Join(" | ", told));
+        window.Close();
+    }
+
+    /// <summary>A refusal said twice is heard twice: an urgent message is never dropped as a repeat. A polite one is,
+    /// only if it repeats the one just before with nothing done between.</summary>
+    [AvaloniaFact]
+    public async Task A_refusal_said_twice_is_heard_twice()
+    {
+        var (window, view) = Open();
+        var plate = Made(view, "part.box").WithName("plate");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate), "twice.swarf") with { Selected = plate.Id });
+        await Settle(window, view);
+        var heard = new List<(string Words, bool Urgent)>();
+        view.Announcer.Announced += (words, urgent) => heard.Add((words, urgent));
+        for (var i = 0; i < 2; i++)
+        {
+            var length = Find<TextBox>(view, "Edit.length");
+            length.Focus();
+            length.Text = "abc mm";
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            await Settle(window, view);
+        }
+
+        Assert.Equal(2, heard.Count(h => h.Urgent && h.Words.Contains("can't be read", StringComparison.Ordinal)));
+
+        heard.Clear();
+        view.Announcer.Say("A passing notice");
+        view.Announcer.Say("A passing notice");
+        Assert.Single(heard); // polite, nothing between: once
+        window.KeyPress(Key.LeftShift, RawInputModifiers.None, PhysicalKey.ShiftLeft, null);
+        view.Announcer.Say("A passing notice");
+        Assert.Equal(2, heard.Count); // the maker did something between: news again
+        window.Close();
+    }
+
+    /// <summary>The palette's result selected through assistive technology is highlighted, never run; invoked, it runs.
+    /// The pointer's hover over a result is never heard; the arrows' moving is.</summary>
+    [AvaloniaFact]
+    public async Task A_palette_result_selected_is_highlighted_and_only_invoking_runs_it()
+    {
+        var (window, view) = Open();
+        await Settle(window, view);
+        view.ShowPalette("box");
+        await Settle(window, view);
+        var rows = view.GetVisualDescendants().OfType<ListRow>().Where(r => r.FindAncestorOfType<GraphPanel>() is null && r.FindAncestorOfType<ProblemsPanel>() is null).ToList();
+        Assert.True(rows.Count >= 2);
+        var nodes = Tree.AllNodes(view.Store.State.Graph).Count;
+        var second = Peer(rows[1]);
+        second.GetProvider<ISelectionItemProvider>()!.Select();
+        await Settle(window, view);
+        Assert.True(rows[1].IsSelected);
+        Assert.Equal(nodes, Tree.AllNodes(view.Store.State.Graph).Count); // nothing run
+
+        var said = view.Announcer.Said;
+        window.MouseMove(Pointing.On(window, rows[0], new Point(rows[0].Bounds.Width / 2, rows[0].Bounds.Height / 2), "a result"));
+        await Settle(window, view);
+        Assert.Equal(said, view.Announcer.Said); // hovering says nothing
+
+        Peer(rows[0]).GetProvider<IInvokeProvider>()!.Invoke();
+        await Settle(window, view);
+        Assert.NotEqual(nodes, Tree.AllNodes(view.Store.State.Graph).Count); // invoked: run
         window.Close();
     }
 

@@ -110,6 +110,12 @@ public sealed partial class EveryControlIsNamedUiTests(ITestOutputHelper output)
             {
                 yield return $"{Describe(c)} is named \"{name}\", its state said as a word: the platform says its state ({where})";
             }
+            else if (peer.GetHelpText().Trim() is { Length: > 0 } help && help.StartsWith(name, StringComparison.OrdinalIgnoreCase))
+            {
+                // Help is read after the name: what it says beyond the name, never the name again (nor a placeholder that
+                // repeats it, nor the shortcut, which is the accelerator key).
+                yield return $"{Describe(c)} is named \"{name}\" and its help \"{help}\" says it again ({where})";
+            }
 
             // A combo box's choices are named by what each shows: never a type's name, which a record without words of its
             // own would show and say.
