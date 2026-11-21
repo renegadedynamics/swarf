@@ -18,7 +18,8 @@ public static partial class SketchCommands
     /// </summary>
     public static Deletion? DeletionOf(AppState s, Registry registry)
     {
-        if (s.Sketching is not { } m || s.Graph.Find(m.Node) is not { Node: var sketch } || SketchText.Of(s.Graph, sketch).Problem is not null ||
+        if (s.Sketching is not { } m || s.Graph.Find(m.Node) is not { Node: var sketch } || Commands.HeldTwice(s.Graph) is not null ||
+            SketchText.Of(s.Graph, sketch).Problem is not null ||
             Going(s, m, sketch) is not { Count: > 0 } going)
         {
             return null;
@@ -70,6 +71,11 @@ public static partial class SketchCommands
         if (s.Graph.Find(m.Node) is { } place && SketchText.Of(s.Graph, place.Node).Problem is { } unreadable)
         {
             return s with { Sketching = m with { Said = new SketchSaid($"Nothing was deleted: {char.ToLowerInvariant(unreadable[0])}{unreadable[1..]}", Problem: true) } };
+        }
+
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return s with { Sketching = m with { Said = new SketchSaid(twice, Problem: true) } };
         }
 
         if (DeletionOf(s, registry) is not { } plan)

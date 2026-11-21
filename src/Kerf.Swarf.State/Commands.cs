@@ -70,6 +70,17 @@ public static class Commands
     public static AppState AddRow(AppState s, TableKind kind, string key) =>
         s.Graph.Row(kind, key) is null && s.Library.Row(kind, key) is { } row ? Edit(s, s.Graph.WithRow(kind, row), s.Selected) : s;
 
+    /// <summary>
+    /// What a command says, refusing, where a graph holds one id twice (<see cref="Graph.HeldTwice"/>), naming the node; null
+    /// where it doesn't. No file can hold such a graph, so only a fault in Swarf can have made it: said as one, never as the
+    /// maker's mistake.
+    /// </summary>
+    public static string? HeldTwice(Graph graph) => graph.HeldTwice() is { } id
+        ? $"Swarf didn't make that change: the graph holds two nodes with one id ({graph.Find(id)?.Node.Name ?? id.Value}), which no file can hold, " +
+          "so nothing that finds a node by its id can be trusted in it. This is a fault in Swarf, not something you did; please report it, and undo " +
+          "the last change."
+        : null;
+
     /// <summary>A new graph, one undo step later; the selection kept if its node survives. What the edit changed
     /// besides the node it was about (<see cref="Told"/>) replaces what was said before; an edit that says nothing
     /// leaves what was said, so an account on screen isn't lost to the next click (each of its changes says, when put
@@ -79,6 +90,14 @@ public static class Commands
         if (ReferenceEquals(graph, s.Graph))
         {
             return s;
+        }
+
+        // A graph holding an id twice, before the edit or after it, can't be edited soundly: every table keyed by id, and
+        // every question of where a node is, would answer for one of the two. It is Swarf's fault, never the maker's, as
+        // no file can hold one: refused, saying so, rather than thrown or made.
+        if ((HeldTwice(s.Graph) ?? HeldTwice(graph)) is { } twice)
+        {
+            return s with { Refusal = twice };
         }
 
         // A sketch's drawing and its model edges are stored of one moment (D11, C20): an edit that wrote positions into a
