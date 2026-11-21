@@ -379,7 +379,9 @@ public static class Choose
             return s with { Choosing = c with { Said = why } };
         }
 
-        if (NoShape(s, c) is { } waiting)
+        // The shape the view showed the click on stands in until the evaluation answers, but never from stale results.
+        var shown = c with { On = s.Stale ? c.On : on ?? c.On };
+        if (NoShape(s, shown) is { } waiting)
         {
             return s with { Choosing = c with { Said = waiting } }; // a click waits for the shape, saying so
         }
@@ -390,7 +392,7 @@ public static class Choose
             picked.Add(e);
         }
 
-        var clicked = s with { Picked = picked, Choosing = c with { Said = null, Fault = null, On = on ?? c.On } };
+        var clicked = s with { Picked = picked, Choosing = shown with { Said = null, Fault = null } };
         return Found(clicked, picked, search);
     }
 
@@ -403,7 +405,8 @@ public static class Choose
             return s;
         }
 
-        if (NoShape(s, c) is { } waiting)
+        var shown = c with { On = s.Stale ? c.On : on ?? c.On };
+        if (NoShape(s, shown) is { } waiting)
         {
             return s with { Choosing = c with { Said = waiting } };
         }
@@ -423,7 +426,7 @@ public static class Choose
         }
 
         var picked = s.Picked.Concat(fits).ToHashSet();
-        return Found(s with { Picked = picked, Choosing = c with { Said = null, Fault = null, On = on ?? c.On } }, picked, search);
+        return Found(s with { Picked = picked, Choosing = shown with { Said = null, Fault = null } }, picked, search);
     }
 
     /// <summary>The search for the rule a set of picks makes: every rule that selects exactly them on the shape, simplest

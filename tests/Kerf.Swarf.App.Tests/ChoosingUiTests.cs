@@ -1738,11 +1738,13 @@ public sealed class ChoosingUiTests
         Assert.True(waiting.IsVisible);
         Assert.Contains("still being worked out", waiting.Text);
 
-        // Two of the box's top edges clicked meanwhile: neither taken, each click saying why, the graph as it was.
+        // The view doesn't show the box to pick on either; two of its top edges clicked meanwhile, as the view gives a
+        // click on what it doesn't show as the choice's (with no shape): neither taken, each saying why, the graph as it was.
+        Assert.NotEqual(moved.Id, State.Shown.For(s)?.Node);
         var graph = s.Graph;
         foreach (var edge in top)
         {
-            view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, edge), box, view.Store.Search));
+            view.Store.Dispatch(st => Choose.Click(st, new ElementRef(moved.Id.Value, ElementKind.Edge, edge), null, view.Store.Search));
         }
 
         Assert.Same(graph, view.Store.State.Graph);
