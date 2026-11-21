@@ -30,8 +30,8 @@ public sealed class LoudResultsTests
         Assert.Equal(BuiltIn.NoVolume, error.Code);
         // Said before Kerf is asked, in the inspector's words, with the axes that would work: never a fault that reads
         // like the maker's mistake.
-        Assert.Equal("The Axis, Z, is square to the sketch's plane, XY, so turning the sketch about it makes no solid.", error.Message);
-        Assert.StartsWith("Choose the axis to turn round in the inspector: Y or X, which lie in XY", error.Try, StringComparison.Ordinal);
+        Assert.Equal("The Axis, Z, is square to the sketch's plane (XY), so turning the sketch about it makes no solid.", error.Message);
+        Assert.Equal("Choose another Axis in the inspector: Y, which lies in the sketch's plane, once the sketch is to one side of it.", error.Try);
     }
 
     [Fact]

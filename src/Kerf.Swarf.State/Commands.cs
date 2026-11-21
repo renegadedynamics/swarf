@@ -211,16 +211,26 @@ public static class Commands
     }
 
     /// <summary>
-    /// An axis that starts in the plane of the sketch the new node turns (<see cref="Parameter.StartsInSketchPlane"/>: a
-    /// revolve's), the sketch to one side of it, as an ordinary standard axis the maker sees and can change (Y). Worked
-    /// out from the lead's result as it is shown; null where that isn't known yet, or no standard axis suits, and the
-    /// default stands (the revolve then says plainly which axis to choose).
+    /// The axis a new node that turns a sketch starts with (<see cref="Parameter.StartsInSketchPlane"/>: a revolve's): the
+    /// sketch plane's own vertical, its Y through its origin, always, wherever the sketch lies (one rule for every plane;
+    /// a sketch that crosses it is said by the node, never quietly turned about another axis). Written as the maker sees
+    /// and can change it: a standard axis where it is one (Y on XY, Z on XZ and YZ), else that axis through the plane's
+    /// origin (Y through (0, 0, 10) mm, on a box's top face). Worked out from the lead's result as it is shown; null where
+    /// that isn't known yet, or the plane's Y lies along no standard axis (a plane at a slant), and the default stands.
     /// </summary>
-    private static Argument? InSketchPlane(AppState s, Parameter p, Chains.Candidate? lead) =>
-        p.StartsInSketchPlane && p.Default is AxisValue { Key: { } key } && lead?.Node is { } node &&
-        s.ResultOf(node) is SketchValue sketch && Planes.AxisToTurn(sketch, key) is { } turn
-            ? Literals.Of(AxisValue.Named(turn)!)
-            : null;
+    private static Argument? InSketchPlane(AppState s, Parameter p, Chains.Candidate? lead)
+    {
+        if (!p.StartsInSketchPlane || lead?.Node is not { } node || s.ResultOf(node) is not SketchValue { Frame: { } plane } ||
+            Planes.OwnVertical(plane) is not var (key, through))
+        {
+            return null;
+        }
+
+        var axis = new Literal(AxisValue.Named(key)!);
+        return through is { } q
+            ? new Call(PlaneArguments.AxisThrough, 1, Node.Args(("axis", axis), ("point", Literals.Vector(q.X, q.Y, q.Z))))
+            : axis;
+    }
 
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {

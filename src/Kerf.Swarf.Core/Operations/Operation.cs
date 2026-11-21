@@ -118,10 +118,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool StartsThroughMiddle { get; init; }
 
     /// <summary>
-    /// For an axis a sketch is turned about (a revolve's): a new node starts with a standard axis in the plane of the
-    /// sketch its lead gives, the sketch to one side of it, where that sketch is known and the default isn't in its plane
-    /// (<see cref="Planes.AxisToTurn"/>). Left as the default, Z, a sketch on XY (a new sketch's plane) turns only within
-    /// its plane and makes no solid.
+    /// For an axis a sketch is turned about (a revolve's): a new node starts with the vertical of the plane of the sketch
+    /// its lead gives, its Y through its origin, where that sketch is known (<see cref="Planes.OwnVertical"/>). Left as the
+    /// default, Z, a sketch on XY (a new sketch's plane) turns only within its plane and makes no solid.
     /// </summary>
     public bool StartsInSketchPlane { get; init; }
 

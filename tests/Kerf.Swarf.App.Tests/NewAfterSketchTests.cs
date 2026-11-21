@@ -1,5 +1,6 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sketching;
@@ -11,17 +12,18 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// A new node works with its defaults or says plainly what it needs (21 November 2026). A Revolve added straight after a
-/// new Sketch was an error: its axis was Z, and a new sketch is on XY, so it turned only within its plane, and the
-/// node said "Revolve made a solid with no volume", which reads like the maker's mistake. It now starts with an axis in
-/// the sketch's plane, the sketch to one side of it, as a new Split's plane starts through the middle of its solid.
-/// And a new pattern, with its defaults, makes copies that can be seen.
+/// new Sketch was an error: its axis was Z, and a new sketch is on XY, so it turned only within its plane, and the node
+/// said "Revolve made a solid with no volume", which reads like the maker's mistake. A new Revolve's axis is now the
+/// sketch plane's own vertical, its Y through its origin, on every plane (the review of fix/small-loud-fixes: one rule,
+/// never another axis chosen by where the sketch lies); a sketch that crosses it is said before Kerf is asked. And a new
+/// pattern, with its defaults, makes copies that can be seen.
 /// </summary>
 public sealed class NewAfterSketchTests
 {
     private static readonly Registry Registry = Registry.Default;
 
-    // A 10 mm square drawn on XY to the right of Y and above X: off both axes.
-    private const string OffAxis = """
+    // A 10 mm square drawn in the sketch's own coordinates, x from 10 to 20 and y from 5 to 15: beside its Y, above its X.
+    private const string Beside = """
         line bottom (10, 5) (20, 5)
         line right (20, 5) (20, 15)
         line top (20, 15) (10, 15)
@@ -32,67 +34,169 @@ public sealed class NewAfterSketchTests
         coincident left.end bottom.start
         """;
 
+    // Across its Y (x from -5 to 5), above its X.
+    private static readonly string AcrossY = Beside.Replace("(10, ", "(-5, ", StringComparison.Ordinal).Replace("(20, ", "(5, ", StringComparison.Ordinal);
+
+    // Across both (x and y from -5 to 5).
+    private static readonly string AcrossBoth = AcrossY.Replace(", 5)", ", -5)", StringComparison.Ordinal).Replace(", 15)", ", 5)", StringComparison.Ordinal);
+
+    // Touching its Y (x from 0 to 10).
+    private static readonly string Touching = Beside.Replace("(10, ", "(0, ", StringComparison.Ordinal).Replace("(20, ", "(10, ", StringComparison.Ordinal);
+
+    // Beside it, with a stray point on the far side, which is never turned.
+    private static readonly string WithStrayPoint = Beside + "\npoint stray (-30, 10)";
+
+    private static readonly double Ring = Math.PI * (20 * 20 - 10 * 10) * 10; // the square turned about its Y
+    private static readonly double Disc = Math.PI * 10 * 10 * 10; // the touching square turned about its Y
+
     private static async Task<AppState> Shown(AppState s) =>
         Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
 
-    // A new document, a new Sketch with a drawing (or none), shown as the app shows it, then a new node of the operation.
-    private static async Task<(AppState State, Value Result)> AfterSketch(string? drawing, string operation)
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static Selector Face(NodeId of, string steps) =>
+        Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), new NodeReference(of));
+
+    // The planes the review tried: each with what comes before the sketch (a box for a face of it, turned for a slant).
+    public static TheoryData<string> Planes() => ["XY", "XZ", "YZ", "XY + 15", "top", "bottom", "slant"];
+
+    private static async Task<(AppState State, Value Result)> Revolved(string plane, string? drawing)
     {
-        var s = Commands.AddNode(AppState.Empty, Registry, Flow.Sketch);
-        if (drawing is not null)
+        var s = AppState.Empty;
+        NodeId? solid = null;
+        if (plane is "top" or "bottom" or "slant")
         {
-            s = s with { Graph = s.Graph.Replace(SketchNodes.WithText(s.Graph.Nodes[0], drawing).Sketch!) };
+            s = Commands.AddNode(s, Registry, "part.box");
+            if (plane == "slant")
+            {
+                s = Commands.AddNode(s, Registry, "op.rotate");
+                s = Commands.SetArgument(s, s.Selected!.Value, "axis", new Literal(AxisValue.Named("X")!));
+                s = Commands.SetArgument(s, s.Selected!.Value, "angle", new Literal(new NumberValue(30, Dimension.Angle)));
+            }
+
+            solid = s.Selected;
         }
 
-        s = Commands.AddNode(await Shown(s), Registry, operation);
+        s = Commands.AddNode(s, Registry, Flow.Sketch);
+        var sketch = s.Selected!.Value;
+        Argument on = plane switch
+        {
+            "XY" or "XZ" or "YZ" => new Literal(PlaneValue.Named(plane)!),
+            "XY + 15" => PlaneArguments.Join(new Literal(PlaneValue.Named("XY")!), Mm(15)),
+            "bottom" => Face(solid!.Value, ".GroupBy(Axis.Z).First()"),
+            _ => Face(solid!.Value, ".GroupBy(Axis.Z).Last()"),
+        };
+        s = Commands.SetArgument(s, sketch, "plane", on, Registry);
+        if (drawing is not null)
+        {
+            s = s with { Graph = s.Graph.Replace(SketchNodes.WithText(s.Graph[sketch], drawing).Sketch!) };
+        }
+
+        s = Commands.AddNode(await Shown(s), Registry, "op.revolve");
+        // The revolution alone, to measure it: a new Revolve on a face joins the solid the face is of.
+        s = Commands.SetArgument(s, s.Selected!.Value, "result", new Literal(new ChoiceValue("new")));
         var results = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
-        return (s, results[s.Graph.Nodes[^1].Id]);
+        return (s, results[s.Selected!.Value]);
     }
 
-    private static Literal Axis(AppState s) => Assert.IsType<Literal>(s.Graph.Nodes[^1].Arguments["axis"]);
+    private static string AxisText(AppState s) =>
+        PlaneArguments.Text(s.Graph, Registry, s.Selected, s.Graph[s.Selected!.Value].Arguments["axis"], nameBefore: true)!;
 
-    [Fact]
-    public async Task A_new_revolve_after_a_new_sketch_turns_it_about_an_axis_in_its_plane()
+    // The plane's own vertical as the axis is written: Y on XY and its offsets' own line, Z on XZ and YZ.
+    private static string Vertical(string plane) => plane switch
     {
-        var (s, result) = await AfterSketch(OffAxis, "op.revolve");
+        "XY" or "bottom" => "Y",
+        "XZ" or "YZ" => "Z",
+        "XY + 15" => "Y through (0 mm, 0 mm, 15 mm)",
+        "top" => "Y through (0 mm, 0 mm, 10 mm)",
+        _ => "Z", // at a slant: no standard axis is its vertical, and the default stands
+    };
 
-        // An ordinary standard axis the maker sees and can change: Y, the sketch's own up, which it is to one side of.
-        Assert.Equal(AxisValue.Named("Y"), Axis(s).Value);
+    [Theory]
+    [MemberData(nameof(Planes))]
+    public async Task A_new_revolve_turns_its_sketch_about_the_planes_own_vertical(string plane)
+    {
+        var (s, result) = await Revolved(plane, Beside);
+        Assert.Equal(Vertical(plane), AxisText(s));
+        if (plane == "slant")
+        {
+            // Z is at a slant to the plane: never quiet.
+            var made = Assert.IsType<PartValue>(result);
+            Assert.Equal(BuiltIn.AxisAtASlant, Assert.Single(made.Warnings).Code);
+            return;
+        }
+
         var part = Assert.IsType<PartValue>(result);
-        Assert.Equal(Math.PI * (20 * 20 - 10 * 10) * 10, part.Part.Volume, 3); // a ring, 10 to 20 out, 10 high
+        Assert.Equal(Ring, part.Part.Volume, 3);
         Assert.Empty(part.Warnings);
+
+        // Saved, the axis is in the file as it was given, so what the file means never rests on a default.
+        var saved = GraphFile.Read(GraphFile.Write(s.Graph));
+        Assert.Equal(Vertical(plane), PlaneArguments.Text(saved, Registry, s.Selected, saved[s.Selected!.Value].Arguments["axis"], nameBefore: true));
+    }
+
+    [Theory]
+    [MemberData(nameof(Planes))]
+    public async Task Touching_the_axis_is_fine_and_a_stray_point_changes_nothing(string plane)
+    {
+        if (plane == "slant")
+        {
+            return;
+        }
+
+        var (s, touching) = await Revolved(plane, Touching);
+        Assert.Equal(Disc, Assert.IsType<PartValue>(touching).Part.Volume, 3);
+        var (t, stray) = await Revolved(plane, WithStrayPoint);
+        Assert.Equal(Vertical(plane), AxisText(t));
+        Assert.Equal(Ring, Assert.IsType<PartValue>(stray).Part.Volume, 3);
+        Assert.Equal(AxisText(s), AxisText(t));
+    }
+
+    [Theory]
+    [MemberData(nameof(Planes))]
+    public async Task A_sketch_across_the_axis_is_said_before_kerf_is_asked(string plane)
+    {
+        if (plane == "slant")
+        {
+            return;
+        }
+
+        foreach (var drawing in new[] { AcrossY, AcrossBoth })
+        {
+            var (s, result) = await Revolved(plane, drawing);
+            Assert.Equal(Vertical(plane), AxisText(s)); // never another axis, quietly
+            var error = Assert.IsType<ErrorValue>(result);
+            Assert.Equal(BuiltIn.AxisCrosses, error.Code);
+            Assert.StartsWith("The sketch crosses the Axis, ", error.Message, StringComparison.Ordinal);
+            Assert.EndsWith(": a shape can only be turned about an axis it lies to one side of.", error.Message, StringComparison.Ordinal);
+            Assert.StartsWith("Move the sketch to one side of the axis (touching it is fine), or choose another Axis", error.Try, StringComparison.Ordinal);
+        }
+
+        // On XY, across Y alone: X is offered, by name, and not taken.
+        if (plane == "XY")
+        {
+            var (_, across) = await Revolved(plane, AcrossY);
+            Assert.Contains(": X, which lies in the sketch's plane", Assert.IsType<ErrorValue>(across).Try, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
-    public async Task A_sketch_across_Y_is_turned_about_X()
+    public async Task Square_to_the_plane_names_it_only_as_the_inspector_does()
     {
-        // Across Y, but above X: X is the axis it lies to one side of.
-        var across = OffAxis.Replace("(10, ", "(-5, ", StringComparison.Ordinal).Replace("(20, ", "(5, ", StringComparison.Ordinal);
-        var (s, result) = await AfterSketch(across, "op.revolve");
-        Assert.Equal(AxisValue.Named("X"), Axis(s).Value);
-        Assert.Equal(Math.PI * (15 * 15 - 5 * 5) * 10, Assert.IsType<PartValue>(result).Part.Volume, 3);
-    }
-
-    [Fact]
-    public async Task A_sketch_across_both_keeps_the_default_and_says_which_axis_to_choose()
-    {
-        // Across X and Y: no standard axis it is to one side of, so none is guessed; the node says what it needs.
-        var both = OffAxis.Replace("(10, ", "(-5, ", StringComparison.Ordinal).Replace("(20, ", "(5, ", StringComparison.Ordinal)
-                          .Replace(", 5)", ", -5)", StringComparison.Ordinal).Replace(", 15)", ", 5)", StringComparison.Ordinal);
-        var (s, result) = await AfterSketch(both, "op.revolve");
-        Assert.Equal(AxisValue.Named("Z"), Axis(s).Value);
-        var error = Assert.IsType<ErrorValue>(result);
+        // A sketch on a box's bottom face, its axis set to Z: the plane is the face's, which has no name of its own.
+        var (s, _) = await Revolved("bottom", Beside);
+        s = Commands.SetArgument(s, s.Selected!.Value, "axis", new Literal(AxisValue.Named("Z")!));
+        var error = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken))[s.Selected!.Value]);
         Assert.Equal(BuiltIn.NoVolume, error.Code);
-        Assert.Equal("The Axis, Z, is square to the sketch's plane, XY, so turning the sketch about it makes no solid.", error.Message);
-        Assert.StartsWith("Choose the axis to turn round in the inspector: Y or X", error.Try, StringComparison.Ordinal);
+        Assert.Equal("The Axis, Z, is square to the sketch's plane, so turning the sketch about it makes no solid.", error.Message);
+        Assert.DoesNotContain("a plane through", error.Try, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task A_new_revolve_after_an_empty_sketch_starts_in_its_plane_too()
+    public async Task A_new_revolve_after_an_empty_sketch_starts_on_its_vertical_too()
     {
-        // Nothing drawn yet: the sketch's own up, so that once it is drawn the revolve works; for now it says to draw.
-        var (s, result) = await AfterSketch(null, "op.revolve");
-        Assert.Equal(AxisValue.Named("Y"), Axis(s).Value);
+        var (s, result) = await Revolved("XY", null);
+        Assert.Equal("Y", AxisText(s));
         Assert.Equal("swarf.no-faces", Assert.IsType<ErrorValue>(result).Code);
     }
 
@@ -100,7 +204,7 @@ public sealed class NewAfterSketchTests
     public void Where_the_sketch_isnt_known_yet_the_default_stands()
     {
         var s = Commands.AddNode(Commands.AddNode(AppState.Empty, Registry, Flow.Sketch), Registry, "op.revolve");
-        Assert.Equal(AxisValue.Named("Z"), Axis(s).Value);
+        Assert.Equal(new Literal(AxisValue.Named("Z")!), s.Graph.Nodes[^1].Arguments["axis"]);
     }
 
     [Theory]
