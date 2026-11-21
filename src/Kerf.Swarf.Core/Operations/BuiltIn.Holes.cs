@@ -166,7 +166,7 @@ public static partial class BuiltIn
             return refused;
         }
 
-        var (noShoulder, thinShoulder) = kind == "plain" ? (null, null) : Shoulders(target, locations!, kind, size);
+        var (noShoulder, seated) = kind == "plain" ? (null, []) : Shoulders(target, locations!, kind, size);
         if (noShoulder is not null)
         {
             return noShoulder;
@@ -192,9 +192,9 @@ public static partial class BuiltIn
             return result;
         }
 
-        if (thinShoulder is not null)
+        if (seated.Count > 0)
         {
-            result = result with { Warnings = [.. result.Warnings, thinShoulder] };
+            result = result with { Warnings = [.. result.Warnings, .. seated] };
         }
 
         if (CutsBehind(target, hole, locations!, points) is { } behind)
@@ -322,55 +322,82 @@ public static partial class BuiltIn
     public const double LeastShoulder = 1;
 
     /// <summary>
-    /// Whether each counterbore or countersink leaves the target a shoulder under the screw's head (the soak, 21 November
-    /// 2026: an M5 counterbore, 5.4 mm deep, in a plate made 4 mm thick cut right through and left four plain holes as wide
-    /// as the head, said nowhere). The seat ends at the counterbore's depth, or where the countersink's cone narrows to the
-    /// hole; under it, half way between the hole and the head, the target is probed at eight points round the hole, just
-    /// below the seat and <see cref="LeastShoulder"/> below it. A hole with no material just below its seat anywhere round
-    /// it has no shoulder: the node's error, as for a table's size as for a custom one, through or blind. Less than the
-    /// least anywhere round it (thin, or the seat breaking out of a side) is a warning. Probing points costs far less than
-    /// a Boolean; the hole's own cut can't tell, as through it the shoulder is simply missing.
+    /// Whether each counterbore or countersink sits on the target, and leaves it a shoulder under the screw's head (the
+    /// soak, 21 November 2026: an M5 counterbore, 5.4 mm deep, in a plate made 4 mm thick cut right through and left four
+    /// plain holes as wide as the head, said nowhere). Points are probed, not Booleaned, round each hole at 16 angles.
+    /// <list type="bullet">
+    /// <item>At the head's own radius, just under the face the hole starts on: any probe there off the target is a head
+    /// that reaches past its side (<see cref="HolePastSide"/>), by 1 mm as by 5. That is its own warning, in its own
+    /// words, and never told to make the part thicker (the review: it was read as a thin shoulder).</item>
+    /// <item>Under the seat, which ends at the counterbore's depth or where the countersink's cone narrows to the hole, at
+    /// half way between the hole and the head, only at the angles where the seat is over the part: just below it, half
+    /// <see cref="LeastShoulder"/> below it, and the least below it. No material just below the seat at any of those
+    /// angles is no shoulder, the node's error (<c>swarf.hole-size</c>), for a table's size as for a custom one, through or
+    /// blind; any of them empty is a thin one, a warning (<see cref="HoleShoulder"/>).</item>
+    /// </list>
+    /// What it can't see: a gap narrower than the 22.5° between two probes, or thinner than the half millimetre between two
+    /// depths, and anything under the seat nearer the hole or the head than half way (C22).
     /// </summary>
-    private static (ErrorValue? None, Notice? Thin) Shoulders(Part target, IReadOnlyList<Location> locations, string kind, HoleSizing size)
+    private static (ErrorValue? None, List<Notice> Said) Shoulders(Part target, IReadOnlyList<Location> locations, string kind, HoleSizing size)
     {
         var bored = kind == "counterbored";
         var seat = bored ? size.BoreDepth : (size.HeadRadius - size.Radius) / Math.Tan(size.Angle / 2 * Math.PI / 180);
         var radius = (size.Radius + size.HeadRadius) / 2;
-        const int round = 8;
+        const int round = 16;
+        const double hair = 1e-3;
+        double[] depths = [seat + hair, seat + LeastShoulder / 2, seat + LeastShoulder];
         var none = new List<int>();
         var thin = new List<int>();
+        var past = new List<int>();
         var everywhere = true;
         for (var n = 0; n < locations.Count; n++)
         {
             var frame = new Plane(locations[n]);
-            bool Material(double angle, double depth) =>
-                target.IsInside(frame.Origin + frame.XDir * (radius * Math.Cos(angle)) + frame.YDir * (radius * Math.Sin(angle)) - frame.ZDir * depth);
+            bool Material(double angle, double r, double depth) =>
+                target.IsInside(frame.Origin + frame.XDir * (r * Math.Cos(angle)) + frame.YDir * (r * Math.Sin(angle)) - frame.ZDir * depth);
+            var over = 0;
             var under = 0;
             var enough = 0;
+            var outside = false;
             for (var k = 0; k < round; k++)
             {
                 var angle = 2 * Math.PI * k / round;
-                if (Material(angle, seat + 1e-3))
+                outside |= !Material(angle, size.HeadRadius, hair);
+                if (!Material(angle, radius, hair))
+                {
+                    continue; // the seat isn't over the part here: what is under it is no shoulder's business
+                }
+
+                over++;
+                if (Material(angle, radius, depths[0]))
                 {
                     under++;
-                    enough += Material(angle, seat + LeastShoulder) ? 1 : 0;
+                    enough += depths.Skip(1).All(d => Material(angle, radius, d)) ? 1 : 0;
                 }
             }
 
-            if (under == 0)
+            if (outside)
+            {
+                past.Add(n + 1);
+            }
+
+            if (over > 0 && under == 0)
             {
                 none.Add(n + 1);
             }
-            else if (enough < round)
+            else if (enough < over)
             {
                 thin.Add(n + 1);
-                everywhere &= enough == 0;
+                everywhere &= enough == 0 && over == round;
             }
         }
 
+        // A figure a maker is told to give is rounded the way that is always accepted when typed: a least one up, so the
+        // thickness advised never warns again (the review: 4.25 mm advised for #4-40's 3.2512 mm seat warned).
         string F(double x) => NumberValue.Format(Math.Round(x, 2));
+        string Up(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 100, 6)) / 100);
         var what = bored ? $"counterbore is {F(seat)} mm deep" : $"countersink is {F(seat)} mm deep to where it narrows to the hole";
-        var thicker = $"make the target at least {F(seat + LeastShoulder)} mm thick there";
+        var thicker = $"make the target at least {Up(seat + LeastShoulder)} mm thick there";
         var lower = bored ? "; or choose Size Custom and a shallower Counterbore depth, for a screw with a lower head" : "";
         if (none.Count > 0)
         {
@@ -380,20 +407,70 @@ public static partial class BuiltIn
                 $"{(bored ? "a plain hole as wide as the head, not the one asked for" : "wider on the far side than the hole asked for")}.")
             {
                 Try = $"To keep the {(bored ? "counterbore" : "countersink")}, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
-            }, null);
+            }, []);
         }
 
-        return thin.Count == 0 ? (null, null) : (null, new Notice(HoleShoulder,
-            $"{Capital(Numbered("hole", thin))} leave{(thin.Count == 1 ? "s" : "")} less than {F(LeastShoulder)} mm of the target under " +
-            $"{(everywhere ? "" : "part of ")}the screw's head, as the {what}: a shoulder that thin may break when the screw is tightened.")
+        var said = new List<Notice>();
+        if (past.Count > 0)
         {
-            Try = $"If the screw must hold, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
-        });
+            var one = past.Count == 1;
+            var seatName = bored ? "counterbore" : "countersink";
+            said.Add(new Notice(HolePastSide,
+                $"The {seatName}{(one ? "" : "s")} of {Numbered("hole", past)} reach{(one ? "es" : "")} past the side of the target: the screw's head, " +
+                $"{F(2 * size.HeadRadius)} mm across, would overhang its edge{(one ? "" : " at each")}.")
+            {
+                Try = $"Move the hole in, so that its centre is at least {Up(size.HeadRadius)} mm from every edge of the face; or choose a smaller Size; " +
+                      "or choose Kind Plain.",
+            });
+        }
+
+        if (thin.Count > 0)
+        {
+            said.Add(new Notice(HoleShoulder,
+                $"{Capital(Numbered("hole", thin))} leave{(thin.Count == 1 ? "s" : "")} less than {F(LeastShoulder)} mm of the target under " +
+                $"{(everywhere ? "" : "part of ")}the screw's head, as the {what}: a shoulder that thin may break when the screw is tightened.")
+            {
+                Try = $"If the screw must hold, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
+            });
+        }
+
+        return (null, said);
     }
 
-    // "hole 2", "holes 1, 2 and 4": numbered from 1, as the maker counts them.
+    /// <summary>The warning of a counterbore or a countersink whose head reaches past the side of the target.</summary>
+    public const string HolePastSide = "swarf.hole-past-side";
+
+    // "hole 2", "holes 1, 2 and 4", "holes 1 to 4": numbered from 1, as the maker counts them (and as Point n is), with
+    // three or more in a row given as a range, so a long list stays readable.
     private static string Numbered(string noun, IReadOnlyList<int> numbers) =>
-        numbers.Count == 1 ? $"{noun} {numbers[0]}" : $"{noun}s {string.Join(", ", numbers.Take(numbers.Count - 1))} and {numbers[^1]}";
+        numbers.Count == 1 ? $"{noun} {numbers[0]}" : $"{noun}s {Ranges(numbers)}";
+
+    /// <summary>Numbers in words, three or more in a row as a range: "2, 3 and 6"; "1 to 4"; "1, 3 to 7 and 9".</summary>
+    internal static string Ranges(IReadOnlyList<int> numbers)
+    {
+        var parts = new List<string>();
+        for (var i = 0; i < numbers.Count;)
+        {
+            var j = i;
+            while (j + 1 < numbers.Count && numbers[j + 1] == numbers[j] + 1)
+            {
+                j++;
+            }
+
+            if (j - i >= 2)
+            {
+                parts.Add($"{numbers[i]} to {numbers[j]}");
+            }
+            else
+            {
+                parts.AddRange(numbers.Skip(i).Take(j - i + 1).Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+
+            i = j + 1;
+        }
+
+        return parts.Count == 1 ? parts[0] : $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}";
+    }
 
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 

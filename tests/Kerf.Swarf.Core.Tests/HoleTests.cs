@@ -349,6 +349,84 @@ public sealed class HoleTests
         Assert.Equal("swarf.hole-size", Assert.IsType<ErrorValue>(await Last(One(Math.Max(seat - 0.5, seat / 2)))).Code);
     }
 
+    [Theory]
+    [MemberData(nameof(EveryRow))]
+    public async Task The_thickness_an_error_advises_is_accepted_when_typed(string size, string kind)
+    {
+        // A least figure in words is rounded up (the review: #4-40's seat is 3.2512 mm, and 4.25 mm, rounded down, was
+        // advised and warned when typed). For every row: the advice of a plate too thin, typed, drills quietly.
+        Node[] One(double thickness)
+        {
+            var plate = Box(60, 60, thickness);
+            var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+            return [plate, Sketch("point a (0, 0)\nfix a"), placed,
+                    Node("op.hole", ("at", Up), ("target", Ref(plate)), ("kind", Choice(kind)), ("size", Choice(size)))];
+        }
+
+        var error = Assert.IsType<ErrorValue>(await Last(One(1)));
+        var advised = System.Text.RegularExpressions.Regex.Match(error.Try!, @"at least ([0-9.]+) mm thick");
+        Assert.True(advised.Success, error.Try);
+        var typed = double.Parse(advised.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Empty(Assert.IsType<PartValue>(await Last(One(typed))).Warnings);
+    }
+
+    /// <summary>One M5 counterbored hole, or several, on the top of a plate of this size, 8 mm thick.</summary>
+    private static Node[] Bored(double length, double width, string points)
+    {
+        var plate = Box(length, width, 8);
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+        return [plate, Sketch(points), placed,
+                Node("op.hole", ("at", Up), ("target", Ref(plate)), ("kind", Choice("counterbored")), ("size", Choice("M5")))];
+    }
+
+    private const string FourHoles = "point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d";
+
+    [Theory]
+    // The guide's screw holes with the plate 15 wide (holes at y = ±7, the edge at 7.5, M5's head 10 across): the head
+    // overhangs by 4.5 mm; 48 long, it overhangs the ends by 1 mm. A rib 8 wide, and a hole near a corner.
+    [InlineData(60, 15, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm across, would overhang its edge at each.")]
+    [InlineData(48, 30, FourHoles, "The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm across, would overhang its edge at each.")]
+    [InlineData(60, 8, "point a (0, 0)\nfix a", "The counterbore of hole 1 reaches past the side of the target: the screw's head, 10 mm across, would overhang its edge.")]
+    [InlineData(40, 40, "point a (17, 17)\nfix a", "The counterbore of hole 1 reaches past the side of the target: the screw's head, 10 mm across, would overhang its edge.")]
+    public async Task A_head_that_reaches_past_the_side_is_said_as_that_and_never_told_to_thicken_the_part(double length, double width, string points, string expected)
+    {
+        // The plate is 8 thick, and the seat 5.4 deep: the shoulder is whole wherever the seat is over the part.
+        var value = await Last(Bored(length, width, points));
+        var warning = Assert.Single(Assert.IsType<PartValue>(value).Warnings);
+        Assert.Equal(BuiltIn.HolePastSide, warning.Code);
+        Assert.Equal(expected, warning.Message);
+        Assert.Equal("Move the hole in, so that its centre is at least 5 mm from every edge of the face; or choose a smaller Size; or choose Kind Plain.", warning.Try);
+        Assert.DoesNotContain("thick", warning.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_narrow_slot_or_a_thin_void_under_the_seat_is_seen()
+    {
+        // An M5 counterbore in a 60 × 60 × 8 plate (z from -4 to 4): the seat is at z = -1.4, 2.6 mm of plate under it.
+        // A slot 1 mm wide from the bottom up to 0.2 mm under the seat, at 22.5° (between two of the eight probes there
+        // were); and a void 0.5 mm high, 0.25 mm under the seat, round the hole (between the two depths there were).
+        async Task<Value> With(params Node[] cutter)
+        {
+            var plate = Box(60, 60, 8);
+            var cut = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(cutter[^1])));
+            var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+            return await Last([plate, .. cutter, cut, Sketch("point a (0, 0)\nfix a"), placed,
+                               Node("op.hole", ("at", Up), ("target", Ref(cut)), ("kind", Choice("counterbored")), ("size", Choice("M5")))]);
+        }
+
+        var bar = Box(10, 1, 2.4);
+        var under = Node("op.move", ("shape", Up), ("by", Vector(5, 0, -2.8)));
+        var slot = await With(bar, under, Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(22.5))));
+        Assert.Equal(BuiltIn.HoleShoulder, Assert.Single(Assert.IsType<PartValue>(slot).Warnings).Code);
+
+        var outer = Node("part.cylinder", ("diameter", Mm(9.5)), ("height", Mm(0.5)), ("align", Choice("centre")));
+        var inner = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(2)), ("align", Choice("centre")));
+        var annulus = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)));
+        var low = Node("op.move", ("shape", Up), ("by", Vector(0, 0, -1.9)));
+        var hollow = await With(outer, inner, annulus, low);
+        Assert.Equal(BuiltIn.HoleShoulder, Assert.Single(Assert.IsType<PartValue>(hollow).Warnings).Code);
+    }
+
     // ----- Choices driven by a Choice node (D15)
 
     [Fact]

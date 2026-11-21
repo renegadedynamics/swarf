@@ -2985,10 +2985,22 @@ wrong after a change of size is loud.**
   screw with a lower head, a smaller Size, or Kind Plain. Less than **1 mm** under the head (`BuiltIn.LeastShoulder`),
   anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but may not hold: a millimetre is
   four or five layers of a print, and about the least a plastic shoulder takes tightening on. Told by probing the target
-  at eight points round each hole, half way between the hole and the head, just under the seat and a millimetre under
-  it: points, not a Boolean. The soak found it: the guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm
-  holes, said nowhere. Every row of Swarf's table, counterbored and countersunk, is tested on plates thin enough for each
-  case.
+  at sixteen points round each hole, half way between the hole and the head, just under the seat, half a millimetre
+  and a millimetre under it, only where the seat is over the part: points, not a Boolean. The soak found it: the
+  guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm holes, said nowhere. Every row of Swarf's table,
+  counterbored and countersunk, is tested on plates thin enough for each case.
+  - *Changed after the review:* **a head that reaches past the side of the target is its own warning**,
+    `swarf.hole-past-side` ("The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm
+    across, would overhang its edge at each."; move the hole in, at least the head's radius from every edge, a smaller
+    Size, or Kind Plain), told by probing at the head's own radius just under the face the hole starts on, for an
+    overhang of 1 mm as of 5; it never tells the maker to thicken the part, and what is under a seat off the part is no
+    shoulder's business. (It read as a thin shoulder, and advised the thickness the plate already had.)
+  - **A figure a message advises is rounded the way that is always accepted when typed**: a least one up, a most one
+    down. (4.25 mm, advised for #4-40's 3.2512 mm counterbore and a millimetre, warned when typed; ten of the table's 36
+    rows and kinds did so.) Tested by typing the advised thickness for every row, counterbored and countersunk.
+  - **What the probes can't see** (recorded, *known*): a gap under the seat narrower than the 22.5° between two probes
+    at half way, or thinner than the half millimetre between two depths; anything under the seat nearer the hole or
+    the head than half way; and a head reaching past the side between two of the sixteen probes at its rim.
 - **Every way a combining step can do nothing is said once, by its verb's code**, whether the step is a Join, Cut or
   Intersect node, a feature's Result, a Mirror or a pattern, or a Hole; for the whole step, for an item of a list of
   tools (numbered as the list is, from 0), and for some of a pattern's count (numbered as the maker counts them, the
