@@ -191,12 +191,12 @@ internal static class Tutorials
         page.States("the bar above the view says " + Choose.Prompt(s.Graph, Registry, s.Choosing!).TrimEnd('.'));
         // The boss's top rim clicked: of the top edges, the longest (the bore's mouth is the other).
         var rim = SelectorSearch.Selected(cutPart, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last().GroupBy(ShapeKey.Length).Last()"));
-        s = Choose.Click(s, Assert.Single(Edges(cut.Id, rim)));
-        // The rule the picks make, found as the view finds it, and kept: the outer edges of the top faces, so not the
-        // bore's mouth, which the top edges would round too.
+        // The rule the picks make, found with the click on the shape the view shows, and kept: the outer edges of the top
+        // faces, so not the bore's mouth, which the top edges would round too.
+        s = Choose.Click(s, Assert.Single(Edges(cut.Id, rim)), cutPart);
         var found = SelectorSearch.Suggest(cutPart, Selects.Edges, rim);
         Assert.Equal("outer edges of the top faces", Selectors.Describe(found[0], Selects.Edges));
-        s = Choose.Rule(s, s.Picked, found[0], Selectors.Picked(cutPart, Selects.Edges, found[0]), found);
+        Assert.Equal(found[0], s.Choosing!.Rule);
         page.States("a rule, the " + Selectors.Describe(s.Choosing!.Rule, Selects.Edges) + ", which still finds the rim");
         s = Choose.Finish(s);
         Assert.Null(s.Choosing);

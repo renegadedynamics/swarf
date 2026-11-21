@@ -240,9 +240,7 @@ public sealed partial class MainView
     {
         try
         {
-            // Settled first: a rule still being found for picks in the view is found and kept, so what is written is
-            // what the graph holds with it (D7).
-            var s = Store.Settled();
+            var s = Store.State;
             var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
@@ -266,7 +264,6 @@ public sealed partial class MainView
     {
         try
         {
-            Store.Settled(); // as for a save: what is written is the graph with any rule still being found in
             await Store.Idle;
             var s = Store.State;
             // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
@@ -313,7 +310,7 @@ public sealed partial class MainView
     {
         try
         {
-            var s = Store.Settled(); // as for a save
+            var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
             var code = CSharpExport.Export(s.Graph, className, Store.Registry);

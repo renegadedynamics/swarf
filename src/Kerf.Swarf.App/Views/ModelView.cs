@@ -343,11 +343,10 @@ public sealed partial class ModelView : UserControl
         {
             if (_store.State.Choosing is not null)
             {
-                // With the shape the click was on: the rule is found on what was clicked, even before the graph's
-                // evaluation has given the selector its shape (a click straight after adding the node), and so can be
-                // found on the spot whenever the store needs it (Choose.Settle).
+                // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
+                // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
                 var on = pick.Top?.Element is { } clicked ? ShapeClicked(clicked) : null;
-                _store.Dispatch(s => Choose.Click(s, pick.Top?.Element, on));
+                _store.Dispatch(s => Choose.Click(s, pick.Top?.Element, on, _store.Search));
                 return;
             }
 
@@ -370,7 +369,7 @@ public sealed partial class ModelView : UserControl
             if (_store.State.Choosing is not null)
             {
                 var on = box.Count > 0 ? ShapeClicked(box.First()) : null;
-                _store.Dispatch(s => Choose.Box(s, box, on));
+                _store.Dispatch(s => Choose.Box(s, box, on, _store.Search));
             }
             else if (_shown is not { IsWhole: true })
             {

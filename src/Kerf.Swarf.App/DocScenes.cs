@@ -241,18 +241,13 @@ public static class DocScenes
         ["choosing-edges"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
-            v.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, v.Store.Registry, "op.fillet"), v.Store.Registry));
+            v.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, v.Store.Registry, "op.fillet"), v.Store.Registry, v.Store.Search));
             await Settled(v);
             var box = v.Store.State.Graph.Nodes[0];
             var part = ((PartValue)v.Store.State.ResultOf(box.Id)!).Part;
             foreach (var edge in SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()")))
             {
-                v.Store.Dispatch(s => Choose.Click(s, new ElementRef(box.Id.Value, ElementKind.Edge, edge)));
-            }
-
-            for (var i = 0; i < 100 && Choose.Pending(v.Store.State); i++)
-            {
-                await Task.Delay(50); // the rule the picks make is found off the UI thread
+                v.Store.Dispatch(s => Choose.Click(s, new ElementRef(box.Id.Value, ElementKind.Edge, edge), search: v.Store.Search));
             }
 
             await Settled(v);

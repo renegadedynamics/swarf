@@ -75,81 +75,22 @@ public sealed class AppStore
     public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
 
     /// <summary>
-    /// The search for a choice's rule when it is found on the spot (<see cref="Settled"/>): <see cref="Core.Selection.SelectorSearch.Suggest"/>,
-    /// but for a test of what happens when it fails.
+    /// The search for the rule a choice's picks make in the view, found at the pick itself (<see cref="Choose.Click"/>):
+    /// <see cref="Core.Selection.SelectorSearch.Suggest"/>, but for a test that makes it fail or gives an answer of its own.
+    /// Every way of picking in the app passes this one.
     /// </summary>
-    public Func<Kerf.Modeling.ModelShape, Core.Selection.Selects, int[], IReadOnlyList<Core.Selection.SelectorSteps>> Search { get; init; } =
-        (part, selects, picks) => Core.Selection.SelectorSearch.Suggest(part, selects, picks);
-
-    /// <summary>
-    /// Settles a choice in the view whose rule is still being found (D7; <see cref="Choose.Settle"/>): the rule found
-    /// here and now and kept as the choice's step, a change of its own, through the same checks as any. Every command
-    /// but the choice's own does this first, by itself (<see cref="Dispatch"/>); a caller about to act on the document
-    /// outside the store (writing it to a file) calls it before reading the state, so that what it writes is what the
-    /// graph holds once the rule is in. Nothing happens where no rule is being found.
-    /// </summary>
-    /// <returns>The state, settled.</returns>
-    public AppState Settled()
-    {
-        Settle();
-        return State;
-    }
-
-    // The choice settled, as a change of its own. Should the store not take the rule found (it refused the change, or met
-    // a fault writing it, and said so), the picks are kept by number, saying why, so that nothing is left to arrive later.
-    private SwarfFault? Settle()
-    {
-        if (!Choose.Pending(State))
-        {
-            return null;
-        }
-
-        var fault = Dispatch(s => Choose.Settle(s, Search), results: false, settling: true);
-        if (Choose.Pending(State))
-        {
-            var picks = State.Picked;
-            fault ??= Dispatch(s => Choose.Failed(s, picks, "the rule found couldn't be written into the node"), results: false, settling: true);
-        }
-
-        return fault;
-    }
+    public Choose.Search Search { get; init; } = Choose.Suggest;
 
     // A fault is worded by what was being done: the store's own putting of results in the state is said as results, and
     // every other dispatch as the change it is, even one made from a handler of that work's Changed (a real edit).
-    private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results, bool settling = false)
+    private SwarfFault? Dispatch(Func<AppState, AppState> command, bool results)
     {
         var before = State;
         AppState after;
         try
         {
             // Everything that can be worked out before the state changes is, so that a throw anywhere in it changes nothing.
-            after = Commands.Reveal(command(before));
-        }
-        catch (Exception e) when (Catches(e))
-        {
-            return Fault(e, results ? FaultDuring.Results : FaultDuring.Command);
-        }
-
-        // A choice in the view whose rule is still being found is settled before anything but its own business happens
-        // (D7): the rule found on the spot and kept, a change of its own; then the command runs on that, as if the rule
-        // had been in all along. Never in place of the command, and never refusing it.
-        if (!results && !settling && Choose.Pending(before) && !Choose.Own(before, after))
-        {
-            Settle();
-            before = State;
-            try
-            {
-                after = Commands.Reveal(command(before));
-            }
-            catch (Exception e) when (Catches(e))
-            {
-                return Fault(e, FaultDuring.Command);
-            }
-        }
-
-        try
-        {
-            if (Next(before, after) is not { } next)
+            if (Next(before, command) is not { } next)
             {
                 return null;
             }
@@ -209,11 +150,12 @@ public sealed class AppStore
         return fault;
     }
 
-    // The next state, and nothing else changed: null if the command changes nothing (or the edit is refused). Whatever
-    // the command, the selected node stays in sight: a node selected inside a collapsed block, or moved into one, expands
-    // what holds it (C8, folding; Commands.Reveal, done by the caller).
-    private AppState? Next(AppState before, AppState after)
+    // The next state, and nothing else changed: null if the command changes nothing (or the edit is refused).
+    private AppState? Next(AppState before, Func<AppState, AppState> command)
     {
+        // Whatever the command, the selected node stays in sight: a node selected inside a collapsed block, or moved
+        // into one, expands what holds it (C8, folding).
+        var after = Commands.Reveal(command(before));
         if (ReferenceEquals(before, after))
         {
             return null;
@@ -875,9 +817,11 @@ public sealed class AppStore
     private static bool Edited(AppState before, AppState after) =>
         !ReferenceEquals(before.Graph, after.Graph) &&
         ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
+         // A node added with picks made before it, their rule found as it is added (Choose.Added), is two steps in one
+         // command: the add's, then the choice's.
+         (after.History.Undo.Count > 1 && ReferenceEquals(after.History.Undo[^2].Graph, before.Graph)) ||
          // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
-         // (Choose.Rule): an edit all the same. A choice settled before a command is a change of its own, checked so,
-         // and the command after it another.
+         // (Choose.Rule): an edit all the same.
          (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)));
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,

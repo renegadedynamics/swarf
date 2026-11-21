@@ -189,17 +189,15 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task Restoring_a_copy_while_a_rule_for_picks_is_being_found_finds_it_first_then_restores_the_copy_whole()
+    public async Task Restoring_a_copy_straight_after_a_pick_asks_first_then_restores_the_copy_whole()
     {
         var crashed = Run();
         crashed.Write(crashed.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
         crashed.Dispose();
 
-        // A box, and a fillet choosing its edges: one picked, its rule found in the background by a search that never
-        // answers, so it is still being found when the copy is restored (D7).
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick (D7).
         var (_, view, _) = Open();
         view.UseRecovery(Run(), new ManualTimer());
-        view.Model.Choosing.Finder.Suggest = (_, _, _) => new TaskCompletionSource<IReadOnlyList<Core.Selection.SelectorSteps>>().Task;
         var registry = view.Store.Registry;
         AddBox(view);
         await Idle(view);
@@ -207,24 +205,22 @@ public sealed class SafetyNetTests : IDisposable
         await Idle(view);
         var box = view.Store.State.Graph.Nodes[0].Id;
         var fillet = view.Store.State.Choosing!.Node;
-        view.Store.Dispatch(s => Choose.Click(s, new Scene.ElementRef(box.Value, Scene.ElementKind.Edge, 0)));
-        Assert.True(Choose.Pending(view.Store.State));
+        view.Store.Dispatch(s => Choose.Click(s, new Scene.ElementRef(box.Value, Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        await Idle(view);
         var document = view.Store.State.Document;
         var seen = new List<AppState>();
         view.Store.Changed += (_, after) => seen.Add(after);
 
-        // Restore asks first (the picks are an unsaved change), then the copy comes in whole.
+        // Restore asks first (the pick changed the graph), then the copy comes in whole.
         Click(Find<Button>(view, "RecoveryRestore"));
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(seen);
         Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
         Dispatcher.UIThread.RunJobs();
 
-        // The picks' rule found and kept in the document as it was, first; then the copy, kept under its own key.
-        var settled = seen[0];
-        Assert.Same(document, settled.Document);
-        Assert.False(Choose.Pending(settled));
-        Assert.NotNull(Assert.IsType<Core.Graphs.Selector>(settled.Graph[fillet].Arguments["edges"]).Steps);
+        // The copy, straight away, kept under its own key: nothing of the choice came first.
+        Assert.NotSame(document, seen[0].Document);
         var s = view.Store.State;
         Assert.NotSame(document, s.Document);
         Assert.Null(s.Choosing);

@@ -18,9 +18,8 @@ namespace Kerf.Swarf.App.Views;
 /// in a line, in the operation's own words; how many are picked and the rule they make, in the maker's words, with the
 /// other rules they could be to choose from; a warning where only their numbers fit; the node's own failure with the
 /// picks so far; why a click was refused; a fault in finding the rule; and Done and Cancel, with their keys. The rule
-/// is found by <see cref="RuleFinder"/> (off the UI thread) and written into the selector as it is shown, so what is
-/// kept is always the rule on screen; one still being found when the maker does anything else is found on the spot
-/// first, by the store (D7), so Done never waits.
+/// is found with each pick and written into the selector by the same command (<see cref="Choose.Click"/>), so what is
+/// kept is always the rule on screen.
 /// A thing of its own, beside sketch mode's bar: its own entry and exit, and the view's clicks are its only while it
 /// shows.
 /// </summary>
@@ -40,7 +39,6 @@ public sealed class ChoosingBar : UserControl
     public ChoosingBar(AppStore store)
     {
         _store = store;
-        Finder = new RuleFinder(store);
         Name = "ChoosingBar";
         IsVisible = false;
         _prompt = Ui.Text("", Tokens.TextBody, weight: FontWeight.SemiBold);
@@ -95,9 +93,6 @@ public sealed class ChoosingBar : UserControl
         Update();
     }
 
-    /// <summary>What finds the rule the picks make, for the choice under way.</summary>
-    public RuleFinder Finder { get; }
-
     private static string Keys => $"{Ui.Keys("Enter")} keeps the rule · {Ui.Keys("Esc")} puts it back as it was · or choose a rule in the inspector";
 
     private static (StackPanel Panel, TextBlock Text) Note(string icon, string colour, string name)
@@ -138,16 +133,14 @@ public sealed class ChoosingBar : UserControl
         _prompt.Text = Choose.Prompt(graph, _store.Registry, c);
         var parameter = c.Parameter is { } name && graph.Find(c.Node) is { } place ? Commands.OperationOf(graph, _store.Registry, place.Node.Operation)?.Parameter(name) : null;
         var count = s.Picked.Count;
-        var pending = Choose.Pending(s);
         var picks = $"{count} {(count == 1 ? one : what)} picked";
         _picked.Text = count == 0
             ? $"Nothing picked yet{(parameter?.NothingChosen is { } nothing ? $": {nothing}" : $", so no {what} are chosen")}. Each click picks one; a click on one picked takes it away."
-            : pending ? $"{picks}. Finding the rule they make…"
             : c.Rule is { IsNumbered: true } ? $"{picks}, kept by number:"
             : $"{picks}, kept as the rule:";
 
         _rules.Children.Clear();
-        if (!pending && count > 0)
+        if (count > 0)
         {
             for (var i = 0; i < c.Offered.Count; i++)
             {
@@ -198,7 +191,7 @@ public sealed class ChoosingBar : UserControl
         }
 
         _rules.IsVisible = _rules.Children.Count > 0;
-        _warning.IsVisible = !pending && c.Rule is { IsNumbered: true };
+        _warning.IsVisible = c.Rule is { IsNumbered: true };
         _warningText.Text = $"No rule selects exactly these, so they are kept by number, and the node will warn: after a change above, the numbers can mean other {what}.";
         _said.IsVisible = c.Said is not null;
         _saidText.Text = c.Said ?? "";
@@ -211,7 +204,7 @@ public sealed class ChoosingBar : UserControl
 
         // The node's own failure with the picks so far (a radius too big for them), in its own words: what the picks
         // do is seen here, where they are made, not only in the graph.
-        var fails = count > 0 && !pending && s.ResultOf(c.Node) is ErrorValue { Code: not ErrorValue.NotRunCode } error ? error : null;
+        var fails = count > 0 && s.ResultOf(c.Node) is ErrorValue { Code: not ErrorValue.NotRunCode } error ? error : null;
         _failing.IsVisible = fails is not null;
         _failingText.Text = fails is null ? "" : $"{Capital(Telling.Name(graph, c.Node))} fails with these {what}: {fails.Message}{(fails.Try is { } t ? $" {t}" : "")}";
 

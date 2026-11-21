@@ -23,11 +23,8 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     /// made (<see cref="Choose.Rule"/>).</summary>
     public bool Changed { get; init; }
 
-    /// <summary>The picks <see cref="Rule"/> and <see cref="Offered"/> were found for. While it isn't the very set
-    /// picked now, a rule for the new picks is still being found (<see cref="Choose.Pending"/>).</summary>
-    public IReadOnlySet<ElementRef>? RuleFor { get; init; }
-
-    /// <summary>The rule the picks make, as the selector now holds it: null with nothing picked.</summary>
+    /// <summary>The rule the picks make, as the selector now holds it: null with nothing picked. Found with each pick,
+    /// as part of it, so it is always the rule for the picks as they are.</summary>
     public SelectorSteps? Rule { get; init; }
 
     /// <summary>Every rule that selects exactly the picks, simplest first (C14), the one chosen among them; or, where
@@ -45,7 +42,8 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     public IReadOnlySet<ElementRef> Began { get; init; } = new HashSet<ElementRef>();
 
     /// <summary>The shape the picks are on, as the view showed it when they were made: the rule is found on it, even
-    /// while the graph is worked out again after a change and the shape isn't known afresh yet.</summary>
+    /// while the graph is worked out again after a change, or straight after adding, when the shape isn't known afresh
+    /// yet.</summary>
     public ModelShape? On { get; init; }
 
     /// <summary>Finding the rule failed, unexpectedly (a fault in Swarf): what went wrong, for the bar to say; the picks
@@ -53,32 +51,19 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     public string? Fault { get; init; }
 }
 
-/// <summary>What the search found for a set of picks: every rule that selects exactly them, the one to keep first, with
-/// what it selects on the shape picked on; or, where the search failed (a fault in Swarf), the picks by number and what
-/// went wrong.</summary>
-public sealed record Found(IReadOnlyList<SelectorSteps> Offered, Expectation? Expect, string? Fault)
-{
-    /// <summary>The rule kept: the first offered.</summary>
-    public SelectorSteps Rule => Offered[0];
-}
-
 /// <summary>
 /// Choosing in the view (D7 of docs/format-4.md, V1 of its work): a node added with a selector that has no rule, or
 /// asked to by "Choose in the view", puts the view in picking for that selector. Each click on the shape the selector
-/// is of adds an edge or a face, or takes it away again; the rule that selects exactly the picks is found (by the view,
-/// off the UI thread: <see cref="SelectorSearch.Suggest"/>) and written into the selector at once, so the node's result
+/// is of adds an edge or a face, or takes it away again; the rule that selects exactly the picks is found there and
+/// then (<see cref="SelectorSearch.Suggest"/>) and written into the selector by the same command, so the node's result
 /// follows the choice, and shown beside the picks with the other rules they could be. Enter or Done keeps the rule;
 /// <see cref="Cancel"/> puts the selector back as choosing found it. All the choice's changes to the graph are one undo
 /// step. What is kept is always the rule the maker saw, and nothing picked is lost without a word.
 /// <para>
-/// <b>A rule still being found is found on the spot before anything else happens</b> (D7 of docs/format-4.md, settled
-/// 21 November 2026). The search runs in the background only so that a pick is shown at once and its rule a moment
-/// later. Before any command but the choice's own (<see cref="Own"/>: a pick, the rule arriving, Cancel), the store
-/// settles the choice (<see cref="Settle"/>): the same search, there and then, on the picks as they are, its answer
-/// kept as the background answer would have been, a transition of its own; then the command runs as if the rule had
-/// been in all along. So a choice only ever ends with the rule shown in the graph (or, with <see cref="Cancel"/>, the
-/// selector as choosing found it), and nothing about it arrives afterwards: an answer for picks already settled is
-/// stale, and let go (<see cref="Arrived"/>).
+/// <b>The rule is found at the pick itself</b> (D7 of docs/format-4.md, settled 21 November 2026): a pick and its rule
+/// are one command, so between two commands the graph holds exactly what the bar shows, and nothing about a choice is
+/// ever still to come. The search takes 3 to 25 ms on the largest examples; on a very large solid a pick takes as long
+/// as its search, which is known and accepted.
 /// </para>
 /// <para>
 /// <b>Who a click belongs to.</b> In sketch mode, the sketch's; otherwise, while choosing, the choice's
@@ -94,11 +79,6 @@ public sealed record Found(IReadOnlyList<SelectorSteps> Offered, Expectation? Ex
 public static class Choose
 {
     private static readonly IReadOnlySet<ElementRef> None = new HashSet<ElementRef>();
-
-    // The picks a Cancel lets go: none, but a set of their own, so that the store knows a choice was cancelled on
-    // purpose rather than left (whose rule would be found first). The two leave states otherwise alike when the
-    // selector shown is still as choosing found it, so nothing else can tell them apart.
-    private static readonly IReadOnlySet<ElementRef> LetGo = new HashSet<ElementRef>();
 
     /// <summary>
     /// The selector with no rule yet that a node would be chosen for in the view, with the input it is written in (null
@@ -168,13 +148,16 @@ public static class Choose
     /// Starts choosing in the view for a node's selector (<see cref="Unchosen"/>, or the one in
     /// <paramref name="parameter"/>, which may have a rule already), selecting the node. A selector with a rule begins
     /// with what it selects now as the picks; one with none, with the picks given that are on its shape and of its kind
-    /// (made before the node was added), and any others are named, with why they were left out. Nothing changes where
-    /// there is no such selector, where nothing can be picked (<see cref="CannotStart"/>), in sketch mode, or where a
-    /// rule's selection isn't worked out yet.
+    /// (made before the node was added), their rule found there and then, and any others are named, with why they were
+    /// left out. Nothing changes where there is no such selector, where nothing can be picked (<see cref="CannotStart"/>),
+    /// in sketch mode, or where a rule's selection isn't worked out yet.
     /// </summary>
     /// <param name="on">The shape the picks given were made on, as the view showed it: what their rule is found on until
     /// the graph's evaluation gives the selector its shape.</param>
-    public static AppState Start(AppState s, Registry registry, NodeId node, string? parameter = null, IReadOnlySet<ElementRef>? picked = null, ModelShape? on = null)
+    /// <param name="search">The search for the picks' rule (<see cref="SelectorSearch.Suggest"/> if not given; the store's
+    /// <see cref="AppStore.Search"/>, which a test can replace).</param>
+    public static AppState Start(AppState s, Registry registry, NodeId node, string? parameter = null, IReadOnlySet<ElementRef>? picked = null, ModelShape? on = null,
+                                 Search? search = null)
     {
         if (s.Sketching is not null || s.Graph.Find(node) is not { } place)
         {
@@ -190,8 +173,7 @@ public static class Choose
             return s; // already choosing for it: begun again, its picks would go unsaid
         }
 
-        // Choosing for another selector ends this choice, keeping the rule shown, as any way out does (the store has
-        // found a rule still being found first: Settle).
+        // Choosing for another selector ends this choice, keeping the rule shown, as any way out does.
         var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, On = Part(s, node, chosen.Selector) ?? on };
         var ended = s with { Choosing = null };
         var selected = Commands.Select(ended, node);
@@ -205,7 +187,7 @@ public static class Choose
 
             return selected with
             {
-                Choosing = choosing with { Began = now.Picks, RuleFor = now.Picks, Rule = rule, Offered = [rule], On = now.Part },
+                Choosing = choosing with { Began = now.Picks, Rule = rule, Offered = [rule], On = now.Part },
                 Picked = now.Picks,
                 Inspecting = null,
             };
@@ -220,22 +202,19 @@ public static class Choose
             said = LeftOut(selected, choosing, [.. picked.Where(p => !fits.Contains(p))]);
         }
 
-        return selected with
-        {
-            Choosing = choosing with { RuleFor = kept.Count == 0 ? kept : null, Said = said },
-            Picked = kept,
-            Inspecting = null,
-        };
+        var started = selected with { Choosing = choosing with { Said = said }, Picked = kept, Inspecting = null };
+        return kept.Count == 0 ? started : Found(started, kept, search);
     }
 
     // Whether a selector is still what choosing found it: the same, or the same with what it selects filled in since.
     private static bool Still(Selector now, Selector held) => Equals(now, held) || Selectors.SameButFilled(now, held);
 
     /// <summary>After the palette adds a node: choosing for its selector with no rule, if it has one, with the picks
-    /// made before it was added kept where they are on that selector's shape. Otherwise as it was added.</summary>
-    public static AppState Added(AppState before, AppState added, Registry registry) =>
+    /// made before it was added kept where they are on that selector's shape, and their rule found there and then: the
+    /// add's step, then the choice's. Otherwise as it was added.</summary>
+    public static AppState Added(AppState before, AppState added, Registry registry, Search? search = null) =>
         added.Selected is { } id && before.Graph.Find(id) is null && !ReferenceEquals(before, added)
-            ? Start(added, registry, id, picked: before.Picked, on: PickedOn(before))
+            ? Start(added, registry, id, picked: before.Picked, on: PickedOn(before), search: search)
             : added;
 
     // The shape picks made before a node was added are on: the result of the node they name, as the view showed it then
@@ -279,12 +258,13 @@ public static class Choose
 
     /// <summary>
     /// A click on the view while choosing: the edge or face clicked is added to the picks, or taken from them if it was
-    /// picked already. A click on another shape, or on the wrong kind of element, is refused, and why is said beside the
-    /// picks; a click on nothing changes nothing, so a stray click never loses a choice. Picks back to none, or back to
-    /// those choosing began with, need no rule found: none is nothing chosen, and the first are the rule it began with.
+    /// picked already, and the rule the picks now make is found and written in, all in this one command. A click on
+    /// another shape, or on the wrong kind of element, is refused, and why is said beside the picks; a click on nothing
+    /// changes nothing, so a stray click never loses a choice.
     /// </summary>
     /// <param name="on">The shape the view showed the click on, where it is the choice's: what the rule is found on.</param>
-    public static AppState Click(AppState s, ElementRef? element, ModelShape? on = null)
+    /// <param name="search">The search, as for <see cref="Start"/>.</param>
+    public static AppState Click(AppState s, ElementRef? element, ModelShape? on = null, Search? search = null)
     {
         if (s.Choosing is not { } c || element is not { } e)
         {
@@ -303,12 +283,12 @@ public static class Choose
         }
 
         var clicked = s with { Picked = picked, Choosing = c with { Said = null, Fault = null, On = on ?? c.On } };
-        return Known(clicked, picked);
+        return Found(clicked, picked, search);
     }
 
     /// <summary>A box drawn while choosing: what it holds of the right kind on the shape is added to the picks; if it
-    /// holds nothing that can be, that is said.</summary>
-    public static AppState Box(AppState s, IReadOnlySet<ElementRef> box, ModelShape? on = null)
+    /// holds nothing that can be, that is said. The picks' rule is found as for a click.</summary>
+    public static AppState Box(AppState s, IReadOnlySet<ElementRef> box, ModelShape? on = null, Search? search = null)
     {
         if (s.Choosing is not { } c || box.Count == 0)
         {
@@ -322,12 +302,25 @@ public static class Choose
         }
 
         var picked = s.Picked.Concat(fits).ToHashSet();
-        return Known(s with { Picked = picked, Choosing = c with { Said = null, Fault = null, On = on ?? c.On } }, picked);
+        return Found(s with { Picked = picked, Choosing = c with { Said = null, Fault = null, On = on ?? c.On } }, picked, search);
     }
 
-    // Picks whose rule needs no finding, written at once: none (nothing chosen), or those choosing began with (the rule
-    // it began with, as it was).
-    private static AppState Known(AppState s, IReadOnlySet<ElementRef> picked)
+    /// <summary>The search for the rule a set of picks makes: every rule that selects exactly them on the shape, simplest
+    /// first (<see cref="SelectorSearch.Suggest"/>).</summary>
+    public delegate IReadOnlyList<SelectorSteps> Search(ModelShape part, Selects selects, int[] picks);
+
+    /// <summary>The search itself, as every pick makes it but in a test.</summary>
+    public static IReadOnlyList<SelectorSteps> Suggest(ModelShape part, Selects selects, int[] picks) => SelectorSearch.Suggest(part, selects, picks);
+
+    /// <summary>
+    /// The rule for the picks found and written in, as part of the pick that made them. Picks back to none, or back to
+    /// those choosing began with, need no search: none is nothing chosen, and the first are the rule it began with.
+    /// Otherwise every rule that selects exactly the picks is offered, the simplest kept; where none does, their numbers,
+    /// the last resort, which always warns (C14). If the search fails, or the shape the picks are on isn't known, the
+    /// picks are kept by number, saying why (<see cref="Failed"/>). The search runs on the thread the store runs on: on
+    /// a very large solid the pick takes as long as it does (D7).
+    /// </summary>
+    private static AppState Found(AppState s, IReadOnlySet<ElementRef> picked, Search? search)
     {
         if (s.Choosing is not { } c)
         {
@@ -339,7 +332,32 @@ public static class Choose
             return Rule(s, picked, null, null, []);
         }
 
-        return c.Was is { Steps: { } rule } was && picked.SetEquals(c.Began) ? Rule(s, picked, rule, was.Expect, [rule]) : s;
+        if (c.Was is { Steps: { } began } was && picked.SetEquals(c.Began))
+        {
+            return Rule(s, picked, began, was.Expect, [began]);
+        }
+
+        if (Part(s, c) is not { } part)
+        {
+            // Every way of picking records the shape picked on, so this is a fault in Swarf.
+            return Failed(s, picked, "the shape they were picked on wasn't known, so their rule couldn't be found");
+        }
+
+        int[] numbers = [.. picked.Select(p => p.Index).Order()];
+        IReadOnlyList<SelectorSteps> rules;
+        try
+        {
+            rules = (search ?? Suggest)(part, c.Selects, numbers);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The search failing, however it fails, is a fault in Swarf with a place to be said: beside the picks, which
+            // are kept by number so the maker can still finish or cancel.
+            return Failed(s, picked, $"{e.GetType().Name}: {e.Message}");
+        }
+
+        IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
+        return Rule(s, picked, offered[0], Selectors.Picked(part, c.Selects, offered[0]), offered);
     }
 
     /// <summary>
@@ -383,7 +401,7 @@ public static class Choose
         return changed with
         {
             Picked = picks,
-            Choosing = c with { Changed = stepped, Rule = rule, RuleFor = picks, Offered = offered, Said = c.Said },
+            Choosing = c with { Changed = stepped, Rule = rule, Offered = offered, Said = c.Said },
         };
     }
 
@@ -419,36 +437,26 @@ public static class Choose
         Commands.Edit(s with { Choosing = null }, s.Graph.Replace(Selectors.With(s.Graph[node], parameter, selector)!));
 
     /// <summary>
-    /// Finding the rule for the picks failed, unexpectedly (a fault in Swarf), in the background or on the spot: the
-    /// picks are kept by number, which warns, as one ordinary step, the choice's own, so the maker can still finish or
-    /// cancel. The bar says so while choosing, with what went wrong, and the message of that step says it once
-    /// (<see cref="Told.Kept"/>): no later step inherits it. Nothing changes if the picks have changed since, or their
-    /// rule is in already.
+    /// Finding the rule for the picks failed, unexpectedly (a fault in Swarf): the picks are kept by number, which warns,
+    /// as one ordinary step, the choice's own, so the maker can still finish or cancel. The bar says so while choosing,
+    /// with what went wrong, and the message of that step says it once (<see cref="Told.Kept"/>): no later step inherits
+    /// it.
     /// </summary>
-    public static AppState Failed(AppState s, IReadOnlySet<ElementRef> picks, string fault)
+    private static AppState Failed(AppState s, IReadOnlySet<ElementRef> picks, string fault)
     {
-        if (s.Choosing is not { } c || !ReferenceEquals(s.Picked, picks) || !Pending(s))
+        if (s.Choosing is not { } c)
         {
             return s;
         }
 
-        var numbered = Numbered(picks);
+        var numbered = SelectorSteps.Numbered([.. picks.Select(p => p.Index).Order()]);
         var kept = Rule(s, picks, numbered, null, [numbered]);
         // A message of its own, never added to the one before: that may have been dismissed, and would come back with it.
         var told = new Told { Kept = new ChoiceKept(c.Node, Telling.Name(s.Graph, c.Node), c.Selects, picks.Count, fault) };
         return kept.Choosing is { } now ? kept with { Choosing = now with { Fault = fault }, Told = told } : kept;
     }
 
-    private static SelectorSteps Numbered(IReadOnlySet<ElementRef> picks) => SelectorSteps.Numbered(Numbers(picks));
-
-    /// <summary>The picks by number, in order: what the search is given.</summary>
-    public static int[] Numbers(IReadOnlySet<ElementRef> picks) => [.. picks.Select(p => p.Index).Order()];
-
-    /// <summary>Whether a rule for the picks is still being found: the one shown is for picks made before.</summary>
-    public static bool Pending(AppState s) => s.Choosing is { } c && !ReferenceEquals(c.RuleFor, s.Picked);
-
-    /// <summary>Enter, or Done: the rule shown is kept, and the view shows the node's result again. One still
-    /// being found has been found first, by the store (<see cref="Settle"/>).</summary>
+    /// <summary>Enter, or Done: the rule shown is kept, and the view shows the node's result again.</summary>
     public static AppState Finish(AppState s) => s.Choosing is null ? s : Ended(s);
 
     /// <summary>Leaves choosing: what doing something else does (M). The rule shown is kept, as by <see cref="Finish"/>.</summary>
@@ -457,7 +465,7 @@ public static class Choose
     /// <summary>
     /// What an edit leaves of choosing: an edit of the same node's other inputs (its radius, typed beside the picks)
     /// leaves it on, the picks kept, as a step of its own, after which the choice's next change is a step again;
-    /// anything else ends it, keeping the rule in (one still being found was found first: <see cref="Settle"/>).
+    /// anything else ends it, keeping the rule in.
     /// </summary>
     public static Choosing? AfterEdit(AppState s, Graph graph) =>
         s.Choosing is { } c && OthersOnly(s, c, graph) ? c with { Changed = false } : null;
@@ -468,102 +476,12 @@ public static class Choose
         Equals(Selectors.In(was.Node, c.Parameter), Selectors.In(now.Node, c.Parameter)) && OnlyNode(s.Graph, graph, c.Node);
 
     /// <summary>
-    /// What the search found, made into an answer: every rule that selects exactly the picks (or, where none does, their
-    /// numbers, the last resort, which always warns: C14), with what the first selects on the shape picked on. The same
-    /// for the background search (<c>RuleFinder</c>) and the one on the spot (<see cref="Settle"/>).
-    /// </summary>
-    public static Found Answer(ModelShape part, Selects selects, int[] numbers, IReadOnlyList<SelectorSteps> rules)
-    {
-        IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
-        return new Found(offered, Selectors.Picked(part, selects, offered[0]), null);
-    }
-
-    /// <summary>The search failing, however it failed: the picks by number, and what went wrong, to be said.</summary>
-    public static Found Faulted(int[] numbers, Exception e) => new([SelectorSteps.Numbered(numbers)], null, $"{e.GetType().Name}: {e.Message}");
-
-    /// <summary>
-    /// Settles a choice whose rule is still being found: the search, here and now, on the picks as they are and the shape
-    /// they were picked on, and its answer kept exactly as the background answer would be (<see cref="Arrived"/>). What
-    /// the store does before any command but the choice's own (<see cref="Own"/>), and before a caller acts on the
-    /// document outside it (a save). The search runs on the thread the store runs on: on a very large solid the app
-    /// pauses while it does (3 to 25 ms on the largest examples; D7). If it fails, the picks are kept by number, saying
-    /// so (<see cref="Failed"/>); so they are too in the one case it can't be run, where the shape they were picked on
-    /// isn't known (every way of picking records it, so that would be a fault in Swarf). Nothing changes where no rule
-    /// is being found.
-    /// </summary>
-    /// <param name="suggest">The search itself (<see cref="SelectorSearch.Suggest"/>, but for tests).</param>
-    public static AppState Settle(AppState s, Func<ModelShape, Selects, int[], IReadOnlyList<SelectorSteps>> suggest)
-    {
-        if (s.Choosing is not { } c || !Pending(s))
-        {
-            return s;
-        }
-
-        var picks = s.Picked;
-        var numbers = Numbers(picks);
-        Found found;
-        if (Part(s, c) is not { } part)
-        {
-            found = new Found([SelectorSteps.Numbered(numbers)], null, "the shape they were picked on wasn't known, so their rule couldn't be found");
-        }
-        else
-        {
-            try
-            {
-                found = Answer(part, c.Selects, numbers, suggest(part, c.Selects, numbers));
-            }
-            catch (Exception e) when (e is not OutOfMemoryException)
-            {
-                found = Faulted(numbers, e); // as the background search's failure: kept by number, and said
-            }
-        }
-
-        return Arrived(s, picks, found);
-    }
-
-    /// <summary>
-    /// Whether a command's result, from a state whose rule is still being found, is the choice's own business, so that
-    /// the store need not find the rule first (<see cref="Settle"/>): the view turned and nothing else; a pick added or
-    /// taken away, or a click refused, the same choice going on (the picks' rule is then found afresh in the background);
-    /// a rule written for the picks (the background answer, or picks back to none); or the choice cancelled, which lets
-    /// the picks go on purpose. Anything else (leaving in any way, any other edit, undo, redo, a save, another document)
-    /// is not, and the rule is found first.
-    /// </summary>
-    public static bool Own(AppState before, AppState after)
-    {
-        if (before.Choosing is not { } c || ReferenceEquals(before, after))
-        {
-            return true;
-        }
-
-        if (after.Choosing is not { } now)
-        {
-            return ReferenceEquals(after.Picked, LetGo);
-        }
-
-        return now.Node == c.Node && now.Parameter == c.Parameter &&
-               (ReferenceEquals(now.RuleFor, after.Picked) || Equals(after, before with { View = after.View, Picked = after.Picked, Choosing = now }));
-    }
-
-    /// <summary>
-    /// The rule found for a set of picks, arrived: written into the choice under way if these are still its picks and
-    /// their rule is still being found (<see cref="Rule"/>, or <see cref="Failed"/> where the search failed). Otherwise it
-    /// is stale, and nothing: the picks have changed since, the choice has ended, or their rule was found on the spot
-    /// first (<see cref="Settle"/>).
-    /// </summary>
-    public static AppState Arrived(AppState s, IReadOnlySet<ElementRef> picks, Found found) =>
-        !Pending(s) || !ReferenceEquals(s.Picked, picks) ? s
-        : found.Fault is { } fault ? Failed(s, picks, fault)
-        : Rule(s, picks, found.Rule, found.Expect, found.Offered);
-
-    /// <summary>
-    /// Escape, or Cancel: leaves choosing with the selector as choosing found it (<see cref="Choosing.Was"/>), always,
-    /// with no search, even while a rule is being found. Where the choice's step is the last and began with that
-    /// selector, it is taken back as undo takes it back, so redo brings back the rule last shown (never picks whose rule
-    /// was still being found, which were never kept): Esc is a reflex, and a reflex can be taken back. Otherwise (an edit
-    /// of the node's other inputs came between, its radius typed, and the steps of the choice before and after it stay in
-    /// the history) the selector is put back by an edit of its own, which undo takes back, to the rule last shown, and
-    /// redo makes again; what was typed stays. A rule still being found is then stale, and says nothing when it arrives.
+    /// Escape, or Cancel: leaves choosing with the selector as choosing found it (<see cref="Choosing.Was"/>), always.
+    /// Where the choice's step is the last and began with that selector, it is taken back as undo takes it back, so redo
+    /// brings back the rule last shown: Esc is a reflex, and a reflex can be taken back. Otherwise (an edit of the node's
+    /// other inputs came between, its radius typed, and the steps of the choice before and after it stay in the history)
+    /// the selector is put back by an edit of its own, which undo takes back, to the rule last shown, and redo makes
+    /// again; what was typed stays.
     /// </summary>
     public static AppState Cancel(AppState s)
     {
@@ -572,7 +490,7 @@ public static class Choose
             return s;
         }
 
-        var left = s with { Choosing = null, Picked = LetGo };
+        var left = Ended(s);
         if (c.Was is not { } was || s.Graph.Find(c.Node) is not { } place || Selectors.In(place.Node, c.Parameter) is not { } now || Still(now, was))
         {
             return left;
@@ -589,7 +507,7 @@ public static class Choose
             };
         }
 
-        return Commands.Edit(left, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!)) with { Picked = LetGo };
+        return Commands.Edit(left, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!));
     }
 
     /// <summary>Whether what a node's selector selects is remembered from the shape it is picked on: everywhere but a

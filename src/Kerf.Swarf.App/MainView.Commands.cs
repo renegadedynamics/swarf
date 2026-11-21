@@ -66,7 +66,7 @@ public sealed partial class MainView
 
         // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
         // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
-        Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry));
+        Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry, Store.Search));
     }
 
     /// <summary>Opens the palette with a search typed (the guide's screenshots).</summary>
@@ -319,8 +319,7 @@ public sealed partial class MainView
     /// <summary>Keeps the current measurement on screen (M), or says why it can't.</summary>
     private void PinMeasurement()
     {
-        // M while choosing for a selector leaves choosing, keeping the rule shown (one still being found is found on the
-        // spot first, by the store), and pins nothing: the picks were the selector's, not a measurement. The view is then
+        // M while choosing for a selector leaves choosing, keeping the rule shown, and pins nothing: the picks were the selector's, not a measurement. The view is then
         // the node's again, to measure.
         if (Store.State.Choosing is not null)
         {
@@ -404,8 +403,7 @@ public sealed partial class MainView
             // Esc with the list of what is under the pointer open (a long press, L) closes that list, and does nothing
             // else: never also a choice's cancel, or letting go of the picks.
             (Key.Escape, false, _, _, false) when Model.Session.StackOpen => Model.Session.CloseStack,
-            // Choosing for a selector (D7): Enter keeps the rule shown (one still being found is found on the spot first,
-            // by the store), and Esc puts the selector back as choosing found it. Enter only where the focus is about the
+            // Choosing for a selector (D7): Enter keeps the rule shown, and Esc puts the selector back as choosing found it. Enter only where the focus is about the
             // node (a focused button takes its own Enter); Esc wherever it isn't typing.
             (Key.Escape, false, _, _, false) when choosing && !_graph.Dragging => () => Store.Dispatch(Choose.Cancel),
             (Key.Enter, false, false, false, false) when choosing && pressKeys => () => Store.Dispatch(Choose.Finish),

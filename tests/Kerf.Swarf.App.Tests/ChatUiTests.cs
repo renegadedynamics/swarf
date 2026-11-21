@@ -287,11 +287,10 @@ public sealed class ChatUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task The_showcase_while_a_rule_for_picks_is_being_found_finds_it_first_then_starts_anew_as_asked()
+    public async Task The_showcase_straight_after_a_pick_asks_first_then_starts_anew_as_asked()
     {
-        // A box, and a fillet choosing its edges: one picked, its rule found by a background search that never answers.
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick.
         var (_, view) = Open(new MemoryKeyStore());
-        view.Model.Choosing.Finder.Suggest = (_, _, _) => new TaskCompletionSource<IReadOnlyList<Kerf.Swarf.Core.Selection.SelectorSteps>>().Task;
         var registry = view.Store.Registry;
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
         await Until(() => view.Store.Idle.IsCompleted);
@@ -299,23 +298,21 @@ public sealed class ChatUiTests : IDisposable
         await Until(() => view.Store.Idle.IsCompleted);
         var box = view.Store.State.Graph.Nodes[0].Id;
         var fillet = view.Store.State.Choosing!.Node;
-        view.Store.Dispatch(s => Choose.Click(s, new Kerf.Swarf.Scene.ElementRef(box.Value, Kerf.Swarf.Scene.ElementKind.Edge, 0)));
-        Assert.True(Choose.Pending(view.Store.State));
+        view.Store.Dispatch(s => Choose.Click(s, new Kerf.Swarf.Scene.ElementRef(box.Value, Kerf.Swarf.Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Kerf.Swarf.Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        Assert.True(view.Store.State.Dirty);
         var document = view.Store.State.Document;
         var seen = new List<AppState>();
         view.Store.Changed += (_, after) => seen.Add(after);
 
-        // Asked first, as of any unsaved change; discarded: the picks' rule kept first, in the document as it was.
+        // Asked first, as of any unsaved change; discarded: the new document straight away, nothing of the choice first.
         var playing = view.ShowcaseAsync(TimeSpan.Zero);
         await Until(() => view.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
         Assert.Empty(seen);
         Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
         await Until(() => playing.IsCompleted);
         await playing;
-        var settled = seen[0];
-        Assert.Same(document, settled.Document);
-        Assert.False(Choose.Pending(settled));
-        Assert.NotNull(Assert.IsType<Kerf.Swarf.Core.Graphs.Selector>(settled.Graph[fillet].Arguments["edges"]).Steps);
+        Assert.NotSame(document, seen[0].Document);
         Assert.NotSame(document, view.Store.State.Document);
         Assert.Null(view.Store.State.Graph.Find(fillet));
         Assert.All(view.Store.State.Graph.Nodes, r => Assert.True(r.ByAssistant)); // the showcase's link, built anew
