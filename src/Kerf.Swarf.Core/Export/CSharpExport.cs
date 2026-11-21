@@ -1107,6 +1107,15 @@ public static class CSharpExport
                             throw new ExportException($"{where}: its rule .MadeBy(…) names {node.Name ?? "a node"}, which makes nothing of its own that Kerf records " +
                                                       "(it moves what it is given, or its result is made by the nodes inside it).");
                         }
+
+                        // A list of tools is folded in one at a time, so Kerf's record is of the last item's alone, as in
+                        // the graph, which refuses it; so does this.
+                        if (made.Node is NodeReference folded && _graph.Find(folded.Node)?.Node is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
+                            boolean.Arguments.GetValueOrDefault("tool") is NodeReference tool && _graph.Find(tool.Node)?.Node.Operation == Flow.List)
+                        {
+                            throw new ExportException($"{where}: its rule .MadeBy(…) names {boolean.Name ?? "a node"}, whose tool is a list, taken one item at a time, " +
+                                                      "and Kerf's record is of the last item's alone.");
+                        }
                     }
 
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;

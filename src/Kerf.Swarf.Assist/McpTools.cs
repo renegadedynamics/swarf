@@ -106,9 +106,12 @@ public static class McpTools
         [1], [^2]; or by a measure, .GroupBy(ShapeKey.Length).Last()); Swarf's own .OuterEdgesOf(faces(@plate:
         .GroupBy(Axis.Z).Last())) (the outer edges of the region the faces make together, not a hole's rim nor an edge
         between two of them; .EdgesOf(…) all, .HoleEdgesOf(…) the holes'),
-        .Chain() (carried on along edges that run smoothly on) and .Near(10 mm, 0 mm, 5 mm) (the nearest a point; the
+        .Chain() (carried on along edges that run smoothly on), .Near(10 mm, 0 mm, 5 mm) (the nearest a point; the
         point stays put while the part moves or grows, so after a change it may select another: prefer another rule; a
-        tie is an error); an axis may be a node, .ParallelTo(@pivot); and
+        tie is an error) and .MadeBy(@drilled) (what that node's operation made: edges(@drilled: .MadeBy(@drilled)
+        .Where(GeomType.Circle)) is a hole's rims at any size; the node must be the selector's own shape, and one Kerf
+        keeps no history of, a move, a loop or a cut with a list of tools is the node's error); an axis may be a node,
+        .ParallelTo(@pivot); and
         .Numbered(3, 7), alone, which always warns.
         No steps, edges(@plate), is all of them. Which group is taken may be a number from elsewhere, in the brackets:
         .GroupBy(Axis.X)[pass(@holes)] is a loop's pass, [@count] a number node. A Fillet, a Chamfer, a Shell and a

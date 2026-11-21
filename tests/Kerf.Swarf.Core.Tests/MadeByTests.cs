@@ -388,6 +388,13 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var move = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(plate, sketch, boss, moved,
             Node("op.fillet", ("edges", MadeBy(Selects.Edges, moved, moved)), ("radius", Mm(1))))));
         Assert.Contains("names moved, which makes nothing of its own", move.Message, StringComparison.Ordinal);
+
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre"))).Named("pin");
+        var tools = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(pin)), ("by", Vector(-10, 0, 0))), Node("op.move", ("shape", Ref(pin)), ("by", Vector(10, 0, 0))))).Named("tools");
+        var drilled = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(tools))).Named("drilled");
+        var listed = Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Of(plate, pin, tools, drilled,
+            Node("op.fillet", ("edges", MadeBy(Selects.Edges, drilled, drilled)), ("radius", Mm(1))))));
+        Assert.Contains("whose tool is a list, taken one item at a time", listed.Message, StringComparison.Ordinal);
     }
 
     // ----- The rule finder
