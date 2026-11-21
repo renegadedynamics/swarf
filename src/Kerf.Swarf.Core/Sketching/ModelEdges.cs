@@ -357,14 +357,16 @@ public static class ModelEdges
 
     /// <summary>The warning on a model edge that has turned by more than 45° since the sketch was last drawn: an edge can't
     /// tell a turn of 30° from one of 150° the other way, so its start is the end that keeps its direction within a quarter
-    /// turn of how it ran then, which may not be the end it was.</summary>
+    /// turn of how it ran then, which may not be the end it was; and a line's sides are named by its direction, so what is
+    /// measured from it may be on its other side too.</summary>
     public static Notice Far(string name) =>
         new(TurnedFar, $"{name} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places: {name}.start " +
-                       "is taken as the end that keeps it running within a quarter turn of the way it ran then, and what was held to one end may now be held " +
-                       "to the other.")
+                       "is taken as the end that keeps it running within a quarter turn of the way it ran then, and its sides are named by that way, so " +
+                       $"anything held to or measured from {name} may now be at its other end or on its other side.")
         {
-            Try = $"Open the sketch and look at what is held to {name}.start or {name}.end; hold it to the other end if that is what was meant. Any edit " +
-                  "in sketch mode stores the sketch as it is now, and this is said no more.",
+            Try = $"Open the sketch and look at everything held to or measured from {name}: where something has landed at the wrong end of it or on the wrong " +
+                  "side, put it right there (hold it to the other end, or drag it back across). Any edit in sketch mode stores the sketch as it is now, and this " +
+                  "is said no more.",
             Where = [Explain.Sketch(name)],
         };
 
@@ -393,7 +395,7 @@ public static class ModelEdges
 
                 var (start, end, unclear, far) = SketchFollow.Ends(l.Start, l.End, was.FirstOrDefault(w => w.Id == id));
                 return unclear ? throw new InvalidOperationException($"{id} has turned a quarter turn since the sketch was last drawn, so which of its ends is {id}.start can't be told (swarf.model-edge-ends-unclear).")
-                    : far ? throw new InvalidOperationException($"{id} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places (swarf.model-edge-turned-far).")
+                    : far ? throw new InvalidOperationException($"{id} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places, and anything held to or measured from it may now be at its other end or on its other side (swarf.model-edge-turned-far).")
                     : sketch.Line(id, start, end).Reference(id);
             }
 

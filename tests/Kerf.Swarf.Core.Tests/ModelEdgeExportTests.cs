@@ -233,4 +233,99 @@ public sealed class ModelEdgeExportTests
         Assert.Contains("ti is now round rim, where it was drawn inside it", thrown.InnerException!.Message, StringComparison.Ordinal);
         Assert.Contains("(swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
+
+    // ----- The fifth review's cases, compiled and run: the exported code is the app's to the last digit
+
+    [Fact]
+    public async Task A_hole_whose_two_answers_lie_1_265_mm_apart_is_where_the_app_puts_it_on_the_answer_it_was_drawn_on()
+    {
+        // Radius 10, 20 mm from left.start and 19.99 from left: drawn and stored at (−10.01, −19.368), 0.632 mm above the
+        // corner. The plate moved 5 along y: (−10.01, −15 + √(20² − 19.99²)) = (−10.01, −14.368), in both, to the last digit;
+        // the mirror answer below the corner, (−10.01, −15.632), in neither.
+        var graph = await OnAPlate("circle h (-10.01, -19.368) 10", "distance h.center left.start = 20 mm", "distance h.center left = 19.99 mm", "radius h = 10 mm");
+        var code = CSharpExport.Export(graph);
+        var at = await Exactly(graph, code, new Dictionary<string, double> { ["dy"] = 5 });
+        Assert.True(Math.Abs(at.X + 10.01) < 1e-6 && Math.Abs(at.Y - (-15 + Math.Sqrt(400 - 19.99 * 19.99))) < 1e-6, $"({at.X}, {at.Y})");
+    }
+
+    [Fact]
+    public async Task An_arc_whose_sweep_passes_a_half_turn_is_where_the_app_puts_it()
+    {
+        // About a centre fixed at (0, −25), radius 10, its start level with the centre at (10, −25), its end on the front edge
+        // (y = −20 + dy), 5 above the centre, closed by a chord: the plate moved by −10 along y, the end 5 below it, at
+        // (−√75, −30), the sweep from 150° to 210°, past a half turn on an unbroken path. Nothing said; the same in both.
+        var graph = await OnAPlate("arc a (0, -25) (10, -25) (-8.66, -20)", "line c (-8.66, -20) (10, -25)", "coincident c.start a.end", "coincident c.end a.start",
+            "fix a.center at (0, -25)", "radius a = 10 mm", "horizontal a.start a.center", "on a.end front");
+        var code = CSharpExport.Export(graph);
+        var values = new Dictionary<string, double> { ["dy"] = -10 };
+        var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
+        Assert.True(app.Warnings.All(w => w.Code == ConstrainedSketches.NotFullyConstrained), string.Join(" | ", app.Warnings.Select(w => w.Message)));
+        var end = Assert.IsType<VectorValue>(Assert.IsType<GroupValue>(app.Parts["a"]).Named["end"]);
+        Assert.True(Math.Abs(end.X + Math.Sqrt(75)) < 1e-6 && Math.Abs(end.Y + 30) < 1e-6, $"({end.X}, {end.Y})");
+        await Exactly(graph, code, values);
+    }
+
+    [Fact]
+    public async Task A_rib_whose_length_is_the_plates_less_20_follows_the_plate_as_the_app_does_to_the_last_digit()
+    {
+        // From (−20, 0) to (20, 0), 10 mm in from the left and right edges, and L − 20 long: the plate made 100 long, from
+        // (−40, 0) to (40, 0), the value following with the edges in both.
+        var (length, width, dx, dy, dz) = (Number("length", 60), Number("width", 40), Number("dx", 0), Number("dy", 0), Number("dz", 0));
+        var box = Node("part.box", ("length", Ref(length)), ("width", Ref(width)), ("height", Mm(10)));
+        var plate = Node("op.move", ("shape", Ref(box)), ("by", Literals.Vector(Ref(dx), Ref(dy), Ref(dz)))).Named("plate");
+        var span = Calc(Ref(length), "−", Mm(20)).Named("span");
+        var sketch = Node(Flow.Sketch, ("plane", TopOf(BuiltIn.SelectFaces, Ref(plate)))).WithBlocks(Block.Of(SketchNodes.Nodes));
+        sketch = ModelEdges.Add(sketch, Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = ModelEdges.Add(sketch, Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), "right").Sketch;
+        sketch = SketchNodes.Add(sketch, ["line rib (-20, 0) (20, 0)", "distance rib.start left = 10 mm", "distance rib.end right = 10 mm", "horizontal rib",
+            "horizontal rib.start origin", "length rib = span"], (name, _) => name == "span" ? Ref(span) : null).Sketch!.Named("ribs");
+        var graph = await Filled(Linked(length, width, dx, dy, dz, box, plate, span, sketch));
+        var results = await Results(graph);
+        var drawn = graph.Nodes[^1];
+        string? Named(Node _, Argument a) => a is NodeReference r && r.Node == span.Id ? "span" : null;
+        var solved = SketchInput.Of(drawn, Named, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value> { ["span"] = results[span.Id] });
+        Assert.True(solved.Solved!.Value.TryGetValue(out var solution));
+        graph = graph with { Nodes = graph.Nodes.SetItem(graph.Nodes.Count - 1, SketchNodes.WithPositions(drawn, solution!, SketchNodes.Names(drawn).ToDictionary(kv => kv.Value, kv => kv.Key))) };
+        var code = CSharpExport.Export(graph);
+
+        var values = new Dictionary<string, double> { ["length"] = 100 };
+        var app = Assert.IsType<SketchValue>((await Results(At(graph, values)))[graph.Nodes[^1].Id]);
+        var ends = Ends(app.Sketch);
+        Assert.Equal([(-40.0, 0.0), (40.0, 0.0)], ends.Select(p => (Math.Round(p.X, 9) + 0.0, Math.Round(p.Y, 9) + 0.0)));
+        Assert.Equal(ends, Ends(Assert.IsType<Kerf.Modeling.Sketch>(Run(code, values))));
+    }
+
+    // A sketch's vertices in the sketch's x and y, left to right.
+    private static List<(double X, double Y)> Ends(Kerf.Modeling.Sketch sketch) =>
+        [.. sketch.Vertices().Select(v => v.Center()).Select(c => (c.X, c.Y)).OrderBy(p => p.X).ThenBy(p => p.Y)];
+
+    [Fact]
+    public async Task A_rib_run_the_other_way_throws_in_exported_code_where_the_app_warns()
+    {
+        // The rib 10 mm in from the left and right edges, the plate made 15 long: the rib runs the other way, from (2.5, 0) to
+        // (−2.5, 0), on an unbroken path. The app warns; the exported code, with no warnings to show, throws, saying the same.
+        var (length, width, dx, dy, dz) = (Number("length", 60), Number("width", 40), Number("dx", 0), Number("dy", 0), Number("dz", 0));
+        var box = Node("part.box", ("length", Ref(length)), ("width", Ref(width)), ("height", Mm(10)));
+        var plate = Node("op.move", ("shape", Ref(box)), ("by", Literals.Vector(Ref(dx), Ref(dy), Ref(dz)))).Named("plate");
+        var sketch = Node(Flow.Sketch, ("plane", TopOf(BuiltIn.SelectFaces, Ref(plate)))).WithBlocks(Block.Of(SketchNodes.Nodes));
+        sketch = ModelEdges.Add(sketch, Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = ModelEdges.Add(sketch, Select(BuiltIn.SelectEdges, Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), "right").Sketch;
+        sketch = SketchNodes.Add(sketch, ["line rib (-20, 0) (20, 0)", "distance rib.start left = 10 mm", "distance rib.end right = 10 mm", "horizontal rib",
+            "horizontal rib.start origin"]).Sketch!.Named("ribs");
+        var graph = await Filled(Linked(length, width, dx, dy, dz, box, plate, sketch));
+        var results = await Results(graph);
+        var drawn = graph.Nodes[^1];
+        var solved = SketchInput.Of(drawn, null, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value>());
+        Assert.True(solved.Solved!.Value.TryGetValue(out var solution));
+        graph = graph with { Nodes = graph.Nodes.SetItem(graph.Nodes.Count - 1, SketchNodes.WithPositions(drawn, solution!, SketchNodes.Names(drawn).ToDictionary(kv => kv.Value, kv => kv.Key))) };
+        var code = CSharpExport.Export(graph);
+
+        var values = new Dictionary<string, double> { ["length"] = 15 };
+        var warned = Assert.Single((await Results(At(graph, values)))[graph.Nodes[^1].Id].Warnings);
+        Assert.Equal(ConstrainedSketches.FollowFlipped, warned.Code);
+        var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
+        Assert.IsType<InvalidOperationException>(thrown.InnerException);
+        Assert.Equal("rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length went through " +
+                     "nothing as the sketch followed its model edges (swarf.sketch-follow-flipped).", thrown.InnerException!.Message);
+    }
 }

@@ -402,9 +402,12 @@ public sealed class ModelEdgeStateTests
         Assert.Equal("holes has been solved afresh against the model as it now is, in one go, from a drawing made against the model as it was: its model edges " +
                      "had moved since it was last drawn, and it couldn't follow them there. What is held to a model edge may have landed on another side of it: look.", said);
 
-        // Drawn again, nothing is stored afresh: the snapshot is of the model as it now is already.
+        // Drawn again, the second circle is added, and nothing is stored afresh: the snapshot is of the model as it now is
+        // already.
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-50, 10), 0.5, snapping: false, adding: false));
         store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(-48, 10), 0.5, snapping: false, adding: false));
+        Assert.Equal(2, SketchNodes.NodesOf(store.State.Graph[sketch]).Count(n => n.Operation == "geometry.circle" && n.Name != "h1"));
+        Assert.False(store.State.Sketching!.Said?.Problem == true, store.State.Sketching.Said?.Text);
         Assert.True(store.State.Told is null || store.State.Told.Afresh.Count == 0 || ReferenceEquals(store.State.Told, told));
     }
 

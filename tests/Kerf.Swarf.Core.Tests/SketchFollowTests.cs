@@ -1,0 +1,279 @@
+using Kerf.Geometry;
+using Kerf.Sketching;
+using Kerf.Swarf.Core.Sketching;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// Following a sketch's model edges step by step (D11, C20; <see cref="SketchFollow"/>), as the solve is given the sketch:
+/// the model edges where they now are, the drawing where it was stored, and where the model edges were then. The app and
+/// the exported code both run this code, so these are what both give. Each answer is worked by hand in its test: where the
+/// plate is turned or slid, the drawing is held to its edges alone, so the answer is the drawing as stored, exactly
+/// solved, turned and slid with them.
+/// </summary>
+public sealed class SketchFollowTests
+{
+    // The 60 × 40 plate's top left and front edges, as stored: left from (−30, −20) to (−30, 20), front from (−30, −20) to
+    // (30, −20).
+    private static readonly SketchFollow.Was[] Plate =
+    [
+        new("left", Start: new(-30, -20), End: new(-30, 20)),
+        new("front", Start: new(-30, -20), End: new(30, -20)),
+    ];
+
+    // A place on the plate grown by a scale and turned by degrees about a centre, then slid.
+    private static Point2D Turned(Point2D p, double degrees, Point2D about, Point2D by, double scale = 1)
+    {
+        var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+        var (x, y) = (scale * (p.X - about.X), scale * (p.Y - about.Y));
+        return new Point2D(about.X + c * x - s * y + by.X, about.Y + s * x + c * y + by.Y);
+    }
+
+    // A direction on the plate turned by degrees.
+    private static Point2D Turn(double x, double y, double degrees)
+    {
+        var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+        return new Point2D(c * x - s * y, s * x + c * y);
+    }
+
+    // The sketch with the plate's edges grown, turned and slid so, the drawing as given: the origin, and the left, front and
+    // right edges (the last stored only where the sketch is given the edges with it, as RightToo).
+    private static ConstrainedSketch OnThePlate(double degrees, Point2D about, Point2D by, Func<ConstrainedSketch, ConstrainedSketch> drawing, double scale = 1)
+    {
+        Point2D T(double x, double y) => Turned(new Point2D(x, y), degrees, about, by, scale);
+        return drawing(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("left", T(-30, -20), T(-30, 20)).Reference("left")
+            .Line("front", T(-30, -20), T(30, -20)).Reference("front")
+            .Line("right", T(30, -20), T(30, 20)).Reference("right"));
+    }
+
+    private static readonly SketchFollow.Was[] RightToo = [.. Plate, new("right", Start: new(30, -20), End: new(30, 20))];
+
+    // Followed, with nothing said, and the solves written to the test's output and checked against the most stated.
+    private static SketchSolution Quietly(ConstrainedSketch sketch, string what, int most, SketchFollow.Was[]? was = null)
+    {
+        var followed = SketchFollow.Follow(sketch, was ?? Plate);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{what}: {followed.Solves} solves");
+        Assert.True(followed.Stopped is null, $"{what}: {followed.Stopped?.Words} ({followed.Stopped?.Detail})");
+        Assert.True(followed.Troubles.Length == 0, $"{what}: {string.Join(" | ", followed.Troubles.Select(t => t.Words))}");
+        Assert.True(followed.Solves <= most, $"{what}: {followed.Solves} solves, where at most {most} are expected");
+        return followed.Solved.Value;
+    }
+
+    private static void Near(Point2D expected, Point2D actual, string what) =>
+        Assert.True(Math.Abs(expected.X - actual.X) < 1e-6 && Math.Abs(expected.Y - actual.Y) < 1e-6,
+            $"{what}: ({actual.X}, {actual.Y}), not ({expected.X}, {expected.Y})");
+
+    // ----- Two answers close together (the fifth review's fault 1): the first step is tiny, and each step after it is
+    // trusted by how well it was predicted, so neither lands on the other answer.
+
+    [Fact]
+    public void A_hole_whose_two_answers_are_1_264_mm_apart_follows_the_plate_slid_5_mm_on_the_answer_it_was_drawn_on()
+    {
+        // Radius 10, 20 mm from left.start and 19.99 mm from left: x = −30 + 19.99 = −10.01, and y = −20 ± √(20² − 19.99²)
+        // = −20 ± 0.632377, the two answers 1.265 mm apart either side of the corner's level. Drawn and stored above it, at
+        // (−10.01, −19.368). The plate slid 5 mm along y: left.start at (−30, −15), so the hole at (−10.01, −15 + 0.632377),
+        // not the mirror answer below the corner, (−10.01, −15.632).
+        var sketch = OnThePlate(0, new(0, 0), new(0, 5), s => s
+            .Circle("h", new(-10.01, -19.368), 10)
+            .Distance("d1", "h.center", "left.start", 20).Distance("d2", "h.center", "left", 19.99).Radius("r1", "h", 10));
+        var solved = Quietly(sketch, "the near answers' hole slid 5", 20);
+        Near(new(-10.01, -15 + Math.Sqrt(400 - 19.99 * 19.99)), solved.Position("h.center"), "the near answers' hole");
+    }
+
+    public static TheoryData<double, int> Slides => new() { { 5, 20 }, { 300, 26 } };
+
+    [Theory]
+    [MemberData(nameof(Slides))]
+    public void A_hole_whose_two_answers_are_0_894_mm_apart_follows_the_plate_slid_along_its_edge(double by, int most)
+    {
+        // Radius 3, 10 mm from left.start and 9.99 from left: (−20.01, −20 ± √(100 − 99.8001)) = (−20.01, −20 ± 0.447102);
+        // drawn above, at (−20.01, −19.553). Slid along the edge by 5 or 300: (−20.01, −20 + by + 0.447102).
+        var sketch = OnThePlate(0, new(0, 0), new(0, by), s => s
+            .Circle("h", new(-20.01, -19.553), 3)
+            .Distance("d1", "h.center", "left.start", 10).Distance("d2", "h.center", "left", 9.99).Radius("r1", "h", 3));
+        var solved = Quietly(sketch, $"the 0.894 mm hole slid {by}", most);
+        Near(new(-20.01, -20 + by + Math.Sqrt(100 - 9.99 * 9.99)), solved.Position("h.center"), $"slid {by}");
+    }
+
+    public static TheoryData<double, double, double, double, double, int> Turns => new()
+    {
+        // degrees, the centre turned about, then a slide, and the most solves stated; the centres the plate's, its corner,
+        // (500, 300), and (500, 0), 500 mm from it.
+        { 30, 0, 0, 0, 0, 33 }, { -30, 0, 0, 0, 0, 33 }, { 60, 0, 0, 0, 0, 49 }, { 89, 0, 0, 0, 0, 78 },
+        { 30, -30, -20, 0, 0, 34 }, { -30, -30, -20, 0, 0, 34 }, { 60, -30, -20, 0, 0, 50 }, { 89, -30, -20, 0, 0, 78 },
+        { 30, 500, 300, 0, 0, 37 }, { -30, 500, 300, 0, 0, 37 }, { 60, 500, 300, 0, 0, 53 }, { 89, 500, 300, 0, 0, 82 },
+        { 30, 500, 0, 0, 0, 37 }, { -30, 500, 0, 0, 0, 37 }, { 60, 500, 0, 0, 0, 53 }, { 89, 500, 0, 0, 0, 81 },
+        { 0, 0, 0, 1000, 3000, 28 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Turns))]
+    public void A_hole_whose_two_answers_are_0_2_mm_apart_follows_the_plate_turned_or_slid_far(double degrees, double cx, double cy, double dx, double dy, int most)
+    {
+        // Radius 3, 5.001 mm from left.start and 5 from left: (−25, −20 ± √(5.001² − 5²)) = (−25, −20 ± 0.1000005), 0.2 mm
+        // apart; drawn above, at (−25, −19.9). Held to the left edge alone, it turns and slides with it: the drawing's answer
+        // turned and slid as the plate is.
+        var sketch = OnThePlate(degrees, new(cx, cy), new(dx, dy), s => s
+            .Circle("h", new(-25, -19.9), 3)
+            .Distance("d1", "h.center", "left.start", 5.001).Distance("d2", "h.center", "left", 5).Radius("r1", "h", 3));
+        var what = $"the 0.2 mm hole turned {degrees}° about ({cx}, {cy}), slid ({dx}, {dy})";
+        var solved = Quietly(sketch, what, most);
+        Near(Turned(new(-25, -20 + Math.Sqrt(5.001 * 5.001 - 25)), degrees, new(cx, cy), new(dx, dy)), solved.Position("h.center"), what);
+    }
+
+    // ----- The review's large cases, each still exactly where its relations put it
+
+    public static TheoryData<string, double, double, double, double, double, double, int> Large => new()
+    {
+        // name, degrees, the centre turned or grown about, the slide, the scale, and the most solves stated.
+        { "moved 300", 0, 0, 0, 300, 0, 1, 26 },
+        { "moved 3,000", 0, 0, 0, 3000, 0, 1, 28 },
+        { "moved 30,000", 0, 0, 0, 30000, 0, 1, 28 },
+        { "grown tenfold", 0, 0, 0, 0, 0, 10, 26 },
+        { "grown a hundredfold", 0, 0, 0, 0, 0, 100, 28 },
+        { "shrunk to a tenth", 0, 0, 0, 0, 0, 0.1, 23 },
+        { "turned 30° about the centre", 30, 0, 0, 0, 0, 1, 33 },
+        { "turned 60° about the centre", 60, 0, 0, 0, 0, 1, 49 },
+        { "turned 89° about the centre", 89, 0, 0, 0, 0, 1, 69 },
+        { "turned 30° about (500, 300)", 30, 500, 300, 0, 0, 1, 37 },
+        { "turned 60° about (500, 300)", 60, 500, 300, 0, 0, 1, 53 },
+        { "turned 89° about (500, 300)", 89, 500, 300, 0, 0, 1, 73 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Large))]
+    public void A_hole_held_10_mm_from_two_edges_is_10_mm_from_each_however_far_they_go(string name, double degrees, double cx, double cy, double dx, double dy,
+        double scale, int most)
+    {
+        // Drawn at (−20, −10), 10 mm in from the left and front edges, stored so: wherever the corner (−30, −20) goes, the hole
+        // is 10 mm in from each edge, the corner's place plus (10, 10) turned with the plate.
+        var sketch = OnThePlate(degrees, new(cx, cy), new(dx, dy), s => s
+            .Circle("h", new(-20, -10), 3).Distance("d1", "h.center", "left", 10).Distance("d2", "h.center", "front", 10).Radius("r1", "h", 3), scale);
+        var solved = Quietly(sketch, $"two-edge hole {name}", most);
+        var corner = Turned(new(-30, -20), degrees, new(cx, cy), new(dx, dy), scale);
+        var inward = Turn(10, 10, degrees);
+        Near(new(corner.X + inward.X, corner.Y + inward.Y), solved.Position("h.center"), name);
+    }
+
+    [Fact]
+    public void A_hole_of_radius_0_05_held_to_two_edges_follows_them_3000_mm()
+    {
+        // 0.5 mm in from each edge, radius 0.05: at (−29.5, −19.5); the plate moved 3,000 along x, at (2970.5, −19.5).
+        var sketch = OnThePlate(0, new(0, 0), new(3000, 0), s => s
+            .Circle("h", new(-29.5, -19.5), 0.05).Distance("d1", "h.center", "left", 0.5).Distance("d2", "h.center", "front", 0.5).Radius("r1", "h", 0.05));
+        Near(new(2970.5, -19.5), Quietly(sketch, "radius 0.05 moved 3,000", 28).Position("h.center"), "the small hole");
+    }
+
+    [Fact]
+    public void A_circle_tangent_to_an_edge_follows_it_3000_mm_on_its_side()
+    {
+        // Radius 3, tangent to the left edge inside the plate and level with the origin: centre (−27, 0); moved 3,000 along x,
+        // (2973, 0).
+        var sketch = OnThePlate(0, new(0, 0), new(3000, 0), s => s
+            .Circle("c", new(-27, 0), 3).Tangent("t1", "c", "left").Radius("r1", "c", 3).Horizontal("h1", "c.center", "origin"));
+        Near(new(2973, 0), Quietly(sketch, "tangent circle moved 3,000", 28).Position("c.center"), "the tangent circle");
+    }
+
+    [Fact]
+    public void Two_points_symmetric_about_a_turning_edge_turn_with_it_each_on_its_own_side()
+    {
+        // p 5 mm in from the left edge and 10 from the front, (−25, −10); q its mirror in the left edge, (−35, −10). The plate
+        // turned 60° about its centre: each is its place turned so.
+        var sketch = OnThePlate(60, new(0, 0), new(0, 0), s => s
+            .Point("p", new(-25, -10)).Point("q", new(-35, -10))
+            .Distance("d1", "p", "left", 5).Distance("d2", "p", "front", 10).Symmetric("s1", "p", "q", "left"));
+        var solved = Quietly(sketch, "symmetric about a turning edge", 49);
+        Near(Turned(new(-25, -10), 60, new(0, 0), new(0, 0)), solved.Position("p"), "p");
+        Near(Turned(new(-35, -10), 60, new(0, 0), new(0, 0)), solved.Position("q"), "q");
+    }
+
+    [Fact]
+    public void A_midpoint_between_two_edges_moving_opposite_ways_stays_between_them()
+    {
+        // A construction line from the left edge to the right, level, 10 mm from the front; p its middle: on the plate (0, −10).
+        // Grown tenfold about the origin, the left edge at −300 and the right at 300, the front at −200: p at (0, −190).
+        var sketch = OnThePlate(0, new(0, 0), new(0, 0), s => s
+            .Line("m", new(-30, -10), new(30, -10)).Point("p", new(0, -10))
+            .On("o1", "m.start", "left").On("o2", "m.end", "right").Horizontal("h1", "m").Distance("d1", "m.start", "front", 10).Midpoint("mp", "p", "m"), 10);
+        Near(new(0, -190), Quietly(sketch, "midpoint between edges grown tenfold", 26, RightToo).Position("p"), "p");
+    }
+
+    [Fact]
+    public void A_lever_whose_short_arm_is_held_to_an_edge_swings_its_long_arm_a_hundred_times_as_far()
+    {
+        // An arm 100 long from a pivot fixed at (−29.134, 0); a point a on it 1 mm from the pivot, held on the left edge: a at
+        // (−30, 0.5), the arm's end at the pivot plus 100 × (a − pivot) = (−115.734, 50). The plate moved 0.5 along x: the left
+        // edge at −29.5, a at (−29.5, √(1 − 0.366²)), and the end a hundred times as far from the pivot.
+        var pivot = new Point2D(-29.134, 0);
+        var sketch = OnThePlate(0, new(0, 0), new(0.5, 0), s => s
+            .Line("arm", pivot, new(-115.734, 50)).Point("a", new(-30, 0.5))
+            .Fix("f1", "arm.start", pivot).Length("l1", "arm", 100).On("o1", "a", "arm").Distance("d1", "a", "arm.start", 1).On("o2", "a", "left"));
+        var solved = Quietly(sketch, "the lever", 57);
+        var (ax, ay) = (-29.5 - pivot.X, Math.Sqrt(1 - (-29.5 - pivot.X) * (-29.5 - pivot.X)));
+        Near(new(pivot.X + 100 * ax, 100 * ay), solved.Position("arm.end"), "the lever's end");
+    }
+
+    [Fact]
+    public void A_line_tangent_to_a_rim_that_grows_tenfold_stays_tangent_on_its_side()
+    {
+        // A rim about the origin, radius 5 then 50; a line 80 long from a fixed point (100, 0), tangent to it above: at an angle
+        // α from the x axis back towards the rim, sin α = r / 100, its end at (100 − 80 cos α, 80 sin α).
+        static Point2D End(double r) => new(100 - 80 * Math.Sqrt(1 - r * r / 10000), 80 * r / 100);
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Circle("rim", new(0, 0), 50).Reference("rim")
+            .Line("t", new(100, 0), End(5)).Fix("f1", "t.start", new(100, 0)).Tangent("t1", "t", "rim").Length("l1", "t", 80);
+        var solved = Quietly(sketch, "the tangent line to a fast rim", 34, [new("rim", Center: new(0, 0), Radius: 5)]);
+        Near(End(50), solved.Position("t.end"), "the tangent line's end");
+    }
+
+    // ----- Continuity decides whether there is an answer; a sign decides whether to say something (the fifth review's
+    // fault 3)
+
+    // A model line y = k, stored at k = 5 and now at k = −5, and the origin.
+    private static ConstrainedSketch AcrossTheLevel(Func<ConstrainedSketch, ConstrainedSketch> drawing) =>
+        drawing(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("edge", new(-50, -5), new(50, -5)).Reference("edge"));
+
+    private static readonly SketchFollow.Was[] FromAbove = [new("edge", Start: new(-50, 5), End: new(50, 5))];
+
+    [Fact]
+    public void An_arc_whose_sweep_passes_a_half_turn_on_an_unbroken_path_is_followed_and_nothing_is_said()
+    {
+        // About a centre fixed at (0, 0), radius 10, its start held level with the centre at (10, 0), its end on the line y = k:
+        // at (−√(100 − k²), k), one answer all the way, the sweep 150° at k = 5 and 210° at k = −5. Its bulge, a sign Kerf
+        // keeps for a flip, changes at k = 0; the path is unbroken, so it is taken, and an arc grown past a half turn is the
+        // same arc, longer: nothing is said.
+        var sketch = AcrossTheLevel(s => s
+            .Arc("a", new(0, 0), new(10, 0), new(-Math.Sqrt(75), 5))
+            .Fix("f1", "a.center", new(0, 0)).Radius("r1", "a", 10).Horizontal("h1", "a.start", "a.center").On("o1", "a.end", "edge"));
+        var solved = Quietly(sketch, "the arc past a half turn", 73, FromAbove);
+        Near(new(-Math.Sqrt(75), -5), solved.Position("a.end"), "the arc's end");
+        Near(new(10, 0), solved.Position("a.start"), "the arc's start");
+    }
+
+    [Fact]
+    public void Two_lines_whose_joint_passes_level_with_their_far_ends_turn_their_corner_the_other_way_and_say_so()
+    {
+        // Far ends fixed at (−20, 0) and (20, 0), the joint on the line y = k and level with the origin: (0, k), one answer
+        // all the way. At k = 0 the two are one straight line and their corner turns the other way: the path is unbroken, so
+        // it is taken, and said, as the corner the maker drew now turns the other way.
+        var sketch = AcrossTheLevel(s => s
+            .Line("a", new(-20, 0), new(0, 5)).Line("b", new(0, 5), new(20, 0))
+            .Fix("f1", "a.start", new(-20, 0)).Fix("f2", "b.end", new(20, 0)).Coincident("c1", "a.end", "b.start")
+            .On("o1", "a.end", "edge").Vertical("v1", "a.end", "origin"));
+        var followed = SketchFollow.Follow(sketch, FromAbove);
+        TestContext.Current.TestOutputHelper?.WriteLine($"the joint past level: {followed.Solves} solves");
+        Assert.Null(followed.Stopped);
+        Near(new(0, -5), followed.Solved.Value.Position("a.end"), "the joint");
+        var said = Assert.Single(followed.Troubles);
+        Assert.Equal(SketchFollow.Flipped, said.Code);
+        Assert.Equal("The corner where a and b meet, at (0, -5), now turns the other way from how it was drawn: the two went through a straight line as the " +
+                     "sketch followed its model edges", said.Words);
+        Assert.Equal(["a", "b"], said.Geometry);
+        Assert.True(followed.Solves <= 68, $"{followed.Solves} solves");
+    }
+}

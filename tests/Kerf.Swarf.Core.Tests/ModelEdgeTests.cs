@@ -404,7 +404,7 @@ public sealed class ModelEdgeTests
         var results = await Results(filled with { Nodes = filled.Nodes.SetItem(filled.Nodes.Count - 1, sketch) });
         Near(x, -20, 10, Centre(results[sketch.Id], "peg"));
         Quiet(results[sketch.Id]);
-        Solved($"peg after a {change}", results, sketch, change switch { "chamfer" => 4, "rebate" => 6, _ => 1 });
+        Solved($"peg after a {change}", results, sketch, change switch { "chamfer" => 18, "rebate" => 20, _ => 1 });
     }
 
     // A sketch given another's snapshot, node by node by name: each geometry's positions, each model edge's stored place.
@@ -480,7 +480,7 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(30)), pegs));
         Near(-23.481, -19.330, 0, Round(Centre(results[pegs.Id], "peg")));
         Quiet(results[pegs.Id], BuiltIn.SelectionChanged);
-        Solved("bar turned 30°", results, pegs, 12);
+        Solved("bar turned 30°", results, pegs, 26);
     }
 
     [Fact]
@@ -493,9 +493,11 @@ public sealed class ModelEdgeTests
         var (bar, turned, pegs, side) = await PegOnABar(60, 10);
         var results = await Results(Linked(bar, turned.WithArgument("angle", Deg(60)), pegs));
         Near(-10.670, -28.481, 0, Round(Centre(results[pegs.Id], "peg")));
-        Solved("bar turned 60°", results, pegs, 17);
+        Solved("bar turned 60°", results, pegs, 41);
         var said = Assert.Single(results[side.Id].Warnings, w => w.Code == ModelEdges.TurnedFar);
-        Assert.StartsWith("side has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places", said.Message, StringComparison.Ordinal);
+        Assert.Equal("side has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places: side.start is taken " +
+                     "as the end that keeps it running within a quarter turn of the way it ran then, and its sides are named by that way, so anything held to " +
+                     "or measured from side may now be at its other end or on its other side.", said.Message);
         Assert.Contains(results[pegs.Id].Warnings, w => w.Code == ModelEdges.TurnedFar && w.RaisedAt == side.Id);
     }
 
@@ -571,9 +573,12 @@ public sealed class ModelEdgeTests
     // the work: the largest any case needs), and checked against the most stated for the case: a step rule gone wrong, or
     // a prediction that no longer predicts, shows as more. The view's solve and an edit's snapshot solve the sketch the same
     // way (SketchInput.Solve), so this is also that nothing following does throws there.
-    private static int Solved(string what, IReadOnlyDictionary<NodeId, Value> results, Node sketch, int most)
+    private static int Solved(string what, IReadOnlyDictionary<NodeId, Value> results, Node sketch, int most, params Node[] numbers)
     {
-        var solves = SketchInput.Of(sketch, null, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value>()).Solves;
+        // The numbers the sketch's dimensions take their values from, by name, as the evaluator gives them.
+        string? Named(Node _, Argument a) => a is NodeReference r && numbers.FirstOrDefault(n => n.Id == r.Node) is { } number ? number.Name : null;
+        var values = numbers.ToDictionary(n => n.Name!, n => results[n.Id]);
+        var solves = SketchInput.Of(sketch, Named, results.GetValueOrDefault).Input!.Solve(values).Solves;
         TestContext.Current.TestOutputHelper?.WriteLine($"{what}: {solves} solves");
         Assert.True(solves >= 1 && solves <= most, $"{what}: {solves} solves, where at most {most} are expected");
         return solves;
@@ -590,14 +595,14 @@ public sealed class ModelEdgeTests
         var shrunk = await Sized(plate, holes, 30, 16);
         Near(-5, 2, 10, Centre(shrunk[holes.Id], "hole"));
         Quiet(shrunk[holes.Id]);
-        Solved("two-edge hole shrunk 30 × 16", shrunk, holes, 8);
+        Solved("two-edge hole shrunk 30 × 16", shrunk, holes, 22);
 
         var grown = await Sized(plate, holes, 100, 80);
         Near(-40, -30, 10, Centre(grown[holes.Id], "hole"));
         Quiet(grown[holes.Id]);
-        Solved("two-edge hole grown 100 × 80", grown, holes, 10);
+        Solved("two-edge hole grown 100 × 80", grown, holes, 23);
 
-        foreach (var (x, y, z, at, most) in new[] { (15.0, -7.0, 3.0, (-5.0, -17.0, 13.0), 8), (-70, 0, 0, (-90, -10, 10), 11), (0, 45, 0, (-20, 35, 10), 10) })
+        foreach (var (x, y, z, at, most) in new[] { (15.0, -7.0, 3.0, (-5.0, -17.0, 13.0), 22), (-70, 0, 0, (-90, -10, 10), 24), (0, 45, 0, (-20, 35, 10), 23) })
         {
             var (results, on) = await Moved(plate, holes, x, y, z);
             Near(at.Item1, at.Item2, at.Item3, Centre(results[on.Id], "hole"));
@@ -618,12 +623,12 @@ public sealed class ModelEdgeTests
         var (moved, on) = await Moved(plate, holes, 15, -7, 3);
         Near(-5, -27, 13, Centre(moved[on.Id], "hole"));
         Quiet(moved[on.Id]);
-        Solved("fault 1's hole moved", moved, on, 10);
+        Solved("fault 1's hole moved", moved, on, 22);
 
         var shrunk = await Sized(plate, holes, 30, 16);
         Near(-5, -8, 10, Centre(shrunk[holes.Id], "hole"));
         Quiet(shrunk[holes.Id]);
-        Solved("fault 1's hole shrunk", shrunk, holes, 10);
+        Solved("fault 1's hole shrunk", shrunk, holes, 22);
     }
 
     [Fact]
@@ -640,7 +645,7 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(graph.Nodes[0], graph.Nodes[1].WithArgument("by", Vector(40, 0, 0)), stored));
         Near(55, 0, 0, Centre(results[stored.Id], "hole"));
         Quiet(results[stored.Id]);
-        Solved("boss's hole", results, stored, 11);
+        Solved("boss's hole", results, stored, 23);
     }
 
     [Fact]
@@ -658,7 +663,7 @@ public sealed class ModelEdgeTests
         Near(-60, 10, 10, At(results[sketch.Id], "l", "start"));
         Near(5, -10, 10, At(results[sketch.Id], "r", "start"));
         Quiet(results[sketch.Id]);
-        Solved("rectangle grown to 140", results, sketch, 8);
+        Solved("rectangle grown to 140", results, sketch, 23);
     }
 
     [Fact]
@@ -671,7 +676,7 @@ public sealed class ModelEdgeTests
         Near(5, -10, 10, At(results[sketch.Id], "m", "start"));
         Near(5, 10, 10, At(results[sketch.Id], "m", "end"));
         Quiet(results[sketch.Id]);
-        Solved("parallel line grown to 140", results, sketch, 8);
+        Solved("parallel line grown to 140", results, sketch, 23);
     }
 
     [Fact]
@@ -684,7 +689,7 @@ public sealed class ModelEdgeTests
         Near(-5, 0, 10, At(results[sketch.Id], "rib", "start"));
         Near(5, 0, 10, At(results[sketch.Id], "rib", "end"));
         Quiet(results[sketch.Id]);
-        Solved("rib shrunk to 30", results, sketch, 6);
+        Solved("rib shrunk to 30", results, sketch, 22);
     }
 
     [Fact]
@@ -699,7 +704,7 @@ public sealed class ModelEdgeTests
         var results = await Results(Linked(plate, step, placed, joined, Repointed(holes, joined)));
         Near(-40, -10, 10, Centre(results[holes.Id], "hole"));
         Quiet(results[holes.Id]);
-        Solved("step joined on the left", results, holes, 8);
+        Solved("step joined on the left", results, holes, 22);
     }
 
     [Fact]
@@ -712,7 +717,7 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 30, 16);
         Near(-15, 2, 10, At(results[sketch.Id], "p", "at"));
         Quiet(results[sketch.Id]);
-        Solved("point on the left shrunk", results, sketch, 6);
+        Solved("point on the left shrunk", results, sketch, 22);
     }
 
     [Fact]
@@ -727,13 +732,13 @@ public sealed class ModelEdgeTests
         Near(-40, -30, 10, At(grown[sketch.Id], "s", "start"));
         Near(-31.340, -25, 10, Round(At(grown[sketch.Id], "s", "end")));
         Quiet(grown[sketch.Id]);
-        Solved("30° line grown 100 × 80", grown, sketch, 7);
+        Solved("30° line grown 100 × 80", grown, sketch, 23);
 
         var shrunk = await Sized(plate, sketch, 30, 16);
         Near(-5, 2, 10, At(shrunk[sketch.Id], "s", "start"));
         Near(3.660, 7, 10, Round(At(shrunk[sketch.Id], "s", "end")));
         Quiet(shrunk[sketch.Id]);
-        Solved("30° line shrunk 30 × 16", shrunk, sketch, 6);
+        Solved("30° line shrunk 30 × 16", shrunk, sketch, 22);
 
         // The third review's fault 4: the angle typed as −30°, nothing moved. One solve, as any sketch: (−20, −10) to
         // (−20 + 10cos30, −10 − 10sin30) = (−11.340, −15), and nothing said: a value the maker changed is no flip.
@@ -756,7 +761,7 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 30, 40);
         Near(-5, -24.495, 10, Round(Centre(results[sketch.Id], "hole")));
         Quiet(results[sketch.Id]);
-        Solved("10 from left and 25 from origin shrunk", results, sketch, 16);
+        Solved("10 from left and 25 from origin shrunk", results, sketch, 40);
     }
 
     [Fact]
@@ -769,7 +774,7 @@ public sealed class ModelEdgeTests
         var (results, on) = await Moved(plate, holes, 15, -7, 3);
         Near(-5, -17, 13, Centre(results[on.Id], "hole"));
         Quiet(results[on.Id]);
-        Solved("hdistance and vdistance from left.start moved", results, on, 10);
+        Solved("hdistance and vdistance from left.start moved", results, on, 22);
     }
 
     [Fact]
@@ -784,13 +789,13 @@ public sealed class ModelEdgeTests
         Near(20, -10, 10, Centre(moved[on.Id], "a"));
         Near(35, -10, 10, Centre(moved[on.Id], "b"));
         Quiet(moved[on.Id]);
-        Solved("chain of holes moved 40", moved, on, 11);
+        Solved("chain of holes moved 40", moved, on, 23);
 
         var shrunk = await Sized(plate, holes, 20, 12);
         Near(0, 4, 10, Centre(shrunk[holes.Id], "a"));
         Near(15, 4, 10, Centre(shrunk[holes.Id], "b"));
         Quiet(shrunk[holes.Id]);
-        Solved("chain of holes shrunk 20 × 12", shrunk, holes, 10);
+        Solved("chain of holes shrunk 20 × 12", shrunk, holes, 22);
     }
 
     [Fact]
@@ -809,7 +814,7 @@ public sealed class ModelEdgeTests
         Near(35, -5, 10, At(results[on.Id], "t", "start"));
         Near(15, -5, 10, At(results[on.Id], "t", "end"));
         Quiet(results[on.Id]);
-        Solved("rectangle by one corner moved 40", results, on, 8);
+        Solved("rectangle by one corner moved 40", results, on, 23);
     }
 
     public static TheoryData<string, double, double, double, double> SlotCases => new()
@@ -843,22 +848,23 @@ public sealed class ModelEdgeTests
         Near(cx + 20, cy - 4, 10, At(results[on.Id], "bottom", "start"));
         Assert.Equal(4, Assert.IsType<NumberValue>(Part(results[on.Id], "e2").Named["radius"]).Number, 6);
         Quiet(results[on.Id]);
-        Solved($"slot {name}", results, on, 8);
+        Solved($"slot {name}", results, on, 23);
     }
 
     [Fact]
     public async Task A_small_distance_from_an_edge_is_kept_over_a_long_move_in_a_few_steps()
     {
         // A hole 0.2 mm right of the left edge, level with the origin: (−29.8, 0). The plate moved 100 to the right: the
-        // left edge at 70, the hole at (70.2, 0), still on the plate's side of it. The first step is made for the 0.2 mm (a
-        // twentieth of a millimetre); after it the hole is already beside the edge where each solve starts, so each step may
-        // be twice the last: a few more than log₂(100 / 0.05) ≈ 11 steps, not the 2,000 steps of a twentieth each.
+        // left edge at 70, the hole at (70.2, 0), still on the plate's side of it. The first step is tiny (the edge moves a
+        // ten-thousandth of a millimetre in it, whatever the sketch's sizes); after it the hole is already beside the edge where
+        // each solve starts, so each step may be twice the last: about log₂(100 / 0.0001) ≈ 20 steps, not the 2,000 steps of a
+        // twentieth each.
         var (plate, holes) = await DrawnOnAPlate([("left", TopLeft)],
             "circle hole (-29.8, 0) 1", "distance hole.center left = 0.2 mm", "horizontal hole.center origin", "radius hole = 1 mm");
         var (results, on) = await Moved(plate, holes, 100, 0, 0);
         Near(70.2, 0, 10, Centre(results[on.Id], "hole"));
         Quiet(results[on.Id]);
-        Solved("0.2 mm from an edge moved 100", results, on, 16);
+        Solved("0.2 mm from an edge moved 100", results, on, 24);
     }
 
     [Fact]
@@ -872,14 +878,126 @@ public sealed class ModelEdgeTests
         var (results, on) = await Moved(plate, holes, 300, 0, 0);
         Near(280, 0, 10, Centre(results[on.Id], "hole"));
         Quiet(results[on.Id]);
-        Solved("10 mm from an edge moved 300", results, on, 12);
+        Solved("10 mm from an edge moved 300", results, on, 26);
 
         var (near, close) = await DrawnOnAPlate([("left", TopLeft)],
             "circle hole (-29.9, 0) 1", "distance hole.center left = 0.1 mm", "horizontal hole.center origin", "radius hole = 1 mm");
         var (far, there) = await Moved(near, close, 300, 0, 0);
         Near(270.1, 0, 10, Centre(far[there.Id], "hole"));
         Quiet(far[there.Id]);
-        Solved("0.1 mm from an edge moved 300", far, there, 18);
+        Solved("0.1 mm from an edge moved 300", far, there, 26);
+    }
+
+    // ----- Two answers close together (the fifth review's fault 1), in the app: the plate slid along its left edge
+
+    public static TheoryData<string, double, double, double, double, int> NearAnswers => new()
+    {
+        // name, the hole's radius, its distance from left.start and from left, the slide along y, and the most solves stated. Each hole has two
+        // answers either side of left.start's level, √(from start² − from edge²) above and below it; drawn above.
+        { "1.265 mm apart, slid 5", 10, 20, 19.99, 5, 20 },
+        { "0.894 mm apart, slid 5", 3, 10, 9.99, 5, 20 },
+        { "0.894 mm apart, slid 300", 3, 10, 9.99, 300, 26 },
+        { "0.2 mm apart, slid 5", 3, 5.001, 5, 5, 20 },
+    };
+
+    [Theory]
+    [MemberData(nameof(NearAnswers))]
+    public async Task A_hole_whose_two_answers_lie_close_together_follows_the_plate_on_the_answer_it_was_drawn_on(string name, double radius, double fromStart,
+        double fromEdge, double by, int most)
+    {
+        // At x = −30 + the distance from left, y = −20 + √(from start² − from edge²); slid by along y, the same less 20 + by.
+        var above = Math.Sqrt(fromStart * fromStart - fromEdge * fromEdge);
+        var (plate, holes) = await DrawnOnAPlate([("left", TopLeft)],
+            FormattableString.Invariant($"circle h ({-30 + fromEdge}, {Math.Round(-20 + above, 3)}) {radius}"), FormattableString.Invariant($"radius h = {radius} mm"),
+            FormattableString.Invariant($"distance h.center left.start = {fromStart} mm"), FormattableString.Invariant($"distance h.center left = {fromEdge} mm"));
+        var (results, on) = await Moved(plate, holes, 0, by, 0);
+        Near(-30 + fromEdge, -20 + by + above, 10, Centre(results[on.Id], "h"));
+        Quiet(results[on.Id]);
+        Solved($"near answers {name}", results, on, most);
+    }
+
+    // ----- The values follow with the edges (the fifth review's fault 2): one change, one path
+
+    /// <summary>A plate whose length is the number L, a sketch on its top holding its left, front and right top edges and
+    /// these lines, which see L less 20 as span and L less 10 as reach; worked out, then stored as sketch mode stores it.</summary>
+    private static async Task<(Node L, Node Plate, Node Span, Node Reach, Node Sketch)> DrawnWithL(params string[] lines)
+    {
+        var l = Node("value.number", ("value", Mm(60))).Named("L");
+        var plate = Node("part.box", ("length", Ref(l)), ("width", Mm(40)), ("height", Mm(10))).Named("plate");
+        var span = Calc(Ref(l), "−", Mm(20)).Named("span");
+        var reach = Calc(Ref(l), "−", Mm(10)).Named("reach");
+        var sketch = Node(Flow.Sketch, ("plane", TopOf(BuiltIn.SelectFaces, Ref(plate)))).WithBlocks(Block.Of(SketchNodes.Nodes));
+        foreach (var (name, steps) in new[] { ("left", TopLeft), ("front", TopFront), ("right", TopRight) })
+        {
+            sketch = ModelEdges.Add(sketch, Edge(plate, steps), name).Sketch;
+        }
+
+        var (drawn, problem) = SketchNodes.Add(sketch, lines, (name, _) => name switch { "span" => Ref(span), "reach" => Ref(reach), _ => null });
+        Assert.Null(problem);
+        sketch = drawn!.Named("ribs");
+        var graph = await Filled(Linked(l, plate, span, reach, sketch));
+        var results = await Results(graph);
+        Assert.IsType<SketchValue>(results[graph.Nodes[4].Id]);
+        // Stored as sketch mode stores it, span and reach given to the solve as the evaluator gives them.
+        sketch = graph.Nodes[4];
+        string? Named(Node _, Argument a) => a is NodeReference r ? (r.Node == span.Id ? "span" : r.Node == reach.Id ? "reach" : null) : null;
+        var solving = SketchInput.Of(sketch, Named, results.GetValueOrDefault).Input!.Solve(new Dictionary<string, Value> { ["span"] = results[span.Id], ["reach"] = results[reach.Id] });
+        Assert.True(solving.Solved!.Value.TryGetValue(out var solution));
+        var stored = SketchNodes.WithPositions(sketch, solution!, SketchNodes.Names(sketch).ToDictionary(kv => kv.Value, kv => kv.Key));
+        return (graph.Nodes[0], graph.Nodes[1], graph.Nodes[2], graph.Nodes[3], stored);
+    }
+
+    public static TheoryData<bool> WithACircleElsewhere => [false, true];
+
+    // An unrelated circle of radius 0.5 at the origin, or nothing.
+    private static string[] Elsewhere(bool circle) => circle ? ["circle c (0, 0) 0.5", "radius c = 0.5 mm", "coincident c.center origin"] : [];
+
+    [Theory]
+    [MemberData(nameof(WithACircleElsewhere))]
+    public async Task A_rib_10_mm_in_from_the_left_and_right_whose_length_is_L_less_20_follows_the_plate_as_one_change(bool circle)
+    {
+        // From (−20, 0) to (20, 0), 10 mm in from the left and right edges, and 40 long, L − 20 (redundant, but it agrees). L
+        // made 100: the edges at ±50 and the length 80 together, the rib from (−40, 0) to (40, 0), as one solve gives. The
+        // first solve once took the value now, 80, with the edges where they were, 60 apart, and had no answer.
+        var (l, plate, span, reach, sketch) = await DrawnWithL([
+            "line rib (-20, 0) (20, 0)", "distance rib.start left = 10 mm", "distance rib.end right = 10 mm", "horizontal rib", "horizontal rib.start origin",
+            "length rib = span", .. Elsewhere(circle)]);
+        var results = await Results(Linked(l.WithArgument("value", Mm(100)), plate, span, reach, sketch));
+        Near(-40, 0, 10, At(results[sketch.Id], "rib", "start"));
+        Near(40, 0, 10, At(results[sketch.Id], "rib", "end"));
+        Quiet(results[sketch.Id], "sketching.redundant");
+        Solved($"rib of length L − 20{(circle ? ", a circle elsewhere" : "")}", results, sketch, 23, span, reach);
+    }
+
+    [Theory]
+    [MemberData(nameof(WithACircleElsewhere))]
+    public async Task A_point_on_the_front_edge_within_its_ends_at_L_less_10_from_its_start_follows_the_plate_as_one_change(bool circle)
+    {
+        // On the front edge within its ends, L − 10 = 50 right of front.start (−30, −20): at (20, −20). L made 100: front.start
+        // at (−50, −20), the point 90 right of it, at (40, −20), still within the edge's ends, which reach 50.
+        var (l, plate, span, reach, sketch) = await DrawnWithL(["point p (20, -20)", "on p front within", "hdistance front.start p = reach", .. Elsewhere(circle)]);
+        var results = await Results(Linked(l.WithArgument("value", Mm(100)), plate, span, reach, sketch));
+        Near(40, -20, 10, At(results[sketch.Id], "p", "at"));
+        Quiet(results[sketch.Id]);
+        Solved($"point at L − 10{(circle ? ", a circle elsewhere" : "")}", results, sketch, 23, span, reach);
+    }
+
+    [Fact]
+    public async Task A_line_whose_angle_is_typed_from_30_to_minus_30_degrees_as_the_plate_grows_goes_both_ways_at_once_and_nothing_is_said()
+    {
+        // The 30° line held 10 mm in from the left and front, its angle typed −30°, and the plate made 100 × 80 together: the
+        // angle goes evenly from 30° to −30° as the edges go out, passing 0° half way, and the line ends from (−40, −30) to
+        // (−40 + 10cos30, −30 − 10sin30) = (−31.340, −35), where one solve of the sketch at −30° on that plate puts it. A
+        // value the maker changed is no side gone across, so nothing is said.
+        var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("front", TopFront)],
+            "line s (-20, -10) (-11.34, -5)", "distance s.start left = 10 mm", "distance s.start front = 10 mm", "angle front s = 30°", "length s = 10 mm");
+        var (turned, problem) = SketchNodes.WithText(sketch, SketchNodes.Text(sketch).Text.Replace("angle front s = 30°", "angle front s = -30°", StringComparison.Ordinal));
+        Assert.Null(problem);
+        var results = await Sized(plate, turned!, 100, 80);
+        Near(-40, -30, 10, At(results[sketch.Id], "s", "start"));
+        Near(-31.340, -35, 10, Round(At(results[sketch.Id], "s", "end")));
+        Quiet(results[sketch.Id]);
+        Solved("30° typed −30° as the plate grows", results, turned!, 35);
     }
 
     // The hole 10 mm right of an edge at x = −30 (stored so) that is now at x = 270, as the solve is given it: the edge a
@@ -897,27 +1015,28 @@ public sealed class ModelEdgeTests
     {
         // Following that isn't finished has no answer (the directing session's decision, D11): never the rest solved in one
         // go and shown with warnings, which put this hole 10 mm left of the edge, outside the plate. A move of any size now
-        // takes a few dozen solves, so the bound is met here by giving the follow fewer: 4. It stops, the sketch's error,
-        // saying in true words how far it had got (the first step a 512th of the way, 0.586 mm, the most that keeps the edge's
-        // move within a quarter of the hole's 3 mm; the second as long, now predicted; the third twice that: 2.344 mm),
-        // what it was following, and the failure carrying the drawing solved in one go, to be shown as failed, not as an answer.
+        // takes a few dozen solves, so the bound is met here by giving the follow fewer: 16. It stops, the sketch's error,
+        // saying in true words how far it had got (one solve measures the drawing; the first step is 2⁻²² of the way, 0.0000715
+        // mm, the longest that moves the edge no more than a ten-thousandth of a millimetre, and each of the next 14 twice the
+        // last, the hole exactly where it was predicted: 2⁻²² × (2¹⁵ − 1) of 300 mm is 2.344 mm), what it was following, and
+        // the failure carrying the drawing solved in one go (a 17th solve), to be shown as failed, not as an answer.
         var (sketch, was) = MovedFar();
-        var followed = SketchFollow.Follow(sketch, was, 4);
+        var followed = SketchFollow.Follow(sketch, was, 16);
         var stopped = Assert.IsType<SketchFollow.Trouble>(followed.Stopped);
         Assert.Equal(SketchFollow.NotFollowed, stopped.Code);
-        Assert.Equal("The sketch couldn't follow its model edges to where they now are: it would take more than 4 solves to follow left there, and it stopped " +
+        Assert.Equal("The sketch couldn't follow its model edges to where they now are: it would take more than 16 solves to follow left there, and it stopped " +
                      "when left had gone 2.344 mm of the 300 mm it has moved", stopped.Words);
         Assert.Equal(["left"], stopped.Geometry);
         Assert.False(followed.Solved.TryGetValue(out _));
         Assert.Equal(SketchFollow.NotFollowed, followed.Solved.Error!.Code.Value);
         Assert.True(followed.Solved.TryGetInvalid(out _));
-        Assert.Equal(5, followed.Solves);
+        Assert.Equal(17, followed.Solves);
 
         // With the bound as it is, it follows all the way: (280, 0).
         var all = SketchFollow.Follow(sketch, was);
         Assert.Null(all.Stopped);
         Assert.Equal(new Kerf.Geometry.Point2D(280, 0), Round(all.Solved.Value.Position("hole.center")));
-        Assert.True(all.Solves < 16, $"{all.Solves} solves");
+        Assert.True(all.Solves <= 26, $"{all.Solves} solves");
     }
 
     private static Kerf.Geometry.Point2D Round(Kerf.Geometry.Point2D p) => new(Math.Round(p.X, 6) + 0.0, Math.Round(p.Y, 6) + 0.0);
@@ -935,7 +1054,7 @@ public sealed class ModelEdgeTests
         var drawn = Redrawn(graph.Nodes[1], await Results(graph));
         var results = await Sized(graph.Nodes[0], drawn, 30, 40);
         Near(-20, -10, 10, Centre(results[drawn.Id], "hole"));
-        Solved("fixed hole the edge moves past", results, drawn, 8);
+        Solved("fixed hole the edge moves past", results, drawn, 22);
         var said = Assert.Single(results[drawn.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
         Assert.StartsWith("hole is now on the other side of left from where it was drawn", said.Message, StringComparison.Ordinal);
     }
@@ -977,51 +1096,62 @@ public sealed class ModelEdgeTests
     }
 
     [Fact]
-    public async Task A_rib_held_to_two_edges_that_come_closer_than_it_fits_is_the_sketchs_error_naming_it()
+    public async Task A_rib_held_to_two_edges_that_come_closer_than_its_length_runs_the_other_way_and_says_so()
     {
-        // The review's crash: Kerf's flip names constraints as well as entities (horizontal1), and following took every id it
-        // named for an entity's, so the evaluation threw and every node was "a fault in Swarf". The rib from (−20, 0) to
-        // (20, 0), 10 mm from the left and the right edges: the plate made 15 long, the edges at ±7.5, the rib's start at 2.5
-        // and its end at −2.5, so it would run the other way: it can't fit. It turns over when the plate is 20 long, when the
-        // edges have gone 20 mm of their 22.5.
+        // The review's crash first (Kerf's flip names constraints as well as entities, horizontal1, and following took every
+        // id it named for an entity's), then the fifth review's fault 3. The rib from (−20, 0) to (20, 0), 10 mm from the
+        // left and the right edges: the plate made 15 long, the edges at ±7.5, its start at 2.5 and its end at −2.5. It has
+        // one answer all the way, and passes through nothing long, its run under horizontal turning over, when the plate is
+        // 20 long: the path is unbroken, so it is followed there, and said as it now lies, never that it doesn't fit.
         var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("right", TopRight)],
             "line rib (-20, 0) (20, 0)", "distance rib.start left = 10 mm", "distance rib.end right = 10 mm", "horizontal rib", "horizontal rib.start origin");
         var results = await Sized(plate, sketch, 15, 40);
-        Unfollowed(results, sketch, ConstrainedSketches.FollowFlipped,
-            "rib can't be the way round it was drawn with the sketch's model edges where they now are: it turned over when left and right had gone 20 mm of the " +
-            "22.5 mm they have moved, so as drawn it doesn't fit there", "rib");
-        Solved("rib that can't fit", results, sketch, 60);
+        Near(2.5, 0, 10, At(results[sketch.Id], "rib", "start"));
+        Near(-2.5, 0, 10, At(results[sketch.Id], "rib", "end"));
+        var said = Assert.Single(results[sketch.Id].Warnings);
+        Assert.Equal(ConstrainedSketches.FollowFlipped, said.Code);
+        Assert.Equal("rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length went through " +
+                     "nothing as the sketch followed its model edges.", said.Message);
+        Assert.Contains(said.Where, w => w.Description == "rib");
+        Solved("rib run the other way", results, sketch, 88);
     }
 
     [Fact]
-    public async Task A_rectangle_held_5_mm_from_two_edges_on_a_plate_too_short_for_it_is_the_sketchs_error_naming_its_sides()
+    public async Task A_rectangle_held_5_mm_from_two_edges_on_a_plate_too_short_for_it_is_turned_inside_out_and_says_so()
     {
         // 50 × 20, its left side 5 mm in from the left edge and its right side 5 mm in from the right: the plate made 6 long,
-        // the sides would cross. Turned over when the edges have gone 25 mm of their 27, the plate 10 long.
+        // the left side at x = 2 and the right at −2, the two having passed each other when the plate was 10 long. Followed
+        // there on an unbroken path, and loud: b and t now run the other way, and each corner turns the other way.
         var (plate, sketch) = await DrawnOnAPlate([("left", TopLeft), ("right", TopRight)],
             "line b (-25, -10) (25, -10)", "line r (25, -10) (25, 10)", "line t (25, 10) (-25, 10)", "line l (-25, 10) (-25, -10)",
             "coincident b.end r.start", "coincident r.end t.start", "coincident t.end l.start", "coincident l.end b.start",
             "horizontal b", "horizontal t", "vertical r", "vertical l", "distance l left = 5 mm", "distance r right = 5 mm",
             "vdistance origin b.start = 10 mm", "length r = 20 mm");
         var results = await Sized(plate, sketch, 6, 40);
-        Unfollowed(results, sketch, ConstrainedSketches.FollowFlipped,
-            "b, r, t and l can't be the way round they were drawn with the sketch's model edges where they now are: they turned over when left and right had " +
-            "gone 25 mm of the 27 mm they have moved", "b", "r", "t", "l");
-        Solved("rectangle that can't fit", results, sketch, 60);
+        Near(2, -10, 10, At(results[sketch.Id], "b", "start"));
+        Near(-2, -10, 10, At(results[sketch.Id], "b", "end"));
+        var said = results[sketch.Id].Warnings.Where(w => w.Code == ConstrainedSketches.FollowFlipped).Select(w => w.Message).ToList();
+        Assert.Contains("b now runs the other way from how it was drawn, its start, at (2, -10), to the right of its end, at (-2, -10): its length went through " +
+                        "nothing as the sketch followed its model edges.", said);
+        Assert.Contains(said, m => m.StartsWith("t now runs the other way from how it was drawn", StringComparison.Ordinal));
+        Assert.Contains(said, m => m.StartsWith("The corner where b and r meet, at (-2, -10), now turns the other way", StringComparison.Ordinal));
+        Assert.Equal(6, said.Count);
+        Solved("rectangle turned inside out", results, sketch, 85);
 
-        // Made 12 long, it fits: the sides at −1 and 1.
+        // Made 12 long, it fits: the sides at −1 and 1, and nothing is said.
         var fits = await Sized(plate, sketch, 12, 40);
         Near(-1, 10, 10, At(fits[sketch.Id], "l", "start"));
         Quiet(fits[sketch.Id]);
     }
 
     [Fact]
-    public async Task A_rib_between_two_boxes_one_moved_past_the_other_is_the_sketchs_error_naming_it()
+    public async Task A_rib_between_two_boxes_one_moved_past_the_other_runs_the_other_way_and_says_so_and_has_no_answer_where_it_is_nothing_long()
     {
         // Box A, the 60 × 40 plate, its right edge at x = 30; box B, 20 long, its left edge at x = 50. A rib from 5 mm right of
         // A's right edge to 5 mm left of B's left, (35, 0) to (45, 0). B moved so its left edge is at x = −70: on the way the
-        // two edges come within 10 mm, the rib turns over, and it can't fit (B's edge has gone 10 mm of its 120). Moved only to
-        // x = 30, the rib would be nothing long there: no answer, the rib named by Kerf.
+        // two edges come within 10 mm and the rib passes through nothing long, so it runs the other way, from (35, 0) to
+        // (−75, 0): said. Moved only so its left edge is at x = 40, the rib would be nothing long there, at the end of the
+        // way: no answer, the rib named by Kerf, and how far following had got, all but a hair of the way.
         var a = Plate(60, 40);
         var b0 = Node("part.box", ("length", Mm(20)), ("width", Mm(40)), ("height", Mm(10)));
         var b = Node("op.move", ("shape", Ref(b0)), ("by", Vector(60, 0, 0))).Named("b");
@@ -1033,14 +1163,14 @@ public sealed class ModelEdgeTests
         var graph = await Filled(Linked(a, b0, b, sketch));
         var stored = Redrawn(graph.Nodes[3], await Results(graph));
         var past = await Results(Linked(graph.Nodes[0], graph.Nodes[1], graph.Nodes[2].WithArgument("by", Vector(-60, 0, 0)), stored));
-        Unfollowed(past, stored, ConstrainedSketches.FollowFlipped,
-            "rib can't be the way round it was drawn with the sketch's model edges where they now are: it turned over when bleft had gone 10 mm of the 120 mm " +
-            "it has moved", "rib");
+        Near(-75, 0, 10, At(past[stored.Id], "rib", "end"));
+        Assert.StartsWith("rib now runs the other way from how it was drawn, its start, at (35, 0), to the right of its end, at (-75, 0)",
+            Assert.Single(past[stored.Id].Warnings, w => w.Code == ConstrainedSketches.FollowFlipped).Message, StringComparison.Ordinal);
 
-        var touching = await Results(Linked(graph.Nodes[0], graph.Nodes[1], graph.Nodes[2].WithArgument("by", Vector(40, 0, 0)), stored));
+        var touching = await Results(Linked(graph.Nodes[0], graph.Nodes[1], graph.Nodes[2].WithArgument("by", Vector(50, 0, 0)), stored));
         var error = Unfollowed(touching, stored, ConstrainedSketches.NotFollowed,
-            "The sketch couldn't follow its model edges to where they now are: it had no answer when bleft had gone 10 mm of the 20 mm it has moved", "rib", "bleft");
-        Assert.Contains("'rib' is a line of length 0 mm", error.Detail, StringComparison.Ordinal);
+            "The sketch couldn't follow its model edges to where they now are: it had no answer when bleft had gone 10 mm of the 10 mm it has moved", "rib", "bleft");
+        Assert.Contains("has collapsed: 'rib' is a line of length", error.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1124,8 +1254,8 @@ public sealed class ModelEdgeTests
     public async Task Twenty_small_holes_held_to_two_edges_follow_the_plate_grown_tenfold_in_a_few_dozen_solves()
     {
         // The review's sketch of 40 entities: 20 holes of radius 0.5, each held to the left and front edges, and 20 points.
-        // With steps of a quarter of the smallest length it took 4,097 solves, 1.7 s; each step started from a prediction,
-        // a few dozen. Every hole where its dimensions put it on the plate grown from 60 × 40 to 600 × 400.
+        // With steps of a quarter of the smallest length it took 4,097 solves, 1.7 s; each step started from a prediction and
+        // twice the last while the answers are where predicted, a few dozen. Every hole where its dimensions put it on the plate grown from 60 × 40 to 600 × 400.
         var lines = new List<string>();
         for (var i = 0; i < 20; i++)
         {
@@ -1145,25 +1275,25 @@ public sealed class ModelEdgeTests
         }
 
         Quiet(results[holes.Id]);
-        Solved("40 entities grown tenfold", results, holes, 20);
+        Solved("40 entities grown tenfold", results, holes, 26);
     }
 
     [Fact]
     public async Task A_hair_of_a_circle_elsewhere_doesnt_make_following_slow()
     {
-        // The two-edge hole, with a circle of 0.01 mm elsewhere (the floor takes it as 0.1 mm): the plate grown to 100 and to
-        // 600 long. Each a few more steps than the hole alone, not the 1,025 the old step's quarter of a tenth took.
+        // The two-edge hole, with a circle of 0.01 mm elsewhere: the plate grown to 100 and to 600 long. The steps don't depend
+        // on the sketch's sizes, so each takes what the hole alone takes, not the 1,025 the old step's quarter of a tenth took.
         var (plate, holes) = await DrawnOnAPlate([("left", TopLeft), ("front", TopFront)],
             "circle hole (-20, -10) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm", "radius hole = 3 mm",
             "circle hair (0, 0) 0.01", "radius hair = 0.01 mm", "coincident hair.center origin");
         var hundred = await Sized(plate, holes, 100, 40);
         Near(-40, -10, 10, Centre(hundred[holes.Id], "hole"));
         Quiet(hundred[holes.Id]);
-        Solved("hair, 60 → 100", hundred, holes, 16);
+        Solved("hair, 60 → 100", hundred, holes, 22);
         var six = await Sized(plate, holes, 600, 40);
         Near(-290, -10, 10, Centre(six[holes.Id], "hole"));
         Quiet(six[holes.Id]);
-        Solved("hair, 60 → 600", six, holes, 20);
+        Solved("hair, 60 → 600", six, holes, 26);
     }
 
     [Fact]
