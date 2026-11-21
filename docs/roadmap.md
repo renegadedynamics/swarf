@@ -400,7 +400,7 @@ the release).
 
 **Still to do beyond format 4:** the rest of phase 2 (double-click to enter a sketch; within a sketch, pattern and
 offset, which want a node of their own to stay live, and ellipses and splines, which are new kinds of entity, so the
-file; the model ghosted behind the selected node, with a colour and an eye for each body); all of phase 3; phase 4 but
+file); all of phase 3; phase 4 but
 for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
@@ -504,7 +504,11 @@ Beside it, in the lanes it leaves free:
 - **Legible failure:** the failing edge or face drawn on the model; one list of problems with the root cause first;
   `check` in the app.
 - **Measure and context:** a measure tool, and the size of the bare selection on the status line; the rest of the
-  model ghosted behind the selected node, with a colour and an eye for each body.
+  model ghosted behind the selected node, with a colour and an eye for each body. *The rest of the model and the
+  bodies came on 21 November 2026 (C17, proposed): the model's end (its last part) ghosted behind a step in the
+  middle, never picked or measured, and not shown, saying why, while it's worked out or failed; Model and G turn it
+  off; each solid shown its own colour, with an eye in the sidebar while there are several, known again by its shape
+  and place. Not yet: knowing a body again after it has moved, which waits for Kerf's history.*
 
 ### Phase 3. Touch and reach
 

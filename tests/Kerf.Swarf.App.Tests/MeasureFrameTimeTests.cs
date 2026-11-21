@@ -19,7 +19,7 @@ namespace Kerf.Swarf.App.Tests;
 public sealed class MeasureFrameTimeTests
 {
     /// <summary>A drawing interface that does nothing, so a frame's time is the renderer's work alone.</summary>
-    private sealed class NullGl : IGl
+    internal sealed class NullGl : IGl
     {
         private int _next = 1;
         public int Program(string vertexShader, string fragmentShader) => _next++;

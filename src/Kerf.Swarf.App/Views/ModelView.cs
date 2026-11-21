@@ -176,6 +176,7 @@ public sealed partial class ModelView : UserControl
         _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
         _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
+        MakeContextControls();
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
         // Exploding (docs/picking-and-seeing.md, part 3): shown only while several shapes are, from together to apart.
@@ -235,7 +236,7 @@ public sealed partial class ModelView : UserControl
         {
             Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center,
             ItemsAlignment = WrapPanelItemsAlignment.End,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _modelBehindView, _grid, _origin, _bed, _bedOptions },
         };
         var barContent = new StatusBarPanel { Name = "ViewBar" };
         // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
@@ -600,7 +601,7 @@ public sealed partial class ModelView : UserControl
             var shown = pin.Measured.Mark is not { } mark ? null
                 : pin.Followed ? mark with { Label = $"{pin.Number}: {mark.Label} {FollowedMark}", Lines = [.. mark.Lines.Select(l => l with { Dashed = true })] }
                 : mark with { Label = $"{pin.Number}: {mark.Label}" };
-            if (shown is not null && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
+            if (shown is not null && !pin.Picks.Any(Session.Concealed) && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
             {
                 marks.Add(kept);
             }
@@ -1100,7 +1101,8 @@ public sealed partial class ModelView : UserControl
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
-        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null;
+        _modelBehindView.IsChecked = v.ModelBehind;
+        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || _bodies.Bodies.Any(b => b.Hidden); // only for what is drawn now
         _exploding.IsVisible = BodiesOf(_shown) is not null;
         _showingExplode = true;
         _explode.Value = Explosion();
@@ -1127,7 +1129,8 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        var bodies = scene.Items.Where(i => i.Id != _tool?.Id).ToList();
+        // Not the rest of the model, ghosted behind: it stays where the model is.
+        var bodies = scene.Items.Where(i => i.Id != _tool?.Id && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
         var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount));
         (_explodedScene, _explodedBy) = (exploded, amount);
         if (scene.Moved || exploded.Moved)
@@ -1194,6 +1197,14 @@ public sealed partial class ModelView : UserControl
         if (tool is { } g)
         {
             ghosts[g.Id] = g.Tint;
+        }
+
+        // The rest of the model behind the selected node: never picked, never measured, quieter than the grey round a
+        // focused shape.
+        var context = ContextGrey;
+        foreach (var rest in shown.Context)
+        {
+            ghosts[rest.Id] = context;
         }
 
         return ghosts;
@@ -1265,7 +1276,9 @@ public sealed partial class ModelView : UserControl
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
                            : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape)) &&
                        shown.Others.Count == _shown.Others.Count &&
-                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
+                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape)) &&
+                       shown.Context.Count == _shown.Context.Count &&
+                       shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         _shown = shown;
         _tool = tool;
         if (shown is null && _store.State.Sketching is null)
@@ -1285,9 +1298,14 @@ public sealed partial class ModelView : UserControl
         {
             Shown = Load(shown, tool, ++_version);
         }
-        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key)))
+        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key, StringComparer.Ordinal).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key, StringComparer.Ordinal)))
         {
             Session.Ghosts = ghosts; // the theme changed
+        }
+
+        if (samePart || shown is null)
+        {
+            ShowBodies(shown); // a body hidden or shown, or the theme: what's drawn is the same (a new shape's are shown once it's meshed)
         }
 
         ApplyView();
@@ -1638,6 +1656,9 @@ public sealed partial class ModelView : UserControl
                 ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
             }
 
+            var (context, contextProblem) = await ContextScene(shown);
+            ghosted.AddRange(context);
+            await MapBodies(shown);
             if (version != _version)
             {
                 return;
@@ -1647,9 +1668,11 @@ public sealed partial class ModelView : UserControl
             _itemShape = shown.Shape;
             Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
             Session.Scene = new SceneModel([item, .. ghosted]);
+            _contextProblem = contextProblem;
             Session.Ghosts = Ghosts(shown, tool);
             // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
             Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+            ShowBodies(shown);
             Explode();
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
@@ -1681,9 +1704,12 @@ public sealed partial class ModelView : UserControl
             {
                 _item = null;
                 Session.Scene = SceneModel.Empty;
-                _meshFailure = $"The solid couldn't be meshed for the view. Kerf: {e.Message}";
+                // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
+                // in LoadFailure for the start-up check's report.
+                _meshFailure = (MeshFailed, $"Kerf: {e.Message}");
+                Console.Error.WriteLine($"Swarf view: the solid couldn't be meshed. {e}");
                 InScene = null;
-                LoadFailure = _meshFailure;
+                LoadFailure = $"{MeshFailed} Kerf: {e.Message}";
                 _loadedVersion = version;
             }
         }
@@ -1691,7 +1717,10 @@ public sealed partial class ModelView : UserControl
         ShowStatus();
     }
 
-    private string? _meshFailure;
+    private (string Message, string Detail)? _meshFailure;
+
+    /// <summary>What the status line says when the selected node's shape can't be meshed for the view.</summary>
+    public const string MeshFailed = "The solid couldn't be meshed for the view, so it isn't shown. Kerf's words are in this line's tip.";
 
     // The focused shape last fitted, and what it was among, so the view fits once on focusing, not on every edit.
     private (Core.Graphs.NodeId Among, Core.Graphs.NodeId Node)? _fitted;
@@ -1707,6 +1736,8 @@ public sealed partial class ModelView : UserControl
             items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
         }
 
+        var (context, contextProblem) = await ContextScene(shown);
+        await MapBodies(shown);
         if (version != _version)
         {
             return;
@@ -1714,9 +1745,11 @@ public sealed partial class ModelView : UserControl
 
         _item = null;
         Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
-        Session.Scene = new SceneModel(items);
-        Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        Session.Scene = new SceneModel([.. items, .. context]);
+        _contextProblem = contextProblem;
+        Session.Ghosts = Ghosts(shown, null);
         Session.Underlay = new HashSet<string>();
+        ShowBodies(shown);
         Explode();
         UpdateToolbar();
         if (_fitPending)
@@ -1750,6 +1783,7 @@ public sealed partial class ModelView : UserControl
     private void ShowStatus()
     {
         var parts = new List<string>();
+        var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
@@ -1762,7 +1796,8 @@ public sealed partial class ModelView : UserControl
 
         if (_meshFailure is { } m)
         {
-            parts.Add(m);
+            parts.Add(m.Message);
+            details.Add(m.Detail);
             _meshFailure = null;
         }
 
@@ -1795,6 +1830,8 @@ public sealed partial class ModelView : UserControl
             {
                 parts.Add($"Focused among the {shown.Others.Count + 1} shapes of {Tree.Label(s.Graph, among)}; Q or Show all shows them all");
             }
+
+            ContextStatus(shown, parts, details);
             if (shown.Edges.Count > 0)
             {
                 parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
@@ -1838,6 +1875,7 @@ public sealed partial class ModelView : UserControl
         }
 
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
+        ToolTip.SetTip(_status, details.Count == 0 ? null : string.Join(Environment.NewLine, details));
         _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
                                                     : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);

@@ -298,6 +298,14 @@ public static class DocScenes
         // Measuring (the roadmap's "Measure and context"): two holes picked, centre to centre, as a maker checks a bolt pattern.
         ["measure-holes"] = v => Measure(v, "measure-holes"),
 
+        // The rest of the model behind the selected node (the roadmap's "Measure and context"): the bracket's boss
+        // selected, the finished bracket ghosted round it.
+        ["view-model-behind"] = async v =>
+        {
+            await v.OpenExampleAsync();
+            Select(v, "boss");
+        },
+
         // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
         ["view-bed"] = async v =>
         {

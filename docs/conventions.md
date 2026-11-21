@@ -72,6 +72,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Choice** (`value.choice`): a named choice, one of the options it offers, which a node's choice can take by name, as a Number node is a named number. A **row** of a **table** is one screw size's figures, the document's own; **Swarf's table** and **your own rows** are what a row is copied in from | C8, C11, C13 (F12) |
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
+| (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
+| (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -1957,6 +1959,10 @@ written inline in an argument.
     and what goes with it: "Delete bottom (the line the point bottom.end is on), with the 5 constraints and dimensions on
     it?", a point taking its line or curve as it did before this fix. The palette's delete in sketch mode is the key's
     ("Delete what's selected in the sketch"), and `SketchCommands.Remove`, which nothing but tests called, is gone.
+- *Proposed* (21 November 2026, with the rest of the model behind the selected node, C17): **G shows or hides the rest
+  of the model** in the view, as **Model** in the view's bar does: a palette command with its key, like Q's focus,
+  handled with the view's other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the
+  Polygon tool's, as every letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -1972,6 +1978,11 @@ prefers another.
   the same tokens. *Since added:* warning, joined, and (0.2.0) the X, Y and Z axes' red, green and blue (each lettered in the
   view, so colour is never all that tells them apart). The theme follows the system's, and the palette can set light or dark. Lucide's icons are
   generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
+- *Proposed* (21 November 2026, with the bodies' colours, C17): **the bodies' palette** (`Tokens.BodyColours`, light
+  and dark, given to the viewer as `ViewerColours.Bodies`): eight muted tints in turn, the first the plain face colour,
+  apart from each other in hue and lightness, and away from the accent (what's picked), the hover's peach, a
+  Boolean's tool's red, green and blue and the ghosts' grey. Each body is named beside its swatch, so its colour is
+  never all that tells it. Lucide's `eye` and `eye-off` were added for its eyes.
 - *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
   a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
@@ -2294,6 +2305,103 @@ reported to him; proposed by Claude).
   **`Underlay`**: items drawn first, solid or ghosted, with the surroundings, after which the depth is cleared, so the
   rest (the sketch's faces, the marks, the notes) is always drawn over them and never shares a depth with them. With no
   underlay a frame is drawn exactly as before.
+- *Proposed* (21 November 2026, the roadmap's "Measure and context", for the owner to confirm; revised the same day
+  after its review): **the rest of the model behind the selected node, and a colour and an eye for each body.**
+  - **The model's end** (`Shown.End`) is the last node of the graph (of the function's body, while one is edited)
+    that gives a part, or a list or a group with a part in it: found going back from the last node past every node
+    that gives something else (a sketch begun for the next feature, a number, a plane). A node still being worked
+    out, or failed, counts as the end if what it gives can't be told to be something else (`Chains.Gives`: a part, a
+    list, a group, or not known), so an earlier part is never shown as the model in place of one being worked out. A
+    function's body is the same rule on the body, as previewed, since the body's steps aren't where the graph puts
+    them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
+    exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch
+    or a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
+  - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
+    measured as before, and the end's result behind it, each shape an item whose id ends `/model`
+    (`Shown.Context`, `Shown.ContextSuffix`), ghosted in a grey lighter than focus's, never picked, measured, boxed,
+    exploded or in the bed's check. **Fit and the section's box and plane take the scene's bounds, the ghost
+    included** (decided): F fits the step with the model round it in view, and a section cuts both. Not in sketch
+    mode (which has the model behind the sketch), while choosing, while showing a selector's selection, while focused
+    (focus ghosts the shapes it's among), or while the selected node failed (its marks are what's looked at; the end
+    after it hasn't run). The end selected, or nothing selected, the view is exactly as it was.
+  - **Whether the end uses the node.** Said where the selected node comes before the end and the end doesn't use it,
+    however indirectly: a node with blocks uses each block's last node, a list every item, a group every named node
+    and its shape, a sketch every node in it. A node after the end (a sketch begun) isn't said to be unused: it can't
+    be, and that goes without saying.
+  - **Never drawn twice.** A shape of the end's that is drawn solid already (one of a list's shapes, or the last step
+    of a loop's last pass, which is the loop's result) isn't ghosted. Where the end shares faces with the step, the
+    ghost's faces are pushed back further than solid faces (polygon offset 2, 2 against 1, 1), so the solid face wins.
+    A Cut's tool selected is drawn solid inside the part with its hole, ghosted round it.
+  - **Drawn before everything that says something** (`Renderer.Draw`): the solid items' faces and the section's caps;
+    the ghosts (faces then their faint lines, depth not written); the hovered and picked faces drawn again and the
+    solid items' edges (hidden ones dashed); the surroundings; then the lines of what's picked and hovered, the host's
+    marks, the problems' marks and the measures. So a ghost never veils a mark or a pick, and where a ghost's line lies on a
+    solid edge, the solid edge is drawn over it in its own colour. No headless pixel check exists (the viewer draws
+    only through a GPU), so the order of the calls is what the tests check (`GhostOrderTests`); the pixels are the
+    browser's, in the guide's pictures.
+  - *Proposed* as a decision of its own (21 November 2026, after the second review): **the surroundings are drawn after
+    the model and before every mark, in every frame**, ghost or none. The see-through ground (the grid, the bed, the
+    origin's axes) tints all of the model below it alike: its faces, its picked and hovered faces (drawn again before
+    the ground, so a picked face below it is tinted as the rest of the model is, never half and half) and its edges.
+    It no longer tints what says something: the lines of what's picked and hovered, the host's marks (a sketch's), the
+    problems' marks and the measures are drawn after it. **What changed on screen for a model with no ghost:** where
+    a model reaches below Z = 0 and is seen from above, or is seen from below, those marks and lines are drawn in
+    their own colours through the ground, where before they were tinted by it; the model itself looks as before.
+  - **Nothing stale shown as current.** The end's result is shown only from results of the graph shown, and not while
+    they're stale (`AppState.Stale`). While it's worked out, or where it failed or didn't run, nothing is ghosted and
+    the status line says why (`Shown.ContextNote`). So the ghost goes while an edit is worked out and comes back when
+    it's done: honest, though it flickers (kept as it is, decided).
+  - **A result that can't be meshed doesn't take the step down with it:** the step is shown, the ghost left out, the
+    status line says in Swarf's words that the rest of the model couldn't be drawn (Kerf's words in the line's tip and
+    the error log, never on the line: the same now for the selected node's own shape), and the failed mesh is forgotten,
+    so the next result is tried afresh.
+  - **Its eye** is **Model** in the view's bar and **G** (`ViewOptions.ModelBehind`, on by default), a view option as
+    the others are (C15): not undone, not saved.
+  - **What it costs.** The end's result is already worked out (C12 keeps every node's result), so nothing is
+    evaluated for it. Its mesh is cached by shape with the view's other meshes, and its scene item by shape and id
+    (`ModelView.ContextItems`), so stepping from node to node builds it once. *Measured on the bracket, the largest
+    example, with its boss selected (`ModelBehindCostTests`, on the owner's Mac, a report, not a check): working out
+    what's shown, 0.002 ms without, 0.004 ms with; the boss's scene item 17 ms to build, the bracket's (2,812
+    triangles) 108 ms, once, then kept; the renderer's own time a frame 0.007 ms with 4 draws alone, 0.022 ms with 6
+    draws with it.*
+  - **A body** is one solid of what's drawn solid: a part of several solids has one for each, in Kerf's order, and
+    each of several shapes shown together has its own. The viewer keeps one item per result (C17: an index picked is
+    Kerf's), and the host says which body each face, edge and vertex is of (`ItemBodies`, from `BodyMap`, found by
+    Kerf's sameness of subshapes); each body is drawn in its own colour, and a hidden one is neither drawn, picked,
+    boxed, marked nor capped by a section.
+  - **How a body is known again, from one result to the next** (`Bodies.Match`): by what it is, never by where it
+    comes in Kerf's list (an edit, a swap or a reload can reorder a result's solids). In the same result, as the very
+    same solid; in a new one, as the one solid of the same item (its node) whose fingerprint (`BodyPrint`: its volume,
+    its bounds, its centre, how many faces and edges it has and, a solid, its inertia tensor about its centre, each to
+    10⁻⁶ of its size) matches. The tensor's products of inertia change sign in a mirror image, so an S reshaped into a
+    Z is another body. **What the fingerprint still can't see:** a change that keeps every one of these (a feature
+    moved within a body so that its volume, bounds, counts and balance stay the same), which would be taken for the
+    same body; and two solids alike in every way, which can't be told apart (below). **Where none matches, it moved or changed shape, and
+    it is another body to Swarf** (decided here): it could be told to be the same one only by Kerf's history of which
+    solid became which (a Kerf request), and a guess would hide the wrong body; so a hidden body that moved is shown
+    again. **Where several match**, they are alike in every way (one solid laid on another), and which was hidden can't
+    be told. Either way it is shown again, said in the status line until the selection or the graph changes, and let
+    go of. Hidden entries for no item drawn now are let go of too, once the state is settled (not while a node is
+    being worked out, so an edit doesn't lose them on the way).
+  - **A body's colour** comes from the theme's palette (`Tokens.BodyColours`, eight muted tints, the first the plain
+    face colour; the light theme's are the viewer's own default, so there's one palette). A body known again among
+    those shown last (the same rule, by sameness or a single matching fingerprint) keeps its colour; a new one takes
+    its place among those shown, or the first free colour if that's taken. One body is drawn in the plain colour, as
+    before.
+  - **The list of bodies** is in the sidebar, under the size of what's shown, shown only while two or more bodies are
+    drawn solid: an eye, a swatch and the body's name for each, so colour is never all that tells them. Neither a bar
+    above the view nor a place in the view's bar would do: either would resize the view when the list comes and goes
+    (the bar's line wraps or stacks as it grows), and a strip always there would cost every model a line for a list
+    most never have. The sidebar's panels already come and go without moving the view. (The status line's own
+    sentence can still take one line or two as what it says changes, which it always could.) The VS Code viewer's
+    list of a program's bodies is its own (`ShowView`), unchanged, as it shares none of this code.
+  - **Hiding is the view's alone** (`ViewOptions.HiddenBodies`; not undone, not saved in the file): no result, file or
+    export changes. **How long it lasts:** a body stays hidden while it goes on being drawn and can be known again
+    (above); otherwise it is shown again. Selecting a node that doesn't draw it lets go of it, and so does a result that
+    fails and is mended (while it failed, nothing of it was drawn), or one that changes it beyond knowing (said). While a body is hidden, the list and the
+    status line say it is still part of the model: exported, measured in the selection's size and checked against
+    the bed. Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
+    **Show all** (A) shows every body again, and is offered only while something drawn now is hidden.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.

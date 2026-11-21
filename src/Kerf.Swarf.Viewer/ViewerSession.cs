@@ -293,7 +293,7 @@ public sealed class ViewerSession
                 return _legend;
             }
 
-            var onHidden = missing.Count(i => _problemMarks[i].Element is { } e && _hidden.Contains(e.Item));
+            var onHidden = missing.Count(i => _problemMarks[i].Element is { } e && (_hidden.Contains(e.Item) || Concealed(e)));
             var why = onHidden == missing.Count ? "on a hidden shape" : onHidden == 0 ? "cut away by the section" : "hidden or cut away by the section";
             var labels = missing.Select(i => _problemMarks[i].Label).ToList();
             var which = labels.All(l => l is not null) && labels.Count <= 3 ? string.Join(", ", labels) : $"{missing.Count} of them";
@@ -313,7 +313,8 @@ public sealed class ViewerSession
         }
 
         bool Cut(Vector3 p) => sections.Any(plane => Vector4.Dot(new Vector4(p, 1), plane.Equation) > 0);
-        var seen = _problemMarks.Select(m => ProblemLayout.Seen(_scene, m, sections.Count == 0 ? null : Cut, _hidden)).ToList();
+        // A mark on a hidden body is as one on a hidden item: not drawn, and the legend says so.
+        var seen = _problemMarks.Select(m => m.Element is { } e && Concealed(e) ? null : ProblemLayout.Seen(_scene, m, sections.Count == 0 ? null : Cut, _hidden)).ToList();
         _anchors = ([.. seen.Select((p, i) => p ?? ProblemLayout.Anchor(_scene, _problemMarks[i]))], [.. seen.Select(p => p is not null)]);
         (_anchorsHidden, _anchorsSections) = (_hidden, sections);
         return _anchors.Value;
@@ -525,6 +526,25 @@ public sealed class ViewerSession
         return null;
     }
     private IReadOnlyList<Note> _notes = [];
+
+    /// <summary>Items' bodies (a host command): each its own colour, and those hidden neither drawn nor picked, by item id.
+    /// An item not here is drawn as one body in the plain face colour.</summary>
+    public IReadOnlyDictionary<string, ItemBodies> Bodies
+    {
+        get => _bodies;
+        set
+        {
+            _bodies = value;
+            _anchors = null;
+            RefreshHover();
+            Request();
+        }
+    }
+
+    private IReadOnlyDictionary<string, ItemBodies> _bodies = new Dictionary<string, ItemBodies>();
+
+    /// <summary>Whether an element is of a hidden body.</summary>
+    public bool Concealed(ElementRef e) => _bodies.Count > 0 && _bodies.GetValueOrDefault(e.Item)?.Conceals(e.Kind, e.Index) == true;
 
     /// <summary>Faces not drawn and not picked (a host command: peeling), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled
@@ -935,6 +955,12 @@ public sealed class ViewerSession
             }
         }
 
+        // Nothing of a hidden body: it isn't drawn, so a box can't take it.
+        if (_bodies.Count > 0)
+        {
+            result.RemoveWhere(Concealed);
+        }
+
         return result;
     }
 
@@ -1268,7 +1294,7 @@ public sealed class ViewerSession
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
-                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
@@ -1729,9 +1755,10 @@ public sealed class ViewerSession
 
         var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
         Func<string, bool>? include = _hidden.Count == 0 && _ghosts.Count == 0 ? null : id => !_hidden.Contains(id) && !_ghosts.ContainsKey(id);
-        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0
+        // What's cut away, peeled or of a hidden body isn't there to pick, nor does it hide what's behind it.
+        Func<ElementRef, Vector3, bool>? keep = _section is null && _sectionBox is null && _peeled.Count == 0 && !_bodies.Values.Any(b => b.Hidden.Count > 0)
             ? null
-            : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e));
+            : (e, p) => Kept(p) && !(e.Kind == ElementKind.Face && _peeled.Contains(e)) && !Concealed(e);
         return _scene.Pick(ray, Camera.Tolerance((float)(PickRadius * Scale), Height), kinds, include, keep);
     }
 
