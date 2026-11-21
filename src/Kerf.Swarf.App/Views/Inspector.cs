@@ -672,7 +672,7 @@ public sealed partial class Inspector : UserControl
             buttons.Children.Add(show);
         }
 
-        var copyButton = SmallButton(Icons.FileText, "Copy", () => _ = CopyAsync(copy()), $"{name}.copy");
+        var copyButton = SmallButton(Icons.FileText, "Copy", () => Ui.Observe(CopyAsync(copy())), $"{name}.copy");
         ToolTip.SetTip(copyButton, "Copy all of it, Kerf's words and the code too, for a bug report");
         buttons.Children.Add(copyButton);
         _properties.Children.Add(buttons);

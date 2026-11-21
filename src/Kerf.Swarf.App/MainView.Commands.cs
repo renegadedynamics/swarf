@@ -138,43 +138,43 @@ public sealed partial class MainView
             new("Accept the assistant's changes", "Edit", Icons.Sparkles, () => Store.Dispatch(Commands.AcceptAll)),
             .. ChatCommands(),
             new("Redo", "Edit", Icons.Redo2, () => Store.Dispatch(Commands.Redo), Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")),
-            new("Delete the node", "Edit", Icons.Trash2, () => _ = DeleteAsync(), "Delete",
+            new("Delete the node", "Edit", Icons.Trash2, () => Ui.Observe(DeleteAsync()), "Delete",
                 Description: "A node nothing uses goes at once. One that others use is asked about first: they are handed what it worked on, or their inputs are left missing."),
             new("Duplicate the node", "Edit", Icons.Layers2, () => { if (selected is { } id) Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)); },
                 "Ctrl+D",
                 Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node."),
-            new("Move the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Run), "Alt+Up",
+            new("Move the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Run)), "Alt+Up",
                 Description: "With the whole run it is in, up past the nearest node they don't need, taking what they use along. What any node uses never changes."),
-            new("Move the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Run), "Alt+Down",
+            new("Move the node down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Run)), "Alt+Down",
                 Description: "With the whole run it is in, down past the nearest node that doesn't need them, pushing what uses them along. What any node uses never changes."),
-            new("Splice the node up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Splice), "Alt+Shift+Up",
+            new("Splice the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Splice)), "Alt+Shift+Up",
                 Description: "The node alone, up one place, out of its run and chain and into the one there: what used it is handed what it worked on, it works on the node before its new place, and takes that node's place below. Asked first."),
-            new("Splice the node down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Splice), "Alt+Shift+Down",
+            new("Splice the node down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Splice)), "Alt+Shift+Down",
                 Description: "The node alone, down one place, out of its run and chain and into the one there, as splicing up does. Asked first."),
-            new("Move the node alone up", "Edit", Icons.ArrowUp, () => _ = MoveAsync(-1, MoveMode.Carry), "Ctrl+Shift+Up",
+            new("Move the node alone up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Carry)), "Ctrl+Shift+Up",
                 Description: "Without its run, as it is: up past the nearest node it doesn't need, taking what it uses along. Nothing is re-linked, so its run may be left split; what any node uses never changes."),
-            new("Move the node alone down", "Edit", Icons.ArrowDown, () => _ = MoveAsync(1, MoveMode.Carry), "Ctrl+Shift+Down",
+            new("Move the node alone down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Carry)), "Ctrl+Shift+Down",
                 Description: "Without its run, as it is: down past the nearest node that doesn't need it, pushing what uses it along. Nothing is re-linked; what any node uses never changes."),
-            new("Move the node alone into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Carry), "Ctrl+Shift+Right",
+            new("Move the node alone into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Carry)), "Ctrl+Shift+Right",
                 Description: "Without its run, as it is, into the last block of the node above it; references kept working."),
-            new("Move the node alone out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Carry), "Ctrl+Shift+Left",
+            new("Move the node alone out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Carry)), "Ctrl+Shift+Left",
                 Description: "Without its run, as it is, out to just after the node holding it; references kept working."),
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
                 Description: "Turns back on every question you chose not to be asked again, such as before splicing, or before deleting a node others use."),
-            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Run), "Alt+Right",
+            new("Move the node into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Run)), "Alt+Right",
                 Description: "With its run, into the last block of the node above the run, at its end, with what it uses; references kept working (group.node, list[2])."),
-            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Run), "Alt+Left",
+            new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Run)), "Alt+Left",
                 Description: "With its run, out to just after the node holding it, with what uses it there; references kept working."),
-            new("Splice the node into the block above", "Edit", Icons.ArrowRight, () => _ = MoveAcrossAsync(Moves.In, MoveMode.Splice), "Alt+Shift+Right",
+            new("Splice the node into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Splice)), "Alt+Shift+Right",
                 Description: "Into the block above, spliced: what used it is handed what it worked on, so nothing outside needs to reach in. Asked first."),
-            new("Splice the node out of its block", "Edit", Icons.ArrowLeft, () => _ = MoveAcrossAsync(Moves.Out, MoveMode.Splice), "Alt+Shift+Left",
+            new("Splice the node out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Splice)), "Alt+Shift+Left",
                 Description: "Out of its block, spliced into the chain after it. Asked first."),
             .. ClipboardCommands(),
-            new("New graph", "File", Icons.FilePlus, () => _ = NewAsync(), "Ctrl+N"),
-            new("Open…", "File", Icons.FolderOpen, () => _ = OpenAsync(), "Ctrl+O"),
+            new("New graph", "File", Icons.FilePlus, () => Ui.Observe(NewAsync()), "Ctrl+N"),
+            new("Open…", "File", Icons.FolderOpen, () => Ui.Observe(OpenAsync()), "Ctrl+O"),
             .. RecentCommands(),
-            new("Save", "File", Icons.Save, () => _ = SaveAsync(false), "Ctrl+S"),
-            new("Save as…", "File", Icons.Save, () => _ = SaveAsync(true), "Ctrl+Shift+S"),
+            new("Save", "File", Icons.Save, () => Ui.Observe(SaveAsync(false)), "Ctrl+S"),
+            new("Save as…", "File", Icons.Save, () => Ui.Observe(SaveAsync(true)), "Ctrl+Shift+S"),
             // The document's length unit (D8 of docs/format-4.md): a setting of the document, saved in it and undone as any edit.
             new("Lengths in millimetres", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Millimetre)),
                 Description: "The document's unit: a bare number typed into a length is in millimetres, and lengths are shown in them. " +
@@ -182,14 +182,14 @@ public sealed partial class MainView
             new("Lengths in inches", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Inch)),
                 Description: "The document's unit: a bare number typed into a length is in inches, and lengths are shown in them. " +
                              "Numbers already typed keep their units, so the model doesn't change."),
-            new("Export as C#…", "File", Icons.FileCode, () => _ = ExportAsync()),
-            new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Stl)),
-            new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.ThreeMf)),
-            new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => _ = ExportShapeAsync(ShapeFormat.Step)),
-            new("Example: a bracket", "File", Icons.FolderOpen, () => _ = OpenExampleAsync()),
+            new("Export as C#…", "File", Icons.FileCode, () => Ui.Observe(ExportAsync())),
+            new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Stl))),
+            new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.ThreeMf))),
+            new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Step))),
+            new("Example: a bracket", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync())),
             .. HeadCommands,
-            new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.SketchedLink(), "Sketched link example")),
-            new("Example: a constrained sketch, a link", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example")),
+            new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.SketchedLink(), "Sketched link example"))),
+            new("Example: a constrained sketch, a link", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.ConstrainedLink(), "Constrained link example"))),
             new("Draw the selected sketch in the view", "Sketches", Icons.PenLine, () =>
             {
                 if (SketchCommands.SketchFor(Store.State) is { } node)
@@ -199,11 +199,11 @@ public sealed partial class MainView
             }),
             .. SketchToolCommands(),
             .. SketchConstraintCommands(),
-            new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.HolePlate(), "Hole plate example")),
-            new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => _ = OpenExampleAsync(Examples.Spacer(), "Spacer example")),
+            new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.HolePlate(), "Hole plate example"))),
+            new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.Spacer(), "Spacer example"))),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, "F"),
             // The model's problems (the roadmap's "Legible failure"): the list under the view, stepping through it, and check.
-            new("Check the model", "Check", Icons.Search, () => _ = Model.Problems.CheckAsync(),
+            new("Check the model", "Check", Icons.Search, () => Ui.Observe(Model.Problems.CheckAsync()),
                 Description: "What the assistants' check does, here: every error and warning, the root cause first with the nodes waiting on it, " +
                              "the graph's result, and any nodes an assistant changed that you haven't looked over."),
             new("Problems, shown or hidden", "Check", Icons.CircleAlert, Model.Problems.Toggle,
@@ -220,7 +220,7 @@ public sealed partial class MainView
                 Description: "Hides every node's blocks, as a graph opens. A collapsed node marks nodes inside that failed or are still being worked out."),
             new("Expand the node", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right"),
             new("Collapse the node", "View", Icons.ChevronRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, false)); }, "Left"),
-            new("Open the guide", "Help", Icons.BookOpen, () => _ = HelpAsync(), "F1",
+            new("Open the guide", "Help", Icons.BookOpen, () => Ui.Observe(HelpAsync()), "F1",
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected node's, if a node is selected)."),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
             new("About Swarf", "Help", Icons.CircleHelp, ShowAbout, Description: "Swarf's version, Kerf's, and where to report a problem."),
@@ -353,7 +353,11 @@ public sealed partial class MainView
     /// </summary>
     private FocusKeys FocusKeeps() => Ui.KeysOf(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement());
 
-    private void OnKey(object? sender, KeyEventArgs e)
+    // The window's keys, under the app's last line of defence (Ui.Run): a fault in what a key does is said, not left to
+    // end the app.
+    private void OnKey(object? sender, KeyEventArgs e) => Ui.Run(() => Keyed(e));
+
+    private void Keyed(KeyEventArgs e)
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         var typing = Ui.Typing(TopLevel.GetTopLevel(this));
@@ -397,7 +401,7 @@ public sealed partial class MainView
             // Space and Enter press a focused button or tick a checkbox, so they are the graph's only where the focus is
             // about the node (FocusKeeps).
             (Key.Space, false, false, false, false) when pressKeys => () => _palette.Show(),
-            (Key.F1, _, _, _, _) => () => _ = HelpAsync(),
+            (Key.F1, _, _, _, _) => () => Ui.Observe(HelpAsync()),
             // The next and the previous problem, as F8 and Shift+F8 step through problems in VS Code and Visual Studio; and
             // Ctrl+' (Cmd+' on a Mac, Xcode's key for the next issue), as F8 is a media key on a Mac's keyboard unless fn
             // is held. Never while a text box is being typed in: the selection mustn't change under an edit.
@@ -407,15 +411,15 @@ public sealed partial class MainView
             // Naming the selected node in place, in the graph (owner, 18 November 2026).
             (Key.F2, false, false, false, false) when selected is { } named && !sketching => () => _graph.EditName(named),
             (Key.Enter, false, false, false, false) when selected is { } named && !sketching && pressKeys => () => _graph.EditName(named),
-            (Key.N, true, _, _, _) => () => _ = NewAsync(),
-            (Key.O, true, _, _, _) => () => _ = OpenAsync(),
-            (Key.S, true, var s, _, _) => () => _ = SaveAsync(s),
+            (Key.N, true, _, _, _) => () => Ui.Observe(NewAsync()),
+            (Key.O, true, _, _, _) => () => Ui.Observe(OpenAsync()),
+            (Key.S, true, var s, _, _) => () => Ui.Observe(SaveAsync(s)),
             (Key.Z, true, false, _, false) => () => Store.Dispatch(Commands.Undo),
             (Key.Z, true, true, _, false) or (Key.Y, true, _, _, false) => () => Store.Dispatch(Commands.Redo),
             // Deleting the node, where the focused control doesn't keep the key (FocusKeeps). Backspace on a Mac, whose
             // delete key it is (BackspaceDeletesNode).
-            (Key.Delete, false, _, _, false) when selected is not null && !sketching && nodeKeys => () => _ = DeleteAsync(),
-            (Key.Back, false, _, _, false) when BackspaceDeletesNode && selected is not null && !sketching && nodeKeys => () => _ = DeleteAsync(),
+            (Key.Delete, false, _, _, false) when selected is not null && !sketching && nodeKeys => () => Ui.Observe(DeleteAsync()),
+            (Key.Back, false, _, _, false) when BackspaceDeletesNode && selected is not null && !sketching && nodeKeys => () => Ui.Observe(DeleteAsync()),
             // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
             (Key.D, true, false, false, false) when selected is { } id && !sketching && nodeKeys => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
             // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt moves the whole run, carrying what must come too (owner,
@@ -425,17 +429,17 @@ public sealed partial class MainView
             // and Meta+Alt snap or switch windows), so it leaves Alt out. Alt held too is let be, so a hand already on it
             // isn't refused.
             (Key.Up or Key.Down, true, true, _, false) when selected is not null =>
-                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, MoveMode.Carry),
+                () => Ui.Observe(MoveAsync(e.Key == Key.Up ? -1 : 1, MoveMode.Carry)),
             (Key.Right or Key.Left, true, true, _, false) when selected is not null =>
-                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, MoveMode.Carry),
+                () => Ui.Observe(MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, MoveMode.Carry)),
             (Key.Up or Key.Down, false, var sh, true, false) when selected is not null =>
-                () => _ = MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Run),
+                () => Ui.Observe(MoveAsync(e.Key == Key.Up ? -1 : 1, sh ? MoveMode.Splice : MoveMode.Run)),
             (Key.Right or Key.Left, false, var sh, true, false) when selected is not null =>
-                () => _ = MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Run),
+                () => Ui.Observe(MoveAcrossAsync(e.Key == Key.Right ? Moves.In : Moves.Out, sh ? MoveMode.Splice : MoveMode.Run)),
             // Cut, copy and paste (F4): the platform's keys, Cmd on a Mac; free in the graph, and never taken from a
             // control that keeps them (FocusKeeps).
             (Key.C, true, false, false, false) when selected is { } copied && !sketching && nodeKeys => () => Copy(copied),
-            (Key.X, true, false, false, false) when selected is { } cut && !sketching && nodeKeys => () => _ = CutAsync(cut),
+            (Key.X, true, false, false, false) when selected is { } cut && !sketching && nodeKeys => () => Ui.Observe(CutAsync(cut)),
             (Key.V, true, false, false, false) when !sketching && nodeKeys => Paste,
             (Key.Up, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, -1)),
             (Key.Down, false, _, false, false) => () => Store.Dispatch(s => Commands.SelectBy(s, 1)),
@@ -476,6 +480,6 @@ public sealed partial class MainView
     private PaletteItem[] ChatCommands() => Chat is null ? [] :
     [
         new("Chat with Claude", "Assistants", Icons.Sparkles, ToggleChat),
-        new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => _ = ShowcaseAsync()),
+        new("Showcase: watch Claude design a link (a recording)", "Assistants", Icons.Sparkles, () => Ui.Observe(ShowcaseAsync())),
     ];
 }

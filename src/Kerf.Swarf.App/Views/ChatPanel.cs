@@ -1,6 +1,5 @@
 using Anthropic;
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -30,6 +29,7 @@ public sealed class ChatPanel : UserControl
     private readonly Func<IKeyStore> _keys;
     private readonly Func<string, AnthropicClient> _client;
     private readonly Func<string?> _environment;
+    private readonly Func<IPreferences?>? _preferences;
     private readonly StackPanel _messages = new() { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM) };
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _cost = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
@@ -45,7 +45,7 @@ public sealed class ChatPanel : UserControl
     private readonly WrapPanel _attached = new() { Name = "ChatAttachments", IsVisible = false };
     private readonly TextBlock _attachProblem = Ui.Text("", Tokens.TextSmall, Tokens.Error);
     private readonly DockPanel _working = new() { Margin = new Thickness(Tokens.SpaceM, 0, Tokens.SpaceM, 0), IsVisible = false, Name = "ChatWorking" };
-    private CancellationTokenSource? _spinning;
+    private DispatcherTimer? _spinning;
     private readonly Panel _setup = new StackPanel { Spacing = Tokens.SpaceS, Margin = new Thickness(Tokens.SpaceM), Name = "ChatSetup" };
     private readonly DockPanel _chat = new();
     private Conversation? _conversation;
@@ -56,9 +56,11 @@ public sealed class ChatPanel : UserControl
     /// <param name="keys">Where the maker's key is kept (the desktop's credential store, or memory).</param>
     /// <param name="client">Makes the API client for a key (tests point it at a stand-in server).</param>
     /// <param name="environment">ANTHROPIC_API_KEY from the environment, used when no key is stored (tests give none).</param>
-    public ChatPanel(AppStore store, Func<IKeyStore> keys, Func<string, AnthropicClient>? client = null, Func<string?>? environment = null)
+    public ChatPanel(AppStore store, Func<IKeyStore> keys, Func<string, AnthropicClient>? client = null, Func<string?>? environment = null,
+                     Func<IPreferences?>? preferences = null)
     {
         _store = store;
+        _preferences = preferences;
         _keys = keys;
         _environment = environment ?? ApiKeys.FromEnvironment;
         _client = client ?? (key => new AnthropicClient { ApiKey = key });
@@ -133,7 +135,7 @@ public sealed class ChatPanel : UserControl
         _stop = Ui.Button("Stop", () => _running?.Cancel());
         _stop.Name = "ChatStop";
         _stop.IsVisible = false;
-        var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture or a PDF: a photo of the object, a drawing, a datasheet", () => _ = PickAttachments(), "ChatAttach");
+        var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture or a PDF: a photo of the object, a drawing, a datasheet", () => Ui.Observe(PickAttachments()), "ChatAttach");
         var buttons = new DockPanel { Children = { attach, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } } } };
         DockPanel.SetDock(attach, Dock.Left);
         _attachProblem.TextWrapping = TextWrapping.Wrap;
@@ -148,14 +150,14 @@ public sealed class ChatPanel : UserControl
             if (e.DataTransfer.TryGetFiles() is { } files)
             {
                 e.Handled = true;
-                _ = AttachFiles(files);
+                Ui.Observe(AttachFiles(files));
             }
         });
         _input.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (Ui.IsPaste(e))
             {
-                _ = PasteAttachment(); // the box pastes any text itself
+                Ui.Observe(PasteAttachment()); // the box pastes any text itself
             }
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
@@ -365,7 +367,7 @@ public sealed class ChatPanel : UserControl
         var conversation = _conversation;
         // The selection follows Claude's edits, so the maker watches it build; where it ends up is decided at the end.
         var following = new FollowingWorkspace(Workspace());
-        _ = Task.Run(async () =>
+        Ui.Observe(Task.Run(async () =>
         {
             try
             {
@@ -375,13 +377,34 @@ public sealed class ChatPanel : UserControl
             {
                 Dispatcher.UIThread.Post(() =>
                 {
-                    following.Finish();
-                    _running = null;
-                    running.Dispose();
-                    Working(false);
+                    try
+                    {
+                        Finish(following);
+                    }
+                    finally
+                    {
+                        _running = null;
+                        running.Dispose();
+                        Working(false);
+                    }
                 });
             }
-        });
+        }));
+    }
+
+    // Leaves the selection where the maker expects it once Claude has finished. A fault in Swarf there has been said
+    // already, by the store (StoreWorkspace throws it on only for a tool's reply): it isn't said a second time, and the
+    // panel comes back to rest whatever happened.
+    private static void Finish(FollowingWorkspace following)
+    {
+        try
+        {
+            following.Finish();
+        }
+        catch (SwarfFaultException)
+        {
+            // Said once, in the banner; the selection is left where it was.
+        }
     }
 
     // ----- Attachments
@@ -540,41 +563,41 @@ public sealed class ChatPanel : UserControl
         }
         finally
         {
-            workspace.Finish();
-            _running = null;
-            running.Dispose();
-            Working(false);
+            try
+            {
+                Finish(workspace);
+            }
+            finally
+            {
+                _running = null;
+                running.Dispose();
+                Working(false);
+            }
         }
     }
 
-    // The open graph, changed on the UI thread (the assistant works on another).
-    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action));
+    // The open graph, changed on the UI thread (the assistant works on another), with the app's preferences, where the
+    // maker's own rows are kept.
+    private StoreWorkspace Workspace() => new(_store, action => Dispatcher.UIThread.Invoke(action), _preferences);
 
     private static string WebTip(bool on) => on
         ? "Claude may search the web and read pages, for real-world sizes (Anthropic runs these; a search costs about a cent). Click to turn it off."
         : "Claude can't use the web. Click to let it search and read pages.";
 
-    // Turns the spinner while Claude works; stopped when it's done.
+    // Turns the spinner while Claude works; stopped when it's done. A timer, not a looping Animation: Avalonia refuses to
+    // run one of those as a task (Animation.RunAsync throws for an endless one), which, unwatched, it did in silence, and
+    // the spinner never turned.
     private void Spin(bool on)
     {
-        _spinning?.Cancel();
+        _spinning?.Stop();
         _spinning = null;
-        if (!on)
+        if (!on || _spinner.RenderTransform is not RotateTransform turn)
         {
             return;
         }
 
-        _spinning = new CancellationTokenSource();
-        var turn = new Animation
-        {
-            Duration = TimeSpan.FromSeconds(1), IterationCount = IterationCount.Infinite,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(RotateTransform.AngleProperty, 0d) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(RotateTransform.AngleProperty, 360d) } },
-            },
-        };
-        _ = turn.RunAsync(_spinner, _spinning.Token);
+        _spinning = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, (_, _) => turn.Angle = (turn.Angle + 12) % 360);
+        _spinning.Start();
     }
 
     /// <summary>Whether a message is being worked on (for tests and the showcase).</summary>

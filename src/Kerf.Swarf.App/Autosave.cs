@@ -56,6 +56,9 @@ internal sealed class Autosave
     /// <summary>The key the open document's copy is under, or null while it has none.</summary>
     public string? Key => _key;
 
+    /// <summary>Whether a copy is kept that has every change: written, the last write worked, and none waiting.</summary>
+    public bool Current => _key is not null && _failure is null && !_timer.IsEnabled;
+
     private void Changed(AppState before, AppState after)
     {
         if (ReferenceEquals(before.Graph, after.Graph) && ReferenceEquals(before.Saved, after.Saved))

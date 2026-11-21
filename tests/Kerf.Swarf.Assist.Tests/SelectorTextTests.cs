@@ -440,6 +440,8 @@ public sealed class SelectorTextTests
 
         public AppState State => inner.State;
 
+        public IPreferences? Makers => inner.Makers;
+
         public void Apply(Func<AppState, AppState> command)
         {
             if (!_done)

@@ -143,6 +143,11 @@ public static class ChatTools
         {
             return new(e.Message, IsError: true);
         }
+        catch (State.SwarfFaultException e)
+        {
+            // A fault in Swarf while the tool's command ran: its words say what the model was left as, with the detail.
+            return new(e.Message, IsError: true);
+        }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             return new($"Swarf failed: {e.GetType().Name}: {e.Message}", IsError: true);

@@ -556,6 +556,14 @@ how to use it all.
   why, and keeps the last good one. Two windows, or two browser tabs, never write over each other's copies. The web
   app's copy in the browser now works the same way.
 - **Closing with unsaved changes asks** whether to save them, not save them, or cancel.
+- **A fault in Swarf no longer takes your work with it.** If something in Swarf's own code goes wrong while you edit,
+  what you were doing doesn't happen, your model is left exactly as it was, and Swarf says so in the banner: that it's
+  Swarf's fault, not yours, and how to report it, with the technical details folded away to copy. Before, the app
+  closed (or the web page stopped), losing what wasn't saved. Faults are written to `faults.log` in Swarf's folder, to
+  attach to a report; if Swarf closes because of one anyway, it keeps your unsaved changes as a recovery copy and says
+  so the next time it starts. An assistant whose change meets such a fault is told what it left, and on a file
+  without Swarf open (the `swarf` command, or `swarf mcp`), that the file wasn't written: a fault never leaves your
+  file overwritten.
 - **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
   the welcome panel; a file that's gone is marked missing and can be taken off the list.
 - **Swarf remembers** the theme, the window's size and place (if it still fits a screen), and the sidebar's width and

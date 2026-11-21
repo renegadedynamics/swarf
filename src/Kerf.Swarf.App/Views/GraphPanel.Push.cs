@@ -665,7 +665,7 @@ public sealed partial class GraphPanel
         Rebuild();
         if (Pushed is { } pushed)
         {
-            _ = Finish(pushed(Drop));
+            Ui.Observe(Finish(pushed(Drop)));
         }
 
         // A node it was pushed into stays open, so it's seen where it went; any other opened while pushing closes. The
@@ -691,10 +691,17 @@ public sealed partial class GraphPanel
 
     private async Task Finish(Task done)
     {
-        await done;
-        _holding = null;
-        _animate = true;
-        Rebuild();
+        try
+        {
+            await done;
+        }
+        finally
+        {
+            // Whatever became of the move (a fault in it is said by the net), the panel never goes on holding the drop.
+            _holding = null;
+            _animate = true;
+            Rebuild();
+        }
     }
 
     /// <summary>Stops a drag (Esc), everything sliding back to where it was.</summary>
