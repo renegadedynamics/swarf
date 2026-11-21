@@ -255,17 +255,18 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   `parent`, one object out, or `root`, the top, to reach a name the object's own rows hide: `parent.body`. A reference
   is written in the fewest words that can't be mistaken, and read back the same way (`Scopes`); both words are reserved
   as names. (This note uses the old words, as above: an object is now a group, a row a node.)
-- **A path names what it steps to; a rename rewrites it** (*proposed*, 21 November 2026, fixing D5's known point in
-  `docs/format-4.md`). A reference to a node is by id, so a rename never touches it. A **path** steps into a value by
-  its parts: a group's node or a sketch's geometry or dimension by its **name** (`feature.drilled`, `outline.width`), a
-  list's item by its number. That is by design, not a gap: a group's value is its named nodes and a sketch's parts its
-  named entities, known by name wherever the value goes (through an if, a list, a function's input, where no id could
-  say which node of whichever group is given), so names are the value's interface, as a record's fields are. So
-  **every rename rewrites, in the same undo step, every path that reaches the node by its name**, at any depth (a
-  selector's shape, a made-by step's maker, an expression's operand, a step's number), in the graph and in functions'
-  bodies, walked as the graph was before (`References.Renaming`, from `Commands.Rename`, the one command every rename
-  goes through: the graph's name box and F2, the assistants' `name` and the MCP's). A rename of the group itself, or of
-  any node reached by id, changes only how the path reads. Nested paths follow at every level (`assembly.part.base`).
+- **A path names what it steps to; a rename rewrites it** (*settled*, 21 November 2026, by the session directing
+  "Closing the gap", and reported to the owner; *proposed* the same day, fixing D5's known point in `docs/format-4.md`).
+  A reference to a node is by id, so a rename never touches it. A **path** steps into a value by its parts: a group's
+  node or a sketch's geometry or dimension by its **name** (`feature.drilled`, `outline.width`), a list's item by its
+  number. That is by design, not a gap: a group's value is its named nodes and a sketch's parts its named entities,
+  known by name wherever the value goes (through an if, a list, a function's input, where no id could say which node of
+  whichever group is given), so names are the value's interface, as a record's fields are. So **every rename rewrites,
+  in the same undo step, every path that reaches the node by its name**, at any depth (a selector's shape, a made-by
+  step's maker, an expression's operand, a step's number), in the graph and in functions' bodies, walked as the graph
+  was before (`References.Renaming`, from `Commands.Rename`, the one command every rename goes through: the graph's name
+  box and F2, the assistants' `name` and the MCP's). A rename of the group itself, or of any node reached by id, changes
+  only how the path reads. Nested paths follow at every level (`assembly.part.base`).
   - **What can't be rewritten is said, never silent.** A path in a function's body through its input (`@part.drilled`)
     means whatever group the call gives, and a path into what an if, a switch, a loop or a call gives can't be followed
     before the model runs: where such a path still says the old name, the rename happens, leaves it as it was, and says
@@ -753,9 +754,10 @@ graph at each). *Changed* (the review of F9b, 21 November 2026): the plane is ca
 helpers written into the class only where used: `FramePlaced`, `FrameMoved` and `FrameTurned` (one rule,
 `FrameCarried`, mapping the frame as the sketch's points are mapped), and `OnePlane` for a Join, Cut or Intersect of
 two sketches. `OnePlane` throws where the two lie on different planes, as the graph's result then has none. Offset,
-Round corners and Regions keep the plane, and a group's or a list's own nodes are followed. *Proposed:* where the
-export can't follow the plane, it refuses, saying so, never writing another axis. That is a function's input or
-result, a loop's pass, a branch, or a Join of a list of sketches; the graph gives all of these.
+Round corners and Regions keep the plane, and a group's or a list's own nodes are followed. *Proposed,* and *settled*
+the same day (by the session directing "Closing the gap", and reported to the owner): where the export can't follow the
+plane, it refuses, saying so, never writing another axis. That is a function's input or result, a loop's pass, a branch,
+or a Join of a list of sketches; the graph gives all of these.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -1323,18 +1325,20 @@ result is the same ring about Y, 100,530.96 mm³, to the byte, as is every other
 model has a Revolve. *Settled with it* (the review of F9b, 21 November 2026): what `{"sketch": "y"}` means rests on
 the sketch's plane as the graph carries it (C10, C22), so the review's corrections (Place's plane, and the plane
 carried through Move, Rotate, Regions and Booleans of sketches on one plane) change what such a file gives, still at
-draft 14, which hasn't left this branch. No kept file's result changed with them.
+draft 14, F9b's draft (the file is now at draft 15, with F14). No kept file's result changed with them.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step, pull request F14, 21 November 2026;
-*proposed*, for the directing session to settle): **draft 15**, after F9b's 14 (merged first). A selector's step may be
+*proposed*, for the directing session to settle, and *settled* the same day, by the session directing "Closing the gap",
+and reported to the owner, as the file's form; what the step means and its limit to the selector's own shape stay
+*proposed* in C14): **draft 15**, after F9b's 14 (merged first). A selector's step may be
 `{"step": "made-by", "node": {"node": "…"}}`: the node is the selector's own shape in whatever form a shape takes, a
 reference by id, a path into a group or a list, a function's input, or a missing input once it was deleted
-(`{"missing": …}`), accepted and refused exactly where a selector's shape is (`GraphCheck`; *decided* with the
-re-check, 21 November 2026); never a value. It is an addition: nothing stored
-before changes its form. The kept files were written again: every file's draft is 15 and nothing else in them changed,
-every recorded result the same to the byte; five are new, `selectors/made-by` (a drilled plate's two rims rounded by
-what the cut made, narrowed to circles) and under `problems/` `made-by-a-step-before`, `made-by-a-move`,
-`made-by-a-shell` and `made-by-nothing`, one for each way the step says it can't answer.
+(`{"missing": …}`), accepted and refused exactly where a selector's shape is (`GraphCheck`; *decided* with the re-check,
+21 November 2026); never a value. It is an addition: nothing stored before changes its form. The kept files were written
+again: every file's draft is 15 and nothing else in them changed, every recorded result the same to the byte; five are
+new, `selectors/made-by` (a drilled plate's two rims rounded by what the cut made, narrowed to circles) and under
+`problems/` `made-by-a-step-before`, `made-by-a-move`, `made-by-a-shell` and `made-by-nothing`, one for each way the
+step says it can't answer.
 
 ## Selectors
 
@@ -1920,16 +1924,16 @@ written inline in an argument.
   in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
   dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
   names what its graph hasn't got.
-- *Changed* (21 November 2026, fixing whose keys are whose; *proposed*): **a key is first the focused control's, if it
-  has a use for it, and one rule in one place says so** (`Ui.Keeps`, reading `Ui.Kinds`, the one table of what each
-  kind of control keeps, which the guide's keys page prints). The rule of pull request #175 covered only Delete, a
-  Mac's Backspace, cut, copy, paste and duplicate; every other key the window handles was guarded, if at all, by
-  "is a text box focused" (`Ui.Typing`) or not at all, so a slider's and a closed combo box's arrows moved the graph's
-  selection (the control never saw them, as the window's handler runs on the tunnel phase and marked them handled),
-  F2 on a checkbox, a slider or a combo box began naming the node and took the focus away, and the problems list had
-  an exception of its own in `MainView`. The window still handles its keys before the focused control (a text box's
-  letters come as text, after their key, so a shortcut can't wait to see whether the control took it), but asks the
-  rule first, once, for every key:
+- *Changed* (21 November 2026, fixing whose keys are whose; *proposed*, and *settled* the same day, by the session
+  directing "Closing the gap", and reported to the owner): **a key is first the focused control's, if it has a use for
+  it, and one rule in one place says so** (`Ui.Keeps`, reading `Ui.Kinds`, the one table of what each kind of control
+  keeps, which the guide's keys page prints). The rule of pull request #175 covered only Delete, a Mac's Backspace, cut,
+  copy, paste and duplicate; every other key the window handles was guarded, if at all, by "is a text box focused"
+  (`Ui.Typing`) or not at all, so a slider's and a closed combo box's arrows moved the graph's selection (the control
+  never saw them, as the window's handler runs on the tunnel phase and marked them handled), F2 on a checkbox, a slider
+  or a combo box began naming the node and took the focus away, and the problems list had an exception of its own in
+  `MainView`. The window still handles its keys before the focused control (a text box's letters come as text, after
+  their key, so a shortcut can't wait to see whether the control took it), but asks the rule first, once, for every key:
   - **The node's keys** are those that act on the selected node or move which node is selected: Delete and Backspace,
     cut, copy, paste and duplicate (as before), and now also **the arrows** (with any keys held: select, expand,
     collapse, move), **F2** and **Enter** (naming the node, keeping a choice's rule, opening a dimension). They act only
@@ -1960,16 +1964,17 @@ written inline in an argument.
     "Don't ask again" (`AskThenApplyAsync`); unasked, what it changed is said after. What used it is left missing, never
     referring to nothing: until now such a delete was refused by the store as a fault in Swarf, and a Number selected
     in the graph in sketch mode wasn't deleted at all, with nothing said. With nothing to delete, the bar says so.
-  - *Changed* (the review of the fix, 21 November 2026, decided by the session directing it; *proposed* for the owner):
-    **nothing in a banner gives the node its keys.** A question, a fault, a message, what an edit changed, the
-    recovery and the assistants' panels are banners (`Ui.Banner`): there the node's keys do nothing to the node, the
-    buttons keep Enter and Space, and the arrows move the focus among the banner's own controls (XY focus, as the
-    toolkit does). Which buttons give the node its keys is said by where they are, in the one table (`Ui.Kinds`): a
-    plain push button anywhere but a banner (the toolbar's, a panel's, the inspector's) does, as a click leaves the
-    focus there; one in a banner doesn't. A pane's divider is a kind of its own: it keeps the arrows, and a drag gives
-    the focus back to where it was. A number box's spinner and step buttons are the box's. A test walks every view the
-    app shows and fails on a control that can take the focus and is of no kind the table names, so the unknown kind's
-    rule (keep every key but the window's chords) is a last resort no one meets.
+  - *Changed* (the review of the fix, 21 November 2026, decided by the session directing it; *proposed* for the owner,
+    and *settled* the same day, by the session directing "Closing the gap", and reported to the owner): **nothing in a
+    banner gives the node its keys.** A question, a fault, a message, what an edit changed, the recovery and the
+    assistants' panels are banners (`Ui.Banner`): there the node's keys do nothing to the node, the buttons keep Enter
+    and Space, and the arrows move the focus among the banner's own controls (XY focus, as the toolkit does). Which
+    buttons give the node its keys is said by where they are, in the one table (`Ui.Kinds`): a plain push button
+    anywhere but a banner (the toolbar's, a panel's, the inspector's) does, as a click leaves the focus there; one in a
+    banner doesn't. A pane's divider is a kind of its own: it keeps the arrows, and a drag gives the focus back to where
+    it was. A number box's spinner and step buttons are the box's. A test walks every view the app shows and fails on a
+    control that can take the focus and is of no kind the table names, so the unknown kind's rule (keep every key but
+    the window's chords) is a last resort no one meets.
   - **Esc answers a question Cancel**, its safe answer, wherever the focus is, before any other owner of Esc (an
     offer, Later; the file changed on disk, Keep mine); with the focus in the banner, Esc dismisses a message or a fault.
     A second Esc goes on to the next owner. So Esc's order is now: the banner; a drag; the sketch's typing box; the
@@ -2008,10 +2013,11 @@ written inline in an argument.
     and what goes with it: "Delete bottom (the line the point bottom.end is on), with the 5 constraints and dimensions on
     it?", a point taking its line or curve as it did before this fix. The palette's delete in sketch mode is the key's
     ("Delete what's selected in the sketch"), and `SketchCommands.Remove`, which nothing but tests called, is gone.
-- *Proposed* (21 November 2026, with the rest of the model behind the selected node, C17): **G shows or hides the rest
-  of the model** in the view, as **Model** in the view's bar does: a palette command with its key, like Q's focus,
-  handled with the view's other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the
-  Polygon tool's, as every letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
+  same day, with the rest of the model behind the selected node, C17): **G shows or hides the rest of the model** in the
+  view, as **Model** in the view's bar does: a palette command with its key, like Q's focus, handled with the view's
+  other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the Polygon tool's, as every
+  letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -2027,11 +2033,12 @@ prefers another.
   the same tokens. *Since added:* warning, joined, and (0.2.0) the X, Y and Z axes' red, green and blue (each lettered in the
   view, so colour is never all that tells them apart). The theme follows the system's, and the palette can set light or dark. Lucide's icons are
   generated from a pinned release (1.61.0) by `tools/lucide-icons.py`.
-- *Proposed* (21 November 2026, with the bodies' colours, C17): **the bodies' palette** (`Tokens.BodyColours`, light
-  and dark, given to the viewer as `ViewerColours.Bodies`): eight muted tints in turn, the first the plain face colour,
-  apart from each other in hue and lightness, and away from the accent (what's picked), the hover's peach, a
-  Boolean's tool's red, green and blue and the ghosts' grey. Each body is named beside its swatch, so its colour is
-  never all that tells it. Lucide's `eye` and `eye-off` were added for its eyes.
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
+  same day, with the bodies' colours, C17): **the bodies' palette** (`Tokens.BodyColours`, light and dark, given to the
+  viewer as `ViewerColours.Bodies`): eight muted tints in turn, the first the plain face colour, apart from each other
+  in hue and lightness, and away from the accent (what's picked), the hover's peach, a Boolean's tool's red, green and
+  blue and the ghosts' grey. Each body is named beside its swatch, so its colour is never all that tells it. Lucide's
+  `eye` and `eye-off` were added for its eyes.
 - *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
   a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
@@ -2354,17 +2361,19 @@ reported to him; proposed by Claude).
   **`Underlay`**: items drawn first, solid or ghosted, with the surroundings, after which the depth is cleared, so the
   rest (the sketch's faces, the marks, the notes) is always drawn over them and never shares a depth with them. With no
   underlay a frame is drawn exactly as before.
-- *Proposed* (21 November 2026, the roadmap's "Measure and context", for the owner to confirm; revised the same day
-  after its review): **the rest of the model behind the selected node, and a colour and an eye for each body.**
-  - **The model's end** (`Shown.End`) is the last node of the graph (of the function's body, while one is edited)
-    that gives a part, or a list or a group with a part in it: found going back from the last node past every node
-    that gives something else (a sketch begun for the next feature, a number, a plane). A node still being worked
-    out, or failed, counts as the end if what it gives can't be told to be something else (`Chains.Gives`: a part, a
-    list, a group, or not known), so an earlier part is never shown as the model in place of one being worked out. A
-    function's body is the same rule on the body, as previewed, since the body's steps aren't where the graph puts
-    them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
-    exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch
-    or a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the
+  model's end and the drawing order of every frame, below, which stay *proposed* for the owner; *proposed* the same day,
+  the roadmap's "Measure and context", for the owner to confirm; revised the same day after its review): **the rest of
+  the model behind the selected node, and a colour and an eye for each body.**
+  - **The model's end** (*proposed*, for the owner; `Shown.End`) is the last node of the graph (of the function's body,
+    while one is edited) that gives a part, or a list or a group with a part in it: found going back from the last node
+    past every node that gives something else (a sketch begun for the next feature, a number, a plane). A node still
+    being worked out, or failed, counts as the end if what it gives can't be told to be something else (`Chains.Gives`:
+    a part, a list, a group, or not known), so an earlier part is never shown as the model in place of one being worked
+    out. A function's body is the same rule on the body, as previewed, since the body's steps aren't where the graph
+    puts them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
+    exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch or
+    a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
   - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
     measured as before, and the end's result behind it, each shape an item whose id ends `/model`
     (`Shown.Context`, `Shown.ContextSuffix`), ghosted in a grey lighter than focus's, never picked, measured, boxed,
@@ -3378,8 +3387,9 @@ slip (a clearance no wider than the tapping hole, a head no wider than the clear
 Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
 figure and source.
 
-*Proposed* (21 November 2026, fix/operations-after-the-soak, from the soak of the shipped models): **what was quiet and
-wrong after a change of size is loud.**
+*Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the least
+shoulder of 1 mm, which stays *proposed* for the owner; *proposed* the same day, fix/operations-after-the-soak, from the
+soak of the shipped models): **what was quiet and wrong after a change of size is loud.**
 
 - **A counterbore or a countersink leaves a shoulder for the head.** The seat ends at the counterbore's depth, or where
   the countersink's cone narrows to the hole. Where it reaches the far side of the target, whether the size is a row
@@ -3387,13 +3397,13 @@ wrong after a change of size is loud.**
   another hole than the one asked for are ("The counterbore is 5.4 mm deep, and reaches the far side of the target at
   holes 1 and 2, so it leaves no shoulder for the screw's head to sit on: each would be a plain hole as wide as the
   head, not the one asked for."), with what works: a thicker target (by how much), a shallower Custom counterbore for a
-  screw with a lower head, a smaller Size, or Plain for Kind. Less than **1 mm** under the head (`BuiltIn.LeastShoulder`),
-  anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but may not hold: a millimetre is
-  four or five layers of a print, and about the least a plastic shoulder takes tightening on. Told by probing the target
-  at sixteen points round each hole, half way between the hole and the head, just under the seat, half a millimetre
-  and a millimetre under it, only where the seat is over the part: points, not a Boolean. The soak found it: the
-  guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm holes, said nowhere. Every row of Swarf's table,
-  counterbored and countersunk, is tested on plates thin enough for each case.
+  screw with a lower head, a smaller Size, or Plain for Kind. Less than **1 mm** under the head (*proposed*, for the
+  owner; `BuiltIn.LeastShoulder`), anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but
+  may not hold: a millimetre is four or five layers of a print, and about the least a plastic shoulder takes tightening
+  on. Told by probing the target at sixteen points round each hole, half way between the hole and the head, just under
+  the seat, half a millimetre and a millimetre under it, only where the seat is over the part: points, not a Boolean.
+  The soak found it: the guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm holes, said nowhere. Every
+  row of Swarf's table, counterbored and countersunk, is tested on plates thin enough for each case.
   - *Changed after the review:* **a head that reaches past the side of the target is its own warning**,
     `swarf.hole-past-side` ("The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm
     across, would overhang its edge at each."; move the hole in, at least the head's radius from every edge, a smaller
@@ -3493,8 +3503,10 @@ wrong after a change of size is loud.**
   where it was 376.99 mm²": the bracket's boss top, a ring, filled in when its bore was made too short to reach it).
   Whether it warns is unchanged.
 
-*Proposed* (21 November 2026, fix/sketch-loud-fixes; for the directing session to settle; changed after its review the
-same day): **quiet faults around sketches made loud.**
+*Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the
+exception it makes to decision 2 of docs/sketch-nodes.md, a path sketch that crosses itself or looks meant to close now
+warning, which stays *proposed* for the owner; *proposed* the same day, fix/sketch-loud-fixes, for the directing session
+to settle; changed after its review the same day): **quiet faults around sketches made loud.**
 
 - **Every id in a sketch means one thing** (C7, C20). A constraint, a dimension, a removal, the assistants' tools and a
   model edge find geometry by its id, so every way geometry is added gives an id free among *everything* the sketch
