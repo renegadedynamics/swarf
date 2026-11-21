@@ -1395,7 +1395,10 @@ public sealed class ViewerSession
             return;
         }
 
-        if (button == PointerButton.Left && _drawingPlane is not null && CanGrab is { } canGrab && ToolbarButtonAt(x, y) is null &&
+        // The second press of a double-click is the double-click's, even where the toolbar has appeared under it since the
+        // first (it shows beside what that click picked or selected): it never presses a button the maker hadn't seen.
+        var second = button == PointerButton.Left && SecondOfDouble(x, y, modifiers);
+        if (button == PointerButton.Left && _drawingPlane is not null && CanGrab is { } canGrab && (second || ToolbarButtonAt(x, y) is null) &&
             OnPlane(x, y) is { } grabbed && canGrab(grabbed))
         {
             // Sketch mode: a press on something that can be dragged drags it, not the camera.
@@ -1403,7 +1406,7 @@ public sealed class ViewerSession
             return;
         }
 
-        if (button == PointerButton.Left && ToolbarButtonAt(x, y) is { } onToolbar)
+        if (button == PointerButton.Left && !second && ToolbarButtonAt(x, y) is { } onToolbar)
         {
             // A press on the toolbar is for the toolbar: no orbit, no pick.
             _button = button;
@@ -1659,6 +1662,15 @@ public sealed class ViewerSession
     /// the surface: the host has done something with it (Swarf enters sketch mode on a sketch's lines). Unset, or false,
     /// and a double-click faces the surface, as it always has.</summary>
     public Func<PickResult, bool>? DoubleClickTaken { get; set; }
+
+    // Whether a press is the second of a double-click: plain, soon after a plain click on the model (where double-clicks
+    // are on) or on the drawing plane, and near it, as the release will judge it.
+    private bool SecondOfDouble(double x, double y, Modifiers modifiers)
+    {
+        bool Near((double Time, double X, double Y)? last) =>
+            last is { } l && Now - l.Time <= DoubleClick.TotalMilliseconds && Math.Max(Math.Abs(x - l.X), Math.Abs(y - l.Y)) <= 2 * ClickSlop * Scale;
+        return modifiers == Modifiers.None && ((DoubleClickFaces && Near(_lastClick)) || (_drawingPlane is not null && Near(_lastPlaneClick)));
+    }
 
     /// <summary>How soon a second click makes a double-click.</summary>
     public static readonly TimeSpan DoubleClick = TimeSpan.FromMilliseconds(400);

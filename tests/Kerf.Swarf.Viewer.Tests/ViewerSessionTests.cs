@@ -417,6 +417,55 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_double_clicks_second_click_never_presses_a_toolbar_the_first_made_appear()
+    {
+        // The host shows the toolbar beside what a click picked, as Swarf does: a double-click where its first button then
+        // appears is a double-click (the face is faced), never a press of the button; once the double-click's time has
+        // passed, a click on the button presses it at once, and so does a click on it straight after a click elsewhere.
+        var clicked = new List<string>();
+        var picks = 0;
+        _session.ToolbarClicked += clicked.Add;
+        var anchor = new Vector3(2, 3, 5);
+        _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        var button = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        var (x, y) = (button.X + button.Width / 2, button.Y + button.Height / 2);
+        Assert.Equal(ElementKind.Face, _session.PickAt(x, y, ElementKinds.All).Top?.Element.Kind); // the model is there too
+        _session.SetToolbar([], null);
+        _session.Picked += (_, _) =>
+        {
+            picks++;
+            _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        };
+
+        var before = _session.Camera.Pose;
+        for (var i = 0; i < 2; i++)
+        {
+            _session.PointerDown(x, y, PointerButton.Left);
+            _session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Empty(clicked);
+        Assert.Equal(1, picks);
+        Assert.NotEqual(before, _session.Destination); // faced
+
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        var at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude"], clicked);
+
+        // A click on the model away from it, then straight away a click on the button: pressed, no wait.
+        var away = At(new Vector3(-12, -7, 5));
+        Assert.False(at.Contains(away.X, away.Y));
+        _session.PointerDown(away.X, away.Y, PointerButton.Left);
+        _session.PointerUp(away.X, away.Y, PointerButton.Left, Modifiers.None);
+        at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude", "extrude"], clicked);
+    }
+
+    [Fact]
     public void The_toolbar_sits_beside_its_point_inside_the_view_and_is_drawn()
     {
         var anchor = new Vector3(2, 3, 5);

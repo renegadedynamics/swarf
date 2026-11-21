@@ -24,9 +24,21 @@ namespace Kerf.Swarf.App.Tests;
 /// </summary>
 public sealed class DoubleClickUiTests
 {
-    private static (Window Window, MainView View) Open()
+    // The view's clock, standing still until a test moves it: two clicks are a double-click however slow the machine.
+    private sealed class StillTime : TimeProvider
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
+
+    private static (Window Window, MainView View) Open(TimeProvider? time = null)
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles(), time);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -82,9 +94,9 @@ public sealed class DoubleClickUiTests
     private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
 
     // A 40 × 20 rectangle on XY, its corner at the origin; then, given, an Extrude of it 5 mm up.
-    private static async Task<(Window Window, MainView View, Node Sketch, Node? Solid)> Sketched(bool extruded = false)
+    private static async Task<(Window Window, MainView View, Node Sketch, Node? Solid)> Sketched(bool extruded = false, TimeProvider? time = null)
     {
-        var (window, view) = Open();
+        var (window, view) = Open(time);
         var sketch = SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("outline");
         var solid = extruded ? Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", Mm(5))).WithName("solid") : null;
         await view.OpenExampleAsync(solid is null ? Graph.Of(sketch) : Graph.Of(sketch, solid), "Example");
@@ -116,6 +128,75 @@ public sealed class DoubleClickUiTests
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await Settle(view);
         Assert.Null(view.Store.State.Sketching);
+        window.Close();
+    }
+
+    // One click at a pixel, the app let settle (so the picks' toolbar shows beside what it picked).
+    private static async Task ClickAt(MainView view, Vector2 at)
+    {
+        view.Model.Session.PointerMove(at.X, at.Y);
+        view.Model.Session.PointerDown(at.X, at.Y, Viewer.PointerButton.Left);
+        view.Model.Session.PointerUp(at.X, at.Y, Viewer.PointerButton.Left, Viewer.Modifiers.None);
+        await Settle(view);
+    }
+
+    // Where the picks' toolbar's first button is once a click at a point of the model has picked it: on the model too.
+    private static async Task<Vector2> FirstButtonAfterClicking(Window window, MainView view, StillTime time, Vector3 point)
+    {
+        await ClickAt(view, Pixel(view, point));
+        Assert.True(view.Model.Session.ToolbarLayout() is not null, $"No toolbar: picked {string.Join(", ", view.Store.State.Picked)}, at {Pixel(view, point)}, {view.Model.Session.Width}x{view.Model.Session.Height}.");
+        var button = Assert.NotNull(view.Model.Session.ToolbarLayout()).Buttons[0];
+        var at = new Vector2(button.X + button.Width / 2, button.Y + button.Height / 2);
+        Assert.NotNull(view.Model.Session.PickAt(at.X, at.Y, Scene.ElementKinds.Faces).Top);
+        // Let go of the picks, so the toolbar goes, and let the double-click's time pass.
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.Null(view.Model.Session.ToolbarLayout());
+        time.Advance(Viewer.ViewerSession.DoubleClick * 2);
+        return at;
+    }
+
+    [AvaloniaFact]
+    public async Task A_double_click_where_the_toolbar_then_appears_enters_the_sketch_and_adds_no_node()
+    {
+        // The review's first case: a sketch alone; a double-click where the picks' toolbar shows after its first click.
+        var time = new StillTime();
+        var (window, view, sketch, _) = await Sketched(time: time);
+        var at = await FirstButtonAfterClicking(window, view, time, new Vector3(20, 10, 0));
+        var count = Tree.AllNodes(view.Store.State.Graph).Count;
+
+        await ClickAt(view, at);
+        Assert.NotNull(view.Model.Session.ToolbarLayout()); // shown again, under the pointer
+        await ClickAt(view, at);
+        Assert.Equal(sketch.Id, view.Store.State.Sketching?.Node);
+        Assert.Equal(count, Tree.AllNodes(view.Store.State.Graph).Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_double_click_on_a_plate_where_the_toolbar_then_appears_faces_it_and_a_later_click_presses_it_at_once()
+    {
+        // The review's second case: a plate's top face. Faced, no extrusion added; then, once the double-click's time has
+        // passed, a click on the same button presses it straight away.
+        var time = new StillTime();
+        var (window, view) = Open(time);
+        var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(5))).WithName("plate");
+        await view.OpenExampleAsync(Graph.Of(plate), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, plate.Id));
+        await Settle(view);
+        Sized(view);
+        var at = await FirstButtonAfterClicking(window, view, time, new Vector3(0, 0, 5));
+        var before = view.Model.Session.Destination;
+
+        await ClickAt(view, at);
+        await ClickAt(view, at);
+        Assert.Single(view.Store.State.Graph.Nodes); // no node added
+        Assert.NotEqual(before, view.Model.Session.Destination); // faced
+
+        time.Advance(Viewer.ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        var button = Assert.NotNull(view.Model.Session.ToolbarLayout()).Buttons[0];
+        await ClickAt(view, new Vector2(button.X + button.Width / 2, button.Y + button.Height / 2));
+        Assert.Equal(2, view.Store.State.Graph.Nodes.Count); // the toolbar's first button, pressed
         window.Close();
     }
 

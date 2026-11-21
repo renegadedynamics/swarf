@@ -157,10 +157,10 @@ public sealed partial class ModelView : UserControl
     }
     private IReadOnlyList<Note> _sketchNotes = [];
 
-    public ModelView(AppStore store)
+    public ModelView(AppStore store, TimeProvider? time = null)
     {
         _store = store;
-        Session = ViewerControls.NewSession();
+        Session = ViewerControls.NewSession(time);
         // The view is about the node (it shows it): the node's keys are its (Ui.Keeps).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
         _viewer = viewer;

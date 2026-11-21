@@ -12,10 +12,11 @@ public static class ViewerControls
 {
     public static Func<ViewerSession, Control> Create { get; set; } = session => new DesktopViewer(session);
 
-    /// <summary>A new session with the view cube's labels drawn by Avalonia, and an entry box's text measured by it.</summary>
-    public static ViewerSession NewSession()
+    /// <summary>A new session with the view cube's labels drawn by Avalonia, and an entry box's text measured by it; on
+    /// the clock given (a test's, for a double-click's timing), else the system's.</summary>
+    public static ViewerSession NewSession(TimeProvider? time = null)
     {
         EntryLayout.Measure = AvaloniaLabels.Measure;
-        return new(AvaloniaLabels.Draw);
+        return new(AvaloniaLabels.Draw, time);
     }
 }
