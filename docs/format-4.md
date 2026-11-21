@@ -1068,6 +1068,12 @@ nothing more of the format than this.
   point `centre`, so their named value `centre` is still there.
 - **Empty** means no geometry, constraint or dimension: a sketch of Numbers alone is empty too; one of construction
   alone stays the error it was ("no lines, circles or arcs that aren't construction").
+- **Names in a sketch** (*proposed*, fix/sketch-loud-fixes, 21 November 2026; C20): two of a sketch's nodes that go by
+  exactly one name in its drawing (a point, line, circle or arc by its name, or `circle_…` where it has none; anything
+  else by its own name) are the sketch's error, `swarf.drawing`, at the later one, where they were solved as the later
+  of the two. The form is unchanged, and the graph outside sketches still accepts an exact duplicate, so this is a
+  tightening for sketches only: such a file opens with that sketch in error. Names that differ only by case are
+  accepted, as the graph accepts them, and solve as before; Swarf never makes such a pair.
 - **"Its id becomes `sketch.drawn`"** was done by F2. **"The solve is built from the nodes"** was S1's.
 - **References to model edges are not built** (F11 stopped short of them, reported; *built by F11b, below*): the second bullet above is still
   to do, as a piece of work of its own (F11b in the table) that adds a node kind and changes nothing stored now.

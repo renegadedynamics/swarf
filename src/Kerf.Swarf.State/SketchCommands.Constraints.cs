@@ -718,13 +718,26 @@ public static partial class SketchCommands
     }
 
     /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
-    public static AppState Remove(AppState s, NodeId node, string id) =>
-        Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
+    public static AppState Remove(AppState s, NodeId node, string id)
+    {
+        // A sketch whose drawing can't be read (two things of one name, from a file) has no id that means one thing: said,
+        // and nothing removed, never a guess at which was meant.
+        if (s.Graph.Find(node) is { } place && SketchText.Of(s.Graph, place.Node).Problem is { } problem)
+        {
+            var said = $"Nothing was removed: {char.ToLowerInvariant(problem[0])}{problem[1..]}";
+            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(said, Problem: true) } } : s with { Refusal = said };
+        }
+
+        return Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
+    }
 
     // ----- Edits to the sketch's nodes (docs/sketch-nodes.md, part 2): made to the nodes directly, each one undo step.
 
+    // The drawing as its text, knowing the names of the sketch's other nodes too, so an id a tool gives is free among
+    // everything in the sketch (its Numbers as well as its geometry and constraints).
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
-        SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!;
+        (SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!)
+        .Taking(Core.Sketching.SketchNodes.NodesOf(s.Graph[node]).Select(n => n.Name));
 
     // An edit to a sketch's nodes, given Kerf's ids for them, made through the one way a sketch is written (Redrawn, so its
     // drawing and its model edges are stored of one moment): one undo step. One that can't be stored now is said in the bar.

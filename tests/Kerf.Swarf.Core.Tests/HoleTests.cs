@@ -263,17 +263,58 @@ public sealed class HoleTests
     }
 
     [Theory]
-    [InlineData("counterbored", 3, 3, 2, "through", 10, "The counterbore must be wider than the hole")]
-    [InlineData("countersunk", 4, 3, 2, "through", 10, "The countersink must be wider than the hole")]
-    [InlineData("counterbored", 3, 6, 2, "to-depth", 2, "The hole must be deeper than its counterbore: it is 2 mm deep, and the counterbore 2 mm.")]
-    [InlineData("countersunk", 3, 6, 2, "to-depth", 2.5, "The hole must be at least 3 mm deep")]
-    public async Task Sizes_that_would_make_another_hole_are_refused(string kind, double diameter, double head, double bore, string ends, double depth,
-                                                                     string expected)
+    [InlineData("counterbored", 3, 3, 2, "through", 10, "The Head diameter must be more than the Diameter: it is 3 mm, and the Diameter 3 mm.",
+                "Make the Head diameter (the counterbore's diameter, at the surface) more than the Diameter, or choose Plain for Kind, for a hole with no counterbore.")]
+    [InlineData("countersunk", 4, 3, 2, "through", 10, "The Head diameter must be more than the Diameter: it is 3 mm, and the Diameter 4 mm.",
+                "Make the Head diameter (the countersink's diameter, at the surface) more than the Diameter, or choose Plain for Kind, for a hole with no countersink.")]
+    [InlineData("counterbored", 3, 6, 2, "to-depth", 2, "The Depth must be more than the Counterbore depth: it is 2 mm, and the Counterbore depth 2 mm.",
+                "Make the Depth more than 2 mm, or choose Through for Ends.")]
+    [InlineData("countersunk", 3, 6, 2, "to-depth", 2.5, "The Depth must be at least 3 mm, the depth of the countersink's cone to its tip, or the tip would " +
+                "poke out below the hole's floor: it is 2.5 mm.", "Make the Depth at least 3 mm, or choose Through for Ends.")]
+    public async Task Sizes_that_would_make_another_hole_are_refused_in_the_inspectors_words_saying_what_to_change(string kind, double diameter, double head,
+        double bore, string ends, double depth, string expected, string advice)
     {
+        // Every message under swarf.hole-size names the figures as the inspector labels them, with Custom: Diameter, Head
+        // diameter, Counterbore depth, Depth; and the choices by their names: Plain, Through.
         var error = Assert.IsType<ErrorValue>(await Last(Drilled(TwoPoints, ("kind", Choice(kind)), ("size", Choice("custom")), ("diameter", Mm(diameter)),
             ("head", Mm(head)), ("bore", Mm(bore)), ("ends", Choice(ends)), ("depth", Mm(depth)))));
         Assert.Equal("swarf.hole-size", error.Code);
-        Assert.Contains(expected, error.Message);
+        Assert.Equal(expected, error.Message);
+        Assert.Equal(advice, error.Try);
+    }
+
+    [Theory]
+    [InlineData("countersunk", 6.5, 90.0, 1.0)] // the cone 3.25 to its tip, worked out as 3.2500000000000004
+    [InlineData("countersunk", 6.0, 82.0, 1.0)] // 3.45110…, which "0.####" rounds down to 3.4511
+    [InlineData("countersunk", 6.5, 82.0, 1.0)]
+    [InlineData("counterbored", 6.5, 90.0, 2.0)]
+    [InlineData("counterbored", 6.5, 82.0, 2.0)]
+    public async Task The_depth_a_hole_size_message_gives_is_accepted_when_typed(string kind, double head, double angle, double depth)
+    {
+        // The advice's own figure, typed as it reads, makes the hole: a least figure is rounded up when put in words, and
+        // compared within a tolerance, so "at least 3.25 mm" never refuses 3.25. "More than" a figure is followed by the
+        // next figure the inspector shows (four places).
+        (string, Argument)[] Sized(double d) =>
+            [("kind", Choice(kind)), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(head)), ("bore", Mm(3.3333333)),
+             ("angle", Deg(angle)), ("ends", Choice("to-depth")), ("depth", Mm(d))];
+        var refused = Assert.IsType<ErrorValue>(await Last(Drilled("point a (0, 0)\nfix a", Sized(depth))));
+        var match = System.Text.RegularExpressions.Regex.Match(refused.Try!, @"Make the Depth (at least|more than) ([0-9.]+) mm");
+        Assert.True(match.Success, refused.Try);
+        var figure = double.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var typed = match.Groups[1].Value == "at least" ? figure : figure + 0.0001;
+        Assert.IsType<PartValue>(await Last(Drilled("point a (0, 0)\nfix a", Sized(typed))));
+    }
+
+    [Fact]
+    public async Task A_screw_rows_head_no_wider_than_its_hole_names_the_rows_figures_as_the_inspector_shows_them()
+    {
+        // A row's figures are shown under Size by its columns' names (Clearance hole, Counterbore), and mended there.
+        var graph = Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("M3")))));
+        var narrow = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("counterbore", Mm(3));
+        var error = Assert.IsType<ErrorValue>(await Last(graph.WithRow(TableKind.Screws, narrow)));
+        Assert.Equal("swarf.hole-size", error.Code);
+        Assert.Equal("M3's Counterbore must be more than its Clearance hole: it is 3 mm, and the Clearance hole 3.4 mm.", error.Message);
+        Assert.StartsWith("Mend M3's figures in the inspector, under Size", error.Try, StringComparison.Ordinal);
     }
 
     // ----- A shoulder for the head (the soak, 21 November 2026)
@@ -295,8 +336,8 @@ public sealed class HoleTests
         Assert.Equal("swarf.hole-size", error.Code);
         Assert.Equal("The counterbore is 5.4 mm deep, and reaches the far side of the target at holes 1 and 2, so it leaves no shoulder for the screw's " +
                      "head to sit on: each would be a plain hole as wide as the head, not the one asked for.", error.Message);
-        Assert.Equal("To keep the counterbore, make the target at least 6.4 mm thick there; or choose Size Custom and a shallower Counterbore depth, " +
-                     "for a screw with a lower head; or choose a smaller Size; or choose Kind Plain.", error.Try);
+        Assert.Equal("To keep the counterbore, make the target at least 6.4 mm thick there; or choose Custom for Size and a shallower Counterbore depth, " +
+                     "for a screw with a lower head; or choose a smaller Size; or choose Plain for Kind.", error.Try);
 
         // Blind, and custom, alike: a 3 mm counterbore in a 2.5 mm plate, the hole 2.8 mm deep.
         var blind = Assert.IsType<ErrorValue>(await Last(Thin(2.5, "counterbored", "custom", ("diameter", Mm(3)), ("head", Mm(6)), ("bore", Mm(3)),
@@ -395,7 +436,7 @@ public sealed class HoleTests
         var warning = Assert.Single(Assert.IsType<PartValue>(value).Warnings);
         Assert.Equal(BuiltIn.HolePastSide, warning.Code);
         Assert.Equal(expected, warning.Message);
-        Assert.Equal("Move the hole in, so that its centre is at least 5 mm from every edge of the face; or choose a smaller Size; or choose Kind Plain.", warning.Try);
+        Assert.Equal("Move the hole in, so that its centre is at least 5 mm from every edge of the face; or choose a smaller Size; or choose Plain for Kind.", warning.Try);
         Assert.DoesNotContain("thick", warning.Try, StringComparison.Ordinal);
     }
 

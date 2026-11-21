@@ -247,17 +247,61 @@ public sealed partial class Drawing
     public static string Append(string text, IEnumerable<string> lines) =>
         string.Join('\n', new[] { text.TrimEnd('\n', ' ', '\r') }.Where(t => t.Length > 0).Concat(lines)) + "\n";
 
-    /// <summary>The first id from a stem (line1, line2) that no entity or constraint has.</summary>
-    public string NewId(string stem)
+    // Names the sketch has that its text doesn't write as an id: its Number nodes, which share the sketch's names (C7).
+    private IReadOnlyCollection<string> _alsoTaken = [];
+
+    /// <summary>The drawing, with names besides its own ids that a new id mustn't take: the names of the sketch's other
+    /// nodes (its Numbers), which live among its geometry's names, so a new line can't be called what a Number is.</summary>
+    public Drawing Taking(IEnumerable<string?> names) =>
+        new(Lines, string.Join('\n', _text)) { _alsoTaken = [.. names.OfType<string>()] };
+
+    /// <summary>
+    /// The first id from a stem (line1, line2) that nothing in the sketch has: no entity, constraint or dimension in the
+    /// text, and no name given by <see cref="Taking"/>. Compared ignoring case, as the graph's names are (C7), so a new
+    /// <c>circle1</c> is never given beside a <c>Circle1</c>. For one id; a tool that makes several takes them from one
+    /// <see cref="Namer"/>.
+    /// </summary>
+    public string NewId(string stem) => Namer().Next(stem);
+
+    /// <summary>
+    /// Ids for a tool that makes several at once (a rectangle's four lines, a polygon's, what Mirror copies, a fillet's
+    /// arc and its helpers): each the first from its stem free among everything the sketch has (as <see cref="NewId"/>),
+    /// every id this namer has given already, and <paramref name="also"/> (an axis the tool adds first). One way of making
+    /// them for every tool, so none counts on from the first free number into an id the sketch already has (line2 free,
+    /// line3 taken).
+    /// </summary>
+    public Naming Namer(IEnumerable<string>? also = null) =>
+        new(Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).Concat(_alsoTaken).Concat(also ?? []));
+
+    /// <summary>The ids one tool gives, each free among what the sketch has and what this has given (<see cref="Namer"/>).</summary>
+    public sealed class Naming(IEnumerable<string> taken)
     {
-        var taken = Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).ToHashSet(StringComparer.Ordinal);
-        var n = 1;
-        while (taken.Contains($"{stem}{n}"))
+        private readonly HashSet<string> _taken = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The first from a stem and a number that is free: line1, line2.</summary>
+        public string Next(string stem)
         {
-            n++;
+            var n = 1;
+            while (!_taken.Add($"{stem}{n}"))
+            {
+                n++;
+            }
+
+            return $"{stem}{n}";
         }
 
-        return $"{stem}{n}";
+        /// <summary>A name as it is if it is free, else counted on: bottom_as_was, bottom_as_was2.</summary>
+        public string Named(string name)
+        {
+            for (var n = 1; ; n++)
+            {
+                var id = n == 1 ? name : $"{name}{n}";
+                if (_taken.Add(id))
+                {
+                    return id;
+                }
+            }
+        }
     }
 
     /// <summary>

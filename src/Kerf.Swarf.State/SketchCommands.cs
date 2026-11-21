@@ -522,21 +522,9 @@ public static partial class SketchCommands
     // carry on from (a line chain carries on from its end).
     private static (IReadOnlyList<string> Lines, IReadOnlySet<string> Inferred, IReadOnlyList<SketchClick> Next) Shape(AppState s, SketchMode m, List<SketchClick> c, bool snapping, double tolerance)
     {
-        var drawing = DrawingOf(s, m.Node);
-        var ids = new Queue<string>();
-        string Id(string stem)
-        {
-            // New ids, none taken: the drawing's own next, then counting on past any given here already.
-            var id = drawing.NewId(stem);
-            var n = int.Parse(id[stem.Length..], CultureInfo.InvariantCulture);
-            while (ids.Contains(id))
-            {
-                id = $"{stem}{++n}";
-            }
-
-            ids.Enqueue(id);
-            return id;
-        }
+        // New ids, each free among everything the sketch has and every one given here already.
+        var naming = DrawingOf(s, m.Node).Namer();
+        string Id(string stem) => naming.Next(stem);
 
         var construction = m.Construction ? " construction" : "";
         var lines = new List<string>();

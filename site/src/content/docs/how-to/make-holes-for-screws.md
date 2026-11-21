@@ -105,16 +105,18 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a
   sketch whose points are all construction).
-- **"The hole must be deeper than its counterbore"** or **"… at least … deep, the depth of the countersink's cone":**
-  a blind hole too shallow for its head. Make the depth more, or choose Through.
-- **"The counterbore must be wider than the hole":** with Custom, the head diameter must be more than the diameter.
+- **"The Depth must be more than the Counterbore depth"** or **"The Depth must be at least …, the depth of the
+  countersink's cone":** a blind hole too shallow for its head. Make the Depth more, or choose Through for Ends.
+- **"The Head diameter must be more than the Diameter":** with Custom, the counterbore's or countersink's diameter must
+  be more than the hole's. With a screw size, the message names its row's figures ("M3's Counterbore must be more than
+  its Clearance hole"): mend them under the Size, or choose another size.
 - **"The sketch has no faces, only points":** a sketch of points was given to Extrude or another feature that
   needs faces. Points are for holes; draw the outline in a sketch of its own, or in the same sketch beside the points.
 - **"… has points (where holes go), which Join can't take":** Join, Cut and Intersect of sketches and Round corners work on faces
   alone. Make the points construction (`point p (10, 5) construction`), or keep them in a sketch of their own.
 - **"The counterbore is … mm deep, and reaches the far side of the target":** the part is thinner than the head's
   seat, so the hole would be a plain hole as wide as the head. Make the part as thick as the message says, choose a
-  smaller Size, or choose Kind Plain. (A countersink says the same where its cone reaches the far side.)
+  smaller Size, or choose Plain for Kind. (A countersink says the same where its cone reaches the far side.)
 - **"… leave less than 1 mm of the target under the screw's head":** the shoulder the head sits on is thin, and may
   break when the screw is tightened. Make the part thicker, as the message says, or choose a smaller Size.
 - **"The counterbore of hole 1 reaches past the side of the target":** the head is too near an edge, and would

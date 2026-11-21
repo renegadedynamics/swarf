@@ -161,7 +161,7 @@ public static partial class BuiltIn
         var size = SizingOf(i);
         var through = i.Choice("ends") == Through;
         var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
-        if (Refused(kind, size, through, depth) is { } refused)
+        if (Refused(i, kind, size, through, depth) is { } refused)
         {
             return refused;
         }
@@ -392,13 +392,13 @@ public static partial class BuiltIn
             }
         }
 
-        // A figure a maker is told to give is rounded the way that is always accepted when typed: a least one up, so the
-        // thickness advised never warns again (the review: 4.25 mm advised for #4-40's 3.2512 mm seat warned).
+        // A figure a maker is told to give is rounded the way that is always accepted when typed: a least one up
+        // (LeastInWords), so the thickness advised never warns again.
         string F(double x) => NumberValue.Format(Math.Round(x, 2));
-        string Up(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 100, 6)) / 100);
+        string Up(double x) => LeastInWords(x);
         var what = bored ? $"counterbore is {F(seat)} mm deep" : $"countersink is {F(seat)} mm deep to where it narrows to the hole";
         var thicker = $"make the target at least {Up(seat + LeastShoulder)} mm thick there";
-        var lower = bored ? "; or choose Size Custom and a shallower Counterbore depth, for a screw with a lower head" : "";
+        var lower = bored ? "; or choose Custom for Size and a shallower Counterbore depth, for a screw with a lower head" : "";
         if (none.Count > 0)
         {
             return (new ErrorValue("swarf.hole-size",
@@ -406,7 +406,7 @@ public static partial class BuiltIn
                 $"on: {(none.Count == 1 ? "the hole would be" : "each would be")} " +
                 $"{(bored ? "a plain hole as wide as the head, not the one asked for" : "wider on the far side than the hole asked for")}.")
             {
-                Try = $"To keep the {(bored ? "counterbore" : "countersink")}, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
+                Try = $"To keep the {(bored ? "counterbore" : "countersink")}, {thicker}{lower}; or choose a smaller Size; or choose Plain for Kind.",
             }, []);
         }
 
@@ -420,7 +420,7 @@ public static partial class BuiltIn
                 $"{F(2 * size.HeadRadius)} mm across, would overhang its edge{(one ? "" : " at each")}.")
             {
                 Try = $"Move the hole in, so that its centre is at least {Up(size.HeadRadius)} mm from every edge of the face; or choose a smaller Size; " +
-                      "or choose Kind Plain.",
+                      "or choose Plain for Kind.",
             });
         }
 
@@ -430,7 +430,7 @@ public static partial class BuiltIn
                 $"{Capital(Numbered("hole", thin))} leave{(thin.Count == 1 ? "s" : "")} less than {F(LeastShoulder)} mm of the target under " +
                 $"{(everywhere ? "" : "part of ")}the screw's head, as the {what}: a shoulder that thin may break when the screw is tightened.")
             {
-                Try = $"If the screw must hold, {thicker}{lower}; or choose a smaller Size; or choose Kind Plain.",
+                Try = $"If the screw must hold, {thicker}{lower}; or choose a smaller Size; or choose Plain for Kind.",
             });
         }
 
@@ -475,29 +475,68 @@ public static partial class BuiltIn
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>
+    /// A least figure put in words, the one way every hole message does it: rounded up, to the four places a figure is
+    /// shown to, so the figure a message gives is accepted when typed (the cone of a 6.5 mm countersink at 90° works out
+    /// as 3.2500000000000004, and 3.45110… would show as 3.4511, each less than the least it stands for; #4-40's
+    /// counterbore and a millimetre, 4.2512, rounded down to 4.25, warned when typed).
+    /// </summary>
+    private static string LeastInWords(double x) => NumberValue.Format(Math.Ceiling(Math.Round(x * 1e4, 6)) / 1e4);
+
+    /// <summary>
     /// Sizes that would make a hole other than the one asked for, refused rather than cut (wrong must be loud): a head no
     /// wider than the hole, a counterbore as deep as the hole, or a countersink whose cone would poke out below a blind
-    /// hole's floor (Kerf's countersink is a whole cone, to its tip).
+    /// hole's floor (Kerf's countersink is a whole cone, to its tip). Each says the figures by the names the inspector shows
+    /// them by (with Custom, the Hole's own: Diameter, Head diameter, Counterbore depth; with a screw size, its row's:
+    /// Clearance hole, Counterbore, Countersink, shown under Size), and what to change.
     /// </summary>
-    private static ErrorValue? Refused(string kind, HoleSizing size, bool through, double depth)
+    private static ErrorValue? Refused(Inputs i, string kind, HoleSizing size, bool through, double depth)
     {
-        string F(double x) => NumberValue.Format(x);
+        static string F(double x) => NumberValue.Format(x) + " mm";
+        // A least figure put in words rounded up, as every hole message does it (LeastInWords).
+        static string AtLeast(double x) => LeastInWords(x) + " mm";
+        var chosen = i.Choice("size");
+        var row = chosen == CustomSize ? null : chosen;
+        var head = kind == "counterbored" ? "counterbore" : "countersink";
         if (kind != "plain" && size.HeadRadius <= size.Radius)
         {
-            return new ErrorValue("swarf.hole-size", $"The {(kind == "counterbored" ? "counterbore" : "countersink")} must be wider than the hole: its diameter is " +
-                                                     $"{F(2 * size.HeadRadius)} mm, and the hole's {F(2 * size.Radius)} mm.");
+            if (row is null)
+            {
+                return new ErrorValue("swarf.hole-size", $"The Head diameter must be more than the Diameter: it is {F(2 * size.HeadRadius)}, and the Diameter " +
+                                                         $"{F(2 * size.Radius)}.")
+                {
+                    Try = $"Make the Head diameter (the {head}'s diameter, at the surface) more than the Diameter, or choose Plain for Kind, for a hole " +
+                          $"with no {head}.",
+                };
+            }
+
+            var (wide, hole) = (head == "counterbore" ? "Counterbore" : "Countersink", i.Choice("fit") == "tap" ? "Tapping hole" : "Clearance hole");
+            return new ErrorValue("swarf.hole-size", $"{row}'s {wide} must be more than its {hole}: it is {F(2 * size.HeadRadius)}, and the {hole} " +
+                                                     $"{F(2 * size.Radius)}.")
+            {
+                Try = $"Mend {row}'s figures in the inspector, under Size (a change there changes every hole of this size), or choose another Size, or " +
+                      "Custom to type this hole's own.",
+            };
         }
 
-        if (kind == "counterbored" && !through && depth <= size.BoreDepth)
+        // Compared within a tolerance far below the four places shown, so arithmetic's last bit never refuses a figure typed.
+        const double tolerance = 1e-9;
+        if (kind == "counterbored" && !through && depth <= size.BoreDepth + tolerance)
         {
-            return new ErrorValue("swarf.hole-size", $"The hole must be deeper than its counterbore: it is {F(depth)} mm deep, and the counterbore {F(size.BoreDepth)} mm.");
+            var bore = row is null ? "the Counterbore depth" : $"{row}'s Counterbore depth";
+            return new ErrorValue("swarf.hole-size", $"The Depth must be more than {bore}: it is {F(depth)}, and the Counterbore depth {F(size.BoreDepth)}.")
+            {
+                Try = $"Make the Depth more than {AtLeast(size.BoreDepth)}, or choose Through for Ends.",
+            };
         }
 
         var cone = size.HeadRadius / Math.Tan(size.Angle / 2 * Math.PI / 180);
-        if (kind == "countersunk" && !through && depth < cone)
+        if (kind == "countersunk" && !through && depth < cone - tolerance)
         {
-            return new ErrorValue("swarf.hole-size", $"The hole must be at least {F(cone)} mm deep, the depth of the countersink's cone to its tip, or the tip " +
-                                                     $"would poke out below the hole's floor; it is {F(depth)} mm deep.");
+            return new ErrorValue("swarf.hole-size", $"The Depth must be at least {AtLeast(cone)}, the depth of the countersink's cone to its tip, or the tip " +
+                                                     $"would poke out below the hole's floor: it is {F(depth)}.")
+            {
+                Try = $"Make the Depth at least {AtLeast(cone)}, or choose Through for Ends.",
+            };
         }
 
         return null;
