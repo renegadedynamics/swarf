@@ -203,16 +203,19 @@ no longer connected, the window opens where the system puts it instead.
 
 Swarf's desktop app gives every control a name for a screen reader, voice control or a switch, in the words the
 window shows: a button shown only as an icon is called what its tooltip says ("Undo"), with its shortcut given as its
-key, and a box is called by the label above it ("Length", "By: x"). Each node of the graph is read as its number, its
-name, its operation and its result, and says whether it is selected and whether it has an error or a warning; the
-graph itself holds the selected node as its value, so moving with **Up** and **Down** changes what it says to the node
-you come to. The view is one thing, "The view", described by what
-the status line says: what is shown, its size, and what is picked ("2 faces picked"). The status line, the banner's
-messages and questions, what an edit changed, and the palette's highlighted result are read out as they change.
-**Tab** goes through the window top to bottom, the sidebar first, then the view and the line under it.
+key, and a box is called by the label above it ("Length", "By: x"). Each node of the graph is a list item, read as its
+number, its name, its operation and its result, and says whether it has an error or a warning; whether it is selected
+or folded is its state, as in any list. The view is one thing, "The view", described by what the status line says.
+**Tab** goes through the window top to bottom: the sidebar, then in sketch mode the tools, then the view and the line
+under it.
 
-What doesn't work yet: the model's own faces and edges can't be reached one by one, so picking them, and drawing a
-sketch, still need a mouse or a trackpad. The web app draws everything on a canvas, so a screen reader can reach
-nothing in it yet; use the desktop app. Swarf's names are checked by its tests, but it hasn't yet been tried with
-VoiceOver, Narrator or Orca by someone who uses one every day: if something is read wrongly, or not at all,
-[report it](/swarf/help/reporting-a-problem/).
+What hasn't been heard yet: Swarf's names and what it says are checked by its tests, through the toolkit it is built
+on, but nobody has yet tried it with VoiceOver, Narrator or Orca on a real window. It is meant to say, once each, what
+you pick and what it measures, an edit's result when it is in, a box that refuses what you typed, a question as it is
+asked (the focus goes to its answers; **Esc** still answers Cancel), and Claude's replies; whether your screen reader
+says them, and says the node you come to as you move with **Up** and **Down** in the graph, is not known yet. On Linux
+it is unlikely to say them, as the toolkit doesn't pass them on there.
+
+What doesn't work: the model's own faces and edges can't be reached one by one, so picking them, and drawing a sketch,
+still need a mouse or a trackpad. The web app draws everything on a canvas, so a screen reader can reach nothing in it;
+use the desktop app. If something is read wrongly, or not at all, [report it](/swarf/help/reporting-a-problem/).

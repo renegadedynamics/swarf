@@ -2349,64 +2349,98 @@ reported to him; proposed by Claude).
   numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
 
 **C26. Every control has a true name for assistive technology.** *Proposed* (21 November 2026, fixing the known fault
-"Controls have no names for assistive technology"). A maker using a screen reader, voice control or a switch hears
-what each control is, in the words the screen shows, never "button", "button", "edit". On Avalonia 12.1.6's automation
-peers (`AutomationProperties`), which the desktop heads hand to UI Automation on Windows, NSAccessibility on a Mac and
-AT-SPI on Linux (`Avalonia.FreeDesktop.AtSpi`).
+"Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
+screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
+"button", "edit". On Avalonia 12.1.6's automation peers (`AutomationProperties`), which the desktop heads hand to UI
+Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`Avalonia.Native`) and AT-SPI on Linux
+(`Avalonia.FreeDesktop.AtSpi`).
 
 - **A name, from one source, in the glossary's words.** A control with words of its own (a button's text, a
   checkbox's) is called by them. A control in a field is tied to the field's visible label (`LabeledBy`, by
-  `Ui.Labelled`, which `Editors.Field` calls): the one control a maker types in or chooses with is labelled by it, and
-  where a field has several, each is called by the label and its part (`Ui.Part`: "By: x", "Length: taken from",
-  "Plane: distance along its normal"). A control shown only as a picture (an icon button, the web's globe, a body's
-  eye) is called what its tooltip says, and its tooltip is made from the same words (`Ui.Tip`, which `Ui.IconButton`
-  uses: the tooltip is the name, its keys in brackets, then its help after a colon), so the two can't drift apart. A
-  control with no label beside it, whose face shows its value (the view's Selection filter, Section, Claude's model),
-  is named for what it chooses (`Ui.Named`). Two controls of one view never share a name: where two would read the
-  same, the name adds what tells them apart after the visible words ("Cancel choosing", "Tool: a Boolean's tool, shown
-  in the view", "Expand fillet1", "80 mm: Size, L"), so voice control still finds a control by the words it shows.
-- **Values are values; keys are keys.** What a control holds (a box's text, a combo box's choice, a toggle's state, a
-  number box's number) is given as its value, never baked into its name; the graph's value is the selected node. A
-  shortcut is the control's accelerator key ("Ctrl+Z", "M"), which the platform says after the name, never part of the
-  name, where it would be read as noise: "Undo", not "Undo (Ctrl+Z)". The tooltip still shows it.
+  `Ui.Labelled`, which `Editors.Field` calls), however short the label ("X", "Text"): the one control a maker types in or
+  chooses with is labelled by it, and where a field has several, each is called by the label and its part (`Ui.Part`:
+  "By: x", "Length: taken from"). A control shown only as a picture (an icon button, the web's globe) is called what its
+  tooltip says, and its tooltip is made from the same words (`Ui.Tip`, which `Ui.IconButton` uses: the tooltip is the
+  name, its keys in brackets, then its help after a colon), so the two can't drift apart. A control with no label beside
+  it, whose face shows its value (the view's Selection filter, Section, Claude's model), is named for what it chooses
+  (`Ui.Named`). Two controls of one view never share a name, rows of one list included: where two would read the same,
+  the name adds what tells them apart after the visible words ("Cancel choosing", "Tool: a Boolean's tool, ghosted in
+  the view", "Expand fillet1"), so voice control still finds a control by the words it shows. Signs that read well by
+  eye and badly aloud are said in words (`Ui.Spoken`: "edges › parallel to Z · 4" is "Edges, then parallel to Z, 4
+  edges"; a size's L, W and H are "length, along X" and so on).
+- **Values are values, states are states, keys are keys, help is help.** What a control holds (a box's text, a combo
+  box's choice, a number box's number) is its value; whether a toggle is on, a fold open (`FoldButton`), or a row
+  selected or open (`ListRow`) is its state, which the platform says, never a word in its name; a button whose state
+  would otherwise be a word is named for what it does ("Hide pair, body 1 of 2"). A shortcut is the control's
+  accelerator key ("Ctrl+Z", "M"), never in its name. Avalonia gives a tooltip of text as a control's help, so a name
+  was read twice and the shortcut came back: tooltips are set as blocks of text (`Ui.Tooltip`), and the help is said on
+  purpose, only what the tooltip says beyond the name (`Ui.Tip`, `Ui.Explained`). A control that can't be used says
+  why, where the app knows, as its help ("Nothing to undo"; the Selection filter while choosing).
+- **What is said about a control is its help.** A refusal under a box ("\"abc mm\" can't be read: …", `Editors.Say` on
+  a line tied by `Editors.About`; the bed's size boxes, `Ui.Refuse`) is the box's help for as long as it shows, and is
+  announced at once. A field's notes ("Selects 1 edge.", "Needs a solid.", "Not given: its default … is used.", what a
+  sum comes to; `Ui.Note`) are the help of the control labelled.
 - **What is only drawn is hidden** (`Ui.Decorative`): every icon (`Icons.Create`), whose meaning the control or row it
-  is on says in words; and the toolkit's scroll bars, whose scroller offers scrolling and whose focus scrolls into view
-  (`Ui.NameStyles`). A number box's own text is labelled by the box, and its step buttons are called by its name and
-  which way they step.
+  is on says in words; and the toolkit's scroll bars. A number box's own text is labelled by the box, and its step
+  buttons are called by its name, however it is named, and which way they step (`Ui.NameStyles`).
 - **Drawn lists are lists.** A node of the graph, a result of the palette and a problem of the problems list are each a
-  list item to assistive technology (`Ui.Item`), named in words for what the row shows by colour and mark: a node by its
-  number, its name, its operation as the row describes it, what it gave or its error ("error: …", "not run: waits on
-  …"), and whether it is selected, a parameter, an assistant's, changed by the last edit, used by several, folded, and
-  how many inside failed or warned (`GraphPanel.RowWords`). The graph itself is "The graph", a list whose value, read
-  only, is the selected node's words, told to the platform when it changes (`Ui.SaysPeer`), so the arrows read the node
-  they come to while the focus stays on the graph.
-- **What changes is heard** (live regions, `Ui.Live`): the view's status line and sketch mode's hint, politely; the
-  banner, named by its message's words, at once for a question or a failure that waits (assertive), politely for a
-  passing notice; what an edit changed; and, as the arrows move through the palette's results with the focus in its
-  box, the highlighted result, which of how many, and its description.
+  `ListRow`: a list item, named in words for what the row shows by colour and mark, selected as its list's selection,
+  open or folded as its expand state where it folds, and placed in its set (its position, of how many). A graph's row
+  says its number, its name, its operation as the row describes it, what it gave or its error ("error: …", "not run:
+  waits on …") where the description doesn't already say it, whose block it is in ("in drilled's body"), and whether it
+  is a parameter, an assistant's, changed by the last edit, used by several, and how many inside it failed or warned
+  (`GraphPanel.RowWords`). The graph is "The graph", a list whose selection is the selected node's row, the change told
+  to the platform as the list's selection and as the row's (`ListPeer`). **What Avalonia 12.1.6 can't do:** move the
+  platform's focus to a row that doesn't hold the keyboard's own. Its way to (an embedded root) can't be implemented
+  outside Avalonia, so the focus stays on the graph itself, and whether a screen reader says the newly selected row as
+  the arrows move depends on its following a list's selection; that hasn't been heard.
+- **The panes have names to move by** (`Ui.Pane`): the sidebar (a navigation landmark), the inspector, the view's pane
+  (the main landmark), the view's bar, sketch mode's bar and choosing's (regions), and the banner (a group named by its
+  message).
+- **What a maker must hear is said from one place** (the window's `Announcer`, out of sight and of no size; the rules in
+  `Announcements`, App). The status line is not live: it changes as the pointer moves, and read whole each time it
+  drowned everything else. Said, once each: what was picked, with what it measures once it is measured ("1 edge picked:
+  8.5 mm long"); an edit's work done, once its result is in, in a few words (the selected node's size, or its error, at
+  once); a failure to show the model, at once; the banner's message as it is shown (a question or a failure that waits,
+  at once); what an edit changed; what sketch mode says (a refusal at once); the palette's highlighted result as the
+  arrows move (which, of how many, and its description); Claude's reply, by its first sentence, and a failed or declined
+  turn. Never the pointer's hover, never "working it out", never the same words twice running.
+- **A question takes the focus.** A question the maker's own action has just asked (a delete, a move, closing) takes
+  the keyboard's focus to its first answer, whose help, as each answer's, is the question; Esc still answers it Cancel,
+  and once it is answered the focus goes back where it was. One Swarf asks by itself (an update) waits its turn and takes
+  nothing.
 - **The view** is drawn, not made of controls: it is one thing, "The view" (`ModelView.ViewName`), an image, which can
   take the focus, described (its help) by the words the bars already show (`ModelView.DescribeView`): in sketch mode
   the tool, what sketch mode says and how free the sketch is; what is picked, by kind ("2 faces and 1 edge picked",
-  `ModelView.PickedWords`), as the status line has room only for the count; then the status line itself (what is
-  shown, its size where nothing is picked, what is measured). **Not reachable, and known:** the model's faces, edges
-  and vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable
-  would take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in
-  step with the scene, keys to move among them and pick, and words for each from the measuring (C25).
-- **The browser head reaches nothing.** It draws the whole app to a canvas, and Avalonia 12.1.6's browser head builds
-  no accessibility tree (no ARIA), so a screen reader there finds an empty canvas. Recorded in the roadmap, with the VS
-  Code viewer's controls, which aren't named yet.
+  `ModelView.PickedWords`); then the status line itself. **Not reachable, and known:** the model's faces, edges and
+  vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable would
+  take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in step
+  with the scene, keys to move among them and pick, and words for each from the measuring (C25).
+- **What each platform does with it** (read from Avalonia 12.1.6's bridges, not heard): Windows raises a live region's
+  change as the announcer's name changes, and a list's and a row's selection changes; the Mac's bridge passes the
+  announcer's live setting and name changes, and a selection's, to the system; Linux's passes names, values, states and
+  selections, but has no live regions, so on Linux the announcements aren't heard unless the screen reader reads a
+  name's change of its own accord. **The browser head reaches nothing**: it draws the whole app to a canvas, and
+  Avalonia's browser head builds no accessibility tree. Nothing of this has been heard on a real screen reader yet.
 - **Keys.** Every control named can be reached by Tab, or by a key where it isn't a tab stop: sketch mode's typing box
   (a figure typed in the view), a number box's step buttons (Up and Down in its box), the graph's rows and the palette's
-  results (the arrows, the focus on the graph or the search box). Tab goes down the view as it is drawn: sketch mode's
-  bar, choosing's, the view, the problems list, the status line's bar (a local order inside the view, as the dock's own
-  put the bar first).
-- **The test that keeps it** (`EveryControlIsNamedUiTests`, walking every view the keys' test walks, `EveryView`): every
-  control that can take the focus or be pressed, ticked, typed in, moved, opened or chosen has a name its peer gives
-  (or a label that has one); none is a type's name or a placeholder; none holds a shortcut's hint; a focusable control
-  is never hidden from assistive technology; a combo box's choices never read as a type's name; and no two controls of
-  one view share a name (a part labelled by the control it is part of is that control). It fails naming the control
-  and its view. `NamesUiTests` checks the rows' words, the graph's value and its change, the view's description, the
-  live regions, the one source of an icon button's tooltip and name, a field's label, and Tab's order down the view.
+  results (the arrows). **Tab, and the tree, go down the view as it is drawn**: its parts are laid out top to bottom in
+  that order (a grid, where a dock laid out the bottom bar first): the bar of the mode the maker is in (sketch mode's
+  tools and Finish, or choosing's Done and Cancel), then the view, the problems list, and the status line's bar with the
+  view's standing options.
+- **The test that keeps it** (`EveryControlIsNamedUiTests`, walking every view the keys' test walks, `EveryView`, which
+  now also walks a model with a node in error and one warned, with the problems list open and its folds open, a pinned
+  measurement, a selector with a made-by step, and the chat with a key): every control that can take the focus or be
+  pressed, ticked, typed in, moved, opened or chosen, and every list item, has a name its peer gives (or a label that
+  has one); none is a type's or a role's word, nor has fewer than two letters, but a field called by its own shown label;
+  none holds a shortcut's hint; none with a toggle, expand or selection state says that state as a word; a focusable
+  control is never hidden; a combo box's choices never read as a type's name; and no two controls or rows of one view
+  share a name. It fails naming the control and its view, and is shown to catch each of its review's made-up faults
+  (`Each_kind_of_untrue_name_is_caught`). `NamesUiTests` checks the rows' words, states and places, a row in a block,
+  the graph's selection and its change, the view's description, what is heard for a pass of the pointer (nothing), a
+  pick (once) and a number typed (once, when its result is in), a refusal heard and kept as help, a question taking and
+  giving back the focus, a tooltip that adds nothing to the name, a number box's parts, and Tab's and the tree's order in
+  the plain view, sketch mode and choosing.
 
 ## The viewer
 
