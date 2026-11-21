@@ -1297,8 +1297,16 @@ nothing more of the format than this.
     known: "h is now on the other side of left from where it was drawn, and it wasn't followed there: it landed … mm from
     where the step started it, which following doesn't check, as it is free". A real crossing costs the halving down and
     the doubling back (the fixed hole the edge moves past: 90 solves, where 22). **What limit remains**: none of the
-    cases found loses a point; a free thing tied at the same remove to several model edges that move apart is carried by
-    their mean, which is the nearest sensible guess and is then corrected by the solve (such a thing is usually held by
+    cases found loses a point. *After the second review:* a driven dimension holds nothing, so it ties nothing, and a
+    reference with no path of its own (the origin, an unmoved edge) is never averaged in with one that moves: a hole held
+    10 mm from the left edge alone with a driven distance to the origin had gone half the edge's way (slid 300 along it,
+    y = 155 where 305 is rigid with the plate); now it is carried rigidly, and a point held only by driven distances is
+    tied to nothing and stays where one solve leaves it (slid 300 across it, the edge passes it, and the driven distance's
+    side changing is said, truly). *Known:* free geometry tied at the same remove to two model edges whose motions differ
+    (a plate grown; a line whose start is held to the left and front edges and whose other end is free) is carried by the
+    mean of the two, which is neither rigid with the corner nor where one solve would leave it; it is free geometry, the
+    sketch says it is free (`swarf.sketch-free`), and there is no right answer for it. Such a thing tied to several that
+    move apart is carried by their mean, which is the nearest sensible guess and is then corrected by the solve (such a thing is usually held by
     both, so not free); and free geometry tied to nothing is left where it is, as one solve leaves it.
 
   **What is left, said plainly**: two answers less than 0.01 mm apart (`SketchFollow.Distinct`, twice the most a step's
@@ -1505,12 +1513,15 @@ nothing more of the format than this.
     its word. So it is said. **In the app**, the store raises it (`AppStore.Noticed`) once for each fill, naming every
     sketch filled in it, and never again for the same sketch in the document; the app says it in its message bar as a
     warning that waits to be read, as it says a choice ended under the maker: "holes had model edges with no remembered
-    place, so where they were when it was drawn wasn't known: they are remembered now, as it solves against the model as
-    it is. Look at where what is held to them landed: from here on a change to the model is followed from this moment."
+    place, so where they were when it was drawn wasn't known: they are remembered now, where the model put them when it
+    was first worked out, with the drawing as it solved there. Look at where what is held to them landed: a change to the
+    model from then on is followed." (*Corrected* after the second review: it said "as it solves against the model as it
+    is", untrue where an edit was made before the answer arrived, the places being of the model as it was when the fill's
+    evaluation began.)
     Not on the node, where it would outlast its truth; not dirty. **Through the assistants' tools, MCP, the chat and the
     command line**, the call during which a fill was made adds it to its reply as a NOTE in the same words
-    (`AssistantTools.Noting`, around every call); and an editing command on a file says what the file gained besides the
-    edit: "NOTE The file now also holds where the model edges of 1 sketch are, with its drawing as it solves, and what 2
+    (`AssistantTools.Noting`, around every call on the open graph; on a file, only where the file is then saved); and an
+    editing command on a file says what the file gained besides the edit: "NOTE The file now also holds where the model edges of 1 sketch are, with its drawing as it solves, and what 2
     selectors select, which it held nothing of: remembered as the graph was worked out, not edited." The kept files, the
     examples and the soak (`Selectors.Filled` with an evaluator) say nothing to anyone.
   - **What is said where no fill can be made** (decided here: a warning, never nothing). Where a sketch that owes its snapshot is
@@ -1521,14 +1532,17 @@ nothing more of the format than this.
     anything has moved can't be known. In the app the warning is held back while the answer is on its way, as a
     selector's is (D6 rule 4), and goes with the fill, so it is seen only where the fill couldn't be made: patience out,
     or the evaluator failed, in the app; or a reader with no store at all (`CSharpExport` given an owing graph directly,
-    or Swarf's core evaluator alone). A command that only reads works through the store, fills in memory, and shows the
-    fill's note and its results filled, not this warning; the code it exports carries the filled snapshot. A sketch that
+    or Swarf's core evaluator alone). A command that only reads works through the store, fills in memory, and shows its
+    results filled, not this warning, and one note, true of a read (*corrected* after the second review, where it showed
+    the store's "remembered now" and, two lines on, that the file still held none): "NOTE 1 sketch in this file (holes)
+    holds model edges with no place stored. Where they are was worked out for this reply and is not in the file, as this
+    command only reads: an editing command, or opening the file in Swarf and saving it, stores them." The code it exports
+    carries the filled snapshot. A sketch that
     doesn't solve is its error already, and owes on, with nothing half filled.
   - **Every way in without a place**: the file reader (opening writes nothing; the store fills); the assistants' tools
     and MCP, which work through a store and settle before an edit, so their edit saves the fill; the command line's file
     workspace, the same store: a command that edits saves the file filled, and one that only reads (show, check,
-    describe, render, export) never writes it and says so, "NOTE 1 sketch in this file holds model edges with no place
-    stored …", or, where it doesn't solve, that nothing is remembered until it does; paste and duplicate (another sketch,
+    describe, render, export) never writes it and says so, in that one note, or, where it doesn't solve, that nothing is remembered until it does; paste and duplicate (another sketch,
     or its original's copy, above, or written through `InStep` where they write positions into one: a model edge added
     from the palette, duplicated or pasted into a sketch that holds model edges goes through, as the sketch is brought up
     to date before the edit and the new edge, with nothing held to it, is laid over it; the review read it as refused,

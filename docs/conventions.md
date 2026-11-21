@@ -2799,16 +2799,17 @@ behind the sketch.** The two bullets just above that F11 left are built:
     answer, as a selector's copy does (`Snapshot.Copies`). ***Decided* (after the review, 21 November 2026): the fill is
     said, once, where it happens**, as it takes the drawing at its word and nothing stored can tell a file written against
     another model: in the app a message that waits to be read (`AppStore.Noticed`, once for each fill, naming every sketch
-    filled, never twice for one sketch; "holes had model edges with no remembered place, …: they are remembered now, as it
-    solves against the model as it is. Look at where what is held to them landed …"), never on the node and not dirty;
-    in a tool's, MCP's, the chat's or the command line's reply a NOTE in the same words (`AssistantTools.Noting`), and an
-    edit of a file says what the file gained besides ("NOTE The file now also holds where the model edges of 1 sketch are
+    filled, never twice for one sketch; "holes had model edges with no remembered place, …: they are remembered now, where the
+    model put them when it was first worked out, with the drawing as it solved there. Look at where what is held to them
+    landed …"), never on the node and not dirty; in a tool's, MCP's, the chat's or an editing command's reply a NOTE in
+    the same words (`AssistantTools.Noting`), and an edit of a file says what the file gained besides ("NOTE The file now also holds where the model edges of 1 sketch are
     …"). **Where no fill can be made**, a sketch that owes and solves warns, `swarf.model-edges-not-remembered`: never
     nothing, since with nothing stored whether anything has moved can't be known; held back while the answer is on its
     way, so it is seen only where the fill couldn't be made (patience out, the evaluator failed, or no store at all). The
     examples, the kept files and the tests fill both with `Selectors.Filled`, saying nothing; the command line saves the
-    fill with an edit and never with a read, saying so ("NOTE 1 sketch in this file holds model edges with no place
-    stored …").
+    fill with an edit and never with a read, which says, in one note, that the places were worked out for its reply and
+    are not in the file, and what stores them (corrected after the second review, where a read said both "remembered
+    now" and that the file held none).
 - ***Decided* (21 November 2026): a line's ends are named by its direction**, in the sketch's own coordinates, never the
   way Kerf's edge runs (which an unrelated change upstream, a fillet, a chamfer, a rebate, a step joined, can turn
   round): where a place is stored, `start` is the end that keeps the line's direction within a quarter turn of its
@@ -2887,7 +2888,10 @@ behind the sketch.** The two bullets just above that F11 left are built:
     left out of the judgement. ***Decided* (the same review): a side that changes in a step halves the step**, as a flip
     does, so a side is said changed only at the smallest step, where it truly went across, and in words that say only
     what is known where the thing said to have gone across wasn't followed there (it lay far from where the step started
-    it). The limit that remains (D11): a free thing tied at once to several edges moving apart is carried by their mean.
+    it). ***Decided* (the second review): a driven dimension ties nothing, and a reference that doesn't move (the origin,
+    an unmoved edge) is never averaged in with one that does** (a driven distance to the origin had halved a hole's
+    carry). Known (D11): free geometry tied to two edges whose motions differ is carried by their mean, neither rigid nor
+    where one solve leaves it; it is free, said so, and has no right answer.
     Else, or where the solve fails or part of the drawing turns over (Kerf's
     `sketching.flipped`, or a sign Kerf keeps for a flip changed from the step before: an arc's bulge, a corner's turn, a
     line's run under Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's,
