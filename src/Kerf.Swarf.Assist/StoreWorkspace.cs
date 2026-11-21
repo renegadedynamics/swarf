@@ -34,8 +34,7 @@ public sealed class StoreWorkspace(AppStore store, Action<Action> onUi, Func<IPr
         // the store's work inside the command (results put in the state as the edit is made) is the call's too.
         using var heard = new Heard(store, _ => true);
         SwarfFault? fault = null;
-        // Not held behind a question the maker is asked (AppStore.HoldsTheDocument): the question is worked out again when answered.
-        onUi(() => fault = store.Unheld(() => store.Dispatch(command)));
+        onUi(() => fault = store.Dispatch(command));
         if ((fault ?? heard.First) is { } met)
         {
             throw new SwarfFaultException(met);

@@ -24,6 +24,8 @@ public sealed partial class MainView
             return Task.FromResult(true);
         }
 
+        // Another question about the document still waiting is withdrawn first, said, before anything is touched.
+        WithdrawQuestions("another was asked in its place.");
         var answer = new TaskCompletionSource<bool>();
         BannerMessage? asked = null;
         void Answer(bool discard)
@@ -44,7 +46,7 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        }, unprompted: false, () => Answer(false)); // New, Open, a file opened from the system: the maker's choice
+        }, unprompted: false, () => Answer(false), Replaced(Store.State.Document)); // New, Open, a file opened from the system: the maker's choice
         return answer.Task;
     }
 

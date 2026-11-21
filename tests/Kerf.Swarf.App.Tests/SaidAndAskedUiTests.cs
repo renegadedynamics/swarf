@@ -118,7 +118,7 @@ public sealed class SaidAndAskedUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_delete_question_gone_stale_while_open_is_asked_again()
+    public async Task A_delete_question_whose_words_go_stale_while_open_is_shown_anew_at_once()
     {
         var (window, view) = await HoleInAChain();
         var cut = Id(view, "cut1");
@@ -127,18 +127,16 @@ public sealed class SaidAndAskedUiTests
         await Settle(view);
         Assert.Equal("Delete cut1? fillet1 will round plate instead.", Find<TextBlock>(view, "BannerText").Text);
 
-        // While it is open, an assistant puts a Move under the cut, of it: deleting the cut now changes that too. An
-        // assistant's call isn't held behind the maker's question (AppStore.Unheld, as StoreWorkspace makes it).
-        view.Store.Unheld(() => view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, Id(view, "fillet1")), view.Store.Registry, "op.move")));
-        view.Store.Unheld(() => view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "shape", new NodeReference(cut))));
-        view.Store.Unheld(() => view.Store.Dispatch(s => Commands.Rename(Commands.Select(s, cut), s.Selected!.Value, "moved")));
+        // While it is open, an assistant puts a Move under the cut, of it: deleting the cut now changes that too.
+        view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, Id(view, "fillet1")), view.Store.Registry, "op.move"));
+        view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "shape", new NodeReference(cut)));
+        view.Store.Dispatch(s => Commands.Rename(Commands.Select(s, cut), s.Selected!.Value, "moved"));
         await Settle(view);
 
-        // The answer is to the question asked: what the delete would do is worked out again, and asked again.
-        Click(Find<Button>(view, "BannerYes"));
-        await Settle(view);
-        Assert.NotNull(view.Store.State.Graph.Find(cut));
+        // The question is kept true while it waits: worked out again as the graph changed, and shown anew with the new
+        // words at once, before any answer. A Yes on the words taken down counts for nothing.
         Assert.Equal("Delete cut1? fillet1 will round plate instead; moved will move plate instead.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.NotNull(view.Store.State.Graph.Find(cut));
         Click(Find<Button>(view, "BannerYes"));
         await Settle(view);
         Assert.Null(view.Store.State.Graph.Find(cut));

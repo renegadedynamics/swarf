@@ -54,9 +54,6 @@ public sealed partial class MainView : UserControl
         _graph.AboutTheNode();
         _graph.Pushed = ApplyMoveAsync;
         _graph.AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply));
-        // While a question about the document waits, nothing changes the document behind it (AQuestionWaits).
-        store.HoldsTheDocument = () => AQuestionWaits;
-        store.HeldBack += HeldBack;
         var inspector = _inspector = new Inspector(store, Model.Measures)
         {
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
@@ -181,6 +178,12 @@ public sealed partial class MainView : UserControl
             ShowState();
             ShowTaken(before, after);
             ShowLost(before, after);
+            // A question about the document kept true: worked out again whenever the graph or the document changes under it.
+            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Document, after.Document))
+            {
+                KeepQuestionsTrue(after);
+            }
+
             // The shape a choice was picking on changed under it as it was worked out: choosing ended, and that is said.
             if (Choose.Moved(before, after) is { } moved)
             {

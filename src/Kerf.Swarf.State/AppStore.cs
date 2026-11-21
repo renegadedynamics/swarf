@@ -99,37 +99,6 @@ public sealed class AppStore
     public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
 
     /// <summary>
-    /// Whether the document is held: a question about it waits for the maker's answer (the main view's banner), so no
-    /// command changes the graph behind it. A command that would is not made, and <see cref="HeldBack"/> says so: nothing
-    /// is lost or done twice, and the answer, when it comes, is to the document asked about. What isn't an edit (a
-    /// selection, the view) still runs. Null, as in the tests and the assistants' own heads, holds nothing.
-    /// </summary>
-    public Func<bool>? HoldsTheDocument { get; set; }
-
-    /// <summary>Raised when a command was not made because the document is held (<see cref="HoldsTheDocument"/>).</summary>
-    public event Action? HeldBack;
-
-    private int _unheld;
-
-    /// <summary>
-    /// Runs <paramref name="work"/> with the document not held: the answered question's own edit, and an assistant's
-    /// call, which the question doesn't hold back (a delete asked about is worked out again when it's answered, so an
-    /// assistant's edit meanwhile can't make it do what wasn't asked).
-    /// </summary>
-    public T Unheld<T>(Func<T> work)
-    {
-        _unheld++;
-        try
-        {
-            return work();
-        }
-        finally
-        {
-            _unheld--;
-        }
-    }
-
-    /// <summary>
     /// The search for the rule a choice's picks make in the view, found at the pick itself (<see cref="Choose.Click"/>):
     /// <see cref="Core.Selection.SelectorSearch.Suggest"/>, but for a test that makes it fail or gives an answer of its own.
     /// Every way of picking in the app passes this one.
@@ -147,13 +116,6 @@ public sealed class AppStore
             // Everything that can be worked out before the state changes is, so that a throw anywhere in it changes nothing.
             if (Next(before, command) is not { } next)
             {
-                return null;
-            }
-
-            // Held behind a question (HoldsTheDocument): an edit isn't made, and that's said.
-            if (!results && _unheld == 0 && !ReferenceEquals(before.Graph, next.Graph) && HoldsTheDocument?.Invoke() == true)
-            {
-                HeldBack?.Invoke();
                 return null;
             }
 

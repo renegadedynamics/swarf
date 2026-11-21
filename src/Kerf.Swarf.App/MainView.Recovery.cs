@@ -318,6 +318,8 @@ public sealed partial class MainView
             return true;
         }
 
+        // Another question about the document still waiting is withdrawn first, said.
+        WithdrawQuestions("another was asked in its place.");
         var answer = new TaskCompletionSource<string>();
         BannerMessage? asked = null;
         void Answer(string said)
@@ -340,7 +342,7 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, discard, cancel } } },
-        }, unprompted: false, () => Answer("cancel")); // the maker is closing the window
+        }, unprompted: false, () => Answer("cancel"), Replaced(Store.State.Document)); // the maker is closing the window
 
         switch (await answer.Task)
         {

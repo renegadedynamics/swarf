@@ -15,9 +15,10 @@ namespace Kerf.Swarf.App.Tests;
 
 /// <summary>
 /// The banner and the keys (the review of the keys fix, 21 November 2026): nothing in a banner gives the node its keys;
-/// Esc answers a question Cancel, or dismisses a message the focus is in; and while a question about the document waits,
-/// nothing changes the document behind it, wherever the focus is, so a maker can never end with a node deleted while the
-/// banner still asks about another.
+/// Esc answers a question Cancel, or dismisses a message the focus is in; and a question about the document is kept true
+/// while it waits, so a maker can never be asked about a node already gone, or answer words that no longer hold. Nothing
+/// is refused because a question waits: the question is worked out again as the graph or the document changes, and shown
+/// anew or withdrawn.
 /// </summary>
 public sealed class BannerKeysUiTests
 {
@@ -80,50 +81,193 @@ public sealed class BannerKeysUiTests
         window.Close();
     }
 
-    /// <summary>The worst case can't happen: while the question waits, wherever the focus is, nothing deletes, adds or
-    /// moves a node behind it, and the question says to answer it first.</summary>
-    [AvaloniaTheory]
-    [InlineData("graph")]
-    [InlineData("nothing")]
-    [InlineData("view")]
-    public async Task While_a_question_waits_nothing_changes_the_document_behind_it(string place)
+    // With "Delete block?" showing, on files the test controls; the document saved (clean) unless asked otherwise.
+    private static async Task<(Window Window, MainView View, FakeFiles Files)> AskedOn(bool clean)
     {
-        var (window, view, graph) = await Asked();
-        view.Copy(Named(view, "round"));
-        var count = Count(view);
-        view.Store.Dispatch(s => Commands.Select(s, Named(view, "round"))); // selecting still works
+        var files = new FakeFiles();
+        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), files) { BackspaceDeletesNode = true };
+        view.UsePreferences(new MemoryPreferences());
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        await DocScenes.Failure(view, "failure-named");
         await Settle(window, view);
-        Assert.Equal(Named(view, "round"), view.Store.State.Selected);
-        foreach (var (key, modifiers, physical, name) in NodesKeys.Where(k => k.Key is not (Key.F2 or Key.Up or Key.Down)).Append((Key.Up, RawInputModifiers.Alt, PhysicalKey.ArrowUp, "Alt+Up"))
-                     .Append((Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "Ctrl+Z")))
+        if (clean)
         {
-            switch (place)
-            {
-                case "graph": graph.Focus(); break;
-                case "view": view.Model.GetVisualDescendants().OfType<Viewer.Desktop.DesktopViewer>().Single().Focus(); break;
-                default: TopLevel.GetTopLevel(window)!.FocusManager!.Focus(null); break;
-            }
-
-            await Settle(window, view);
-            var before = view.Store.State.Graph;
-            await Press(window, view, key, modifiers, physical);
-            Assert.True(ReferenceEquals(before, view.Store.State.Graph), $"{name} from the {place} changed the document while the question waited.");
-            Assert.StartsWith("Delete block?", Banners(view), StringComparison.Ordinal);
+            view.Store.Dispatch(s => s with { Saved = s.Graph });
         }
 
-        Assert.Equal(count, Count(view));
-        Assert.True(Find<TextBlock>(view, "BannerFirst").IsVisible, "The question didn't say to answer it first.");
-        // From the palette, too.
-        view.PaletteCommands().Single(c => c.Title == "Duplicate the node").Run();
+        view.Store.Dispatch(s => Commands.Select(s, Named(view, "block")));
         await Settle(window, view);
-        Assert.Equal(count, Count(view));
+        view.GetVisualDescendants().OfType<GraphPanel>().Single().Focus();
+        await Press(window, view, Key.Delete, RawInputModifiers.None, PhysicalKey.Delete);
+        Assert.StartsWith("Delete block?", Banners(view), StringComparison.Ordinal);
+        return (window, view, files);
+    }
 
-        // Answered, the delete it asked about is made, and nothing else.
-        Click(Find<Button>(view, "BannerYes"));
-        await Settle(window, view);
-        Assert.Equal(count - 1, Count(view));
+    private static string Spacer => Core.Files.GraphFile.Write(Examples.Spacer());
+
+    /// <summary>The review's first case: Ctrl+O on a clean document while the question waits opens the file, which is
+    /// then the document, and Ctrl+S saves it as itself; the question, about a document no longer open, is withdrawn.</summary>
+    [AvaloniaFact]
+    public async Task Open_then_save_while_a_question_waits_saves_the_opened_file_as_itself()
+    {
+        var (window, view, files) = await AskedOn(clean: true);
+        files.ToOpen = ("spacer.swarf", System.Text.Encoding.UTF8.GetBytes(Spacer));
+        await Press(window, view, Key.O, RawInputModifiers.Control, PhysicalKey.O);
+        Assert.Equal("spacer.swarf", view.Store.State.FileName);
         Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "block");
-        Assert.Contains(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "round");
+        Assert.StartsWith("Withdrawn: \"Delete block?", Banners(view), StringComparison.Ordinal);
+        Assert.DoesNotContain("BannerYes", view.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Name));
+
+        view.Store.Dispatch(s => Commands.Select(s, Tree.AllNodes(s.Graph)[0].Id)); // a change, so there is something to save
+        await Press(window, view, Key.S, RawInputModifiers.Control, PhysicalKey.S);
+        var saved = Core.Files.GraphFile.Read(files.Saved!);
+        Assert.Equal(Tree.AllNodes(Examples.Spacer()).Select(n => n.Name), Tree.AllNodes(saved).Select(n => n.Name));
+        window.Close();
+    }
+
+    /// <summary>Ctrl+N and Open example while the question waits: on a clean document the new one is made and the
+    /// question withdrawn; on an unsaved one, the question to discard withdraws the waiting one first, said, then asks.</summary>
+    [AvaloniaTheory]
+    [InlineData("new", true)]
+    [InlineData("new", false)]
+    [InlineData("example", true)]
+    [InlineData("example", false)]
+    public async Task New_or_an_example_while_a_question_waits_makes_the_new_document(string what, bool clean)
+    {
+        var (window, view, _) = await AskedOn(clean);
+        var started = what == "new" ? view.NewAsync() : view.OpenExampleAsync(Examples.Spacer(), "Spacer example");
+        await Settle(window, view);
+        if (!clean)
+        {
+            Assert.Contains("has unsaved changes", Banners(view), StringComparison.Ordinal);
+            Assert.Contains(view.Waiting, w => w.StartsWith("Withdrawn: \"Delete block?", StringComparison.Ordinal));
+            Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+            await Settle(window, view);
+        }
+
+        await started;
+        Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "block");
+        Assert.DoesNotContain("Delete block?", Banners(view).Replace("Withdrawn: \"Delete block?", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("Withdrawn: \"Delete block?", Banners(view) + string.Join("|", view.Waiting), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>The showcase while the question waits plays into its own new document, never the maker's.</summary>
+    [AvaloniaFact]
+    public async Task The_showcase_while_a_question_waits_plays_into_its_own_document()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var before = view.Store.State.Document;
+        var playing = view.ShowcaseAsync(TimeSpan.Zero);
+        while (!playing.IsCompleted)
+        {
+            await Settle(window, view);
+        }
+
+        await playing;
+        Assert.NotSame(before, view.Store.State.Document);
+        Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name is "block" or "round");
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "BannerYes" && b.IsEffectivelyVisible);
+        window.Close();
+    }
+
+    /// <summary>A value typed in the inspector while the question waits is applied when the maker clicks Cancel; the
+    /// question was still true, so it stayed as it was until answered.</summary>
+    [AvaloniaFact]
+    public async Task A_value_typed_while_a_question_waits_is_applied()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var question = Banners(view);
+        var box = Find<TextBox>(view, "Edit.length"); // block's length, in the inspector
+        box.Focus();
+        box.Text = "55";
+        await Settle(window, view);
+        Find<Button>(view, "BannerNo").Focus(); // the click on Cancel takes the focus first, committing the box
+        await Settle(window, view);
+        Assert.Equal(question, Banners(view)); // still true: round still rounds block
+        Click(Find<Button>(view, "BannerNo"));
+        await Settle(window, view);
+        var length = Assert.IsType<Literal>(view.Store.State.Graph[Named(view, "block")].Arguments["length"]);
+        Assert.Equal(55, Assert.IsType<Core.Values.NumberValue>(length.Value).Number, 9);
+        Assert.NotNull(view.Store.State.Graph.Find(Named(view, "block")));
+        window.Close();
+    }
+
+    /// <summary>Ctrl+X cuts while the question waits; the question, no longer needing to be asked (nothing uses block now),
+    /// is withdrawn, and says so.</summary>
+    [AvaloniaFact]
+    public async Task Cut_while_a_question_waits_cuts_and_the_question_is_withdrawn()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        view.Store.Dispatch(s => Commands.Select(s, Named(view, "round")));
+        view.GetVisualDescendants().OfType<GraphPanel>().Single().Focus();
+        await Settle(window, view);
+        await Press(window, view, Key.X, RawInputModifiers.Control, PhysicalKey.X);
+        Assert.DoesNotContain(Tree.AllNodes(view.Store.State.Graph), n => n.Name == "round");
+        Assert.Equal("round", view.CopiedNode?.Node.Name);
+        Assert.StartsWith("Withdrawn: \"Delete block?", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("nothing uses it now", Banners(view), StringComparison.Ordinal);
+        Assert.NotNull(view.Store.State.Graph.Find(Named(view, "block")));
+        window.Close();
+    }
+
+    /// <summary>Undo while the question waits: the question is worked out again on the graph undone to, and withdrawn
+    /// where its node is no longer there.</summary>
+    [AvaloniaFact]
+    public async Task Undo_while_a_question_waits_keeps_it_true()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        for (var undo = 0; undo < 3 && view.Store.State.History.Undo.Count > 0; undo++)
+        {
+            view.GetVisualDescendants().OfType<GraphPanel>().Single().Focus();
+            await Press(window, view, Key.Z, RawInputModifiers.Control, PhysicalKey.Z);
+            // What the banner shows is what a delete of block would ask now, or that the question was withdrawn.
+            var block = Tree.AllNodes(view.Store.State.Graph).FirstOrDefault(n => n.Name == "block");
+            var plan = block is null ? null : Deleting.Plan(view.Store.State.Graph, view.Store.Registry, block.Id);
+            if (plan is { Asks: true })
+            {
+                Assert.Equal(Deleting.Question(view.Store.State.Graph, view.Store.Registry, plan), Banners(view));
+            }
+            else
+            {
+                Assert.StartsWith("Withdrawn: \"Delete block?", Banners(view), StringComparison.Ordinal);
+                break;
+            }
+        }
+
+        window.Close();
+    }
+
+    /// <summary>A Yes on words that have been taken down counts for nothing: it was on its way as the question was shown
+    /// anew, and only a yes on words showing is made.</summary>
+    [AvaloniaFact]
+    public async Task A_yes_on_words_taken_down_counts_for_nothing()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var stale = Find<Button>(view, "BannerYes");
+        // An assistant's edit: a second node uses block, so the delete now says more.
+        view.Store.Dispatch(s => Commands.AddNode(Commands.Select(s, Named(view, "round")), view.Store.Registry, "op.move"));
+        view.Store.Dispatch(s => Commands.SetArgument(s, s.Selected!.Value, "shape", new NodeReference(Named(view, "block"))));
+        await Settle(window, view);
+        Assert.StartsWith("Delete block?", Banners(view), StringComparison.Ordinal);
+        Assert.Contains("move", Banners(view), StringComparison.Ordinal);
+        Click(stale);
+        await Settle(window, view);
+        Assert.NotNull(view.Store.State.Graph.Find(Named(view, "block")));
+        Assert.StartsWith("Delete block?", Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
+
+    /// <summary>Enter in the graph while the question waits begins naming the node, as it does with none waiting.</summary>
+    [AvaloniaFact]
+    public async Task Enter_while_a_question_waits_names_the_node()
+    {
+        var (window, view, _) = await AskedOn(clean: true);
+        var graph = view.GetVisualDescendants().OfType<GraphPanel>().Single();
+        graph.Focus();
+        await Press(window, view, Key.Enter, RawInputModifiers.None, PhysicalKey.Enter);
+        Assert.True(graph.Naming);
         window.Close();
     }
 
