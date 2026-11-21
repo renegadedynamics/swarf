@@ -3016,6 +3016,13 @@ wrong after a change of size is loud.**
   through it (a pattern of a pattern), the points took 2 to 4 ms where the join and the cut took about 350 ms (16 ms
   of 915 ms the first time); a distance for each would have taken about 70 ms. A copy that only touches the target
   counts as meeting it, so a cut copy that touches without entering is not said.
+- **A changed selection's words say only what is so** (C14, D6). Where what is selected is its remembered element's best
+  match but not plainly the nearest, "(another like it is about as near)" is said only where another like it is: within
+  twice the selected one's distance of where the remembered one maps to, and no further from its size; and it is named
+  ("another like it, through (12, 0, 2.5) mm, is about as near"). Otherwise what changed in the one selected is said
+  ("the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now 530.93 mm²,
+  where it was 376.99 mm²": the bracket's boss top, a ring, filled in when its bore was made too short to reach it).
+  Whether it warns is unchanged.
 
 ## Assistants
 

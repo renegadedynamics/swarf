@@ -669,6 +669,38 @@ public sealed class ElementTests
     }
 
     [Fact]
+    public void A_face_that_changed_with_nothing_like_it_near_says_how_it_changed_not_that_another_is_as_near()
+    {
+        // The bracket's boss (the soak, 21 November 2026): a 26 mm boss 18 high on an 80 × 50 × 8 plate, a 14 mm bore
+        // through it. With the bore made 30 long, centred on the plate's bottom, it stops at z = 15, inside the boss: the
+        // boss's top, a ring, is now a disc. It warned that the disc "may not be the one … (another like it is about as
+        // near)", and no other face like it is anywhere near.
+        static Part Bracket(double bore)
+        {
+            var plate = new Location(new Point3D(0, 0, 4)) * (Part)new Box(80, 50, 8);
+            var boss = new Location(new Point3D(0, 0, 9)) * (Part)new Cylinder(13, 18);
+            return plate.Add(boss).Value.Subtract(new Cylinder(7, bore)).Value;
+        }
+
+        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeomType.Plane).MaxBy(x => Extent.Of(x.f.Bounds()).Centre[2]).i;
+        var (before, after) = (Bracket(60), Bracket(30));
+        var then = Of(before, Selects.Faces, [Top(before)]);
+        var difference = then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces");
+        // The plate's top, through (13, 0, 8), faces the same way and lies along the line from the disc, so by the rule
+        // the disc isn't plainly the nearest; but it is 80 × 50, not 26 × 26, and half as far again, so it isn't said
+        // to be like it: what changed in the disc is.
+        Assert.Equal("This selector now selects the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now " +
+                     "530.93 mm², where it was 376.99 mm², unlike when it was made.", difference);
+
+        // Where another like it is truly about as near, that is still said, naming it: a hole at x = 10 remembered, and
+        // now two, at 6 and 15, the one at 6 selected.
+        var (one, two) = (Drilled(new Box(100, 50, 5), 10), Drilled(new Box(100, 50, 5), 6, 15));
+        var near = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(two, Selects.Edges, [Rim(two, 6, 2.5)]), "edges");
+        Assert.Equal("This selector now selects the circle through (3, 0, 2.5) mm, which may not be the one that was through (7, 0, 2.5) mm (another like " +
+                     "it, through (12, 0, 2.5) mm, is about as near), unlike when it was made.", near);
+    }
+
+    [Fact]
     public void A_face_faces_one_way_and_a_seam_lies_on_one_face()
     {
         // A 60 × 40 × 8 plate (z from -4 to 4) with a hole r4 at (15, 5): its top face is remembered by the point of it
