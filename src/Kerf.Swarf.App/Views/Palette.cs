@@ -56,7 +56,7 @@ public sealed class Palette : UserControl
             PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
-        };
+        }.Named("Add a node or run a command", Ui.Keys("Ctrl+K")); // the placeholder's words, which a maker sees there
         _search.TextChanged += (_, _) => Filter();
         _search.GotFocus += (_, _) => Open();
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -262,7 +262,8 @@ public sealed class Palette : UserControl
             grid.Children.Add(shortcut);
         }
 
-        var border = new Border { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent };
+        var border = new Border { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent }
+            .Item(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
         border.PointerEntered += (_, _) =>
         {
             _index = index;
@@ -276,9 +277,18 @@ public sealed class Palette : UserControl
         return border;
     }
 
+    /// <summary>A result in words, for assistive technology: its title, what it is, and why it was found, as the row
+    /// shows them; its shortcut is its accelerator key.</summary>
+    private static string Words(PaletteFound found) =>
+        string.Join(", ", new[] { found.Item.Title, found.Item.Detail, found.Hint }.Where(w => !string.IsNullOrWhiteSpace(w)));
+
     private void Highlight()
     {
+        // The focus stays in the search box as the arrows move through the results, so the result they come to is said
+        // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
         var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
+        _results.Named(_shown.Count == 0 ? _note.Text ?? "Nothing matches"
+            : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}").Live();
         _description.Text = description ?? "";
         _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)

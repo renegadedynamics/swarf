@@ -74,8 +74,10 @@ public static partial class Ui
 
     public static TextBlock Label(string text) => Text(text, Tokens.TextSmall, Tokens.Muted);
 
-    /// <summary>A flat button with an icon and a tooltip, which names its shortcut if it has one.</summary>
-    public static Button IconButton(string icon, string tip, Action click, string? name = null)
+    /// <summary>A flat button with an icon and a tooltip, which names its shortcut if it has one: <paramref name="tip"/>
+    /// is what it does, which is also its name for assistive technology (<see cref="Tip{T}"/>), <paramref name="keys"/>
+    /// the shortcut, and <paramref name="help"/> anything more the tooltip says.</summary>
+    public static Button IconButton(string icon, string tip, Action click, string? name = null, string? keys = null, string? help = null)
     {
         var button = new Button
         {
@@ -87,7 +89,7 @@ public static partial class Ui
             Name = name,
             Classes = { "flat" },
         };
-        ToolTip.SetTip(button, tip);
+        button.Tip(tip, keys, help);
         button.Click += (_, _) => Run(click);
         return button;
     }

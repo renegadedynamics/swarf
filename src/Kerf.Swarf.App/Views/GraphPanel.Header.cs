@@ -77,6 +77,7 @@ public sealed partial class GraphPanel
         title.Children.Add(back);
         title.Children.Add(label);
         title.Children.Add(name);
+        Avalonia.Automation.AutomationProperties.SetLabeledBy(name, label); // the function's name box, called by its label
         _function.Children.Add(title);
         var about = Ui.Label("Inputs: nodes use them by name; each call gives them, or their defaults are used.");
         about.TextWrapping = TextWrapping.Wrap;
@@ -149,6 +150,7 @@ public sealed partial class GraphPanel
         DockPanel.SetDock(label, Dock.Left);
         line.Children.Add(label);
         line.Children.Add(combo);
+        Avalonia.Automation.AutomationProperties.SetLabeledBy(combo, label);
         panel.Children.Add(line);
 
         // A call that errs before its body runs gave no inputs; one whose body failed did ("In Hole: …").
@@ -177,7 +179,8 @@ public sealed partial class GraphPanel
         void SetInput(FunctionInput changed, string what) => set(f => Changing(f, (inputs, at) => inputs.SetItem(at, changed)), Gone(what));
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,96,Auto"), ColumnSpacing = Tokens.SpaceXs };
-        var inputName = new TextBox { Text = input.Name, Name = $"InputName{index + 1}" };
+        // An input's boxes have no label beside them (the header says what the inputs are): called by which input and what of it.
+        var inputName = new TextBox { Text = input.Name, Name = $"InputName{index + 1}" }.Named($"Input {index + 1}: name");
         Ui.OnCommit(inputName, () =>
         {
             // Names are how nodes use inputs, so they must be unique; a clash keeps the old name.
@@ -193,7 +196,8 @@ public sealed partial class GraphPanel
         });
         grid.Children.Add(inputName);
 
-        var kind = new ComboBox { ItemsSource = InputKinds.Select(k => k.Name).ToList(), Name = $"InputKind{index + 1}", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var kind = new ComboBox { ItemsSource = InputKinds.Select(k => k.Name).ToList(), Name = $"InputKind{index + 1}", HorizontalAlignment = HorizontalAlignment.Stretch }
+            .Named($"Input {index + 1}: kind");
         kind.SelectedIndex = Array.FindIndex(InputKinds, k => k.Kind == input.Kind && (k.Dimension is null || k.Dimension == (input.Dimension ?? Dimension.None)));
         kind.SelectionChanged += (_, _) =>
         {
@@ -223,7 +227,7 @@ public sealed partial class GraphPanel
             var value = new TextBox
             {
                 Text = shown, PlaceholderText = input.Kind == ValueKind.Vector ? "(0, 0, 0)" : "default", Name = $"InputDefault{index + 1}",
-            };
+            }.Named($"Input {index + 1}: default");
             Ui.OnCommit(value, () =>
             {
                 var text = value.Text?.Trim() ?? "";

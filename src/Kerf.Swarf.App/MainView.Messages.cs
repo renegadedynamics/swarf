@@ -208,6 +208,9 @@ public sealed partial class MainView
             _banner.Child = new StackPanel { Name = "BannerWithWaiting", Children = { message.Content, more } };
         }
 
+        // Heard as it is shown, wherever the focus is: a question, or a failure that waits to be dealt with, at once; a
+        // passing notice after what is being said. The banner is named by the message's own words.
+        _banner.Named(message.Text).Live(assertive: message.Question || message.Waits);
         _banner.IsVisible = true;
     }
 
@@ -530,6 +533,7 @@ public sealed partial class MainView
         var text = Ui.Text(said);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "ToldText";
+        _told.Named(said).Live(); // heard as the edit is made, wherever the focus is
         var panel = new StackPanel { Spacing = Tokens.SpaceS, Children = { text } };
         // Each input an added step took over (or a swap sent back) can be put back from here (rule 4): one button a name
         // in the message, while that input is still as the message left it.
@@ -575,7 +579,7 @@ public sealed partial class MainView
         {
             Children =
             {
-                Ui.IconButton(Icons.X, "Dismiss", () =>
+                Ui.IconButton(Icons.X, "Dismiss what the edit changed", () =>
                 {
                     _toldDismissed = true;
                     _told.IsVisible = false;

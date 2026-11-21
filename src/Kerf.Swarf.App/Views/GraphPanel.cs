@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -104,8 +105,15 @@ public sealed partial class GraphPanel : UserControl
         };
         _nodes.PointerMoved += (_, e) => DragMoved(e);
         _nodes.PointerReleased += (_, e) => DragReleased(e);
+        this.Named("The graph");
         Rebuild();
     }
+
+    // The selected node's row in words, the graph's value to assistive technology (Ui.SaysPeer): what a screen reader
+    // says as the arrows move the selection, the focus staying on the graph.
+    private string _selectedWords = "Nothing selected";
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Ui.SaysPeer(this, AutomationControlType.List, () => _selectedWords);
 
     private static ColumnDefinitions Columns() => new($"{NumberWidth},{NameWidth},*,{OutputWidth}");
 
@@ -241,8 +249,16 @@ public sealed partial class GraphPanel : UserControl
         Parameters(s, function is null);
 
         var top = Tree.Nodes(s);
+        _selectedWords = top.Count == 0 ? "No nodes yet" : "Nothing selected";
         AddNodes(s, top, "", 0, null, null);
+        if (s.Selected is { } chosen && !_views.ContainsKey(chosen) && s.Graph.Find(chosen) is { } place)
+        {
+            // Selected but not drawn (inside a node folded, or in a stretch folded while dragging): said, never "nothing".
+            _selectedWords = $"{place.Node.Name ?? Tree.Label(s.Graph, chosen)} selected, inside a node folded away";
+        }
+
         Mark();
+        (ControlAutomationPeer.FromElement(this) as Ui.SaysPeer)?.Changed();
     }
 
     /// <summary>Adds a block's nodes, each followed by its own blocks. <paramref name="path"/> names the controls (for
@@ -311,7 +327,7 @@ public sealed partial class GraphPanel : UserControl
             panel.Children.Add(hint);
         }
 
-        var add = Ui.IconButton(Icons.Plus, $"Add a node to {block.Name}", () => _addNode((owner.Id, block.Name)), $"Add{path}");
+        var add = Ui.IconButton(Icons.Plus, $"Add a node to {owner.Name ?? Tree.Label(Shown.Graph, owner.Id)}'s {block.Name}", () => _addNode((owner.Id, block.Name)), $"Add{path}");
         add.Padding = new Thickness(2);
         panel.Children.Add(add);
         return new Border { Child = panel }; // a border to mark a drop at the block's start
@@ -339,7 +355,8 @@ public sealed partial class GraphPanel : UserControl
             // A choice (D15): its options in a list, which a customiser offers as the exported method's argument.
             if (node.Operation == BuiltIn.ChoiceNode && node.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } held })
             {
-                var choice = new ComboBox { ItemsSource = of, SelectedItem = held.Choice, MinWidth = 64, Name = $"Parameter.{node.Name}" };
+                var choice = new ComboBox { ItemsSource = of, SelectedItem = held.Choice, MinWidth = 64, Name = $"Parameter.{node.Name}" }
+                    .Named($"The parameter {node.Name}");
                 ToolTip.SetTip(choice, node.Name);
                 var chosenBy = node.Id;
                 choice.SelectionChanged += (_, _) =>
@@ -377,7 +394,7 @@ public sealed partial class GraphPanel : UserControl
                 Text = shown, MinWidth = 64, Name = $"Parameter.{node.Name}",
                 InnerLeftContent = Ui.Text(node.Name ?? "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
                 InnerRightContent = Ui.Text(beside ? unit?.Written.Trim() ?? "" : "", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(0, 0, Tokens.SpaceS, 0)),
-            };
+            }.Named($"The parameter {node.Name}");
             var problem = Editors.Problem($"ParameterProblem.{node.Name}");
             problem.MaxWidth = 240;
             var id = node.Id;
@@ -450,7 +467,7 @@ public sealed partial class GraphPanel : UserControl
         var number = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         if (node.Blocks.Count > 0)
         {
-            var arrow = Ui.IconButton(expanded ? Icons.ChevronDown : Icons.ChevronRight, expanded ? "Collapse" : "Expand",
+            var arrow = Ui.IconButton(expanded ? Icons.ChevronDown : Icons.ChevronRight, $"{(expanded ? "Collapse" : "Expand")} {node.Name ?? Tree.Label(s.Graph, node.Id)}",
                 () => _store.Dispatch(st => Commands.Toggle(st, node.Id)), $"Fold{path}");
             arrow.Padding = new Thickness(1);
             number.Children.Add(arrow);
@@ -547,6 +564,12 @@ public sealed partial class GraphPanel : UserControl
         _bars.Add((node.Id, bar, hidden));
 
         var selected = s.Selected == node.Id;
+        var words = RowWords(s, node, index, text, useCount, hidden, expanded, selected);
+        if (selected)
+        {
+            _selectedWords = words;
+        }
+
         var border = new Border
         {
             Child = new Panel { Children = { grid, bar } },
@@ -556,7 +579,7 @@ public sealed partial class GraphPanel : UserControl
             Background = Brushes.Transparent,
             Name = $"Node{path}",
             Cursor = new Cursor(StandardCursorType.Hand),
-        };
+        }.Item(words);
         if (selected)
         {
             border.Token(Border.BackgroundProperty, Tokens.Selected);
@@ -682,6 +705,70 @@ public sealed partial class GraphPanel : UserControl
             _hovered = id;
             Mark();
         }
+    }
+
+    /// <summary>
+    /// A node's row in words, for assistive technology: its number, its name, its operation as the row describes it,
+    /// what it gave (or its error, or that it is still worked out), and what the row shows only as a colour or a mark:
+    /// selected, a parameter, an assistant's, changed by the last edit, how many use it, folded and what it hides that
+    /// needs attention. A maker who can't see the red mark is told.
+    /// </summary>
+    internal static string RowWords(AppState s, Node node, int index, string described, int useCount, IReadOnlyList<NodeId> hidden, bool expanded, bool selected)
+    {
+        // A node with no name shows none: its number and operation say which it is, as the row does.
+        var words = new List<string> { $"{index + 1}. {(node.Name is { } name ? $"{name}: " : "")}{described}" };
+        var value = s.ResultOf(node.Id);
+        words.Add(value switch
+        {
+            null => "still being worked out",
+            ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => ProblemText.WaitingOn(s, node.Id) is { } cause ? $"not run: waits on {cause}" : e.Message,
+            ErrorValue e => $"error: {e.Message}",
+            { Warnings.Count: > 0 } warned => $"{(warned.Warnings.Count == 1 ? "a warning" : $"{warned.Warnings.Count} warnings")}: {NodeText.Output(warned, node.Operation, s.Graph.Settings)}",
+            _ => NodeText.Output(value, node.Operation, s.Graph.Settings),
+        });
+        if (selected)
+        {
+            words.Add("selected");
+        }
+
+        if (node.IsParameter)
+        {
+            words.Add("a parameter of the graph");
+        }
+
+        if (node.ByAssistant)
+        {
+            words.Add("added or changed by an assistant");
+        }
+
+        if (s.Told is { } told && told.Marked.Contains(node.Id))
+        {
+            words.Add(told.Missing.Any(c => c.Node == node.Id) ? "the last edit left an input missing here" : "the last edit changed what this uses");
+        }
+
+        if (useCount > 1)
+        {
+            words.Add($"{useCount} nodes use it");
+        }
+
+        if (node.Blocks.Count > 0)
+        {
+            words.Add(expanded ? "expanded" : "collapsed");
+        }
+
+        var failed = hidden.Count(id => s.ResultOf(id) is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") });
+        var warnedInside = hidden.Count(id => s.ResultOf(id) is not ErrorValue and { Warnings.Count: > 0 });
+        if (failed > 0)
+        {
+            words.Add($"{failed} node{(failed == 1 ? "" : "s")} inside failed");
+        }
+
+        if (warnedInside > 0)
+        {
+            words.Add($"{warnedInside} node{(warnedInside == 1 ? "" : "s")} inside warned");
+        }
+
+        return string.Join(", ", words);
     }
 
     /// <summary>A tooltip's text that wraps at a readable width, however long the message is.</summary>

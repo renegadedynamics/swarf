@@ -147,7 +147,7 @@ public sealed partial class Inspector : UserControl
         if (op is not null && OpenGuide is { } open)
         {
             // The operation's page in the user guide: everything about it, with a picture (F1 does the same).
-            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide (F1)", () => open(Guide.OperationPage(op)), "OperationHelp");
+            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide", () => open(Guide.OperationPage(op)), "OperationHelp", keys: "F1");
             help.VerticalAlignment = VerticalAlignment.Center;
             title.Children.Add(help);
         }
@@ -246,6 +246,7 @@ public sealed partial class Inspector : UserControl
                     choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, "kind", choice, _store.Registry)), "Edit.kind");
                 kind.HorizontalAlignment = HorizontalAlignment.Left;
                 kind.MinWidth = 96;
+                kind.Part(kindParameter.DisplayName.ToLowerInvariant());
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = Tokens.SpaceXs };
                 var value = ParameterEditor(node, p);
                 row.Children.Add(value);
@@ -359,7 +360,7 @@ public sealed partial class Inspector : UserControl
             panel.Children.Add(line);
         }
 
-        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" };
+        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" }.Named("A new case's value");
         void Add()
         {
             var key = box.Text?.Trim() ?? "";

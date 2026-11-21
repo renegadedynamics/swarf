@@ -22,7 +22,8 @@ internal static class Editors
     {
         // Under the name, before the editor: an editor can be tall (a selector's own fields), and help below it would
         // land far from the name it explains.
-        var field = new StackPanel { Spacing = 2, Children = { Ui.Label(label) } };
+        var name = Ui.Label(label);
+        var field = new StackPanel { Spacing = 2, Children = { name } };
         if (!string.IsNullOrEmpty(tip))
         {
             var help = Ui.Text(tip, Tokens.TextSmall, Tokens.Muted);
@@ -32,6 +33,8 @@ internal static class Editors
         }
 
         field.Children.Add(editor);
+        // Its controls are called by the name above them (names for assistive technology): the one source of their words.
+        Ui.Labelled(name, editor);
         return field;
     }
 
@@ -120,7 +123,7 @@ internal static class Editors
         {
             Text = Shown(axis), Name = $"Edit.{name}.{axis}",
             InnerLeftContent = Ui.Text(axis, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
-        }).ToArray();
+        }.Part(axis)).ToArray();
         var was = boxes.Select(b => b.Text ?? "").ToArray();
         for (var i = 0; i < boxes.Length; i++)
         {

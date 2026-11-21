@@ -167,7 +167,7 @@ public sealed partial class Inspector
             {
                 ItemsSource = sources, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch,
                 PlaceholderText = $"Choose {Describe(p.Kind)}…", Name = $"Source.{p.Name}",
-            };
+            }.Part("taken from");
             combo.SelectionChanged += (_, _) =>
             {
                 if (combo.SelectedItem is Source chosen && chosen != current)

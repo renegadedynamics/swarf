@@ -70,16 +70,16 @@ public sealed partial class MainView : UserControl
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
-        _undo = Ui.IconButton(Icons.Undo2, $"Undo ({Ui.Keys("Ctrl+Z")})", () => store.Dispatch(Commands.Undo), "Undo");
-        _redo = Ui.IconButton(Icons.Redo2, $"Redo ({Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")})", () => store.Dispatch(Commands.Redo), "Redo");
+        _undo = Ui.IconButton(Icons.Undo2, "Undo", () => store.Dispatch(Commands.Undo), "Undo", keys: Ui.Keys("Ctrl+Z"));
+        _redo = Ui.IconButton(Icons.Redo2, "Redo", () => store.Dispatch(Commands.Redo), "Redo", keys: Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z"));
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => Ui.Observe(NewAsync())),
-                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => Ui.Observe(OpenAsync())),
-                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => Ui.Observe(SaveAsync(false))),
+                Ui.IconButton(Icons.FilePlus, "New", () => Ui.Observe(NewAsync()), keys: Ui.Keys("Ctrl+N")),
+                Ui.IconButton(Icons.FolderOpen, "Open", () => Ui.Observe(OpenAsync()), keys: Ui.Keys("Ctrl+O")),
+                Ui.IconButton(Icons.Save, "Save", () => Ui.Observe(SaveAsync(false)), keys: Ui.Keys("Ctrl+S")),
                 _undo, _redo,
             },
         };
@@ -129,7 +129,8 @@ public sealed partial class MainView : UserControl
         // drop down over the graph.
         var panels = _panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
         panels.Children.Add(_graph);
-        var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+        var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent }
+            .Named("The divider between the graph and the inspector");
         split.DragCompleted += (_, _) => RememberPanels();
         GivesBackTheFocus(split);
         Grid.SetRow(split, 1);
@@ -157,7 +158,8 @@ public sealed partial class MainView : UserControl
 
         var layout = _layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
         layout.Children.Add(sidebarBorder);
-        var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent }
+            .Named("The divider between the sidebar and the view");
         sideSplit.DragCompleted += (_, _) => RememberPanels();
         GivesBackTheFocus(sideSplit);
         Grid.SetColumn(sideSplit, 1);
@@ -557,7 +559,7 @@ public sealed partial class MainView : UserControl
         }
 
         BannerMessage? shown = null;
-        var close = Ui.IconButton(Icons.X, "Close", () => Dealt(shown));
+        var close = Ui.IconButton(Icons.X, "Close about Swarf", () => Dealt(shown));
         DockPanel.SetDock(close, Dock.Right);
         // A passing notice: asked for, and asked for again whenever the maker likes.
         shown = Say(new BannerMessage(text.Text ?? "About Swarf", new DockPanel

@@ -64,9 +64,12 @@ public sealed class ChoosingBar : UserControl
 
         _done = Ui.Button("Done", () => _store.Dispatch(Choose.Finish), accent: true);
         _done.Name = "ChoosingDone";
+        // Its words, then what it finishes, so it is told apart from a banner's question's buttons, shown with it.
+        _done.Named("Done choosing", Ui.Keys("Enter"));
         ToolTip.SetTip(_done, $"Keep the rule shown ({Ui.Keys("Enter")})");
         var cancel = Ui.Button("Cancel", () => _store.Dispatch(Choose.Cancel));
         cancel.Name = "ChoosingCancel";
+        cancel.Named("Cancel choosing", Ui.Keys("Esc"));
         ToolTip.SetTip(cancel, $"Put them back as they were when choosing began ({Ui.Keys("Esc")}). Redo brings back the rule last shown; if you set the node's other inputs while picking, undo does");
 
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);

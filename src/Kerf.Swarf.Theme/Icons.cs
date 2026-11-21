@@ -34,6 +34,8 @@ public static partial class Icons
             Width = 24,
             Height = 24,
         }.Token(Shape.StrokeProperty, colour);
-        return new Viewbox { Width = size, Height = size, Child = path, IsHitTestVisible = false };
+        // Only drawn: whatever an icon means is said in words by the control or row it is on (C16, names for assistive
+        // technology), so a screen reader passes over it.
+        return new Viewbox { Width = size, Height = size, Child = path, IsHitTestVisible = false }.Decorative();
     }
 }
