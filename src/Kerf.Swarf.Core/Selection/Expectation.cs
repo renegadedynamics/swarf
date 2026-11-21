@@ -285,6 +285,31 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     private static string Sized(Element e, Element other, double tolerance) =>
         Distance(e.Size, other.Size) > tolerance ? $" of {Point(e.Size, " × ")} mm" : "";
 
+    // How an element changed, said where it did, with a colon before it: ": it is now 26 × 26 × 0 mm, where it was 26 × 13
+    // × 0 mm; its area is now 530.93 mm², where it was 376.99 mm²". A face's measure is its area and an edge's its length;
+    // where its type doesn't say which (a B-spline may be either), only its size is said.
+    private static string Changed(Element e, Element was, double tolerance)
+    {
+        var parts = new List<string>();
+        if (Distance(e.Size, was.Size) > tolerance)
+        {
+            parts.Add($"it is now {Point(e.Size, " × ")} mm, where it was {Point(was.Size, " × ")} mm");
+        }
+
+        var measure = e.Type switch
+        {
+            "plane" or "cylinder" or "cone" or "sphere" or "torus" or "revolution" or "extrusion" => ("area", "mm²"),
+            "line" or "circle" or "ellipse" or "hyperbola" or "parabola" => ("length", "mm"),
+            _ => default,
+        };
+        if (measure.Item1 is { } word && Math.Abs(e.Measure - was.Measure) > tolerance * (1 + Math.Sqrt(Math.Abs(was.Measure))))
+        {
+            parts.Add($"its {word} is now {Point([e.Measure], "")} {measure.Item2}, where it was {Point([was.Measure], "")} {measure.Item2}");
+        }
+
+        return parts.Count == 0 ? "" : ": " + string.Join("; ", parts);
+    }
+
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
     internal static string Point(double[] p, string separator = ", ") =>
@@ -714,10 +739,20 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
 
                 var e = now.Element(now.Selected[j]);
-                if (Matches[i].Best == now.Selected[j])
+                if (Matches[i].Best == now.Selected[j] && Matches[i].Rival >= 0 && AsNear(Matches[i].Place, e, was, now.Element(Matches[i].Rival)))
                 {
                     // Its best match is selected, but isn't plainly the nearest: another like it is about as near.
-                    said.Add($"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)} (another like it is about as near)");
+                    said.Add($"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)} (another like it, " +
+                             $"{Where(now.Element(Matches[i].Rival))}, is about as near)");
+                }
+                else if (Matches[i].Best == now.Selected[j])
+                {
+                    // Its best match is selected, and nothing else like it is near: it is unclear for what changed in
+                    // it, which is said (the soak, 21 November 2026: a boss's top, a ring, filled in to a disc when its
+                    // bore no longer reached it, was said to have another like it about as near, and had none).
+                    said.Add(Changed(e, was, Frame.Tolerance) is { Length: > 0 } changed
+                        ? $"the {e.Type} {Where(e)}, which has changed since it was {Where(was)}{changed}"
+                        : $"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)}");
                 }
                 else if (Distance(e.At, was.At) <= Frame.Tolerance)
                 {
@@ -732,6 +767,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
             return new Verdict(said.Count <= 3 ? said : [.. said.Take(3), $"and {said.Count - 3} more"], pairs);
         }
+
+        // Whether a rival may be said to be "another like it … about as near" (the words, not whether to warn, which the
+        // match decides): within twice the selected one's distance of the place, and its size within a quarter of the
+        // remembered one's (or no further from it than the selected one's). A plate's top along the line from a boss's
+        // top, 80 × 50 to its 26 × 26, isn't; a 7 mm hole beside a 6 mm one remembered is (the review).
+        private bool AsNear(double[] place, Element best, Element was, Element rival) =>
+            Distance(rival.At, place) <= 2 * Distance(best.At, place) + Frame.Tolerance &&
+            (Distance(rival.Size, was.Size) <= 0.25 * Math.Sqrt(was.Size.Sum(x => x * x)) + Frame.Tolerance ||
+             Distance(rival.Size, was.Size) <= Distance(best.Size, was.Size) + Frame.Tolerance);
     }
 
     /// <summary>
@@ -816,21 +860,30 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 .First().j;
             var at = now.At(best);
             var clear = true;
+            var rival = -1;
             foreach (var (j, _) in like.Where(c => c.j != best))
             {
                 var other = now.At(j);
                 var apart = Distance(other, at);
+                bool plain;
                 if (apart <= tolerance)
                 {
                     // At one place: the measure tells them apart, if plainly.
                     var (mine, theirs) = (Math.Abs(now.Element(best).Measure - was.Measure), Math.Abs(now.Element(j).Measure - was.Measure));
-                    clear &= 2 * mine + tolerance + 1e-6 * was.Measure < theirs;
-                    continue;
+                    plain = 2 * mine + tolerance + 1e-6 * was.Measure < theirs;
+                }
+                else
+                {
+                    // How far along the line from the best to the other the place lies, from the best.
+                    var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
+                    plain = 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
                 }
 
-                // How far along the line from the best to the other the place lies, from the best.
-                var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
-                clear &= 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
+                if (!plain)
+                {
+                    clear = false;
+                    rival = rival < 0 ? j : rival;
+                }
             }
 
             // The fractions' frame reads the part as stretched only where its box was: an element whose extent changed
@@ -842,8 +895,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 clear = false;
             }
 
-            return new Match(place, best, Distance(at, place) <= tolerance, clear);
+            return new Match(place, best, Distance(at, place) <= tolerance, clear) { Rival = rival };
         }
+
+        /// <summary>The first other element like it that makes the best not plainly the nearest, or -1 where none does (it
+        /// is unclear for its own change of size, or plainly the nearest).</summary>
+        public int Rival { get; init; } = -1;
 
         // Whether two elements' facings are the same: as many directions, each within FacingAllowed of one of the other's.
         private static bool Alike(IReadOnlyList<double[]> a, IReadOnlyList<double[]> b)

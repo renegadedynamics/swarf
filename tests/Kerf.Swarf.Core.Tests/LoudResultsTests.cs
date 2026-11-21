@@ -34,6 +34,22 @@ public sealed class LoudResultsTests
         Assert.Equal("Choose another Axis in the inspector: Y, which lies in the sketch's plane, once the sketch is to one side of it.", error.Try);
     }
 
+    [Theory]
+    // The rounded-rectangle starter whose corners can't fit (the soak, 21 November 2026): 14 × 5 with a 3 mm radius, or
+    // 14 × 10 with 6 mm. What Kerf 0.9.0 reports, by code: a solve that didn't converge, whose places are every
+    // constraint still unmet, not the few that can't hold together, so Swarf can't say which values can't both be true.
+    // A copy drawn otherwise (the tutorial's) is reported as solved with its tangents on the wrong side instead
+    // (sketching.unsatisfied). Asked of Kerf (the soak's report, "Requests for Kerf"): when Kerf says more, this changes.
+    [InlineData(14, 5, 3)]
+    [InlineData(14, 10, 6)]
+    public async Task A_rounded_rectangle_whose_corners_cant_fit_is_the_sketchs_error(double width, double height, double radius)
+    {
+        var sketch = Sketch(Sketching.Starters.RoundedRectangle(width, height, radius));
+        var error = Assert.IsType<ErrorValue>(await Last(sketch));
+        Assert.Equal("sketching.not-converged", error.Code);
+        Assert.Equal("The sketch couldn't be solved from where it's drawn.", error.Message);
+    }
+
     [Fact]
     public async Task A_mirror_onto_itself_warns()
     {

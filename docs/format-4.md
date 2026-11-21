@@ -738,6 +738,20 @@ shown:
   pass 1, the last the loop runs (it was remembered in pass 3), …"), with no marks where that pass's shape isn't the
   one shown. A selector moved out of a loop keeps its pass, which is then not read (a move doesn't change what a
   selector remembers); it is checked as any other, and remembering it anew drops the pass.
+  *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C14): **a pass before the one remembered
+  isn't compared**, as nothing was remembered of it, and another pass's selection differs from it by design ("In pass
+  1, the last the loop runs …", which claimed a change that might not have happened, is gone). It says, truly, that it
+  can't be checked (`swarf.selection-pass-not-run`: "This selector's edges were remembered in pass 3 of the loop, which it
+  doesn't reach now (this is pass 1), so they can't be checked against what was remembered.", with Remember this
+  selection, which remembers it at the last pass the loop runs, as a fill would, or the passes given back; its code is its own, not the function body's `swarf.selection-unchecked`, which Remember refuses), so where the loop now runs fewer passes, the last pass, the one shown, says so;
+  never silence, which would show an unchecked selection as checked and hide a real change. Where the loop reaches the
+  remembered pass, that pass and those after it are checked as above, and the last says what that pass said. Not
+  `swarf.selection-not-remembered`, which the store reads as a selector owed what it selects. The soak found the kept
+  `group-by-a-loops-pass` with its count lowered from 2 to 1 warning that its one pass's selection had changed, though it
+  took its own group as the rule says; it now says it can't be checked.
+  *Open, for the owner before the freeze:* whether a selector in a loop's body should remember every pass, or its first,
+  so that changing a count never leaves it unchecked. Remembering the last, as now, leaves it unchecked whenever the
+  count is lowered.
 - **In a function's body:** the function's **reference case**: its inputs' defaults where every input has one, otherwise
   its first call in reading order. (That is the reverse of `Tree.PreviewCall`'s choice, the first call and else the
   defaults, which is what F5 pays from: F7 changes what a body's selector is paid from, not what the preview shows.)
@@ -1622,6 +1636,9 @@ typing read `OutputFollows`.
   that an intersection shares nothing with is named ("Item 1 of the tool cut nothing"). An empty list, usually a loop
   that ran no passes or a list that made nothing, is said: Join warns (`swarf.join-nothing`), Cut warns
   (`swarf.cut-nothing`), and Intersect is an error (`swarf.intersect-nothing`), never the target passed through.
+  *Amended* (fix/operations-after-the-soak, 21 November 2026; conventions.md, C22): that error is now
+  `swarf.empty-intersection`, as an intersection with nothing to keep, and `swarf.intersect-nothing` is the warning of an
+  intersection that changes nothing, one family of codes for a combining step that does nothing.
 - **Text's `plane`** is not part of F10 and is not built: it waits for F11, which owns what a sketch-making operation
   takes. *Built by F11:* Text's `plane`, XY by default, puts its letters on the plane by the same rule as a Sketch's
   (`BuiltIn.OnPlane`).

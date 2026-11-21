@@ -437,9 +437,12 @@ public sealed class FileCompatibilityTests
         }
 
         {
-            // The edge nearest a point.
+            // The edge nearest a point: on the box's right end, 2 mm below its top edge, so that edge is plainly the
+            // nearest. (At (15, 0, 5), the end's middle since boxes stand on the bed, its top and bottom edges were
+            // equally near, and the file was the error of a tie, proving nothing of Near: the soak, 21 November 2026.
+            // The tie is kept as a problem of its own, near-a-tie.)
             var box = Box();
-            var near = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(15, 0, 5), SelectorStep.Plain(1))]), null);
+            var near = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(15, 0, 8), SelectorStep.Plain(1))]), null);
             yield return ("near", Graph.Of(box, N("op.fillet", ("edges", near), ("radius", Mm(2)))));
         }
 
@@ -682,6 +685,14 @@ public sealed class FileCompatibilityTests
             var pin = N("part.cylinder", ("diameter", Mm(2)), ("height", Mm(5)));
             var far = N("op.move", ("shape", Ref(pin)), ("by", By(100)));
             yield return ("join-apart", Graph.Of(box, pin, far, N("op.join", ("target", Ref(box)), ("tool", Ref(far)))));
+        }
+
+        {
+            // A point as near two edges as each other, the middle of the box's right end: which is meant can't be told,
+            // so the selector is an error, never one of them chosen.
+            var box = Box();
+            var tie = new Selector(Selects.Edges, Ref(box), SelectorSteps.Of([new NearStep(Kerf.Swarf.Core.Operations.Literals.Vector(20, 0, 10), SelectorStep.Plain(1))]), null);
+            yield return ("near-a-tie", Graph.Of(box, N("op.fillet", ("edges", tie), ("radius", Mm(2)))));
         }
 
         yield return ("font-not-installed", Graph.Of(N("sketch.text", ("text", Text("Swarf")), ("size", Mm(10)), ("font", Text("No Such Font Anywhere")))));

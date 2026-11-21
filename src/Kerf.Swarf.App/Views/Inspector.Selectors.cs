@@ -201,7 +201,8 @@ public sealed partial class Inspector
     private void Remembered(StackPanel panel, Node node, string? parameter, Selector selector, Value? selection)
     {
         if (selection is not SelectionValue { NoRule: false } selected ||
-            selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered) is not { } warning)
+            selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
+                                                      or Core.Operations.BuiltIn.PassNotRun) is not { } warning)
         {
             return;
         }
