@@ -214,8 +214,11 @@ throws above made failed results. Not yet in a release (request 15), so Swarf st
   loops, naming the joints.*
 
 *Requests 15 to 26 were gathered on 21 November 2026 from the week's work (format 4's F11b and F12, the sketch tools,
-editing a sketch in the view), each checked against Kerf's `main` that day so that none asks for what Kerf already has.
-Each is short; the branch or convention named has the detail.*
+editing a sketch in the view), each checked against Kerf's `main` that day so that none asks for what Kerf already has;
+27 came with the made-by step (F14); 28 to 30 were gathered later on 21 November 2026 from the descriptions of the
+branches merged on this machine (`fix/operations-after-the-soak`, `fix/sketch-loud-fixes`,
+`view/the-model-behind-the-selected-node`), and have not yet been checked against Kerf's `main`, as the copy of Kerf
+here is older than it: check them before sending. Each is short; the branch or convention named has the detail.*
 
 ### 15. A release of what Kerf's `main` has beyond 0.9.0
 
@@ -342,10 +345,6 @@ Each is short; the branch or convention named has the detail.*
   its four walls and its top); its top edges filleted 1 mm (`rounded`). Asked: of `rounded`'s faces, those that came
   from what `boss` made: the four walls and the top, trimmed (and, by a choice the caller makes, the four fillet faces
   generated from the boss's edges).
-
-*Requests 28 to 30 were gathered later on 21 November 2026 from the descriptions of the branches merged on this
-machine (`fix/operations-after-the-soak`, `fix/sketch-loud-fixes`, `view/the-model-behind-the-selected-node`). They
-have not yet been checked against Kerf's `main`, as the copy of Kerf here is older than it: check before sending.*
 
 ### 28. The fewest constraints that can't hold together, by id, and one finding whatever the drawing
 

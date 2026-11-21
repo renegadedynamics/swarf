@@ -321,7 +321,7 @@ plain-text file) and the front door is rebuilt on them.
 - The file format and every integration may break. Old files need not load, and no migration is wanted before 1.0.
 - Any convention may change, so long as the change is recorded in [conventions.md](conventions.md) and reported to
   the owner.
-- Kerf may be changed by pull request where Swarf needs it (CLAUDE.md).
+- Kerf may be changed by pull request where Swarf needs it (C5, the owner's decision of 19 November 2026).
 - `release/0.1` is left alone: nothing here is taken back to it.
 - The work is done by agents on branches, several at once, and the session that directs them reviews and merges
   their pull requests (CLAUDE.md gives the rule for merging).

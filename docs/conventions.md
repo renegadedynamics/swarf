@@ -1325,7 +1325,7 @@ result is the same ring about Y, 100,530.96 mm³, to the byte, as is every other
 model has a Revolve. *Settled with it* (the review of F9b, 21 November 2026): what `{"sketch": "y"}` means rests on
 the sketch's plane as the graph carries it (C10, C22), so the review's corrections (Place's plane, and the plane
 carried through Move, Rotate, Regions and Booleans of sketches on one plane) change what such a file gives, still at
-draft 14, which hasn't left this branch. No kept file's result changed with them.
+draft 14, F9b's draft (the file is now at draft 15, with F14). No kept file's result changed with them.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step, pull request F14, 21 November 2026;
 *proposed*, for the directing session to settle, and *settled* the same day, by the session directing "Closing the gap",
