@@ -121,6 +121,18 @@ public sealed class Registry
             {
                 throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
             }
+
+            // A sketch's own axes go only in an axis, of a sketch the same operation takes (D10 of docs/format-4.md); a
+            // default of one stands in for a default value, never beside one.
+            if (p.SketchAxesOf is { } sketch && (p.Kind != Values.ValueKind.Axis || operation.Parameter(sketch) is not { Kind: Values.ValueKind.Sketch }))
+            {
+                throw new ArgumentException($"{operation.Id}, {p.Name}: the sketch's own axes go only in an axis, of a sketch the operation takes.", nameof(operation));
+            }
+
+            if (p.DefaultFrame is { } frame && (p.SketchAxesOf is null || !frame.IsAxis || p.Default is not null))
+            {
+                throw new ArgumentException($"{operation.Id}, {p.Name}: a default that is one of the sketch's own axes needs SketchAxesOf, and no default value.", nameof(operation));
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 15,
+  "draft": 14,
   "settings": {
     "units": {
       "length": "mm"
@@ -300,7 +300,7 @@
           "node": "fc3f522umt"
         },
         "axis": {
-          "axis": "Y"
+          "sketch": "y"
         },
         "angle": {
           "number": 360,

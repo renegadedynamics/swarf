@@ -372,6 +372,15 @@ public static partial class ArgumentText
     private static Given PlaneOrAxis(Graph graph, Parameter p, string text, NodeId? from)
     {
         var plane = p.Kind == ValueKind.Plane;
+        // One of the sketch's own axes (D10): only where the operation takes a sketch to have them of (a Revolve's Axis).
+        if (!plane && OwnAxis(text) is { } own)
+        {
+            return p.SketchAxesOf is not null
+                ? new Given(own)
+                : throw new AssistException($"{p.DisplayName} can't be {own.Text}: only an axis of an operation that takes a sketch (op.revolve's axis) can be " +
+                                            "one of a sketch's own. Give X, Y or Z, an axis node, an edge or a round face.");
+        }
+
         if (!plane && Through().Match(text) is { Success: true } through)
         {
             return new Given(ThroughPoint(graph, p, through.Groups["axis"].Value, through.Groups["point"].Value, through.Groups["unit"].Value, from));
@@ -444,8 +453,22 @@ public static partial class ArgumentText
         throw new AssistException(plane
             ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or one flat face " +
               $"(faces(@plate: .GroupBy(Axis.Z).Last())); not \"{text}\"."
-            : $"{p.DisplayName} takes an axis: X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), or one round face " +
-              $"(faces(@bore: .Where(GeomType.Cylinder))); not \"{text}\".");
+            : $"{p.DisplayName} takes an axis: {(p.SketchAxesOf is null ? "" : "sketch vertical or sketch horizontal (the sketch's own, which follow it), ")}" +
+              $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), or one round face (faces(@bore: .Where(GeomType.Cylinder))); not \"{text}\".");
+    }
+
+    // "sketch vertical" or "sketch horizontal", as the tools write them, or as the inspector says them ("the sketch's
+    // vertical"), in any case; null for anything else.
+    private static SketchFrame? OwnAxis(string text)
+    {
+        var words = Regex.Replace(text.Trim().ToLowerInvariant().Replace('’', '\''), @"\s+", " ");
+        words = words.StartsWith("the ", StringComparison.Ordinal) ? words[4..] : words;
+        return words switch
+        {
+            "sketch vertical" or "sketch's vertical" => SketchFrame.Vertical,
+            "sketch horizontal" or "sketch's horizontal" => SketchFrame.Horizontal,
+            _ => null,
+        };
     }
 
     // "Z through (10, 0, 0) mm", as an axis's summary says it, or "Z through (10 mm, 0 mm, 0 mm)", as the tools write an
@@ -453,6 +476,13 @@ public static partial class ArgumentText
     // to each bare figure in it.
     private static Call ThroughPoint(Graph graph, Parameter p, string axisText, string pointText, string unit, NodeId? from)
     {
+        if (OwnAxis(axisText) is { } own)
+        {
+            // Moved through a point it would be fixed there, and no longer the sketch's: refused, saying what to do.
+            throw new AssistException($"{p.DisplayName}: {own.Text} passes through the sketch's own origin and follows the sketch; it isn't moved through a " +
+                                      "point. For a fixed axis through a point, give X, Y or Z through it.");
+        }
+
         var axis = PlaneOrAxis(graph, p, axisText.Trim(), from);
         Argument start = axis.Argument ?? (axis.Target is { } target
             ? axis.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)

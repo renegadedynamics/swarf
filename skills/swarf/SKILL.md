@@ -307,8 +307,10 @@ radius left = 8 mm                            # or a value written here
   whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
   nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a
   sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`), or lie on both sides of it with a turn past 180°
-  (`swarf.axis-both-sides`); an axis at a slant to the sketch's plane warns
-  (`swarf.axis-slant`). An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  (`swarf.axis-both-sides`); a sketch's plane goes with it through Place, Move, Rotate, Offset, Round corners,
+  Regions and a Boolean of sketches on one plane, so only sketches on different planes combined have no vertical
+  (`swarf.no-sketch-plane`); and a fixed axis that isn't in the sketch's plane warns (`swarf.axis-off-plane`): the
+  sketch is swept round a line outside it. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
@@ -340,9 +342,9 @@ radius left = 8 mm                            # or a value written here
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred on its origin and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
-  `op.extrude`, `op.revolve` (a new one's axis is its sketch plane's own vertical, the plane's Y through its origin:
-  `Y` on XY, `Z` on XZ and YZ, `Y through (0 mm, 0 mm, 10 mm)` on a box's top face; draw the profile to one side of
-  it), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  `op.extrude`, `op.revolve` (its axis, unless given, is `sketch vertical`, the sketch's own vertical: its plane's Y
+  through its origin, on whatever plane the sketch is, a slanted face too, and it follows the sketch if its plane
+  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's
@@ -351,7 +353,8 @@ radius left = 8 mm                            # or a value written here
   (holding a sketch to the model's edges isn't built yet): where that matters, use the `plane.of-face` at the centre.
 - **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
   (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
-  `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,
+  `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis); and for `op.revolve` alone,
+  which takes a sketch, `sketch vertical` or `sketch horizontal`, the sketch's own (refused anywhere else). `op.rotate`, `op.mirror`,
   `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle` and `sketch.place` take one: `op.mirror plane=faces(@part:
   .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or

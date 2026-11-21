@@ -206,7 +206,7 @@ public static class Commands
             }
             else if (DefaultArgument(op, p, lead) is { } argument)
             {
-                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? InSketchPlane(s, p, lead) ?? argument));
+                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
         }
 
@@ -273,28 +273,6 @@ public static class Commands
         return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
     }
 
-    /// <summary>
-    /// The axis a new node that turns a sketch starts with (<see cref="Parameter.StartsInSketchPlane"/>: a revolve's): the
-    /// sketch plane's own vertical, its Y through its origin, always, wherever the sketch lies (one rule for every plane;
-    /// a sketch that crosses it is said by the node, never quietly turned about another axis). Written as the maker sees
-    /// and can change it: a standard axis where it is one (Y on XY, Z on XZ and YZ), else that axis through the plane's
-    /// origin (Y through (0, 0, 10) mm, on a box's top face). Worked out from the lead's result as it is shown; null where
-    /// that isn't known yet, or the plane's Y lies along no standard axis (a plane at a slant), and the default stands.
-    /// </summary>
-    private static Argument? InSketchPlane(AppState s, Parameter p, Chains.Candidate? lead)
-    {
-        if (!p.StartsInSketchPlane || lead?.Node is not { } node || s.ResultOf(node) is not SketchValue { Frame: { } plane } ||
-            Planes.OwnVertical(plane) is not var (key, through))
-        {
-            return null;
-        }
-
-        var axis = new Literal(AxisValue.Named(key)!);
-        return through is { } q
-            ? new Call(PlaneArguments.AxisThrough, 1, Node.Args(("axis", axis), ("point", Literals.Vector(q.X, q.Y, q.Z))))
-            : axis;
-    }
-
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {
         switch (p.Kind)
@@ -313,6 +291,10 @@ public static class Commands
                 return Selectors.Make(Core.Selection.Selects.Faces, null, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
+            // One of the sketch's own axes (a Revolve's Axis: the sketch's vertical, D10) is written as it is, so the file
+            // says what it means and the axis follows the sketch wherever its plane goes.
+            case var _ when p.DefaultFrame is { } frame:
+                return frame;
             default:
                 return p.Default is { } d ? Literals.Of(d) : null;
         }
@@ -1434,7 +1416,7 @@ public static class Commands
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
-                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { Default: null, Optional: false })
+                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { HasDefault: false, Optional: false })
                 {
                     now = null;
                 }
@@ -1749,6 +1731,10 @@ public static class Commands
                 if (p.Kind != ValueKind.Any && (of == Selects.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, selector));
+                }
+                else if (p.DefaultFrame is { } frame)
+                {
+                    arguments.Add((p.Name, frame)); // a Revolve's Axis: the sketch's vertical, written in as every new one's is (D10)
                 }
                 else if (p.Default is { } d)
                 {

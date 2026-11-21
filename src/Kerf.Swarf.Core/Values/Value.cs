@@ -177,13 +177,17 @@ public sealed record AxisValue(Axis Axis) : Value
     /// <summary>The standard axis's key, where this is one written in; null for a worked-out axis.</summary>
     public string? Key { get; init; }
 
+    /// <summary>Where this is one of a sketch's own axes, worked out from its plane (D10 of docs/format-4.md): what the
+    /// inspector calls it, "the sketch's vertical", which a message about it says; null for any other axis.</summary>
+    public string? Said { get; init; }
+
     public override ValueKind Kind => ValueKind.Axis;
 
     public override string Summary => Operations.Planes.Describe(Axis, NumberUnit.Millimetre);
 
-    public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Axis.Equals(other.Axis);
+    public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Said == other.Said && Axis.Equals(other.Axis);
 
-    public override int GetHashCode() => HashCode.Combine(Key, Axis);
+    public override int GetHashCode() => HashCode.Combine(Key, Said, Axis);
 }
 
 /// <summary>

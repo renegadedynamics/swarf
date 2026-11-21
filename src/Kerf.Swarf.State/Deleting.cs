@@ -160,7 +160,7 @@ public static class Deleting
                             continue;
                         }
 
-                        now ??= p is null or { Default: null, Optional: false } ? null : Gone(user, p, value);
+                        now ??= p is null or { HasDefault: false, Optional: false } ? null : Gone(user, p, value);
                         arguments = now is null ? arguments.Remove(name) : arguments.SetItem(name, now);
                         (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
                     }
@@ -236,7 +236,7 @@ public static class Deleting
     /// Shape"). A selector isn't taken away at all: it keeps its steps, and its shape becomes the missing input.
     /// </summary>
     public static bool Keeps(Node user, Parameter? parameter) =>
-        Core.Sketching.SketchNodes.InSketchOnly(user.Operation) || parameter is { Default: not null } or { Optional: true };
+        Core.Sketching.SketchNodes.InSketchOnly(user.Operation) || parameter is { HasDefault: true } or { Optional: true };
 
     /// <summary>
     /// What removing a switch's case would do (D2, as the review of F3b found): its nodes go, as one delete; every

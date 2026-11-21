@@ -266,13 +266,6 @@ public static class Planes
         sketch.Frame is { ZDir: var n } && Math.Abs(Math.Abs(Dot(axis.Direction, n)) - 1) < Hair;
 
     /// <summary>
-    /// Whether an axis neither lies along a sketch's plane nor is square to it, so that turning the sketch about it turns
-    /// it at a slant, which no lathe section means. Unknown, where the sketch's plane isn't known: false.
-    /// </summary>
-    public static bool AtASlantTo(Axis axis, SketchValue sketch) =>
-        sketch.Frame is { ZDir: var n } && Math.Abs(Dot(axis.Direction, n)) is var c && c >= Hair && Math.Abs(c - 1) >= Hair;
-
-    /// <summary>
     /// Whether a sketch's faces cross an axis in its plane, so that turning them about it would pass the shape through
     /// itself: a shape can only be turned about an axis it lies to one side of. Judged on the faces alone (a point or an
     /// open curve beside them is never turned), each by its extent across the axis in the plane; touching the axis is
@@ -307,31 +300,86 @@ public static class Planes
     }
 
     /// <summary>
-    /// A sketch plane's own vertical, the line along its Y through its origin, as the standard axis it lies along and the
-    /// point it passes through (null where it passes through the model's origin): Y on XY, Z on XZ and YZ, Y through
-    /// (0, 0, 10) on a box's top face. Null where the plane's Y lies along none of X, Y and Z (a plane at a slant), which
-    /// no axis written in can say yet.
+    /// One of a sketch plane's own axes (D10 of docs/format-4.md; <see cref="Graphs.SketchFrame"/>): its vertical, the
+    /// line along its Y through its origin (<paramref name="part"/> <c>y</c>), or its horizontal, along its X (<c>x</c>),
+    /// pointing the plane's own way. Y on XY, Z on XZ and YZ, Y through (0, 0, 10) on a box's top face, and on a plane at
+    /// a slant the line up it: whatever plane the sketch is on, its vertical lies in it.
     /// </summary>
-    public static (string Key, Point3D? Through)? OwnVertical(Plane plane)
+    public static Axis OwnAxis(Plane plane, string part)
     {
-        foreach (var (key, standard) in AxisValue.Standard)
-        {
-            var d = standard.Direction;
-            if (Math.Abs(Math.Abs(Dot(plane.YDir, d)) - 1) < Hair)
-            {
-                // The point of the line nearest the model's origin, so the figures are the plane's offset alone.
-                var o = plane.Origin;
-                var t = o.X * d.X + o.Y * d.Y + o.Z * d.Z;
-                var q = new Point3D(Tidy(o.X - d.X * t), Tidy(o.Y - d.Y * t), Tidy(o.Z - d.Z * t));
-                return (key, Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z) < 1e-9 ? null : q);
-            }
-        }
-
-        return null;
+        var d = part == Graphs.SketchFrame.HorizontalName ? plane.XDir : plane.YDir;
+        return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
     }
 
-    // A figure to a millionth of a millimetre, so a frame's rounding (9.999999999) is written as the maker reads it.
-    private static double Tidy(double x) => Math.Round(x, 6) is var r && r == 0 ? 0 : r;
+    // ----- A sketch's own plane, carried as its geometry is (D10's as built, the review of F9b)
+
+    /// <summary>
+    /// The frame a sketch on <paramref name="frame"/> has once its geometry is mapped by <paramref name="map"/>, a map of
+    /// points that is a move, a turn or a reflection: its origin and the tips of its X and Y mapped as its points are, so
+    /// the frame stays exactly on the geometry, its X and Y where the sketch's own X and Y now point (a reflection's frame
+    /// is the mirror image of the old, its normal X × Y). One way for every transform, so none composes in another order.
+    /// </summary>
+    public static Plane Carried(Plane frame, Func<Point3D, Point3D> map)
+    {
+        var (o, x, y) = (frame.Origin, frame.XDir, frame.YDir);
+        var origin = map(o);
+        var xTip = map(new Point3D(o.X + x.X, o.Y + x.Y, o.Z + x.Z));
+        var yTip = map(new Point3D(o.X + y.X, o.Y + y.Y, o.Z + y.Z));
+        var (ax, ay, az) = (xTip.X - origin.X, xTip.Y - origin.Y, xTip.Z - origin.Z);
+        var (bx, by, bz) = (yTip.X - origin.X, yTip.Y - origin.Y, yTip.Z - origin.Z);
+        var normal = new Vector3D(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+        return new Plane(origin, new Vector3D(ax, ay, az), normal);
+    }
+
+    /// <summary>A point of a sketch drawn in XY as Place puts it on <paramref name="onto"/> (<c>new Location(onto) *
+    /// sketch</c>): its x along the plane's X, its y along its Y, its z along its normal, from its origin.</summary>
+    public static Func<Point3D, Point3D> Placing(Plane onto) => p =>
+        new Point3D(onto.Origin.X + p.X * onto.XDir.X + p.Y * onto.YDir.X + p.Z * onto.ZDir.X,
+                    onto.Origin.Y + p.X * onto.XDir.Y + p.Y * onto.YDir.Y + p.Z * onto.ZDir.Y,
+                    onto.Origin.Z + p.X * onto.XDir.Z + p.Y * onto.YDir.Z + p.Z * onto.ZDir.Z);
+
+    /// <summary>A point moved by a vector, as Move moves a sketch.</summary>
+    public static Func<Point3D, Point3D> Moving(Vector3D by) => p => new Point3D(p.X + by.X, p.Y + by.Y, p.Z + by.Z);
+
+    /// <summary>A point turned about an axis by an angle in degrees, anticlockwise seen from the axis's tip, as Rotate
+    /// turns a sketch (Rodrigues' rotation).</summary>
+    public static Func<Point3D, Point3D> Turning(Axis axis, double degrees)
+    {
+        var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+        var (k, a) = (axis.Direction, axis.Position);
+        return p =>
+        {
+            var (vx, vy, vz) = (p.X - a.X, p.Y - a.Y, p.Z - a.Z);
+            var dot = k.X * vx + k.Y * vy + k.Z * vz;
+            var (cx, cy, cz) = (k.Y * vz - k.Z * vy, k.Z * vx - k.X * vz, k.X * vy - k.Y * vx);
+            return new Point3D(a.X + vx * c + cx * s + k.X * dot * (1 - c),
+                               a.Y + vy * c + cy * s + k.Y * dot * (1 - c),
+                               a.Z + vz * c + cz * s + k.Z * dot * (1 - c));
+        };
+    }
+
+    /// <summary>Whether two frames are one plane: their normals along one line, and each origin on the other's plane, to
+    /// a millionth of a millimetre. Sketches combined on one plane keep it; on two, the result has none.</summary>
+    public static bool OnePlane(Plane a, Plane b)
+    {
+        var (n, o, p) = (a.ZDir, a.Origin, b.Origin);
+        return Math.Abs(Math.Abs(Dot(a.ZDir, b.ZDir)) - 1) < Hair && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6;
+    }
+
+    /// <summary>Whether two axes are one line, either way along it: an axis offered as another is no other.</summary>
+    public static bool SameLine(Axis a, Axis b)
+    {
+        if (Math.Abs(Math.Abs(Dot(a.Direction, b.Direction)) - 1) >= Hair)
+        {
+            return false;
+        }
+
+        // b's point, seen from a's: nothing of it off the line.
+        var (p, q, d) = (a.Position, b.Position, a.Direction);
+        var (x, y, z) = (q.X - p.X, q.Y - p.Y, q.Z - p.Z);
+        var t = x * d.X + y * d.Y + z * d.Z;
+        return Math.Sqrt(Math.Pow(x - d.X * t, 2) + Math.Pow(y - d.Y * t, 2) + Math.Pow(z - d.Z * t, 2)) < 1e-6;
+    }
 
     private static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
@@ -496,6 +544,61 @@ public static class Planes
 
             /// <summary>An axis moved to pass through a point.</summary>
             private static Axis AxisThrough(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));
+
+            /// <summary>A sketch's own axis, from the plane it is drawn on: its vertical (the plane's Y through its
+            /// origin) or its horizontal (X), so it follows the sketch onto any plane.</summary>
+            private static Axis SketchAxis(Plane plane, bool vertical)
+            {
+                var d = vertical ? plane.YDir : plane.XDir;
+                return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
+            }
+
+            /// <summary>A sketch's own plane once its points are mapped (moved, turned, placed): its origin and the tips
+            /// of its X and Y mapped as its points are, so it stays on the sketch.</summary>
+            private static Plane FrameCarried(Plane frame, Func<Point3D, Point3D> map)
+            {
+                var (o, x, y) = (frame.Origin, frame.XDir, frame.YDir);
+                var origin = map(o);
+                var xTip = map(new Point3D(o.X + x.X, o.Y + x.Y, o.Z + x.Z));
+                var yTip = map(new Point3D(o.X + y.X, o.Y + y.Y, o.Z + y.Z));
+                var (ax, ay, az) = (xTip.X - origin.X, xTip.Y - origin.Y, xTip.Z - origin.Z);
+                var (bx, by, bz) = (yTip.X - origin.X, yTip.Y - origin.Y, yTip.Z - origin.Z);
+                return new Plane(origin, new Vector3D(ax, ay, az), new Vector3D(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx));
+            }
+
+            /// <summary>A sketch's own plane once Place puts the sketch on another plane.</summary>
+            private static Plane FramePlaced(Plane frame, Plane onto) => FrameCarried(frame, p =>
+                new Point3D(onto.Origin.X + p.X * onto.XDir.X + p.Y * onto.YDir.X + p.Z * onto.ZDir.X,
+                            onto.Origin.Y + p.X * onto.XDir.Y + p.Y * onto.YDir.Y + p.Z * onto.ZDir.Y,
+                            onto.Origin.Z + p.X * onto.XDir.Z + p.Y * onto.YDir.Z + p.Z * onto.ZDir.Z));
+
+            /// <summary>A sketch's own plane once Move moves the sketch.</summary>
+            private static Plane FrameMoved(Plane frame, Vector3D by) => FrameCarried(frame, p => new Point3D(p.X + by.X, p.Y + by.Y, p.Z + by.Z));
+
+            /// <summary>A sketch's own plane once Rotate turns the sketch about an axis, by degrees.</summary>
+            private static Plane FrameTurned(Plane frame, Axis axis, double degrees)
+            {
+                var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+                var (k, a) = (axis.Direction, axis.Position);
+                return FrameCarried(frame, p =>
+                {
+                    var (vx, vy, vz) = (p.X - a.X, p.Y - a.Y, p.Z - a.Z);
+                    var dot = k.X * vx + k.Y * vy + k.Z * vz;
+                    var (cx, cy, cz) = (k.Y * vz - k.Z * vy, k.Z * vx - k.X * vz, k.X * vy - k.Y * vx);
+                    return new Point3D(a.X + vx * c + cx * s + k.X * dot * (1 - c), a.Y + vy * c + cy * s + k.Y * dot * (1 - c), a.Z + vz * c + cz * s + k.Z * dot * (1 - c));
+                });
+            }
+
+            /// <summary>The target's own plane, where the tool's is the same plane; sketches on two planes combined lie on
+            /// no one plane, so have no vertical to turn about.</summary>
+            private static Plane OnePlane(Plane target, Plane tool)
+            {
+                var (n, o, p) = (target.ZDir, target.Origin, tool.Origin);
+                var along = Math.Abs(n.X * tool.ZDir.X + n.Y * tool.ZDir.Y + n.Z * tool.ZDir.Z);
+                return Math.Abs(along - 1) < 1e-9 && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6
+                    ? target
+                    : throw new ArgumentException("The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");
+            }
 
         """;
 }

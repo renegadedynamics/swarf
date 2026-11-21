@@ -29,7 +29,7 @@ public sealed partial class Inspector
     private Control PlaneEditor(Node node, Parameter p, Argument? argument)
     {
         var plane = p.Kind == ValueKind.Plane;
-        var (start, distance) = PlaneArguments.Split(argument ?? (p.Default is { } d ? new Literal(d) : null));
+        var (start, distance) = PlaneArguments.Split(argument ?? p.DefaultArgument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
         var isSelector = start is Selector;
@@ -49,6 +49,16 @@ public sealed partial class Inspector
         // the distance it is moved by as the state the change is made to holds it, never as this editor was built with.
         Argument Keep(AppState s, Argument chosen) => plane ? PlaneArguments.Join(chosen, Now(s, node.Id, p.Name).Distance) : chosen;
         var sources = new List<Source>();
+        // The sketch's own axes first, where the operation takes a sketch (a Revolve's: D10), by the names the messages
+        // use: they follow the sketch onto any plane, and the vertical is the default.
+        if (p.SketchAxesOf is not null)
+        {
+            foreach (var own in new[] { SketchFrame.Vertical, SketchFrame.Horizontal })
+            {
+                sources.Add(new Source(char.ToUpperInvariant(own.Words[0]) + own.Words[1..], () => own, null, null, own));
+            }
+        }
+
         var keys = plane ? PlaneValue.Standard.Select(s => s.Key) : AxisValue.Standard.Select(s => s.Key);
         foreach (var key in keys)
         {
@@ -64,6 +74,7 @@ public sealed partial class Inspector
         {
             _ when isSelector || waiting => picking,
             Literal l => sources.FirstOrDefault(x => Equals(x.Is, l)),
+            SketchFrame f => sources.FirstOrDefault(x => Equals(x.Is, f)),
             NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
             PathReference { Root: NodeReference r } path => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } steps && steps.SequenceEqual(path.Steps)),
             _ => null,
@@ -133,7 +144,9 @@ public sealed partial class Inspector
         // What it refuses: a curved face for a plane, a curved edge for an axis, several faces. The node's own error says
         // it; it is said here too, under the input it is about.
         var refused = Editors.Problem($"Refused.{p.Name}");
-        if (S.ResultOf(node.Id) is ErrorValue { Code: "swarf.not-a-plane" or "swarf.not-an-axis" } error && error.Message.StartsWith(p.DisplayName, StringComparison.Ordinal))
+        if (S.ResultOf(node.Id) is ErrorValue error &&
+            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" && error.Message.StartsWith(p.DisplayName, StringComparison.Ordinal) ||
+             error.Code == BuiltIn.NoSketchPlane && p.SketchAxesOf is not null))
         {
             Say(refused, error.Message + (error.Try is { } tryThis ? $" {tryThis}" : ""));
         }

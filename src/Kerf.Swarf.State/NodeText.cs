@@ -396,7 +396,10 @@ public static class NodeText
         PathReference p => Argument(graph, registry, from, p.Root) + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
-        SketchFrame f => f.Part, // the sketch's own origin, as its text form names it (D11)
+        // The sketch's own origin, as its text form names it (D11); its own axes as the tools read them back, or in the
+        // inspector's words on the graph's row (D10).
+        SketchFrame { IsAxis: true } f => nameBefore ? f.Text : f.Words,
+        SketchFrame f => f.Part,
         // What it used was deleted (D2): the row says so, with what it was, where a value would be.
         Missing m => $"(missing: was {m.Was})",
         // A Choice node's value says what it offers too (D15), as the tools write it: M3 of M3, M4.

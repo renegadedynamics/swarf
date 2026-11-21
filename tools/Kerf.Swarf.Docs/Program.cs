@@ -196,7 +196,8 @@ public static class Reference
         if (picture is not null)
         {
             var after = op.Parameters.Any(p => p.Lead) ? ", after a 30 × 20 × 10 mm box, a rectangle or a line" : "";
-            text.Append($"![{Md(op.DisplayName)}, as a new node makes it with its defaults{after}.]({picture})\n\n");
+            var caption = OperationPictures.Caption(op.Id) is { } own ? Md(own) : $"{Md(op.DisplayName)}, as a new node makes it with its defaults{after}";
+            text.Append($"![{caption}.]({picture})\n\n");
         }
 
         text.Append($"**Makes:** {Makes(op)}. **In the palette:** {Md(op.DisplayName)}, under {Md(op.Category)}. ")
@@ -260,6 +261,8 @@ public static class Reference
         return p switch
         {
             { Default: { } value } => p.Shown(value),
+            // One of the sketch's own axes (D10): a Revolve's Axis, which follows its sketch onto any plane.
+            { DefaultFrame: { } frame } => $"{frame.Words} (its plane's {(frame.Part == Core.Graphs.SketchFrame.VerticalName ? "Y" : "X")}, through its origin)",
             // An Edges or a Faces node holds its own selector, never another node's selection.
             _ when BuiltIn.IsSelectorNode(op.Id) && Chain.IsSelection(p.Kind) => $"a selector of {of}, with no {what} chosen yet",
             { Lead: true } when Chain.IsSelection(p.Kind) =>

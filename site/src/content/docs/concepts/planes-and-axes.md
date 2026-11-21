@@ -27,8 +27,13 @@ Several operations work about a plane or an axis: [Mirror](/swarf/reference/oper
 
 ## What an axis can be
 
+- **The sketch's vertical or the sketch's horizontal,** for a Revolve, which turns a sketch: the up-and-down or the
+  across of the plane the sketch is drawn on, through the sketch's origin, the directions sketch mode's Vertical and
+  Horizontal hold lines to. A Revolve turns about the sketch's vertical unless you choose another axis, so it works
+  on any plane, a face at a slant too, and if you later put the sketch on another plane or face, the revolution goes
+  with it. Draw the profile to one side of it, touching it if you like.
 - **A standard axis:** X, Y or Z, through the origin. Positive turns are anticlockwise, seen from the axis's positive
-  end.
+  end. Unlike the sketch's own, it stays where it is when the sketch moves.
 - **A straight edge:** the line it lies on.
 - **A round face:** a cylinder's or a cone's, such as a hole's wall or a boss's side, stands for its axis. Turn a part
   about a hole, or pattern holes round a boss.

@@ -64,6 +64,9 @@ public static class PlaneArguments
                 return plane;
             case Literal { Value: AxisValue { Key: { } axis } }:
                 return axis;
+            // One of the sketch's own axes (D10): as the tools read it back, or in the inspector's words on the graph's row.
+            case SketchFrame { IsAxis: true } own:
+                return nameBefore ? own.Text : own.Words;
             case Selector selector when nameBefore:
                 return Selectors.Written(graph, from, selector);
             case Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var axis) && c.Arguments.TryGetValue("point", out var point):
@@ -97,13 +100,19 @@ public static class PlaneArguments
     /// way, and the maker should see it. Null where it isn't known.</param>
     public static string Words(Graph graph, Registry registry, NodeId from, Argument? argument, Parameter parameter, Kerf.Modeling.Axis? derived = null)
     {
-        var (start, distance) = Split(argument ?? (parameter.Default is { } d ? new Literal(d) : null));
+        var (start, distance) = Split(argument ?? parameter.DefaultArgument);
         if (start is null)
         {
             return "none yet";
         }
 
         var axis = parameter.Kind == ValueKind.Axis;
+        // One of the sketch's own axes (D10): by its name, and the line it is now, so the maker sees where it went.
+        if (start is SketchFrame { IsAxis: true } own)
+        {
+            return derived is { } now ? $"{own.Words}: {Planes.Describe(now, graph.Settings.Length)}" : own.Words;
+        }
+
         var said = start switch
         {
             Literal { Value: PlaneValue { Key: { } key } } => key,
@@ -148,6 +157,12 @@ public static class PlaneArguments
     {
         Value? value = argument switch
         {
+            // One of the sketch's own axes (D10): of the plane of the sketch the node is given, as it is now shown.
+            SketchFrame { IsAxis: true } own when s.Graph.Find(node)?.Node is { } at &&
+                                                  Registry.Default.Find(at.Operation)?.Parameters.FirstOrDefault(p => p.SketchAxesOf is not null)?.SketchAxesOf is { } sketch &&
+                                                  at.Arguments.GetValueOrDefault(sketch) is NodeReference given &&
+                                                  s.ResultOf(Tree.Meant(s.Graph, node, given.Node) ?? given.Node) is SketchValue { Frame: { } plane } =>
+                new AxisValue(Planes.OwnAxis(plane, own.Part)),
             Call { Operation: AxisThrough } c when c.Arguments.TryGetValue("axis", out var inner) => Derived(s, node, inner) is { } a ? new AxisValue(a) : null,
             Selector selector => Selectors.Selection(s, node, selector),
             NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
