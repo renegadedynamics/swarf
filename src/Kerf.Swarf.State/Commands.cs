@@ -207,6 +207,14 @@ public static class Commands
                 continue;
             }
 
+            // A figure a choice reveals that the new node's own choice doesn't use (a Chamfer's Second length and Angle,
+            // while it is Equal lengths) is left out too: written in, it would be a number in the file that does nothing.
+            // Its default is given when the choice comes to use it. (A Hole writes its figures as it always has.)
+            if (p.OnlyWhen is not null && op.Id != "op.hole" && !op.Uses(p, arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal)))
+            {
+                continue;
+            }
+
             if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
             {
                 // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).

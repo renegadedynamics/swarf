@@ -140,7 +140,8 @@ public sealed class RowTextTests
         s = Commands.SetArgument(s, chamfer, "face", Sel.Faces(Ref(s.Graph.Nodes[0].Id), ".GroupBy(Axis.Z).Last()"));
         Assert.Equal("Chamfer: top edges, 1 mm, second length 3 mm, first face top faces, two lengths", Row(s.Graph, s.Graph[chamfer]));
         s = Commands.SetArgument(s, chamfer, "kind", new Literal(new ChoiceValue("angle")));
-        Assert.Equal("Chamfer: top edges, 1 mm, angle 45°, first face top faces, length and angle", Row(s.Graph, s.Graph[chamfer]));
+        s = Commands.SetArgument(s, chamfer, "angle", new Literal(new NumberValue(30, Dimension.Angle)));
+        Assert.Equal("Chamfer: top edges, 1 mm, angle 30°, first face top faces, length and angle", Row(s.Graph, s.Graph[chamfer]));
     }
 
     [Fact]

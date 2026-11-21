@@ -1051,6 +1051,9 @@ Extrude's Taper. **A selection only a solid's will do** (`Parameter.OfSolid`: th
 first face) is written as a selector of the nearest solid above, never of a sketch, and the C# export gives the solid
 with it, as it does a base's. **A selection another choice reveals** (those two) is left out of a new node, since nothing
 chooses which solid it is of: once the choice uses it, the node says it needs it, and the inspector offers A selector.
+A figure another choice reveals that a new node's own choice doesn't use (a Chamfer's Second length and Angle, while it
+is Equal lengths) is left out of the new node too, so the file holds no number that does nothing; its default is given
+when the choice comes to use it. The Hole writes its figures as it always has.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
