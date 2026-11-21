@@ -60,7 +60,7 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
 /// <summary>
 /// A choice left while the rule for its last picks was still being found (fault 1 of the review of V1): the picks as
 /// they stood, the graph it was left in and what the selector held there. When the rule arrives it is written into the
-/// node as part of the choice's own undo step, wherever the maker is by then (<see cref="Choose.Settle"/>).
+/// choice's own step and every graph from it up to the one shown, or into none of them (<see cref="Choose.Settle"/>).
 /// </summary>
 /// <param name="Choice">The choice as it was left.</param>
 /// <param name="Picks">The picks the rule is being found for.</param>
@@ -69,7 +69,25 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
 /// <param name="Document">The document it was left in.</param>
 /// <param name="Remembers">Whether what the rule selects is remembered from the shape picked on: false in a function's
 /// body previewed with another call than its reference case, where it is paid from that case (D6).</param>
-public sealed record Unsettled(Choosing Choice, IReadOnlySet<ElementRef> Picks, Graph At, Selector Holding, object Document, bool Remembers);
+public sealed record Unsettled(Choosing Choice, IReadOnlySet<ElementRef> Picks, Graph At, Selector Holding, object Document, bool Remembers)
+{
+    /// <summary>The rule found for the picks, once it has arrived: it waits here until every choice left before this one
+    /// has been written or dropped, so the history never depends on which search answered first.</summary>
+    public Found? Answer { get; init; }
+
+    /// <summary>Whether the maker has undone the graph it was left in since: if that graph is then nowhere in the
+    /// history, it is because they undid the choice (and edited after), and that is the reason said.</summary>
+    public bool Undone { get; init; }
+}
+
+/// <summary>What the search found for a set of picks: every rule that selects exactly them, the one to keep first, with
+/// what it selects on the shape picked on; or, where the search failed (a fault in Swarf), the picks by number and what
+/// went wrong.</summary>
+public sealed record Found(IReadOnlyList<SelectorSteps> Offered, Expectation? Expect, string? Fault)
+{
+    /// <summary>The rule kept: the first offered.</summary>
+    public SelectorSteps Rule => Offered[0];
+}
 
 /// <summary>
 /// Choosing in the view (D7 of docs/format-4.md, V1 of its work): a node added with a selector that has no rule, or
@@ -148,7 +166,7 @@ public static class Choose
             return $"These {what} are of a shape the node is given, which is no one node's result, so they can't be picked in the view: choose a rule here instead.";
         }
 
-        if (selector.Steps is not null && Shown.Picks(s, place.Node, selector) is null)
+        if (selector.Steps is not null && Left(s, node, parameter) is null && Shown.Picks(s, place.Node, selector) is null)
         {
             // Begun from what its rule selects now, which must be known to begin from.
             return s.Evaluating
@@ -184,7 +202,13 @@ public static class Choose
 
         var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, On = Part(s, node, chosen.Selector) };
         // Choosing for another selector first ends that choice, keeping it (Ending), as any other way out does.
-        var selected = Commands.Select(s with { Choosing = null, Settling = Ending(s) }, node);
+        var ended = s with { Choosing = null, Settling = Ending(s) };
+        if (Left(ended, node, chosen.Parameter) is { } left)
+        {
+            return TakeOver(ended, left);
+        }
+
+        var selected = Commands.Select(ended, node);
         if (chosen.Selector.Steps is { } rule)
         {
             // What the rule selects now, as picks: a pick added or taken away finds the rule again; none, and it stays.
@@ -215,6 +239,37 @@ public static class Choose
             Choosing = choosing with { RuleFor = kept.Count == 0 ? kept : null, Said = said },
             Picked = kept,
             Inspecting = null,
+        };
+    }
+
+    // The choice left for this selector whose rule is still to be written, where the selector still holds what that
+    // choice left in it: choosing again for it takes that choice over (TakeOver).
+    private static Unsettled? Left(AppState s, NodeId node, string? parameter) =>
+        s.Settling.FirstOrDefault(u => u.Choice.Node == node && u.Choice.Parameter == parameter && ReferenceEquals(u.Document, s.Document) &&
+                                       s.Graph.Find(node) is { } place && Selectors.In(place.Node, parameter) is { } now && Still(now, u.Holding));
+
+    // Whether a selector is still what a choice left in it: the same, or the same with what it selects filled in since.
+    private static bool Still(Selector now, Selector held) => Equals(now, held) || Selectors.SameButFilled(now, held);
+
+    /// <summary>
+    /// Choosing again for a selector whose last choice was left while its rule was still being found (fault 1 of the
+    /// second review of V1): the new choice is that one, taken over, exactly as if the maker had never left. Its picks
+    /// are shown as picked, its rule as being found (the search under way answers it in the ordinary way), and what Esc
+    /// puts back is what the selector held before the first of those picks changed it. The record goes, so nothing is
+    /// written behind the bar's back. Its step is still the one the graph shown was made by only where nothing came
+    /// between; otherwise the rule, when it arrives, is a step of its own.
+    /// </summary>
+    private static AppState TakeOver(AppState s, Unsettled u)
+    {
+        var c = u.Choice with { Said = null, Finishing = false, Fault = null, Changed = u.Choice.Changed && ReferenceEquals(u.At, s.Graph) };
+        var selected = Commands.Select(s with { Settling = [.. s.Settling.Where(x => !ReferenceEquals(x, u))] }, c.Node);
+        var taken = selected with { Choosing = c, Picked = u.Picks, Inspecting = null };
+        return u.Answer switch
+        {
+            // Its rule had arrived, and was waiting for an earlier choice to be written: it is the choice's now, at once.
+            { Fault: { } fault } => Failed(taken, u.Picks, fault),
+            { } answer => Rule(taken, u.Picks, answer.Rule, answer.Expect, answer.Offered),
+            null => taken,
         };
     }
 
@@ -284,7 +339,7 @@ public static class Choose
 
         // Another click goes on picking: an Enter waiting for the rule is let go, as the picks it was for have gone.
         var clicked = s with { Picked = picked, Choosing = c with { Said = null, Finishing = false, Fault = null, On = on ?? c.On } };
-        return Settled(clicked, picked);
+        return Known(clicked, picked);
     }
 
     /// <summary>A box drawn while choosing: what it holds of the right kind on the shape is added to the picks; if it
@@ -303,12 +358,12 @@ public static class Choose
         }
 
         var picked = s.Picked.Concat(fits).ToHashSet();
-        return Settled(s with { Picked = picked, Choosing = c with { Said = null, Finishing = false, Fault = null, On = on ?? c.On } }, picked);
+        return Known(s with { Picked = picked, Choosing = c with { Said = null, Finishing = false, Fault = null, On = on ?? c.On } }, picked);
     }
 
     // Picks whose rule needs no finding, written at once: none (nothing chosen), or those choosing began with (the rule
     // it began with, as it was).
-    private static AppState Settled(AppState s, IReadOnlySet<ElementRef> picked)
+    private static AppState Known(AppState s, IReadOnlySet<ElementRef> picked)
     {
         if (s.Choosing is not { } c)
         {
@@ -464,83 +519,126 @@ public static class Choose
     }
 
     /// <summary>
-    /// The rule for a choice left while it was being found, written into the node as part of the choice's own undo
-    /// step, wherever the maker is now: into the graph it was left in, and every graph since that still holds what the
-    /// selector held then (an edit elsewhere since, the step before an undo, what a redo brings back). If the graph shown
-    /// can't be given it (the node has gone, or its selector was changed since, so the rule is no longer the one for
-    /// those picks), nothing is written and the maker is told what was left out, in the message after an edit
-    /// (<see cref="Told.Unkept"/>). Nothing at all for another document, which the picks were never of.
+    /// The rule found for a set of picks, arrived: written into the choice under way if these are still its picks
+    /// (<see cref="Rule"/>, or <see cref="Failed"/> where the search failed), and kept with every choice left with them,
+    /// whose records then settle in the order they were left (<see cref="Settle"/>).
     /// </summary>
-    /// <param name="fault">Finding the rule failed (a fault in Swarf): the picks are kept by number, and that is said.</param>
-    public static AppState Settle(AppState s, Unsettled u, SelectorSteps rule, Expectation? expect, string? fault = null)
+    public static AppState Arrived(AppState s, IReadOnlySet<ElementRef> picks, Found found, Registry registry)
     {
-        if (!s.Settling.Any(x => ReferenceEquals(x, u)))
+        var now = found.Fault is { } fault ? Failed(s, picks, fault) : Rule(s, picks, found.Rule, found.Expect, found.Offered);
+        if (!now.Settling.Any(u => ReferenceEquals(u.Picks, picks) && u.Answer is null))
+        {
+            return now;
+        }
+
+        return Settle(now with { Settling = [.. now.Settling.Select(u => ReferenceEquals(u.Picks, picks) && u.Answer is null ? u with { Answer = found } : u)] }, registry);
+    }
+
+    /// <summary>
+    /// Settles the choices left while their rules were being found, in the order they were left: the first, once its
+    /// rule has arrived, is written or dropped, then the next, and so on until one whose rule is still to come. A later
+    /// choice's rule that arrives first waits, so that the history never depends on which search answered first.
+    /// </summary>
+    public static AppState Settle(AppState s, Registry registry)
+    {
+        while (s.Settling.Count > 0 && s.Settling[0] is { Answer: { } found } first)
+        {
+            s = Write(s with { Settling = [.. s.Settling.Skip(1)] }, first, found, registry);
+        }
+
+        return s;
+    }
+
+    /// <summary>
+    /// Drops the choices left with these picks, unwritten, saying so: the store wouldn't take their rule (it refused the
+    /// change, or a fault in Swarf was met writing it, which has been said). The search is not made again, so this is
+    /// the end of them; those left after them settle as their rules arrive.
+    /// </summary>
+    public static AppState Drop(AppState s, IReadOnlySet<ElementRef> picks, Registry registry)
+    {
+        var dropped = s.Settling.Where(u => ReferenceEquals(u.Picks, picks)).ToList();
+        if (dropped.Count == 0)
         {
             return s;
         }
 
-        s = s with { Settling = [.. s.Settling.Where(x => !ReferenceEquals(x, u))] };
+        var left = s with { Settling = [.. s.Settling.Where(u => !ReferenceEquals(u.Picks, picks))] };
+        foreach (var u in dropped)
+        {
+            left = Unkept(left, u, UnkeptWhy.Failed, null);
+        }
+
+        return Settle(left, registry);
+    }
+
+    /// <summary>
+    /// The history's graphs a choice left while its rule was being found is written into, once the rule arrives (settled
+    /// on 21 November 2026 by the session directing V1; D7 of docs/format-4.md, C14, C15): the choice's own step and every
+    /// graph from it up to and including the one shown, where each still holds for that node and input what the choice
+    /// left there; all of them or none. Never the redo line, which is let go, as an edit lets it go (a rule found at
+    /// once would have been an edit, and let it go too). Each graph written is put through the check every edit is (it
+    /// must still be one Swarf can save). Where it can't be written whole, nothing is, and the maker is told why, truly
+    /// (<see cref="UnkeptWhy"/>). The choices left after it, from the same graphs, are told of the graphs written, so
+    /// each is written after it, as the maker made them.
+    /// </summary>
+    private static AppState Write(AppState s, Unsettled u, Found found, Registry registry)
+    {
         if (!ReferenceEquals(s.Document, u.Document))
         {
-            return s;
+            return Unkept(s, u, UnkeptWhy.AnotherDocument, null);
         }
 
-        expect = u.Remembers ? expect : null;
         var c = u.Choice;
-        Graph? Write(Graph g) =>
-            g.Find(c.Node) is { } place && Selectors.In(place.Node, c.Parameter) is { } now && (Equals(now, u.Holding) || Selectors.SameButFilled(now, u.Holding))
-                ? g.Replace(Selectors.With(place.Node, c.Parameter, Selectors.Make(now.Selects, rule.Bound(now.Of), now.Of, expect))!)
-                : null;
+        var expect = u.Remembers ? found.Expect : null;
 
-        // The history as one line, oldest first: the undo steps, the graph shown, then the redo steps in the order redo
-        // would bring them back.
+        // The undo steps, oldest first, then the graph shown.
         var line = new List<Step>(s.History.Undo) { new(s.Graph, s.Told) };
         var shown = line.Count - 1;
-        for (var i = s.History.Redo.Count - 1; i >= 0; i--)
-        {
-            line.Add(s.History.Redo[i]);
-        }
-
         var at = line.FindIndex(step => ReferenceEquals(step.Graph, u.At));
         if (at < 0)
         {
-            return Unkept(s, u, UnkeptWhy.Changed, fault); // the history it was left in has gone
+            // Undone: the graph it was left in is to be redone, or was, until an edit let the redo line go. Otherwise it
+            // has gone from the front of the undo history, so much having been done since.
+            var undone = u.Undone || s.History.Redo.Any(step => ReferenceEquals(step.Graph, u.At));
+            return Unkept(s, u, undone ? UnkeptWhy.Undone : UnkeptWhy.Lost, found.Fault);
         }
 
-        int first;
-        if (c.Changed)
+        var written = new List<Graph>();
+        for (var i = at; i <= shown; i++)
         {
-            first = at; // the graph it was left in is the choice's step: it takes the rule
-        }
-        else
-        {
-            // The choice hadn't changed the graph yet: its step is new, straight after the graph it was left in, and the
-            // maker is after it if they were at that graph or later.
-            if (Write(u.At) is not { } written)
+            var graph = line[i].Graph;
+            if (graph.Find(c.Node) is not { } place || Selectors.In(place.Node, c.Parameter) is not { } now)
             {
-                return Unkept(s, u, UnkeptWhy.Changed, fault);
+                return Unkept(s, u, UnkeptWhy.Gone, found.Fault);
             }
 
-            line.Insert(at + 1, line[at] with { Graph = written });
-            shown = shown >= at ? shown + 1 : shown;
-            first = at + 2;
-        }
-
-        var end = first;
-        for (; end < line.Count; end++)
-        {
-            if (Write(line[end].Graph) is not { } written)
+            if (!Still(now, u.Holding))
             {
-                break;
+                return Unkept(s, u, UnkeptWhy.Changed, found.Fault);
             }
 
-            line[end] = line[end] with { Graph = written };
+            var given = graph.Replace(Selectors.With(place.Node, c.Parameter, Selectors.Make(now.Selects, found.Rule.Bound(now.Of), now.Of, expect))!);
+            if (Core.Files.GraphFile.Fault(given, registry) is not null && Core.Files.GraphFile.Fault(graph, registry) is null)
+            {
+                return Unkept(s, u, UnkeptWhy.Refused, found.Fault);
+            }
+
+            written.Add(given);
         }
 
-        if (shown >= first && end <= shown)
+        var to = new Dictionary<Graph, Graph>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < written.Count; i++)
         {
-            // The graph shown can't take it (nor, so, can those between): nothing is written, and that is said.
-            return Unkept(s, u, s.Graph.Find(c.Node) is null ? UnkeptWhy.Gone : UnkeptWhy.Changed, fault);
+            to[line[at + i].Graph] = written[i];
+            line[at + i] = line[at + i] with { Graph = written[i] };
+        }
+
+        if (!c.Changed)
+        {
+            // The choice hadn't changed the graph when it was left: its step is new, straight after the graph it was
+            // left in, which stays as the step before it.
+            line.Insert(at, new Step(u.At, line[at].Told));
+            shown++;
         }
 
         var undo = line.Take(shown).ToList();
@@ -549,24 +647,62 @@ public static class Choose
             undo.RemoveAt(0);
         }
 
-        var redo = line.Skip(shown + 1).Reverse().ToArray();
         var settled = s with
         {
             Graph = line[shown].Graph,
             Told = line[shown].Told,
-            History = new History(SchematiqList.Create(undo.ToArray()), SchematiqList.Create(redo)),
+            History = new History(SchematiqList.Create(undo.ToArray()), SchematiqList.Empty<Step>()),
+            // A choice left after this one from a graph just written was left after this choice was made: it is written
+            // into the graphs as written, after this one's step.
+            Settling = [.. s.Settling.Select(later => to.TryGetValue(later.At, out var graph) ? later with { At = graph } : later)],
         };
-        return fault is null ? settled : Unkept(settled, u, UnkeptWhy.Fault, fault);
+        return found.Fault is { } fault ? Unkept(settled, u, UnkeptWhy.Fault, fault) : settled;
     }
 
-    // Said in the message after an edit: what of a choice left while its rule was being found couldn't be kept.
-    private static AppState Unkept(AppState s, Unsettled u, UnkeptWhy why, string? fault) =>
-        s with { Told = (s.Told ?? new Told()) with { Unkept = new ChoiceUnkept(u.Choice.Node, u.Choice.Selects, u.Picks.Count, why, fault) } };
+    /// <summary>
+    /// The choices of a document left behind for another (opened, or started), whose rules were still being found: they
+    /// can't be written into a document no longer open, so the maker is told, in the new document's message, what was
+    /// lost and how to get it back. Nothing is lost without a word.
+    /// </summary>
+    public static AppState LeftBehind(AppState before, AppState after)
+    {
+        var lost = Ending(before).Where(u => ReferenceEquals(u.Document, before.Document)).ToList();
+        var kept = after.Settling.Where(u => ReferenceEquals(u.Document, after.Document)).ToList();
+        if (lost.Count == 0 && kept.Count == after.Settling.Count)
+        {
+            return after;
+        }
+
+        var left = after with { Settling = kept };
+        foreach (var u in lost)
+        {
+            left = Unkept(left, u, UnkeptWhy.AnotherDocument, null, before.FileName ?? "Untitled");
+        }
+
+        return left;
+    }
+
+    /// <summary>The choices left, with those left in the graph being undone marked so: if that graph is then let go
+    /// from the history, the reason they weren't written is that the maker undid them.</summary>
+    public static IReadOnlyList<Unsettled> Undoing(IReadOnlyList<Unsettled> settling, Graph undone) =>
+        settling.Any(u => ReferenceEquals(u.At, undone)) ? [.. settling.Select(u => ReferenceEquals(u.At, undone) ? u with { Undone = true } : u)] : settling;
+
+    // Said in the message after an edit: what of a choice left while its rule was being found couldn't be kept, named as
+    // the graph it was left in names it (the node may have gone since).
+    private static AppState Unkept(AppState s, Unsettled u, UnkeptWhy why, string? fault, string? document = null)
+    {
+        var unkept = new ChoiceUnkept(u.Choice.Node, Telling.Name(u.At, u.Choice.Node), u.Choice.Selects, u.Picks.Count, why, fault) { Document = document };
+        var told = s.Told ?? new Told();
+        return s with { Told = told with { Unkept = [.. told.Unkept, unkept] } };
+    }
 
     /// <summary>
-    /// Escape, or Cancel: leaves choosing with the selector as choosing found it. What choosing changed is taken back as
-    /// undo takes it back, so redo brings it back again: Esc is a reflex, and a reflex can be taken back. (Where an edit
-    /// of the node's other inputs came between, the selector is put back by an edit of its own, which undo takes back.)
+    /// Escape, or Cancel: leaves choosing with the selector as choosing found it (<see cref="Choosing.Was"/>), always.
+    /// Where the choice's step is the last and began with that selector, it is taken back as undo takes it back, so redo
+    /// brings it back again: Esc is a reflex, and a reflex can be taken back. Otherwise (an edit of the node's other
+    /// inputs came between, its radius typed, and the steps of the choice before and after it stay in the history) the
+    /// selector is put back by an edit of its own, which undo takes back and redo makes again; what was typed stays. A
+    /// cancel leaves no choice to settle: a rule still being found for it is let go, and says nothing when it arrives.
     /// </summary>
     public static AppState Cancel(AppState s)
     {
@@ -576,9 +712,14 @@ public static class Choose
         }
 
         var left = s with { Choosing = null, Picked = None };
-        if (c.Changed && s.CanUndo)
+        if (c.Was is not { } was || s.Graph.Find(c.Node) is not { } place || Selectors.In(place.Node, c.Parameter) is not { } now || Still(now, was))
         {
-            var before = s.History.Undo[^1];
+            return left;
+        }
+
+        if (c.Changed && s.CanUndo && s.History.Undo[^1] is var before && before.Graph.Find(c.Node) is { } then &&
+            Selectors.In(then.Node, c.Parameter) is { } held && Still(held, was))
+        {
             return left with
             {
                 Graph = before.Graph,
@@ -587,13 +728,8 @@ public static class Choose
             };
         }
 
-        if (c.Was is { } was && s.Graph.Find(c.Node) is { } place && Selectors.In(place.Node, c.Parameter) is { } now && !Equals(now, was))
-        {
-            var put = Commands.Edit(s, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!));
-            return put with { Choosing = null, Picked = None };
-        }
-
-        return left;
+        // Out of choosing first, so the edit is no choice's (Commands.Edit would keep one still being found).
+        return Commands.Edit(left, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!));
     }
 
     /// <summary>Whether what a node's selector selects is remembered from the shape it is picked on: everywhere but a

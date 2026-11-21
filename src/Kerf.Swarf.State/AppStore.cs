@@ -154,6 +154,13 @@ public sealed class AppStore
             return null;
         }
 
+        if (!ReferenceEquals(before.Document, after.Document))
+        {
+            // Another document, opened or started, by whatever command: a choice in the view whose rule was still being
+            // found can't be written into the one left behind, and the maker is told so (Choose.LeftBehind).
+            after = Choose.LeftBehind(before, after);
+        }
+
         var edited = !ReferenceEquals(before.Graph, after.Graph);
         if (edited)
         {
@@ -811,8 +818,9 @@ public sealed class AppStore
         !ReferenceEquals(before.Graph, after.Graph) &&
         ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
          // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
-         // (Choose.Rule), and a choice left while its rule was being found is written into its own step when it arrives
-         // (Choose.Settle): edits all the same.
+         // (Choose.Rule), and a choice left while its rule was being found is written into its own step and those up to
+         // the graph shown when it arrives (Choose.Settle, which checks each graph it writes the way this checks the
+         // graph shown): edits all the same.
          (before.Choosing is { Changed: true } && ReferenceEquals(after.History.Undo, before.History.Undo)) ||
          (ReferenceEquals(before.Document, after.Document) && after.Settling.Count < before.Settling.Count));
 

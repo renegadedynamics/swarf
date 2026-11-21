@@ -113,7 +113,7 @@ public sealed partial class Inspector
                 ? $"Pick the {what} on the solid in the view; Swarf keeps the rule they make"
                 : $"Pick in the view, beginning with the {what} the rule selects now; Swarf keeps the rule the picks make"));
             Named(choose, $"{Label(node, parameter)}: choose the {what} in the view");
-            choose.Click += (_, _) => _store.Dispatch(s => Choose.Start(s, Registry, node.Id, parameter));
+            choose.Click += (_, _) => Ui.Run(() => _store.Dispatch(s => Choose.Start(s, Registry, node.Id, parameter)));
             panel.Children.Add(choose);
             if (cannot is not null)
             {

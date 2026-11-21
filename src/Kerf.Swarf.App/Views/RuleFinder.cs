@@ -3,15 +3,22 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>
 /// Finds the rule a choice's picks make (<see cref="Choose"/>), off the UI thread, since the search applies rules to
 /// the solid: for the picks of the choice under way, and for every choice left while its rule was still being found
-/// (<see cref="AppState.Settling"/>), which is written into its node when it arrives, wherever the maker is by then.
-/// One search for a set of picks, however it ended. Every search is watched to the end: one that fails, however it
-/// fails, is said (in the bar, or in the message after an edit), and the picks are kept by number, never left waiting.
+/// (<see cref="AppState.Settling"/>), whose rule is kept with it when it arrives and written in the order the choices
+/// were left (<see cref="Choose.Arrived"/>). One search for a set of picks, however it ended, and never a second: a
+/// search that fails, however it fails, is said in the bar (or in the message after an edit), and the picks are kept by
+/// number; an answer the store won't take is dropped and said, never searched for again.
+/// <para>
+/// Faults outside the search itself are the safety net's (C23): the search runs under <see cref="Ui.Observe"/>, its
+/// answer is written through <see cref="AppStore.Dispatch"/>, and what is posted to the UI thread is said by the net if
+/// it throws. Only the search's own failure is caught here, since it has a home of its own: the bar, beside the picks.
+/// </para>
 /// </summary>
 public sealed class RuleFinder
 {
@@ -19,11 +26,17 @@ public sealed class RuleFinder
 
     // The picks a search is under way for (by the set itself: a choice's picks are a new set whenever they change).
     private readonly HashSet<IReadOnlySet<ElementRef>> _running = new(ReferenceEqualityComparer.Instance);
+
+    // Picks whose answer the store wouldn't take: searched once, so never again, which bounds what a store that refuses
+    // can cost (it would otherwise be asked again on every change, for ever).
+    private readonly HashSet<IReadOnlySet<ElementRef>> _refused = new(ReferenceEqualityComparer.Instance);
+
     private TaskCompletionSource _idle = Completed();
 
     public RuleFinder(AppStore store)
     {
         _store = store;
+        Write = (s, picks, found) => Choose.Arrived(s, picks, found, _store.Registry);
         store.Changed += (_, after) => Look(after);
     }
 
@@ -35,15 +48,15 @@ public sealed class RuleFinder
     internal Func<ModelShape, Selects, int[], Task<IReadOnlyList<SelectorSteps>>> Suggest { get; set; } =
         (part, selects, picks) => Task.Run(() => SelectorSearch.Suggest(part, selects, picks));
 
+    /// <summary>The command that writes what was found (<see cref="Choose.Arrived"/>). A test sets one that throws, as a
+    /// store that won't take the answer.</summary>
+    internal Func<AppState, IReadOnlySet<ElementRef>, Found, AppState> Write { get; set; }
+
     /// <summary>How many searches are under way (held, for a test's gate, or running).</summary>
     internal int Running => _running.Count;
 
     /// <summary>Done when no search is under way.</summary>
     public Task Idle => _idle.Task;
-
-    /// <summary>Something went wrong that the bar can't say, as there is no choice to say it beside: the message to give
-    /// the maker, as the app gives any unexpected failure.</summary>
-    public event Action<string>? Failed;
 
     private static TaskCompletionSource Completed()
     {
@@ -52,18 +65,20 @@ public sealed class RuleFinder
         return done;
     }
 
+    private bool Wanted(IReadOnlySet<ElementRef> picks) => !_running.Contains(picks) && !_refused.Contains(picks);
+
     private void Look(AppState s)
     {
-        if (s.Choosing is { } c && Choose.Pending(s) && !_running.Contains(s.Picked) && Choose.Part(s, c) is { } part)
+        if (s.Choosing is { } c && Choose.Pending(s) && Wanted(s.Picked) && Choose.Part(s, c) is { } part)
         {
             Begin(part, c.Selects, s.Picked);
         }
 
         foreach (var left in s.Settling)
         {
-            if (_running.Contains(left.Picks))
+            if (left.Answer is not null || !Wanted(left.Picks))
             {
-                continue; // the search under way when it was left: its answer settles it
+                continue; // answered, and waiting for an earlier choice; or the search under way when it was left answers it
             }
 
             if (left.Choice.On is { } on)
@@ -72,83 +87,73 @@ public sealed class RuleFinder
             }
             else
             {
-                // Left before the shape it was picked on was ever known: there is nothing to find the rule on. Said.
-                var unsettled = left;
-                Post(() => Safely(() => _store.Dispatch(st => Choose.Settle(st, unsettled, Numbered(unsettled.Picks), null,
-                    "the shape the picks were made on was never worked out"))));
+                // Left before the shape it was picked on was ever known: there is nothing to find the rule on. Said, and
+                // kept by number.
+                Started(left.Picks);
+                var picks = left.Picks;
+                Post(() => Deliver(picks, new Found([Numbered(picks)], null, "the shape the picks were made on was never worked out")));
             }
         }
     }
 
     private static SelectorSteps Numbered(IReadOnlySet<ElementRef> picks) => SelectorSteps.Numbered(picks.Select(p => p.Index).Order());
 
-    private void Begin(ModelShape part, Selects selects, IReadOnlySet<ElementRef> picks)
+    private void Started(IReadOnlySet<ElementRef> picks)
     {
         _running.Add(picks);
         if (_idle.Task.IsCompleted)
         {
             _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         }
-
-        _ = Run(part, selects, picks);
     }
 
-    // Never throws: whatever happens is delivered (a rule, or what went wrong), and the search let go.
+    private void Begin(ModelShape part, Selects selects, IReadOnlySet<ElementRef> picks)
+    {
+        Started(picks);
+        Ui.Observe(Run(part, selects, picks));
+    }
+
+    // The search, and its answer posted to the UI thread: a rule, or what went wrong.
     private async Task Run(ModelShape part, Selects selects, IReadOnlySet<ElementRef> picks)
     {
-        IReadOnlyList<SelectorSteps>? found = null;
-        Expectation? expect = null;
-        string? fault = null;
         var numbers = picks.Select(p => p.Index).Order().ToArray();
+        Found found;
         try
         {
             var rules = await Suggest(part, selects, numbers).ConfigureAwait(false);
             // Where no rule selects exactly the picks, their numbers: the last resort, which always warns (C14).
-            found = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
-            expect = await Task.Run(() => Selectors.Picked(part, selects, found[0])).ConfigureAwait(false);
+            IReadOnlyList<SelectorSteps> offered = rules.Count > 0 ? rules : [SelectorSteps.Numbered(numbers)];
+            var expect = await Task.Run(() => Selectors.Picked(part, selects, offered[0])).ConfigureAwait(false);
+            found = new Found(offered, expect, null);
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // Anything at all: a search that fails is a fault in Swarf, said in plain words, with what went wrong.
-            fault = $"{e.GetType().Name}: {e.Message}";
+            // The search failing, however it fails, is a fault in Swarf with a place to be said: beside the picks, which
+            // are kept by number so the maker can still finish or cancel. Caught here, not by the net, for that.
+            found = new Found([SelectorSteps.Numbered(numbers)], null, $"{e.GetType().Name}: {e.Message}");
         }
 
-        Post(() => Deliver(picks, found, expect, fault));
+        Post(() => Deliver(picks, found));
     }
 
     private static void Post(Action action) => Dispatcher.UIThread.Post(action);
 
-    // Work posted to the UI thread, which nobody awaits: whatever goes wrong in it is said, never lost.
-    private void Safely(Action action)
-    {
-        try
-        {
-            action();
-        }
-        catch (Exception e)
-        {
-            Failed?.Invoke($"Swarf couldn't keep the rule for the picks, which is a fault in Swarf; please report it ({e.GetType().Name}: {e.Message}).");
-        }
-    }
-
-    private void Deliver(IReadOnlySet<ElementRef> picks, IReadOnlyList<SelectorSteps>? found, Expectation? expect, string? fault)
+    private void Deliver(IReadOnlySet<ElementRef> picks, Found found)
     {
         _running.Remove(picks);
         try
         {
-            Safely(() => _store.Dispatch(s =>
+            _store.Dispatch(s => Write(s, picks, found));
+            var now = _store.State;
+            if (now.Settling.Any(u => ReferenceEquals(u.Picks, picks) && u.Answer is null) ||
+                (Choose.Pending(now) && ReferenceEquals(now.Picked, picks)))
             {
-                // The choice under way, if these are still its picks (Choose.Rule checks), and any left with them.
-                var now = found is not null && fault is null ? Choose.Rule(s, picks, found[0], expect, found) : Choose.Failed(s, picks, fault ?? "no rule");
-                foreach (var left in s.Settling.Where(u => ReferenceEquals(u.Picks, picks)))
-                {
-                    now = found is not null && fault is null
-                        ? Choose.Settle(now, left, found[0], expect)
-                        : Choose.Settle(now, left, Numbered(picks), null, fault ?? "no rule");
-                }
-
-                return now;
-            })); // writing it failing is a fault in Swarf too, said, never lost in a task nobody watches
+                // The store didn't take it: it refused the change, or met a fault in Swarf writing it, and said so. It is
+                // never searched again; a choice left with it is dropped, saying so, and the choice under way keeps its
+                // picks by number, saying why, so neither waits for ever.
+                _refused.Add(picks);
+                _store.Dispatch(s => Choose.Failed(Choose.Drop(s, picks, _store.Registry), picks, "the rule found couldn't be written into the node"));
+            }
         }
         finally
         {

@@ -64,7 +64,7 @@ public sealed class ChoosingBar : UserControl
         ToolTip.SetTip(_done, $"Keep the rule shown ({Ui.Keys("Enter")})");
         var cancel = Ui.Button("Cancel", () => _store.Dispatch(Choose.Cancel));
         cancel.Name = "ChoosingCancel";
-        ToolTip.SetTip(cancel, $"Put it back as it was ({Ui.Keys("Esc")}); redo brings the choice back");
+        ToolTip.SetTip(cancel, $"Put it back as it was ({Ui.Keys("Esc")}); redo brings the choice back, or undo if you set the node's other inputs while picking");
 
         var icon = Icons.Create(Icons.MousePointerClick, 16, Tokens.Accent);
         icon.VerticalAlignment = VerticalAlignment.Center;

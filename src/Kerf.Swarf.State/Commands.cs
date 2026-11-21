@@ -1405,7 +1405,8 @@ public static class Commands
             Selected = Keep(previous.Graph, s.Selected, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
-            Settling = Choose.Ending(s),
+            // A choice left in the graph undone is marked so: if its rule then can't be written, that is why.
+            Settling = Choose.Undoing(Choose.Ending(s), s.Graph),
             Editing = editing,
             Told = previous.Told,
             Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
