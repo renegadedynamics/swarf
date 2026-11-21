@@ -252,7 +252,9 @@ how to use it all.
   XZ's is −Y and YZ's is +X.
 - **A Revolve turns about its sketch's own vertical,** the up-and-down of the plane the sketch is drawn on, through the
   sketch's origin, unless you choose another axis: so a Revolve straight after a new sketch makes a solid, on XY, on a
-  face, or on a face at a slant, and when the sketch is put on another plane the revolution goes with it. The
+  face, or on a face at a slant, and when the sketch is put on another plane, or moved, turned, placed, offset or
+  made into regions, the revolution goes with it. A fixed axis that isn't in the sketch's plane is still used, and the
+  Revolve warns that the sketch is swept round a line outside it. The
   inspector's Axis list offers The sketch's vertical and The sketch's horizontal first; X, Y, Z and the rest stay
   where they are. A sketch across the axis, or on both sides of it turned more than half a turn, is said before the
   solid is made, with the axes it could turn about. Files from an earlier development build aren't opened (draft 14

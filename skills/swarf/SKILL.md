@@ -302,8 +302,10 @@ radius left = 8 mm                            # or a value written here
   whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
   nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a
   sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`), or lie on both sides of it with a turn past 180°
-  (`swarf.axis-both-sides`); a Revolve about the sketch's own vertical of a sketch with no plane of its own (moved,
-  rotated or joined) is an error too (`swarf.no-sketch-plane`): give a fixed axis. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  (`swarf.axis-both-sides`); a sketch's plane goes with it through Place, Move, Rotate, Offset, Round corners,
+  Regions and a Boolean of sketches on one plane, so only sketches on different planes combined have no vertical
+  (`swarf.no-sketch-plane`); and a fixed axis that isn't in the sketch's plane warns (`swarf.axis-off-plane`): the
+  sketch is swept round a line outside it. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
 - **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default

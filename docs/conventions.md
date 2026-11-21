@@ -707,8 +707,13 @@ written `Revolve(sketch, SketchAxis(plane, vertical: true), angle)`, `plane` the
 (a Sketch's or a Text's, a Place's moved with it, an Offset's or a Round corners' kept), and `SketchAxis`, the plane's
 Y or X through its origin, a helper written into the class only where it is used; so the code turns about the line the
 app does at any values of the graph's parameters (the tests run it on a wedge's ramp at four heights, against the
-graph at each). A sketch whose plane the export can't follow (moved, rotated, joined, or come through a function's
-input) is refused, saying so, never written with another axis.
+graph at each). *Changed* (the review of F9b, 21 November 2026): the plane is carried as the graph carries it, by
+helpers written into the class only where used: `FramePlaced`, `FrameMoved` and `FrameTurned` (one rule,
+`FrameCarried`, mapping the frame as the sketch's points are mapped), and `OnePlane` for a Join, Cut or Intersect of
+two sketches. `OnePlane` throws where the two lie on different planes, as the graph's result then has none. Offset,
+Round corners and Regions keep the plane, and a group's or a list's own nodes are followed. *Proposed:* where the
+export can't follow the plane, it refuses, saying so, never writing another axis. That is a function's input or
+result, a loop's pass, a branch, or a Join of a list of sketches; the graph gives all of these.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -828,6 +833,10 @@ its normal, as a box's top face does, and an axis `Z` or `Z through (5, 0, 0) mm
   Axis, whose default it is: C22). Not an `axis` literal with another key, since it is no axis until the sketch is
   known: a part of the sketch's own frame, spelled as its origin is (C20), lower case, worked out when the node runs
   into an `AxisValue` that keeps the inspector's words for messages (`AxisValue.Said`).
+  *Settled* (the review of F9b, 21 November 2026): a sketch's value carries its own plane (`SketchValue.Frame`)
+  wherever that is exact: kept by Regions, Offset, Round corners and a Boolean of sketches on one plane; carried by
+  Place, Move and Rotate, mapped as its points are (`Planes.Carried`); passed on by a function's result, a loop's pass
+  and a list's or a group's node. Only sketches on different planes combined have none (C22).
 - **An axis taken from geometry points one stated way** (`Planes.Pointed`), never the way the model's history built it:
   of the two ways along the line, the one going up (+Z); for a level line (within 1e-9), the one towards +X; failing
   that, +Y. So a hole drilled down and one drilled up, a cylinder and its mirror image, and an edge whichever way its
@@ -1269,7 +1278,10 @@ one's draft is 14, and one file changed in what it holds, `operations/op.revolve
 rectangle drawn on XY from the origin, whose file holds `{"sketch": "y"}` where it held `{"axis": "Y"}` (the axis the
 add rule gave it, since fix/operations-after-the-soak; before that `{"axis": "Z"}`, the error `swarf.no-volume`); its
 result is the same ring about Y, 100,530.96 mm³, to the byte, as is every other result. No example, tutorial or guide
-model has a Revolve.
+model has a Revolve. *Settled with it* (the review of F9b, 21 November 2026): what `{"sketch": "y"}` means rests on
+the sketch's plane as the graph carries it (C10, C22), so the review's corrections (Place's plane, and the plane
+carried through Move, Rotate, Regions and Booleans of sketches on one plane) change what such a file gives, still at
+draft 14, which hasn't left this branch. No kept file's result changed with them.
 
 ## Selectors
 
@@ -2694,9 +2706,16 @@ it needs.**
   name the axis in the inspector's words ("The sketch crosses the Axis, the sketch's vertical: …"; "… or choose another
   Axis in the inspector: the sketch's horizontal, which lies in the sketch's plane with the sketch to one side."), the
   sketch's own axes offered first and a standard axis only where it isn't one of them. `swarf.no-volume` (an axis square
-  to the plane) can only be a fixed axis's now. A sketch with no plane of its own (moved, rotated, or a Boolean of
-  sketches; Place, Offset and Round corners keep one) has no vertical, and a Revolve of it about one is its error,
-  `swarf.no-sketch-plane`, saying to choose a fixed axis or give a sketch drawn or placed on the plane wanted.
+  to the plane) can only be a fixed axis's now. *Settled* (the review of F9b, 21 November 2026): **a sketch's plane
+  travels with it wherever that is exact.** Regions, Offset, Round corners, and a Boolean of sketches on one plane
+  keep it. Place, Move and Rotate carry it, mapped as the sketch's points are. A function's result, a loop's pass, and
+  a list's or a group's node pass it on. Only sketches on different planes combined (or regions of curves that are no
+  sketch) have none. A Revolve of one about the sketch's vertical is its error, `swarf.no-sketch-plane`, in true words
+  for the case, its advice naming the fixed axes that work where the faces lie in one plane, and otherwise saying to
+  combine sketches on one plane or revolve each on its own (D10's as built). *Proposed* (the same review): **a fixed
+  axis that doesn't lie in the sketch's plane warns,** `swarf.axis-off-plane`, whether it is at a slant to the plane
+  or parallel but off it. It says the sketch is swept round a line outside its plane, and to choose the sketch's
+  vertical or horizontal if that isn't meant. The sketch's own axes and a fixed axis in the plane say nothing.
 - **A Hole's messages use the words on screen and a way that works:** the target (not "the solid"), At, and, for a
   sketch of points off the face, "select the target, click that face in the view and choose Selector node; then select
   the sketch and choose the new Faces node in its Plane list" (followed headlessly by `HoleAdviceUiTests`), not Place,

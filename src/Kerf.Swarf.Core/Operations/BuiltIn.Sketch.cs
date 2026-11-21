@@ -481,8 +481,8 @@ public static partial class BuiltIn
     public const string AxisBothSides = "swarf.axis-both-sides";
 
     /// <summary>The error of an axis that is a sketch's own (its vertical or horizontal) where the sketch it is given has no
-    /// plane of its own to take one from (a sketch moved, rotated or joined: only a Sketch, a Text, and a sketch placed,
-    /// offset or rounded from one, keep it).</summary>
+    /// plane of its own to take one from: sketches on different planes combined, or regions of curves that are no sketch
+    /// (a sketch's plane travels with it everywhere else: D10).</summary>
     public const string NoSketchPlane = "swarf.no-sketch-plane";
 
     /// <summary>The warning of a revolve about a fixed axis that doesn't lie in its sketch's plane (at a slant to it, or

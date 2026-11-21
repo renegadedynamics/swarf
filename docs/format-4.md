@@ -1030,12 +1030,26 @@ sketch's own,** the form D11 left room for:
   form is refused by the check as a file is read ("it names the sketch's vertical, which only an axis of an operation
   that takes a sketch (a Revolve's Axis) can"), by the evaluator for a graph made some other way (`swarf.sketch-axis`),
   by the C# export and by the tools, never resolved to another axis. Inside a sketch only the origin is named.
-- **Which sketches have one:** a Sketch's and a Text's result, on its plane; a sketch Placed from one, its plane moved
-  with it (`Location(plane) * frame`); an Offset or a Round corners of one, on the same plane. A sketch moved, rotated,
-  or joined, cut or intersected with another keeps none (which plane it lies in isn't known), and an axis of its own
-  is the node's error, `swarf.no-sketch-plane` ("The Axis is the sketch's vertical, and … is a sketch with no plane of
-  its own (moved, rotated or joined), so it has none."), saying to choose a fixed axis or give a sketch drawn or
-  placed on the plane wanted.
+- **A sketch's plane travels with it wherever that is exact** (*settled*, the session directing the work, on the
+  review of F9b, 21 November 2026; `SketchValue.Frame`). A Sketch's and a Text's result is on its plane. **Kept,
+  unchanged:** by Regions (of one sketch, or a list of sketches all on one plane), Offset, Round corners, and a Join,
+  Cut or Intersect of sketches that all lie on one plane, which keeps the target's. "One plane" is judged by
+  `Planes.OnePlane`: the normals along one line to a part in a billion, and each origin on the other's plane to a
+  millionth of a millimetre. **Carried:** by Move (the plane moved with it), Rotate (turned with it) and Place (put on
+  the new plane). Each is carried by one rule, `Planes.Carried`: the frame's origin and the tips of its X and Y are
+  mapped as the sketch's points are, so the frame stays on the geometry. Its X and Y are where the sketch's own X and
+  Y now point, so its vertical is still the way that was up in it. (Place first wrote `Location(plane) * frame`;
+  Kerf's `Location * Plane` composes in the other order and is right only from XY, so a sketch on XZ placed on YZ
+  turned about its horizontal, called its vertical, in silence. The review found it.) A function's result, a loop's
+  pass, and a list's or a group's node pass the sketch on as any value is passed, with its plane. Mirror and the
+  patterns take solids, so carry no sketch. **None:** only sketches on different planes combined, which lie on no one
+  plane, and regions of curves that are no sketch. An axis of its own is then the node's error,
+  `swarf.no-sketch-plane`, in words true for the case: "… has no plane of its own to take it from: it is made of
+  sketches on different planes, so it lies on no one plane.", or "… of curves or sketches whose own planes aren't
+  kept, so which way is up in it isn't known." Its advice works. Where the faces lie in one plane after all, it names
+  the fixed axes in that plane that the sketch lies to one side of, worked out from where they lie, as
+  `swarf.axis-crosses` works them out. Where they don't, it says that a revolution turns a sketch on one plane: combine
+  only sketches drawn on the same plane, or revolve each on its own.
 - **In the inspector** the Axis list offers **The sketch's vertical** and **The sketch's horizontal** first (the words
   of the constraints Vertical and Horizontal, which are along the sketch's own Y and X), and the words under it say
   which line it is now: "the sketch's vertical: Y through (0, 0, 10) mm". The view draws no axis for any axis input, so
@@ -1043,18 +1057,28 @@ sketch's own,** the form D11 left room for:
   "the sketch's vertical" is read too), printed so they read back, with the line it is now beside them in `describe`;
   `sketch vertical through (…)` is refused, as moving it through a point would fix it. **The C# export** works it out
   where the code runs, `SketchAxis(plane, vertical: true)`, from the plane the sketch was put on, so the code turns
-  about the same line as the app at any values of the graph's parameters; a sketch whose plane the export can't follow
-  (moved, or given through a function's input) is refused, saying so.
+  about the same line as the app at any values of the graph's parameters. It carries the plane as the graph does,
+  through Place, Move, Rotate, Offset, Round corners, Regions, and a Join, Cut or Intersect of two sketches (C9). It
+  also follows a group's or a list's own nodes. Where it can't follow the plane, through a function's input or result,
+  a loop's pass or a branch, it refuses, saying so (*proposed*).
 - **Messages name it in the inspector's words:** "The sketch crosses the Axis, the sketch's vertical: …", and what to
   choose instead offers the sketch's own axes first ("choose another Axis in the inspector: the sketch's horizontal,
   which lies in the sketch's plane with the sketch to one side."). An axis square to the plane (`swarf.no-volume`) can
   only be a fixed one now. **`swarf.axis-slant` is gone,** with what fed it: the add rule (`Parameter.StartsInSketchPlane`,
   `Commands.InSketchPlane`, `Planes.OwnVertical`), whose axis, worked out once, stayed behind when the sketch moved.
-  A fixed axis at a slant to the sketch's plane is turned about as given, unwarned, as any fixed axis the maker chose.
+  *Proposed* (the session directing the work, on the review of F9b, 21 November 2026): **a fixed axis that doesn't lie
+  in the sketch's plane warns,** `swarf.axis-off-plane` ("The Axis, Y, doesn't lie in the sketch's plane, so the sketch
+  is swept round a line outside it."; "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in
+  the inspector, …"). That covers an axis at a slant to the plane, and one parallel to it but off it. Y picked for "up"
+  on a face tilted 30° gave a skewed solid in silence. The sketch's own axes, and a fixed axis in the plane, say
+  nothing. An axis square to the plane is still the `swarf.no-volume` error.
 - **Breaking:** a Revolve with no axis meant Z and means the sketch's vertical; the file is draft 14. Of the kept files
   only `operations/op.revolve` changed in what it holds (a 40 × 20 rectangle on XY from the origin: `{"sketch": "y"}`
-  where it held `{"axis": "Y"}`, the add rule's, and the same ring, 100,530.96 mm³). No example, tutorial or guide model has a Revolve; the
-  reference's picture of one, a sketch moved and then placed (so with no plane of its own), is given Z, as it had.
+  where it held `{"axis": "Y"}`, the add rule's, and the same ring, 100,530.96 mm³). No example, tutorial or guide model has a Revolve. The
+  reference's picture of one is now a rectangle drawn on XZ beside its own vertical, turned about its default axis,
+  with a caption that says so. It was a centred rectangle, moved and placed with Z written in. With the plane carried,
+  that rectangle would straddle its own vertical, and say so (`swarf.axis-crosses`, offering Z). The solid is the one
+  it was.
 
 **Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
 circle, `GraphFile.cs`, `CSharpExport.cs`, a plane and an axis editor in the inspector, `ArgumentText` (`XY`,
