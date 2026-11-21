@@ -28,8 +28,10 @@ public sealed class LoudResultsTests
         var turned = Node("op.revolve", ("sketch", Ref(circle)), ("axis", AxisOf("Z")), ("angle", Deg(360)));
         var error = Assert.IsType<ErrorValue>(await Last(circle, turned));
         Assert.Equal(BuiltIn.NoVolume, error.Code);
-        Assert.Equal("Revolve made a solid with no volume.", error.Message);
-        Assert.Contains("on a plane that holds the axis", error.Try, StringComparison.Ordinal);
+        // Said before Kerf is asked, in the inspector's words, with the axes that would work: never a fault that reads
+        // like the maker's mistake.
+        Assert.Equal("The Axis, Z, is square to the sketch's plane, XY, so turning the sketch about it makes no solid.", error.Message);
+        Assert.StartsWith("Choose the axis to turn round in the inspector: Y or X, which lie in XY", error.Try, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -173,7 +173,7 @@ public static class Commands
             }
             else if (DefaultArgument(op, p, lead) is { } argument)
             {
-                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
+                arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? InSketchPlane(s, p, lead) ?? argument));
             }
         }
 
@@ -209,6 +209,18 @@ public static class Commands
         // To a hundredth of a millimetre: a figure a maker reads at a glance, and well inside any part's middle.
         return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
     }
+
+    /// <summary>
+    /// An axis that starts in the plane of the sketch the new node turns (<see cref="Parameter.StartsInSketchPlane"/>: a
+    /// revolve's), the sketch to one side of it, as an ordinary standard axis the maker sees and can change (Y). Worked
+    /// out from the lead's result as it is shown; null where that isn't known yet, or no standard axis suits, and the
+    /// default stands (the revolve then says plainly which axis to choose).
+    /// </summary>
+    private static Argument? InSketchPlane(AppState s, Parameter p, Chains.Candidate? lead) =>
+        p.StartsInSketchPlane && p.Default is AxisValue { Key: { } key } && lead?.Node is { } node &&
+        s.ResultOf(node) is SketchValue sketch && Planes.AxisToTurn(sketch, key) is { } turn
+            ? Literals.Of(AxisValue.Named(turn)!)
+            : null;
 
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {

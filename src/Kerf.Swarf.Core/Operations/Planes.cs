@@ -240,6 +240,73 @@ public static class Planes
             : $"pointing {(d.Z > Hair ? "upward" : d.Z < -Hair ? "downward" : "level")}, along {Direction(d.X, d.Y, d.Z)}";
     }
 
+    // ----- An axis to turn a sketch about
+
+    /// <summary>
+    /// The standard axes (X, Y, Z through the origin) that lie in a plane, the plane's own Y first, then its X: what a
+    /// sketch on it can be turned about. None for a plane off the origin, or one at a slant.
+    /// </summary>
+    public static IReadOnlyList<string> StandardAxesIn(Plane plane)
+    {
+        static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        var n = plane.ZDir;
+        var off = plane.Origin.X * n.X + plane.Origin.Y * n.Y + plane.Origin.Z * n.Z;
+        if (Math.Abs(off) > Hair)
+        {
+            return [];
+        }
+
+        return [.. AxisValue.Standard.Where(s => Math.Abs(Dot(s.Axis.Direction, n)) < Hair)
+                                     .OrderByDescending(s => Math.Abs(Dot(s.Axis.Direction, plane.YDir)))
+                                     .Select(s => s.Key)];
+    }
+
+    /// <summary>
+    /// Whether an axis is square to a sketch's plane, so that turning the sketch about it only turns it within its plane
+    /// and makes no solid (a circle on XY about Z). Unknown, where the sketch's plane isn't known: false.
+    /// </summary>
+    public static bool SquareTo(Axis axis, SketchValue sketch) =>
+        sketch.Frame is { ZDir: var n } &&
+        Math.Abs(Math.Abs(axis.Direction.X * n.X + axis.Direction.Y * n.Y + axis.Direction.Z * n.Z) - 1) < Hair;
+
+    /// <summary>
+    /// The standard axis a new node that turns a sketch starts with (a Revolve's), where its default isn't in the sketch's
+    /// plane and so would make no solid: one in the plane that the sketch's faces lie to one side of (touching it is
+    /// fine), the plane's own Y first; for a sketch with nothing drawn yet, the first in the plane. Null where the default
+    /// is in the plane already, the plane isn't known or holds no standard axis, or every axis in it crosses the
+    /// sketch: the default then stands, and the node says plainly what to choose.
+    /// </summary>
+    public static string? AxisToTurn(SketchValue sketch, string defaultKey)
+    {
+        if (sketch.Frame is not { } plane || StandardAxesIn(plane) is not { Count: > 0 } keys || keys.Contains(defaultKey))
+        {
+            return null;
+        }
+
+        if (sketch.Sketch.Faces().Count == 0)
+        {
+            return keys[0];
+        }
+
+        var box = sketch.Sketch.Shape.Bounds();
+        double[] xs = [box.Min.X, box.Max.X], ys = [box.Min.Y, box.Max.Y], zs = [box.Min.Z, box.Max.Z];
+        var corners = xs.SelectMany(x => ys.SelectMany(y => zs.Select(z => (X: x, Y: y, Z: z)))).ToList();
+        foreach (var key in keys)
+        {
+            // Across the axis, within the plane: the normal × the axis. The sketch is to one side if its every corner is.
+            var d = AxisValue.Named(key)!.Axis.Direction;
+            var n = plane.ZDir;
+            var (ax, ay, az) = (n.Y * d.Z - n.Z * d.Y, n.Z * d.X - n.X * d.Z, n.X * d.Y - n.Y * d.X);
+            var across = corners.Select(c => c.X * ax + c.Y * ay + c.Z * az).ToList();
+            if (across.Min() >= -1e-6 || across.Max() <= 1e-6)
+            {
+                return key;
+            }
+        }
+
+        return null;
+    }
+
     private static ErrorValue NotAnAxis(string input, string given) =>
         new("swarf.not-an-axis", $"{input} takes an axis, one straight edge or one round face; it was given {given}.")
         {

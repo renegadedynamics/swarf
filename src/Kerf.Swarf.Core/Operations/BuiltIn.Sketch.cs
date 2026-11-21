@@ -365,7 +365,7 @@ public static partial class BuiltIn
     private static Operation Loft() => new()
     {
         Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
-        Documentation = "A solid through a list of sketches, in order, each placed where it belongs with Place, on a plane such as XY + 15 mm: a funnel, a " +
+        Documentation = "A solid through a list of sketches, in order, each drawn where it belongs, its Plane one such as XY + 15 mm: a funnel, a " +
                         "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
                         "number of holes.",
         Parameters =
@@ -425,8 +425,8 @@ public static partial class BuiltIn
     private static Operation Revolve() => new()
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
-        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. Place the " +
-                        "sketch on a plane containing the axis, to one side of it. " + Turning,
+        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. The axis " +
+                        "lies in the sketch's plane, with the sketch to one side of it. " + Turning,
         Parameters =
         [
             SketchInput("sketch", "Sketch") with
@@ -435,7 +435,9 @@ public static partial class BuiltIn
             },
             AxisInput("axis", "Axis", "Z") with
             {
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
+                StartsInSketchPlane = true,
+                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face. A new " +
+                                "Revolve starts with one in its sketch's plane, the sketch to one side of it: Y for a sketch on XY, or X if the sketch crosses Y.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
@@ -445,8 +447,31 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ??
+        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? SquareAxis(i) ??
                         Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
+
+    // An axis square to the sketch's plane turns the sketch only within that plane, so makes no solid: said in the words
+    // the inspector shows, with the axes that would work, before Kerf is asked (it would give a solid of no volume, which
+    // WithVolume refuses less plainly). The axes offered are those in the sketch's plane.
+    private static ErrorValue? SquareAxis(Inputs i)
+    {
+        if (i["sketch"] is not SketchValue { Frame: { } plane } sketch || !Planes.SquareTo(i.Axis("axis"), sketch))
+        {
+            return null;
+        }
+
+        var on = Planes.Describe(plane, NumberUnit.Millimetre);
+        var axis = Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre);
+        var choices = Planes.StandardAxesIn(plane);
+        return new ErrorValue(NoVolume, $"The Axis, {axis}, is square to the sketch's plane, {on}, so turning the sketch about it makes no solid.")
+        {
+            Try = choices.Count > 0
+                ? $"Choose the axis to turn round in the inspector: {string.Join(" or ", choices)}, which lie in {on}, with the sketch to one side of it, " +
+                  "or a straight edge in that plane."
+                : "Choose the axis to turn round in the inspector: a straight edge or an axis node in the sketch's plane, with the sketch to one side of it; " +
+                  "or draw the sketch on a plane that holds the axis.",
+        };
+    }
 }
