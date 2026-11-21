@@ -111,9 +111,16 @@ public sealed partial class Inspector
         // A node that makes a sketch (a Sketch, a Text, a Place) shows only its sketch while it is selected, so no face of
         // the solid can be picked then: the hint says the way that works, with the solid selected, in the words on screen.
         var onlyItsSketch = plane && operation?.Output == ValueKind.Sketch;
+        // A node uses only what is above it: with no solid above, the Faces node made from one would be below, out of
+        // this list, so the hint says to move the sketch first.
+        var solidAbove = Tree.Visible(S.Graph, node.Id).Any(v => !v.Owner && Gives(v.Node, ValueKind.Part));
+        const string route = "select the solid, click the face in the view and choose Selector node, then choose that node here. " +
+                             "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there.";
         var hint = Ui.Text(onlyItsSketch
-            ? "To draw it on a face: select the solid, click the face in the view and choose Selector node, then choose that node here. " +
-              "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there."
+            ? solidAbove
+                ? "To draw it on a face: " + route
+                : "To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, Alt+Down). " +
+                  "Then " + route
             : waiting
             ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge or a round face in the view, then {use}."
             : plane ? $"Or pick one flat face in the view, then {use}."

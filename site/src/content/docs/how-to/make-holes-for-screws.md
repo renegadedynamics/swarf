@@ -98,7 +98,9 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
   Select a hole of that size and check the row's figures under the Size.
 - **"Point 1, at (…), isn't on the target's surface":** the sketch isn't on the face you meant. Select the plate,
   click the face in the view and choose **Selector node**; then select the sketch and choose the new Faces node in its
-  Plane list (with a **Place**, choose it in the Place's Plane list). Or check the plane's distance if it is on XY.
+  Plane list (with a **Place**, choose it in the Place's Plane list). (If the sketch comes before the plate, do this first: select it and use **Move the
+  node down** (Alt+Down) until it is after the plate, as a node can only use what is above it.) Or check the plane's
+  distance if it is on XY.
 - **"… is on an edge between faces":** the point is exactly on the face's edge, so which way to drill isn't clear.
   Move it onto the face.
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a

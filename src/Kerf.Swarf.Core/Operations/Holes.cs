@@ -26,8 +26,25 @@ public static class Holes
     // How a maker puts a sketch of points on the face to drill, in the words on screen, by a way that works: with the
     // sketch selected the view shows only the sketch, so the face is picked with the solid selected, made a Faces node
     // there (the picks panel's "Selector node"), and chosen in the sketch's Plane list (HoleAdviceUiTests follows it).
-    private const string OnTheFace = "Put the sketch on the face to drill: select the target, click that face in the view and choose " +
-                                     "Selector node; then select the sketch and choose the new Faces node in its Plane list.";
+    private const string Steps = "select the target, click that face in the view and choose Selector node; then select the sketch and " +
+                                 "choose the new Faces node in its Plane list.";
+
+    private const string OnTheFace = "Put the sketch on the face to drill: " + Steps;
+
+    /// <summary>
+    /// The advice for a sketch's point off the target where the sketch comes before the target in the graph: a node uses
+    /// only what is above it, so the target's Faces node, made after the target, can't be the sketch's Plane until the
+    /// sketch is moved below the target, by the palette's Move the node down (a plain move, which changes no input). Put
+    /// in by the evaluator, which knows the order (<see cref="SketchFirst"/>).
+    /// </summary>
+    public const string SketchBeforeTarget = "The sketch comes before the target in the graph, so the target's faces can't be its Plane " +
+                                             "yet: first select the sketch and move it below the target (Move the node down, Alt+Down, " +
+                                             "until it is after the target). Then " + Steps + " Or move the point onto the face.";
+
+    /// <summary>A Hole's error about a sketch's point off the target, with the advice for a sketch that comes before the
+    /// target; any other result as it is.</summary>
+    public static Value SketchFirst(Value result) =>
+        result is ErrorValue { Code: HolePoint, Try: OnTheFace + " Or move the point onto the face." } refused ? refused with { Try = SketchBeforeTarget } : result;
 
     /// <summary>
     /// Where a Hole's points are, from what its At was given: a sketch's points, a point, or a list of points; or the

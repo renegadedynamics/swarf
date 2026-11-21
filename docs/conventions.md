@@ -2579,7 +2579,9 @@ nothing says so, and a new node works with its defaults or says what it needs.**
   sketch of points off the face, "select the target, click that face in the view and choose Selector node; then select
   the sketch and choose the new Faces node in its Plane list" (followed headlessly by `HoleAdviceUiTests`), not Place,
   which a maker drawing points on a face since F11 needn't meet, nor picking the face with the sketch selected, which
-  the view doesn't allow (it shows only the sketch). Where At is a point or a list, the advice is to move that point.
+  the view doesn't allow (it shows only the sketch). Where the sketch comes before the target, the advice says so first: move it below the target (Move the node down), as
+  a node uses only what is above it (the re-review; the evaluator, which knows the order, puts that in). Where At is a
+  point or a list, the advice is to move that point. The Plane hint says the same where no solid is above the sketch.
   The inspector's hint under a Sketch's, a Text's or a Place's Plane says the same way, and Sketch on it for a new
   sketch. Place stays, for a finished sketch put on another plane.
 

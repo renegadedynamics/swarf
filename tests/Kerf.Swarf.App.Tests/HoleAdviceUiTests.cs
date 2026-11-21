@@ -129,6 +129,84 @@ public sealed class HoleAdviceUiTests
     }
 
     [AvaloniaFact]
+    public async Task With_the_sketch_drawn_before_the_target_the_advice_says_to_move_it_first_and_is_followed_to_the_hole()
+    {
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+
+        // A maker who draws the hole positions first: a Sketch with a point at (5, 3), then the plate, then a Hole drilling
+        // the plate at the sketch's point. The plate's faces are below the sketch, where its Plane can't reach them.
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, Flow.Sketch));
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => SketchCommands.Exit(s) with { Graph = s.Graph.Replace(SketchNodes.WithText(s.Graph[sketch], "point a (5, 3)\nfix a").Sketch!) });
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        var plate = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.SetArgument(Commands.SetArgument(Commands.SetArgument(Commands.SetArgument(s,
+            plate, "length", Mm(60)), plate, "width", Mm(30)), plate, "height", Mm(8)), plate, "align", new Literal(new ChoiceValue("centre"))));
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.hole"));
+        var hole = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.SetArgument(Commands.SetArgument(s, hole, "target", new NodeReference(plate), registry), hole, "at",
+                                                      new NodeReference(sketch), registry));
+        await Settle(view);
+
+        var error = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(hole));
+        Assert.Equal(Holes.HolePoint, error.Code);
+        Assert.Equal("The sketch comes before the target in the graph, so the target's faces can't be its Plane yet: first select the " +
+                     "sketch and move it below the target (Move the node down, Alt+Down, until it is after the target). Then select the " +
+                     "target, click that face in the view and choose Selector node; then select the sketch and choose the new Faces node " +
+                     "in its Plane list. Or move the point onto the face.", error.Try);
+
+        // "first select the sketch and move it below the target (Move the node down …)"
+        view.Store.Dispatch(s => Commands.Select(s, sketch));
+        await Settle(view);
+        view.PaletteCommands().Single(c => c.Title == "Move the node down").Run();
+        await Settle(view);
+        var order = view.Store.State.Graph.Nodes.Select(n => n.Id).ToList();
+        Assert.True(order.IndexOf(sketch) > order.IndexOf(plate), "The sketch is after the plate.");
+        Assert.Equal(new NodeReference(sketch), view.Store.State.Graph[hole].Arguments["at"]); // a move changes no input
+        Assert.Equal(new NodeReference(plate), view.Store.State.Graph[hole].Arguments["target"]);
+
+        // "Then select the target, click that face in the view and choose Selector node"
+        view.Store.Dispatch(s => Commands.Select(s, plate));
+        await Settle(view);
+        view.Model.Session.Resize(1000, 800, 1);
+        view.Model.Session.FitAll(animate: false);
+        await Settle(view);
+        var top = Assert.IsType<PartValue>(view.Store.State.ResultOf(plate)).Part.Faces().MaxBy(f => f.Center().Z)!;
+        ClickAt(view, top.Center());
+        await Settle(view, () => view.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "Action.Selector node"));
+        Click(Find<Button>(view, "Action.Selector node"));
+        await Settle(view);
+        var faces = view.Store.State.Selected!.Value;
+
+        // "then select the sketch and choose the new Faces node in its Plane list"
+        view.Store.Dispatch(s => Commands.Select(s, sketch));
+        await Settle(view);
+        var list = Find<ComboBox>(view, "Source.plane");
+        var named = view.Store.State.Graph[faces].Name ?? "faces";
+        list.SelectedItem = list.Items.Single(i => i!.ToString()!.Contains(named, StringComparison.Ordinal));
+        await Settle(view);
+
+        var drilled = Assert.IsType<PartValue>(view.Store.State.ResultOf(hole));
+        Assert.Equal(60 * 30 * 8 - Math.PI * 1.7 * 1.7 * 8, drilled.Part.Volume, 3);
+    }
+
+    [AvaloniaFact]
+    public async Task A_sketch_before_any_solid_is_told_to_move_below_one_first()
+    {
+        var (_, view) = Open();
+        view.Store.Dispatch(s => SketchCommands.Exit(Commands.AddNode(s, view.Store.Registry, Flow.Sketch)));
+        var sketch = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.Select(s, sketch));
+        await Settle(view);
+        Assert.Equal("To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, " +
+                     "Alt+Down). Then select the solid, click the face in the view and choose Selector node, then choose that node here. " +
+                     "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there.",
+                     Find<TextBlock>(view, "Hint.plane").Text);
+    }
+
+    [AvaloniaFact]
     public async Task A_sketchs_plane_hint_says_the_way_that_works()
     {
         var (_, view) = Open();
