@@ -250,6 +250,13 @@ how to use it all.
   drafted about its bottom face. Mirror, Split, Draft, Place, Rotate, Revolve and Pattern round a circle each take one
   plane or axis, where they took a choice of three through the origin and an offset. Kerf's normals stand: XY's is +Z,
   XZ's is −Y and YZ's is +X.
+- **A Revolve turns about its sketch's own vertical,** the up-and-down of the plane the sketch is drawn on, through the
+  sketch's origin, unless you choose another axis: so a Revolve straight after a new sketch makes a solid, on XY, on a
+  face, or on a face at a slant, and when the sketch is put on another plane the revolution goes with it. The
+  inspector's Axis list offers The sketch's vertical and The sketch's horizontal first; X, Y, Z and the rest stay
+  where they are. A sketch across the axis, or on both sides of it turned more than half a turn, is said before the
+  solid is made, with the axes it could turn about. Files from an earlier development build aren't opened (draft 14
+  of format 4: a Revolve with no axis turned about Z).
 - **Work planes and axes:** five new operations, under Planes and axes in the palette: Offset plane (a plane moved along
   its normal), Plane of a face (its origin the model's, or the face's centre), Axis of an edge, Axis of a round face,
   and Axis through a point. Name one to use it in several nodes.
