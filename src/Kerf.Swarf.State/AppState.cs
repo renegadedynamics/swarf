@@ -61,7 +61,7 @@ public sealed record ViewOptions
 
     /// <summary>Bodies hidden in the view (an eye each, <see cref="Bodies"/>): only the view's, never the model's, the
     /// file's or an export's. Kept for the session, as the other view options are, not saved and not undone.</summary>
-    public IReadOnlySet<HiddenBody> HiddenBodies { get; init; } = new HashSet<HiddenBody>();
+    public IReadOnlyList<HiddenBody> HiddenBodies { get; init; } = [];
 
     /// <summary>Faces peeled away (vision.md: peeling), by the shown node's id.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();

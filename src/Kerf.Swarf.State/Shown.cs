@@ -37,26 +37,25 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     public const string ContextSuffix = "/model";
 
     /// <summary>
-    /// The rest of the model behind what's shown (the roadmap's "Measure and context"): the graph's result, its last
-    /// node's (what's exported, C12; in a function's body, the body's last node, as previewed), ghosted behind the
-    /// selected node's own shape. Not while sketching (sketch mode has the model behind the sketch), choosing, showing
-    /// a selector's selection, focused (focus ghosts the shapes it's among), while the selected node failed (its marks
-    /// are the point), or when the maker turned it off. Only a result that is current is shown: one being worked out,
-    /// or failed, isn't, and the note says why. A shape that is drawn solid already isn't drawn again.
+    /// The rest of the model behind what's shown (the roadmap's "Measure and context"): the model as it finally is, the
+    /// result of its end (<see cref="End"/>), ghosted behind the selected node's own shape. Not while sketching (sketch mode
+    /// has the model behind the sketch), choosing, showing a selector's selection, focused (focus ghosts the shapes it's
+    /// among), while the selected node failed (its marks are the point), or when the maker turned it off. Only a result
+    /// that is current is shown: one being worked out, or failed, isn't, and the note says why. A shape that is drawn
+    /// solid already isn't drawn again.
     /// </summary>
     private static Shown? InContext(AppState s, Shown? shown)
     {
         if (shown is null || !s.View.ModelBehind || s.Sketching is not null || shown.Choosing is not null || shown.Inspecting is not null ||
-            shown.FocusedAmong is not null || Tree.Nodes(s) is not { Count: > 0 } nodes)
+            shown.FocusedAmong is not null || Tree.Nodes(s) is not { Count: > 0 } nodes || End(s, nodes) is not { } end)
         {
             return shown;
         }
 
-        var end = nodes[^1];
-        var selected = s.SelectedNode?.Id ?? end.Id;
+        var selected = s.SelectedNode?.Id ?? nodes[^1].Id;
         if (selected == end.Id || shown.Node == end.Id || s.ResultOf(selected) is ErrorValue)
         {
-            return shown; // the model's result itself (the simple case, as the view always was), or a failure's marks
+            return shown; // the model itself (the simple case, as the view always was), or a failure's marks
         }
 
         var label = Telling.Name(s.Graph, end.Id);
@@ -64,22 +63,18 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         string? note = value switch
         {
             null => $"the rest of the model ({label}) is being worked out",
-            ErrorValue { IsNotRun: true } => $"the rest of the model isn't shown: {label}, the graph's result, didn't run, as an input failed",
-            ErrorValue => $"the rest of the model isn't shown: {label}, the graph's result, failed",
+            ErrorValue { IsNotRun: true } => $"the rest of the model isn't shown: {label}, the model, didn't run, as an input failed",
+            ErrorValue => $"the rest of the model isn't shown: {label}, the model, failed",
             _ => null,
         };
         if (note is not null)
         {
-            return shown with { ContextNote = note };
+            return shown with { ContextNote = note, ContextOf = end.Id };
         }
 
         IReadOnlyList<ShownItem> items = value is ListValue or GroupValue
             ? WholeOf(s, end.Id) is { } whole ? whole.IsWhole ? whole.Items : [new ShownItem(whole.Node.Value, whole.Node, whole.Shape)] : []
             : ShapeOf(value) is { } one ? [new ShownItem(end.Id.Value, end.Id, one)] : [];
-        if (items.Count == 0)
-        {
-            return shown with { ContextNote = $"{label}, the graph's result, is {value!.Summary}, not a shape: there's no rest of the model to show" };
-        }
 
         // Drawn solid already (the selected node's own shape is the model's, or one of a list's): not drawn twice.
         var solid = shown.IsWhole ? shown.Items.Select(i => i.Shape).ToList() : [shown.Shape];
@@ -91,15 +86,50 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return shown;
         }
 
-        var leads = LeadsTo(s.Graph, selected, end.Id) || LeadsTo(s.Graph, shown.Node, end.Id);
+        // Said where the selected node comes before the end and the end doesn't use it: a node after it (a sketch begun
+        // for the next feature) can't be used by it, which goes without saying.
+        var before = nodes.TakeWhile(n => n.Id != end.Id).Any(n => n.Id == TopOf(s, selected));
+        var leads = !before || LeadsTo(s.Graph, selected, end.Id) || LeadsTo(s.Graph, shown.Node, end.Id);
         return shown with
         {
             Context = rest,
-            ContextNote = leads ? null : $"{Telling.Name(s.Graph, selected)} isn't used by {label}, the graph's result, ghosted behind it",
+            ContextOf = end.Id,
+            ContextNote = leads ? null : $"{Telling.Name(s.Graph, selected)} isn't used by {label}, the model, ghosted behind it",
         };
     }
 
-    /// <summary>Whether the graph's result uses a node, however indirectly (a node with blocks uses each block's last).</summary>
+    /// <summary>The node of the graph's (or the function's) own list that holds a node, or the node itself.</summary>
+    private static NodeId TopOf(AppState s, NodeId id) =>
+        s.Graph.Find(id) is { Owners.Count: > 0 } place ? place.Owners[0].Owner.Id : id;
+
+    /// <summary>
+    /// The model's end: the last node of the graph (of the function's body, while one is edited) that gives a part, or a
+    /// list or a group with a part in it, going back from the last node past those that give something else (a sketch
+    /// begun for the next feature, a number, a plane). A node not yet worked out, or failed, counts if what it gives can't
+    /// be told to be something else (<see cref="Chains.Gives"/>), so an earlier part is never shown as the model in the
+    /// place of one being worked out. Null where no node gives a part.
+    /// </summary>
+    public static Node? End(AppState s, IReadOnlyList<Node> nodes)
+    {
+        for (var i = nodes.Count - 1; i >= 0; i--)
+        {
+            var node = nodes[i];
+            switch (s.Stale ? null : s.ResultOf(node.Id))
+            {
+                case PartValue:
+                    return node;
+                case ListValue or GroupValue when WholeOf(s, node.Id) is { } whole && (whole.IsWhole ? whole.Items.Any(x => x.Shape is Part) : whole.Shape is Part):
+                    return node;
+                case null or ErrorValue when Chains.Gives(s.Graph, Registry.Default, node) is ValueKind.Part or ValueKind.List or ValueKind.Group or ValueKind.Any:
+                    return node;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether the model's end uses a node, however indirectly: a node with blocks uses each block's last; a list
+    /// each of its items; a group each of its named nodes and its shape; a sketch every node in it.</summary>
     private static bool LeadsTo(Core.Graphs.Graph graph, NodeId node, NodeId end)
     {
         var known = s_leads;
@@ -110,21 +140,27 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             var next = new Stack<NodeId>([end]);
             while (next.TryPop(out var id))
             {
-                if (reached.Add(id))
+                if (!reached.Add(id))
                 {
-                    foreach (var used in dependencies.Uses(id))
-                    {
-                        next.Push(used);
-                    }
+                    continue;
                 }
-            }
 
-            // A node inside a sketch is solved with it: the sketch's use is theirs.
-            foreach (var id in reached.ToList())
-            {
-                if (graph.Find(id)?.Node is { Operation: Flow.Sketch } sketch)
+                foreach (var used in dependencies.Uses(id))
                 {
-                    reached.UnionWith(Core.Sketching.SketchNodes.NodesOf(sketch).Select(n => n.Id));
+                    next.Push(used);
+                }
+
+                // What a list, a group or a sketch gives is more than its block's last node (Dependencies counts that one).
+                var inside = graph.Find(id)?.Node switch
+                {
+                    { Operation: Flow.List } list => list.Blocks.SelectMany(b => b.Nodes),
+                    { Operation: Flow.Group } group => group.Blocks.SelectMany(b => b.Nodes).Where(n => n.Name is not null),
+                    { Operation: Flow.Sketch } sketch => Core.Sketching.SketchNodes.NodesOf(sketch),
+                    _ => [],
+                };
+                foreach (var n in inside)
+                {
+                    next.Push(n.Id);
                 }
             }
 
@@ -147,6 +183,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// <summary>Why the rest of the model isn't shown behind (being worked out, failed), or that the selected node isn't
     /// used by it; null otherwise.</summary>
     public string? ContextNote { get; init; }
+
+    /// <summary>The model's end whose result <see cref="Context"/> is (<see cref="End"/>), where it is shown or said.</summary>
+    public NodeId? ContextOf { get; init; }
 
     /// <summary>In sketch mode, the sketch with the model behind it (F11b), unless the maker hid it: the solid it is drawn
     /// on and those its model edges are of, ghosted, as the others are shown round a focused shape.</summary>

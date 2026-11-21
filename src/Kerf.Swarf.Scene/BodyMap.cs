@@ -13,10 +13,22 @@ public sealed class BodyMap
 {
     private static readonly ConditionalWeakTable<ModelShape, BodyMap> Known = new();
 
-    private BodyMap(int count, int[] faces, int[] edges, int[] vertices) => (Count, Faces, Edges, Vertices) = (count, faces, edges, vertices);
+    private readonly Lazy<IReadOnlyList<BodyPrint>> _prints;
+
+    private BodyMap(IReadOnlyList<Shape> solids, int[] faces, int[] edges, int[] vertices)
+    {
+        (Solids, Faces, Edges, Vertices) = (solids, faces, edges, vertices);
+        _prints = new(() => [.. solids.Select(BodyPrint.Of)]);
+    }
+
+    /// <summary>The bodies themselves, in Kerf's order: a part's solids, or the whole shape where it is one body.</summary>
+    public IReadOnlyList<Shape> Solids { get; }
+
+    /// <summary>Each body's fingerprint, to know it again in another result (worked out when first asked for).</summary>
+    public IReadOnlyList<BodyPrint> Prints => _prints.Value;
 
     /// <summary>How many bodies: at least one.</summary>
-    public int Count { get; }
+    public int Count => Solids.Count;
 
     /// <summary>Each face's body, by the face's number in the shape.</summary>
     public int[] Faces { get; }
@@ -50,7 +62,8 @@ public sealed class BodyMap
     {
         if (shape is not Part part || part.Solids() is not { Count: > 1 } solids)
         {
-            return new BodyMap(1, new int[shape.Faces().Count], new int[shape.Edges().Count], new int[shape.Vertices().Count]);
+            Shape one = shape is Part { } lone && lone.Solids() is { Count: 1 } single ? single[0] : shape.Shape;
+            return new BodyMap([one], new int[shape.Faces().Count], new int[shape.Edges().Count], new int[shape.Vertices().Count]);
         }
 
         var face = new Dictionary<Shape, int>(ShapeComparer.Same);
@@ -78,6 +91,31 @@ public sealed class BodyMap
         // What isn't in any solid (a loose face or edge in the part) counts with the first body.
         static int[] Numbered<T>(ShapeList<T> all, Dictionary<Shape, int> body) where T : IShape =>
             [.. all.Select(x => body.GetValueOrDefault(x.AsShape()))];
-        return new BodyMap(solids.Count, Numbered(part.Faces(), face), Numbered(part.Edges(), edge), Numbered(part.Vertices(), vertex));
+        return new BodyMap([.. solids.Select(s => (Shape)s)], Numbered(part.Faces(), face), Numbered(part.Edges(), edge), Numbered(part.Vertices(), vertex));
+    }
+}
+
+/// <summary>
+/// What a body is, as far as its shape alone says: its volume, its bounds and its centre. Two solids with the same print
+/// (to the modelling tolerance) are taken for one body in two results; a body that moved or changed shape has another.
+/// Two solids alike in every way have one print, so a print can't tell them apart, and nothing pretends it can.
+/// </summary>
+public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max, Kerf.Geometry.Point3D Centre)
+{
+    /// <summary>How near two prints' numbers must be, in millimetres (and in cubic millimetres, relative to the volume):
+    /// the same body worked out again lands within it; anything a maker moves or resizes doesn't.</summary>
+    public const double Tolerance = 1e-6;
+
+    public static BodyPrint Of(Shape solid)
+    {
+        var bounds = solid.Bounds();
+        return new BodyPrint(solid.Volume, bounds.Min, bounds.Max, solid.Center());
+    }
+
+    public bool Matches(BodyPrint other)
+    {
+        var scale = Math.Max(1, Math.Max(Max.DistanceTo(Min), other.Max.DistanceTo(other.Min)));
+        bool Near(Kerf.Geometry.Point3D a, Kerf.Geometry.Point3D b) => a.DistanceTo(b) <= Tolerance * scale;
+        return Math.Abs(Volume - other.Volume) <= Tolerance * Math.Max(1, Math.Abs(Volume)) && Near(Min, other.Min) && Near(Max, other.Max) && Near(Centre, other.Centre);
     }
 }

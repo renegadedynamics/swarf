@@ -1966,7 +1966,7 @@ public static class Commands
     public static AppState ShowAll(AppState s) =>
         s.View.Peeled.Count == 0 && s.View.Focus is null && s.View.HiddenBodies.Count == 0
             ? s
-            : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>(), HiddenBodies = new HashSet<HiddenBody>() }));
+            : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>(), HiddenBodies = [] }));
 
     // ----- Files
 
