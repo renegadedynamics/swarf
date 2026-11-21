@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// constraint and dimension with its references; each dimension's value as it was typed, with its unit (D8), or the name
 /// of the number it takes. The nodes are read once, here (<see cref="SketchNodes"/>' reading), and both the solve
 /// (<see cref="Build"/>) and the text form (<see cref="SketchNodes.Text"/>) are made from what was read, so the two
-/// can't disagree, and what a sketch can hold next (references to model edges, an origin) is added in one place.
+/// can't disagree, and what a sketch can hold next (model edges, an origin) is added in one place.
 /// </summary>
 public sealed partial class SketchInput
 {
@@ -49,6 +49,13 @@ public sealed partial class SketchInput
         /// <see cref="Build"/>'s values under this name.</summary>
         public string? Key { get; init; }
 
+        /// <summary>A model edge's edge, seen on the sketch's plane (F11b): where the model puts it, from the evaluation, so
+        /// null where that isn't known (or the edge couldn't be projected).</summary>
+        public ModelEdges.Projection? Projected { get; init; }
+
+        /// <summary>Where a model edge was when the sketch was last drawn, as its node stores it; null where nothing is.</summary>
+        public ModelEdges.Projection? Stored { get; init; }
+
         public bool IsEntity => Drawing.Entities.Contains(Kind);
     }
 
@@ -62,7 +69,13 @@ public sealed partial class SketchInput
     /// named as <paramref name="value"/> names it (the evaluator: a name of its own for the value it worked out; the
     /// graph: a reference as it reads); without that, a node of the sketch by its name.
     /// </summary>
-    public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null)
+    /// <param name="edges">Where each model edge is now, by its node: its result (the evaluator's projection, or the
+    /// results the view has). Given, the input is the solve's: a model edge that has none and that nothing is held to is
+    /// left out (it is a warning, and stops nothing), and the solve's start and check follow each model edge from where it
+    /// was stored (<see cref="Solve"/>). Not given, it is the drawing as stored, for the text form; a model edge can then be
+    /// written, but not built for the solve.</param>
+    public static (SketchInput? Input, string? Problem, NodeId? At) Of(Node sketch, Func<Node, Argument, string?>? value = null,
+        Func<NodeId, Value?>? edges = null)
     {
         var nodes = SketchNodes.NodesOf(sketch);
         var names = SketchNodes.Names(sketch);
@@ -75,11 +88,142 @@ public sealed partial class SketchInput
                 return (null, problem, node.Id);
             }
 
-            items.Add(item!);
+            if (item!.Kind == ModelEdges.Kind && edges is not null)
+            {
+                var (now, then) = (ModelEdges.Projection.From(edges(node.Id)), ModelEdges.Projection.Stored(node));
+                item = item with { Projected = now, Stored = then };
+            }
+
+            items.Add(item);
         }
 
-        return (new SketchInput(Ids(items)), null, null);
+        items = Ids(items);
+        if (edges is null)
+        {
+            return (new SketchInput(items), null, null);
+        }
+
+        // A model edge the model can't give, that nothing is held to, is said on itself and left out of the solve (C20).
+        items = [.. items.Where(i => i.Kind != ModelEdges.Kind || i.Projected is not null || HeldTo(items, i.Id))];
+        return (new SketchInput(items), null, null);
     }
+
+    /// <summary>Whether anything in the sketch is held to an entity, or to one of its points: a constraint or dimension
+    /// that names it.</summary>
+    public static bool HeldTo(IEnumerable<Item> items, string id) =>
+        items.Any(i => !i.IsEntity && i.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal)));
+
+    /// <summary>A sketch solved as the evaluator and the view both solve it: built, and solved by following its model edges
+    /// from where they were when it was last drawn to where they are now (<see cref="SketchFollow"/>).</summary>
+    /// <param name="Sketch">What was solved, as drawn, its model edges where they are now; null if it couldn't be built.</param>
+    /// <param name="Refused">Why it couldn't be built, and which node.</param>
+    /// <param name="Solved">The solve at the last step; where following couldn't be finished, a failure.</param>
+    /// <param name="Said">A warning for each thing following met that must be said, and Kerf's from its first step.</param>
+    public sealed record Solving(ConstrainedSketch? Sketch, Refusal? Refused, Kerf.Result<SketchSolution>? Solved, IReadOnlyList<Notice> Said)
+    {
+        /// <summary>How many solves it took: one where nothing was followed.</summary>
+        public int Solves { get; init; } = 1;
+
+        /// <summary>Following that couldn't be finished: why, the sketch's error (<see cref="SketchFollow.Followed.Stopped"/>).
+        /// <see cref="Solved"/> is then a failure, whatever it carries to be shown.</summary>
+        public Notice? Unfinished { get; init; }
+    }
+
+    /// <summary>
+    /// The sketch built and solved (C20, D11): where any model edge with a place stored is now somewhere else, by following
+    /// it there step by step from the drawing as stored (<see cref="SketchFollow.Follow(ConstrainedSketch, IReadOnlyList{SketchFollow.Was})"/>);
+    /// else in one solve from the drawing, as before model edges. What following met is said, each a warning on the sketch;
+    /// following that couldn't be finished is the sketch's error.
+    /// </summary>
+    public Solving Solve(IReadOnlyDictionary<string, Value> values)
+    {
+        var (sketch, refused) = Build(values);
+        if (sketch is null)
+        {
+            return new Solving(null, refused, null, []);
+        }
+
+        var was = Was;
+        if (was.Count == 0)
+        {
+            return new Solving(sketch, null, sketch.Solve(), []);
+        }
+
+        var followed = Followed(sketch, was);
+        var said = followed.Troubles.Select(Said).ToList();
+        if (followed.Stopped is { } stopped)
+        {
+            return new Solving(sketch, null, followed.Solved, said) { Solves = followed.Solves, Unfinished = Stop(stopped) };
+        }
+
+        return new Solving(sketch, null, followed.Solved, said) { Solves = followed.Solves };
+    }
+
+    // Where each model edge that is where the model puts it now was when the sketch was last drawn.
+    private List<SketchFollow.Was> Was =>
+        [.. Items.Where(i => i.Kind == ModelEdges.Kind && i.Projected is not null && i.Stored is not null).Select(i => i.Stored!.Was(i.Id))];
+
+    // ----- One follow for one change (C20)
+
+    // The evaluation, the view's solve (SketchMarks) and an edit's snapshot (SketchCommands.Snapshot) each solve the same
+    // sketch against the same model: the sketch is followed once, and the others are given that answer. Kept here, keyed by
+    // the whole of what following is given, compared exactly: the sketch as built (every entity's numbers, every
+    // constraint's references and value, records' equality, so every number to the bit) and every model edge's place in the
+    // snapshot. Following reads nothing else, and is the same arithmetic every time, so an answer kept can't be stale: any
+    // change to what it depends on is another key. A few are kept, the latest first, as the app has one sketch open and a
+    // graph of a few.
+    private static readonly List<(ConstrainedSketch Sketch, SketchFollow.Was[] Was, SketchFollow.Followed Followed)> Kept = [];
+
+    private static SketchFollow.Followed Followed(ConstrainedSketch sketch, List<SketchFollow.Was> was)
+    {
+        lock (Kept)
+        {
+            foreach (var kept in Kept)
+            {
+                if (Same(kept.Sketch, sketch) && kept.Was.SequenceEqual(was))
+                {
+                    return kept.Followed;
+                }
+            }
+        }
+
+        var followed = SketchFollow.Follow(sketch, was);
+        lock (Kept)
+        {
+            Kept.Insert(0, (sketch, [.. was], followed));
+            if (Kept.Count > 16)
+            {
+                Kept.RemoveAt(Kept.Count - 1);
+            }
+        }
+
+        return followed;
+
+        static bool Same(ConstrainedSketch a, ConstrainedSketch b) =>
+            Equals(a.Plane, b.Plane) && a.Entities.SequenceEqual(b.Entities) && a.Constraints.SequenceEqual(b.Constraints);
+    }
+
+    /// <summary>Following that couldn't be finished, as the sketch's error: its words, what to do, the geometry, Kerf's
+    /// words where it had them.</summary>
+    private static Notice Stop(SketchFollow.Trouble stopped) =>
+        new(stopped.Code, stopped.Words + ".")
+        {
+            Try = "Open the sketch and draw, add or delete something, or type a value: that edit solves it afresh, " +
+                  "in one go, against the model as it now is, and stores it so. Then look at where everything landed, as what is held to a model edge may have " +
+                  "landed on another side of it or at its other end, and put right what isn't where it was meant to be.",
+            Where = [.. stopped.Geometry.Select(Explain.Sketch)],
+            Detail = stopped.Detail,
+        };
+
+    /// <summary>What following met, as a warning on the sketch, with what to do.</summary>
+    private static Notice Said(SketchFollow.Trouble trouble) =>
+        new(trouble.Code, trouble.Words + ".")
+        {
+            Try = "Open the sketch and look: if something isn't where it was meant to be, put it right (hold it with a dimension from a model edge, or drag " +
+                  "it). Any edit in sketch mode stores the sketch as it is now, and it is followed from there.",
+            Where = [.. trouble.Geometry.Select(Explain.Sketch)],
+            Detail = trouble.Detail,
+        };
 
     // Each constraint's id, as Kerf's messages will name it: a dimension by its node's name (width), else by the name of
     // what gives its value, else its kind and a count (horizontal1, horizontal2); the same every time, so a message keeps
@@ -272,6 +416,11 @@ public sealed partial class SketchInput
             case "line": return (s.Line(id, Point(p[0]), Point(p[1])), null);
             case "circle": return (s.Circle(id, Point(p[0]), Number(item.Radius!)!.Number), null);
             case "arc": return (s.Arc(id, Point(p[0]), Point(p[1]), Point(p[2])), null);
+            case ModelEdges.Kind:
+                // Where the model puts its edge, held there: Kerf's reference geometry, which the solve never moves.
+                return item.Projected is { } projected
+                    ? (projected.AddTo(s, id), null)
+                    : (null, $"{id} refers to an edge of the model, and where that edge is isn't known yet.");
             case "coincident": return (s.Coincident(id, w[0], w[1]), null);
             case "parallel": return (s.Parallel(id, w[0], w[1]), null);
             case "perpendicular": return (s.Perpendicular(id, w[0], w[1]), null);

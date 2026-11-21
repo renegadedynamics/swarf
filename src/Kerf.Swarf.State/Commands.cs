@@ -81,6 +81,24 @@ public static class Commands
             return s;
         }
 
+        // A sketch's drawing and its model edges are stored of one moment (D11, C20): an edit that wrote positions into a
+        // sketch any other way than through SketchCommands.Redrawn has its snapshot brought up to date under it, or, where
+        // it can't be (the model above the sketch still being worked out), isn't made, saying why.
+        var (inStep, refused) = SketchCommands.InStep(s, graph);
+        if (inStep is null)
+        {
+            return s with { Refusal = refused };
+        }
+
+        graph = inStep;
+
+        // A sketch the edit stored afresh against the model as it now is (it didn't follow its model edges there, so its
+        // drawing is stored as it was beside them where they now are) is said, once, by this edit (D11, C20).
+        if (SketchCommands.Afresh(s, graph) is { Count: > 0 } afresh)
+        {
+            told = (told ?? new Told()) with { Afresh = afresh };
+        }
+
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
@@ -175,6 +193,19 @@ public static class Commands
             {
                 arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
+        }
+
+        // A model edge (F11b), in a sketch: a selector of the solid the sketch is drawn on (or, on a plane, the nearest
+        // solid above it, else the nearest node above it), with no rule (D7): nothing is chosen for the maker, and it says
+        // so until an edge is picked or a rule chosen. Never of a node in the sketch, which has no edges of the model. With
+        // nothing above the sketch at all there is nothing to take an edge of, and none is made (AddInto).
+        if (op.Id == Core.Sketching.ModelEdges.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
+            (SketchCommands.Behind(s, sketch.Id).FirstOrDefault()?.Node ??
+             (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null) ??
+             Tree.Visible(s.Graph, sketch.Id).Where(v => !v.Owner).Select(v => (NodeId?)v.Node.Id).FirstOrDefault()) is { } solid)
+        {
+            arguments.RemoveAll(a => a.Name == Core.Sketching.ModelEdges.Of);
+            arguments.Add((Core.Sketching.ModelEdges.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
         }
 
         // A Boolean's target (rule 2): its lead is its tool, and its base the solid, or sketch, of the same kind that
@@ -483,13 +514,23 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.Graph.Find(owner) is not { } place)
         {
-            return s;
+            return s with { Refusal = "Nothing was added: the node it was to go into is no longer in the graph." };
         }
 
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
         var node = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
+        // A model edge is always of a shape (its "of" is a selector, D11): with nothing above the sketch, there is none.
+        if (op.Id == Core.Sketching.ModelEdges.Operation && !node.Arguments.ContainsKey(Core.Sketching.ModelEdges.Of))
+        {
+            return s with
+            {
+                Refusal = "No model edge was added: a model edge is an edge of a shape made before the sketch, and there is none above it. Make the " +
+                          "part first, then pick its edge in sketch mode with Model edge.",
+            };
+        }
+
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
     }
 
@@ -930,6 +971,22 @@ public static class Commands
         if (Equals(current, argument))
         {
             return s;
+        }
+
+        // One of a sketch's geometry (the inspector, the assistants' set): written through the one way a sketch is written,
+        // so its drawing and its model edges are stored of one moment (D11); a model edge's stored place is never typed.
+        // Refused, the graph is left as it is, and why is said (AppState.Refusal).
+        if (place.Owners is [.., (var owner, Core.Sketching.SketchNodes.Nodes)] && owner.Operation == Flow.Sketch && Core.Sketching.SketchNodes.IsGeometry(node))
+        {
+            if (SketchCommands.ArgumentRefused(s, id, parameter, argument) is { } refused)
+            {
+                return s with { Refusal = refused };
+            }
+
+            var (sketch, problem) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n => argument is null
+                ? n with { Arguments = n.Arguments.Remove(parameter) }
+                : n.WithArgument(parameter, argument)));
+            return sketch is null ? s with { Refusal = problem } : Edit(s, s.Graph.Replace(sketch));
         }
 
         var changed = argument is null
@@ -1897,7 +1954,8 @@ public static class Commands
         ReferenceEquals(graph, s.Graph)
             ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
-                Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale,
+                // Settled only by an evaluation that finished of this graph, whose results are all its own (not stale).
+                Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale, Settled = evaluating || stale ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
             })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;

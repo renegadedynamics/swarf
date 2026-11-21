@@ -162,6 +162,26 @@ public sealed class ViewerSession
         }
     }
 
+    /// <summary>Items drawn under everything else (a host command): the model behind a sketch, drawn first, solid or
+    /// ghosted, so the rest (the sketch's own faces, its marks and notes) is always drawn over it, never sharing a depth
+    /// with it. Picked as any item is.</summary>
+    public IReadOnlySet<string> Underlay
+    {
+        get => _underlay;
+        set
+        {
+            if (_underlay.SetEquals(value))
+            {
+                return;
+            }
+
+            _underlay = value;
+            Request();
+        }
+    }
+
+    private IReadOnlySet<string> _underlay = new HashSet<string>();
+
     /// <summary>Lines drawn over the model in the host's colours (a host command), such as a sketch's
     /// geometry, free or fixed.</summary>
     public IReadOnlyList<Mark> Marks
@@ -1248,7 +1268,7 @@ public sealed class ViewerSession
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
-                Ghosts = _ghosts, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),

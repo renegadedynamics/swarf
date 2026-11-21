@@ -121,7 +121,9 @@ public static partial class SketchCommands
         var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is { } ordered && Unfit(view, r, ordered) is null).Select(r => (r.Id, r.Label)).ToList();
 
         // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
-        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)))
+        // A model edge is never part of the faces, so is neither (F11b).
+        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)) &&
+            !view.Drawing.Lines.Any(l => l.Kind == ModelEdges.Kind && l.Words[0] == m.Selected[0]))
         {
             offers.Add(("construction", view.Drawing.IsConstruction(m.Selected[0]) ? "Not construction" : "Construction"));
         }
@@ -724,7 +726,8 @@ public static partial class SketchCommands
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
         SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!;
 
-    // An edit to a sketch's nodes, given Kerf's ids for them: one undo step.
+    // An edit to a sketch's nodes, given Kerf's ids for them, made through the one way a sketch is written (Redrawn, so its
+    // drawing and its model edges are stored of one moment): one undo step. One that can't be stored now is said in the bar.
     private static AppState Edit(AppState s, NodeId node, Func<Node, IReadOnlyDictionary<string, NodeId>, Node> change)
     {
         if (s.Graph.Find(node) is not { } place)
@@ -732,7 +735,12 @@ public static partial class SketchCommands
             return s;
         }
 
-        var edited = change(place.Node, SketchText.Ids(s.Graph, place.Node));
+        var (edited, problem) = Redrawn(s, node, change);
+        if (edited is null)
+        {
+            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(problem!, Problem: true) } } : s with { Refusal = problem };
+        }
+
         return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);
     }
 

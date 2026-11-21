@@ -301,7 +301,8 @@ public sealed class EditSweepTests
     /// own origin, extruded and joined; and a sketch on a plane of the plate's end face with its origin at the face's
     /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
     /// 3), and deleting, duplicating and moving a sketch whose constraints hold things to its origin are swept; and Text on
-    /// the plate's front face, engraved. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
+    /// the plate's front face, engraved. The boss's sketch holds a reference to the plate's left top edge (F11b), so a step
+    /// added before it re-points that selector too, and deleting the plate leaves it missing.
     /// The hole's depth is a number at the top, so the plate, the boss drawn on it and its extrusion, a run of three, can
     /// be moved above it, by its head, its middle and its tail: a run with a sketch on a face in its middle.
     /// </summary>
@@ -315,6 +316,9 @@ public sealed class EditSweepTests
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(20, 4))
             .WithArgument("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()")).WithName("boss");
+        // A reference to the plate's left top edge (F11b), a selector of the plate inside the sketch, which every edit
+        // that walks references must reach: held to nothing, so the slot is as it was.
+        boss = Core.Sketching.ModelEdges.Add(boss, Sel.Edges(Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
         var raised = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(3)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(plate))).WithName("raised");
         var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
         var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");

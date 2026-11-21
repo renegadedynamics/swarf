@@ -10,5 +10,8 @@
     <!-- Swarf's own tables (D18 of docs/format-4.md): data, not code, copied into a document as it uses a row. Embedded,
          so the browser has them as the desktop does. -->
     <EmbeddedResource Include="Tables/tables.json" LogicalName="Kerf.Swarf.Core.Tables.tables.json" />
+    <!-- How a sketch keeps its sides (C20): compiled here, and its own text written into exported C# (C9), so the two run
+         the same code. -->
+    <EmbeddedResource Include="Sketching/SketchFollow.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFollow.cs" />
   </ItemGroup>
 </Project>

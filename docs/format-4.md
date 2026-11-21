@@ -1055,7 +1055,7 @@ nothing more of the format than this.
 - **Empty** means no geometry, constraint or dimension: a sketch of Numbers alone is empty too; one of construction
   alone stays the error it was ("no lines, circles or arcs that aren't construction").
 - **"Its id becomes `sketch.drawn`"** was done by F2. **"The solve is built from the nodes"** was S1's.
-- **References to model edges are not built** (F11 stopped short of them, reported): the second bullet above is still
+- **References to model edges are not built** (F11 stopped short of them, reported; *built by F11b, below*): the second bullet above is still
   to do, as a piece of work of its own (F11b in the table) that adds a node kind and changes nothing stored now.
   Nothing F11 did needs to change for them. Until it exists, a sketch on a face is placed from the model's origin
   dropped onto the face, so "a hole 10 mm from the corner" does not stay at the corner when the part grows;
@@ -1065,7 +1065,355 @@ nothing more of the format than this.
   sketch's own origin on its plane, and leaving it gives the maker back the view they had. A starter chosen while a
   sketch is open is drawn into it; one chosen with one flat face picked makes its sketch on that face; **Sketch on
   it** is offered for one flat face only. The model behind it, ghosted or sliced at the plane, is the roadmap's
-  "Drawing in context", as this section says, and isn't done.
+  "Drawing in context", as this section says, and isn't done. *(F11b shows it, ghosted: below.)*
+
+*As built (F11b, 21 November 2026), the references F11 left, with the directing session's decisions after its review:*
+
+- **The name is model edge** (*decided*, D14): the node is `geometry.model-edge`, shown "Model edge", `model-edge edge1`
+  in the drawing, new ones named `edge1`, `edge2`, its codes `swarf.model-edge-…`, and the tool Model edge (N). This
+  section's second bullet called it a reference, but "reference" already means one node's use of another by id, in the
+  code, the file and the messages, and one word means one thing. It lives in a sketch's one block, with `of`, required:
+  a selector of edges written as any selector is (D4 to D6), which must select **exactly one edge** of a shape before
+  the sketch; "no edge chosen yet" is that selector with no rule, the one spelling (no `of`, or a bare node, is refused,
+  saying what is wanted). Its result is a line's, a circle's or an arc's named values, in the sketch's own coordinates.
+- **One model edge is one edge**, as this section says (kept, *decided*): every model edge has one name to hold to
+  (`edge1.start`), and nothing derived from a selection is stored but where the edge was when the sketch was last drawn,
+  which is the drawing's, not the selector's: half of the sketch's snapshot (below), derived data with one writer, never
+  out of step with the drawing beside it. A whole outline, an axis, a vertex or the model's
+  origin would each be a new kind added later, changing nothing stored now; clicking a face makes one node for each
+  edge round its outside.
+- **The snapshot** (*decided* by the directing session after the second review of F11b, replacing the first remedy):
+  **the sketch's stored positions and the places of its model edges are one record, the sketch as it was last drawn,
+  solved against the model as it then was**, and are never written apart. A model edge's place is stored on its own node
+  (a line's `start` and `end`; a circle's `center` and `radius`; an arc's `center`, `start` and `end`; optional, never in
+  the text form), beside the drawn geometry's positions on theirs, as before: the form is unchanged, and per node keeps
+  each model edge's place with the node it belongs to. **What makes it one record is the writer**: one function writes
+  both (`SketchNodes.WithPositions`, from one solve), and **every edit that writes a stored position goes through one
+  function that first brings the whole snapshot up to date** (`SketchCommands.Redrawn`: every model edge's place where
+  the model now puts it and every geometry's position where the sketch solves to against it, then the edit's own
+  change): sketch mode's edits, drags, editing tools, starters and Model edge; the assistants' `sketch_add`,
+  `sketch_dimension`, `sketch_remove`, a drawing given whole and `set` on a sketch's geometry, and their MCP and
+  command-line forms; and the inspector. Under every edit, `Commands.Edit` lays any other edit that wrote a sketch's
+  positions (a node duplicated, pasted, moved or added from the palette) over the snapshot brought up to date (C20). A
+  sketch with no model edge has no snapshot to keep in step, and its edits are as they were. Opening a file writes
+  nothing. Two changes to it (*decided* by the directing session, 21 November 2026):
+  - **A maker is never stuck.** Where the sketch doesn't solve against the model as it now is, edits in sketch mode,
+    the inspector and the tools are not refused: the snapshot becomes what the maker is shown at that moment, the drawing
+    as stored with the model edges where they now are, which is the moment they are editing, and the sketch's own error
+    stays until it solves.
+  - **An edit isn't refused because the sketch itself was just edited.** A model edge's place depends on its selector,
+    the shape that is of and everything that shape depends on, and the sketch's plane, not on the sketch's own nodes: it
+    counts as known, from the last evaluation that finished (`AppState.Settled`), while none of those has changed. So
+    drawing a second circle at once after the first goes through while the model is worked out again.
+
+  **What is still refused**, each saying why where the maker or the assistant sees it (a sketch-mode edit in the bar;
+  any other, the app's message; a tool's, its reply, nothing changed): an edit that writes a position while the model
+  above the sketch is still being worked out after a change there ("the model above the sketch is still being worked
+  out…, so where the sketch's model edges now are isn't known yet… Try again in a moment"; the assistants wait for the
+  model first, so meet it only if the maker changes it during their call); a model edge's stored place typed in the
+  inspector or by `set` ("… is where the edge was when the sketch was last drawn, which Swarf stores with the drawing…:
+  it isn't typed"); a model edge added where there is no shape above the sketch for it to be an edge of; and an edit to
+  a sketch no longer in the graph. A command that refuses says so through `AppState.Refusal`, which the store says and
+  drops, and which an assistant's tool replies with; an add that didn't happen never goes on to act on another node.
+- **A line's ends are named by its direction** (*decided* by the directing session, 21 November 2026, replacing "the
+  end nearer where its start was", which the third review showed failing once an edge moves further than its own
+  length, and tying exactly on any slide longer than the edge): where a model edge's place is stored, its `start` is the
+  end that keeps the line's direction within a quarter turn of its stored direction, so a slide of any length swaps
+  nothing, and a turn of a hair swaps nothing; the geometry's rule (the end with the smaller x in the sketch's own
+  coordinates, or, where the two differ in x by no more than the tolerance, the smaller y) decides only when nothing is
+  stored yet, the moment it is made. Never the way Kerf's edge runs, which an unrelated change upstream (a fillet, a
+  chamfer, a rebate, a step joined) can turn round. An edge can't tell a turn of 30° from one of 150° the other way, so
+  where its direction has turned by more than 45° it warns once, plainly, that it has turned a long way since it was
+  drawn and that its ends may have changed places, and, as its sides are named by that direction too, that anything held
+  to or measured from it may now be at its other end or on its other side (`swarf.model-edge-turned-far`; said so after
+  the fifth review, which turned the plate 120° about its centre with a hole held 10 mm from the left and front edges,
+  no end held, and found it 28 mm off, outside the plate, where the warning had spoken only of what was held to an end),
+  until the sketch is next edited;
+  turned exactly a quarter (the cosine within 10⁻⁹ of nothing), its ends can't be told, the rule decides, and it warns
+  so (`swarf.model-edge-ends-unclear`). Both travel with the sketch; the exported code throws. Arcs keep Kerf's
+  counter-clockwise run about the plane's normal, which is already the geometry's; a circle has no ends. **The limit**
+  (recorded after the review of following, 21 November 2026): turned by more than 135° (between 135° and 225° as named),
+  the direction names the ends the other way round, and the turned-far warning, which fires only between 45° and 135°,
+  says nothing; at a half turn everything stays exactly as drawn. A direction alone can never tell, and a second
+  witness was looked for: Kerf 0.9.0's edge has a way round of its own (its projection runs a line as the edge runs in
+  its face, `IsForward`), which stays put under growth and moves, but it is the way round the face's loop, fixed by the
+  geometry as it now is, not carried with the part (a bar turned 30° and turned 210° give the same; the selector picks
+  the edge now leftmost, which after a long turn is another edge of the bar), and ordinary changes remake it the other
+  way round (6 of the 18 edges tried, under a fillet, a chamfer, a rebate, a step joined and a hole cut). So there is
+  none, and none was invented: only the selector speaks, where it now selects an edge that has moved
+  (`swarf.selection-changed`, which at a half turn of a symmetrical bar it doesn't). Asked of Kerf: an edge's identity
+  carried through an operation (which edge of the input it was made from, and its ends), so that a long turn can be
+  told from a short one.
+- **The sketch follows its model edges step by step, as it follows a drag** (*decided* by the directing session, 21
+  November 2026, replacing "one start, one solve, an honest check": the start corrected kind by kind, `SketchSides.Start`,
+  and the check of signed relations against the snapshot, `SketchSides.Flips`, both gone, as the third review showed by
+  running that correcting kind by kind leaves every kind not yet thought of either silently wrong or needlessly failing).
+  Kerf chooses between a sketch's several answers by where its solve starts, and the solve starts from the stored
+  drawing, which a model edge can have moved far from. So where any model edge with a place stored is now somewhere else
+  (by more than 10⁻³ mm, as places are stored to the thousandth), the sketch isn't solved in one jump
+  (`SketchFollow.Follow`). Each model edge goes from its place in the snapshot to its place now along a straight, steady
+  path (a line: its middle in a straight line, its direction turning the short way, its length evenly; a circle: its
+  centre in a straight line, its radius evenly; an arc: its centre and radius so, each end turning the short way about
+  it), and the sketch is solved at each step; the answer at the last step, where every model edge is exactly where the
+  model puts it, is the sketch. One mechanism for every kind of relation, present and future: nothing is corrected kind
+  by kind. Where nothing has moved, or nothing is stored, there is one solve, exactly as a sketch with no model edge
+  has, with the values as they now are.
+
+  **The values follow with the edges: one change, one path** (*decided* by the directing session after the fifth review
+  of following, 21 November 2026, replacing a first solve with the model edges where the snapshot has them and the
+  values as they now are, which gave ordinary changes no answer: a rib 10 mm in from the left and right edges with
+  `length rib = L − 20`, redundant but agreeing, the plate made 100 long, "had no answer as soon as left and right began
+  to move", where one solve gives (−40, 0) to (40, 0); a point `on front` within its ends at `L − 10` from front.start
+  likewise, where (40, −20) is right). A parameter that moves the edges usually changes values in the sketch too, so they
+  travel together. **At the start every driving dimension has the value the stored drawing gives it**, measured as Kerf
+  measures a driven one (`SketchSolution.Measure`, after one solve of the drawing as stored with its model edges where
+  they were and every dimension driven, which meets the geometry's own constraints, as places are stored to the
+  thousandth): a distance (between two points, from a point or a line's start to a line), a horizontal or vertical
+  distance, a length, a radius or a diameter as a length, never negative; an angle signed, as Kerf signs it, in
+  (−180°, 180°]; an arc's angle in [0°, 360°). The drawing was solved with those values, so the start is an answer
+  already and no first solve can fail. **Each value then goes evenly to its value now as the model edges go to theirs**,
+  step by step with them, an angle the short way round (its value now taken less whole turns, which Kerf counts as the
+  same), exactly its value now at the last step. Every kind is measured; an arc's angle measured as nothing or a whole
+  turn, which can't be given (only an arc gone to nothing), keeps its value now throughout, and so does every value of a
+  drawing that doesn't solve as stored (none that sketch mode writes). A value the maker changed is no side gone across:
+  Kerf holds a driving angle's sense to its value (never its opposite), so the side check leaves driving angles out, and
+  the line at 30° to the front, typed −30° as the plate is made 100 × 80, goes evenly through 0° as the edges go out,
+  and ends from (−40, −30) to (−31.340, −35), where one solve of the sketch at −30° on that plate puts it, with nothing
+  said. Redundant dimensions that agree at both ends agree all the way where each depends evenly on the move (the rib's
+  `L − 20` does); one that doesn't, through a turn, can disagree on the way, and following then has no answer, its
+  error, loud.
+
+  **The step: predict, then solve** (*decided* by the directing session after the review of following, and *changed*
+  after the fifth review, 21 November 2026). Each step's solve starts from a **prediction**, so what follows an edge is
+  already beside it where the solve starts and a step can be long; and **the step rule doesn't depend on the answers
+  being any length apart**. It replaces steps sized by the sketch's smallest length (its smallest driving distance,
+  length or radius, or drawn or model line's length or radius, no less than 0.1 mm), whose first step, with nothing to
+  predict from and started where things were, could move the edges up to a quarter of that: anything whose two answers
+  lay closer together than that step could land on the other, with nothing said (the fifth review's hole of radius 10,
+  20 mm from left.start and 19.99 from left, stored 0.632 mm above the corner, the plate moved 5 mm along y: (−10.01,
+  −15.632), the mirror below the corner, where (−10.01, −14.368) is right; a hole 10 mm from the corner and 9.99 from the
+  edge slid 5 or 300, 0.894 mm off; 5.001 from the corner and 5 from the edge, 0.2 mm off under turns of 30°, −30°, 60°
+  and 89° about four centres and a slide of (1000, 3000)).
+  - **The first step is tiny, in millimetres, however long the way**: no model edge moves in it, and no value changes,
+    by more than 10⁻⁴ mm (an angle, 10⁻⁴°). It starts from the drawing, which is an answer, so it can land on another
+    answer only where one lies within about that. (*Corrected* after the check of the fifth round, 21 November 2026: the
+    smallest step was 2⁻²⁴ of the way whatever its length, so on a way longer than 10⁻⁴ × 2²⁴ mm = 1.68 m the first step
+    moved more than that, and once 2⁻²⁴ of the way passed 0.005 mm, about 84 m, every move failed at once, "jumped",
+    in words that blamed the sketch: the two-edge hole on a plate made 170,000 long, moved 84 m to 1 km, a 500 m plate
+    turned 30°, the 60 mm plate turned about (500,000, 0).) **The smallest step follows the length of the way**: 2⁻²⁴ of
+    it, or less, halved until it moves nothing by more than 10⁻⁴ mm, down to 2⁻⁴⁴ (256 times what a double can tell
+    apart near the end of the way). **The limits left**: on a way longer than 10⁻⁴ × 2⁴⁴ mm, 1,759 km, the first step
+    moves more than 10⁻⁴ mm; past 0.005 × 2⁴⁴ mm, 87,960 km, it moves more than its answer may lie from its prediction,
+    and following fails at once, its error; a move under 10⁻³ mm counts as no move (the stored places' own precision),
+    so the drawing is solved once there, as an unmoved sketch is.
+  - **Each step after it is predicted from the last five answers** (from as many as there are before that): each point
+    of the drawing, and each radius, carried on along the curve through where it was at those steps (Lagrange's, in the
+    step's place along the way, + − × ÷ alone), which carries a turn on nearly as well as a straight move, and a straight
+    move exactly. Measured, the 0.2 mm hole turned 89° about (500, 300): 146 solves predicted from two answers, 80 from
+    three, 52 from four, 49 from five; the two-edge hole on a 500 m plate turned 30°: more than 512 from three, 154 from
+    four, 92 from five, which is why five (the round before used three); a straight move the same from any.
+  - **A step is trusted by how well it was predicted, measured against the step itself**: it is taken where its answer
+    lies within 0.005 mm of its prediction (small in itself) and within a sixteenth of how far the step moved things (the
+    drawing from where it was, or the model edges, whichever moved further); the next step may be twice as long where it
+    lies within an eighth of both (within 10⁻⁹ mm is the solve's own rounding, and counts as exact). **Loose geometry is
+    left out of the judgement** (*decided* by the directing session after the check of the sixth round, 21 November 2026,
+    replacing an allowance read out of Kerf's words, "… only within about 0.001265 mm", and multiplied by the
+    prediction's weights, whose sizes sum to thousands at doubling steps, so that a thousandth of looseness anywhere
+    switched the trust test off for the whole sketch: the 0.2 mm hole beside a loosely placed slot, the plate turned 89°,
+    landed silently on its other answer). The geometry Kerf's `sketching.ambiguous` issues name, by their code and ids
+    (each entity named, and each entity a named constraint is of; never the words), is left out: its distance from its
+    prediction isn't measured, nor its signs watched (a loosely placed semicircle's bulge flickers either side of
+    nothing). What Kerf can only place loosely can't be held to a prediction, and Kerf's own warning already tells the
+    maker it is loose; everything else is judged exactly as strictly as in a sketch with nothing loose (the hole beside
+    the slot turned 30°, 60° and 89° about the plate's centre, slid 5 and 300, lands on its drawn answer, 24 to 45
+    solves). Where the issues name nothing of the maker's, nothing is left out: judged strictly. Where they name all of
+    it, nothing is left to judge: the step is taken, and following says so when it ends, a warning,
+    `swarf.sketch-follow-unchecked`: "e2, bottom, e1 and top couldn't be held to where following predicted them, as Kerf
+    can place the whole sketch only loosely (its own warning says so): which of its answers it came to as the sketch
+    followed its model edges wasn't checked; look at where it landed". Whatever was left out is named, every time any is
+    (*corrected* after the check of the seventh round, where it was said only when all was): beside a well-placed hole,
+    "… couldn't be held to where following predicted them, as Kerf can place them only loosely (its own warning says
+    so): which of their answers they came to … wasn't checked, though the rest of the sketch was; look at where they
+    landed" (the reviewer's slot, semicircular ends whose starts
+    are held vertical over their centres, top and bottom horizontal, no tangents, centres 10 mm in from the left and
+    right edges and level with the origin: edges moved 0.01 mm, 9 solves, where it took 513 and then had no answer; the
+    plate made 30 long, 20; made 20 long, the centres meet at the origin, the top and bottom nothing long and the ends
+    one circle of radius 4, which is what its dimensions say, 20 solves, the same warning). Else, or where the
+    solve fails, or part of the drawing turns over (Kerf reports `sketching.flipped` against the prediction, or one of the
+    signs Kerf keeps for a flip has changed from the step before: an arc's bulge, a corner's turn, a line's run under
+    Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's, Symmetric's side; checked
+    against the step before so that a prediction that had itself gone over can't hide a turn), the step is halved and
+    taken again, down to the smallest step, where continuity decides (below).
+
+  **What is left, said plainly**: two answers less than 0.01 mm apart (`SketchFollow.Distinct`, twice the most a step's
+  answer may lie from its prediction) can't be told apart by following, and nothing says so where they are (asked of
+  Kerf: a solve that says how close the nearest other answer is). Every case above now comes out right with nothing
+  said, in the app and in the export. **The bound: 512 solves**, kept. A straight move or growth takes 18 to 40 whatever
+  its length, up to the limits above (each step twice the last from the tiny first: the two-edge hole moved by (15, −7),
+  20, 1.4 ms in Release; grown tenfold, 24, 1.7 ms; moved 300, 3,000 or 30,000, 24 to 31; 84 m, 32; 1 km, 36, 2.7 ms;
+  made 170,000 long, 32; the sketch of 40 entities grown tenfold, 24, 24 ms; the near-answers hole slid 5, 18, 1.4 ms); a
+  turn more (the two-edge hole turned 89° about (500, 300), 49, 4.6 ms; turned 30° about (500,000, 0), 38; on a 500 m
+  plate turned 30°, 92, 8.3 ms, the path's bend tight against 0.005 mm over hundreds of metres); passing through a turn
+  over, each halving to the smallest step a solve and each doubling back another, about 70 to 90 (the rib run the other
+  way, 86, the most an ordinary case needs; the arc whose end passes its start, 91; a fold, where two answers meet and
+  end, 117 before it has no answer). So 512 is reached only where the answers keep turning away from their predictions;
+  of the cases found, only a sketch whose loose geometry turned the trust test against itself did (the reviewer's slot,
+  every step halved and none doubled, before loose geometry was left out), and it bounds the time a sketch can take (a
+  few hundred solves, well under a second). All of
+  it is + − × ÷ and √ on the numbers in a fixed order (a direction turning is two unit directions mixed and made unit
+  again, never a sine or cosine, which may differ in their last bits between machines; a value's start is Kerf's own
+  measure, which is the same everywhere): the same file gives the same answer on every machine and in the export.
+
+  **Loud.** A signed relation whose side differs from the step before is said (`swarf.sketch-side-changed`): Kerf keeps
+  a driving one's side, so this is a measurement whose thing went across what it is measured from. What it checks: a
+  point's distance from a line, a horizontal or vertical distance, a driven angle's sense, a line's tangency to a circle
+  (the centre's side of the line), and two circles' tangency (outside each other, or one inside the other, and which);
+  driving or driven ("hole is now on the other side of left from where it was drawn: one went across the other as the
+  sketch followed its model edges"; "hole is now on the other side of the origin (to its right, where it was drawn to
+  its left): …"; "ti is now round rim, where it was drawn inside it: the two came to the same size as the sketch followed
+  its model edges, so ti can no longer be inside rim as drawn"). It warns; it corrects nothing. **It is a net only for
+  the relations it lists**: it has no sign for which of a distance between two points' two answers is meant, nor for
+  which of its two crossings a point `on` a circle takes, so there following alone chooses, within the 0.01 mm above.
+  **What merges, and what each does** (the review asked): a circle tangent inside another whose radius passes its own
+  goes on round it, said as above, and so does one drawn round another that becomes the smaller; a circle tangent outside
+  another can't come to be inside it, as that needs a radius through nothing (Kerf keeps radii above nothing), and nor
+  can a circle's centre cross a line it is tangent to but by its radius passing through nothing, which is said as a side
+  changed (a ring about a boss tangent to an edge the boss moves across); a point held `on` an arc or a line, without
+  "within its ends", goes on round the arc's circle or along the line past its end, which is what `on` means; with it,
+  Kerf's solve fails once the point is past the end, and following stops, the sketch's error.
+
+  **Continuity decides whether there is an answer; a sign decides whether to say something** (*decided* by the
+  directing session after the fifth review, 21 November 2026, replacing "a part that still turns over at the smallest
+  step can't be the way round it was drawn, so as drawn it doesn't fit there", the sketch's error, which made errors of
+  sketches with one answer all the way: an arc about a fixed centre (0, 0), radius 10, its start held level with the
+  centre at (10, 0), its end `on` a model line y = k with k going from 5 to −5, the answer (−√(100 − k²), k) throughout,
+  the sweep passing a half turn; two lines with far ends fixed at (±20, 0), their joint `on` that line and level with the
+  origin). At the smallest step an answer within 0.005 mm of its prediction is on an unbroken path, and is taken (a step
+  so small moves things so little that an answer that near is the one followed, though where the path bends sharply, as
+  a ring's radius held to an edge its centre crosses does as it passes nothing, it isn't near as a part of the step).
+  Where a sign Kerf keeps for a flip turned over in such a step, **the sketch warns** (`swarf.sketch-follow-flipped`,
+  now a warning), once following ends, naming what turned over and how it now lies, in the sketch's own order: "rib now
+  runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length
+  went through nothing as the sketch followed its model edges" (the rib held 10 mm in from two edges, the plate made 15
+  long); "The corner where a and b meet, at (0, -5), now turns the other way from how it was drawn: the two went through
+  a straight line as the sketch followed its model edges" (the two lines). **Which signs warn**: each of these, when it
+  turns, as what it watches is reversed and what is held to it may then not be where it was meant: a line's run under Horizontal or
+  Vertical (its length went through nothing), Parallel's, Collinear's and Perpendicular's (one line went through nothing
+  long), a corner's turn (the two lines went through straight), an end-point tangency's (the curve now leaves to the
+  other side), Symmetric's (the two points met on the line). **An arc's bulge turns two ways, told apart by the sweep on
+  each side** (*corrected* after the check of the fifth round, where every arc's turn was silent): where its sweep passes
+  a half turn (its start and end on opposite sides of its centre as it turns) it says nothing, as the arc is the same
+  arc, its centre, radius and ends where they are held, only longer, and nothing in it runs the other way, so the arc
+  above follows to (−8.660, −5) with nothing said; where its end passes over its start (its sweep through nothing or a
+  whole turn, start and end on the same side), it warns, as a line going through no length does: "a now sweeps 36.87°,
+  where it was drawn sweeping 330°: its end went past its start, its sweep through a whole turn, as the sketch followed
+  its model edges" (the arc about (0, 0) whose end is on y = k, k from −5 to 6, which Kerf's one-shot solve calls
+  flipped too; once passed and passed back, nothing). **A solve that fails at the smallest step because part of the
+  drawing collapses there** (Kerf's `sketching.degenerate`: a line through no length, an arc's end over its start) is an
+  instant the path may pass through: it is stepped over, each try twice as far on, up to 2¹⁶ smallest steps, and the
+  first that solves within 0.005 mm of its prediction is taken. **That is what decides** whether such a pass is an error
+  or a result: never where the steps happen to land (the same arc closed by a chord, its end 15 mm from the front
+  edge, the plate's width 40 made 22 to 29, was an error at 22, 28 and 29, "collapsed: 'a' is an arc whose start and end
+  meet", and a silent sliver at 24 to 27; now it follows at every width, and warns); a collapse at the end of the way,
+  or one the far side of which isn't near its prediction, has no answer, the error. A sign that turned and turned back
+  says nothing. **Kerf's own flip is never dropped** because another sign also turned: where Kerf reports a flip of
+  geometry none of these signs explains, it warns too, with Kerf's words as the detail. **A sign that turns because the
+  maker typed a driving value's sign is not following's news** (*added*): a corner between two lines whose driving angle
+  passes 0° or a half turn on its way from what the drawing gives it to what is typed (a horizontal line, another joined
+  at its end, `angle a b` typed from 30° to −30°, an edge moved 0.01 mm) says nothing, as a driving angle's own sense
+  isn't side-checked. **Every pass through nothing is said, whether or not a sign watches it** (*decided* by the
+  directing session after the check of the sixth round, 21 November 2026: a rib held only by its ends' distances from
+  the edges, the plate made 15 long, ran the other way silently, where with `horizontal rib` it warned). Following notes,
+  at every step taken, what went through nothing: a line whose length was least at a step, its run (end less start)
+  taken along the curve through that step and the two about it and looked at in 64 places between, coming within a
+  hundredth of its length either side, or 10⁻³ mm, of nothing (*corrected* after the check of the seventh round: it
+  was a line whose direction turned more than 150° between two steps, which said "went through no length" of a slanted
+  rib that only swung round, its length never under 1 mm, and nothing at other sizes, by where the steps fell); an arc
+  whose start, from its centre, now lies against where it lay (the centre passed it); a circle's or an arc's radius that
+  fell and rose again, its least within a step's change of nothing or under 10⁻³ mm (Kerf keeps a radius a hair above
+  nothing); and whatever Kerf's `sketching.degenerate` names in a collapse stepped over. Each is said once when following ends, as it came out, in words for its kind
+  (`swarf.sketch-follow-flipped`): "rib went through no length as the sketch followed its model edges, and now runs the
+  other way, from (2.5, -10) to (-2.5, -10)"; "a closed to nothing as the sketch followed its model edges and has
+  opened again, the other way round: it now runs from (-10, 0) to (-20, 10) about (-20, 0)"; "c's radius went through
+  nothing as the sketch followed its model edges: it is now 10 about (-20, 0)". Where a sign's own warning already says
+  the same of the same thing (a line's run under Horizontal, Vertical, Parallel, Collinear or Perpendicular; an arc's end
+  past its start; a tangency's side gone across), it isn't said twice. The arc closed by a chord, its end 15 mm from the
+  front edge, now warns twice, as two things went through nothing: the arc's end past its start, and the chord, whose
+  ends passed each other with them. **A line that has turned round is said, judged against the drawing** (*decided* after
+  the check of the seventh round): one that now runs more than a quarter turn from how it was drawn (its direction then
+  and now against each other) and didn't go through no length warns, "rib has turned round as the sketch followed its
+  model edges, and now runs from (2.5, -10) to (-2.5, -9)" (the slanted rib, 10 mm from the left and right edges and 10
+  and 11 from the front, at every size from ±9.9 to ±1 alike), but not where a sign's own warning already says it runs
+  the other way, nor where it is held, by a constraint naming both, to a model edge that is a line and has itself turned
+  more than 45°, whose own warning (`swarf.model-edge-turned-far`) already says everything held to it may be the other
+  way round. An arm 3 mm long about a fixed end, an edge it is held to passing close by, says nothing where it ends less
+  than a quarter turn from drawn, and that it turned round where more. The earlier loud cases stay loud: the rectangle held 5 mm from two edges with the plate made 6 long warns six
+  times (b and t run the other way; each of its corners turns); the rib between two boxes, one moved past the other,
+  runs the other way, said; the fixed hole an edge passes, its side changed, said.
+
+  **Following that isn't finished has no answer** (*decided* by the directing session, 21 November 2026, replacing "the
+  rest of the way is solved in one go, and said", which put a hole 10 mm right of an edge 10 mm left of it, outside the
+  plate, and whose advice, to edit the sketch, stored that as right): a solve that still fails at the smallest step, an
+  answer there further than 0.005 mm from its prediction (a broken path), the bound reached, or a model edge now another
+  shape than stored, ends following, and the sketch's result is **its error**, saying how far it got in words that are
+  true, what it was following and, where Kerf's solve stopped, what Kerf names, with Kerf's words the detail: "The
+  sketch couldn't follow its model edges to where they now are: it had no answer as soon as left began to move"
+  (`swarf.sketch-not-followed`, said so only where the very first smallest step failed: the review's hole fixed and held
+  10 mm from an edge that moves); "… it had no answer when bleft had gone 10 mm of the 10 mm it has moved" (the rib
+  between two boxes made nothing long at the end); "… it would take more than 16 solves to follow left there, and it
+  stopped when left had gone 2.344 mm of the 300 mm it has moved" (a hole 10 mm from an edge moved 300, given 16); and the broken path (`swarf.sketch-follow-jumped`, "…
+  when left had gone a mm of the b mm it has moved, hole was c mm from where following predicted, at a step as small as
+  it makes, so whether that is still the answer it was following can't be told": only what is known; it was reached only
+  through the old first solve, a value failing at the start by a hair, with words that weren't true, "two answers that
+  meet, or the one followed ends"; after the fifth round every move longer than about 84 m reached it at once, as its
+  smallest step was a fixed part of the way, which the smallest step that follows the length of the way ends; now no
+  case found reaches it, as where two answers meet and end, at a fold, the solve fails first, and it is kept as the
+  net). **The sketch's own error is its own**: where there is no answer before anything has moved (the drawing doesn't
+  solve as stored: a line both horizontal and vertical), or following fails and the sketch has no answer where its
+  edges now are either for a reason of its own (solved in one go, Kerf's error names no model edge that moved: a hole
+  fixed and held from the left edge, its distance typed from 10 to 12, while only the front edge moves), the result is
+  Kerf's error, the sketch's own, not "couldn't follow" (*corrected* after the check of the fifth round, which found
+  those blamed on following, "no answer when front had gone 0 mm of the 3 mm"). **What to do**: "Open the sketch and
+  draw, add or delete something, or type a value: that edit solves it afresh, in one go, against the model as it now
+  is, and stores it so. Then look at where everything landed …", which works where nothing is wrong with the drawing
+  too (the old "put right what can't be where it is held" gave the maker nothing to put right there), and names only
+  what works there (the round before offered a drag, which such a sketch refuses; the refused drag's words now point the
+  same way: "Draw, add or delete something, or type a value: that edit solves it afresh against the model as it now is,
+  and where it then solves it can be dragged"). The failure carries, to be shown in sketch mode
+  as failed, the drawing as stored solved in one go with its model edges where they now are (or Kerf's failure of that),
+  which is what an edit then stores; it is never the result. **Never stuck stays**: an edit to such a sketch goes
+  through, the snapshot becoming the drawing as stored with the model edges where they now are; that edit is the moment
+  the sketch is solved afresh, in one go, from a drawing made against another model, so **that edit says so, once**, in
+  its message (`Told.Afresh`; "holes has been solved afresh against the model as it now is, in one go, from a drawing
+  made against the model as it was: its model edges had moved since it was last drawn, and it couldn't follow them
+  there. What is held to a model edge may have landed on another side of it: look."). A press in such a sketch can't
+  drag (Kerf drags from an answer): it is a grab that moves nothing, and letting it go having moved says why and what to
+  do. **One follow for one change**: the evaluation, the view's solve (`SketchMarks`) and an edit's snapshot don't each
+  follow the same sketch again: `SketchInput` keeps the last few follows, keyed by the whole of what following is given
+  (the sketch as built, compared by Kerf's records' equality, every number to the bit, and every model edge's stored
+  place), so a kept answer can't be stale; the values' starts are measured on the drawing, which the key holds, so it
+  needs nothing more. *Known, and Kerf's:* a point held on a line by a distance of zero has no side of it; given 5 mm
+  later, Kerf starts it on the line and takes either side (a point drawn on the left edge with `distance p left = 0`,
+  then 5 mm, lands outside the plate at (−35, 0)). That is Kerf's behaviour in any sketch, not this feature's, and is
+  asked of Kerf. *Known, and every sketch's:* a profile that crosses itself or turns inside out as it follows (a U-shaped
+  profile whose notch's tip passes through its base; a tangent slot turned inside out) gives odd faces with nothing said,
+  or with only warnings, as a one-shot solve of it does too: that is a check every sketch needs, not this feature's. A
+  line Kerf leaves about 10⁻⁵ mm long without calling it a collapse is said only by Kerf's own warnings.
+- **The projection** is Kerf's `Project` of the edge brought into the sketch's own coordinates by Swarf's frame
+  (`Plane.ToLocalCoords`; on XY written in, the edge as it is), its numbers given to the solve as reference geometry
+  (`Reference`), a line's ends named as the bullet above says, by the same code (`SketchFollow.Ends`). The C# export does
+  the same at run time, and follows the model edges as the app does, by the same code, at any values of the graph's
+  parameters, throwing where the app gives an error or warns of following (C9). Kerf 0.9.0 sufficed: nothing was needed
+  of Kerf, though following fixed geometry step by step could be Kerf's own. An ellipse, an edge seen end-on and a circle seen edge-on are refused, each saying
+  what works, as is any other number of edges than one. **Where something in the sketch is held to it**, that is its
+  error and the sketch's, naming what is held; **where nothing is**, a warning on it, and the sketch is worked out
+  without it (*decided*); a snapshot written while it is so stores no place for it. A changed selection is said once, at the model edge, and travels with the sketch and what is
+  made from it (C24's addition).
+- **The model behind the sketch, and Model edge (N)**, sketch mode's part of "Drawing in context" that model edges
+  need, are built (C20's F11b notes): the model ghosted behind the sketch and drawn under it, see-through rather than
+  cut at the plane, with a switch to hide it, and a tool that makes it solid to click an edge or a face of. A click with a
+  drawing tool near an edge of the model that isn't a model edge makes none.
+- The file is draft 13; nothing stored before changes (C13).
 
 **Touches.** `BuiltIn.Sketch.cs`, `Sketching/SketchNodes.cs`, `Drawing.cs`, `Starters.cs`, `ConstrainedSketches.cs`,
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
@@ -1220,6 +1568,7 @@ says.
 | "The node above" (an input); `TakesAbove` | the node's name; `Lead` | D1 |
 | Selector (used for both) | **Selector**: the rule with its shape, as stored. **Selection**: the edges or faces it gives | D4 |
 | Fingerprint (shown to the maker) | "what it selected when made" | `expect` in the file |
+| A sketch's Reference (`geometry.reference`, F11b's first draft) | **Model edge**, `geometry.model-edge`, `model-edge edge1`, the Model edge tool (N), `swarf.model-edge-…` | "Reference" means only one node's use of another by id (the directing session, F11b's review, before the format froze) |
 
 **Kept on purpose:** Graph and Node (D20), Regions, Tool, Result, Group. Kerf's spelling `center` stays in the names
 a path reaches (`circle1.center`), since they are the export's; what a maker reads is British.
@@ -1606,7 +1955,7 @@ rebases; anything not named there waits.
 | F7 | **Rules and remembering**: the steps of, chain and near; `expect` by element (`elements` and the shape's box, `shape`, beside F5's `count`, `types` and `frame`; `box` only beyond 64), checked against the shape as it is now; **a function's reference case**, settled before F13 freezes the format (D6: the defaults where every input has one, else the first call in reading order; F5 pays a body's selector the other way round, from the first call, or the defaults where nothing calls it, `Tree.PreviewCall`'s choice, and what that leaves is loud); **a step's axis taken from a node** (an argument in the file since F5, refused until now); the old selection's marks; suggestions in place of defaults | D5 (three steps, an axis from a node), D6, D7 | Viewer | `Selection/*.cs`, `Fingerprint.cs`, `Commands.DefaultArgument`, `Shown.cs`, the selector editor and wizard | F5, F6 | F10 (F7 owns `Selection/`, F10 the operations) | L |
 | F10 | **Operations**: `OutputFollows`; Extrude, Move, Join, Cut, Intersect and Offset merged; primitives' Origin and diameters; the empty intersection | D12, D13 | Core | `BuiltIn.cs` (primitives, Booleans, Extrude, Move), `BuiltIn.Sketch.cs`, `BuiltIn.Program.cs`, `Flow.ShapeOf`, the export's typing | F5, F9 | F7 | L |
 | F11 | **What a Sketch takes**: `plane`, references, `origin`, empty; sketch mode on the sketch's plane. **The name `origin` must be settled here:** the primitives' `origin` (Base, Centre) is where a solid sits, and a sketch's `origin` will be a point; F10's reviewer noted the one word would then name two ideas (D14), and the owner left the primitives' as it is until this pull request decides. *As built:* the primitives' choice is Align (D13); Text's `plane` too (D12); references to model edges were left for a pull request of their own, before F13 (D11's as built) | D11 | Sketching | `Sketching/*.cs`, `BuiltIn.Sketch.cs` (the Sketch operation), `SketchMode` partials, `Starters.cs` | S1, F10 (which owns `BuiltIn.Sketch.cs` until it merges) | F12 | L |
-| F11b | **References to the model's edges**: `geometry.reference` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. Until it is done, a sketch on a face is placed from the model's origin dropped onto the face, so a hole dimensioned from a corner doesn't follow the corner when the part grows (`plane.of-face` at the face's centre meanwhile; the guide says so) | D11 (references) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind), `SketchNodes`, the export, a kept file under `problems/` | F11 | F12 | M |
+| F11b | **Model edges**: `geometry.model-edge` in a sketch, `of` a selector of one model edge with `expect`, projected onto the sketch's plane by Kerf.Sketching as fixed reference geometry, loud when the edge goes. A node kind added; nothing stored now changes. *As built:* draft 13; renamed from "reference" before the format froze (D14); a line's ends named by its direction; the drawing and its model edges stored as one snapshot through one writer, a maker never stuck; the sketch following its model edges step by step, as it follows a drag, the export the same at any values; with it the model behind the sketch in sketch mode and the Model edge tool (D11's as built) | D11 (model edges) | Sketching | `Sketching/*.cs` (`SketchInput`, a kind, `SketchFollow`), `SketchNodes`, the export, kept files under `problems/` | F11 | F12 | M |
 | F12 | **Holes, tables and driven choices**: Choice nodes and choices by reference; Hole's `at`, `target` and `size`; the document's tables, the app's and the maker's; export settings | D15 (driven), D18 | Shell | `BuiltIn.Holes.cs`, `Holes.cs`, `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs` (tables), `Evaluator.cs:592`, a data file, `ShapeExport.cs`, the export dialogue | F10 | F11 | L |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M |

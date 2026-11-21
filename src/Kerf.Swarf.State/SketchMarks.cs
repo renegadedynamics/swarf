@@ -40,6 +40,10 @@ public enum SketchMark
 
     /// <summary>A preview in sketch mode: what a click will make.</summary>
     Preview,
+
+    /// <summary>A model edge (F11b): an edge of the model seen on the sketch's plane, held where the model puts it, not the
+    /// maker's own geometry, and not part of the faces.</summary>
+    ModelEdge,
 }
 
 /// <summary>A stroke of the sketch, in the sketch's coordinates (XY, millimetres).</summary>
@@ -80,6 +84,9 @@ public sealed record SketchView(
 
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
+
+    /// <summary>Whether the solve failed, so <see cref="Solution"/> is only where it stopped.</summary>
+    public bool Failed { get; init; }
 
     /// <summary>The view of a node, if it's a sketch whose drawing can be read and built. Worked out once for each graph,
     /// its results, the node and what's selected: sketch mode asks for it as the pointer moves (the preview, what a click
@@ -127,18 +134,21 @@ public sealed record SketchView(
     {
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
-        if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
+        // Each model edge where the evaluation put it (F11b): its node's result, as the solve was given it.
+        if (SketchInput.Of(node, SketchText.Writer(s.Graph), id => s.Results.GetValueOrDefault(id)).Input is not { } input ||
             SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
         }
 
-        if (input.Build(SketchText.Values(s, node)) is not ({ } sketch, null))
+        // As the evaluator solves it (SketchInput.Solve): from the drawing as stored, following its model edges from where
+        // they were when it was last drawn to where the evaluation put them, step by step; the very follow the evaluation
+        // made, where it made one (SketchInput keeps it, keyed by all it depends on), not a second.
+        if (input.Solve(SketchText.Values(s, node)) is not { Sketch: { } sketch, Refused: null, Solved: { } solved } solving)
         {
             return null;
         }
 
-        var solved = sketch.Solve();
         var failed = !solved.TryGetValue(out var solution);
         if (failed && !solved.TryGetInvalid(out solution))
         {
@@ -147,7 +157,10 @@ public sealed record SketchView(
 
         // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing };
+        // Following that couldn't be finished is said in its own words: what is shown is the drawing as stored solved in one go
+        // with its model edges where they now are (what an edit stores now), drawn as failed, never as the sketch's answer.
+        var error = !failed ? null : solving.Unfinished is { } unfinished ? $"{unfinished.Message} {unfinished.Try}" : Said(solved);
+        return Make(drawing, sketch, solution!, failed, error, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
@@ -170,6 +183,8 @@ public sealed record SketchView(
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        // The sketch's model edges (F11b), drawn as what they are: not the maker's own, never free.
+        var referred = drawing.Lines.Where(l => l.Kind == ModelEdges.Kind).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
         var points = solution.Entities.SelectMany(e => e switch
@@ -188,6 +203,7 @@ public sealed record SketchView(
             selected.Contains(entity) && !showingFree ? SketchMark.Selected
             : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
+            : referred.Contains(entity) ? SketchMark.ModelEdge
             : construction.Contains(entity) ? SketchMark.Construction
             : free.ContainsKey(entity) ? SketchMark.Free
             : SketchMark.Fixed;
@@ -441,6 +457,7 @@ public sealed record SketchView(
 
         var entities = solution.Entities.Select(e => new SketchEntityState(e.Id, e switch
         {
+            _ when referred.Contains(e.Id) => ModelEdges.Kind,
             SketchLine => "line",
             SketchCircle => "circle",
             SketchArc => "arc",

@@ -94,6 +94,11 @@ public sealed record FrameState(
     /// <summary>Items drawn translucent in a tint (not picked), such as a Boolean's tool.</summary>
     public IReadOnlyDictionary<string, Vector3> Ghosts { get; init; } = new Dictionary<string, Vector3>();
 
+    /// <summary>Items drawn under everything else (the model behind a sketch): drawn first, solid or ghosted, with the
+    /// surroundings; then the depth is cleared, so the other items and the marks are always drawn over them, never sharing
+    /// a depth with them (no veil, no speckle, nothing hidden by a face it lies on, whichever side it is seen from).</summary>
+    public IReadOnlySet<string> Underlay { get; init; } = new HashSet<string>();
+
     /// <summary>Faces not drawn (peeled), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 
@@ -744,8 +749,114 @@ public sealed class Renderer
         var view = s.Camera.View();
         var mvp = view * s.Camera.Projection((float)s.Width / s.Height, s.Scene.Bounds);
         var clip = ClipsOf(s.Sections);
-        var visible = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        var shown = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        // The model behind what the host draws on (a sketch's): drawn first, with the surroundings, then the depth cleared,
+        // so nothing after it can be hidden by it or fight it for a depth.
+        var under = shown.Where(g => s.Underlay.Contains(g.Item.Id)).ToList();
+        var visible = s.Underlay.Count == 0 ? shown : shown.Where(g => !s.Underlay.Contains(g.Item.Id)).ToList();
+        var underSolid = under.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
+        if (under.Count > 0)
+        {
+            DrawModel(s, underSolid, mvp, clip);
+            DrawSurroundings(s, view, mvp);
+            DrawGhosts(s, under, mvp, view, clip);
+            _gl.Clear(Gl.DepthBufferBit);
+        }
+
         var solid = visible.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
+        DrawModel(s, solid, mvp, clip);
+        // What is hovered and highlighted is drawn over both, the model behind included, so it can be picked on.
+        solid = under.Count == 0 ? solid : [.. underSolid, .. solid];
+
+        UpdateOverlay(s, solid);
+        if (_overlayLineCount > 0)
+        {
+            ThickProgram(s, mvp, Matrix4x4.Identity, 3, Vector3.One, clip);
+            _gl.BindVertexArray(_overlayLines);
+            _gl.DrawArrays(Gl.Triangles, 0, _overlayLineCount);
+        }
+
+        // The host's marks, a run for each weight and dash, as each is drawn in its own (C16: never colour alone).
+        if (_markLines != 0)
+        {
+            _gl.BindVertexArray(_markLines);
+            foreach (var (width, dash, first, count) in _markRuns)
+            {
+                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
+                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
+                _gl.DrawArrays(Gl.Triangles, first, count);
+            }
+
+            _gl.Uniform1f(_uThickDashed, 0);
+        }
+
+        if (_overlayPointCount > 0)
+        {
+            _gl.UseProgram(_point);
+            _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
+            _gl.Uniform1f(_uPointSize, (float)(9 * s.Scale));
+            SetClips(_uPointClip, clip);
+            _gl.BindVertexArray(_overlayPoints);
+            _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
+        }
+
+        if (s.Problems is { } problems)
+        {
+            DrawProblems(s, problems, solid, mvp, view, clip);
+        }
+
+        if (under.Count == 0)
+        {
+            DrawSurroundings(s, view, mvp);
+        }
+
+        DrawGhosts(s, visible, mvp, view, clip);
+        if (s.Measures is { } measures)
+        {
+            DrawMeasures(s, measures, mvp);
+        }
+        else
+        {
+            FreeMeasureGeometry(); // the last marks have gone: their lines go with them, as their labels' textures do
+        }
+
+        if (s.Pivot is { } pivot)
+        {
+            // A constant size on screen (20 px each way), drawn over everything.
+            var size = PixelSize(s, pivot) * (float)(20 * s.Scale);
+            var model = Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(pivot);
+            _gl.Disable(Gl.DepthTest);
+            ThickProgram(s, model * mvp, model, 2, c.Pivot, NoClips);
+            _gl.BindVertexArray(_marker);
+            _gl.DrawArrays(Gl.Triangles, 0, 18);
+            _gl.Enable(Gl.DepthTest);
+        }
+
+        foreach (var handle in s.Handles)
+        {
+            // The section handle's shaft: from the plane's centre along its normal, over everything.
+            var d = handle.To - handle.From;
+            var model = Basis(d) * Matrix4x4.CreateTranslation(handle.From);
+            _gl.Disable(Gl.DepthTest);
+            ThickProgram(s, model * mvp, model, 2, handle.Active ? c.Hover : c.Accent, NoClips);
+            _gl.BindVertexArray(_shaft);
+            _gl.DrawArrays(Gl.Triangles, 0, 6);
+            _gl.Enable(Gl.DepthTest);
+        }
+
+        DrawCube(s, view);
+        DrawOverlays(s);
+        _gl.BindVertexArray(0);
+        _labelTextures.Sweep();
+        _problemTextures.Sweep();
+        _measureTextures.Sweep();
+    }
+
+    /// <summary>Solid items' faces, their sections' caps, and their edges (hidden ones dashed, if asked).</summary>
+    private void DrawModel(FrameState s, List<GpuItem> solid, Matrix4x4 mvp, Vector4[] clip)
+    {
+        var c = s.Colours;
+        var view = s.Camera.View();
 
         // Faces, pushed back a little so the edges drawn over them win the depth test; then the hovered and highlighted
         // faces drawn again over themselves (the same triangles give the same depths) in their colours.
@@ -801,85 +912,6 @@ public sealed class Renderer
             _gl.DepthMask(true);
             _gl.DepthFunc(Gl.LessOrEqual);
         }
-
-        UpdateOverlay(s, solid);
-        if (_overlayLineCount > 0)
-        {
-            ThickProgram(s, mvp, Matrix4x4.Identity, 3, Vector3.One, clip);
-            _gl.BindVertexArray(_overlayLines);
-            _gl.DrawArrays(Gl.Triangles, 0, _overlayLineCount);
-        }
-
-        // The host's marks, a run for each weight and dash, as each is drawn in its own (C16: never colour alone).
-        if (_markLines != 0)
-        {
-            _gl.BindVertexArray(_markLines);
-            foreach (var (width, dash, first, count) in _markRuns)
-            {
-                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
-                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
-                _gl.DrawArrays(Gl.Triangles, first, count);
-            }
-
-            _gl.Uniform1f(_uThickDashed, 0);
-        }
-
-        if (_overlayPointCount > 0)
-        {
-            _gl.UseProgram(_point);
-            _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
-            _gl.Uniform1f(_uPointSize, (float)(9 * s.Scale));
-            SetClips(_uPointClip, clip);
-            _gl.BindVertexArray(_overlayPoints);
-            _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
-        }
-
-        if (s.Problems is { } problems)
-        {
-            DrawProblems(s, problems, solid, mvp, view, clip);
-        }
-
-        DrawSurroundings(s, view, mvp);
-        DrawGhosts(s, visible, mvp, view, clip);
-        if (s.Measures is { } measures)
-        {
-            DrawMeasures(s, measures, mvp);
-        }
-        else
-        {
-            FreeMeasureGeometry(); // the last marks have gone: their lines go with them, as their labels' textures do
-        }
-
-        if (s.Pivot is { } pivot)
-        {
-            // A constant size on screen (20 px each way), drawn over everything.
-            var size = PixelSize(s, pivot) * (float)(20 * s.Scale);
-            var model = Matrix4x4.CreateScale(size) * Matrix4x4.CreateTranslation(pivot);
-            _gl.Disable(Gl.DepthTest);
-            ThickProgram(s, model * mvp, model, 2, c.Pivot, NoClips);
-            _gl.BindVertexArray(_marker);
-            _gl.DrawArrays(Gl.Triangles, 0, 18);
-            _gl.Enable(Gl.DepthTest);
-        }
-
-        foreach (var handle in s.Handles)
-        {
-            // The section handle's shaft: from the plane's centre along its normal, over everything.
-            var d = handle.To - handle.From;
-            var model = Basis(d) * Matrix4x4.CreateTranslation(handle.From);
-            _gl.Disable(Gl.DepthTest);
-            ThickProgram(s, model * mvp, model, 2, handle.Active ? c.Hover : c.Accent, NoClips);
-            _gl.BindVertexArray(_shaft);
-            _gl.DrawArrays(Gl.Triangles, 0, 6);
-            _gl.Enable(Gl.DepthTest);
-        }
-
-        DrawCube(s, view);
-        DrawOverlays(s);
-        _gl.BindVertexArray(0);
-        _labelTextures.Sweep();
-        _problemTextures.Sweep();
-        _measureTextures.Sweep();
     }
 
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>

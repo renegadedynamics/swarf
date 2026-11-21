@@ -493,12 +493,13 @@ public sealed class ProblemsPanel : UserControl
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
-                Children = { Icons.Create(open ? Icons.ChevronDown : Icons.ChevronRight, 12, Tokens.Muted), Ui.Text(Problems.WaitingText(problem.Waiting.Count), Tokens.TextSmall, Tokens.Muted) },
+                Children = { Icons.Create(open ? Icons.ChevronDown : Icons.ChevronRight, 12, Tokens.Muted), Ui.Text(Problems.WaitingText(problem), Tokens.TextSmall, Tokens.Muted) },
             },
             Padding = new Thickness(2), Margin = new Thickness(26, 0, 0, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Classes = { "flat" }, Name = $"ProblemWaiting.{index}",
         };
-        ToolTip.SetTip(fold, "The nodes not run, or failed only because of it: fixing it runs them again");
+        ToolTip.SetTip(fold, problem.Kind == ProblemKind.Error ? "The nodes not run, or failed only because of it: fixing it runs them again"
+            : "The nodes made with it, which carry this warning: what they make may be wrong too");
         fold.Tag = problem.Node;
         fold.Click += (_, _) =>
         {

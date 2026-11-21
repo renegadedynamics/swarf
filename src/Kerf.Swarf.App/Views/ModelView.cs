@@ -52,6 +52,7 @@ public sealed partial class ModelView : UserControl
     private readonly Border _sketchBar;
     private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
     private readonly ToggleButton _construction;
+    private readonly ToggleButton _modelBehind;
     private readonly TextBlock _sketchHint;
     private readonly Control _sketchSaidIcon;
     private readonly Button _free;
@@ -81,6 +82,11 @@ public sealed partial class ModelView : UserControl
         }
 
         _dragTo = null;
+        if (grab.Refused is not null)
+        {
+            return; // nothing moves: letting go says why
+        }
+
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
@@ -262,6 +268,10 @@ public sealed partial class ModelView : UserControl
         _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces");
         _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
         tools.Children.Add(_construction);
+        // The model behind the sketch (F11b), ghosted, to see and to pick edges of: shown unless hidden here.
+        _modelBehind = Toggle("SketchModelBehind", "Model", "Show the model behind the sketch, ghosted: the solid it is drawn on and those its model edges are of");
+        _modelBehind.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true })));
+        tools.Children.Add(_modelBehind);
         var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
         finish.Name = "SketchFinish";
         _sketchHint = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
@@ -341,6 +351,27 @@ public sealed partial class ModelView : UserControl
         // (ViewMeasures). Sketch mode and choosing never overlap: each ends the other on entering.
         Session.Picked += (pick, modifiers) =>
         {
+            // Sketch mode's Model edge (F11b): an edge of the model behind the sketch, or a face for each edge round its
+            // outside. Through the sketch's own faces, which lie on the face it is drawn on and may be nearer the eye: the
+            // nearest hit on the model behind is taken, an edge before a face; and a click on nothing of it says what to click.
+            if (_store.State.Sketching is { Tool: SketchTool.ModelEdge })
+            {
+                ShownItem? Behind(Hit h) => _shown?.Others.FirstOrDefault(o => o.Id == h.Element.Item && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal));
+                var hits = (pick.Top is { } top ? [top, .. pick.Stack] : pick.Stack).Where(h => Behind(h) is not null).ToList();
+                var chosen = pick.Top is { } first && Behind(first) is not null ? first
+                    : hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Edge && h.Value.Offset <= 1) ?? hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Face);
+                if (chosen is { } hit && Behind(hit) is { Node: { } of } item)
+                {
+                    _store.Dispatch(s => SketchCommands.PickModelEdge(s, of, item.Shape, hit.Element.Kind, hit.Element.Index));
+                }
+                else
+                {
+                    _store.Dispatch(SketchCommands.MissedModelEdge);
+                }
+
+                return;
+            }
+
             if (_store.State.Choosing is not null)
             {
                 // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
@@ -1144,7 +1175,12 @@ public sealed partial class ModelView : UserControl
     private Dictionary<string, System.Numerics.Vector3> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
     {
         var grey = System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.35f);
-        var ghosts = shown.Others.ToDictionary(o => o.Id, _ => grey);
+        // The model behind a sketch (F11b) is ghosted, quieter than the sketch and see-through, so what of it stands in
+        // front of the sketch's plane doesn't hide the sketch; with Model edge chosen it is drawn solid, its edges to be
+        // picked, as ghosts never are.
+        var referring = _store.State.Sketching is { Tool: SketchTool.ModelEdge };
+        var ghosts = shown.Others.Where(o => !(referring && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)))
+                                 .ToDictionary(o => o.Id, _ => grey);
         if (tool is { } g)
         {
             ghosts[g.Id] = g.Tint;
@@ -1231,6 +1267,7 @@ public sealed partial class ModelView : UserControl
         }
         else if (shown is null)
         {
+
             // Sketch mode: while an edit is worked out, keep showing the sketch as it was. An empty view in between would
             // make the next sketch a first scene, which the viewer fits from the default angle, turning the camera away.
         }
@@ -1267,7 +1304,8 @@ public sealed partial class ModelView : UserControl
             OnFrame(known);
         }
 
-        Session.DrawingPlane = frame is null ? null : DrawingPlane();
+        // With Model edge, a click picks the model's edges, not a point on the plane (F11b).
+        Session.DrawingPlane = frame is null || mode?.Tool == SketchTool.ModelEdge ? null : DrawingPlane();
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
@@ -1300,6 +1338,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
+        _modelBehind.IsChecked = _store.State.View.ModelBehindSketch;
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
         _sketchHint.Text = frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint;
@@ -1376,6 +1415,9 @@ public sealed partial class ModelView : UserControl
             SketchMark.Preview => c.Hover,
             SketchMark.Free => dark ? new(0.35f, 0.62f, 1f) : new(0.1f, 0.42f, 0.9f),
             SketchMark.Construction => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.55f),
+            // A violet none of the sketch's other lines has, beside its long dashes and its words in the legend, so a
+            // model edge is never told by colour alone.
+            SketchMark.ModelEdge => dark ? new(0.78f, 0.52f, 1f) : new(0.52f, 0.22f, 0.78f),
             SketchMark.Conflict => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
             SketchMark.Warning => Tokens.ViewerColour(Tokens.Warning, ActualThemeVariant),
             SketchMark.Dimension => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.2f),
@@ -1596,6 +1638,8 @@ public sealed partial class ModelView : UserControl
             Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
             Session.Scene = new SceneModel([item, .. ghosted]);
             Session.Ghosts = Ghosts(shown, tool);
+            // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
+            Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
             Explode();
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
@@ -1662,6 +1706,7 @@ public sealed partial class ModelView : UserControl
         Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel(items);
         Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        Session.Underlay = new HashSet<string>();
         Explode();
         UpdateToolbar();
         if (_fitPending)

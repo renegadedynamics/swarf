@@ -23,6 +23,7 @@ public sealed class ExportTests
     {
         "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number", "planes and axes", "a sketch on a tilted face",
         "a chamfer's face and a hole drilled down", "a sketch drawn on a face, held to its origin", "an empty sketch and text on planes",
+        "a hole held to the plate's edges", "a ring held round a boss's rim",
     };
 
     private static Graph Build(string name)
@@ -145,6 +146,31 @@ public sealed class ExportTests
                 return Linked(box, marks, pin, placed, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
+            case "a hole held to the plate's edges":
+            {
+                // F11b: a sketch on the plate's top face, its hole 10 mm in from the plate's left and front edges, each a
+                // reference projected by Kerf's Project in the sketch's own coordinates; the hole cut through.
+                var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).Named("plate");
+                var sketch = Node(Operations.Flow.Sketch, ("plane", TopOf("select.faces", Ref(plate)))).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"), "front").Sketch;
+                sketch = Sketching.SketchNodes.Add(sketch, ["circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
+                                                           "radius hole = 3 mm"]).Sketch!.Named("holes");
+                return Linked(plate, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(30)), ("extent", Choice("symmetric")),
+                                                  ("result", Choice("cut")), ("target", Ref(plate))));
+            }
+
+            case "a ring held round a boss's rim":
+            {
+                // On XY written in: the edge as it is, its rim a circle about the boss's axis, the ring concentric with it.
+                var boss = Node("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+                var moved = Node("op.move", ("shape", Ref(boss)), ("by", Vector(5, 3, 0))).Named("boss");
+                var sketch = Node(Operations.Flow.Sketch).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(moved), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
+                sketch = Sketching.SketchNodes.Add(sketch, ["circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm"]).Sketch!;
+                return Linked(boss, moved, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
+            }
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));
         }
@@ -231,6 +257,14 @@ public sealed class ExportTests
     /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them) and runs Build().</summary>
     internal static object Run(string code)
     {
+        var build = Compile(code).GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        // Parameters (C8) take their defaults: the graph's own values.
+        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+    }
+
+    /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them), loaded.</summary>
+    internal static System.Reflection.Assembly Compile(string code)
+    {
         var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
@@ -246,9 +280,6 @@ public sealed class ExportTests
         }
 
         stream.Position = 0;
-        var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
-        var build = assembly.GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
-        // Parameters (C8) take their defaults: the graph's own values.
-        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+        return AssemblyLoadContext.Default.LoadFromStream(stream);
     }
 }

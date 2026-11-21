@@ -303,7 +303,8 @@ public sealed partial class SketchSolveTests
 
     // ----- Solving one sketch as the evaluator does, given what its dimensions' values came to
 
-    private sealed record Case(string Name, Graph Graph, Node Sketch, IReadOnlyDictionary<NodeId, Value> Given);
+    // References (F11b): each reference's edge where the evaluation put it, as the evaluator gives the solve.
+    private sealed record Case(string Name, Graph Graph, Node Sketch, IReadOnlyDictionary<NodeId, Value> Given, IReadOnlyDictionary<NodeId, Value> References);
 
     private static async Task<List<Case>> Cases()
     {
@@ -323,7 +324,9 @@ public sealed partial class SketchSolveTests
                         : Of(results, argument!) ?? throw new Xunit.Sdk.XunitException($"{name}: the value of a dimension in {sketch.Name} wasn't worked out.");
                 }
 
-                cases.Add(new Case($"{name}: {sketch.Name ?? $"sketch {k}"}", graph, sketch, given));
+                var references = SketchNodes.NodesOf(sketch).Where(ModelEdges.Is)
+                    .ToDictionary(n => n.Id, n => results.GetValueOrDefault(n.Id) ?? throw new Xunit.Sdk.XunitException($"{name}: a reference wasn't worked out."));
+                cases.Add(new Case($"{name}: {sketch.Name ?? $"sketch {k}"}", graph, sketch, given, references));
             }
         }
 
@@ -357,7 +360,7 @@ public sealed partial class SketchSolveTests
         }
     }
 
-    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name);
+    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name, c.References);
 
     // ----- The comparison
 
@@ -369,6 +372,11 @@ public sealed partial class SketchSolveTests
     // polygons: held to the origin by coincident, the solver lands their corners a few units in the last place away,
     // so the triangle's area is 519.6152422706632 where it was 519.6152422706633 and a corner at y = -10 is
     // -10.000000000000002. Well within what the kept files are held to, and recorded as it is now.)
+    // (F11b added the kept files with model edges, which the text form can't solve: each recorded from the nodes, its
+    // model edge given as the evaluator gives it (renamed from references before the format froze, and two added: a rim
+    // gone that nothing is held to, and a hole left on the other side of an edge, at (-30, 0) with the edge at x = -20), and checked by hand: the hole 10 mm in from a 60 × 30 plate's left and
+    // front edges at (-20, -5); the ring about the boss's rim at (5, 3); the circle 10 mm from the box's left bottom edge
+    // at x = -10; and each failure by its code.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
@@ -390,7 +398,7 @@ public sealed partial class SketchSolveTests
             var after = Print(c, FromNodes(c));
             if (!recorded.TryGetValue(c.Name, out var want))
             {
-                differences.Add($"{c.Name}: not recorded");
+                differences.Add($"{c.Name}: not recorded; from the nodes:\n== {c.Name}\n{after}");
             }
             else if (!Close(want, after))
             {

@@ -31,7 +31,15 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
     /// <summary>What to show for a state, or null if there is no solid at or above the selected node yet. While focused
     /// (<see cref="ViewOptions.Focus"/>), with the other shapes of the list or group it's focused among.</summary>
-    public static Shown? For(AppState s) => Focused(s, Plain(s));
+    public static Shown? For(AppState s) => Behind(s, Focused(s, Plain(s)));
+
+    /// <summary>In sketch mode, the sketch with the model behind it (F11b), unless the maker hid it: the solid it is drawn
+    /// on and those its model edges are of, ghosted, as the others are shown round a focused shape.</summary>
+    private static Shown? Behind(AppState s, Shown? shown) =>
+        s.Sketching is { } m && s.View.ModelBehindSketch && shown is { IsWhole: false, FocusedAmong: null } && shown.Node == m.Node &&
+        SketchCommands.Behind(s, m.Node) is { Count: > 0 } behind
+            ? shown with { Others = behind }
+            : shown;
 
     /// <summary>The list or group a node's shape is one of several in, shown together: the nearest that holds it, for
     /// focusing on it among the rest; null if there is none, so nothing else to ghost.</summary>

@@ -80,6 +80,7 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.Mirror, _) => $"Click the line to mirror {(Chosen.Count == 1 ? "it" : $"the {Chosen.Count} selected")} about, or choose an axis.",
         (SketchTool.Trim, _) => "Click the piece of a line, arc or circle to take away, up to where it crosses others.",
         (SketchTool.Extend, _) => "Click near the end of a line or an arc to carry it on to what it meets.",
+        (SketchTool.ModelEdge, _) => SketchCommands.ModelEdgeHint,
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
