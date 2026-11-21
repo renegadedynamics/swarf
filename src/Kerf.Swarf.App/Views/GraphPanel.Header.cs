@@ -8,6 +8,7 @@ using Kerf.Swarf.Theme;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -26,13 +27,17 @@ public sealed partial class GraphPanel
     private void FunctionHeader(Function function)
     {
         // Any change to the function puts away what the last one said. Removing an input that calls give is asked first.
-        void Set(Function changed)
+        // The change is made to the function as the state it is dispatched to holds it, never to the one this header was
+        // built from: only its name or inputs change, so a change made to its body since (a choice in the view, an
+        // assistant's edit) is never written back over.
+        void Set(Func<Function, Function> change)
         {
             _inputNote = null;
-            Func<AppState, AppState> apply = s => Commands.SetFunction(s, changed, _store.Registry);
+            Function? Changed(AppState s) => s.Graph.Function(function.Id) is { } now ? change(now) : null;
+            Func<AppState, AppState> apply = s => Changed(s) is { } changed ? Commands.SetFunction(s, changed, _store.Registry) : s;
             if (AskFirst is { } ask)
             {
-                ask(s => Commands.PlanFunction(s.Graph, _store.Registry, changed), apply);
+                ask(s => Changed(s) is { } changed ? Commands.PlanFunction(s.Graph, _store.Registry, changed) : null, apply);
             }
             else
             {
@@ -45,7 +50,8 @@ public sealed partial class GraphPanel
         {
             if (!string.IsNullOrWhiteSpace(name.Text) && name.Text.Trim() != function.Name)
             {
-                Set(function with { Name = name.Text.Trim() });
+                var named = name.Text.Trim();
+                Set(f => f with { Name = named });
             }
         });
         var title = new DockPanel();
@@ -80,13 +86,17 @@ public sealed partial class GraphPanel
 
         var addInput = Ui.Button("Add an input", () =>
         {
-            var n = 1;
-            while (function.Inputs.Any(x => x.Name == $"input{n}"))
+            var length = _store.State.Graph.Settings.Length;
+            Set(f =>
             {
-                n++;
-            }
+                var n = 1;
+                while (f.Inputs.Any(x => x.Name == $"input{n}"))
+                {
+                    n++;
+                }
 
-            Set(function with { Inputs = function.Inputs.Push(new FunctionInput($"input{n}", ValueKind.Number, Dimension.Length, Literal.Number(10, _store.State.Graph.Settings.Length))) });
+                return f with { Inputs = f.Inputs.Push(new FunctionInput($"input{n}", ValueKind.Number, Dimension.Length, Literal.Number(10, length))) };
+            });
         });
         addInput.Name = "AddInput";
         addInput.HorizontalAlignment = HorizontalAlignment.Left;
@@ -142,10 +152,14 @@ public sealed partial class GraphPanel
 
     private string? _inputNote;
 
-    private static Control InputEditor(Graph graph, Function function, int index, Action<Function> set, Action<string> say)
+    private static Control InputEditor(Graph graph, Function function, int index, Action<Func<Function, Function>> set, Action<string> say)
     {
         var input = function.Inputs[index];
-        void SetInput(FunctionInput changed) => set(function with { Inputs = function.Inputs.SetItem(index, changed) });
+        // An input's change is made to that input as the function holds it now, found by its name: if it has gone or been
+        // renamed since the header was built, the change is no longer to anything, and nothing changes.
+        Function Changing(Function f, Func<ISchematiqList<FunctionInput>, int, ISchematiqList<FunctionInput>> change) =>
+            f.Inputs.ToList().FindIndex(x => x.Name == input.Name) is var at and >= 0 ? f with { Inputs = change(f.Inputs, at) } : f;
+        void SetInput(FunctionInput changed) => set(f => Changing(f, (inputs, at) => inputs.SetItem(at, changed)));
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,96,96,Auto"), ColumnSpacing = Tokens.SpaceXs };
         var inputName = new TextBox { Text = input.Name, Name = $"InputName{index + 1}" };
@@ -231,7 +245,7 @@ public sealed partial class GraphPanel
             grid.Children.Add(value);
         }
 
-        var remove = Ui.IconButton(Icons.X, $"Remove the input {input.Name}", () => set(function with { Inputs = function.Inputs.RemoveAt(index) }), $"RemoveInput{index + 1}");
+        var remove = Ui.IconButton(Icons.X, $"Remove the input {input.Name}", () => set(f => Changing(f, (inputs, at) => inputs.RemoveAt(at))), $"RemoveInput{index + 1}");
         Grid.SetColumn(remove, 3);
         grid.Children.Add(remove);
         return new StackPanel { Spacing = 2, Children = { grid, problem } };

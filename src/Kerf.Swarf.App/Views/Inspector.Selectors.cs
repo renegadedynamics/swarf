@@ -69,8 +69,10 @@ public sealed partial class Inspector
             Argument? of = chosen is { Node: { } root, Path: { Count: > 0 } steps } ? new PathReference(new NodeReference(root), steps.ToSchematiqList()) : chosen.Make?.Invoke();
             if (of is not null)
             {
-                var updated = Selectors.OfAnother(selector, of);
-                _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.With(place.Node, parameter, updated) is { } changed
+                // Of another shape, from the selector as the state the change is made to holds it: steps picked in the view
+                // since this editor was built are kept, never written back over by the ones it showed then.
+                _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.In(place.Node, parameter) is { } now &&
+                                     Selectors.With(place.Node, parameter, Selectors.OfAnother(now, of)) is { } changed
                     ? Commands.SetArgument(s, node.Id, holder, changed.Arguments[holder], Registry)
                     : s);
             }
