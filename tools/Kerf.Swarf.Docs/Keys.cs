@@ -48,7 +48,7 @@ public static class Keys
                 H("Up or Down", "Select the node above or below."),
                 P("Expand the node", "Expand the selected node, showing its blocks."),
                 P("Collapse the node", "Collapse the selected node, or, if it's collapsed, select the node holding it."),
-                H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same. **Enter** on a button you've clicked presses it instead."),
+                H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same. **Enter** on a button you've clicked presses it instead. (Double-clicking the rest of a sketch's row draws in the sketch.)"),
                 // A Mac's delete key is Backspace to the app (MainView.BackspaceDeletesNode), and fn+delete is Delete.
                 P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "Delete or fn+Delete"),
                 P("Duplicate the node", "A copy directly below, which nothing uses yet."),
@@ -96,7 +96,7 @@ public static class Keys
             "With the mouse: drag with the left button to orbit, the right or middle to pan, and turn the wheel to zoom " +
             "towards the pointer. Click a face or an edge to pick it, **Shift**+click to add or remove one, and " +
             "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
-            "surface to look straight at it. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
+            "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
         new("Choosing edges or faces",
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
@@ -110,8 +110,8 @@ public static class Keys
             "**M** leaves choosing, keeping the rule shown. See " +
             "[picking and selectors](/swarf/concepts/picking-and-selectors/#choosing-in-the-view)."),
         new("Sketch mode",
-            "While a sketch is drawn in the view (**Draw in the view** in the inspector), letters choose the tools, in place " +
-            "of what they do in the view.",
+            "While a sketch is drawn in the view (**Draw in the view** in the inspector, or double-click its lines in the view " +
+            "or its row in the graph), letters choose the tools, in place of what they do in the view.",
             [
                 H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("Shift+R", "Centre rectangle"), H("C", "Circle"), H("A", "Arc"),
                 H("Shift+A", "Three-point arc"), H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"),

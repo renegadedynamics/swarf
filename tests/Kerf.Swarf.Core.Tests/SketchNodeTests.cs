@@ -191,4 +191,32 @@ public sealed class SketchNodeTests
         Assert.Equal("swarf.drawing", Assert.IsType<ErrorValue>(results[top.Id]).Code);
         Assert.Equal("swarf.not-run", Assert.IsType<ErrorValue>(results[Named(sketch, "bottom").Id]).Code);
     }
+
+    [Fact]
+    public void Dimensions_left_without_their_values_are_each_named_the_first_four_then_how_many_more()
+    {
+        // Six dimensions' values gone: four named, then how many more; two causes, each beside its dimension.
+        var sketch = SketchNodes.Create(string.Concat("abcdef".Select((c, i) => $"line {c} (0, {i * 5}) (10, {i * 5})\n")) +
+                                        string.Concat("abcdef".Select(c => $"length {c} = 10 mm\n")));
+        Node Without(int keep, Func<int, Missing> gone)
+        {
+            var nodes = SketchNodes.NodesOf(sketch).ToList();
+            var dimensions = nodes.Where(n => n.Operation == "dimension.length").ToList();
+            for (var k = keep; k < dimensions.Count; k++)
+            {
+                nodes[nodes.IndexOf(dimensions[k])] = dimensions[k].WithArgument("value", gone(k));
+            }
+
+            return sketch.WithBlocks(Block.Of(SketchNodes.Nodes, [.. nodes]));
+        }
+
+        Assert.Equal("6 dimensions' values are missing: the length of a, the length of b, the length of c, the length of d and 2 more, as width was deleted. " +
+                     "Give each a value, or undo the delete.",
+            SketchNodes.Text(Without(0, _ => new Missing("width", "width"))).Problem);
+        Assert.Equal("2 dimensions' values are missing: the length of e (width was deleted) and the length of f (size can't be seen where this was pasted). " +
+                     "Give each a value, or undo the delete and the paste.",
+            SketchNodes.Text(Without(4, k => k == 4 ? new Missing("width", "width") : new Missing("size", "size", Missing.NotWherePasted))).Problem);
+        Assert.Equal("The length of f's value is missing: width was deleted. Give it a value, or undo the delete.",
+            SketchNodes.Text(Without(5, _ => new Missing("width", "width"))).Problem);
+    }
 }

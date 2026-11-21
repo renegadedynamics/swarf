@@ -61,7 +61,8 @@ and descriptions last.
 - **Fit:** **F** fits the whole model in the view.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
-  zoom as it was; on a curved surface, square to it where you clicked.
+  zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
+  [draw in the sketch](/swarf/concepts/sketches/), what you double-clicked selected.
 - **Back and forward:** **[** goes back to the view before your last orbit, pan, zoom or fit, and **]** forward again,
   as a browser does with pages; so does a mouse's back and forward buttons, on the desktop.
 - **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as

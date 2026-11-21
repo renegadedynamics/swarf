@@ -290,10 +290,27 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     reaches the node by the name it has now (`References.NamedAsNow`, by id in the graph it was copied from). A name
     made unique on paste (`boss2`) is the pasted node's own, which no path yet names. Moves into and out of a group (the
     only grouping and ungrouping there is) write paths again by `References.Rewrite`, as before.
-  - **Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
+  - ~~**Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
     another added (`sketch_add`), leaves a path from outside that named the first (`outline.upper`) dangling, with
     nothing said, and the node fails with the misleading `swarf.bad-path` ("Can't take .upper of an empty sketch…"): a
-    sketch's entity removed that way doesn't leave a missing input as a delete does.
+    sketch's entity removed that way doesn't leave a missing input as a delete does.~~ *Fixed, proposed* (21 November
+    2026, `view/into-a-sketch-and-small-faults`): **a path into a sketch from outside reaches its geometry and named
+    dimensions by name** for a delete (`Deleting.Plan`): `outline.top.length` and `outline.size` use `top` and `size`,
+    so however one goes (its node deleted in the graph, a delete in sketch mode, which now asks about it, or the
+    assistants' `sketch_remove`, and any other tool edit that takes nodes out of a sketch, from a chat, MCP or the
+    command line, through `SketchCommands.Rewritten`), the input is left a missing input saying so ("Value needs a
+    length: top was deleted."), and a line added later under the same name is another line, never quietly what the
+    path meant. The tools' reply says what was left missing, as their `delete` does, since an assistant can't be asked
+    first ("Left missing (1 input): 3 (span)'s value was outline.top.length."). For moving and renaming, a path into a
+    sketch is still a use of the sketch.
+  - *Proposed* (21 November 2026, the same branch): **a graph holding one id twice is refused, never edited.** No file
+    can hold one (reading refuses it), but code can build one and a fault could, and then `Graph.Find` answers with one
+    of the two: a move stepped for ever (`Moves.To` waited for the node to reach its place) and an edit threw from a
+    table keyed by id. `Graph.HeldTwice` finds the first such id once for each graph; every edit (`Commands.Edit`,
+    before or after), every move, the one writer of a sketch (`SketchCommands.Redrawn`) and sketch mode's delete refuse,
+    saying "the graph holds two nodes with one id (…), which no file can hold … This is a fault in Swarf, not something
+    you did" (`Commands.HeldTwice`); the assistants' tools give the same words as their refusal. A carry step that
+    doesn't move the node ends the move too, as a fault.
 - **References form a graph with no cycles.** The evaluator computes rows in dependency order, not only top to bottom.
 - **Referring to an unnamed row** gives it a generated name (`box1`), which the user can change.
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D1, pull request F3a): **"the row above is part of the structure" is
@@ -2067,6 +2084,34 @@ written inline in an argument.
   view, as **Model** in the view's bar does: a palette command with its key, like Q's focus, handled with the view's
   other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the Polygon tool's, as every
   letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
+- *Proposed* (21 November 2026, the roadmap's phase 2, "double-click to enter"; `view/into-a-sketch-and-small-faults`):
+  **what a double-click does, everywhere,** one meaning to each place, none taken from what had one:
+
+  | Where | What a double-click does |
+  |---|---|
+  | A sketch's lines or region, where the view shows the sketch (selected, the nearest above, or among several) | *New:* sketch mode on that sketch, as **Draw in the view** does, with the point or line under the pointer selected in it (`SketchCommands.EnterAt`); inside its region, nothing selected. Before, its region was faced, and an open curve did nothing |
+  | A solid's face or edge, one made from a sketch included | Faces the surface (C17), as before. Kept: it is the view's settled meaning, and a newcomer reaches what made a solid by its node in the graph, or by made-by (C14) |
+  | The ghosted rest of the model, or the model behind a sketch | Nothing: neither can be picked, so the double-click finds what is under it, if anything (C17) |
+  | Empty space | Nothing |
+  | A node's name in the graph | Names it, in its row, as before |
+  | The rest of a sketch's row, or one of its nodes' rows | *New:* sketch mode on that sketch, that node selected in it. In sketch mode on it already, a click as any |
+  | The rest of any other row | Selects it, as one click does |
+  | While choosing in the view | Each click its own (a second on a pick takes it away), as before |
+  | In sketch mode: a dimension's value | Opens it to type over, as before |
+  | In sketch mode: its geometry, or the model behind while drawing | Two clicks of the tool's, as before |
+  | In sketch mode, Model edge chosen, on the model behind | *Changed:* each click its own, as choosing's (the second says the edge is a model edge already), never turning the view away from the sketch |
+  | A text box | Its own (selects a word), as before |
+
+  Leaving is as it was: **Finish**, or **Esc** until out. A sketch made some other way than drawn (an Offset's
+  result) isn't a Sketch to draw in, and its face is faced. Where a solid's face lies under a sketch's region and both
+  are shown, the nearest thing under the pointer decides, a line before a face: inside the region the solid's face wins
+  and is faced, and on the sketch's line, sketch mode is entered. **The second click of a double-click is the
+  double-click's** (the review, 21 November 2026): a press near a plain click on the model or the drawing plane, within
+  the double-click's time, is never the picks' toolbar's, though the toolbar has appeared under it since the first click
+  (it shows beside what that click picked), so a double-click never adds a node by accident; any other press on the
+  toolbar presses it at once (`ViewerSession.SecondOfDouble`). Judging the press first was chosen over a toolbar that
+  waits (which would feel dead to a deliberate click) and over placing it away from the click (a picked face's centre
+  can be anywhere).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -2494,7 +2539,10 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   orbit), so the host can put its caret there and keep the box open; a mouse can't drag a selection within it. It's drawn by the viewer as an Avalonia box over the view would be under the browser's canvas. **A mark's weight
   and dashes** are the host's (`Mark.Width`, `Dash`, `Along`), drawn in a run for each, so a host never has to tell its
   marks apart by colour alone; **a legend line's swatch** can be drawn as such a line (`LegendLine.Width`, `Dash`,
-  `Ends` for grips). **A double-click on the drawing plane** is said after its second click (`PlaneDoubleClicked`),
+  `Ends` for grips). *Proposed* (21 November 2026): **a double-click on the model is the host's first** (a host
+  command, `DoubleClickTaken`, given everything under the pointer of every kind): where the host takes it (Swarf enters
+  sketch mode on a sketch's lines, C15), the view doesn't face the surface; where it doesn't, or nothing is set, the
+  view faces it, as it always has. **A double-click on the drawing plane** is said after its second click (`PlaneDoubleClicked`),
   timed by the session's clock; **letting go of something grabbed** says the keys held (`PlaneDropped`). **Every press**
   is said before anything else is done with it (`Pressed`), and **the keys held at the pointer's last event**
   (`PointerKeys`; a move now reports them in both heads). **The toolbar's buttons** are as wide as their longest label
@@ -2722,7 +2770,8 @@ sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix a
   solving the drawing again with the dimension rows' results, which gives the row's own solution bit for bit. The
   viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
 - **Sketch mode** (part 3): in from the inspector's **Draw in the view** or the palette (the selected sketch, a
-  dimension row's sketch, or the nearest above); the camera turns to look straight down; a bar above the view (not over
+  dimension row's sketch, or the nearest above); *proposed* (21 November 2026), also by a double-click on the sketch's
+  lines in the view, what was double-clicked selected, or on its row or one of its nodes' rows (C15's table); the camera turns to look straight down; a bar above the view (not over
   it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Tangent arc T, Point P), Construction, a hint
   and Finish. The viewer has a drawing plane: clicks on it are points, not picks, and the pointer's point is reported
   as it moves. Every tool edits the drawing's text, one undo step: a line chain joins its lines and carries on from
@@ -3816,7 +3865,8 @@ Claude comes to them through an app the maker already has:
   where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing.
   `sketch_add` adds lines to the drawing, checked first (a line that can't be read is refused by its number in what
   was given, and nothing changes); `sketch_remove` removes an entity with what refers to it, or one constraint, by
-  id; `sketch_dimension` adds a dimension row (its value may refer to a row, @inputs.width) and the line that uses it,
+  id (*proposed*, 21 November 2026: what used anything it removes from outside, by a path, is left missing as a
+  delete leaves it, and the reply says so, C7); `sketch_dimension` adds a dimension row (its value may refer to a row, @inputs.width) and the line that uses it,
   one undo step. Each sketch edit reports the sketch's state in a line. The instructions and the skill teach the text
   form and the habit: the drawing given whole, roughly to size, then constrained until `sketch` says fully
   constrained.

@@ -215,6 +215,61 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Removing_an_entity_a_path_from_outside_uses_leaves_it_missing_saying_so_and_the_reply_says_what()
+    {
+        // C7, D2: as a delete in sketch mode leaves it. Before, the path was left naming nothing, said nothing, and failed
+        // as a bad path ("Can't take .top of an empty sketch") once another top was added, or quietly came to mean it.
+        var (w, tools) = await Started();
+        await tools.Add("value.number", Args(("value", "@outline.top.length")), name: "span", cancellationToken: Token);
+        var span = w.State.Graph.Nodes[^1];
+        Assert.Equal(50, Assert.IsType<NumberValue>(w.ResultOf(span.Id)).Number, 6);
+
+        var undos = w.State.History.Undo.Count;
+        var removed = await tools.SketchRemove("outline", "top", Token);
+        Assert.True(removed.Contains("Left missing (1 input): 3 (span)'s value was outline.top.length.", StringComparison.Ordinal), removed);
+        Assert.Equal(undos + 1, w.State.History.Undo.Count); // one step
+        var missing = Assert.IsType<Missing>(w.State.Graph[span.Id].Arguments["value"]);
+        Assert.Equal(Missing.WasDeleted, missing.Gone);
+        var error = Assert.IsType<ErrorValue>(w.ResultOf(span.Id));
+        Assert.Equal("swarf.missing-input", error.Code);
+        Assert.EndsWith(": top was deleted.", error.Message, StringComparison.Ordinal);
+
+        // Another top drawn afterwards is another line: the missing input stays missing, never quietly meaning it.
+        await tools.SketchAdd("outline", "line top (0, 8) (50, 8)", Token);
+        Assert.IsType<Missing>(w.State.Graph[span.Id].Arguments["value"]);
+        Assert.Equal("swarf.missing-input", Assert.IsType<ErrorValue>(w.ResultOf(span.Id)).Code);
+
+        // A constraint that nothing outside uses goes as before, and the reply says nothing was left missing.
+        Assert.DoesNotContain("Left missing", await tools.SketchRemove("outline", "tangent1", Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Removing_a_named_dimension_a_node_after_uses_leaves_that_missing_and_says_so()
+    {
+        var (w, tools) = await Started();
+        await tools.SketchDimension("outline", "length top", "span", "50 mm", Token);
+        await tools.Add("value.number", Args(("value", "@outline.span")), name: "half", cancellationToken: Token);
+        var half = w.State.Graph.Nodes[^1];
+        var removed = await tools.SketchRemove("outline", "span", Token);
+        Assert.Contains("Left missing (1 input): 3 (half)'s value was outline.span.", removed, StringComparison.Ordinal);
+        Assert.IsType<Missing>(w.State.Graph[half.Id].Arguments["value"]);
+    }
+
+    [Fact]
+    public async Task On_the_command_line_a_removal_says_what_it_left_missing()
+    {
+        var data = Path.Combine(_folder, "data");
+        var graph = Path.Combine(_folder, "slot.swarf");
+        await Program.Run(["new", graph], data);
+        await Program.Run(["add", graph, "sketch.drawn", $"drawing={Slot}", "--name", "outline"], data);
+        await Program.Run(["add", graph, "value.number", "value=@outline.top.length", "--name", "span"], data);
+        var removed = await Program.Run(["sketch-remove", graph, "outline", "top"], data);
+        Assert.Contains("Left missing (1 input): 2 (span)'s value was outline.top.length.", removed, StringComparison.Ordinal);
+        var saved = Core.Files.GraphFile.Read(await File.ReadAllTextAsync(graph, Token));
+        Assert.IsType<Missing>(saved.Nodes[1].Arguments["value"]);
+    }
+
+    [Fact]
     public async Task A_sketch_from_a_file_with_two_circles_of_one_name_removes_neither_by_that_name_and_says_why()
     {
         // A file can hold two of one name (Swarf never gives them): "circle1" could mean either, so nothing is guessed.

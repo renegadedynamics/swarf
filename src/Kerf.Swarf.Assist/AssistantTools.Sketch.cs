@@ -176,7 +176,7 @@ public sealed partial class AssistantTools
     // A starter's drawing, written by Swarf in millimetres (its sizes read with their units already), whatever the
     // document's unit. Through the one way a sketch is written: the text's positions are taken as of now, beside its model
     // edges where they are now.
-    private static AppState SetDrawing(AppState s, NodeId id, string text) =>
+    private AppState SetDrawing(AppState s, NodeId id, string text) =>
         text == SketchText.Of(s.Graph, s.Graph[id]).Text ? s
         : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre) is ({ }, null)
             ? Sketched(s, id, k => Core.Sketching.SketchNodes.WithText(k, text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Sketch!, id)
@@ -184,10 +184,12 @@ public sealed partial class AssistantTools
 
     // An edit to a sketch made through the one way a sketch is written (SketchCommands.Redrawn): its drawing and its model
     // edges brought up to date together first, so they are stored of one moment; refused, saying why, where they can't be.
-    private static AppState Sketched(AppState s, NodeId id, Func<Node, Node> change, NodeId? select = null) =>
-        SketchCommands.Redrawn(s, id, (k, _) => change(k)) is ({ } sketch, _)
-            ? ReferenceEquals(sketch, s.Graph[id]) ? s : Commands.Edit(s, s.Graph.Replace(sketch), select ?? s.Selected)
-            : throw new AssistException(SketchCommands.Redrawn(s, id, (k, _) => change(k)).Problem!);
+    // Whatever it takes out of the sketch that something else used is left missing, saying so, as a delete in sketch mode
+    // leaves it, and the reply says what (SketchCommands.Rewritten): never a path left naming nothing.
+    private AppState Sketched(AppState s, NodeId id, Func<Node, Node> change, NodeId? select = null) =>
+        SketchCommands.Rewritten(s, Registry, id, change, select) is ({ } state, _)
+            ? state
+            : throw new AssistException(SketchCommands.Rewritten(s, Registry, id, change, select).Refused!);
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
     private static string Renumber(string problem, int offset) =>
