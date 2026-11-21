@@ -1967,8 +1967,10 @@ left out of a new node. The Chamfer gains a **Kind** (`kind`: `equal`, shown **E
 and, for the two that aren't equal, a **First face** (`face`). **Scale** (`op.scale`) is new: `shape`, `factor`,
 `about`. Each new parameter's default means what a file without it meant, so every kept file's result is the same to
 the byte; the file is at draft 16. Not built: both ways with two distances (Kerf's both ways is symmetric), scaling
-along each axis (Kerf turns the geometry into splines), and an Extrude up to one face alone, which Kerf 0.9.0 can't
-(`docs/kerf-requests.md`): Swarf gives Kerf the face's solid and keeps the way that ends wholly on the face.
+along each axis (Kerf turns the geometry into splines). *Revised after the review* (21 November 2026): Up to a face is
+the profile's prism split by the chosen face, exactly, reaching any face in line, the first into the material and one in
+the middle alike; Through is judged by the material in line, not a box; a closing taper is caught before Kerf is asked;
+and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.
 

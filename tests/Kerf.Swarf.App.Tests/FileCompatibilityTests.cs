@@ -855,6 +855,17 @@ public sealed class FileCompatibilityTests
             yield return ("extrude-through-a-join", Graph.Of(box, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
                 ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(box)))));
             yield return ("extrude-taper-closes", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(30)), ("taper", Deg(30)))));
+            var middle = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
+            yield return ("extrude-through-from-the-middle", Graph.Of(middle, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
+                ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(middle)))));
+            var away = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(200, 0, 0)));
+            yield return ("extrude-through-misses", Graph.Of(box, away, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
+                ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(away)))));
+            yield return ("extrude-through-faces-facing-different-ways", Graph.Of(box, N("op.extrude", ("profile", Sel.Faces(Ref(box), "")),
+                ("extent", new Literal(new ChoiceValue("through"))), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(box)))));
+            var raised = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
+            yield return ("extrude-up-to-a-face-along-its-way", Graph.Of(box, raised, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("up-to-face"))),
+                ("face", Sel.Faces(Ref(raised), ".GroupBy(Axis.X).Last()")), ("result", new Literal(new ChoiceValue("new"))))));
         }
 
         {

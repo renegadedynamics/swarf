@@ -3710,31 +3710,50 @@ to settle; changed after its review the same day): **quiet faults around sketche
 *Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **how far an Extrude goes,
 its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exactly, and what it can't do refused:
 
-- **Extent** gains **Up to a face** and **Through**; Distance is used only for One way and Symmetric. *Up to a face*
-  ends on the chosen face's own surface, slanted or curved as it is, and only where the face is: Kerf 0.9.0 extrudes up
-  to the next or the last face of a solid, not to one face alone, so Swarf gives it the face's solid and tries each way,
-  into the material first for a cut or an intersection, keeping the one whose far end lies wholly on the face. It goes
-  whichever way the face is, behind the sketch too, as "up to that face" says. Where none ends on the face it is an
-  error: `swarf.up-to-not-reached` (the face is nowhere in the profile's way) or `swarf.up-to-past-the-face` (the
-  profile is wider than the face where they meet, or another face of that solid is reached first), never a solid ending
-  on the face's surface extended or on something else. One face is needed (`swarf.up-to-one-face`). *Through* is for a
-  cut or an intersection only (`swarf.through-needs-a-cut`): into the material if the target has any there, else the
-  other way, to the target's farthest corner and 1 mm past, worked out each time, so a target made larger later is still
-  cut through. Both ways with two distances is not built: Kerf 0.9.0's both ways is symmetric, which Symmetric is.
+- **Extent** gains **Up to a face** and **Through**; Distance is used only for One way and Symmetric. *Up to a face* is
+  exactly the part of the profile's prism between the profile and the chosen face: a prism long enough to pass the face
+  is split by the face itself, where the face is (Kerf 0.9.0's split of a solid by a face), and the piece holding the
+  profile is kept if the face closed it off, judged by the pieces themselves (the kept piece doesn't reach the prism's
+  far end, and holds the whole profile), never by corners. It ends on the face's own surface, flat, slanted or curved,
+  and goes whichever way the face is: behind the sketch, the first face into a solid from a sketch on it (a pocket down
+  to a void's ceiling, a window through a cup's wall to its inside), or one beyond it, in the middle of a solid. Only the
+  chosen face counts, so nothing else is "in the way". Errors: `swarf.up-to-one-face` (not one face),
+  `swarf.up-to-not-reached` (the face is nowhere in the profile's way either way, lies along that way rather than
+  across it, or is the profile's own plane) and `swarf.up-to-past-the-face` (the face doesn't lie across the whole of
+  the profile's path: the profile is wider than the face, or the face crosses the profile itself). It records no
+  history of Kerf's (the split's is kept only inside Kerf's own operations), so as a new solid its made-by says it can't
+  name what it made; joined or cut, the Boolean's record names it. *Through* is for a cut or an intersection only
+  (`swarf.through-needs-a-cut`), judged by the target's own material in line with the profile (within its prism, both
+  ways), along the profile's own direction, never by a box: it goes the way that material is, to its far end and 1 mm
+  past, worked out each time, so a target made larger later is still cut through, and a taper with it is over the
+  material really in line. Where there is material on both sides of the sketch it goes the way the sketch faces, along
+  its normal, and warns, `swarf.through-one-side`, saying how deep the other side is and how to cut it (One way) or both
+  (Symmetric). None of the target in line is `swarf.through-misses`. Profile faces facing more than one way are
+  `swarf.profile-faces-differ`, for Through, Up to a face and a taper. Both ways with two distances is not built: Kerf
+  0.9.0's both ways is symmetric, which Symmetric is.
 - **Taper**, an angle from -89° to 89°, 0° by default: positive leans the sides in, so the solid narrows away from the
   profile (Kerf's sign, and the draft a moulded boss or a printed one wants; a pocket narrower at the bottom), and holes
   in the profile lean the other way, as a mould's core is drafted. It applies to One way, Symmetric (each half narrowing
-  away from the profile) and Through. A taper that closes the profile or makes its sides cross is `swarf.taper-closes`,
-  saying how far each side moves; with Up to a face it is `swarf.taper-up-to-face`, as Kerf extrudes up to a face only
-  straight, never the taper left out quietly. Kerf records nothing for a tapered extrusion, so the made-by step says it
-  can't name what one made as a new solid.
+  away from the profile) and Through. **Whether it fits is judged before Kerf is asked:** the profile offset by how far
+  each side moves (distance × tan taper; in for a positive taper, out for a negative one) must keep every face and every
+  hole, none closing and none meeting another, as Kerf can give a valid solid that isn't the one meant (a disc tapered
+  past its centre comes back an hourglass). Where it doesn't, `swarf.taper-closes` says which loop goes (the profile
+  closes, a hole runs into the edge or another hole, a hole closes), how far along, and the most taper and the longest
+  distance that fit, each rounded down so it works when typed; and the result itself is checked to be the distance long,
+  and whole. With Up to a face it is `swarf.taper-up-to-face`, as Kerf extrudes up to a face only straight, never the
+  taper left out quietly. Kerf records nothing for a tapered extrusion, so the made-by step says it can't name what one
+  made as a new solid.
+- **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same
+  code and words, as the file is embedded and written into the class (as SketchFollow's is).
 - **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle
   (the bevel's angle to the first face; 45° by default). Kerf without a face puts the first length on whichever face of
   each edge it meets first, which a maker can't see or control, so the other two take a **First face** by a selector,
   which survives the model changing; every edge must be one of its edges (`swarf.chamfer-edge-off-face`), and one face
   is needed (`swarf.chamfer-one-face`). Swapping the sides is swapping the two lengths. Kerf makes an angle's second
   length the first times its tangent, which is the bevel's angle only where the faces meet square; elsewhere it warns,
-  `swarf.chamfer-not-square`, with the angle they meet at.
+  `swarf.chamfer-not-square`, with the angle they meet at, the bevel's real angle, and the Second length (with Two
+  lengths) that gives the angle asked. A second length, or an angle, too large for the other face is said by that
+  figure, with the most that fits found by trying, rounded down; a Length too large keeps the plain chamfer's words.
 - **Scale** (`op.scale`): a solid or a sketch, by a Factor (2 by default) about a point (the origin by default), the same
   in every direction, which Kerf does exactly, keeping every face's kind; a sketch's plane is scaled with it. A factor of
   1 warns, `swarf.scale-one`, as a pattern of one does; 0 or less is `swarf.scale-factor`, a negative one pointing to
