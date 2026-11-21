@@ -81,6 +81,21 @@ are drawn see-through in grey round it, with their edges, and can't be picked. W
 shows them all again, with the list selected. A shape shown on its own has nothing round it to focus among, so Swarf
 says so.
 
+**The rest of the model, behind the step you've selected.** Select a step in the middle of your model, and the view
+shows what that step makes, solid, as always, and behind it the rest of the model as it finally is (what the graph's
+last node makes, which is what you export), see-through in grey. So you can see where the step is: the pin a cut
+drills with stands solid inside the part, with its hole round it. The grey can't be picked or measured; what you pick
+and measure is the step. **G**, or **Model** under the view, hides it and shows it again. Select the last node and the
+view is the model alone, as before. While the rest is still being worked out, or if it failed, it isn't shown, and the
+line under the view says why, rather than show the model as it was.
+
+![The bracket with its boss selected: the boss solid, and the finished bracket, with its plate, bore and slot, see-through in grey round it.](../../../assets/generated/screens/view-model-behind.png)
+
+**Bodies.** When what's shown is more than one solid (two parts joined that don't touch, or a list's shapes), each
+is drawn in a colour of its own, and a bar above the view lists them, each with an eye: click one to hide that body,
+and again to show it. Hiding is only the view's: the model, the file and what you export keep every body, and a
+hidden body can't be picked. **Show all** (**A**) shows them all again.
+
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.
 
@@ -149,6 +164,7 @@ each shape whole, so nothing within one changes.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.
+- **Model** shows the rest of the model behind the step you've selected, see-through (**G**).
 - **Grid**, **Origin** and **Bed** show or hide what the view draws round your model (below).
 
 ## The grid, the origin and your printer's bed
