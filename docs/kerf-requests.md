@@ -398,6 +398,21 @@ here is older than it: check them before sending. Each is short; the branch or c
   R, S and W leaning in, and A, C, G, J, M, Q, S and W leaning out 0.1°. "Hi" tapers. Straight, the alphabet extrudes
   (382.8528 mm³).
 
+### 32. A taper past where the outline changes shape is a solid that crosses itself, called valid (a bug)
+
+- **What:** `Operations.Extrude(face, amount, new ExtrudeOptions { Taper = t })` past the point where the profile's
+  outline, moved in or out by amount × tan t, loses a side or closes a gap: Kerf's draft carries each side on straight,
+  and returns a solid that crosses itself as valid, the right length, with no warning. That breaks Kerf's own rule that
+  wrong is loud. Wanted: either a true taper past such a point (the roof the outline makes), or a failed `Result` saying
+  where the outline changes shape, and how far along.
+- **Why:** Swarf now refuses a taper past that point itself (C22's notes), offsetting the outline in the plane and
+  checking the built solid's volume against the offset area's integral; with either from Kerf, it could stop guessing.
+- **Example (the smallest):** a 20 × 10 rectangle with its top corners cut off at 45°, leaving a 2 mm top and two 1 mm
+  sides (area 119), tapered +45°. The 1 mm sides vanish 0.71 mm along. Over 2 mm Kerf gives 149.5634 mm³, valid, where
+  the profile's sides carried straight on give 150.18 and the true roof 150.2806. Another: a 20 × 20 square with a slot
+  2 wide and 10 deep in from its side, −45°: the slot's walls meet 1 mm along; over 1.5 mm Kerf gives a valid solid
+  short of the true 683.5 mm³.
+
 ## Done
 
 ### 10. A 2D constraint solver

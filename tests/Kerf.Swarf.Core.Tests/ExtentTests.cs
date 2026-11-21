@@ -230,7 +230,7 @@ public sealed class ExtentTests
         var closed = ErrorOf(await Last(square, Distance(square, 10, 45)));
         Assert.Equal(BuiltIn.TaperCloses, closed.Code);
         // A 10 mm square at 45°: each side meets the middle 5 mm along.
-        Assert.Contains("the profile closes 5 mm along", closed.Message, StringComparison.Ordinal);
+        Assert.Contains("the profile, or a part of it, narrows to nothing 5 mm along", closed.Message, StringComparison.Ordinal);
         Assert.Equal("Make the taper at most 26.56°, or the Distance at most 4.99 mm.", closed.Try);
     }
 

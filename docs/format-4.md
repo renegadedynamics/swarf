@@ -1970,9 +1970,9 @@ the byte; the file is at draft 16. Not built: both ways with two distances (Kerf
 along each axis (Kerf turns the geometry into splines). *Revised after the review* (21 November 2026): Up to a face is
 the profile's prism split by the chosen face, exactly, reaching any face in line, the first into the material and one in
 the middle alike; Through is judged by the material in line, not a box; a closing taper, or faces leaning out into
-each other, is judged by one judge with Kerf's own (mitred) construction and what Kerf built, every figure advised
-searched on it and given in the Distance the maker types, and a taper Kerf can't build (a font's curved letters) said
-as that;
+each other, goes only as far as the outline keeps its shape (Kerf's draft is right only so far), checked again by the
+built solid's volume, every figure advised searched in the plane and confirmed by at most one build each, and a taper
+Kerf can't build (a font's curved letters) said as that;
 and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.

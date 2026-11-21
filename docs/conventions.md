@@ -3735,26 +3735,35 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
 - **Taper**, an angle from -89° to 89°, 0° by default: positive leans the sides in, so the solid narrows away from the
   profile (Kerf's sign, and the draft a moulded boss or a printed one wants; a pocket narrower at the bottom), and holes
   in the profile lean the other way, as a mould's core is drafted. It applies to One way, Symmetric (each half narrowing
-  away from the profile) and Through. *Changed after the third review* (21 November 2026): **one judge decides a
-  taper, with Kerf's own construction,** and every figure a refusal gives is searched on that same judge, so advice can't
-  disagree with what is accepted. The judge first grows or shrinks the profile with mitred corners, as Kerf's draft
-  keeps a straight side's corners sharp (rounded corners, the first design, met later than Kerf's sides do and passed
-  wrong solids), each face on its own as well when leaning out; where Kerf's mitred offset can't offset an outline even a
-  hair (a font's free-form curves) it says nothing, and what Kerf builds is judged instead. Then it judges what Kerf's
-  taper actually built: whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then
-  exactly; touching counts, as two solids meeting along an edge are neither one solid nor apart), and its far end's loops
-  crossing neither themselves nor each other. A straight taper's faults don't heal further along, so the far end is
-  enough. A refusal, `swarf.taper-closes`, says what goes (the profile closes, a hole runs into the edge or another hole,
-  a hole closes, the faces of such an area at such a place run into each other, the sides cross), how far along, found by
-  the same search, and the most taper and the longest Distance that fit, rounded down and checked, so the figure typed is
-  accepted and a hair more isn't: the Distance as the maker types it (Symmetric's whole length, both sides), and for
-  Through, where no length is typed, the taper alone. Faces are named by their area and where they are, and no figure
-  reads "-0". **Where Kerf can't build the taper at all,** however slight, it is `swarf.taper-not-built`, naming the faces
-  it can't (counted from the left, as text reads), and advising only a straight extrusion: Kerf 0.9.0 drafts sides that
-  are lines and arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N,
-  Q, R, S and W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is
-  `swarf.taper-up-to-face`, as Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so
-  the made-by step says it can't name what one made as a new solid.
+  away from the profile) and Through. *Changed after the fourth review* (21 November 2026): **a taper goes only as far
+  as the outline keeps its shape.** Kerf's draft carries each side of the outline straight along, so it is right only
+  while the outline offset by how far each side has moved (mitred, as Kerf's draft keeps a straight side's corners sharp)
+  has the same faces, the same loops in each and the same corners in each loop as the profile, and, leaning out, faces
+  that were apart stay apart. Past where a side shrinks to nothing, a gap or a neck closes, or a hole closes or runs
+  into an edge, Kerf builds a solid that crosses itself and calls it valid (docs/kerf-requests.md, 32): Swarf can't yet
+  taper past that point, and says so. It is a limit of Kerf's draft, not of geometry. Corners are counted, not edges, as
+  an offset may cut a circle or a smooth run of arcs into other pieces without changing its shape. Edges and loops lost
+  don't come back, so the far end is enough. **A second guard, independent of the first:** the built solid's volume
+  must be the outline's offset area integrated along the length (Gauss's three-point rule, exact where every side is a
+  line and close to a part in a million where arcs meet at corners), to a part in a hundred thousand, or it is refused
+  ("the tapered solid Kerf built isn't the one the profile describes"). It applies where Kerf drafts the sides (lines
+  and arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
+  outline can't be offset there is nothing to integrate, so there the guard can't speak. **The built solid** must also
+  be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its
+  far end's loops crossing neither themselves nor each other. **A refusal's figures** (how far along, the most taper,
+  the longest Distance) are searched on the outline in the plane alone, never by building: where loops move towards each
+  other the half-gap between them is tried first, else the length is halved, at most 40 times. Each advised figure is
+  rounded down and confirmed by one build; one not confirmed is left out, never searched again; so a refusal builds the
+  profile at most three times (`FeatureDepth.MostBuilds`). Where only the built solid could judge, what is true is said
+  without figures. The figures are the Distance as the maker types it (Symmetric's whole length, both sides), and for
+  Through, where no length is typed, the taper alone. Faces are named by which they are from the left, their area to a
+  hundredth and where they are, and one sharing another's centre as the face inside it; no figure reads "-0". **Where
+  Kerf can't build the taper at all,** however slight, it is `swarf.taper-not-built`, naming the faces it can't (counted
+  from the left, as text reads), and advising only a straight extrusion: Kerf 0.9.0 drafts sides that are lines and
+  arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
+  W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is `swarf.taper-up-to-face`, as
+  Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so the made-by step says it
+  can't name what one made as a new solid.
 - **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same
   code and words, as the file is embedded and written into the class (as SketchFollow's is).
 - **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle

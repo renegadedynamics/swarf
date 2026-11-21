@@ -163,7 +163,7 @@ public sealed class FeatureDepthReviewTests
         var disc = Disc(5);
         var closed = ErrorOf(await Last(disc, Distance(disc, 6, 45)));
         Assert.Equal(BuiltIn.TaperCloses, closed.Code);
-        Assert.Contains("the profile closes 5 mm along", closed.Message, StringComparison.Ordinal);
+        Assert.Contains("the profile, or a part of it, narrows to nothing 5 mm along", closed.Message, StringComparison.Ordinal);
         Assert.Equal("Make the taper at most 39.8°, or the Distance at most 4.99 mm.", closed.Try);
 
         // Each figure it gives works when typed.
@@ -287,6 +287,167 @@ public sealed class FeatureDepthReviewTests
         Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(0.83, 45))).Code);
         Assert.IsType<PartValue>(await Last(With(0.9, 42.62)));
         Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(With(0.9, 42.63))).Code);
+    }
+
+    // ----- The fourth round: the outline must keep its shape, and a second guard by volume
+
+    // The faces the last of these nodes gives, a sketch's.
+    private static async Task<IReadOnlyList<Kerf.Topology.Face>> FacesOf(Node[] nodes) => ((SketchValue)await Last(nodes)).Sketch.Faces();
+
+    // A closed outline of lines through the points, each fixed where it is drawn.
+    private static Node Outline(params (double X, double Y)[] at)
+    {
+        var lines = new List<string>();
+        for (var k = 0; k < at.Length; k++)
+        {
+            var (p, q) = (at[k], at[(k + 1) % at.Length]);
+            lines.Add(FormattableString.Invariant($"line l{k} ({p.X}, {p.Y}) ({q.X}, {q.Y})"));
+        }
+
+        for (var k = 0; k < at.Length; k++)
+        {
+            lines.Add($"coincident l{k}.end l{(k + 1) % at.Length}.start");
+            lines.Add($"fix l{k}.start");
+        }
+
+        return Sketch(string.Join("\n", lines));
+    }
+
+    // A 20 × 20 square with a slot 2 wide and 10 deep cut in from its right side: leaning out, the slot's walls meet at 1.
+    private static Node CShape() => Outline((-10, -10), (10, -10), (10, -1), (0, -1), (0, 1), (10, 1), (10, 10), (-10, 10));
+
+    // A 20 × 10 "house": its top corners cut off at 45°, leaving a 2 mm top and two 1 mm sides. Leaning in, the 1 mm
+    // sides shrink to nothing at 1 / (1 + √2) / ... = 0.7071 along at 45°.
+    private static Node House() => Outline((-10, 0), (10, 0), (10, 1), (1, 10), (-1, 10), (-10, 1));
+
+    [Fact]
+    public async Task A_slot_whose_walls_meet_leaning_out_is_refused_where_the_outline_changes_shape()
+    {
+        var c = CShape();
+        foreach (var distance in new[] { 1.5, 3.0 })
+        {
+            var refused = ErrorOf(await Last(c, Distance(c, distance, -45)));
+            Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+            Assert.Contains("a gap in the profile closes", refused.Message, StringComparison.Ordinal);
+            Assert.Contains(" 1 mm along", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("Swarf can't yet taper past where the outline changes shape", refused.Message, StringComparison.Ordinal);
+        }
+
+        var at = ErrorOf(await Last(c, Distance(c, 1.5, -45)));
+        Assert.Equal("Make the taper at most -33.69°, or the Distance at most 0.99 mm.", at.Try);
+        Assert.IsType<PartValue>(await Last(c, Distance(c, 0.99, -45)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(c, Distance(c, 1.0, -45))).Code);
+        Assert.IsType<PartValue>(await Last(c, Distance(c, 1.5, -33.69)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(c, Distance(c, 1.5, -33.7))).Code);
+    }
+
+    [Fact]
+    public async Task A_house_whose_short_sides_shrink_to_nothing_leaning_in_is_refused_saying_where()
+    {
+        var house = House();
+        foreach (var distance in new[] { 2.0, 3.0, 3.5 })
+        {
+            var refused = ErrorOf(await Last(house, Distance(house, distance, 45)));
+            Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+            Assert.Contains("an edge of the profile shrinks to nothing near (", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("0.71 mm along", refused.Message, StringComparison.Ordinal);
+        }
+
+        var two = ErrorOf(await Last(house, Distance(house, 2, 45)));
+        Assert.Equal("Make the taper at most 19.47°, or the Distance at most 0.7 mm.", two.Try);
+        Assert.IsType<PartValue>(await Last(house, Distance(house, 0.7, 45)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(house, Distance(house, 0.71, 45))).Code);
+        Assert.IsType<PartValue>(await Last(house, Distance(house, 2, 19.47)));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(house, Distance(house, 2, 19.48))).Code);
+    }
+
+    [Fact]
+    public async Task With_the_first_rule_off_the_volume_guard_alone_catches_them_and_a_curved_one()
+    {
+        // A keyhole: a disc of radius 5 with a stub 2 wide and 9 long below it, lines and arcs, which Kerf drafts. Leaning
+        // in, the stub's end shrinks to nothing 1 mm along; past it, Kerf builds a solid that crosses itself.
+        var disc = Disc(5);
+        var bar = Rect(2, 12);
+        var stub = Moved(bar, 0, -8, 0);
+        var keyhole = Node("op.join", ("target", Ref(disc)), ("tool", Ref(stub)));
+        var cases = new (Node[] Nodes, double Distance, double Taper)[]
+        {
+            ([CShape()], 1.5, -45), ([House()], 2, 45),
+        };
+
+        // The rule is switched off for this test's own calls only (the probe flows with them, never into another test's).
+        foreach (var (nodes, distance, taper) in cases)
+        {
+            var faces = await FacesOf(nodes);
+            FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
+            try
+            {
+                var refused = Assert.Throws<FeatureDepth.Refused>(() => FeatureDepth.Tapered(faces, distance, false, taper));
+                Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+                Assert.Contains("the tapered solid Kerf built isn't the one the profile describes", refused.Said, StringComparison.Ordinal);
+            }
+            finally
+            {
+                FeatureDepth.Probing.Value = null;
+            }
+        }
+
+        // The curved one, with the rule off: Kerf can't build it past where the stub's end goes, which is said. A disc with a
+        // bite out of it, two arcs meeting at two corners, keeps its shape leaning in, and the guard passes it: its corners
+        // move along curves, which the guard's finer sum follows.
+        var curvedFaces = await FacesOf([disc, bar, stub, keyhole]);
+        FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
+        try
+        {
+            Assert.Equal(BuiltIn.TaperCloses, Assert.Throws<FeatureDepth.Refused>(() => FeatureDepth.Tapered(curvedFaces, 1.5, false, 45)).Code);
+        }
+        finally
+        {
+            FeatureDepth.Probing.Value = null;
+        }
+
+        var (whole, bit) = (Disc(10), Disc(3));
+        var bitten = Moved(bit, 8, 0, 0);
+        var bite = Node("op.cut", ("target", Ref(whole)), ("tool", Ref(bitten)));
+        Assert.IsType<PartValue>(await Last(whole, bit, bitten, bite, Distance(bite, 3, 45)));
+
+        // With the first rule on, the curved one is refused by it, where the stub's end goes.
+        Assert.Contains("the profile, or a part of it, narrows to nothing 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_refusal_builds_the_profile_at_most_three_times_and_an_accepted_taper_once()
+    {
+        // Counted on the calls themselves, as the probe flows with them.
+        async Task<int> Builds(Node[] nodes, double distance, double taper)
+        {
+            var faces = await FacesOf(nodes);
+            var probe = new FeatureDepth.Probe();
+            FeatureDepth.Probing.Value = probe;
+            try
+            {
+                try
+                {
+                    FeatureDepth.Tapered(faces, distance, false, taper);
+                }
+                catch (FeatureDepth.Refused)
+                {
+                }
+
+                return probe.Builds;
+            }
+            finally
+            {
+                FeatureDepth.Probing.Value = null;
+            }
+        }
+
+        Assert.InRange(await Builds([CShape()], 1.5, -45), 0, FeatureDepth.MostBuilds);
+        Assert.InRange(await Builds([House()], 3, 45), 0, FeatureDepth.MostBuilds);
+        Assert.InRange(await Builds(Ring(10, 4), 4, 45), 0, FeatureDepth.MostBuilds);
+        Assert.InRange(await Builds([Disc(5)], 6, 45), 0, FeatureDepth.MostBuilds);
+        Assert.InRange(await Builds(TwoSquares(), 0.8, -45), 0, FeatureDepth.MostBuilds);
+        Assert.Equal(1, await Builds([Disc(5)], 2, 10));
     }
 
     [Fact]
