@@ -1416,7 +1416,7 @@ public static class Commands
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
-                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { Default: null, Optional: false })
+                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { HasDefault: false, Optional: false })
                 {
                     now = null;
                 }
@@ -1731,6 +1731,10 @@ public static class Commands
                 if (p.Kind != ValueKind.Any && (of == Selects.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, selector));
+                }
+                else if (p.DefaultFrame is { } frame)
+                {
+                    arguments.Add((p.Name, frame)); // a Revolve's Axis: the sketch's vertical, written in as every new one's is (D10)
                 }
                 else if (p.Default is { } d)
                 {

@@ -371,6 +371,16 @@ public sealed class NewAfterSketchTests
     }
 
     [Fact]
+    public void A_revolve_added_from_a_selection_is_given_the_sketchs_vertical_too()
+    {
+        // One way for every new Revolve: added from picked edges, it holds the form as the palette's does.
+        var s = Commands.AddNode(AppState.Empty, Registry, "part.box");
+        var box = s.Selected!.Value;
+        s = Commands.AddForSelection(s, Registry, "op.revolve", Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, box);
+        Assert.Same(SketchFrame.Vertical, s.Graph.Nodes.Single(n => n.Operation == "op.revolve").Arguments["axis"]);
+    }
+
+    [Fact]
     public void Where_the_sketch_isnt_known_yet_it_is_the_sketchs_vertical_all_the_same()
     {
         // Nothing is worked out when the node is added: the form means "whatever the sketch's plane is when it runs".
