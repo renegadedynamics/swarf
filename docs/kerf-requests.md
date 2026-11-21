@@ -384,6 +384,22 @@ here is older than it: check them before sending. Each is short; the branch or c
   the second is hidden in the view; the step changed to 25 mm moves it: it comes back, said, as nothing in the new
   result says which solid it is.
 
+### 31. Extruding up to one face, given alone
+
+- **What:** `Operations.Extrude(toExtrude, Until, target)` to take a single face as its target, extruding up to that
+  face's surface where the face is, and failing plainly where the profile isn't wholly met by it. Today an open planar
+  face fails with "No intersection: extrusion does not contact target" (an `ArgumentException`, thrown rather than a
+  failed `Result`) though it lies right across the profile; a sphere's one face works.
+- **Why:** a maker picks the face to go up to (C22's Up to a face). Swarf gives Kerf the face's whole solid instead,
+  tries Next, Last, Previous and First, and keeps the one whose far end lies wholly on the chosen face: up to four
+  extrusions where one would do, and a face in the middle of a solid (neither the next nor the last surface reached)
+  can't be gone up to at all. The throw is caught for the same reason; a failed `Result` with a code (not reached; the
+  surface reached doesn't cut the extrusion) would let Swarf say which without its own checks.
+- **Example:** a 10 × 10 square on XY; a 40 × 40 × 4 box turned 30° about X, its middle 20 above the origin.
+  `Extrude(square, Until.Next, bottomFace)` throws; `Extrude(square, Until.Next, slab)` gives the 1769.06 mm³ prism.
+- **Also:** `Until.Next` up to a face smaller than the profile fails `healing.sewing-failed` ("extrude until / sew
+  failed"), where a code saying the face doesn't cover the profile would be plainer.
+
 ## Done
 
 ### 10. A 2D constraint solver

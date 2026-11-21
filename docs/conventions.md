@@ -74,6 +74,10 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
+| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Ends' Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -1037,6 +1041,16 @@ arguments; accepting a reference there later would be an addition that changes n
 key may be**, a Choice node's options and a table's row keys alike (`TableKind.KeyRule`): no comma, no " of ", no
 spaces round it, no control character, at most 40 characters; stored and compared exactly. A choice that reaches a
 table through a function's input is followed to it (`Rows.Reached`), so a call's size copies its row in.
+
+*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **an option most nodes never
+change is tucked** (`Parameter.Tucked`, which must have a default: the registry checks), so the simple case stays simple.
+A new node leaves it out, so it means its default and the file doesn't hold it; the inspector shows it under **More
+options**, a closed expander, while it holds its default (`Parameter.IsDefault`: left out, or written in as it), and in
+its place once it doesn't; and a node's text says it only when it isn't the default ("taper 5°"). The first is an
+Extrude's Taper. **A selection only a solid's will do** (`Parameter.OfSolid`: the face an Extrude goes up to, a Chamfer's
+first face) is written as a selector of the nearest solid above, never of a sketch, and the C# export gives the solid
+with it, as it does a base's. **A selection another choice reveals** (those two) is left out of a new node, since nothing
+chooses which solid it is of: once the choice uses it, the node says it needs it, and the inspector offers A selector.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -3640,6 +3654,41 @@ to settle; changed after its review the same day): **quiet faults around sketche
   3.2500000000000004), and the depths are compared within 1e-9 mm. *Changed* (fix/operations-after-the-soak, after its
   re-review, 21 November 2026): to the hundredth, every figure of the message to the same places, by the one helper
   every hole message uses (above, under "what was quiet and wrong after a change of size").
+
+*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **how far an Extrude goes,
+its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exactly, and what it can't do refused:
+
+- **Extent** gains **Up to a face** and **Through**; Distance is used only for One way and Symmetric. *Up to a face*
+  ends on the chosen face's own surface, slanted or curved as it is, and only where the face is: Kerf 0.9.0 extrudes up
+  to the next or the last face of a solid, not to one face alone, so Swarf gives it the face's solid and tries each way,
+  into the material first for a cut or an intersection, keeping the one whose far end lies wholly on the face. It goes
+  whichever way the face is, behind the sketch too, as "up to that face" says. Where none ends on the face it is an
+  error: `swarf.up-to-not-reached` (the face is nowhere in the profile's way) or `swarf.up-to-past-the-face` (the
+  profile is wider than the face where they meet, or another face of that solid is reached first), never a solid ending
+  on the face's surface extended or on something else. One face is needed (`swarf.up-to-one-face`). *Through* is for a
+  cut or an intersection only (`swarf.through-needs-a-cut`): into the material if the target has any there, else the
+  other way, to the target's farthest corner and 1 mm past, worked out each time, so a target made larger later is still
+  cut through. Both ways with two distances is not built: Kerf 0.9.0's both ways is symmetric, which Symmetric is.
+- **Taper**, an angle from -89° to 89°, 0° by default: positive leans the sides in, so the solid narrows away from the
+  profile (Kerf's sign, and the draft a moulded boss or a printed one wants; a pocket narrower at the bottom), and holes
+  in the profile lean the other way, as a mould's core is drafted. It applies to One way, Symmetric (each half narrowing
+  away from the profile) and Through. A taper that closes the profile or makes its sides cross is `swarf.taper-closes`,
+  saying how far each side moves; with Up to a face it is `swarf.taper-up-to-face`, as Kerf extrudes up to a face only
+  straight, never the taper left out quietly. Kerf records nothing for a tapered extrusion, so the made-by step says it
+  can't name what one made as a new solid.
+- **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle
+  (the bevel's angle to the first face; 45° by default). Kerf without a face puts the first length on whichever face of
+  each edge it meets first, which a maker can't see or control, so the other two take a **First face** by a selector,
+  which survives the model changing; every edge must be one of its edges (`swarf.chamfer-edge-off-face`), and one face
+  is needed (`swarf.chamfer-one-face`). Swapping the sides is swapping the two lengths. Kerf makes an angle's second
+  length the first times its tangent, which is the bevel's angle only where the faces meet square; elsewhere it warns,
+  `swarf.chamfer-not-square`, with the angle they meet at.
+- **Scale** (`op.scale`): a solid or a sketch, by a Factor (2 by default) about a point (the origin by default), the same
+  in every direction, which Kerf does exactly, keeping every face's kind; a sketch's plane is scaled with it. A factor of
+  1 warns, `swarf.scale-one`, as a pattern of one does; 0 or less is `swarf.scale-factor`, a negative one pointing to
+  Mirror. A factor along each axis isn't offered: Kerf 0.9.0 does it only by turning the geometry into splines, so a
+  round hole would be round to no selector, and a thread no longer a thread. Kerf records nothing for a scale, so the
+  made-by step says it can't name what one made.
 
 ## Assistants
 
