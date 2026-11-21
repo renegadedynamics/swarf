@@ -275,6 +275,9 @@ public static class Reference
                 "none: written by Swarf with the drawing, where the edge then is",
             _ when op.Id == Core.Sketching.ModelEdges.Operation =>
                 "a selector of the solid the sketch is drawn on (or the nearest solid above the sketch), with no edge chosen yet: pick one with Model edge, N",
+            // A selection another choice reveals (the face an Extrude goes up to): left for the maker, of any solid.
+            { Kind: ValueKind.Edges or ValueKind.Faces, OnlyWhen: not null } =>
+                $"none: choose A selector, of the nearest solid above it, and pick the {(p.Kind == ValueKind.Edges ? "edge" : "face")} in the view",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",
             { OnlyWhen: not null } => "found for you",
             _ => "none: give one",
