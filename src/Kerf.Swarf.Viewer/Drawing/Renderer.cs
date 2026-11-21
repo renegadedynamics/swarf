@@ -810,15 +810,15 @@ public sealed class Renderer
         // Ghosts come after the solid faces they're seen through and before everything that says something: the solid
         // items' own edges, what's picked or hovered, the host's marks, the problems' marks and the measures (C17), so a
         // ghost never veils any of them or crosses them with its lines.
-        DrawModel(s, solid, mvp, clip, () =>
-        {
-            if (under.Count == 0)
-            {
-                DrawSurroundings(s, view, mvp);
-            }
+        DrawModel(s, solid, mvp, clip, () => DrawGhosts(s, visible, mvp, view, clip));
 
-            DrawGhosts(s, visible, mvp, view, clip);
-        });
+        // The ground (the grid, the bed, the origin's axes), see-through, after the model, its picked faces and edges, so
+        // all of the model below it is tinted alike; and before the marks, picks' lines and measures, so none of what
+        // says something is ever veiled by it.
+        if (under.Count == 0)
+        {
+            DrawSurroundings(s, view, mvp);
+        }
         // What is hovered and highlighted is drawn over both, the model behind included, so it can be picked on.
         solid = under.Count == 0 ? solid : [.. underSolid, .. solid];
 

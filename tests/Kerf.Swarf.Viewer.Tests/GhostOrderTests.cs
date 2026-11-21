@@ -58,4 +58,28 @@ public sealed class GhostOrderTests
         Assert.NotEmpty(thick); // the picked edge and the mark
         Assert.All(thick, i => Assert.True(i > ghostLast, "marks and highlights are drawn after the ghost"));
     }
+
+    [Fact]
+    public void The_ground_tints_the_model_its_picked_faces_and_edges_alike_and_never_a_mark()
+    {
+        _session.Ghosts = new Dictionary<string, Vector3>();
+        _session.ShowGrid = true;
+        _session.Highlighted = new HashSet<ElementRef> { new("step", ElementKind.Face, 0), new("step", ElementKind.Edge, 0) };
+        _session.Marks = [new Mark(Vector3.Zero, new Vector3(10, 0, 0), new Vector3(1, 0, 0))];
+        _gl.Draws.Clear();
+        _gl.DrawnArrays.Clear();
+        _gl.DrawUniforms.Clear();
+        _session.Render();
+
+        var (stepFaces, stepEdges) = (Buffer(_step.Vertices), Buffer(_step.EdgePoints));
+        var ground = _gl.DrawUniforms.FindIndex(u => u.ContainsKey("ortho"));
+        Assert.True(ground >= 0);
+        // The picked face drawn again, and the edges, before the ground: below it, they're tinted as the rest of the face is.
+        Assert.True(_gl.DrawnArrays.FindLastIndex(a => a == stepFaces) < ground);
+        Assert.True(_gl.DrawnArrays.FindLastIndex(a => a == stepEdges) < ground);
+        // What says something after it: never veiled by it.
+        var thick = Enumerable.Range(0, _gl.DrawUniforms.Count).Where(i => _gl.DrawUniforms[i].ContainsKey("width")).ToList();
+        Assert.NotEmpty(thick);
+        Assert.All(thick, i => Assert.True(i > ground));
+    }
 }

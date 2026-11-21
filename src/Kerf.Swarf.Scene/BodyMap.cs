@@ -96,15 +96,24 @@ public sealed class BodyMap
 }
 
 /// <summary>
-/// What a body is, as far as its shape alone says: its volume, its bounds and its centre. Two solids with the same print
-/// (to the modelling tolerance) are taken for one body in two results; a body that moved or changed shape has another.
-/// Two solids alike in every way have one print, so a print can't tell them apart, and nothing pretends it can.
+/// What a body is, as far as its shape alone says: its volume, its bounds, its centre, how many faces and edges it has,
+/// and (a solid) its inertia tensor about its centre, whose products of inertia change sign in a mirror image, so an S
+/// reshaped into a Z is another body. Two solids with the same print (to the modelling tolerance) are taken for one body
+/// in two results; a body that moved or changed shape has another. What it still can't see: a change that keeps all of
+/// these (a feature moved within a body so that its mass stays balanced the same way, say, or two solids alike in every
+/// way), so two such are one print, and nothing pretends it can tell them apart.
 /// </summary>
 public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max, Kerf.Geometry.Point3D Centre)
 {
     /// <summary>How near two prints' numbers must be, in millimetres (and in cubic millimetres, relative to the volume):
     /// the same body worked out again lands within it; anything a maker moves or resizes doesn't.</summary>
     public const double Tolerance = 1e-6;
+
+    /// <summary>How many faces and edges it has.</summary>
+    public (int Faces, int Edges) Counts { get; init; }
+
+    /// <summary>A solid's inertia tensor about its centre of mass (Ixx, Iyy, Izz, Ixy, Ixz, Iyz); all naught for anything else.</summary>
+    public (double Xx, double Yy, double Zz, double Xy, double Xz, double Yz) Inertia { get; init; }
 
     public static BodyPrint Of(Shape solid)
     {
@@ -118,14 +127,26 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
 
         // A solid's centre of mass; a sketch's, a curve's or points' (which Kerf has no centre of mass for), its bounds' middle.
         var (min, max) = (bounds.Min, bounds.Max);
-        var centre = solid.Type == ShapeType.Solid ? solid.Center() : new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
-        return new BodyPrint(solid.Type == ShapeType.Solid ? solid.Volume : 0, min, max, centre);
+        var isSolid = solid.Type == ShapeType.Solid || solid.Solids().Count > 0; // a solid, or a compound of solids
+        var centre = isSolid ? solid.Center() : new Kerf.Geometry.Point3D((min.X + max.X) / 2, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2);
+        var print = new BodyPrint(isSolid ? solid.Volume : 0, min, max, centre) { Counts = (solid.Faces().Count, solid.Edges().Count) };
+        if (!isSolid)
+        {
+            return print;
+        }
+
+        var m = solid.MatrixOfInertia;
+        return print with { Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
     }
 
     public bool Matches(BodyPrint other)
     {
         var scale = Math.Max(1, Math.Max(Max.DistanceTo(Min), other.Max.DistanceTo(other.Min)));
         bool Near(Kerf.Geometry.Point3D a, Kerf.Geometry.Point3D b) => a.DistanceTo(b) <= Tolerance * scale;
-        return Math.Abs(Volume - other.Volume) <= Tolerance * Math.Max(1, Math.Abs(Volume)) && Near(Min, other.Min) && Near(Max, other.Max) && Near(Centre, other.Centre);
+        double[] mine = [Inertia.Xx, Inertia.Yy, Inertia.Zz, Inertia.Xy, Inertia.Xz, Inertia.Yz];
+        double[] theirs = [other.Inertia.Xx, other.Inertia.Yy, other.Inertia.Zz, other.Inertia.Xy, other.Inertia.Xz, other.Inertia.Yz];
+        var size = Math.Max(1, mine.Concat(theirs).Max(Math.Abs));
+        return Math.Abs(Volume - other.Volume) <= Tolerance * Math.Max(1, Math.Abs(Volume)) && Near(Min, other.Min) && Near(Max, other.Max) &&
+               Near(Centre, other.Centre) && Counts == other.Counts && mine.Zip(theirs).All(p => Math.Abs(p.First - p.Second) <= Tolerance * size);
     }
 }
