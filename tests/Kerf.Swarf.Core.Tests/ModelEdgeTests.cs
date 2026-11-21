@@ -932,8 +932,12 @@ public sealed class ModelEdgeTests
         var results = await Sized(plate, sketch, 60, width);
         var y = 15 - width / 2;
         Near(Math.Sqrt(100 - y * y), y, 10, At(results[sketch.Id], "a", "end"));
-        var said = Assert.Single(results[sketch.Id].Warnings, w => w.Code == ConstrainedSketches.FollowFlipped);
-        Assert.Contains("its end went past its start", said.Message, StringComparison.Ordinal);
+        // Two things went through nothing, each said once: the arc's end past its start, and the chord, whose ends passed
+        // each other with them.
+        var said = results[sketch.Id].Warnings.Where(w => w.Code == ConstrainedSketches.FollowFlipped).Select(w => w.Message).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.Contains(said, m => m.StartsWith("a now sweeps", StringComparison.Ordinal) && m.Contains("its end went past its start", StringComparison.Ordinal));
+        Assert.Contains(said, m => m.StartsWith("c went through no length as the sketch followed its model edges, and now runs the other way", StringComparison.Ordinal));
     }
 
     // ----- The values follow with the edges (the fifth review's fault 2): one change, one path

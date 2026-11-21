@@ -412,6 +412,16 @@ public sealed class ModelEdgeStateTests
     }
 
     [Fact]
+    public void A_told_with_nothing_kept_by_number_is_inherited_as_the_very_same_object()
+    {
+        // An edit that says nothing of its own leaves what the last said; where there is no kept-by-number sentence to take
+        // away, it is the same object, so a Told whose sketch was solved afresh doesn't look new to an assistant comparing by
+        // reference, and isn't said again.
+        var told = new Told { Afresh = [NodeId.New()] };
+        Assert.Same(told, told.Inherited);
+    }
+
+    [Fact]
     public async Task A_press_that_cant_drag_in_a_sketch_that_doesnt_solve_says_why_when_let_go()
     {
         // The sketch has no answer, so nothing can be dragged (Kerf drags from an answer): a press on the hole is a grab that

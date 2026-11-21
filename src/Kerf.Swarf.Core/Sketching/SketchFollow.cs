@@ -41,11 +41,12 @@ public static class SketchFollow
     /// failure of that, where it doesn't solve so either). It is never the sketch's answer.</summary>
     public sealed record Followed(Kerf.Result<SketchSolution> Solved, Trouble[] Troubles, int Solves, Trouble? Stopped = null);
 
-    /// <summary>The codes of what following can meet (D17): part of the drawing turned over on the way, the path unbroken (a
-    /// warning); a step whose answer, at the smallest step, isn't where it was predicted (the sketch's error); a relation's
-    /// side changed on the way (a warning); following not finished (the sketch's error).</summary>
+    /// <summary>The codes of what following can meet (D17): part of the drawing turned over, or went through nothing, on the
+    /// way, the path unbroken (a warning); a step whose answer, at the smallest step, isn't where it was predicted (the
+    /// sketch's error); a relation's side changed on the way (a warning); following not finished (the sketch's error); a
+    /// sketch Kerf places only loosely all of, so that no step could be judged (a warning).</summary>
     public const string Flipped = "swarf.sketch-follow-flipped", Jumped = "swarf.sketch-follow-jumped",
-                        SideChanged = "swarf.sketch-side-changed", NotFollowed = "swarf.sketch-not-followed";
+                        SideChanged = "swarf.sketch-side-changed", NotFollowed = "swarf.sketch-not-followed", Unchecked = "swarf.sketch-follow-unchecked";
 
     /// <summary>How far a model edge may be from where the snapshot has it and count as not moved, in millimetres: places
     /// are stored to the thousandth of a millimetre, so one stored is up to half that from where it was.</summary>
@@ -126,8 +127,8 @@ public static class SketchFollow
     /// each step's solve starts from a prediction: every point of the drawing carried on along the curve through where it
     /// was at the last five steps (at the first, where it was; then from as many as there are). <b>A step is trusted by how well it was
     /// predicted</b>: where its answer lies within half of <see cref="Distinct"/> of its prediction, and within a sixteenth of
-    /// how far the step moved things (each beyond what the solve itself can tell, where Kerf says it places the sketch only
-    /// to within so much), it is taken, and where it lies within an eighth of both, the next step may be twice as
+    /// how far the step moved things (over all the maker's geometry but what Kerf's <c>sketching.ambiguous</c> names, which
+    /// it can place only loosely), it is taken, and where it lies within an eighth of both, the next step may be twice as
     /// long; else, or where the solve fails, or part of the drawing turns over (Kerf's <c>sketching.flipped</c>, or a sign
     /// Kerf keeps for a flip changing from the step before), the step is halved and taken again. The first step is tiny
     /// (no model edge moves in it by more than a ten-thousandth of a millimetre, nor a value changes by more, however long
@@ -298,11 +299,17 @@ public static class SketchFollow
             return false;
         }
 
-        var lastLoose = 0.0;
+        var ours = System.Linq.Enumerable.Count(sketch.Entities, e => !e.IsReference);
+        var unchecked_ = new System.Collections.Generic.List<string>(); // loose geometry no step could judge, where all of it was
+        var collapsed = new System.Collections.Generic.List<string>(); // what went through nothing on the way, in order
+        var radii = new System.Collections.Generic.Dictionary<string, (double Before, double Last)>(System.StringComparer.Ordinal);
+        var previous = begun;
 
         // A step to next, from the answers so far: its prediction, its solve, and how it went. Off is how far the answer
-        // lies from its prediction beyond what the solve itself can tell (Kerf places a sketch it calls ambiguous only to
-        // within so much, and the prediction carries that from each answer it is made from).
+        // lies from its prediction, over all the maker's geometry but what Kerf says it can place only loosely (its
+        // sketching.ambiguous issue, by the geometry it names): that can't be held to a prediction, and Kerf's own warning
+        // already says it is loose; everything else is judged as strictly as in a sketch with nothing loose. Where Kerf
+        // names all of it, nothing is left to judge: the step is taken, and following says so when it ends.
         Step Take(double next)
         {
             var predicted = Predicted(history, next);
@@ -311,15 +318,14 @@ public static class SketchFollow
             solves++;
             if (!solved.TryGetValue(out var solution))
             {
-                return new Step(next, predicted, trial, solved, null, false, [], [], 0, 0, 0);
+                return new Step(next, predicted, trial, solved, null, false, [], [], 0, 0, []);
             }
 
             var flip = System.Linq.Enumerable.Any(solution.Issues, i => i.Code == SketchCodes.Flipped);
-            var loose = System.Math.Max(Loose(solution), history.Count > 0 ? lastLoose : 0);
-            var allowance = (1 + Spread(history, next)) * loose;
-            var off = System.Math.Max(0, Off(predicted, solution.Sketch) - allowance);
+            var loose = Loose(trial, solution);
+            var off = Off(predicted, solution.Sketch, loose);
             // How far the step moved things: the drawing from where it was, or the model edges, whichever moved further.
-            var moved = System.Math.Max(Off(history[^1].At, solution.Sketch), Moves(paths, history[^1].T, next));
+            var moved = System.Math.Max(Off(history[^1].At, solution.Sketch, loose), Moves(paths, history[^1].T, next));
             var wrong = off <= Rounding ? 0.0 : history.Count == 1 ? off / (Distinct / 2) : System.Math.Max(off / (Distinct / 2), off / (Part * moved));
             // What turned over, but for what the maker turned by typing a driving angle's sign (the corner between the two
             // lines it measures, and the like): that is the maker's, not following's.
@@ -327,6 +333,13 @@ public static class SketchFollow
             var typed = new System.Collections.Generic.List<string>();
             foreach (var key in TurnedOver(solution.Sketch, turns))
             {
+                // A sign of loose geometry alone flickers as Kerf places it (a semicircle's bulge, a hair either side of
+                // nothing): left out of the judgement as its places are.
+                if (System.Array.TrueForAll(turns[key].Geometry, g => loose.Contains(g)))
+                {
+                    continue;
+                }
+
                 if (Typed(sketch, key, turns[key].Geometry, history[^1].T, next))
                 {
                     typed.AddRange(turns[key].Geometry);
@@ -342,6 +355,7 @@ public static class SketchFollow
             if (flip)
             {
                 var covered = new System.Collections.Generic.List<string>(typed);
+                covered.AddRange(loose);
                 foreach (var key in turned)
                 {
                     covered.AddRange(turns[key].Geometry);
@@ -370,12 +384,6 @@ public static class SketchFollow
             }
 
             var step = Take(t + h >= 1 - least / 2 ? 1.0 : t + h);
-            if (step.Loose > Distinct)
-            {
-                // Kerf can place the sketch only so loosely that no answer near its prediction can be told from another.
-                return Stop(new Trouble(NotFollowed, $"The sketch couldn't follow its model edges to where they now are: Kerf places it only to within about " +
-                    $"{Mm(step.Loose)} mm, too loosely for following to tell its answers apart, and it stopped {Gone(paths, t)}", Ids(paths)), null);
-            }
 
             if (!step.Ok || step.Wrong > 1 || step.KerfOnly.Count > 0 || step.Turned.Count > 0)
             {
@@ -391,6 +399,7 @@ public static class SketchFollow
                 // collapses at the end of the way, or doesn't come out the other side near its prediction, has no answer.
                 if (!step.Ok && Collapsed(step.Solved) && step.Next < 1)
                 {
+                    var failed = step;
                     for (var k = 1; k <= 16 && !step.Ok; k++)
                     {
                         var further = t + least * (1 << k) >= 1 - least / 2 ? 1.0 : t + least * (1 << k);
@@ -398,6 +407,14 @@ public static class SketchFollow
                         if (over.Ok && over.Off <= Distinct / 2)
                         {
                             step = over;
+                            // What collapsed, as Kerf names it, is said when following ends, as it came out.
+                            foreach (var id in CollapsedIds(failed))
+                            {
+                                if (!collapsed.Contains(id))
+                                {
+                                    collapsed.Add(id);
+                                }
+                            }
                         }
 
                         if (further >= 1)
@@ -475,7 +492,29 @@ public static class SketchFollow
             }
 
             last = step.Solved;
-            lastLoose = step.Loose;
+            if (step.Loose.Count >= ours)
+            {
+                foreach (var id in step.Loose)
+                {
+                    if (!unchecked_.Contains(id))
+                    {
+                        unchecked_.Add(id);
+                    }
+                }
+            }
+
+            // What went through nothing in the step, though no solve failed for it: a line now running against how it ran,
+            // an arc whose centre went past its start, a circle's or arc's radius that fell to a hair, within a step's change,
+            // and grew again.
+            foreach (var id in WentThroughNothing(previous, solution.Sketch, radii))
+            {
+                if (!collapsed.Contains(id))
+                {
+                    collapsed.Add(id);
+                }
+            }
+
+            previous = solution.Sketch;
             history.Add((step.Next, Drawn(solution.Sketch)));
             if (history.Count > 5)
             {
@@ -498,9 +537,33 @@ public static class SketchFollow
         }
 
         var final = last!.Value.Value.Sketch;
-        foreach (var said in Over(final, drawnTurns, turnedOver, wholeTurns, begun))
+        var runs = new System.Collections.Generic.List<string>(); // lines a sign's warning already says went through no length
+        foreach (var said in Over(final, drawnTurns, turnedOver, wholeTurns, begun, runs))
         {
             Once(troubles, said);
+        }
+
+        // Every step over a collapse, or pass through nothing, is said, once for each thing, but where a warning already
+        // says the same of it (a line's run under Horizontal, its side of a tangent line gone across).
+        foreach (var id in collapsed)
+        {
+            if (runs.Contains(id) || System.Linq.Enumerable.Any(troubles, x => x.Code == SideChanged && System.Array.IndexOf(x.Geometry, id) >= 0))
+            {
+                continue;
+            }
+
+            if (Through(final, begun, id) is { } through)
+            {
+                Once(troubles, through);
+            }
+        }
+
+        if (unchecked_.Count > 0)
+        {
+            var ids = unchecked_.ToArray();
+            Once(troubles, new Trouble(Unchecked, $"{Listed(ids)} couldn't be held to where following predicted {(ids.Length == 1 ? "it" : "them")}, as Kerf can place " +
+                "the whole sketch only loosely (its own warning says so): which of its answers it came to as the sketch followed its model edges wasn't checked; " +
+                "look at where it landed", ids));
         }
 
         foreach (var (ids, words) in kerfTurned)
@@ -534,63 +597,145 @@ public static class SketchFollow
     }
 
     // A step as it went: where to, its prediction, the sketch solved, the solve, whether it solved, what turned over (by key)
-    // and what only Kerf saw turn, how far the answer lay beyond its prediction (less what the solve can tell), how wrong
-    // that was as the step's trust measures it, and how loosely Kerf placed it.
+    // and what only Kerf saw turn, how far the answer lay from its prediction (but what is loose), how wrong that was as the
+    // step's trust measures it, and the maker's geometry Kerf places only loosely, left out of that judgement.
     private sealed record Step(double Next, System.Collections.Generic.Dictionary<string, Guess> Predicted, ConstrainedSketch Trial, Kerf.Result<SketchSolution> Solved,
         SketchSolution? Solution, bool Ok, System.Collections.Generic.List<string> Turned, System.Collections.Generic.List<string> KerfOnly, double Off, double Wrong,
-        double Loose);
+        System.Collections.Generic.List<string> Loose);
 
     // The floor of the smallest step, as a part of the way.
     private const double Floor = 1.0 / (1L << 44);
 
-    // How loosely Kerf placed a solved sketch, in millimetres: the most its ambiguity warnings say the positions are within
-    // ("… only within about 0.001265 mm"), or nothing.
-    private static double Loose(SketchSolution solution)
+    // The maker's geometry a solve's sketching.ambiguous issues name, by their ids: each entity named, and each entity a
+    // named constraint is of. Never their words.
+    private static System.Collections.Generic.List<string> Loose(ConstrainedSketch s, SketchSolution solution)
     {
-        var most = 0.0;
+        var loose = new System.Collections.Generic.List<string>();
+        void Take(string id)
+        {
+            if (Ours(s, id) && !loose.Contains(Head(id)))
+            {
+                loose.Add(Head(id));
+            }
+        }
+
         foreach (var issue in solution.Issues)
         {
-            if (issue.Code.Value != "sketching.ambiguous")
+            if (issue.Code != SketchCodes.Ambiguous)
             {
                 continue;
             }
 
-            var at = issue.Message.IndexOf("within about ", System.StringComparison.Ordinal);
-            if (at < 0)
+            foreach (var id in issue.Ids)
             {
-                continue;
-            }
-
-            var number = issue.Message[(at + "within about ".Length)..];
-            var end = number.IndexOf(' ', System.StringComparison.Ordinal);
-            if (end > 0 && double.TryParse(number[..end], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var mm))
-            {
-                most = System.Math.Max(most, mm);
-            }
-        }
-
-        return most;
-    }
-
-    // How much a prediction at t carries the error of the answers it is made from: the sum of their weights' sizes.
-    private static double Spread(System.Collections.Generic.List<(double T, System.Collections.Generic.Dictionary<string, Guess> At)> history, double t)
-    {
-        var sum = 0.0;
-        for (var i = 0; i < history.Count; i++)
-        {
-            var w = 1.0;
-            for (var j = 0; j < history.Count; j++)
-            {
-                if (j != i)
+                Take(id);
+                foreach (var c in s.Constraints)
                 {
-                    w = w * (t - history[j].T) / (history[i].T - history[j].T);
+                    if (c.Id == id)
+                    {
+                        foreach (var r in c.References)
+                        {
+                            Take(r);
+                        }
+                    }
                 }
             }
-
-            sum += System.Math.Abs(w);
         }
 
-        return sum;
+        return loose;
+    }
+
+    // What a failed solve's sketching.degenerate errors name of the maker's geometry.
+    private static System.Collections.Generic.List<string> CollapsedIds(Step failed)
+    {
+        var ids = new System.Collections.Generic.List<string>();
+        if (failed.Solved.TryGetInvalid(out var stopped))
+        {
+            foreach (var issue in stopped.Issues)
+            {
+                if (issue.Severity == Kerf.Severity.Error && issue.Code == SketchCodes.Degenerate)
+                {
+                    foreach (var id in issue.Ids)
+                    {
+                        if (Ours(failed.Trial, id) && !ids.Contains(Head(id)))
+                        {
+                            ids.Add(Head(id));
+                        }
+                    }
+                }
+            }
+        }
+
+        return ids;
+    }
+
+    // Whether two directions run nearly against each other: more than 150° apart.
+    private static bool Against(double ux, double uy, double vx, double vy)
+    {
+        var lengths = System.Math.Sqrt(ux * ux + uy * uy) * System.Math.Sqrt(vx * vx + vy * vy);
+        return lengths > 0 && ux * vx + uy * vy < -0.86602540378443865 * lengths;
+    }
+
+    // What of the maker's geometry went through nothing between two answers: a line now running against how it ran (its
+    // ends passed each other); an arc whose start now lies against where it lay from its centre (the centre passed it);
+    // a circle's or an arc's radius that fell and rose again, its least within a step's change of nothing or less than the
+    // stored places' precision (Kerf keeps a radius a hair above nothing).
+    private static System.Collections.Generic.List<string> WentThroughNothing(ConstrainedSketch before, ConstrainedSketch now,
+        System.Collections.Generic.Dictionary<string, (double Before, double Last)> radii)
+    {
+        var through = new System.Collections.Generic.List<string>();
+        foreach (var e in now.Entities)
+        {
+            if (e.IsReference || Entity(before, e.Id) is not { } was)
+            {
+                continue;
+            }
+
+            switch (e, was)
+            {
+                case (SketchLine l, SketchLine p) when Against(l.End.X - l.Start.X, l.End.Y - l.Start.Y, p.End.X - p.Start.X, p.End.Y - p.Start.Y):
+                    through.Add(e.Id);
+                    break;
+                case (SketchArc a, SketchArc p) when Against(a.Start.X - a.Center.X, a.Start.Y - a.Center.Y, p.Start.X - p.Center.X, p.Start.Y - p.Center.Y):
+                    through.Add(e.Id);
+                    break;
+            }
+
+            if (Round(e) is { } round)
+            {
+                if (radii.TryGetValue(e.Id, out var r) && r.Last <= r.Before && r.Last < round.Radius &&
+                    r.Last <= System.Math.Max(Unmoved, 2 * (round.Radius - r.Last + (r.Before - r.Last))) && !through.Contains(e.Id))
+                {
+                    through.Add(e.Id);
+                }
+
+                radii[e.Id] = (radii.TryGetValue(e.Id, out var had) ? had.Last : round.Radius, round.Radius);
+            }
+        }
+
+        return through;
+    }
+
+    // What is said of one of the maker's geometry that went through nothing, as it came out, in true words for its kind.
+    private static Trouble? Through(ConstrainedSketch s, ConstrainedSketch drawn, string id)
+    {
+        switch (Entity(s, id), Entity(drawn, id))
+        {
+            case (SketchLine l, SketchLine d):
+                var against = Against(l.End.X - l.Start.X, l.End.Y - l.Start.Y, d.End.X - d.Start.X, d.End.Y - d.Start.Y);
+                return new Trouble(Flipped, $"{id} went through no length as the sketch followed its model edges, and now runs " +
+                    $"{(against ? "the other way" : "the way it was drawn")}, from {At(l.Start)} to {At(l.End)}", [id]);
+            case (SketchArc a, SketchArc d):
+                // The other way round where its middle now lies against where it lay from its centre.
+                var (mx, my) = (Unit(a.Center, a.Start).X + Unit(a.Center, a.End).X, Unit(a.Center, a.Start).Y + Unit(a.Center, a.End).Y);
+                var (dx, dy) = (Unit(d.Center, d.Start).X + Unit(d.Center, d.End).X, Unit(d.Center, d.Start).Y + Unit(d.Center, d.End).Y);
+                return new Trouble(Flipped, $"{id} closed to nothing as the sketch followed its model edges and has opened again" +
+                    $"{(mx * dx + my * dy < 0 ? ", the other way round" : "")}: it now runs from {At(a.Start)} to {At(a.End)} about {At(a.Center)}", [id]);
+            case (SketchCircle c, _):
+                return new Trouble(Flipped, $"{id}'s radius went through nothing as the sketch followed its model edges: it is now {Mm(c.Radius)} about {At(c.Center)}", [id]);
+            default:
+                return null;
+        }
     }
 
     // Whether a solve failed because part of the drawing collapsed (Kerf's sketching.degenerate).
@@ -937,13 +1082,14 @@ public static class SketchFollow
         return predicted;
     }
 
-    // How far the furthest of the maker's entities lies from where it was predicted.
-    private static double Off(System.Collections.Generic.Dictionary<string, Guess> predicted, ConstrainedSketch solved)
+    // How far the furthest of the maker's entities lies from where it was predicted, but those left out.
+    private static double Off(System.Collections.Generic.Dictionary<string, Guess> predicted, ConstrainedSketch solved,
+        System.Collections.Generic.List<string>? leftOut = null)
     {
         var most = 0.0;
         foreach (var e in solved.Entities)
         {
-            if (!e.IsReference && predicted.TryGetValue(e.Id, out var g))
+            if (!e.IsReference && predicted.TryGetValue(e.Id, out var g) && (leftOut is null || !leftOut.Contains(e.Id)))
             {
                 most = System.Math.Max(most, g.From(e));
             }
@@ -1059,7 +1205,8 @@ public static class SketchFollow
     // is something reversed (a line run end for end, a corner turned inside out, a joint or a mirror's two sides swapped),
     // so what is held to it may not be where it was meant to be.
     private static System.Collections.Generic.List<Trouble> Over(ConstrainedSketch s, System.Collections.Generic.Dictionary<string, (double Sign, string[] Geometry)> drawn,
-        System.Collections.Generic.List<string> turned, System.Collections.Generic.Dictionary<string, int> wholeTurns, ConstrainedSketch begun)
+        System.Collections.Generic.List<string> turned, System.Collections.Generic.Dictionary<string, int> wholeTurns, ConstrainedSketch begun,
+        System.Collections.Generic.List<string> runs)
     {
         var said = new System.Collections.Generic.List<Trouble>();
         foreach (var (key, sign, geometry) in TurnList(s))
@@ -1077,6 +1224,7 @@ public static class SketchFollow
                     var through = then.SweepAngle > 180 ? "a whole turn" : "nothing";
                     said.Add(new Trouble(Flipped, $"{id} now sweeps {Degrees(now.SweepAngle)}°, where it was drawn sweeping {Degrees(then.SweepAngle)}°: its end went past " +
                         $"its start, its sweep through {through}, as the sketch followed its model edges", [id]));
+                    runs.Add(id);
                 }
 
                 continue;
@@ -1099,12 +1247,15 @@ public static class SketchFollow
                     var where = across ? (l.Start.X > l.End.X ? "to the right of" : "to the left of") : (l.Start.Y > l.End.Y ? "above" : "below");
                     words = $"{r[0]} now runs the other way from how it was drawn, its start, at {At(l.Start)}, {where} its end, at {At(l.End)}: its length went " +
                             "through nothing as the sketch followed its model edges";
+                    runs.Add(r[0]);
                     break;
                 case SketchConstraintKind.Parallel or SketchConstraintKind.Collinear:
+                    runs.AddRange([r[0], r[1]]);
                     words = $"{r[1]} now runs {(sign > 0 ? "the same way as" : "against")} {r[0]}, where it was drawn running {(sign > 0 ? "against it" : "the same way")}: " +
                             "one of them went through nothing long as the sketch followed its model edges";
                     break;
                 case SketchConstraintKind.Perpendicular:
+                    runs.AddRange([r[0], r[1]]);
                     words = $"{r[1]} now crosses {r[0]} the other way from how it was drawn: one of them went through nothing long as the sketch followed its model edges";
                     break;
                 case SketchConstraintKind.Coincident:

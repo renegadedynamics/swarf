@@ -404,12 +404,6 @@ public sealed class ErrorsAsDataTests
         {
             ["BuiltIn.cs"] = "Refused(SelectorException e): a SelectorException's message is Swarf's words; Kerf's are its Detail",
         };
-        // Statements that read Kerf's words for a number in them and put none of them in a message, each with why.
-        var readOnly = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["SketchFollow.cs"] = "Loose(solution): how loosely Kerf placed a sketch, the number in its ambiguity warning's \"within about … mm\", which " +
-                                  "following allows for; no word of it is said",
-        };
 
         var problems = new List<string>();
         foreach (var project in new[] { "Kerf.Swarf.Core", "Kerf.Swarf.State", "Kerf.Swarf.App", "Kerf.Swarf.Assist", "Kerf.Swarf.Cli" })
@@ -426,8 +420,7 @@ public sealed class ErrorsAsDataTests
                 foreach (var statement in Statements(File.ReadAllText(path)))
                 {
                     var asDetail = statement.Contains("Detail = ", StringComparison.Ordinal) || statement.Contains("Kerf: {", StringComparison.Ordinal);
-                    var numberOnly = readOnly.ContainsKey(file) && statement.Contains("within about ", StringComparison.Ordinal);
-                    if (kerfWords.IsMatch(statement) && !asDetail && !numberOnly)
+                    if (kerfWords.IsMatch(statement) && !asDetail)
                     {
                         problems.Add($"{file}: {Short(statement)}");
                         continue;

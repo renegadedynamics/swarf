@@ -370,4 +370,154 @@ public sealed class SketchFollowTests
             Assert.True(followed.Solves <= 22, $"{followed.Solves} solves");
         }
     }
+
+    // ----- The check of the sixth round (21 November 2026): loose geometry left out of the trust test, and every step over
+    // a collapse said
+
+    // A slot with semicircular ends of radius 4, each arc's start held vertical over its centre, the top and bottom
+    // horizontal, no tangents: Kerf places it only loosely (sketching.ambiguous). Its centres as the caller holds them.
+    private static ConstrainedSketch LooseSlot(ConstrainedSketch s, double x1, double x2, Func<ConstrainedSketch, ConstrainedSketch> held) => held(s
+        .Line("top", new(x1, 4), new(x2, 4)).Arc("e2", new(x2, 0), new(x2, -4), new(x2, 4)).Line("bottom", new(x2, -4), new(x1, -4)).Arc("e1", new(x1, 0), new(x1, 4), new(x1, -4))
+        .Coincident("c1", "top.end", "e2.end").Coincident("c2", "e2.start", "bottom.start").Coincident("c3", "bottom.end", "e1.end").Coincident("c4", "e1.start", "top.start")
+        .Horizontal("h1", "top").Horizontal("h2", "bottom").Vertical("v1", "e1.start", "e1.center").Vertical("v2", "e2.start", "e2.center")
+        .Radius("r1", "e1", 4).Radius("r2", "e2", 4));
+
+    public static TheoryData<double, double, double, int> BesideALooseSlot => new()
+    {
+        // degrees about the plate's centre, the slide, and the most solves stated.
+        { 89, 0, 0, 47 }, { 60, 0, 0, 34 }, { 30, 0, 0, 26 }, { 0, 0, 5, 20 }, { 0, 0, 300, 26 },
+    };
+
+    [Theory]
+    [MemberData(nameof(BesideALooseSlot))]
+    public void The_02_mm_hole_beside_a_loosely_placed_slot_is_held_to_its_prediction_as_strictly_as_alone(double degrees, double dx, double dy, int most)
+    {
+        // The 0.2 mm hole (5.001 from left.start, 5 from left, drawn at (−25, −19.9)), and beside it, off the plate, a slot
+        // whose centres are fixed at (80, 0) and (120, 0), which Kerf places only loosely. The slot is left out of the trust
+        // test; the hole is judged as strictly as alone, and lands on its drawn answer turned and slid with the plate.
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => LooseSlot(s
+            .Circle("h", new(-25, -19.9), 3).Distance("d1", "h.center", "left.start", 5.001).Distance("d2", "h.center", "left", 5).Radius("r3", "h", 3), 80, 120,
+            l => l.Fix("f1", "e1.center", new(80, 0)).Fix("f2", "e2.center", new(120, 0))));
+        var followed = SketchFollow.Follow(sketch, Plate);
+        TestContext.Current.TestOutputHelper?.WriteLine($"beside a loose slot, {degrees}°, ({dx}, {dy}): {followed.Solves} solves");
+        Assert.True(followed.Stopped is null, followed.Stopped?.Words);
+        Near(Turned(new(-25, -20 + Math.Sqrt(5.001 * 5.001 - 25)), degrees, new(0, 0), new(dx, dy)), followed.Solved.Value.Position("h.center"), "the hole");
+        Assert.True(followed.Solves <= most, $"{followed.Solves} solves");
+    }
+
+    [Fact]
+    public void The_reviewers_loosely_placed_slot_follows_its_edges()
+    {
+        // The slot's centres 10 mm in from the left and right edges and level with the origin: on the 60 plate (−20, 0) and
+        // (20, 0). The edges moved 0.01 mm: each centre 0.01 along; the plate made 30 long: (−5, 0) and (5, 0). Kerf names
+        // the whole slot loose, so it is left out of the trust test, which then has nothing to judge: said.
+        ConstrainedSketch On(double half, double by) => LooseSlot(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+                .Point("origin", new(0, 0)).Reference("origin")
+                .Line("left", new(-half + by, -20), new(-half + by, 20)).Reference("left").Line("right", new(half + by, -20), new(half + by, 20)).Reference("right"),
+            -20, 20, l => l.Distance("d1", "e1.center", "left", 10).Distance("d2", "e2.center", "right", 10).Horizontal("h3", "e1.center", "origin").Horizontal("h4", "e2.center", "origin"));
+        SketchFollow.Was[] was = [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20))];
+        Assert.Contains(On(30, 0).Solve().Value.Issues, i => i.Code.Value == "sketching.ambiguous");
+        foreach (var (half, by, x) in new[] { (30.0, 0.01, 20.01), (15, 0, 5) })
+        {
+            var followed = SketchFollow.Follow(On(half, by), was);
+            TestContext.Current.TestOutputHelper?.WriteLine($"the reviewer's slot, half {half}, by {by}: {followed.Solves} solves");
+            Assert.True(followed.Stopped is null, followed.Stopped?.Words);
+            var c = followed.Solved.Value.Position("e2.center");
+            Assert.True(Math.Abs(c.X - x) < 1e-3 && Math.Abs(c.Y) < 1e-3, $"({c.X}, {c.Y})");
+            Assert.True(followed.Solves <= 22, $"{followed.Solves} solves");
+            // Kerf names all of it as placed only loosely, so nothing is left to judge it by: said, never quietly taken.
+            Assert.Equal("e2, bottom, e1 and top couldn't be held to where following predicted them, as Kerf can place the whole sketch only loosely (its own " +
+                         "warning says so): which of its answers it came to as the sketch followed its model edges wasn't checked; look at where it landed",
+                Assert.Single(followed.Troubles, x => x.Code == SketchFollow.Unchecked).Words);
+        }
+
+        // Made 20 long, the centres meet at the origin: the slot's top and bottom are nothing long (to a hundred-thousandth),
+        // and its two ends one circle of radius 4 there. That is what its dimensions say, and it is followed there, said as
+        // every following of this slot is: Kerf names all of it loose, so nothing was left to judge.
+        var met = SketchFollow.Follow(On(10, 0), was);
+        TestContext.Current.TestOutputHelper?.WriteLine($"the reviewer's slot made 20 long: {met.Solves} solves");
+        Assert.Null(met.Stopped);
+        var at = met.Solved.Value;
+        Assert.True(Apart(at.Position("e1.center"), new(0, 0)) < 1e-6 && Apart(at.Position("e2.center"), new(0, 0)) < 1e-6);
+        Assert.True(Apart(at.Position("top.start"), at.Position("top.end")) < 1e-4);
+        Assert.Equal(SketchFollow.Unchecked, Assert.Single(met.Troubles).Code);
+    }
+
+    private static double Apart(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    // Followed, the one warning said, and its words.
+    private static string SaidOnce(ConstrainedSketch sketch, SketchFollow.Was[] was, string what)
+    {
+        var followed = SketchFollow.Follow(sketch, was);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{what}: {followed.Solves} solves; {string.Join(" | ", followed.Troubles.Select(t => t.Words))}");
+        Assert.True(followed.Stopped is null, followed.Stopped?.Words);
+        return Assert.Single(followed.Troubles).Words;
+    }
+
+    private static readonly SketchFollow.Was[] LeftOnly = [new("left", Start: new(-30, -20), End: new(-30, 20))];
+
+    // The left edge, as stored at x = −30 and now at x.
+    private static ConstrainedSketch LeftAt(double x) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        .Point("origin", new(0, 0)).Reference("origin").Line("left", new(x, -20), new(x, 20)).Reference("left");
+
+    [Fact]
+    public void A_rib_held_only_by_distances_whose_ends_pass_each_other_says_it_runs_the_other_way()
+    {
+        // Each end 10 mm from the left or right edge and 10 mm from the front, nothing on its direction: the plate made 15
+        // long, from (2.5, −10) to (−2.5, −10), run the other way. Said.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Line("left", new(-7.5, -20), new(-7.5, 20)).Reference("left").Line("right", new(7.5, -20), new(7.5, 20)).Reference("right")
+            .Line("front", new(-7.5, -20), new(7.5, -20)).Reference("front")
+            .Line("rib", new(-20, -10), new(20, -10)).Distance("d1", "rib.start", "left", 10).Distance("d2", "rib.end", "right", 10)
+            .Distance("d3", "rib.start", "front", 10).Distance("d4", "rib.end", "front", 10);
+        var words = SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20)),
+            new("front", Start: new(-30, -20), End: new(30, -20))], "the rib held by distances");
+        Assert.Equal("rib went through no length as the sketch followed its model edges, and now runs the other way, from (2.5, -10) to (-2.5, -10)", words);
+    }
+
+    [Fact]
+    public void A_line_from_a_fixed_point_to_an_edge_that_passes_it_says_it_runs_the_other_way()
+    {
+        // From (−20, 0), fixed, to a point on the left edge level with it: the edge moved from −30 to −10, the line from
+        // (−20, 0) to (−10, 0), running right where it was drawn running left. Said.
+        var sketch = LeftAt(-10).Line("l", new(-20, 0), new(-30, 0)).Fix("f1", "l.start", new(-20, 0)).On("o1", "l.end", "left").Horizontal("h1", "l.end", "l.start");
+        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (-20, 0) to (-10, 0)",
+            SaidOnce(sketch, LeftOnly, "the line to a passing edge"));
+    }
+
+    [Fact]
+    public void A_line_between_two_edges_that_pass_each_other_says_it_runs_the_other_way()
+    {
+        // From the left edge to the right, both ends level with the origin: the left edge from −30 to 10, the right from 30 to
+        // −10, the line from (10, 0) to (−10, 0). Said.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("left", new(10, -20), new(10, 20)).Reference("left").Line("right", new(-10, -20), new(-10, 20)).Reference("right")
+            .Line("l", new(-30, 0), new(30, 0)).On("o1", "l.start", "left").On("o2", "l.end", "right").Horizontal("h1", "l.start", "origin").Horizontal("h2", "l.end", "origin");
+        Assert.Equal("l went through no length as the sketch followed its model edges, and now runs the other way, from (10, 0) to (-10, 0)",
+            SaidOnce(sketch, [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20))], "the line between passing edges"));
+    }
+
+    [Fact]
+    public void An_arc_that_closes_to_nothing_and_opens_again_says_so()
+    {
+        // About a fixed centre (−20, 0), its start on the left edge and level with the centre, its end vertical over it: drawn
+        // as the lower-left quarter, from (−20, −10) round to (−30, 0)... its start (−30, 0), its end (−20, −10). The edge moved
+        // from −30 to −10: the radius went through nothing, and it is now the upper-right quarter, from (−10, 0) to (−20, 10).
+        var sketch = LeftAt(-10).Arc("a", new(-20, 0), new(-30, 0), new(-20, -10)).Fix("f1", "a.center", new(-20, 0))
+            .On("o1", "a.start", "left").Horizontal("h1", "a.start", "a.center").Vertical("v1", "a.end", "a.center");
+        Assert.Equal("a closed to nothing as the sketch followed its model edges and has opened again, the other way round: it now runs from (-10, 0) to (-20, 10) " +
+                     "about (-20, 0)", SaidOnce(sketch, LeftOnly, "the arc through nothing"));
+    }
+
+    [Fact]
+    public void A_circle_whose_radius_goes_through_nothing_says_so()
+    {
+        // About a fixed centre (−20, 0), its rim point q on the left edge and level with the centre: the edge moved from −30 to
+        // −10, the radius went through nothing, and q is now on the other side of the centre, at (−10, 0). Said.
+        var sketch = LeftAt(-10).Circle("c", new(-20, 0), 10).Point("q", new(-30, 0)).Fix("f1", "c.center", new(-20, 0))
+            .On("o1", "q", "c").On("o2", "q", "left").Horizontal("h1", "q", "c.center");
+        Assert.Equal("c's radius went through nothing as the sketch followed its model edges: it is now 10 about (-20, 0)",
+            SaidOnce(sketch, LeftOnly, "the circle through nothing"));
+    }
 }
