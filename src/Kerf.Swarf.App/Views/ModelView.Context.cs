@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Kerf.Modeling;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
@@ -20,22 +21,43 @@ namespace Kerf.Swarf.App.Views;
 public sealed partial class ModelView
 {
     // The rest of the model's items, by shape, so moving the selection from step to step meshes and builds it once: the
-    // graph's result is the same shape however many of its steps are looked at.
+    // model's end is the same shape however many of its steps are looked at. One that failed isn't kept.
     private static readonly ConditionalWeakTable<ModelShape, Dictionary<string, Task<SceneItem>>> ContextItems = new();
 
+    /// <summary>For tests: whether meshing a shape for the rest of the model fails, as Kerf's triangulation might.</summary>
+    internal static Func<ModelShape, bool>? FailMeshing { get; set; }
+
     private ToggleButton _modelBehindView = null!;
-    private Border _bodiesBar = null!;
+    private Border _bodiesPanel = null!;
     private WrapPanel _bodiesList = null!;
+    private TextBlock _bodiesNote = null!;
     private BodyList _bodies = BodyList.None;
     private object? _bodiesShown; // what the list was last built from
 
-    /// <summary>The bodies listed over the view, with an eye each, while several are drawn solid.</summary>
+    // Why the rest of the model isn't drawn (it couldn't be meshed), until a load draws it.
+    private string? _contextProblem;
+
+    // What was hidden and let go of, as it could no longer be told, said until the selection or the graph changes.
+    private List<string> _lostSaid = [];
+    private (Core.Graphs.NodeId?, Core.Graphs.Graph)? _lostFor;
+
+    /// <summary>The bodies drawn solid, as the list beside the view has them.</summary>
     public BodyList BodiesShown => _bodies;
 
-    /// <summary>The switch for the rest of the model, beside the view's others, and the bar of bodies above the view.</summary>
+    /// <summary>
+    /// The list of bodies, an eye each: in the sidebar, under the size of what's shown, while several are drawn solid. Not
+    /// above or below the view: there, appearing and going as the selection moves from a list to one of its shapes, it
+    /// would resize the view, and the model would jump; the sidebar's other panels already come and go so.
+    /// </summary>
+    public Control BodiesPanel => _bodiesPanel;
+
+    /// <summary>The control the view is drawn in (for tests: its size).</summary>
+    internal Control ViewerControl => _viewer;
+
+    /// <summary>The switch for the rest of the model, beside the view's others, and the list of bodies.</summary>
     private void MakeContextControls()
     {
-        _modelBehindView = Toggle("ModelBehind", "Model", "Show the rest of the model, ghosted, behind the selected node: the graph's result as it finally is (G)");
+        _modelBehindView = Toggle("ModelBehind", "Model", "Show the rest of the model, ghosted, behind the selected node: the model as it finally is (G)");
         _modelBehindView.IsCheckedChanged += (_, _) =>
         {
             if (_modelBehindView.IsChecked is { } on && on != _store.State.View.ModelBehind)
@@ -43,11 +65,15 @@ public sealed partial class ModelView
                 _store.Dispatch(st => Commands.View(st, v => v with { ModelBehind = on }));
             }
         };
-        _bodiesList = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        _bodiesBar = new Border
+        _bodiesList = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2 };
+        _bodiesNote = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+        _bodiesNote.TextWrapping = TextWrapping.Wrap;
+        _bodiesNote.Name = "BodiesNote";
+        _bodiesPanel = new Border
         {
-            Child = _bodiesList, Padding = new Thickness(Tokens.SpaceM, 3), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "BodiesBar",
-        }.Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+            Name = "BodiesPanel", IsVisible = false,
+            Child = new StackPanel { Spacing = Tokens.SpaceXs, Children = { Ui.Label("Bodies"), _bodiesList, _bodiesNote } },
+        };
     }
 
     /// <summary>Turns the rest of the model on or off (G).</summary>
@@ -57,8 +83,12 @@ public sealed partial class ModelView
     /// from what's being looked at.</summary>
     private System.Numerics.Vector3 ContextGrey => System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.5f);
 
-    /// <summary>The rest of the model's items for the scene, made off the UI thread once a shape and id.</summary>
-    private static async Task<List<SceneItem>> ContextScene(Shown shown)
+    /// <summary>
+    /// The rest of the model's items for the scene, made off the UI thread once a shape and id. One that can't be meshed is
+    /// left out, never taking the step down with it: the step is shown, the problem said, and it is forgotten, so the next
+    /// result is tried afresh.
+    /// </summary>
+    private static async Task<(List<SceneItem> Items, string? Problem)> ContextScene(Shown shown)
     {
         var items = new List<SceneItem>();
         foreach (var other in shown.Context)
@@ -70,15 +100,36 @@ public sealed partial class ModelView
                 if (!byId.TryGetValue(other.Id, out made!))
                 {
                     var shape = other.Shape;
-                    made = Task.Run(async () => SceneItem.FromMesh(other.Id, await Meshes.GetValue(shape, p => Task.Run(() => p.Triangulate()))));
+                    made = Task.Run(async () =>
+                    {
+                        if (FailMeshing?.Invoke(shape) == true)
+                        {
+                            throw new InvalidOperationException("meshing failed, as a test asked");
+                        }
+
+                        return SceneItem.FromMesh(other.Id, await Meshes.GetValue(shape, p => Task.Run(() => p.Triangulate())));
+                    });
                     byId[other.Id] = made;
                 }
             }
 
-            items.Add(await made);
+            try
+            {
+                items.Add(await made);
+            }
+            catch (Exception e)
+            {
+                lock (byId)
+                {
+                    byId.Remove(other.Id);
+                }
+
+                Meshes.Remove(other.Shape);
+                return ([], $"the rest of the model couldn't be drawn, so it isn't shown. Kerf: {e.Message}");
+            }
         }
 
-        return items;
+        return (items, null);
     }
 
     /// <summary>Works out which body each face, edge and vertex of the shapes drawn solid is of, off the UI thread, so
@@ -88,23 +139,36 @@ public sealed partial class ModelView
         {
             foreach (var item in State.Bodies.Drawn(shown))
             {
-                _ = BodyMap.Of(item.Shape);
+                _ = BodyMap.Of(item.Shape).Prints;
             }
         });
 
     /// <summary>
-    /// The bodies of what's drawn solid, for the viewer (each body's colour, and those hidden) and for the bar over the
-    /// view, which shows only while there are several. One body, the view looks as it always did: the plain colour, no bar.
+    /// The bodies of what's drawn solid, for the viewer (each body's colour, and those hidden) and for the list, which
+    /// shows only while there are several. One body, the view looks as it always did: the plain colour, no list. What was
+    /// hidden and can no longer be told is let go of, once the state is settled, and said.
     /// </summary>
     private void ShowBodies(Shown? shown)
     {
         var s = _store.State;
-        var list = shown is null || s.Sketching is not null ? BodyList.None : State.Bodies.Of(s, shown);
+        var list = shown is null || s.Sketching is not null ? BodyList.None : State.Bodies.Of(s, shown, _bodies);
         _bodies = list;
+        if ((s.Selected, s.Graph) != _lostFor)
+        {
+            (_lostSaid, _lostFor) = ([], (s.Selected, s.Graph));
+        }
+
+        if (list.Forget.Count > 0 && !s.Evaluating && !s.Stale && shown is not null)
+        {
+            _lostSaid.AddRange(list.Lost.Except(_lostSaid));
+            var forget = list.Forget;
+            Dispatcher.UIThread.Post(() => _store.Dispatch(st => State.Bodies.Forget(st, forget)));
+        }
+
         var viewer = new Dictionary<string, ItemBodies>();
         foreach (var group in list.Bodies.GroupBy(b => b.Item))
         {
-            if (group.All(b => b.Colour < 0 && !b.Hidden) || Bodies.Drawn(shown).FirstOrDefault(i => i.Id == group.Key) is not { } item)
+            if (group.All(b => b.Colour < 0 && !b.Hidden) || State.Bodies.Drawn(shown).FirstOrDefault(i => i.Id == group.Key) is not { } item)
             {
                 continue;
             }
@@ -113,10 +177,10 @@ public sealed partial class ModelView
             var colours = new int[map.Count];
             foreach (var b in group)
             {
-                colours[b.Solid] = b.Colour;
+                colours[b.Index] = b.Colour;
             }
 
-            viewer[group.Key] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, group.Where(b => b.Hidden).Select(b => b.Solid).ToHashSet());
+            viewer[group.Key] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, group.Where(b => b.Hidden).Select(b => b.Index).ToHashSet());
         }
 
         if (viewer.Count != Session.Bodies.Count || viewer.Any(v => !Session.Bodies.TryGetValue(v.Key, out var was) || !Same(was, v.Value)))
@@ -124,32 +188,36 @@ public sealed partial class ModelView
             Session.Bodies = viewer;
         }
 
+        var o = s.View;
+        _showAll.IsVisible = o.Peeled.Count > 0 || o.Focus is not null || list.Bodies.Any(b => b.Hidden);
         ListBodies(list);
     }
 
     private static bool Same(ItemBodies a, ItemBodies b) =>
         ReferenceEquals(a.FaceBody, b.FaceBody) && a.Colours.SequenceEqual(b.Colours) && a.Hidden.SetEquals(b.Hidden);
 
-    /// <summary>The bar over the view: an eye, a swatch of its colour and its name for each body, while there are several.</summary>
+    /// <summary>What a hidden body still counts for, said wherever bodies are hidden.</summary>
+    public const string HiddenStillCounts = "Hidden only in the view: still part of the model, so exported, measured in its size and checked against the bed.";
+
+    /// <summary>The list: an eye, a swatch of its colour and its name for each body, while there are several.</summary>
     private void ListBodies(BodyList list)
     {
-        var key = (string.Join("|", list.Bodies.Select(b => $"{b.Item}:{b.Solid}:{b.Of}:{b.Name}:{b.Colour}:{b.Hidden}")), ActualThemeVariant);
+        var key = (string.Join("|", list.Bodies.Select(b => $"{b.Item}:{b.Index}:{b.Of}:{b.Name}:{b.Colour}:{b.Hidden}")), ActualThemeVariant);
         if (Equals(key, _bodiesShown))
         {
             return;
         }
 
         _bodiesShown = key;
-        _bodiesBar.IsVisible = list.Several;
+        _bodiesPanel.IsVisible = list.Several;
         _bodiesList.Children.Clear();
+        _bodiesNote.IsVisible = list.Bodies.Any(b => b.Hidden);
+        _bodiesNote.Text = HiddenStillCounts;
         if (!list.Several)
         {
             return;
         }
 
-        var label = Ui.Label("Bodies");
-        label.Margin = new Thickness(0, 0, Tokens.SpaceS, 0);
-        _bodiesList.Children.Add(label);
         var palette = Tokens.BodyColours(ActualThemeVariant);
         foreach (var body in list.Bodies)
         {
@@ -166,7 +234,7 @@ public sealed partial class ModelView
             var name = Ui.Text(body.Name, Tokens.TextSmall, body.Hidden ? Tokens.Muted : Tokens.Text);
             var button = new Button
             {
-                Name = $"Body.{body.Item}.{body.Solid}", Padding = new Thickness(6, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Name = $"Body.{body.Item}.{body.Index}", Padding = new Thickness(6, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                 CornerRadius = new CornerRadius(Tokens.RadiusS), Classes = { "flat" },
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { eye, swatch, name } },
             };
@@ -182,9 +250,16 @@ public sealed partial class ModelView
     /// <summary>What the status line says of the rest of the model and the bodies.</summary>
     private void ContextStatus(Shown shown, List<string> parts)
     {
-        if (shown.Context.Count > 0)
+        var s = _store.State;
+        if (shown.Context.Count > 0 && _contextProblem is null)
         {
-            parts.Add($"the rest of the model ghosted behind it ({Ui.Keys("G")} hides it)");
+            var of = shown.ContextOf is { } end ? Telling.Name(s.Graph, end) : "the model";
+            parts.Add($"the rest of the model ({of}) ghosted behind it ({Ui.Keys("G")} hides it)");
+        }
+
+        if (_contextProblem is { } problem)
+        {
+            parts.Add(problem);
         }
 
         if (shown.ContextNote is { } note)
@@ -195,9 +270,16 @@ public sealed partial class ModelView
         var hidden = _bodies.Bodies.Count(b => b.Hidden);
         if (hidden > 0)
         {
-            parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view ({Ui.Keys("A")} shows all)");
+            parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view, still part of the model: exported, measured in its size and " +
+                      $"checked against the bed ({Ui.Keys("A")} shows all)");
         }
 
-        parts.AddRange(_bodies.Lost);
+        var pinsHidden = Measures.Pinned.Count(p => p.Picks.Any(Session.Concealed));
+        if (pinsHidden > 0)
+        {
+            parts.Add($"{pinsHidden} pinned measurement{(pinsHidden == 1 ? "" : "s")} hidden with {(hidden == 1 ? "its body" : "their bodies")}");
+        }
+
+        parts.AddRange(_bodies.Lost.Union(_lostSaid));
     }
 }

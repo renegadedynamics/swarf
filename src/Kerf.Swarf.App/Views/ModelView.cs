@@ -330,14 +330,10 @@ public sealed partial class ModelView : UserControl
         // Choosing for a selector (Choose): its own bar, above the view as sketch mode's is, shown only while choosing.
         Choosing = new ChoosingBar(store);
         DockPanel.SetDock(Choosing, Dock.Top);
-        // The bodies shown, an eye each, above the view (not over it, as the browser's canvas would cover it), only while
-        // there are several.
-        DockPanel.SetDock(_bodiesBar, Dock.Top);
         dock.Children.Add(bar);
         dock.Children.Add(Problems);
         dock.Children.Add(_sketchBar);
         dock.Children.Add(Choosing);
-        dock.Children.Add(_bodiesBar);
         dock.Children.Add(viewer);
         Content = dock;
 
@@ -599,7 +595,7 @@ public sealed partial class ModelView : UserControl
             var shown = pin.Measured.Mark is not { } mark ? null
                 : pin.Followed ? mark with { Label = $"{pin.Number}: {mark.Label} {FollowedMark}", Lines = [.. mark.Lines.Select(l => l with { Dashed = true })] }
                 : mark with { Label = $"{pin.Number}: {mark.Label}" };
-            if (shown is not null && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
+            if (shown is not null && !pin.Picks.Any(Session.Concealed) && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
             {
                 marks.Add(kept);
             }
@@ -1096,7 +1092,7 @@ public sealed partial class ModelView : UserControl
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
         _modelBehindView.IsChecked = v.ModelBehind;
-        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || v.HiddenBodies.Count > 0;
+        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || _bodies.Bodies.Any(b => b.Hidden); // only for what is drawn now
         _exploding.IsVisible = BodiesOf(_shown) is not null;
         _showingExplode = true;
         _explode.Value = Explosion();
@@ -1650,7 +1646,8 @@ public sealed partial class ModelView : UserControl
                 ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
             }
 
-            ghosted.AddRange(await ContextScene(shown));
+            var (context, contextProblem) = await ContextScene(shown);
+            ghosted.AddRange(context);
             await MapBodies(shown);
             if (version != _version)
             {
@@ -1661,6 +1658,7 @@ public sealed partial class ModelView : UserControl
             _itemShape = shown.Shape;
             Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
             Session.Scene = new SceneModel([item, .. ghosted]);
+            _contextProblem = contextProblem;
             Session.Ghosts = Ghosts(shown, tool);
             // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
             Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
@@ -1722,7 +1720,7 @@ public sealed partial class ModelView : UserControl
             items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
         }
 
-        var context = await ContextScene(shown);
+        var (context, contextProblem) = await ContextScene(shown);
         await MapBodies(shown);
         if (version != _version)
         {
@@ -1732,6 +1730,7 @@ public sealed partial class ModelView : UserControl
         _item = null;
         Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
+        _contextProblem = contextProblem;
         Session.Ghosts = Ghosts(shown, null);
         Session.Underlay = new HashSet<string>();
         ShowBodies(shown);

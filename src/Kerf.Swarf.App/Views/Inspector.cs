@@ -71,7 +71,8 @@ public sealed partial class Inspector : UserControl
 
     /// <param name="store">The app's state.</param>
     /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
-    public Inspector(AppStore store, ViewMeasures? measures = null)
+    /// <param name="bodies">The view's list of bodies, under the measuring (none: a view made alone shows none).</param>
+    public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
         _store = store;
         var panels = new StackPanel
@@ -80,6 +81,11 @@ public sealed partial class Inspector : UserControl
             Spacing = Tokens.SpaceL,
             Children = { new PicksPanel(store), _parameters, _properties },
         };
+        if (bodies is not null)
+        {
+            panels.Children.Insert(0, bodies);
+        }
+
         if (measures is not null)
         {
             panels.Children.Insert(0, new MeasurePanel(measures));
