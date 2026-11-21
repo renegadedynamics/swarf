@@ -134,4 +134,26 @@ public sealed class ModelBehindUiTests
         await Settle(view);
         Assert.Empty(session.Bodies[pair.Id.Value].Hidden);
     }
+
+    [AvaloniaFact]
+    public async Task The_guides_picture_shows_the_bracket_ghosted_round_its_boss()
+    {
+        var (_, view) = Open();
+        var run = DocScenes.Run(view, "view-model-behind");
+        var deadline = DateTime.UtcNow.AddSeconds(120);
+        while (!run.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.True(DateTime.UtcNow < deadline, "The scene didn't finish.");
+        }
+
+        await run;
+        await Settle(view);
+        var s = view.Store.State;
+        Assert.Equal("boss", s.SelectedNode?.Name);
+        var end = s.Graph.Nodes[^1];
+        Assert.Equal("bracket", end.Name);
+        Assert.Contains(end.Id.Value + Shown.ContextSuffix, view.Model.Session.Ghosts.Keys);
+    }
 }
