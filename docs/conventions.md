@@ -1580,7 +1580,8 @@ written inline in an argument.
     selector lets pass (a box made taller) asks nothing of the maker and says nothing. The steps can also be typed
     in the text's form, which is read into steps, never stored; text that can't be read stays in the box, with what
     was wrong, until it is mended or given up. The editor's controls have names for assistive technology (the Of
-    list, the steps box, each Remove button saying which step); the rest of the app's don't yet. A Fillet whose
+    list, the steps box, each Remove button saying which step); the rest of the app's don't yet (*since* 21 November
+    2026 they do: C26). A Fillet whose
     edges are a named selection says which solid that is, and that it is changed at the Edges node's Of.
   - **Not yet so** (as F5 left it; each is now done, below): a rule chosen for a new Fillet, Chamfer, Shell and Draft;
     `expect` as the whole selection's box; a function's body paid from its first call; a step's axis only written in;
@@ -2346,6 +2347,66 @@ reported to him; proposed by Claude).
 - **Across shapes, exploded:** picks are on one node's shape (a list shown whole selects a shape when clicked), so a
   measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
   numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
+
+**C26. Every control has a true name for assistive technology.** *Proposed* (21 November 2026, fixing the known fault
+"Controls have no names for assistive technology"). A maker using a screen reader, voice control or a switch hears
+what each control is, in the words the screen shows, never "button", "button", "edit". On Avalonia 12.1.6's automation
+peers (`AutomationProperties`), which the desktop heads hand to UI Automation on Windows, NSAccessibility on a Mac and
+AT-SPI on Linux (`Avalonia.FreeDesktop.AtSpi`).
+
+- **A name, from one source, in the glossary's words.** A control with words of its own (a button's text, a
+  checkbox's) is called by them. A control in a field is tied to the field's visible label (`LabeledBy`, by
+  `Ui.Labelled`, which `Editors.Field` calls): the one control a maker types in or chooses with is labelled by it, and
+  where a field has several, each is called by the label and its part (`Ui.Part`: "By: x", "Length: taken from",
+  "Plane: distance along its normal"). A control shown only as a picture (an icon button, the web's globe, a body's
+  eye) is called what its tooltip says, and its tooltip is made from the same words (`Ui.Tip`, which `Ui.IconButton`
+  uses: the tooltip is the name, its keys in brackets, then its help after a colon), so the two can't drift apart. A
+  control with no label beside it, whose face shows its value (the view's Selection filter, Section, Claude's model),
+  is named for what it chooses (`Ui.Named`). Two controls of one view never share a name: where two would read the
+  same, the name adds what tells them apart after the visible words ("Cancel choosing", "Tool: a Boolean's tool, shown
+  in the view", "Expand fillet1", "80 mm: Size, L"), so voice control still finds a control by the words it shows.
+- **Values are values; keys are keys.** What a control holds (a box's text, a combo box's choice, a toggle's state, a
+  number box's number) is given as its value, never baked into its name; the graph's value is the selected node. A
+  shortcut is the control's accelerator key ("Ctrl+Z", "M"), which the platform says after the name, never part of the
+  name, where it would be read as noise: "Undo", not "Undo (Ctrl+Z)". The tooltip still shows it.
+- **What is only drawn is hidden** (`Ui.Decorative`): every icon (`Icons.Create`), whose meaning the control or row it
+  is on says in words; and the toolkit's scroll bars, whose scroller offers scrolling and whose focus scrolls into view
+  (`Ui.NameStyles`). A number box's own text is labelled by the box, and its step buttons are called by its name and
+  which way they step.
+- **Drawn lists are lists.** A node of the graph, a result of the palette and a problem of the problems list are each a
+  list item to assistive technology (`Ui.Item`), named in words for what the row shows by colour and mark: a node by its
+  number, its name, its operation as the row describes it, what it gave or its error ("error: …", "not run: waits on
+  …"), and whether it is selected, a parameter, an assistant's, changed by the last edit, used by several, folded, and
+  how many inside failed or warned (`GraphPanel.RowWords`). The graph itself is "The graph", a list whose value, read
+  only, is the selected node's words, told to the platform when it changes (`Ui.SaysPeer`), so the arrows read the node
+  they come to while the focus stays on the graph.
+- **What changes is heard** (live regions, `Ui.Live`): the view's status line and sketch mode's hint, politely; the
+  banner, named by its message's words, at once for a question or a failure that waits (assertive), politely for a
+  passing notice; what an edit changed; and, as the arrows move through the palette's results with the focus in its
+  box, the highlighted result, which of how many, and its description.
+- **The view** is drawn, not made of controls: it is one thing, "The view" (`ModelView.ViewName`), an image, which can
+  take the focus, described (its help) by the words the bars already show (`ModelView.DescribeView`): in sketch mode
+  the tool, what sketch mode says and how free the sketch is; what is picked, by kind ("2 faces and 1 edge picked",
+  `ModelView.PickedWords`), as the status line has room only for the count; then the status line itself (what is
+  shown, its size where nothing is picked, what is measured). **Not reachable, and known:** the model's faces, edges
+  and vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable
+  would take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in
+  step with the scene, keys to move among them and pick, and words for each from the measuring (C25).
+- **The browser head reaches nothing.** It draws the whole app to a canvas, and Avalonia 12.1.6's browser head builds
+  no accessibility tree (no ARIA), so a screen reader there finds an empty canvas. Recorded in the roadmap, with the VS
+  Code viewer's controls, which aren't named yet.
+- **Keys.** Every control named can be reached by Tab, or by a key where it isn't a tab stop: sketch mode's typing box
+  (a figure typed in the view), a number box's step buttons (Up and Down in its box), the graph's rows and the palette's
+  results (the arrows, the focus on the graph or the search box). Tab goes down the view as it is drawn: sketch mode's
+  bar, choosing's, the view, the problems list, the status line's bar (a local order inside the view, as the dock's own
+  put the bar first).
+- **The test that keeps it** (`EveryControlIsNamedUiTests`, walking every view the keys' test walks, `EveryView`): every
+  control that can take the focus or be pressed, ticked, typed in, moved, opened or chosen has a name its peer gives
+  (or a label that has one); none is a type's name or a placeholder; none holds a shortcut's hint; a focusable control
+  is never hidden from assistive technology; a combo box's choices never read as a type's name; and no two controls of
+  one view share a name (a part labelled by the control it is part of is that control). It fails naming the control
+  and its view. `NamesUiTests` checks the rows' words, the graph's value and its change, the view's description, the
+  live regions, the one source of an icon button's tooltip and name, a field's label, and Tab's order down the view.
 
 ## The viewer
 

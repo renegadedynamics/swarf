@@ -429,7 +429,12 @@ machines.
   Which keys, the owner's question. A sketch's own problem names only the first dimension a delete left missing.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
-- Controls have no names for assistive technology, across the app.
+- Assistive technology (C26; every control is named now, and a test keeps it so): the model's own faces, edges and
+  vertices can't be reached one by one, so picking, choosing in the view and drawing a sketch need a pointer (the view
+  is one named thing, described in words); the web app draws to a canvas and gives a screen reader nothing (Avalonia
+  12.1.6's browser head has no accessibility tree); the VS Code viewer's controls (`Kerf.Swarf.Show.View`) aren't
+  named; the status line is read again on every change, hover included, which may be chatty; nothing has been tried
+  with VoiceOver, Narrator or Orca on a real window, only through Avalonia's peers headlessly.
 - Sketches: what a crossing does to faces is said, not prevented (a profile that turns inside out as it follows its
   model edges warns, and its faces are still Kerf's regions). A sketch's entity removed with the assistants' tool
   (`sketch_remove`), then another added, leaves a path from outside that named the first dangling, with nothing said,
