@@ -168,55 +168,6 @@ none); and whatever was said is withdrawn when a context appears. Either is kept
 withdrawn, not replaced by whatever is said next. The release workflow's start-up check found the refusal, and
 proves the AppImage draws on llvmpipe.
 
-*Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)), for the owner: in the interpreted build each Kerf
-assembly is its own file, loaded by name and checked against a SHA-256 hash in the runtime's manifest. A swapped file
-loads once both hashes (the assembly's, and `dotnet.js`'s in `index.html`) are updated, but in a trimmed build the
-replacement must have been trimmed with the app: an untrimmed one failed for want of a framework assembly the trimmer
-had removed. Under AOT, Kerf's code is compiled into the one runtime binary. Swarf being open source, the whole app can
-be rebuilt with a changed Kerf from source. AOT doesn't run today anyway (a Mono bug Kerf triggers).
-
-*Found in the AOT spike* ([write-up](spikes/browser-aot.md)), with Kerf 0.8.0, which fixed that bug: AOT runs, with no
-trimming warnings, and gives the interpreted build's results to the bit; evaluation is 4.3 times quicker
-single-threaded and 5.2 times multithreaded (about 5 and 3.5 times slower than the desktop, against about 20). The
-download is 21.2 MB compressed against 10.8 MB, and each AOT build takes about 11.5 minutes on GitHub's runners against
-about 2.
-
-**C3. Names.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). NuGet packages and namespaces
-start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
-reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
-
-**C4. Platform.** *Settled:* desktop first, designed for the browser from the first day; the latest stable Avalonia
-(12.1.6 in November 2026). Bento is on Avalonia 11.2.3, but the owner will update Bento to match, so Swarf's viewer
-doesn't hold back for it (owner, 14 November 2026). *Settled too* (owner, 15 November 2026, in roadmap step 3; it was
-*proposed*): .NET 10 (moving to .NET 11 when Kerf's next version supports it; owner, 15 November 2026, roadmap step 10), nullable enabled, warnings as errors, analyzers on (as in Kerf), and xUnit for tests (as Kerf
-uses). Avalonia's headless platform for UI tests and screenshots. And, from the spikes below: the browser head needs
-the `wasm-tools` workload; it has two builds, multithreaded for the web app (served with COOP and COEP headers) and
-single-threaded for VS Code, each built in its own clean folder; Windows keeps Avalonia's default rendering (ANGLE).
-
-*Found in spike B* ([write-up](spikes/b-viewer-drawing.md)): the browser head needs the .NET `wasm-tools` workload,
-because Avalonia links SkiaSharp's native library into the WebAssembly binary; without it the app fails at start-up.
-Continuous integration must install it. On Windows, keep Avalonia's default rendering (ANGLE over Direct3D 11): WGL
-presented at about 40 fps where ANGLE reached 60.
-
-*Found building the VS Code viewer on macOS* (19 November 2026): Homebrew's .NET SDK (built from source) takes the
-`wasm-tools` workload without complaint, but its builds don't see it, so SkiaSharp's native library is left out (the
-same warning, and a page that stops at start-up). Build browser heads with Microsoft's SDK (from dot.net or its
-installer), as CI does.
-
-*Found on the first run on macOS* (17 November 2026): Avalonia's default there is Metal, which can't host the viewer's
-OpenGL control, so the view stayed blank and only Avalonia's trace said why. The desktop head asks for OpenGL on a Mac
-(software as the fallback), and a Mac's OpenGL is desktop 4.1 core, which refuses GLSL ES: the shaders stay GLSL ES
-3.00 (for ANGLE and WebGL2) and `DesktopGl` turns them into GLSL 3.30 wherever the context is desktop OpenGL. Avalonia's
-warnings now go to standard error, not only to the trace.
-
-*Found packaging for Linux* (20 November 2026): Linux keeps Avalonia's order, X11 with GLX first and software after
-(Avalonia.Desktop 12.1.6 has no Wayland backend, so a Wayland desktop runs Swarf through XWayland). GLX gives desktop
-OpenGL, which `DesktopGl` already serves. One setting: Avalonia refuses GLX from Mesa's software renderer, llvmpipe,
-and draws in software instead, which can't host the view, so on a machine without a graphics driver the view was blank.
-The desktop head empties `GlxRendererBlacklist`, so such a machine draws everything through llvmpipe, slowly but
-completely, and in the desktop head a view still without an OpenGL context fifteen seconds after its window was shown
-is said (`BlankViewWatch`). The release workflow's start-up check found both, and proves the AppImage draws on llvmpipe.
-
 *Found in spike A* ([write-up](spikes/a-kerf-in-the-browser.md)): the browser head needs two builds: multithreaded
 WebAssembly for the web app (served with COOP and COEP headers, without which it won't start), and single-threaded for
 a VS Code webview, which isn't cross-origin isolated. Build each in its own clean folder: switching
@@ -227,10 +178,17 @@ Booleans at once from 114 ms to 47 ms.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
 `Kerf.Modeling` package (0.9.0 now, with `Kerf.Sketching` at the same version), not Kerf's source. When Swarf needs
-something Kerf lacks, write it up as a request for Kerf's repository rather than changing Kerf from here. If
+something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
+whether or not the change is then made from here: it is how the owner sees what was asked and why. If
 co-development gets heavy, a local package feed is the fallback, not project references. The same local feed is how a
 maker builds Swarf with a changed Kerf (README, "Building with a changed Kerf"; C2), which CI proves for the browser
 build.
+
+- *Changed* (owner, 19 November 2026, in his terms for "Closing the gap"; it was "rather than changing Kerf from
+  here"): **Kerf may be changed for Swarf's needs,** by a pull request in Kerf's own repository, reviewed independently
+  and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
+  owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
+  Bento (C1). *Settled.*
 
 ## Projects
 
@@ -470,8 +428,9 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   `Moves.Into`, `Moves.In`, `Moves.Out`, `Moves.Dropped`). This replaces, in the F4 bullet above, "nodes joined by
   the rail no longer move as one (`Moves.Run` is for the rail only)" for the app's moves. `EditSweepTests` sweeps
   every node of a run moved with its run, by its head, its middle and its tail, to every place and by every key, and
-  keeps that no input changes and the run lands whole. The particulars, *proposed* for the directing session to
-  settle:
+  keeps that no input changes and the run lands whole. The particulars, *proposed* for the directing session to settle,
+  are *settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner), but for the
+  Ctrl+Shift keys for one node as it is, which stay *proposed* for the owner (C15):
   - **The run** is what the rail draws (`Moves.Run`): the adjacent nodes through the node, each working on the one
     before, within its block. A Number between two steps ends it, and so does a second node working on the same one
     (that node is pushed along as what uses it, if the run goes down past it). An Edges node of the step before and a
@@ -1033,7 +992,8 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   with the run that shows results. It is cancelled when no graph the state holds needs it, or another document is
   opened; and once the shown graph has settled it is waited for ten seconds at most (`AppStore.Patience`), then set
   aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
-- **The store's work on the UI thread passes the store's fault boundary** (*proposed*, 20 November 2026; C23): a fault
+- **The store's work on the UI thread passes the store's fault boundary** (*settled*, 21 November 2026, by the session
+  directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026; C23): a fault
   in Swarf's code while results arrive or a fill is given is said, not left to end the app, and once the run that
   shows results has finished, `Idle` finishes even so, what was owed given up on as when patience runs out. The fault
   is raised before `Idle` finishes, so whatever waits on it (an assistant's call) finds the fault when it wakes.
@@ -1199,8 +1159,9 @@ each older format version is kept, with tests.
   wrote them again: 127 results where `main` had 111, every one of `main`'s the same to the byte and the 16 new
   F12's own (`holes/`, `operations/value.choice` and four under `problems/`); every file's draft is 12 and holds its
   `settings`.
-- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11b, 21 November 2026; *proposed*,
-  for the directing session to settle; the name and the ends' rule *decided* by it): **draft 13. A sketch may hold model
+- *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11b, 21 November 2026;
+  *proposed*, for the directing session to settle, and *settled* the same day, by the session directing "Closing the
+  gap", and reported to the owner; the name and the ends' rule *decided* by it): **draft 13. A sketch may hold model
   edges.** A node of a sketch's block may be `geometry.model-edge`, whose `of` is required and is a selector of edges as
   any is (its `select`, `of`, `steps` and `expect`; "no edge chosen yet" is `"steps": "unset"`, the one spelling),
   selecting exactly one edge of a shape before the sketch; and, optional, where the edge was when the sketch was last
@@ -1599,8 +1560,9 @@ written inline in an argument.
     the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a
     pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
 
-- *Proposed* (21 November 2026; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to
-  choosing.** No change to the file or to what a selector is.
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the
+  same day; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to choosing.** No change to
+  the file or to what a selector is.
   - **When** (decided with the review of V1, 21 November 2026). A node added from the palette that holds a selector
     with no rule (`Choose.Unchosen`: the operation's lead first, then any other input, found from what the node holds
     and the operation declares, never a list of names: so Fillet, Chamfer, Shell, Draft, an Extrude or a Thicken of a
@@ -1727,7 +1689,9 @@ written inline in an argument.
   one undo step however many nodes go; Shift with any of them still splices the node alone. A run move's
   `MoveOutcome` lists the run and what was carried (`Carried`) and says so in its `Note`, shown as news; one that
   stopped short of where it was dropped is marked `Stopped`, and its note is shown as a warning. A drag fixes the run
-  it holds when it starts, so the rows lifted are the rows that move. *Proposed* (the particulars, as C7's).
+  it holds when it starts, so the rows lifted are the rows that move. *Proposed* (the particulars, as C7's), and
+  *settled* as C7's are (21 November 2026, by the session directing "Closing the gap", and reported to the owner), but
+  for the Ctrl+Shift keys, below.
   - **Ctrl+Shift moves the one node as it is** (*proposed*, for the owner to rule on; the review of #186): Ctrl+Shift
     (Cmd+Shift on a Mac) with Up, Down, Right or Left, or held while dragging, moves the selected node alone, nothing
     re-linked (`MoveMode.Carry`), so the run it leaves may be split. Every arrow chord with a third modifier is some
@@ -1759,8 +1723,9 @@ written inline in an argument.
   kind added later, as the rule is by kind and fails safe (an unknown kind keeps its keys). Enter and Space press a
   focused button, so they rename the node and open the palette only where the focus is about the node. Sketch mode's
   Delete and Backspace go to the sketch under the same rule, never to the node.
-- *Proposed* (editing a sketch in the view, 20 November 2026, for the directing session to settle; revised after its
-  review the same day): **sketch mode's typing in the view goes into a text box of its own.** A dimension's value typed
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  editing a sketch in the view, 20 November 2026, and revised after its review the same day): **sketch mode's typing in
+  the view goes into a text box of its own.** A dimension's value typed
   over, or a size typed while a shape is drawn, goes into a real text box of the app's (`ModelView.EntryText`), out of
   sight in sketch mode's bar, which the viewer draws where it belongs (C17's entry box). So `Ui.KeysOf` rules it as any
   text box: it keeps every key a text box has a use for (the arrows, Home, End, Shift, Delete forwards, Backspace,
@@ -1779,26 +1744,30 @@ written inline in an argument.
   with whichever step comes next, never costing a press of its own. **Alt** held infers nothing; the preview reads it
   from the pointer's own events, as the click does (`ViewerSession.PointerKeys`), a key's press or release changing it
   until the pointer next moves, and the window losing the focus lets go of it (Alt+Tab's release is never seen).
-- *Proposed* (the second fix round of editing a sketch in the view, 20 November 2026): **what sketch mode takes away
-  waits in the banner.** A constraint taken away because one the maker chose holds what it held is said in the bar,
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  the second fix round of editing a sketch in the view, 20 November 2026): **what sketch mode takes away waits in the
+  banner.** A constraint taken away because one the maker chose holds what it held is said in the bar,
   which a click clears, and also handed to the banner (`SketchSaid.Taken`, which `MainView` reads as the state changes),
   where it waits, as a failure does, until the maker dismisses it, named by what it held, with a button that puts it back
   (`SketchCommands.PutBack`, pure, one undo step; what it did said in its place). The banner, not the bar, as it's the
   app's one means of making a message wait (main's queue), and it outlasts sketch mode.
-- *Proposed* (the same): **a press on the view takes the keyboard's focus** to the view, away from any text box, in both
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  the same round): **a press on the view takes the keyboard's focus** to the view, away from any text box, in both
   heads: the session tells the host of every press (`ViewerSession.Pressed`), as the browser's press reaches only the
   viewer's canvas, and the browser's viewer is focusable as the desktop's is. This mends the known fault that a click on
   the view in the browser left the keys with a box elsewhere. What can't be checked without a real browser is whether
   Chrome, Firefox and Safari then send the keys to Avalonia as the headless platform does.
-- *Proposed* (the sketch tools every rival has, 20 November 2026, for the directing session to settle): **sketch mode's
-  tool keys are one table** (`ModelView.SketchTools`: the bar, the keys and the palette read it, and the keys page's check finds its keys): a
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  the sketch tools every rival has, 20 November 2026): **sketch mode's tool keys are one table**
+  (`ModelView.SketchTools`: the bar, the keys and the palette read it, and the keys page's check finds its keys): a
   tool's first letter, else a letter in its name, and a second way to draw a shape is its letter with Shift (Shift+R a
   centre rectangle, Shift+A a three-point arc); E fillet, I mirror (I's isolate has nothing to do in a sketch, as A's
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
   polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
-- *Proposed* (the fix round of the sketch tools, 20 November 2026, for the directing session to settle): **sketch mode is
-  kept true of the graph it's shown with.** What it holds by Kerf's ids (a tool's choice and clicks, the selection, the
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  the fix round of the sketch tools, 20 November 2026): **sketch mode is kept true of the graph it's shown with.** What
+  it holds by Kerf's ids (a tool's choice and clicks, the selection, the
   dimension being typed over) refers to one graph, so whatever replaces the graph under it checks it against the new one
   in the same step (`SketchCommands.Kept`, from `Commands.Edit`, `Undo`, `Redo` and `Reloaded`): what has gone is
   dropped, and a tool that loses its work starts again, saying so (C20). The state never holds a sketch mode that
@@ -1893,8 +1862,9 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   (`RunningAppImage`, comparing real paths, symbolic links followed), never on `$APPIMAGE` alone, which another
   AppImage's programs pass on; where it looks like one (Velopack's updater beside it) but the test fails, it says so,
   with the paths, on standard error and in the window.
-- **A fault in Swarf's own code is said, changes nothing it can help, and doesn't end the app.** *Proposed* (20
-  November 2026, with the safety net for faults inside commands; for the directing session to settle). Before it, a
+- **A fault in Swarf's own code is said, changes nothing it can help, and doesn't end the app.** *Settled* (21 November
+  2026, by the session directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026, with the
+  safety net for faults inside commands). Before it, a
   command that threw (three found by reviewers in a day, each a lookup by an id gone) went up through whatever
   dispatched it and ended the app on the desktop, and the page in the browser, with whatever wasn't saved.
   - **The store is the boundary** (`AppStore.Dispatch`, C12 and C15). Everything a command decides is worked out before
@@ -1933,7 +1903,8 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     that fails while saying a fault throws both on. A `SwarfFaultException` that reaches the net was said by the store
     already, and isn't said again. A task's exception that nothing looked at is met only when the collector finalises
     the task (minutes later, or never) and may be any library's, so it is written to the log and not shown: it isn't
-    known to be Swarf's, nor what it interrupted. *Proposed* (21 November 2026): one fault is one entry in the log. Avalonia
+    known to be Swarf's, nor what it interrupted. *Proposed*, and *settled* the same day (21 November 2026, as the
+    bullet is): one fault is one entry in the log. Avalonia
     keeps a fault in posted work in that work's own task too, so it arrives again when that task is collected: an
     exception already in the log (said by the net or the store, bare, wrapped, or thrown on to an assistant's call) isn't
     written again, and one written first and said later isn't either. The net's tests hand it that event themselves,
@@ -1955,8 +1926,9 @@ said, and Swarf's alone offered. *Changed* (owner, with the review of F12): "For
 documents holding the row keep it; and **every way into Swarf reads them from the same place** (`MakersRows`, with the
 preferences now in `Kerf.Swarf.State`): the command line and the MCP tools on a file read the desktop app's preferences
 file, so on one machine the same edit copies the same figures, and the reply says when a row was the maker's own.
-`SWARF_DATA`, where set, names Swarf's data folder in place of the user's. *Changed, proposed* (21 November 2026): the
-folder is read once, by each head as it starts (`DataFolder.ForThisUser()`: the desktop app, the command line's `Main`
+`SWARF_DATA`, where set, names Swarf's data folder in place of the user's. *Changed, proposed* (21 November 2026), and
+*settled* the same day (by the session directing "Closing the gap", and reported to the owner): the folder is read once,
+by each head as it starts (`DataFolder.ForThisUser()`: the desktop app, the command line's `Main`
 and `swarf mcp`), and handed down from there (`Program.Run`, `GraphFiles.Work`, `McpTools.Options`, `AssistHost`); in
 the app the tools keep the maker's rows in the app's own preferences (`IWorkspace.Makers`). Nothing below a head reads
 the variable, so each test names a data folder of its own, made for it and removed after, and none shares one through
@@ -2012,7 +1984,8 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   warning's colour, found on the shape shown where it is there, else drawn at its point, never said to be off the
   shape). Each has its legend line ("…: where that selection was when its selector was made", "…: what its selector
   selects now, unlike when it was made"), and the inspector lists them under "Then and now".
-- *Added* (pull request F11b, 21 November 2026, *proposed*): **a warning raised to travel is listed once.** A warning
+- *Added* (pull request F11b, 21 November 2026, *proposed*, and *settled* the same day, by the session directing
+  "Closing the gap", and reported to the owner): **a warning raised to travel is listed once.** A warning
   whose result may make what is made from it wrong (a model edge's changed selection, its ends that can't be told apart or
   may have changed places, one that can't be given with nothing held to it) is raised at a node (`Notice.RaisedAt`)
   and carried on by the evaluator to every node given a value that carries it. The list says it once, where it was
@@ -2110,7 +2083,8 @@ reported to him; proposed by Claude).
   a set of marks and freed when the last marks go, its labels' textures freed after the first frame that doesn't draw
   them (`FrameTextures`), its labels moved down clear of the toolbar beside the picks as they're moved clear of each
   other.
-- *Proposed* (editing a sketch in the view, 20 November 2026; revised after its review): **an entry box** (`EntryBox`),
+- *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
+  editing a sketch in the view, 20 November 2026, and revised after its review): **an entry box** (`EntryBox`),
   a host command: text being typed at a point of the scene (or beside it by a pixel offset), with a muted label before
   it, a unit after it, a caret where the next key goes and what's selected on the accent's tint (each placed by the
   typeface's own measure, `EntryLayout.Measure`), and under it why it can't be taken in the error colour, or what's worth
@@ -2128,7 +2102,8 @@ reported to him; proposed by Claude).
   needs (up to 180 pixels) and wrap onto more rows to stay in the view. **Symbols the typeface hasn't got** are drawn
   by the viewer's labels as lines (`AvaloniaLabels.DrawnSymbols`: ⊥ and ∥), the same in both heads; only the viewer's
   labels may have them, never the app's own text.
-- *F11b (21 November 2026, proposed)* uses the ghosts for **the model behind a sketch** in sketch mode: the host shows
+- *F11b (21 November 2026, proposed, and settled the same day, by the session directing "Closing the gap", and reported
+  to the owner)* uses the ghosts for **the model behind a sketch** in sketch mode: the host shows
   the solids as items of the scene, ghosted while the maker draws, and not ghosted while Model edge is chosen, when the
   host also takes the drawing plane away, so a click is the viewer's ordinary pick (C20). It adds one host command,
   **`Underlay`**: items drawn first, solid or ghosted, with the surroundings, after which the depth is cleared, so the
@@ -2320,8 +2295,9 @@ so 0.1's files would open). An arc's dimension is **Arc angle** (`dimension.arc-
 drawing) and an arc's named value its **`angle`**, since Sweep is the feature. Helix is `curve.helix`, in the
 **Curves** category with Regions.
 
-*As built (editing a sketch in the view, the roadmap's phase 2, 20 November 2026; proposed, for the directing session
-to settle):* what a newcomer did in the side panel is done on the drawing. No change to the file or to what a sketch
+*As built (editing a sketch in the view, the roadmap's phase 2, 20 November 2026; proposed, for the directing session to
+settle, and settled on 21 November 2026, by the session directing "Closing the gap", and reported to the owner):* what a
+newcomer did in the side panel is done on the drawing. No change to the file or to what a sketch
 takes.
 
 - **A dimension typed over where it's drawn.** Double-click a dimension's value, or select it (a click on its value
@@ -2420,7 +2396,8 @@ takes.
   free is shown, what its arrows mean.
 
 *As built (the sketch tools every rival has, the roadmap's phase 2, 20 November 2026; proposed, for the directing
-session to settle):* no change to the file: every tool makes only entities, constraints and dimensions a drawing already
+session to settle, and settled on 21 November 2026, by the session directing "Closing the gap", and reported to the
+owner):* no change to the file: every tool makes only entities, constraints and dimensions a drawing already
 has, and edits the sketch's nodes directly, one undo step. Each shows what its next click will do in the preview, drawn
 from the lines it would add (`SketchCommands.Outline`), and says in the bar what it added.
 
@@ -2618,8 +2595,9 @@ Intersect that leaves more solids than the target had warns (`swarf.cut-apart`, 
 misses the solid (`swarf.split-nothing`). Thicken's Both ways is **Each side**, the whole thickness on each side, so
 it isn't read as Extrude's Symmetric.
 
-*Proposed* (21 November 2026, fix/small-loud-fixes; for the directing session to settle): **a pattern that adds
-nothing says so, and a new node works with its defaults or says what it needs.**
+*Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* the same
+day, fix/small-loud-fixes): **a pattern that adds nothing says so, and a new node works with its defaults or says what
+it needs.**
 
 - **A pattern's Count of 1 is a warning,** `swarf.pattern-one` ("A count of 1 makes no copies: the pattern is the
   solid alone."), on both patterns, whatever the Result: the solid alone is still given, combined as the node says,
@@ -2732,7 +2710,8 @@ Sketch takes.** The bullet "Planes" above, already replaced by F9's Place, is re
   `plane.of-face` with its origin at the face's centre is the remedy meanwhile. *(Built by F11b, below, as model edges.)*
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D11, pull request F11b, 21 November 2026; *proposed*,
-for the directing session to settle, but for the decisions marked *decided*, which are the directing session's; the
+for the directing session to settle, but for the decisions marked *decided*, which are the directing session's; the rest
+*settled* the same day, by the session directing "Closing the gap", and reported to the owner; the
 snapshot replaced the first remedy after the second review, and following step by step, the ends by direction and a
 maker never stuck replaced the start and check after the third, all 21 November 2026): **model edges, and the model
 behind the sketch.** The two bullets just above that F11 left are built:
@@ -3107,8 +3086,9 @@ Claude comes to them through an app the maker already has:
   datasheets and dimensioned drawings for real objects, saying where each size came from, and for a tidy sheet:
   numbers the maker sets in an `inputs` object, values worked out from them in `derived`, and each independent part
   in an object of its own.
-- **A fault in Swarf during a tool call is the call's failure, saying what it left changed.** *Proposed* (20 November
-  2026; C23). A tool's command passes the store's boundary like any other: the store says the fault to the maker and
+- **A fault in Swarf during a tool call is the call's failure, saying what it left changed.** *Settled* (21 November
+  2026, by the session directing "Closing the gap", and reported to the owner; *proposed* 20 November 2026; C23). A
+  tool's command passes the store's boundary like any other: the store says the fault to the maker and
   logs it, and the workspace throws it on the assistant's own thread (`SwarfFaultException`), so the call neither dies
   nor hangs. So does a fault in the store's own work while the call waits for results (`StoreWorkspace.Settle`): the
   call fails, rather than replying with results still being worked out. The reply, in the panel and over MCP, says it's

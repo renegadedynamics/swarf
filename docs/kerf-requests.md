@@ -1,7 +1,8 @@
 # Requests for Kerf
 
-*Swarf doesn't change Kerf (CLAUDE.md, C5). When Swarf needs something Kerf lacks, or finds Kerf doing something
-wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
+*Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
+on a published Kerf (C5, owner, 19 November 2026); either way, when Swarf needs something Kerf lacks, or finds Kerf
+doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
 ## Taking Kerf 0.7.0
@@ -115,6 +116,9 @@ revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with 
 
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
+*Answered on Kerf's `main`* (Kerf pull request 93, 20 November 2026): codes, shapes and limits as data, and the
+throws above made failed results. Not yet in a release (request 15), so Swarf still reads what 0.9.0 gives.
+
 - **What:** Swarf now keeps every error and warning as data (format-4.md, D17): a code, Swarf's own message and what to
   try, the shapes involved, and Kerf's words as the detail. It reads Kerf's codes and shapes, never its sentences. Where
   Kerf says something only in words, or throws without a code, Swarf has to say less. Seven gaps, each with where it is
@@ -208,6 +212,116 @@ revolve, sweep, thicken and a loft's section; a fillet or chamfer of faces with 
 
 - *Raised 19 November 2026 (assemblies.md), for 0.3.0. Swarf places trees of joints itself until it comes, and refuses
   loops, naming the joints.*
+
+*Requests 15 to 26 were gathered on 21 November 2026 from the week's work (format 4's F11b and F12, the sketch tools,
+editing a sketch in the view), each checked against Kerf's `main` that day so that none asks for what Kerf already has.
+Each is short; the branch or convention named has the detail.*
+
+### 15. A release of what Kerf's `main` has beyond 0.9.0
+
+- **What:** a Kerf release carrying Kerf #93 to #97 (codes, shapes and limits as data; offsets that leave a face out
+  fail; the offset options that did nothing gone; holes that take the part).
+- **Why:** Swarf can't say a limit as a number, show Kerf's warnings by code (request 14), or drill a hole one way until
+  then: a through hole drills both ways from its face, and Swarf warns of it (`swarf.hole-cuts-behind`).
+- **Example:** Swarf's `BuiltIn.EvaluateHoles` would call `CutHole(target, at, radius)` (a through hole: no depth) in
+  place of `MakeHole` and `Subtract` (F12's description lists the whole switch).
+
+### 16. An export deflection in millimetres
+
+- **What:** `StlExportOptions` and `ThreeMfExportOptions` take a linear deflection relative to the size of what is
+  meshed; Swarf needs one that is a distance.
+- **Why:** to meet a document's tolerance Swarf divides it by the shape's largest size, which holds but meshes small
+  features far finer than asked: a Ø3 hole's rim on a 1 m part comes out at about 250 segments (D18).
+- **Example:** `ExportStl(part, stream, StlExportOptions.Default with { LinearDeflection = 0.02, Relative = false })`,
+  each facet then within 0.02 mm whatever the part's size.
+
+### 17. Partly and wholly redundant told apart on `SketchIssue`
+
+- **What:** a mark on a `sketching.redundant` issue (or the counts, "1 of its 2 equations") as data, not only in
+  `Message`.
+- **Why:** sketch mode adds a constraint that is partly redundant (it still takes a freedom away) and refuses one that
+  is wholly so; today it tells them apart by counting freedoms before and after, as the words are Kerf's (C20).
+- **Example:** Collinear on two lines joined end to end: "is partly redundant (1 of its 2 equations)", in words only.
+
+### 18. Perpendicular from exactly parallel lines, and a conflict's message with a name missing
+
+- **What:** Perpendicular between two lines drawn exactly parallel is a solve Kerf can't start (it can't tell which way
+  to turn), and a conflict of one constraint alone reads "Where  hold, …", the list of the others empty.
+- **Why:** a maker who draws two parallel lines and asks for them square meets a failure where any turn would do; and
+  the message, which Swarf shows as Kerf's detail, has a hole in it.
+- **Example:** `line a (0, 0) (30, 0)`, `line b (0, 10) (30, 10)`, then `perpendicular a b` (`SketchConstraintTests`
+  draws `h` at a slant to avoid it); the message comes from `SketchDiagnostics`' conflict text when `rest` is empty.
+
+### 19. Free motions in `SketchSolution`
+
+- **What:** with `FreeEntities`, the directions a sketch can still move in together, not only each free coordinate.
+- **Why:** "N free" draws an arrow for each free coordinate, so a point that can only slide along a slanted line shows
+  both an x and a y arrow, and the bar has to say so (C20).
+- **Example:** `point p` held `on` a line from (0, 0) to (10, 10): one degree of freedom, but `FreeEntities` names both
+  of `p`'s coordinates; asked: the one direction, (0.707, 0.707).
+
+### 20. Whether two edges meet smoothly
+
+- **What:** an `edge.MeetsSmoothly(other)` test, or a tangent-chain selector step.
+- **Why:** format 4's chain step (D5) needs it; Kerf 0.9.0 has none, so Swarf judges two edges smooth where they share
+  an end and leave it in opposite directions to within 10⁻⁵ radian, a second rule beside Kerf's own.
+- **Example:** a box's top edges after a 2 mm fillet of its vertical edges: the chain from one straight top edge runs
+  round all eight (four lines, four arcs).
+
+### 21. A chamfer and fillet recipe whose volume can't be confirmed
+
+- **What:** one recipe of chamfers and fillets on a box makes a solid whose volume Kerf can't confirm
+  (`measurement.unconfirmed`), returned as a success.
+- **Why:** wrong must be loud: a solid whose volume can't be measured may be a bad solid shown as right.
+- **Example:** *to be found again before this is sent:* the recipe was seen during the week's work and not recorded in
+  Swarf's repository (roadmap, "Known and not yet fixed").
+
+### 22. Which end of an edge is which, through every operation
+
+- **What:** for an edge an operation made, which edge of its input it came from and which of that edge's ends is which,
+  through every operation, those that record nothing (shell, thicken, sweep, a tapered extrude) too. Kerf's
+  `ModelHistory` (Kerf #88) records what each sub-shape became, operation by operation; the ends, and following an edge
+  from the primitive that made it, are what is asked.
+- **Why:** a sketch held to a model edge's end names the ends by direction, so it can't tell a turn of 150° from 30° the
+  other way, nor a half turn from none, and an edge's own way round (`IsForward`) is remade by a fillet or a hole cut
+  elsewhere (F11b).
+- **Example:** a bar 60 × 10, a peg on its left edge's lower end; the bar turned 180° about Z: the edge now leftmost is
+  the other end of the bar, and the peg stays at (−30, −5), at another corner, with nothing to say so.
+
+### 23. How loosely an ambiguous sketch is placed, as a number
+
+- **What:** `sketching.ambiguous` to carry how loosely the positions are placed (the "within about 0.001265 mm" of its
+  words) as a number, with the entities it concerns.
+- **Why:** Swarf's following of model edges leaves out of its trust test what Kerf names loose, by the issue's ids, and
+  could weigh it rightly with the number; it reads no meaning from Kerf's words.
+- **Example:** a slot whose arcs' starts are held vertical over their centres, top and bottom horizontal: "… only within
+  about 0.001265 mm", in words only.
+
+### 24. How close the nearest other answer of a sketch is
+
+- **What:** with a solved sketch, the distance to its nearest other answer, or a warning where one lies within a stated
+  distance (as `sketching.ambiguous` does now only within the solve's tolerance).
+- **Why:** Swarf follows model edges step by step and can't tell apart two answers closer than 0.01 mm; a sketch whose
+  answers are that close is quietly either, and only the solver knows where the other one is.
+- **Example:** a hole of radius 3, 5.000001 mm from a model edge's start and 5 mm from the edge: its two answers are
+  0.006 mm apart; with the plate turned under it, following may take either, and nothing says so.
+
+### 25. A side for a distance that leaves zero
+
+- **What:** a point held on a line by a driving distance of zero, then given a distance that isn't, keeps a side (the
+  one it was drawn on, or one the caller names), or the solve says it chose one.
+- **Why:** the solve starts on the line, so either side is as near, and Kerf takes one silently.
+- **Example:** on a 60 × 40 plate's top, `point p (-30, 0)`, `on p left` replaced by `distance p left = 0 mm`, then the
+  value set to 5 mm: p lands at (−35, 0), outside the plate, with nothing said.
+
+### 26. Following fixed geometry step by step, as Kerf's own
+
+- **What:** a solve that takes a sketch's reference geometry from one place to another along a path, each step started
+  from a prediction, its length governed by the prediction's error, halving where a step fails or flips, with a bound.
+- **Why:** it would serve every caller who projects a model that changes, and belongs with the solver, which knows its
+  answers' signs and nearness better than a caller can.
+- **Example:** Swarf's `SketchFollow.Follow` (`src/Kerf.Swarf.Core/Sketching/SketchFollow.cs`) is a working one: the
+  hole held 10 mm from two edges of a plate grown tenfold, 24 solves.
 
 ## Done
 
