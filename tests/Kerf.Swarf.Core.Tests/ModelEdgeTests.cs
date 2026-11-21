@@ -1082,7 +1082,9 @@ public sealed class ModelEdgeTests
         var drawn = Redrawn(graph.Nodes[1], await Results(graph));
         var results = await Sized(graph.Nodes[0], drawn, 30, 40);
         Near(-20, -10, 10, Centre(results[drawn.Id], "hole"));
-        Solved("fixed hole the edge moves past", results, drawn, 22);
+        // A side that changes is first a reason for a shorter step (after the review of the soak's fixes): halved down to the
+        // smallest step where the edge passes the hole, and doubled back after, as a turn over is (90 solves, where 22).
+        Solved("fixed hole the edge moves past", results, drawn, 100);
         var said = Assert.Single(results[drawn.Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
         Assert.StartsWith("hole is now on the other side of left from where it was drawn", said.Message, StringComparison.Ordinal);
     }

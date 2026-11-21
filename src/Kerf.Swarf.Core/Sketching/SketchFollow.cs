@@ -318,6 +318,9 @@ public static class SketchFollow
         // answer left it, not carried on by the prediction. Nothing before the first step, whose prediction is the drawing
         // itself.
         var kept = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        // The model edges (or other fixed references) each of the maker's entities is tied to, nearest first (Ties): what
+        // carries what is free of it from one step to the next.
+        var ties = Ties(sketch);
 
         // A step to next, from the answers so far: its prediction, its solve, and how it went. Off is how far the answer
         // lies from its prediction, over all the maker's geometry but what Kerf says it can place only loosely (its
@@ -328,13 +331,14 @@ public static class SketchFollow
         // and following says so when it ends.
         Step Take(double next)
         {
-            var predicted = Predicted(history, next, kept);
+            var t0 = history[^1].T;
+            var predicted = Predicted(history, next, kept, (id, at) => Carried(ties, paths, t0, next, id, at));
             var trial = Placed(sketch, predicted, paths, next, c => Value(c, next));
             var solved = trial.Solve();
             solves++;
             if (!solved.TryGetValue(out var solution))
             {
-                return new Step(next, predicted, trial, solved, null, false, [], [], 0, 0, [], kept);
+                return new Step(next, predicted, trial, solved, null, false, [], [], 0, 0, [], kept, []);
             }
 
             var flip = System.Linq.Enumerable.Any(solution.Issues, i => i.Code == SketchCodes.Flipped);
@@ -388,7 +392,9 @@ public static class SketchFollow
                 }
             }
 
-            return new Step(next, predicted, trial, solved, solution, true, turned, kerfOnly, off, wrong, loose, unjudged);
+            // A side gone across in the step is first a reason to take a shorter one, as a flip is: only at the smallest step,
+            // where nothing moves by more than a ten-thousandth of a millimetre, is a side that still changes taken, and said.
+            return new Step(next, predicted, trial, solved, solution, true, turned, kerfOnly, off, wrong, loose, unjudged, Crossing(solution.Sketch, sides));
         }
 
         Kerf.Result<SketchSolution>? last = null;
@@ -403,7 +409,7 @@ public static class SketchFollow
 
             var step = Take(t + h >= 1 - least / 2 ? 1.0 : t + h);
 
-            if (!step.Ok || step.Wrong > 1 || step.KerfOnly.Count > 0 || step.Turned.Count > 0)
+            if (!step.Ok || step.Wrong > 1 || step.KerfOnly.Count > 0 || step.Turned.Count > 0 || step.Crossing.Count > 0)
             {
                 if (h > least)
                 {
@@ -544,7 +550,17 @@ public static class SketchFollow
             t = step.Next;
             foreach (var crossed in Crossed(solution.Sketch, sides))
             {
-                Once(troubles, crossed);
+                // Taken at the smallest step: what went across did so there, by a ten-thousandth of a millimetre, unless what
+                // is said to have gone across lay far from where the step started it (it is free, so not judged): then that
+                // is all that is known, and all that is said.
+                var lost = System.Linq.Enumerable.FirstOrDefault(crossed.Geometry, g => Entity(solution.Sketch, g) is { IsReference: false } e &&
+                    step.Predicted.TryGetValue(g, out var guess) && guess.From(e) > Distinct / 2);
+                Once(troubles, lost is null ? crossed : crossed with
+                {
+                    Words = $"{lost} is now on the other side of {Listed(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(crossed.Geometry, g => g != lost)))} " +
+                            "from where it was drawn, and it wasn't followed there: it landed " + Mm(step.Predicted[lost].From(Entity(solution.Sketch, lost)!)) +
+                            " mm from where the step started it, which following doesn't check, as it is free",
+                });
             }
 
             Kept(turns, Turns(solution.Sketch));
@@ -638,7 +654,135 @@ public static class SketchFollow
     // its solve reports free, by entity and coordinate (left out of the judgement, and not predicted by the next step).
     private sealed record Step(double Next, System.Collections.Generic.Dictionary<string, Guess> Predicted, ConstrainedSketch Trial, Kerf.Result<SketchSolution> Solved,
         SketchSolution? Solution, bool Ok, System.Collections.Generic.List<string> Turned, System.Collections.Generic.List<string> KerfOnly, double Off, double Wrong,
-        System.Collections.Generic.List<string> Loose, System.Collections.Generic.Dictionary<string, int> Free);
+        System.Collections.Generic.List<string> Loose, System.Collections.Generic.Dictionary<string, int> Free, System.Collections.Generic.List<string> Crossing);
+
+    // Each of the maker's entities' ties, nearest first: the references (model edges, the origin) reached from it through the
+    // sketch's constraints, at the fewest constraints away; through the maker's other geometry where none is named beside it
+    // directly. Not through a reference: a model edge is where the model puts it, and passes nothing on.
+    private static System.Collections.Generic.Dictionary<string, string[]> Ties(ConstrainedSketch s)
+    {
+        var beside = new System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>(System.StringComparer.Ordinal);
+        foreach (var c in s.Constraints)
+        {
+            var heads = new System.Collections.Generic.List<string>();
+            foreach (var r in c.References)
+            {
+                if (Entity(s, Head(r)) is not null && !heads.Contains(Head(r)))
+                {
+                    heads.Add(Head(r));
+                }
+            }
+
+            foreach (var a in heads)
+            {
+                if (!beside.TryGetValue(a, out var list))
+                {
+                    beside[a] = list = [];
+                }
+
+                foreach (var b in heads)
+                {
+                    if (b != a && !list.Contains(b))
+                    {
+                        list.Add(b);
+                    }
+                }
+            }
+        }
+
+        var ties = new System.Collections.Generic.Dictionary<string, string[]>(System.StringComparer.Ordinal);
+        foreach (var e in s.Entities)
+        {
+            if (e.IsReference)
+            {
+                continue;
+            }
+
+            var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { e.Id };
+            var frontier = new System.Collections.Generic.List<string> { e.Id };
+            while (frontier.Count > 0)
+            {
+                var next = new System.Collections.Generic.List<string>();
+                foreach (var id in frontier)
+                {
+                    foreach (var b in beside.TryGetValue(id, out var list) ? list : [])
+                    {
+                        if (seen.Add(b))
+                        {
+                            next.Add(b);
+                        }
+                    }
+                }
+
+                var references = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(next, id => Entity(s, id) is { IsReference: true }));
+                if (references.Length > 0)
+                {
+                    ties[e.Id] = references;
+                    break;
+                }
+
+                frontier = next;
+            }
+        }
+
+        return ties;
+    }
+
+    // A point of a free entity carried over a step, from t0 to t1, by the motion of what it is tied to: each model edge's
+    // own motion over the step, as a rigid move (a line: its middle's move and its direction's turn; a circle: its
+    // centre's move; an arc: its centre's move and its start's turn about it); a reference that doesn't move, none. Where
+    // it is tied to several at once, the mean of where each carries it. Tied to nothing, it stays where it was.
+    private static Point2D Carried(System.Collections.Generic.Dictionary<string, string[]> ties, System.Collections.Generic.List<Path> paths,
+        double t0, double t1, string id, Point2D at)
+    {
+        if (!ties.TryGetValue(id, out var to))
+        {
+            return at;
+        }
+
+        var (x, y) = (0.0, 0.0);
+        foreach (var reference in to)
+        {
+            var path = System.Linq.Enumerable.FirstOrDefault(paths, p => p.Id == reference);
+            var moved = path is null ? at : Moved(path, t0, t1, at);
+            (x, y) = (x + moved.X, y + moved.Y);
+        }
+
+        return new Point2D(x / to.Length, y / to.Length);
+    }
+
+    private static Point2D Moved(Path path, double t0, double t1, Point2D at)
+    {
+        var (a0, b0, c0, _) = At(path, t0);
+        var (a1, b1, c1, _) = At(path, t1);
+        (double X, double Y) still = (1, 0);
+        var (from, to, u0, u1) = path.Shape switch
+        {
+            "line" => (Mid(a0, b0), Mid(a1, b1), Unit(a0, b0), Unit(a1, b1)),
+            "circle" => (c0, c1, still, still),
+            _ => (c0, c1, Unit(c0, a0), Unit(c1, a1)),
+        };
+
+        // The turn from u0 to u1, by its cosine and sine as the two unit directions give them (no trigonometry).
+        var (cos, sin) = (u0.X * u1.X + u0.Y * u1.Y, u0.X * u1.Y - u0.Y * u1.X);
+        var (dx, dy) = (at.X - from.X, at.Y - from.Y);
+        return new Point2D(to.X + cos * dx - sin * dy, to.Y + sin * dx + cos * dy);
+    }
+
+    // The keys of the signed relations whose side differs from the last step's, without keeping the new sides.
+    private static System.Collections.Generic.List<string> Crossing(ConstrainedSketch s, System.Collections.Generic.Dictionary<string, double> sides)
+    {
+        var crossing = new System.Collections.Generic.List<string>();
+        foreach (var (key, _, now) in Signs(s))
+        {
+            if (System.Math.Abs(now) > OnTheLine && sides.TryGetValue(key, out var then) && then > 0 != now > 0)
+            {
+                crossing.Add(key);
+            }
+        }
+
+        return crossing;
+    }
 
     // The floor of the smallest step, as a part of the way.
     private const double Floor = 1.0 / (1L << 44);
@@ -1235,15 +1379,24 @@ public static class SketchFollow
     // through them (Lagrange's, in t): from one, where it was; from two, the line through them; from up to five, the curve
     // of that order, which carries a turn on nearly as well as a straight move. A radius likewise, never to nothing or less.
     // What the last answer's solve reported free (kept, by entity and coordinate) isn't predicted: it starts where that
-    // answer left it, as a one-shot solve leaves it where it is drawn.
+    // answer left it, carried by the step's own motion of the model edges it is tied to (carry: one step of their known
+    // paths, as a rigid move, never anything drawn from past answers), or as it was where it is tied to none.
     private static System.Collections.Generic.Dictionary<string, Guess> Predicted(
         System.Collections.Generic.List<(double T, System.Collections.Generic.Dictionary<string, Guess> At)> history, double t,
-        System.Collections.Generic.Dictionary<string, int> kept)
+        System.Collections.Generic.Dictionary<string, int> kept, System.Func<string, Point2D, Point2D> carry)
     {
         var n = history.Count;
         if (n == 1)
         {
-            return history[0].At;
+            // The first step, from the drawing, with no answer yet to say what is free: each entity carried whole by what it
+            // is tied to (a ten-thousandth of a millimetre at most), so what is free doesn't start following a step behind.
+            var first = new System.Collections.Generic.Dictionary<string, Guess>(System.StringComparer.Ordinal);
+            foreach (var (id, g) in history[0].At)
+            {
+                first[id] = new Guess(carry(id, g.P), carry(id, g.Q), carry(id, g.C), g.R);
+            }
+
+            return first;
         }
 
         // Each answer's weight at t.
@@ -1275,7 +1428,8 @@ public static class SketchFollow
         foreach (var (id, g) in history[n - 1].At)
         {
             var k = kept.TryGetValue(id, out var bits) ? bits : 0;
-            double Of(int bit, System.Func<Guess, double> number) => (k & bit) != 0 ? number(g) : Mix(number, id);
+            var moved = k == 0 ? g : new Guess(carry(id, g.P), carry(id, g.Q), carry(id, g.C), g.R);
+            double Of(int bit, System.Func<Guess, double> number) => (k & bit) != 0 ? number(moved) : Mix(number, id);
             var r = Of(Rr, e => e.R);
             predicted[id] = new Guess(new Point2D(Of(Px, e => e.P.X), Of(Py, e => e.P.Y)), new Point2D(Of(Qx, e => e.Q.X), Of(Qy, e => e.Q.Y)),
                 new Point2D(Of(Cx, e => e.C.X), Of(Cy, e => e.C.Y)), r > 0 ? r : g.R);
