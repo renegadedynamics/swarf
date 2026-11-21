@@ -705,7 +705,11 @@ public sealed class AppStore
 
     // Whether a state is an edit of the one before: its graph changed and the graph before is its last undo step.
     private static bool Edited(AppState before, AppState after) =>
-        !ReferenceEquals(before.Graph, after.Graph) && after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph);
+        !ReferenceEquals(before.Graph, after.Graph) &&
+        ((after.History.Undo.Count > 0 && ReferenceEquals(after.History.Undo[^1].Graph, before.Graph)) ||
+         // A later change while choosing in the view replaces the choice's one undo step rather than pushing another
+         // (Choose.Rule): an edit all the same.
+         (before.Choosing is { Changed: true } && after.Choosing is { Changed: true }));
 
     private void Evaluate(Graph graph, string? editing, NodeId? previewWith, IReadOnlyDictionary<NodeId, Value>? start,
                           IReadOnlyDictionary<SelectorPlace, Value>? startSelections)

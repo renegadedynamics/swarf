@@ -180,15 +180,31 @@ internal static class Tutorials
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
         page.Node(Place(s.Graph, cut.Arguments["target"]));
 
-        // Step 12: a Fillet after the cut, with no edges chosen (D7); the first rule offered is chosen, the outer edges
-        // of the top faces: the boss's top edge, not the bore's mouth beside it.
-        s = Add(s, "op.fillet", null, ("radius", "1.5"));
+        // Step 12: a Fillet after the cut, from the palette, with no edges chosen (D7): the view goes straight to choosing
+        // them, on the cut's solid, in the fillet's own words.
+        var cutPart = Assert.IsType<PartValue>((await Evaluate(s.Graph))[cut.Id]).Part;
+        s = Choose.Added(s, Commands.AddNode(s, Registry, "op.fillet"), Registry);
         var rounding = s.Selected!.Value;
         Assert.Null(Sel.In(s.Graph[rounding]).Steps);
+        Assert.Equal(rounding, s.Choosing?.Node);
+        Assert.Equal(cut.Id, Choose.Source(s, s.Choosing!));
+        page.States("the bar above the view says " + Choose.Prompt(s.Graph, Registry, s.Choosing!).TrimEnd('.'));
+        // The boss's top rim clicked: of the top edges, the longest (the bore's mouth is the other).
+        var rim = SelectorSearch.Selected(cutPart, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last().GroupBy(ShapeKey.Length).Last()"));
+        s = Choose.Click(s, Assert.Single(Edges(cut.Id, rim)));
+        // The rule the picks make, found as the view finds it, and kept: the outer edges of the top faces, so not the
+        // bore's mouth, which the top edges would round too.
+        var found = SelectorSearch.Suggest(cutPart, Selects.Edges, rim);
+        Assert.Equal("outer edges of the top faces", Selectors.Describe(found[0], Selects.Edges));
+        s = Choose.Rule(s, s.Picked, found[0], Selectors.Picked(cutPart, Selects.Edges, found[0]), found);
+        page.States("a rule, the " + Selectors.Describe(s.Choosing!.Rule, Selects.Edges) + ", which still finds the rim");
+        s = Choose.Finish(s);
+        Assert.Null(s.Choosing);
+        Assert.Equal(rim, SelectorSearch.Selected(cutPart, Selects.Edges, found[0]));
+        s = Type(s, rounding, "radius", "1.5");
         var offered = Selectors.Suggestions(Registry.Find("op.fillet")!.Parameter("edges"), Selects.Edges, Sel.Of(s.Graph[rounding]));
         Assert.Equal("outer edges of the top faces", Selectors.Describe(offered[0], Selects.Edges));
-        s = Commands.SetSteps(s, rounding, "edges", offered[0]);
-        page.States("choose Outer edges of the top faces");
+        page.States("it offers Outer edges of the top faces first");
         at["12"] = s;
 
         // Steps 13 to 15: the slot, moved, and a Cut from the rounded bracket, named bracket.

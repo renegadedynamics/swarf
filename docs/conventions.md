@@ -1529,9 +1529,40 @@ written inline in an argument.
     is known (`SelectorSteps.Bound`, in `Commands.AddForSelection` and `UseSelection`); picks, counts and suggestions
     work a step's faces out on the shape in hand (`SelectorSteps.On`), the graph's evaluation always in its own place.
   - **Not done here:** the view going straight to picking when a node is added with nothing chosen (D7's second
-    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze); the made-by step
-    (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a pick's centre, a
-    point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+    bullet), a row of its own in the plan (V1, which changes no file, so may land after the freeze; done since, below);
+    the made-by step (F14). The measure tool's pins (C25) still find their picks by number: F7 gives them `near` (a
+    pick's centre, a point anchored in space) and the rules `SelectorSearch.Suggest` proves for a pick.
+
+- *Proposed* (21 November 2026; `docs/format-4.md`, D7's second bullet, work item V1): **the view goes straight to
+  choosing.** No change to the file or to what a selector is.
+  - **When.** A node added from the palette that holds a selector with no rule (`Choose.Unchosen`: the operation's lead
+    first, then any other input, found from what the node holds and the operation declares, never a list of names: so
+    Fillet, Chamfer, Shell, Draft, an Extrude or a Thicken of a solid's faces, an Edges or a Faces node); such a node
+    selected in the graph or by the arrow keys; and **Choose in the view** under a selector with no rule in the
+    inspector. Never in sketch mode, and never for an assistant: `add` still makes a node with nothing chosen, and says
+    so. Picks made before the node was added are its first picks where they are on the selector's shape.
+  - **What the maker sees.** The shape the selector is of (as the evaluation gave it, `Shown.Chosen`), hovering and
+    picking finding only edges or only faces, and a bar above the view (`ChoosingBar`) saying what to do in the
+    operation's own words (`Parameter.Picking`, else its verb: "Click the edges to round.", "Click the faces to leave
+    open."); then the count and **the rule the picks make, in words** ("2 edges picked, kept as the rule: top edges"),
+    with every other rule that selects exactly the picks to choose from; where only their numbers fit, that they are
+    kept by number and the node will warn, and why; and why a click was refused (an icon with it, never colour alone).
+    With nothing picked yet, the bar offers the operation's rules with their counts, as the inspector does (choosing
+    one is choosing a rule, and ends choosing).
+  - **The rule, not the clicks.** Each click adds an element or takes it away (no Shift). The rule is
+    `SelectorSearch.Suggest`'s first for the picks (the new rules first, by number last), found off the UI thread and
+    written into the selector at once with what it selects (`Choose.Rule`), so the node's result follows the choice and
+    what is kept is always the rule shown. Finishing while a rule is still being found waits and says so.
+  - **Leaving.** Enter or Done keeps the rule (`Choose.Finish`); selecting another node keeps it too; Esc or Cancel
+    leaves nothing chosen (`Choose.Cancel`), taking back what choosing changed with no redo step. Any other edit, undo,
+    redo, entering sketch mode and opening another file end choosing (`Commands.Edit` clears `AppState.Choosing`); M
+    leaves it, keeping the rule, and pins nothing. **One undo step** for the whole choice, after the add's own: the
+    first change pushes, the rest replace it, which holds because any other edit ends choosing first.
+  - **Who a click belongs to** (the view's three owners, made explicit in `ModelView`): sketch mode's, sent as a click
+    on the drawing plane; else choosing's (`Choose.Click`: on the selector's shape and of its kind, else refused with
+    the reason); else a pick, which is measured (C25). While choosing, nothing is measured and the toolbar beside the
+    picks and the picks panel are hidden. Choosing is a mode of its own, with one entry (`Choose.Start`) and one state
+    (`AppState.Choosing`, not undone), so a later mode (model edges picked while sketching) can sit beside it.
 
 ## The app
 

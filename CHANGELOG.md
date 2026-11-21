@@ -383,6 +383,12 @@ how to use it all.
   example's second fillet now rounds the boss's outer edge only, as it always meant to. An Extrude or a Thicken added after a sketch
   takes the sketch; after a solid it chooses none of its faces, offers the top ones first, and, joined to its
   target with nothing chosen, gives the target unchanged and says so.
+- **The view goes straight to choosing them.** Add a Fillet (or anything else with edges or faces still to choose)
+  and the view shows the solid with a bar above it: "Click the edges to round." Each click picks an edge, a second
+  click takes it away, and the bar shows the rule Swarf will keep, in words ("2 edges picked, kept as the rule: top
+  edges"), with any other rule that fits to choose instead; **Enter** keeps it, **Esc** leaves nothing chosen, and
+  undo takes the whole choice back in one step. Edges picked before you add the node are its first picks; selecting a
+  node with nothing chosen, or **Choose in the view** in the inspector, chooses for it again.
 - **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
   the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`; several faces taken together, so an
   edge between two of them is neither outer nor a hole's, and the loop that reaches furthest is the outside, even

@@ -236,6 +236,27 @@ public static class DocScenes
             "value.list | | parts",
             "part.box | length=40 mm; width=30 mm; height=6 mm | plate | 1.items",
             "part.cylinder | diameter=10 mm; height=24 mm | peg | 1.items"),
+        // A Fillet added from the palette goes straight to choosing its edges (D7): the two long top edges clicked, and the
+        // bar above the view saying the rule they make.
+        ["choosing-edges"] = async v =>
+        {
+            await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
+            v.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, v.Store.Registry, "op.fillet"), v.Store.Registry));
+            await Settled(v);
+            var box = v.Store.State.Graph.Nodes[0];
+            var part = ((PartValue)v.Store.State.ResultOf(box.Id)!).Part;
+            foreach (var edge in SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()")))
+            {
+                v.Store.Dispatch(s => Choose.Click(s, new ElementRef(box.Id.Value, ElementKind.Edge, edge)));
+            }
+
+            for (var i = 0; i < 100 && Choose.Pending(v.Store.State); i++)
+            {
+                await Task.Delay(50); // the rule the picks make is found off the UI thread
+            }
+
+            await Settled(v);
+        },
         ["picks-panel"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");

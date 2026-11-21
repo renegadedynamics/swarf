@@ -802,6 +802,19 @@ inspector's "A selector", start with no rule too. The bracket's second fillet is
 going straight to picking for the parameter is not built: the rules are offered in the inspector. It is no change to
 the file, so it is a row of its own in the work table, V1, and may land after the freeze.
 
+*As built in V1* (21 November 2026; C14 says it in full): a node added from the palette with a selector that has no
+rule, such a node selected again, or **Choose in the view** in the inspector, puts the view in choosing for that
+selector: the shape it is of, only its kind lit under the pointer, and a bar above the view in the operation's words
+("Click the edges to round."). Each click adds an element or takes it away; the rule `SelectorSearch.Suggest` proves
+for the picks is written into the selector at once and shown in words, with the other rules that select exactly the
+picks to choose from, and by number only as the last resort, said to warn. Enter, Done or selecting another node keeps
+it; Esc leaves nothing chosen. Where this bullet left things open, V1 chose: with nothing picked, the bar offers the
+operation's rules with what each would select ("Outer edges of the top faces · 4"), as the inspector does, and
+choosing one ends choosing; once something is picked, the rules offered are those that select exactly **the picks**;
+the view shows the shape picked on, not the node's result, until choosing ends, since the result's own
+edges are not the ones picked; the whole choice is **one undo step** after the add's; any other edit, undo or sketch
+mode ends choosing, keeping the rule shown; and the assistants' `add` is unchanged.
+
 **Why.** A loose rule applied quietly is the audit's second quiet failure. C22 already has the principle: an input
 you can see, never a guess.
 

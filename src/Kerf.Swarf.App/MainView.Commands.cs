@@ -398,7 +398,7 @@ public sealed partial class MainView
         {
             // Choosing for a selector (D7): Enter keeps the rule shown, Esc leaves it with nothing chosen. Enter only where
             // the focus is about the node (a focused button takes its own Enter); Esc wherever it isn't typing.
-            (Key.Escape, false, _, _, false) when choosing => () => Store.Dispatch(Choose.Cancel),
+            (Key.Escape, false, _, _, false) when choosing && !_graph.Dragging => () => Store.Dispatch(Choose.Cancel),
             (Key.Enter, false, false, false, false) when choosing && pressKeys => () => Store.Dispatch(Choose.Finish),
             // Sketch mode (C20, part 3): Esc steps back, Delete deletes what's selected in the sketch (not the node), and
             // a letter picks a tool. Backspace deletes too, on every platform, as in drawing programs. Neither key is ever

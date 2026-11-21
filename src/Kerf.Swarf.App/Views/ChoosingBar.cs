@@ -36,6 +36,7 @@ public sealed class ChoosingBar : UserControl
     private int _version;
     private Choosing? _shownFor;
     private IReadOnlySet<ElementRef>? _shownPicks;
+    private object? _shownResults;
 
     public ChoosingBar(AppStore store)
     {
@@ -105,17 +106,17 @@ public sealed class ChoosingBar : UserControl
         IsVisible = s.Choosing is not null;
         if (s.Choosing is not { } c)
         {
-            (_searching, _part, _shownFor, _shownPicks) = (null, null, null, null);
+            (_searching, _part, _shownFor, _shownPicks, _shownResults) = (null, null, null, null, null);
             return;
         }
 
         Find(s, c);
-        if (ReferenceEquals(_shownFor, c) && ReferenceEquals(_shownPicks, s.Picked))
+        if (ReferenceEquals(_shownFor, c) && ReferenceEquals(_shownPicks, s.Picked) && ReferenceEquals(_shownResults, s.Results))
         {
             return;
         }
 
-        (_shownFor, _shownPicks) = (c, s.Picked);
+        (_shownFor, _shownPicks, _shownResults) = (c, s.Picked, s.Results);
         Show(s, c);
     }
 
@@ -218,11 +219,52 @@ public sealed class ChoosingBar : UserControl
             }
         }
 
+        else if (count == 0 && graph.Find(c.Node) is { } holder && Selectors.In(holder.Node, c.Parameter) is { } selector)
+        {
+            // Nothing picked yet: the operation's own rules, as the inspector offers them, each with what it would select
+            // of the shape ("Outer edges of the top faces · 4"); one that would select nothing here isn't offered.
+            // Choosing one is choosing a rule, as there, and ends choosing.
+            var part = Part(s, c);
+            var offers = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            foreach (var rule in Selectors.Suggestions(parameter, c.Selects, selector.Of))
+            {
+                var selects = part is null ? null : Count(part, c.Selects, rule);
+                if (selects is 0)
+                {
+                    continue;
+                }
+
+                var words = Selectors.Describe(rule, c.Selects);
+                var offer = Ui.Button(char.ToUpperInvariant(words[0]) + words[1..] + (selects is { } k ? $" · {k}" : ""), () =>
+                    _store.Dispatch(st => st.Choosing is { } now ? Commands.SetSteps(st, now.Node, now.Parameter, rule) : st));
+                offer.Name = $"Offer{offers.Children.Count + 1}";
+                offers.Children.Add(offer);
+            }
+
+            if (offers.Children.Count > 0)
+            {
+                _rules.Children.Add(Ui.Text("Or choose a rule:", Tokens.TextSmall, Tokens.Muted));
+                _rules.Children.Add(offers);
+            }
+        }
+
         _rules.IsVisible = _rules.Children.Count > 0;
         _warning.IsVisible = !pending && c.Rule is { IsNumbered: true };
         _warningText.Text = $"No rule selects exactly these, so they are kept by number, and the node will warn: after a change above, the numbers can mean other {what}.";
         _said.IsVisible = c.Said is not null;
         _saidText.Text = c.Said ?? "";
+    }
+
+    private static int? Count(ModelShape part, Selects selects, SelectorSteps rule)
+    {
+        try
+        {
+            return Selectors.Count(part, selects, rule);
+        }
+        catch (SelectorException)
+        {
+            return null;
+        }
     }
 
     // Another of the rules the picks could be, chosen: written into the selector with what it selects.

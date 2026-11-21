@@ -239,6 +239,23 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
+    public async Task With_nothing_picked_the_bar_offers_the_operations_rules_with_their_counts()
+    {
+        var (_, view, _, _) = await Box();
+        Add(view, "op.fillet");
+        await Settle(view);
+        var fillet = view.Store.State.Selected!.Value;
+
+        var first = Find<Button>(view, "Offer1");
+        Assert.Equal("Outer edges of the top faces · 4", first.Content);
+        Click(first); // choosing a rule there is choosing it, as in the inspector, and ends choosing
+        await Settle(view);
+        Assert.Null(view.Store.State.Choosing);
+        Assert.Equal("outer edges of the top faces", Selectors.Describe(Selector(view.Store.State, fillet).Steps, Selects.Edges));
+        Assert.Empty(view.Store.State.ResultOf(fillet)!.Warnings);
+    }
+
+    [AvaloniaFact]
     public async Task Edges_picked_before_adding_are_the_first_picks()
     {
         var (_, view, box, part) = await Box();
