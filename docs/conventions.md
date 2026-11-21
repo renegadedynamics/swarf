@@ -682,7 +682,13 @@ app is the sketch's error with no answer: `swarf.sketch-follow-jumped`, `swarf.s
 the way, or a part turned over on an unbroken path, which in the app warn: `swarf.sketch-side-changed`,
 `swarf.sketch-follow-flipped`), as exported
 code has no warnings to show, and never solves the rest in one go. Where nothing is stored or nothing has moved,
-it is one solve, as in the app, and nothing is checked or thrown that the app doesn't say. `SketchFollow` is not a
+it is one solve, as in the app, and nothing is checked or thrown that the app doesn't say. *After the soak* (21
+November 2026, *decided* by the directing session; D11): nothing stored is a snapshot owed, which the app, the
+assistants' tools, the command line's workspace and the kept files fill at the first evaluation in which the sketch
+solves, so code exported from any of them after that carries the snapshot and follows from it. A graph exported while
+its snapshot is still owed (by `CSharpExport` given such a graph directly) exports as before: one solve, nothing stored,
+`new SketchFollow.Was("left")`; the app's warning that its model edges have no remembered place
+(`swarf.model-edges-not-remembered`) isn't thrown, as it says the answer is unchecked, not wrong. `SketchFollow` is not a
 copy: it is Swarf's own file, compiled into Swarf and its members written into the exported class as they are (a nested
 `private static class SketchFollow`), so the app and the code run the same code. The tests compile and run the code at
 the parameters' defaults and at changed ones (the plate grown, shrunk past the drawing, moved), against the graph
@@ -1208,7 +1214,16 @@ each older format version is kept, with tests.
   file's form changed, and of the results only `model-edge-side-lost`'s, whose warning's code is now
   `swarf.sketch-side-changed`. *After the third review* (following step by step, C20): no file and no recorded result
   changed; the recorded solve of `model-edge-side-lost` says its warning in the new words (the edge went past the hole
-  as the sketch followed it).
+  as the sketch followed it). ***Decided* after the soak** (the directing session, 21 November 2026; C20, D11): **a
+  model edge's stored place is owed and filled, as a selector's `expect` is**: a sketch with model edges and no place
+  stored owes its snapshot, and the graph it is owed by fills every place and every position together at the first
+  evaluation in which it solves; until then it warns (`swarf.model-edges-not-remembered`). The form doesn't change, nor
+  the draft: a place was already optional, and a file without one still opens. Written again, three kept files now carry
+  places, and nothing else in them changed: `forms/sketch-with-model-edges`, `forms/sketch-with-a-circle-held-to-a-model-edge`
+  and `problems/model-edge-changed`, each its model edges' places and its geometry where the solve put it; their
+  results are the same to a part in a million, one not to the byte (`sketch-with-model-edges`'s hole's bounds lost a
+  last-digit rounding error). Following predicting only what it judges (C20) moved `model-edge-side-lost`'s recorded
+  bounds by the same last digit, its file unchanged.
 - *Also F1:* **the kept files.** `tests/files/<format>/` holds each example and a graph for every operation as a new
   node makes it, with every top-level node's recorded result; `tests/files/0.2` became `tests/files/4`. A test opens
   every one and requires the same model: kinds and counts of solids, faces and edges exactly; volumes, areas and
@@ -1407,7 +1422,14 @@ written inline in an argument.
        So a body's selector remembers the last pass, the one shown, and its `expect` says which (`"pass"`, from 0,
        present only there); it is checked at that pass, or at the last where the loop now runs fewer, and every later
        pass says what that pass said, naming it ("In pass 2, where it was remembered, …"). Changed with the second
-       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction. A function's
+       review of F7: checked at the last pass, a loop given one more pass, its commonest edit, warned by construction.
+       *Changed* (*proposed*, 21 November 2026, fix/operations-after-the-soak): **"or at the last where the loop now
+       runs fewer" is gone**: a pass before the one remembered has nothing remembered of its own, and differs from that
+       pass by design, so it isn't compared; where the loop no longer reaches the pass remembered, the last pass says it
+       can't be checked (`swarf.selection-pass-not-run`, with Remember this selection offered, which remembers it at the last pass the loop runs), never silence (the soak: a
+       Repeat's count lowered from 2 to 1 warned of a change in its one pass, which took its own group as the rule
+       says; the review: silence then hid a real change). Open for the owner before the freeze (D6): whether such a
+       selector should remember every pass, or its first. A function's
        reference case (the defaults where every input has one, else the first call) is F7's, to be settled before the
        format is frozen: until then a body's selector is paid from the function's first call, or its defaults where
        nothing calls it, whichever call is looked at.
@@ -2815,6 +2837,34 @@ behind the sketch.** The two bullets just above that F11 left are built:
     An assistant's `add` whose node wasn't added never goes on to set or rename the node that was selected (the third
     review found the sketch renamed and set in its place); `duplicate` likewise; and a call of several commands, one of
     which refused, does nothing.
+  - ***Decided* (the directing session, after the soak of the shipped models, 21 November 2026): a snapshot not stored
+    is owed, and filled, as a selector's memory is** (D11 has it point by point). No shipped file held a model edge's
+    place, as only an edit in the app wrote one, so a file written by an assistant, by hand or by Swarf's own tools was
+    solved in one go after any change (the kept file's hole, its box made 30 long, at x = −25, outside the plate). A
+    sketch with model edges and no place stored for any of them **owes its snapshot** (`Snapshot.Owes`); the evaluator
+    reports the snapshot each such sketch's solve gives, written whole by `SketchNodes.WithPositions`
+    (`SnapshotResult`, beside `SelectorResult`); and **the graph it is owed by pays it**, by the store's one queue and
+    under D6's rules (its own graph's evaluation, which no edit cancels; a debt that can't be paid floats to the first
+    shown run in which the sketch solves; patience, another document, abandonment and a failed evaluation alike; a fill
+    is no edit and reaches every graph the state holds; a function's body from its reference case), every model edge's
+    place and every geometry's position together, never one half (`Snapshot.Filled`). Where it differs: the debt is the
+    sketch's, by its id and the drawing it held (`Snapshot.Fits`), as a node carries no identity of its own, which
+    suffices because every edit that writes a position stores the places and ends the debt; and a copy made before its
+    original's fill (the same drawing of the same model edges, their selectors the same `Owed`) takes its original's
+    answer, as a selector's copy does (`Snapshot.Copies`). ***Decided* (after the review, 21 November 2026): the fill is
+    said, once, where it happens**, as it takes the drawing at its word and nothing stored can tell a file written against
+    another model: in the app a message that waits to be read (`AppStore.Noticed`, once for each fill, naming every sketch
+    filled, never twice for one sketch; "holes had model edges with no remembered place, …: they are remembered now, where the
+    model put them when it was first worked out, with the drawing as it solved there. Look at where what is held to them
+    landed …"), never on the node and not dirty; in a tool's, MCP's, the chat's or an editing command's reply a NOTE in
+    the same words (`AssistantTools.Noting`), and an edit of a file says what the file gained besides ("NOTE The file now also holds where the model edges of 1 sketch are
+    …"). **Where no fill can be made**, a sketch that owes and solves warns, `swarf.model-edges-not-remembered`: never
+    nothing, since with nothing stored whether anything has moved can't be known; held back while the answer is on its
+    way, so it is seen only where the fill couldn't be made (patience out, the evaluator failed, or no store at all). The
+    examples, the kept files and the tests fill both with `Selectors.Filled`, saying nothing; the command line saves the
+    fill with an edit and never with a read, which says, in one note, that the places were worked out for its reply and
+    are not in the file, and what stores them (corrected after the second review, where a read said both "remembered
+    now" and that the file held none).
 - ***Decided* (21 November 2026): a line's ends are named by its direction**, in the sketch's own coordinates, never the
   way Kerf's edge runs (which an unrelated change upstream, a fillet, a chamfer, a rebate, a step joined, can turn
   round): where a place is stored, `start` is the end that keeps the line's direction within a quarter turn of its
@@ -2879,7 +2929,25 @@ behind the sketch.** The two bullets just above that F11 left are built:
     watched, and everything else is judged as strictly as in a sketch with nothing loose (replacing an allowance read out
     of Kerf's words, which switched the trust test off for the whole sketch); where the issues name nothing of the
     maker's, all is judged; where they name all of it, nothing is left to judge, and following warns so when it ends
-    (`swarf.sketch-follow-unchecked`); else, or where the solve fails or part of the drawing turns over (Kerf's
+    (`swarf.sketch-follow-unchecked`). ***Decided* (the directing session, after the soak, 21 November 2026): what is
+    free is neither judged nor predicted**: each coordinate Kerf reports free at the last answer
+    (`SketchSolution.FreeEntities`, by entity id and coordinate name, `slot.start.y`, `rim.radius`) starts the next step
+    where that answer left it, never extrapolated, and isn't measured (the guide's boss picture's free slot line,
+    extrapolated through five answers, was flung to y = −1027.8 mm, and now stays at y = 12). ***Decided* (after the
+    review, 21 November 2026): moved by the step's own motion of what it is tied to**: the model edges (or other
+    references) a constraint names beside it, or the nearest through the maker's other geometry, each edge's one step of
+    its known path applied as a rigid move, the mean where several are at the same remove, nothing where none is
+    (`SketchFollow.Ties`, `Carried`). So a hole held 10 mm from one slanted edge alone, free along it, follows it on
+    ordinary moves (the first build left it 10 mm on the wrong side). Loose geometry is still predicted, as it is held
+    and must be carried along (unpredicted, the reviewer's slot ended a centre on the wrong side of its edge), and still
+    left out of the judgement. ***Decided* (the same review): a side that changes in a step halves the step**, as a flip
+    does, so a side is said changed only at the smallest step, where it truly went across, and in words that say only
+    what is known where the thing said to have gone across wasn't followed there (it lay far from where the step started
+    it). ***Decided* (the second review): a driven dimension ties nothing, and a reference that doesn't move (the origin,
+    an unmoved edge) is never averaged in with one that does** (a driven distance to the origin had halved a hole's
+    carry). Known (D11): free geometry tied to two edges whose motions differ is carried by their mean, neither rigid nor
+    where one solve leaves it; it is free, said so, and has no right answer.
+    Else, or where the solve fails or part of the drawing turns over (Kerf's
     `sketching.flipped`, or a sign Kerf keeps for a flip changed from the step before: an arc's bulge, a corner's turn, a
     line's run under Horizontal or Vertical, Parallel's, Collinear's, Perpendicular's, an end-point tangency's,
     Symmetric's side), it is halved and taken again, down to the smallest step. **What is left**: two answers less than
@@ -3014,6 +3082,121 @@ slip (a clearance no wider than the tapping hole, a head no wider than the clear
 Swarf's table was checked figure by figure against published tables of what each source names, and a test pins every
 figure and source.
 
+*Proposed* (21 November 2026, fix/operations-after-the-soak, from the soak of the shipped models): **what was quiet and
+wrong after a change of size is loud.**
+
+- **A counterbore or a countersink leaves a shoulder for the head.** The seat ends at the counterbore's depth, or where
+  the countersink's cone narrows to the hole. Where it reaches the far side of the target, whether the size is a row
+  of the table or Custom, the hole through or blind, the node's error is `swarf.hole-size`, as other sizes that make
+  another hole than the one asked for are ("The counterbore is 5.4 mm deep, and reaches the far side of the target at
+  holes 1 and 2, so it leaves no shoulder for the screw's head to sit on: each would be a plain hole as wide as the
+  head, not the one asked for."), with what works: a thicker target (by how much), a shallower Custom counterbore for a
+  screw with a lower head, a smaller Size, or Plain for Kind. Less than **1 mm** under the head (`BuiltIn.LeastShoulder`),
+  anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but may not hold: a millimetre is
+  four or five layers of a print, and about the least a plastic shoulder takes tightening on. Told by probing the target
+  at sixteen points round each hole, half way between the hole and the head, just under the seat, half a millimetre
+  and a millimetre under it, only where the seat is over the part: points, not a Boolean. The soak found it: the
+  guide's screw holes, with the plate 8 → 4 mm, gave four plain 10 mm holes, said nowhere. Every row of Swarf's table,
+  counterbored and countersunk, is tested on plates thin enough for each case.
+  - *Changed after the review:* **a head that reaches past the side of the target is its own warning**,
+    `swarf.hole-past-side` ("The counterbores of holes 1 to 4 reach past the side of the target: the screw's head, 10 mm
+    across, would overhang its edge at each."; move the hole in, at least the head's radius from every edge, a smaller
+    Size, or Plain for Kind), told by probing at the head's own radius just under the face the hole starts on, for an
+    overhang of 1 mm as of 5; it never tells the maker to thicken the part, and what is under a seat off the part is no
+    shoulder's business. (It read as a thin shoulder, and advised the thickness the plate already had.)
+  - **A figure a message advises is rounded the way that is always accepted when typed**: a least one up, a most one
+    down. (4.25 mm, advised for #4-40's 3.2512 mm counterbore and a millimetre, warned when typed; ten of the table's 36
+    rows and kinds did so.) Tested by typing the advised thickness for every row, counterbored and countersunk.
+  - *Changed after the re-review:* **everything is judged against the seat, along the hole's own axis, never the plane
+    the hole starts on**, as a face that curves or slopes away (a cylinder's side, a dome, a chamfer, an edge's round) is
+    no side: past the side said every counterbore on a round part ("… at least 5 mm from every edge of the face", where
+    it has none), and a dome's shell thinner than the seat drilled a plain hole through, said only so. The seat is a
+    place on the axis at its depth from the start point (a counterbore's floor; where a countersink's cone meets the
+    hole). **Past the side**: at an angle where there is material just under the seat on the axis but none at the
+    head's own radius (a hair inside it, so a head flush with a side is on the part), the part ends sideways before the
+    head does: "… reach past the side of the target: at the counterbore's depth, 5.4 mm, the part ends before the
+    screw's head, 10 mm across, does …", with "move the hole away from where the part ends beside it, until the head's
+    rim, 5 mm from the hole's centre, is over the part at the counterbore's depth", true of an edge, a corner or a
+    pocket. **The shoulder** is judged at every other angle, half way between the hole and the head, at the three depths
+    under the seat, wherever the start face is. Where both could be said at one angle, it is past the side if there is
+    material under the seat on the axis (the part ends sideways), the shoulder's if there isn't (it ends below).
+    *As the rule gives them:* a sound hole on a cylinder (d20 with M3 or M5 counterbored, M3 countersunk; d60 with M5),
+    a tube's 5 mm wall with M3, a sphere's top, a tilted plate, round bosses d11 and d10.2 under M5, and an M5 head flush
+    with a side say nothing; a dome's 4 mm shell and a tube's 3 mm wall under M5 are the error; M3 on the shell warns
+    of a thin shoulder; the part ending under the head (y = 7 or 5.01 on a plate 20 wide, a corner, ribs 6, 7.5, 8 and,
+    countersunk, 10 wide; a pocket under the head deeper than the seat) is past the side. **A head whose seat has
+    material under it all round is not past the side, even where the surface's edge is rounded or chamfered away above
+    it** (a fillet r3 from y = 7 with M5 at y = 4; a 1 mm chamfer from y = 9 with M5 counterbored at y = 4.5 and
+    countersunk at y = 3.5), as the head bears on the seat, not on the surface; a pocket 3 mm from the hole's wall,
+    beyond the head, is nothing to it.
+  - **Figures in a hole's messages are to the hundredth, and a least one is rounded up to it** (one helper,
+    `LeastInWords`, for every hole message: "The counterbore is 3.25 mm deep … make the target at least 4.26 mm thick
+    there"), which is always accepted when typed and is what a maker would type (*changed after the re-review*, from
+    four places beside two).
+  - **What the probes can't see** (recorded, *known*): a gap under the seat narrower than the 22.5° between two probes
+    at half way, or thinner than the half millimetre between two depths; anything under the seat nearer the hole or
+    the head than half way; and the part ending sideways between two of the sixteen probes at the head's radius.
+  - **Also known, and left as they are** (the last check of the branch, 21 November 2026): an overhang past the side
+    isn't named where an existing bore lies on the hole's axis under the seat, as the axis probe then finds no material,
+    so it is said as a thin shoulder, with thickness advice that doesn't fit. On a rod narrower than the head, "move
+    the hole" can't be done, and a smaller Size is the remedy, though the advice names moving first. A counterbore that
+    breaks into a tube's bore over most of its floor is said as a thin shoulder, not as breaking into the bore.
+- **Every way a combining step can do nothing is said once, by its verb's code**, whether the step is a Join, Cut or
+  Intersect node, a feature's Result, a Mirror or a pattern, or a Hole; for the whole step, for an item of a list of
+  tools (numbered as the list is, from 0), and for some of a pattern's count (numbered as the maker counts them, the
+  solid itself the first: "1 of the pattern's 5 cuts nothing: the last, number 5, clear of the target.", with what to
+  check, Count and Step, or Count, Angle and Axis). Where the whole did nothing, only the whole says so; where a
+  pattern's or a mirror's copies are the solid itself (`swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same`),
+  that is said, and not that joining them added nothing.
+
+  *Changed after the review:* **one code, one meaning.** `*-nothing` is a step, or an item or copy of it, that met the
+  target and changed nothing (or an empty list); `*-missed` and `swarf.join-apart` are an item or copy that didn't meet
+  the target. An item of a list says how it is counted ("Item 1 of the tool (numbered from 0) cut nothing: …"), as
+  `swarf.no-item` does; a pattern's copies are counted from 1, said where the numbers don't say it themselves ("(counting
+  the solid itself as number 1)"); three or more in a row are a range ("numbers 201 to 400"). **Each solid of each copy is
+  judged** where the solid copied is several (a pattern of a pattern: "20 of the 100 solids the pattern's 10 make (10 in
+  each) cut nothing …: in numbers 1 to 10, solids 1 and 10 of each"). **A copy that only touches the target doesn't cut
+  it**: cut or intersected, a copy with no centre inside the target and within a hair of it is settled by its own
+  intersection with the target, paid only then; joined, touching is meeting.
+
+  | What | Code | Is |
+  |---|---|---|
+  | A cut whose tool doesn't touch the target, so removes nothing; an empty list | `swarf.cut-nothing` | warning |
+  | An item of a cut's list, or some of a pattern's count, that doesn't meet (what is left of) the target | `swarf.cut-missed` | warning |
+  | A join that adds nothing: the tool, an item, or some of a pattern's count wholly inside the target; an empty list | `swarf.join-nothing` | warning |
+  | A join whose tool, item or some of a pattern's count doesn't touch the target | `swarf.join-apart` | warning |
+  | An intersection that changes nothing: the tool, or an item, holds all of what is left of the target | `swarf.intersect-nothing` | warning |
+  | Some of a pattern's count intersected with the target that share nothing with it, so add nothing to what is kept | `swarf.intersect-missed` | warning |
+  | An intersection that leaves nothing, an item of its list clear of the target, or an empty list | `swarf.empty-intersection` | error |
+  | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
+  | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
+  | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
+
+  *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
+  solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
+  nothing, as they still cut.
+
+  *Changed:* an empty list intersected is `swarf.empty-intersection` (it was `swarf.intersect-nothing`, D13's), so that
+  each verb has one code for doing nothing. Sketches are judged by area, as before; a join of sketches has no
+  `swarf.join-apart`. **How a pattern's copies are told, cheaply,** as every pattern with a target pays it: no copy is
+  Booleaned on its own where none did nothing. Cut or intersected, a copy meets the target where its centre (the
+  solid's, moved with it, inside the solid) is inside the target, one point's classification, which is every hole in a
+  plate; else where its box is clear of the target's, or its distance from the target more than 10⁻⁵ mm, it met
+  nothing. Joined, the volume the join added against the copies' own says whether any lies inside the target, and the
+  result's solids whether any is apart; only then is each looked at. On a 120 × 120 mm plate with a hundred 3 mm holes
+  through it (a pattern of a pattern), the points took 2 to 4 ms where the join and the cut took about 350 ms (16 ms
+  of 915 ms the first time); a distance for each would have taken about 70 ms. Judged solid by solid, the same grid on
+  a plate 70 wide (20 holes off it) took 5 to 13 ms of a 250 to 750 ms run (36 ms the first time).
+- **A changed selection's words say only what is so** (C14, D6). Where what is selected is its remembered element's best
+  match but not plainly the nearest, "(another like it is about as near)" is said only where another like it is: within
+  twice the selected one's distance of where the remembered one maps to, and its size within a quarter of the
+  remembered one's or no further from it than the selected one's (*changed after the review*: a hole of 7 mm beside a
+  remembered 6 mm one is like it); and it is named
+  ("another like it, through (12, 0, 2.5) mm, is about as near"). Otherwise what changed in the one selected is said
+  ("the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now 530.93 mm²,
+  where it was 376.99 mm²": the bracket's boss top, a ring, filled in when its bore was made too short to reach it).
+  Whether it warns is unchanged.
+
 *Proposed* (21 November 2026, fix/sketch-loud-fixes; for the directing session to settle; changed after its review the
 same day): **quiet faults around sketches made loud.**
 
@@ -3094,7 +3277,9 @@ same day): **quiet faults around sketches made loud.**
   more than its Clearance hole", mended there); and each says what to change (Plain for Kind, Through for Ends, the
   Depth, the row's figures, another Size). **A figure a message gives is accepted when typed:** a least figure is
   rounded up when put in words, to the four places shown (the cone of a 6.5 mm countersink at 90° works out as
-  3.2500000000000004), and the depths are compared within 1e-9 mm.
+  3.2500000000000004), and the depths are compared within 1e-9 mm. *Changed* (fix/operations-after-the-soak, after its
+  re-review, 21 November 2026): to the hundredth, every figure of the message to the same places, by the one helper
+  every hole message uses (above, under "what was quiet and wrong after a change of size").
 
 ## Assistants
 

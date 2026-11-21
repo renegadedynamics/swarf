@@ -29,6 +29,15 @@ public interface IWorkspace
     /// the data folder the command line was given; null where there are none to keep them in, and the tools say so. No
     /// default: a workspace that wraps another passes its on.</summary>
     IPreferences? Makers { get; }
+
+    /// <summary>What the store says of something it did without being asked (<see cref="AppStore.Noticed"/>: sketches given
+    /// the snapshot they owed), for a tool call during which it happened to say in its reply (<see cref="AssistantTools.Noting"/>).
+    /// None where the workspace has no store of its own.</summary>
+    event Action<string>? Noticed
+    {
+        add { }
+        remove { }
+    }
 }
 
 /// <summary>
@@ -103,6 +112,12 @@ public sealed class FileWorkspace : IWorkspace
     public Registry Registry => _store.Registry;
 
     public AppState State => _store.State;
+
+    public event Action<string>? Noticed
+    {
+        add => _store.Noticed += value;
+        remove => _store.Noticed -= value;
+    }
 
     /// <summary>The faults in Swarf's own code this workspace's store has raised: none, unless the workspace is broken.</summary>
     public IReadOnlyList<SwarfFault> Faults => _faults;

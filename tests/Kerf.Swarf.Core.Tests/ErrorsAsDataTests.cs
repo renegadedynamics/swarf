@@ -115,7 +115,9 @@ public sealed class ErrorsAsDataTests
     public async Task A_pattern_of_a_hundred_is_made_whole()
     {
         var pin = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(5)), ("align", Choice("centre")));
-        var plate = Box(400, 10, 2);
+        // 700 long, from -350 to 350, so all hundred, from 0 to 297, are on it: on a plate 400 long the last 33 cut
+        // nothing, which since the soak (21 November 2026) is said.
+        var plate = Box(700, 10, 2);
         var copies = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)));
         var holes = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)), ("result", Choice("cut")), ("target", Ref(plate)));
         var results = await Run(pin, plate, copies, holes);

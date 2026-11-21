@@ -553,15 +553,29 @@ public sealed class SelectorTextTests
         Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
         Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
 
-        // Fewer passes than the one remembered at: checked at the last the loop runs, and warning or not as the selection
-        // there deserves, saying which pass it speaks of. With two passes, the second's top edges lie between the top and
-        // the first bevel, at 45°; the third's, remembered, lay between the top and a bevel of that bevel, at 22.5°.
-        // They face otherwise, so they are other edges: it warns.
-        Assert.Contains("In pass 2, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "2")), Token),
+        // Fewer passes than the one remembered at (changed by the soak, 21 November 2026): the passes run now have
+        // nothing remembered of their own, so they aren't compared with the third pass's edges (which warned because a
+        // loop's passes differ, as they are meant to), and the last says it can't be checked.
+        Assert.Contains("were remembered in pass 3 of the loop, which it doesn't reach now (this is pass 2)", await tools.Set("stepped", Args(("count", "2")), Token),
             StringComparison.Ordinal);
-        // With one, the first pass's top edges lie between the top and the upright sides: it warns too.
-        Assert.Contains("In pass 1, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "1")), Token),
+        Assert.Contains("were remembered in pass 3 of the loop, which it doesn't reach now (this is pass 1)", await tools.Set("stepped", Args(("count", "1")), Token),
             StringComparison.Ordinal);
+
+        // Its remedy works (the re-review: the code it had was a function body's, which Remember refuses): remembered
+        // anew at the pass the loop runs, the last, the warning goes, and a real change after is said there.
+        var again = await tools.Remember("eased", cancellationToken: Token);
+        Assert.Contains("edges: remembered anew", again, StringComparison.Ordinal);
+        Assert.Equal(0, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
+        Assert.Contains("No errors or warnings", await tools.Check(Token), StringComparison.Ordinal);
+        await tools.Add("part.box", Args(("length", "6 mm"), ("width", "6 mm"), ("height", "30 mm")), name: "square", after: "block", cancellationToken: Token);
+        await tools.Add("op.cut", Args(("tool", "@square"), ("target", "@block")), name: "through", after: "square", cancellationToken: Token);
+        Assert.Contains("In pass 1, where it was remembered, this selector now selects 8 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
+        await tools.Delete("through", cancellationToken: Token);
+        await tools.Delete("square", cancellationToken: Token);
+        await tools.Remember("eased", cancellationToken: Token);
+        await tools.Set("stepped", Args(("count", "3")), Token);
+        await tools.Remember("eased", cancellationToken: Token);
+        Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
 
         // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
         // at every pass. It warns at the third pass, and says so.

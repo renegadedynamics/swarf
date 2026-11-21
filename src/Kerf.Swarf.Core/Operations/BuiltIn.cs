@@ -186,12 +186,19 @@ public static partial class BuiltIn
             return Empty(id, toolName, targetName, hint);
         }
 
+        // Each way a combining step can do nothing is said by its verb's code (the soak, 21 November 2026: a collar joined
+        // to a post grown round it added nothing, said nowhere): a cut that removes nothing, a join that adds nothing, an
+        // intersection that keeps all of the target. A list's items and a pattern's copies are said by the same codes.
         var warning = id switch
         {
             "op.cut" when Same(part.Volume, target.Volume) =>
-                new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
+                new Notice(CutNothing, $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
+            "op.join" when Same(part.Volume, target.Volume) && part.Solids().Count == target.Solids().Count =>
+                new Notice(JoinNothing, $"The {toolName} lies wholly inside the {targetName}: joining it adds nothing."),
+            "op.intersect" when Same(part.Volume, target.Volume) =>
+                new Notice(IntersectNothing, $"The {toolName} holds the whole {targetName}: intersecting them keeps all of the {targetName}, so nothing changes."),
             "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
-                new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
+                new Notice(JoinApart, $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
             // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
             // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
             "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
@@ -208,6 +215,31 @@ public static partial class BuiltIn
     }
 
     private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+
+    // One code, one meaning (the review of the family): *-nothing, a step, or an item or copy of it, that met the target
+    // and changed nothing (or an empty list); *-missed and join-apart, an item or copy that didn't meet the target.
+
+    /// <summary>The warning of a cut whose tool doesn't touch the target, so removes nothing; or of an empty list.</summary>
+    public const string CutNothing = "swarf.cut-nothing";
+
+    /// <summary>The warning of an item of a cut's list, or some of a pattern's count, that doesn't meet (what is left of)
+    /// the target, so cuts nothing.</summary>
+    public const string CutMissed = "swarf.cut-missed";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that adds nothing as it lies
+    /// wholly inside what it is joined to; or of an empty list.</summary>
+    public const string JoinNothing = "swarf.join-nothing";
+
+    /// <summary>The warning of an intersection that changes nothing: its tool, or an item of its list, holds all of what
+    /// it is intersected with.</summary>
+    public const string IntersectNothing = "swarf.intersect-nothing";
+
+    /// <summary>The warning of some of a pattern's count that, intersected with the target, share nothing with it, so add
+    /// nothing to what is kept. (An item of a list that does so leaves nothing: <see cref="EmptyIntersection"/>.)</summary>
+    public const string IntersectMissed = "swarf.intersect-missed";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that doesn't touch the target.</summary>
+    public const string JoinApart = "swarf.join-apart";
 
     /// <summary>The warning of a cut that leaves the target in more pieces than it was.</summary>
     public const string CutApart = "swarf.cut-apart";
@@ -574,6 +606,13 @@ public static partial class BuiltIn
     /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
     /// until that is remembered.</summary>
     public const string NotRemembered = "swarf.selection-not-remembered";
+
+    /// <summary>The warning on a selector in a loop's body remembered at a pass the loop no longer reaches (D6): it is
+    /// remembered, but there is nothing to check it against; Remember this selection remembers it at the last pass the
+    /// loop runs. Not <see cref="NotRemembered"/>, which the store reads as a selector owed what it selects and fills;
+    /// nor <c>Selectors.Unchecked</c>, a function body's whose reference case can't be worked out, which Remember
+    /// refuses (the re-review: sharing its code disabled this one's remedy).</summary>
+    public const string PassNotRun = "swarf.selection-pass-not-run";
 
     /// <summary>The warning on a node whose selector has no rule yet (D7): it gives its shape unchanged.</summary>
     public const string NothingChosen = "swarf.nothing-chosen";

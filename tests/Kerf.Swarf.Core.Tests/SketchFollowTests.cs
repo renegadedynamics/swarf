@@ -586,4 +586,276 @@ public sealed class SketchFollowTests
                      "so): which of their answers they came to as the sketch followed its model edges wasn't checked, though the rest of the sketch was; look at " +
                      "where they landed", words);
     }
+
+    // ----- After the soak (21 November 2026): what is left out of the judgement is not predicted either. Geometry Kerf
+    // reports free (SketchSolution.FreeEntities, by its coordinates) or places only loosely starts each step where the last
+    // answer left it, so the small drift a free coordinate has isn't carried on, multiplied, by the prediction.
+
+    // The guide's model-edges-boss picture as drawn: the block's top-left and top-front edges, seen on the plate's top, a
+    // hole held 10 mm from each, and a free horizontal line, its start 25 mm from the left edge, all else of it free. The
+    // block moved along X from 12 to x: both edges by x − 12.
+    private static ConstrainedSketch Boss(double x) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        .Line("left", new(x - 8, -4), new(x - 8, 12)).Reference("left").Line("front", new(x - 8, -4), new(x + 8, -4)).Reference("front")
+        .Circle("hole", new(-6, -14), 4).Distance("d1", "hole.center", "left", 10).Distance("d2", "hole.center", "front", 10).Radius("r1", "hole", 4)
+        .Line("slot", new(-21, 12), new(20, 12)).Horizontal("h1", "slot").Distance("d3", "slot.start", "left", 25);
+
+    private static readonly SketchFollow.Was[] BossWas = [new("left", Start: new(4, -4), End: new(4, 12)), new("front", Start: new(4, -4), End: new(20, -4))];
+
+    [Theory]
+    [InlineData(24.0)]
+    [InlineData(6.0)]
+    public void The_boss_pictures_free_line_stays_where_one_solve_leaves_it_as_the_block_moves(double x)
+    {
+        // Kerf names the slot's start.y, end.x and end.y free (its start.x is held 25 mm from the left edge). Before, those
+        // were carried on by the prediction from the last five answers, whose weights sum to thousands at doubling steps,
+        // so a hair of drift in them became the line at y = −1027.8 (block moved to 24) or −53 (to 6). Now they are never
+        // extrapolated: each step they start where the last answer left them, carried by that step's own motion of the left
+        // edge, which the line's start is held to (changed after the review: before, left where the last answer left them).
+        // So the line stays at y = 12, as one solve leaves it, its start 25 mm left of the edge, and its free end moves with
+        // the edge it hangs from, by x − 12 (one solve would leave it at x = 20); the hole, held, 10 mm from both edges.
+        var sketch = Boss(x);
+        Assert.Contains(sketch.Solve().Value.FreeEntities, f => f.Id == "slot");
+        var once = sketch.Solve().Value;
+        var solved = Quietly(sketch, $"the boss picture, the block moved to {x}", 40, BossWas);
+        Assert.Equal(once.Position("slot.end").Y, solved.Position("slot.end").Y, 6);
+        Near(new(20 + x - 12, 12), solved.Position("slot.end"), "the slot's end");
+        Near(new(x - 8 - 25, 12), solved.Position("slot.start"), "the slot's start");
+        Near(new(x - 8 - 10, -14), solved.Position("hole.center"), "the hole");
+    }
+
+    public static TheoryData<double, double, double, int> FarMoves => new()
+    {
+        // degrees about the plate's centre, the slide, and the most solves stated.
+        { 0, 300, 0, 40 }, { 0, 0, 300, 40 }, { 60, 0, 0, 40 }, { 60, 300, 0, 50 },
+    };
+
+    [Theory]
+    [MemberData(nameof(FarMoves))]
+    public void A_free_point_and_a_free_circle_beside_a_held_hole_stay_where_they_were_drawn(double degrees, double dx, double dy, int most)
+    {
+        // A hole held 10 mm from the left and front edges, and beside it a point and a circle that nothing holds: the plate
+        // slid 300 along X or Y, or turned 60° about its centre (and slid 300 too). The hole turns and slides with the plate;
+        // the point and the circle, which Kerf names free, stay exactly where they were drawn, as one solve leaves them.
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", new(-20, -10), 3).Distance("d1", "h.center", "left", 10).Distance("d2", "h.center", "front", 10).Radius("r1", "h", 3)
+            .Point("p", new(12, 7)).Circle("c", new(5, 10), 2.5));
+        var free = sketch.Solve().Value.FreeEntities.Select(f => f.Id).ToList();
+        Assert.Contains("p", free);
+        Assert.Contains("c", free);
+        Assert.DoesNotContain("h", free);
+        var solved = Quietly(sketch, $"a free point and circle beside a held hole, {degrees}°, ({dx}, {dy})", most);
+        Near(Turned(new(-20, -10), degrees, new(0, 0), new(dx, dy)), solved.Position("h.center"), "the hole");
+        Near(new(12, 7), solved.Position("p"), "the free point");
+        Near(new(5, 10), solved.Position("c.center"), "the free circle's centre");
+        Assert.Equal(2.5, solved.Sketch.Entity("c") is SketchCircle c ? c.Radius : double.NaN, 9);
+    }
+
+    // ----- After the review of the soak's fixes (21 November 2026): free geometry tied to a model edge is carried by that
+    // edge's own motion over each step, and a side that changes in a step is first a reason to take a shorter one.
+
+    public static TheoryData<double, double, double, double> OneEdgeMoves => new()
+    {
+        // the plate's turn as drawn, its turn now (both about its centre), and the slide.
+        { 30, 30, 30, 0 }, { 30, 30, 50, 0 }, { 30, 30, 100, 0 }, { 30, 30, 0, 50 },
+        { 0, 5, 30, 0 }, { 0, 15, 30, 0 }, { 0, 60, 30, 0 }, { 0, 5, 300, 0 }, { 0, 15, 300, 0 }, { 0, 60, 300, 0 },
+        { 0, 0, 300, 0 }, { 0, 0, 0, 300 }, { 0, 60, 0, 0 },
+    };
+
+    // The plate's left edge as stored, the plate turned by degrees about its centre when the sketch was drawn.
+    private static SketchFollow.Was[] LeftTurned(double degrees) =>
+        [new("left", Start: Turned(new(-30, -20), degrees, new(0, 0), new(0, 0)), End: Turned(new(-30, 20), degrees, new(0, 0), new(0, 0)))];
+
+    [Theory]
+    [MemberData(nameof(OneEdgeMoves))]
+    public void A_hole_held_only_from_the_left_edge_stays_10_mm_inside_it_with_nothing_said(double drawn, double degrees, double dx, double dy)
+    {
+        // A hole 10 mm from the left edge and held no other way, as a newcomer draws one: free along the edge, and where the
+        // edge is slanted Kerf names both its coordinates free. It is carried each step by the edge's own motion, so it
+        // starts each step beside the edge, and lands 10 mm inside it, nothing said. (Before: on the part slanted 30° and
+        // slid 30, 50 or 100, the plate turned 5° or 15° and slid 30, or turned 60° and slid 300, it landed 10 mm outside,
+        // said as gone across; turned 60° alone it took 146 solves to an answer far away along the edge.)
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", Turned(new(-20, -10), drawn, new(0, 0), new(0, 0)), 3).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 3));
+        var followed = SketchFollow.Follow(sketch, LeftTurned(drawn));
+        TestContext.Current.TestOutputHelper?.WriteLine($"the hole held from the left alone, drawn at {drawn}°, now {degrees}°, ({dx}, {dy}): {followed.Solves} solves");
+        Assert.Null(followed.Stopped);
+        Assert.Empty(followed.Troubles);
+        Assert.True(followed.Solves <= 60, $"{followed.Solves} solves");
+        Assert.Equal(10, Inward(followed.Solved.Value.Position("h.center"), degrees, dx, dy), 6);
+    }
+
+    [Theory]
+    [MemberData(nameof(OneEdgeMoves))]
+    public void A_hole_held_only_from_the_left_edge_beside_a_two_edge_hole_stays_10_mm_inside_it(double drawn, double degrees, double dx, double dy)
+    {
+        // The same beside a hole held 10 mm from the left and front edges, which is judged and predicted: both right.
+        Point2D D(double x, double y) => Turned(new(x, y), drawn, new(0, 0), new(0, 0));
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", D(-20, 0), 3).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 3)
+            .Circle("k", D(-20, -10), 2).Distance("d2", "k.center", "left", 10).Distance("d3", "k.center", "front", 10).Radius("r2", "k", 2));
+        SketchFollow.Was[] was = [.. LeftTurned(drawn), new("front", Start: D(-30, -20), End: D(30, -20))];
+        var followed = SketchFollow.Follow(sketch, was);
+        TestContext.Current.TestOutputHelper?.WriteLine($"beside a two-edge hole, drawn at {drawn}°, now {degrees}°, ({dx}, {dy}): {followed.Solves} solves");
+        Assert.Null(followed.Stopped);
+        Assert.Empty(followed.Troubles);
+        Assert.Equal(10, Inward(followed.Solved.Value.Position("h.center"), degrees, dx, dy), 6);
+        Near(Turned(new(-20, -10), degrees, new(0, 0), new(dx, dy)), followed.Solved.Value.Position("k.center"), "the two-edge hole");
+    }
+
+    [Theory]
+    [MemberData(nameof(OneEdgeMoves))]
+    public void A_free_hole_joined_by_a_distance_to_a_hole_held_from_one_edge_is_carried_with_it(double drawn, double degrees, double dx, double dy)
+    {
+        // A hole held 10 mm from the left edge alone, and another 15 mm from its centre and held no other way: the second is
+        // tied to the edge through the first, and carried by the edge's motion too. The first lands 10 mm inside the edge,
+        // the second 15 mm from it, nothing said.
+        Point2D D(double x, double y) => Turned(new(x, y), drawn, new(0, 0), new(0, 0));
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", D(-20, 0), 3).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 3)
+            .Circle("g", D(-5, 0), 2).Distance("d2", "g.center", "h.center", 15).Radius("r2", "g", 2));
+        var followed = SketchFollow.Follow(sketch, LeftTurned(drawn));
+        TestContext.Current.TestOutputHelper?.WriteLine($"a hole joined to a one-edge hole, drawn at {drawn}°, now {degrees}°, ({dx}, {dy}): {followed.Solves} solves");
+        Assert.Null(followed.Stopped);
+        Assert.Empty(followed.Troubles);
+        var (h, g) = (followed.Solved.Value.Position("h.center"), followed.Solved.Value.Position("g.center"));
+        Assert.Equal(10, Inward(h, degrees, dx, dy), 6);
+        Assert.Equal(15, Apart(h, g), 6);
+        // Where the edge carried the pair: the second still on the inward side of the first, as drawn.
+        Assert.True(Inward(g, degrees, dx, dy) > 10, $"g at {Inward(g, degrees, dx, dy)} mm from the edge");
+    }
+
+    public static TheoryData<double, double, double> FreeKinds => new() { { 0, 300, 0 }, { 60, 0, 0 }, { 60, 300, 0 }, { 15, 30, 0 } };
+
+    [Theory]
+    [MemberData(nameof(FreeKinds))]
+    public void Free_geometry_of_every_kind_lands_where_one_solve_puts_it_and_held_parts_where_they_are_held(double degrees, double dx, double dy)
+    {
+        // What the review found right stays right: a circle with a free radius, centred 10 mm in from the left and front
+        // edges; a line with one end held there and the other free; a rectangle held by one corner there, its size free; a
+        // free point and circle. Each held part where it is held, each free part where one solve of it leaves it.
+        Point2D In(double x, double y) => Turned(new(x, y), degrees, new(0, 0), new(dx, dy));
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("c", new(-20, -10), 4).Distance("d1", "c.center", "left", 10).Distance("d2", "c.center", "front", 10)
+            .Line("l", new(-20, 0), new(0, 5)).Distance("d3", "l.start", "left", 10).Distance("d4", "l.start", "front", 20)
+            .Line("b", new(0, -10), new(10, -10)).Line("r", new(10, -10), new(10, 0)).Line("t", new(10, 0), new(0, 0)).Line("lf", new(0, 0), new(0, -10))
+            .Coincident("k1", "b.end", "r.start").Coincident("k2", "r.end", "t.start").Coincident("k3", "t.end", "lf.start").Coincident("k4", "lf.end", "b.start")
+            .Parallel("p1", "b", "front").Parallel("p2", "t", "front").Perpendicular("p3", "r", "b").Perpendicular("p4", "lf", "b")
+            .Distance("d5", "b.start", "left", 30).Distance("d6", "b.start", "front", 10)
+            .Point("p", new(12, 7)).Circle("f", new(5, 15), 2.5));
+        var followed = SketchFollow.Follow(sketch, Plate);
+        Assert.Null(followed.Stopped);
+        Assert.True(followed.Troubles.Length == 0, string.Join(" | ", followed.Troubles.Select(t => t.Words)));
+        var solved = followed.Solved.Value;
+        Near(In(-20, -10), solved.Position("c.center"), "the circle with a free radius");
+        Near(In(-20, 0), solved.Position("l.start"), "the line's held end");
+        Near(In(0, -10), solved.Position("b.start"), "the rectangle's held corner");
+        Near(new(12, 7), solved.Position("p"), "the free point");
+        Near(new(5, 15), solved.Position("f.center"), "the free circle");
+        // The rectangle keeps its corner's turn: its bottom runs along the front, its right side inward from it.
+        var (b0, b1, r1) = (solved.Position("b.start"), solved.Position("b.end"), solved.Position("r.end"));
+        var along = Turn(1, 0, degrees);
+        Assert.True((b1.X - b0.X) * along.X + (b1.Y - b0.Y) * along.Y > 0, "the rectangle's bottom runs the way it was drawn");
+        var up = Turn(0, 1, degrees);
+        Assert.True((r1.X - b1.X) * up.X + (r1.Y - b1.Y) * up.Y > 0, "the rectangle's right side runs inward");
+    }
+
+    // ----- After the second review (21 November 2026): a driven dimension ties nothing, and a reference that doesn't move
+    // isn't averaged in with one that does.
+
+    [Theory]
+    [InlineData(0.0, 0.0, 300.0)]
+    [InlineData(30.0, 300.0, 0.0)]
+    public void A_driven_distance_to_the_origin_doesnt_halve_the_carry_of_a_hole_held_to_one_edge(double degrees, double dx, double dy)
+    {
+        // A hole 10 mm from the left edge alone, and a driven (measuring) distance from it to the origin, which holds
+        // nothing. Before, the origin counted as a tie and was averaged in, so the hole went half the way: slid 300 along
+        // the edge it landed at y = 155, off the part though 10 mm inside the edge's line; on the part slanted 30° slid 300,
+        // at (242.7, 59.3). Now it is carried rigidly with the edge: (−20, 305), and (280.2, −5.7), nothing said.
+        var sketch = OnThePlate(degrees, new(0, 0), new(dx, dy), s => s
+            .Circle("h", Turned(new(-20, 5), degrees, new(0, 0), new(0, 0)), 3).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 3)
+            .Distance("d2", "h.center", "origin"));
+        var followed = SketchFollow.Follow(sketch, LeftTurned(degrees));
+        Assert.Null(followed.Stopped);
+        Assert.True(followed.Troubles.Length == 0, string.Join(" | ", followed.Troubles.Select(t => t.Words)));
+        var c = followed.Solved.Value.Position("h.center");
+        Near(Turned(new(-20, 5), degrees, new(0, 0), new(dx, dy)), c, "the hole");
+        Assert.Equal(10, Inward(c, degrees, dx, dy), 6);
+    }
+
+    [Fact]
+    public void A_free_point_held_only_by_driven_distances_stays_where_one_solve_leaves_it()
+    {
+        // A point measured from the origin and from the left edge, held by nothing: driven dimensions tie nothing, so it is
+        // tied to nothing and stays where it was drawn, as one solve leaves it (before: carried half the edge's way, to
+        // x = 162 after 87 solves, said as gone across). Slid 300 along the edge, nothing is said; slid 300 across it, the
+        // edge really passes the point, and the driven distance's side changing is said, truly.
+        foreach (var (dx, dy, crossed) in new[] { (0.0, 300.0, false), (300.0, 0.0, true) })
+        {
+            var sketch = OnThePlate(0, new(0, 0), new(dx, dy), s => s.Point("p", new(-10, 5)).Distance("d1", "p", "origin").Distance("d2", "p", "left"));
+            var once = sketch.Solve().Value.Position("p");
+            var followed = SketchFollow.Follow(sketch, Plate);
+            Assert.Null(followed.Stopped);
+            Near(once, followed.Solved.Value.Position("p"), "the free point");
+            Near(new(-10, 5), followed.Solved.Value.Position("p"), "the free point");
+            if (crossed)
+            {
+                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Assert.Single(followed.Troubles).Words,
+                    StringComparison.Ordinal);
+            }
+            else
+            {
+                Assert.Empty(followed.Troubles);
+            }
+
+            Assert.True(followed.Solves <= 100, $"{followed.Solves} solves");
+        }
+    }
+
+    [Fact]
+    public void Geometry_tied_only_to_an_edge_that_doesnt_move_stays_and_what_is_tied_to_the_left_stays_when_only_the_right_moves()
+    {
+        // The right edge moved out by 140, the left and front where they were (the front, from −30 to 170, stored so, an edge
+        // that doesn't move): a hole 10 mm from the front alone (free along it), and a hole 10 mm from the left alone, each
+        // stays where it was drawn; one held to the right goes with it.
+        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+            .Point("origin", new(0, 0)).Reference("origin")
+            .Line("left", new(-30, -20), new(-30, 20)).Reference("left").Line("front", new(-30, -20), new(170, -20)).Reference("front")
+            .Line("right", new(170, -20), new(170, 20)).Reference("right")
+            .Circle("a", new(5, -10), 2).Distance("d1", "a.center", "front", 10).Radius("r1", "a", 2)
+            .Circle("b", new(-20, 3), 2).Distance("d2", "b.center", "left", 10).Radius("r2", "b", 2)
+            .Circle("k", new(20, 0), 2).Distance("d3", "k.center", "right", 10).Horizontal("h1", "k.center", "origin").Radius("r3", "k", 2);
+        SketchFollow.Was[] was = [new("left", Start: new(-30, -20), End: new(-30, 20)), new("front", Start: new(-30, -20), End: new(170, -20)), new("right", Start: new(30, -20), End: new(30, 20))];
+        var solved = Quietly(sketch, "only the right edge moved out by 140", 40, was);
+        Near(new(5, -10), solved.Position("a.center"), "the hole tied to the front");
+        Near(new(-20, 3), solved.Position("b.center"), "the hole tied to the left");
+        Near(new(160, 0), solved.Position("k.center"), "the hole held to the right");
+    }
+
+    [Fact]
+    public void A_chain_a_parallel_line_and_an_equal_line_are_carried_rigidly_with_the_edge()
+    {
+        // Slid 300 along the left edge: a hole held 10 mm from it, one 15 mm from that and one 8 mm from that (a chain of
+        // three); a line parallel to the edge 10 mm in, free along it; and a free line equal in length to that one. Each
+        // carried rigidly, 300 up, nothing said.
+        var sketch = OnThePlate(0, new(0, 0), new(0, 300), s => s
+            .Circle("h", new(-20, 0), 2).Distance("d1", "h.center", "left", 10).Radius("r1", "h", 2)
+            .Circle("g", new(-5, 0), 2).Distance("d2", "g.center", "h.center", 15).Radius("r2", "g", 2)
+            .Circle("k", new(3, 0), 2).Distance("d3", "k.center", "g.center", 8).Radius("r3", "k", 2)
+            .Line("l", new(-20, -15), new(-20, -5)).Parallel("p1", "l", "left").Distance("d4", "l.start", "left", 10)
+            .Line("m", new(0, 10), new(10, 10)).Equal("e1", "m", "l"));
+        var solved = Quietly(sketch, "a chain, a parallel and an equal line slid 300", 40);
+        Near(new(-20, 300), solved.Position("h.center"), "h");
+        Near(new(-5, 300), solved.Position("g.center"), "g");
+        Near(new(3, 300), solved.Position("k.center"), "k");
+        Near(new(-20, 285), solved.Position("l.start"), "the parallel line's start");
+        Near(new(0, 310), solved.Position("m.start"), "the equal line's start");
+    }
+
+    // A place's distance inward from the left edge as the plate now lies: the edge's inward normal is the plate's +X turned.
+    private static double Inward(Point2D c, double degrees, double dx, double dy)
+    {
+        var start = Turned(new(-30, -20), degrees, new(0, 0), new(dx, dy));
+        var inward = Turn(1, 0, degrees);
+        return (c.X - start.X) * inward.X + (c.Y - start.Y) * inward.Y;
+    }
 }

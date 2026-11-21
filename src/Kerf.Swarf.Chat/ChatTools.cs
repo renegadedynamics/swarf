@@ -104,6 +104,15 @@ public static class ChatTools
     /// own words, for Claude to read and correct; so does Swarf failing, saying what failed.</summary>
     public static async Task<ToolOutcome> Run(IWorkspace workspace, string name, IReadOnlyDictionary<string, JsonElement> input, CancellationToken cancellationToken)
     {
+        // What the store did unasked while the call ran (sketches given their snapshot, D11) is added to the reply.
+        ToolOutcome? outcome = null;
+        var text = await AssistantTools.Noting(workspace, async () => (outcome = await Running(workspace, name, input, cancellationToken).ConfigureAwait(false)).Text)
+            .ConfigureAwait(false);
+        return ReferenceEquals(text, outcome!.Text) ? outcome : outcome with { Text = text };
+    }
+
+    private static async Task<ToolOutcome> Running(IWorkspace workspace, string name, IReadOnlyDictionary<string, JsonElement> input, CancellationToken cancellationToken)
+    {
         var tools = new AssistantTools(workspace);
         string? Text(string key) => input.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         string Need(string key) => Text(key) ?? throw new AssistException($"{name} needs {key}.");

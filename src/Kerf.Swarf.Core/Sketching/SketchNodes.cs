@@ -935,7 +935,15 @@ public static partial class SketchNodes
     // ----- The solve, and each node's result
 
     /// <summary>A sketch worked out: its own result, and each of its geometry and constraint nodes'.</summary>
-    public sealed record Solved(Value Result, IReadOnlyDictionary<NodeId, Value> Nodes);
+    public sealed record Solved(Value Result, IReadOnlyDictionary<NodeId, Value> Nodes)
+    {
+        /// <summary>
+        /// For a sketch that owes its snapshot (<see cref="Sketching.Snapshot.Owes"/>) and solved against the model as it
+        /// is: the snapshot this solve gives, written whole (<see cref="WithPositions"/>), every geometry where the solve put
+        /// it and every model edge where the model puts it. What the graph that owes it is paid (D11, C20). Null otherwise.
+        /// </summary>
+        public Node? Snapshot { get; init; }
+    }
 
     /// <summary>
     /// The value each dimension's value argument refers to, to be worked out before the solve: the argument, found by
@@ -1215,8 +1223,29 @@ public static partial class SketchNodes
             }
         }
 
-        return new Solved(Carrying(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result), parts);
+        var result = Carrying(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result);
+        if (Snapshot.Owes(sketch) && !outcome.Failed && result is SketchValue && input.Items.Any(i => i.Kind == ModelEdges.Kind))
+        {
+            // No place of its model edges is stored, so nothing was followed: this was one solve from the drawing, checked
+            // against nothing. Said, so it is never quietly shown as surely right; and the snapshot it gives is reported, for
+            // the graph that owes it to remember (the app's store, the assistants' tools, the kept files), after which a
+            // change to the model is followed from this moment and this warning has gone.
+            var ids = input.Items.ToDictionary(i => i.Id, i => i.Node, StringComparer.Ordinal);
+            return new Solved(result with { Warnings = [.. result.Warnings, NotRemembered()] }, parts) { Snapshot = WithPositions(sketch, solution, ids) };
+        }
+
+        return new Solved(result, parts);
     }
+
+    /// <summary>What a sketch says while its snapshot is owed (<see cref="Sketching.Snapshot.NotRemembered"/>).</summary>
+    public static Notice NotRemembered() =>
+        new(Sketching.Snapshot.NotRemembered,
+            "Where its model edges were when it was drawn isn't remembered yet (it was written without that), so it was solved in one go against the model " +
+            "as it is, and a change to the model can't be followed surely from here: what is held to a model edge could land on its other side.")
+        {
+            Try = "Work it out in Swarf, or with the assistants' tools: where its model edges are is then remembered with the drawing, and saved with the next " +
+                  "save. Or open the sketch and draw, add or delete something, which stores it so.",
+        };
 
     // The maker's geometry held to a model edge, by name, in the sketch's order: what a constraint or dimension that names
     // the edge (or one of its points) also names; the constraint itself where it names nothing else of the maker's.

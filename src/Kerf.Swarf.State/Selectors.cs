@@ -325,11 +325,18 @@ public static class Selectors
     /// those of the graph they were worked out for, which the filled graph is. What the last edit said is untouched
     /// (<see cref="Commands.Applies"/> knows a filled input for the same input). The same state if nothing is paid.
     /// </summary>
-    public static AppState Filled(AppState s, Func<Graph, SelectorPlace, Selector, Expectation?> paid)
+    public static AppState Filled(AppState s, Func<Graph, SelectorPlace, Selector, Expectation?> paid) => Filled(s, graph => Filled(graph, paid));
+
+    /// <summary>
+    /// A state with every graph it holds filled by <paramref name="fill"/> (what selectors are owed, and what sketches are,
+    /// <see cref="Core.Sketching.Snapshot"/>), as <see cref="Filled(AppState, Func{Graph, SelectorPlace, Selector, Expectation?})"/>
+    /// says: the shown graph, the saved one and each undo and redo step, and not an edit.
+    /// </summary>
+    public static AppState Filled(AppState s, Func<Graph, Graph> fill)
     {
         // Each graph once: the shown graph is often the saved one too, and must stay the same object as it.
         var done = new Dictionary<Graph, Graph>(ReferenceEqualityComparer.Instance);
-        Graph Of(Graph graph) => done.TryGetValue(graph, out var known) ? known : done[graph] = Filled(graph, paid);
+        Graph Of(Graph graph) => done.TryGetValue(graph, out var known) ? known : done[graph] = fill(graph);
         Schematiq.Collections.ISchematiqList<Step> Steps(Schematiq.Collections.ISchematiqList<Step> steps)
         {
             var now = steps;
@@ -396,8 +403,12 @@ public static class Selectors
     }
 
     /// <summary>What an evaluation of a whole graph gave: every node's result, the graph's and each function's body's
-    /// as previewed, and what each selector gave where it is written.</summary>
-    public sealed record Evaluation(IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections);
+    /// as previewed, what each selector gave where it is written, and the snapshot each sketch that owes one gave
+    /// (<see cref="SnapshotResult"/>), by the sketch.</summary>
+    public sealed record Evaluation(IReadOnlyDictionary<NodeId, Value> Results, IReadOnlyDictionary<SelectorPlace, Value> Selections)
+    {
+        public IReadOnlyDictionary<NodeId, Node> Snapshots { get; init; } = new Dictionary<NodeId, Node>();
+    }
 
     /// <summary>
     /// A graph evaluated whole, as what is owed is paid from: its nodes, then each function's body previewed with its
@@ -418,7 +429,16 @@ public static class Selectors
             }
         }
 
-        var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected).ConfigureAwait(false));
+        var snapshots = new Dictionary<NodeId, Node>();
+        void Drawn(SnapshotResult r)
+        {
+            lock (snapshots)
+            {
+                snapshots[r.Sketch] = r.Snapshot;
+            }
+        }
+
+        var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Node] = c, Selected, Drawn).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
             if (Unreached(graph, function, calls) is not null)
@@ -427,29 +447,31 @@ public static class Selectors
             }
 
             var given = Tree.ReferenceCall(graph, function.Id) is { } call && calls.TryGetValue(call, out var found) ? found.Inputs : null;
-            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected).ConfigureAwait(false))
+            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected, Drawn).ConfigureAwait(false))
             {
                 results[id] = value;
             }
         }
 
-        return new Evaluation(results, selections);
+        return new Evaluation(results, selections) { Snapshots = snapshots };
     }
 
     /// <summary>
-    /// A graph evaluated, and every selector in it that is owed what it selects paid from that evaluation: for the
-    /// assistants' tools, the examples and tests, which have no store. The same graph if nothing is paid.
+    /// A graph evaluated, and everything in it that is owed paid from that evaluation: every selector owed what it selects,
+    /// and every sketch owed its snapshot (<see cref="Core.Sketching.Snapshot"/>), each from the one evaluation: for the
+    /// examples, the kept files and tests, which have no store. The same graph if nothing is paid.
     /// </summary>
     public static async Task<Graph> Filled(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
-        if (!Owes(graph))
+        if (!Owes(graph) && !Core.Sketching.Snapshot.Owing(graph).Any())
         {
             return graph;
         }
 
         var evaluation = await Evaluated(graph, evaluator, cancellationToken).ConfigureAwait(false);
         var payments = Payments(graph, evaluation.Selections.GetValueOrDefault).ToDictionary(p => p.Place, p => p.Expect);
-        return Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
+        var filled = Filled(graph, (_, place, _) => payments.GetValueOrDefault(place));
+        return Core.Sketching.Snapshot.Filled(filled, sketch => evaluation.Snapshots.GetValueOrDefault(sketch.Id));
     }
 
     /// <summary>
@@ -461,7 +483,7 @@ public static class Selectors
     public static Value Unremembered(Value value) =>
         value.Warnings.Any(Remembering) ? value with { Warnings = [.. value.Warnings.Where(w => !Remembering(w))] } : value;
 
-    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered;
+    private static bool Remembering(Notice notice) => notice.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered or BuiltIn.PassNotRun;
 
     /// <summary>
     /// How the reference case is named where a body is previewed with another call (D6): "With Ease's defaults", or "As

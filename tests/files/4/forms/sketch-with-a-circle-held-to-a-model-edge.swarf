@@ -101,6 +101,16 @@
                       {"type": "circle", "at": [-1, 3, 20], "size": [12, 12, 0], "measure": 37.6991, "facing": [[-1, 0, 0], [0, 0, 1]]}
                     ]
                   }
+                },
+                "center": {
+                  "point": [
+                    5,
+                    3
+                  ]
+                },
+                "radius": {
+                  "number": 6,
+                  "unit": "mm"
                 }
               }
             },
@@ -111,12 +121,12 @@
               "arguments": {
                 "center": {
                   "point": [
-                    4,
-                    4
+                    5,
+                    3
                   ]
                 },
                 "radius": {
-                  "number": 9,
+                  "number": 10,
                   "unit": "mm"
                 }
               }

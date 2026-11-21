@@ -496,6 +496,14 @@ how to use it all.
 - **A node that didn't run says what it waits on, by name** ("Not run: waits on round"), in its row and the inspector,
   with **Go to round** to select it. Messages wrap and can be selected and copied, and **Copy** takes the whole of one,
   Kerf's words and its code too, for a bug report. Kerf's words fold away under their label.
+- **What did nothing, after a change of size, is said.** A counterbore or countersink that reaches the far side of the
+  part is an error, where it gave plain holes as wide as the head; less than 1 mm under the head, or a head reaching
+  past the side of the part, warns. A pattern's copies that cut nothing, add nothing or don't touch the target are said
+  by number ("1 of the pattern's 5 cuts nothing …: the last, number 5, clear of the target"), solid by solid in a
+  pattern of a pattern, and a copy only touching the target cuts nothing. A Join whose tool lies wholly inside the
+  target, and an Intersect that keeps all of it, warn. A selector in a loop remembered at a pass the loop no longer
+  runs says it can't be checked. A changed selection says another like it is about as near only where one is, and
+  names it.
 
 ### Editing a sketch in the view
 

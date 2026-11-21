@@ -715,7 +715,10 @@ public static class DocScenes
         sketch = Core.Sketching.ModelEdges.Add(sketch, Edges(of, $".ParallelTo(Axis.X).GroupBy(Axis.Z).{z}().GroupBy(Axis.Y).First()"), "front").Sketch;
         sketch = Core.Sketching.SketchNodes.Add(sketch, ["circle hole (-20, -10) 4", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
             "radius hole = 4 mm", "line slot (-5, 12) (20, 12)", "horizontal slot", "distance slot.start left = 25 mm"]).Sketch!;
-        await view.OpenExampleAsync(boss ? Graph.Of(plate, block, placed, body, sketch) : Graph.Of(plate, sketch), "Model edges");
+        // Filled before it is opened, as the examples and kept files are (D11): built here with no places, it would otherwise
+        // be filled on opening and the picture would show the fill's notice in the message bar, where nothing is wrong.
+        var graph = await Kerf.Swarf.State.Selectors.Filled(boss ? Graph.Of(plate, block, placed, body, sketch) : Graph.Of(plate, sketch), new Core.Evaluation.Evaluator());
+        await view.OpenExampleAsync(graph, "Model edges");
         await Settled(view);
         view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
         await Settled(view);
