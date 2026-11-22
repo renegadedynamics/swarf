@@ -38,6 +38,42 @@ public sealed class EllipseSplineOperationsTests
     }
 
     [Fact]
+    public async Task A_tapered_extrude_of_an_ellipse_or_a_spline_is_made_right_or_refused_truly()
+    {
+        // FeatureDepth.Judge tries the taper: either Kerf builds it (then smaller than the straight prism, a leaning-in
+        // taper) or it's refused with swarf.taper-not-built, its sides free-form curves. Never a wrong solid quietly.
+        var arch = SketchNodes.Create("spline arch (0, 0) (10, 20) (30, 20) (40, 0)\nline floor (40, 0) (0, 0)\ncoincident arch.end floor.start\n" +
+                                      "coincident floor.end arch.start\nfix arch");
+        foreach (var (sketch, straight) in new[] { (Ellipse(0, 20, 5), Math.PI * 100 * 4), (arch, 420.0 * 4) })
+        {
+            var value = await Last(sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(4)), ("taper", Deg(5))));
+            TestContext.Current.TestOutputHelper?.WriteLine(value is PartValue p ? $"made: {p.Part.Volume}" : $"refused: {((ErrorValue)value).Code}");
+            switch (value)
+            {
+                case PartValue part:
+                    Assert.True(part.Part.IsValid);
+                    Assert.InRange(part.Part.Volume, straight * 0.5, straight * (1 - 1e-6));
+                    if (straight == Math.PI * 100 * 4)
+                    {
+                        // Its section z up is the ellipse drawn in by d = z·tan 5°: by Steiner, A − P·d + π·d² (d below b²/a =
+                        // 1.25 all the way), so V = 4A − P·tan 5°·8 + π·tan² 5°·64/3, P by Ramanujan: 1197.11 mm³.
+                        var (a, b, t) = (20.0, 5.0, Math.Tan(5 * Math.PI / 180));
+                        var h = Math.Pow((a - b) / (a + b), 2);
+                        var perimeter = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.Sqrt(4 - 3 * h)));
+                        Assert.Equal(4 * Math.PI * a * b - perimeter * t * 8 + Math.PI * t * t * 64 / 3, part.Part.Volume, 2);
+                    }
+
+                    break;
+                default:
+                    var error = Assert.IsType<ErrorValue>(value);
+                    Assert.Equal("swarf.taper-not-built", error.Code);
+                    Assert.Contains("free-form curves", error.Message, StringComparison.Ordinal);
+                    break;
+            }
+        }
+    }
+
+    [Fact]
     public async Task An_ellipse_offset_outwards_has_Steiners_area_and_inwards_too()
     {
         // Steiner: the area d outside a convex region is A + P·d + π·d², P its perimeter; d inside, A − P·d + π·d² so long as
