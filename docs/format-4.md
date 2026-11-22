@@ -2463,6 +2463,10 @@ document, undoable, and never a side effect of exporting.
     reader of Swarf's.
   - **Not watched:** a file kept by path is read when the document opens or reloads, not while it is open; and a file kept
     in the document is put back by path only by choosing it again.
+  - **Import drawing's Faces from** (`faces`, a choice: `automatic`, `filled`, `outlines`; *added by the second review*,
+    no change of draft beyond 23): what its faces are made from (C28); a kept form (`imports/svg-every-outline`) holds it.
+  - **Embedded text is bounded as it is read:** the lines' length is counted as they are read and the document refused
+    past what 32 MB could take (as text, or as base64), before any is decoded.
 
 ## D20. Considered, and left alone
 

@@ -276,7 +276,11 @@ public sealed record MeshHealth
 
     // How many pairs of triangles cross each other, where they share no corner: each triangle's box put in the cells of a
     // grid it covers, and the pairs in a cell tested once, an edge of one through the other.
-    private static int Crossing(Triangles mesh, CancellationToken cancellationToken)
+    /// <summary>The most pairs of triangles compared for crossing, and the most places in the grid they are put: about a
+    /// second. A mesh whose triangles crowd together past it (a fan of thousands round one corner) isn't checked, said.</summary>
+    public const long MaxCrossingWork = 20_000_000;
+
+    private static int? Crossing(Triangles mesh, CancellationToken cancellationToken)
     {
         var count = mesh.TriangleCount;
         if (count < 2)
@@ -293,12 +297,19 @@ public sealed record MeshHealth
         var (nx, ny, nz) = (Cells(size.X), Cells(size.Y), Cells(size.Z));
         var grid = new Dictionary<int, List<int>>();
         int Index(double v, double lo, int n) => Math.Clamp((int)((v - lo) / cell), 0, n - 1);
+        long placed = 0;
         for (var t = 0; t < count; t++)
         {
             var (a, b, c) = Corners(mesh, t);
             var (x0, x1) = (Index(Math.Min(a.X, Math.Min(b.X, c.X)), min.X, nx), Index(Math.Max(a.X, Math.Max(b.X, c.X)), min.X, nx));
             var (y0, y1) = (Index(Math.Min(a.Y, Math.Min(b.Y, c.Y)), min.Y, ny), Index(Math.Max(a.Y, Math.Max(b.Y, c.Y)), min.Y, ny));
             var (z0, z1) = (Index(Math.Min(a.Z, Math.Min(b.Z, c.Z)), min.Z, nz), Index(Math.Max(a.Z, Math.Max(b.Z, c.Z)), min.Z, nz));
+            placed += (long)(x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+            if (placed > MaxCrossingWork)
+            {
+                return null;
+            }
+
             for (var x = x0; x <= x1; x++)
             {
                 for (var y = y0; y <= y1; y++)
@@ -315,6 +326,12 @@ public sealed record MeshHealth
                     }
                 }
             }
+        }
+
+        // How many pairs there are to compare, before any is: past the bound, not checked.
+        if (grid.Values.Sum(l => (long)l.Count * (l.Count - 1) / 2) > MaxCrossingWork)
+        {
+            return null;
         }
 
         var found = new HashSet<(int, int)>();

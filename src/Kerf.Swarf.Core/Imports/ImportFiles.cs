@@ -166,7 +166,9 @@ public static class ImportFiles
                 FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
                 if (info.Exists && info.LinkTarget is { } target)
                 {
-                    if (++hops > 40)
+                    // A link's target is judged by its text before any call on it, as every path is: one to another computer
+                    // or a device is never followed (on Windows, merely looking would connect).
+                    if (++hops > 40 || IsNetworkOrDevice(target))
                     {
                         return null;
                     }
@@ -186,6 +188,34 @@ public static class ImportFiles
                 return full;
             }
         }
+    }
+
+    /// <summary>
+    /// The folders too wide to be a document's own (C28): where a document saved in one of them would have every file of
+    /// an imported kind below it read without asking. The home folder, the system's temporary folder, and the user's
+    /// Desktop, Documents and Downloads themselves (not their subfolders); a volume's root is judged by itself. Settable for
+    /// tests.
+    /// </summary>
+    public static Func<IEnumerable<string>> WideFolders { get; set; } = () =>
+    [
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+        System.IO.Path.GetTempPath(),
+    ];
+
+    /// <summary>Whether a document's folder is too wide to read files inside it without asking (<see cref="WideFolders"/>).</summary>
+    public static bool IsWide(string folder)
+    {
+        var real = RealPath(folder) ?? System.IO.Path.GetFullPath(folder);
+        static string Trimmed(string p) => p.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+        if (System.IO.Path.GetPathRoot(real) is { } root && string.Equals(Trimmed(root), Trimmed(real), Case))
+        {
+            return true;
+        }
+
+        return WideFolders().Where(w => !string.IsNullOrEmpty(w)).Any(w => string.Equals(Trimmed(RealPath(w) ?? System.IO.Path.GetFullPath(w)), Trimmed(real), Case));
     }
 
     // Names compared as the file system compares them: without case on a Mac and Windows, with it on Linux.
@@ -255,7 +285,7 @@ public static class ImportFiles
                 return new FileRead(null, null, $"{fullPath} is a link to {target.Name}, which isn't a file of the same kind, so it isn't read.", fullPath);
             }
 
-            if (inFolderOnly && !(within is not null && RealPath(within) is { } folder && IsInside(real, folder)) && chosen?.Invoke(real) != true)
+            if (inFolderOnly && !(within is not null && !IsWide(within) && RealPath(within) is { } folder && IsInside(real, folder)) && chosen?.Invoke(real) != true)
             {
                 return new FileRead(null, null,
                     $"This document links to {fullPath}{(real != fullPath ? $" (really {real})" : "")}, outside its folder; Swarf hasn't read it.", fullPath)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
@@ -87,6 +88,16 @@ public static class MeshImport
             });
         }
 
+        // Every number, in either form, read before Kerf is given it: one that isn't a finite number is refused here, in
+        // Swarf's words, naming where it is, never left for Kerf to fail on.
+        if (BadNumber(bytes.Span, isText) is { } bad)
+        {
+            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has {bad}, which isn't a finite number, so it can't be imported.")
+            {
+                Try = "Export it again from the program that made it.",
+            };
+        }
+
         var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
@@ -132,6 +143,54 @@ public static class MeshImport
         var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
         return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, u.Key)] };
+    }
+
+    // Where an STL's numbers hold one that isn't finite (or, in text, isn't a number): its line, or its triangle; null for none.
+    private static string? BadNumber(ReadOnlySpan<byte> bytes, bool text)
+    {
+        if (!text)
+        {
+            if (bytes.Length < 84)
+            {
+                return null;
+            }
+
+            var count = (int)Math.Min(BitConverter.ToUInt32(bytes.Slice(80, 4)), (bytes.Length - 84) / 50);
+            for (var t = 0; t < count; t++)
+            {
+                for (var k = 0; k < 12; k++)
+                {
+                    var x = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.Slice(84 + (50 * t) + (4 * k), 4));
+                    if (!float.IsFinite(x))
+                    {
+                        return Invariant($"a {(k < 3 ? "normal" : "corner")} in triangle {t + 1:N0}");
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        var lines = System.Text.Encoding.ASCII.GetString(bytes).ReplaceLineEndings("\n").Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var words = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            var from = words is ["vertex", ..] ? 1 : words is ["facet", "normal", ..] ? 2 : -1;
+            if (from < 0)
+            {
+                continue;
+            }
+
+            foreach (var word in words.Skip(from))
+            {
+                if (!double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) || !double.IsFinite(x))
+                {
+                    return Invariant($"a number on line {i + 1:N0}");
+                }
+            }
+        }
+
+        return null;
     }
 
     // A binary STL's triangles as text STL, every number written to read back as the same float.
@@ -219,7 +278,9 @@ public static class MeshImport
         else if (health.Crossings is null)
         {
             warnings.Add(new Notice("swarf.mesh-crossing-unchecked",
-                Invariant($"{name} has {health.Triangles:N0} triangles, too many to check whether it crosses itself (Swarf checks up to {MeshHealth.CrossingLimit:N0}).")));
+                health.Triangles > MeshHealth.CrossingLimit
+                    ? Invariant($"{name} has {health.Triangles:N0} triangles, too many to check whether it crosses itself (Swarf checks up to {MeshHealth.CrossingLimit:N0}).")
+                    : $"{name}'s triangles crowd together so (many meeting at one place) that checking whether it crosses itself would take too long, so it isn't checked."));
         }
 
         if (unit == "mm")

@@ -65,9 +65,11 @@ public static partial class BuiltIn
     private static Operation ImportDrawing() => new()
     {
         Id = ImportDrawingId, DisplayName = "Import drawing", Category = ImportCategory, Icon = "file-text", NameStem = "drawing",
-        Documentation = "An SVG or DXF file's curves as a sketch, at true size, on a plane: closed paths are faces (a path inside another a hole, as " +
-                        "a laser cuts it), open ones open curves, each curve the kind it is (lines, arcs, ellipses, Béziers, splines). Extrude it " +
-                        "like any sketch. It follows its file; text, images, hatches and the like are left out and said.",
+        Documentation = "An SVG or DXF file's curves as a sketch, at true size, on a plane: what an SVG fills is its faces, and an outline with no " +
+                        "fill a construction line beside them; a file that fills nothing (a DXF, a laser's SVG) has its closed outlines as faces, a " +
+                        "path inside another a hole, as a laser cuts it. Open paths are open curves, each curve the kind it is (lines, arcs, " +
+                        "ellipses, Béziers, splines). Extrude it like any sketch. It follows its file; text, images, hatches and the like are left " +
+                        "out and said.",
         Parameters =
         [
             FileInput("an SVG (.svg) or DXF (.dxf) file"),
@@ -82,6 +84,13 @@ public static partial class BuiltIn
                 Documentation = "The plane it is drawn on, as a Sketch's: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face.",
                 PassesWarnings = true,
             },
+            ChoiceOf("faces", "Faces from", [new(FacesAutomatic, "Automatic"), new(FacesFilled, "What is filled"), new(FacesOutlines, "Every outline")], FacesAutomatic) with
+            {
+                Tucked = true,
+                Documentation = "What its faces are made from. Automatic: what the file fills, where it fills anything (an outline with no fill is then a " +
+                                "construction line, as a cut line round an engraving is), else its outlines, nesting as a cutter reads them. What is " +
+                                "filled: only that. Every outline: every closed outline, filled or not, nesting even-odd.",
+            },
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.None,
@@ -93,10 +102,11 @@ public static partial class BuiltIn
                 return problem;
             }
 
-            var built = DrawingSketch.Build(drawing!, file.Name, Kerf.Cancellation.Current);
+            var built = DrawingSketch.Build(drawing!, file.Name, Kerf.Cancellation.Current, FacesFromKey(i.Choice("faces")));
             return built is SketchValue sketch ? OnPlane(sketch, (PlaneValue)i["plane"]) : built;
         }),
-        Export = e => OnPlane(e, DrawingCode(e.Literal("file") as FileValue, (e.Literal("unit") as ChoiceValue)?.Choice ?? "file")),
+        Export = e => OnPlane(e, DrawingCode(e.Literal("file") as FileValue, (e.Literal("unit") as ChoiceValue)?.Choice ?? "file",
+                                             FacesFromKey((e.Literal("faces") as ChoiceValue)?.Choice ?? FacesAutomatic))),
     };
 
     private static Operation MeshSolid() => new()
@@ -234,7 +244,18 @@ public static partial class BuiltIn
 
     /// <summary>The C# a drawing makes: its curves as Kerf calls, read now from the file's content, so the program needs no
     /// reader of its own and builds the sketch the node gives.</summary>
-    private static string DrawingCode(FileValue? file, string unit)
+    private const string FacesAutomatic = "automatic";
+    private const string FacesFilled = "filled";
+    private const string FacesOutlines = "outlines";
+
+    private static DrawingSketch.FacesFrom FacesFromKey(string key) => key switch
+    {
+        FacesFilled => DrawingSketch.FacesFrom.Filled,
+        FacesOutlines => DrawingSketch.FacesFrom.Outlines,
+        _ => DrawingSketch.FacesFrom.Automatic,
+    };
+
+    private static string DrawingCode(FileValue? file, string unit, DrawingSketch.FacesFrom facesFrom)
     {
         if (file?.Content is not { } bytes)
         {
@@ -242,7 +263,7 @@ public static partial class BuiltIn
         }
 
         var (drawing, problem) = Drawn(file, bytes, unit, CancellationToken.None);
-        return problem is not null ? throw new Export.ExportException($"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!);
+        return problem is not null ? throw new Export.ExportException($"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
     }
 
     /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>

@@ -49,10 +49,19 @@ curve keeps its kind: lines, arcs, circles, ellipses, Béziers and splines. What
 is drawn:
 
 - **Filled shapes** (an SVG logo): the face is what the file paints. Shapes that overlap are joined, and a shape with a
-  hole in it keeps the hole as the file's fill rule says.
+  hole in it keeps the hole as the file's fill rule says. Where a file fills anything, a shape drawn as a line alone (a
+  cut line round an engraving) comes in as a **construction line**, seen and snapped to but never a face, and Swarf says
+  how many. Shapes hidden, or whose fill isn't drawn (an opacity of 0), paint nothing.
 - **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
   one inside that a face again, as a cutter reads them. Outlines that cross each other are each a face of their own,
-  and Swarf says so. Its size is the file's own: an SVG's width and height in
+  and Swarf says so.
+- **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
+  outline** takes every closed outline, filled or not, an outline inside another a hole.
+
+A drawing too tangled for Swarf to work out its faces in good time (thousands of crossing lines or overlapping
+shapes) is refused at once, saying how tangled it is; simplify it in the program that made it.
+
+Its size is the file's own: an SVG's width and height in
 their units (96 pixels to the inch where it gives none), a DXF's `$INSUNITS` (choose its **Unit** under More options if
 it says wrongly). Text, images, hatches and dimensions are left out and said; turn text into paths in the program that
 made the file to import it. A path whose ends almost meet is left open and the gap is said.
@@ -83,5 +92,9 @@ kept.
 ## From Claude or the command line
 
 `swarf import part.swarf motor.step` imports the same way, as the assistants' `import` tool does; add `--embed yes` or
-`--embed no` to choose how the file is kept. When a command opens a document, its files outside its folder are read only
-with `--read-outside yes`.
+`--embed no` to choose how the file is kept. A file from outside the document's folder is kept in the document unless
+you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
+only with `--read-outside yes`.
+
+A document saved straight into your home folder, Desktop, Documents or Downloads asks before reading any file it keeps
+by path, as though the file were outside: keep a document and its files in a folder of their own.

@@ -212,6 +212,10 @@ public static class DxfReader
     private static double Parse(string text, int line) =>
         double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw Unreadable(line);
 
+    private static ImportException Unpaired(int line) =>
+        new("swarf.import-dxf-unreadable", $"The DXF's line {line} gives a polyline's vertex only one of its two coordinates (an X with no Y, or a Y with no X).",
+            "Save it again from the program that made it, as an ASCII DXF.");
+
     private static ImportException Unreadable(int line) =>
         new("swarf.import-dxf-unreadable", $"The DXF's line {line} should be a number, and isn't one Swarf can read (a number is written with a point: 2.5).",
             "Save it again from the program that made it, as an ASCII DXF.");
@@ -341,25 +345,45 @@ public static class DxfReader
 
             case "LWPOLYLINE":
             {
-                var xs = e.All(10).ToList();
-                var ys = e.All(20).ToList();
-                // A bulge belongs to the vertex it follows: read in order.
+                // Each vertex its 10 and its 20, in that order; its bulge (42) after them. A vertex without both is a refusal
+                // naming its line, never a shape made of what is there.
+                var points = new List<P2>();
                 var bulges = new List<double>();
-                var seen = -1;
+                (double X, int Line)? x = null;
                 foreach (var (code, value, line) in e.Pairs)
                 {
                     if (code == 10)
                     {
-                        seen++;
-                        bulges.Add(0);
+                        if (x is { } unfinished)
+                        {
+                            throw Unpaired(unfinished.Line);
+                        }
+
+                        x = (Parse(value, line), line);
                     }
-                    else if (code == 42 && seen >= 0)
+                    else if (code == 20)
                     {
-                        bulges[seen] = Parse(value, line);
+                        if (x is not { } started)
+                        {
+                            throw Unpaired(line);
+                        }
+
+                        points.Add(Pt(started.X, Parse(value, line)));
+                        bulges.Add(0);
+                        x = null;
+                    }
+                    else if (code == 42 && points.Count > 0)
+                    {
+                        bulges[^1] = Parse(value, line);
                     }
                 }
 
-                Bulged([.. xs.Zip(ys, Pt)], bulges.Select(b => mirror ? -b : b).ToList(), (e.Int(70) & 1) != 0, drawing);
+                if (x is { } last)
+                {
+                    throw Unpaired(last.Line);
+                }
+
+                Bulged(points, bulges.Select(b => mirror ? -b : b).ToList(), (e.Int(70) & 1) != 0, drawing);
                 return;
             }
 

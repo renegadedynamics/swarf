@@ -1748,8 +1748,28 @@ public static partial class GraphFile
             throw new GraphFileException($"{where}: {name} is {FileValue.Bytes(size)}, larger than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
         }
 
-        var lines = Property(e, forms[0], where, JsonValueKind.Array).EnumerateArray()
-            .Select(l => l.ValueKind == JsonValueKind.String ? l.GetString()! : throw new GraphFileException($"{where}: \"{forms[0]}\" is a list of strings.")).ToList();
+        // Its text's length, counted as it is read, refused past what its largest content could take before anything more is
+        // decoded: a document whose content is longer than it may be is refused whatever its size says.
+        var most = forms[0] == "text" ? Imports.ImportFiles.MaxEmbedded : (Imports.ImportFiles.MaxEmbedded * 4 / 3) + 4;
+        var lines = new List<string>();
+        long length = 0;
+        foreach (var l in Property(e, forms[0], where, JsonValueKind.Array).EnumerateArray())
+        {
+            if (l.ValueKind != JsonValueKind.String)
+            {
+                throw new GraphFileException($"{where}: \"{forms[0]}\" is a list of strings.");
+            }
+
+            var line = l.GetString()!;
+            length += line.Length;
+            if (length > most)
+            {
+                throw new GraphFileException($"{where}: {name} holds more than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+            }
+
+            lines.Add(line);
+        }
+
         byte[] bytes;
         if (forms[0] == "text")
         {

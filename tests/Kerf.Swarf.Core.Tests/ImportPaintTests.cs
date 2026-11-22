@@ -1,0 +1,319 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The second review's faults: a filled shape with a cut line round it, what the import's Faces from chooses, the work
+/// Kerf's regions and unions would face counted and refused in good time, a bow tie, CSS's order, and the small residue.
+/// Areas worked by hand.
+/// </summary>
+public sealed class ImportPaintTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Task<Value> Svg(string body, string faces = "automatic") =>
+        ImportTests.Imported(BuiltIn.ImportDrawingId, "t.svg",
+            Encoding.UTF8.GetBytes($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">{body}</svg>"), ("faces", Choice(faces)));
+
+    private static async Task<SketchValue> Sketch(string body, string faces = "automatic") => Assert.IsType<SketchValue>(await Svg(body, faces));
+
+    private const string Filled20 = "<rect width=\"20\" height=\"20\" fill=\"black\"/>";
+    private const string Stroked20 = "<rect width=\"20\" height=\"20\" fill=\"none\" stroke=\"red\"/>";
+    private const string Filled10 = "<rect x=\"5\" y=\"5\" width=\"10\" height=\"10\" fill=\"black\"/>";
+
+    // ----- 1. A cut line round an engraving
+
+    [Fact]
+    public async Task A_filled_square_with_a_cut_line_on_it_is_one_face_of_its_area_and_the_line_is_construction()
+    {
+        var both = await Sketch(Filled20 + Stroked20);
+        Assert.Equal(400, both.Sketch.Area, 6);
+        Assert.Single(both.Sketch.Faces());
+        Assert.Contains("1 outline", Assert.Single(both.Warnings, w => w.Code == "swarf.import-drawing-construction").Message.Replace("An outline", "1 outline", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(4 + 4, both.Sketch.Edges().Count); // the face's four, and the line's four, never a face
+        Assert.Equal(400, (await Sketch(Filled20 + Stroked20, "filled")).Sketch.Area, 6);
+        // Every outline: both are loops, the same square twice, crossing as loops that overlap do, said.
+        var every = await Sketch(Filled20 + Stroked20, "outlines");
+        Assert.NotEmpty(every.Sketch.Faces());
+    }
+
+    [Fact]
+    public async Task A_filled_square_inside_a_cut_line_is_the_filled_square_alone_unless_every_outline_is_chosen()
+    {
+        Assert.Equal(100, (await Sketch(Filled10 + Stroked20)).Sketch.Area, 6);
+        Assert.Equal(100, (await Sketch(Filled10 + Stroked20, "filled")).Sketch.Area, 6);
+        // Every outline: the square inside the other nests as a hole, even-odd: 400 − 100.
+        Assert.Equal(300, (await Sketch(Filled10 + Stroked20, "outlines")).Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task Fills_only_and_outlines_only_are_as_before()
+    {
+        Assert.Equal(400, (await Sketch(Filled20 + Filled10)).Sketch.Area, 6);
+        Assert.Equal(300, (await Sketch(Stroked20 + "<rect x=\"5\" y=\"5\" width=\"10\" height=\"10\" fill=\"none\" stroke=\"red\"/>")).Sketch.Area, 6);
+        // Outlines only, What is filled: nothing is filled, so no face; the outlines are construction.
+        var none = await Sketch(Stroked20, "filled");
+        Assert.Empty(none.Sketch.Faces());
+    }
+
+    [Fact]
+    public async Task A_hole_drawn_as_a_separate_cut_circle_is_a_hole_only_where_every_outline_is_chosen()
+    {
+        const string disc = "<circle cx=\"50\" cy=\"50\" r=\"10\" fill=\"black\"/><circle cx=\"50\" cy=\"50\" r=\"5\" fill=\"none\" stroke=\"red\"/>";
+        Assert.Equal(100 * Math.PI, (await Sketch(disc)).Sketch.Area, 6);
+        Assert.Equal(75 * Math.PI, (await Sketch(disc, "outlines")).Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task A_fill_not_drawn_or_a_shape_not_drawn_paints_nothing_and_is_said()
+    {
+        var transparent = await Sketch(Filled10 + "<rect x=\"50\" width=\"10\" height=\"10\" fill=\"black\" fill-opacity=\"0\" stroke=\"red\"/>");
+        Assert.Equal(100, transparent.Sketch.Area, 6);
+        Assert.Contains(transparent.Warnings, w => w.Code == "swarf.import-svg-fill-transparent");
+        var hidden = await Sketch(Filled10 + "<rect x=\"50\" width=\"10\" height=\"10\" opacity=\"0\"/><rect x=\"70\" width=\"10\" height=\"10\" fill=\"black\" fill-opacity=\"0\"/>");
+        Assert.Equal(100, hidden.Sketch.Area, 6);
+        var left = Assert.Single(hidden.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message;
+        Assert.Contains("hidden shapes", left, StringComparison.Ordinal);
+        Assert.Contains("paint nothing", left, StringComparison.Ordinal);
+    }
+
+    // ----- 2. The work Kerf would face, counted and refused in good time
+
+    private static string Star(int n)
+    {
+        var step = (n / 2) - 1;
+        var d = new StringBuilder("M");
+        for (var i = 0; i <= n; i++)
+        {
+            var a = 2 * Math.PI * (i * step % n) / n;
+            d.Append(CultureInfo.InvariantCulture, $" {50 + (40 * Math.Cos(a)):R},{50 + (40 * Math.Sin(a)):R}");
+        }
+
+        return $"<path d=\"{d} Z\"/>";
+    }
+
+    [Fact]
+    public async Task A_filled_star_of_many_crossing_lines_is_refused_in_milliseconds_and_a_small_one_comes_in()
+    {
+        Assert.NotEmpty((await Sketch(Star(41))).Sketch.Faces());
+        foreach (var n in new[] { 1_999, 2_001 })
+        {
+            var clock = Stopwatch.StartNew();
+            var refused = Assert.IsType<ErrorValue>(await Svg(Star(n)));
+            Assert.Equal("swarf.import-drawing-too-tangled", refused.Code);
+            Assert.InRange(clock.ElapsedMilliseconds, 0, 3_000);
+        }
+    }
+
+    [Fact]
+    public async Task Many_overlapping_circles_in_one_shape_or_each_its_own_are_refused_in_good_time()
+    {
+        string Circles(int k, bool oneShape)
+        {
+            var s = new StringBuilder();
+            if (oneShape)
+            {
+                s.Append("<path d=\"");
+                for (var i = 0; i < k; i++)
+                {
+                    s.Append(CultureInfo.InvariantCulture, $"M{30 + (i * 0.05):R},50 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 ");
+                }
+
+                return s.Append("\"/>").ToString();
+            }
+
+            for (var i = 0; i < k; i++)
+            {
+                s.Append(CultureInfo.InvariantCulture, $"<circle cx=\"{40 + (i * 0.01):R}\" cy=\"50\" r=\"10\"/>");
+            }
+
+            return s.ToString();
+        }
+
+        foreach (var (k, one) in new[] { (400, true), (2_000, false) })
+        {
+            var clock = Stopwatch.StartNew();
+            var refused = Assert.IsType<ErrorValue>(await Svg(Circles(k, one)));
+            Assert.True(refused.Code is "swarf.import-drawing-too-tangled" or "swarf.import-drawing-too-many-overlapping", refused.Code);
+            Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
+        }
+    }
+
+    [Fact]
+    public async Task Six_thousand_concentric_circles_in_a_DXF_are_refused_or_nested_in_good_time()
+    {
+        var s = new StringBuilder();
+        for (var i = 1; i <= 6_000; i++)
+        {
+            s.Append(CultureInfo.InvariantCulture, $"0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n{i * 0.01:R}\r\n");
+        }
+
+        var dxf = "0\r\nSECTION\r\n2\r\nENTITIES\r\n" + s + "0\r\nENDSEC\r\n0\r\nEOF\r\n";
+        var clock = Stopwatch.StartNew();
+        var result = await ImportTests.Imported(BuiltIn.ImportDrawingId, "rings.dxf", Encoding.ASCII.GetBytes(dxf));
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 10_000);
+        if (result is ErrorValue error)
+        {
+            Assert.Equal("swarf.import-drawing-too-tangled", error.Code);
+        }
+    }
+
+    [Fact]
+    public void Planning_a_tangled_drawing_stops_when_asked()
+    {
+        var drawing = SvgReader.Read(Encoding.UTF8.GetBytes($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">{Star(801)}</svg>"), Token);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => DrawingSketch.Plan(drawing, "star", stop.Token));
+    }
+
+    [Fact]
+    public void A_fan_of_twenty_thousand_triangles_is_checked_in_good_time_or_said_unchecked()
+    {
+        const int n = 20_000;
+        var nodes = new List<double> { 0, 0, 0 };
+        for (var i = 0; i <= n; i++)
+        {
+            var a = Math.PI * i / n;
+            nodes.AddRange([10 * Math.Cos(a), 10 * Math.Sin(a), 0]);
+        }
+
+        var corners = Enumerable.Range(0, n).SelectMany(i => new[] { 0, i + 1, i + 2 }).ToArray();
+        var clock = Stopwatch.StartNew();
+        var health = MeshHealth.Of(new Triangles([.. nodes], corners), "mm", Token);
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
+        Assert.True(health.Crossings is null or 0);
+    }
+
+    // ----- 3. A bow tie paints its two halves
+
+    [Fact]
+    public async Task A_filled_bow_tie_paints_its_two_triangles_under_either_rule()
+    {
+        const string tie = "M0 0 L10 10 L10 0 L0 10 Z";
+        Assert.Equal(50, (await Sketch($"<path d=\"{tie}\"/>")).Sketch.Area, 6);
+        Assert.Equal(50, (await Sketch($"<path d=\"{tie}\" fill-rule=\"evenodd\"/>")).Sketch.Area, 6);
+    }
+
+    // ----- 4. CSS's order and specificity
+
+    [Theory]
+    [InlineData("<style>.f{fill:none} .g{fill:red}</style>", "class=\"f g\"", true)] // the later of equal specificity
+    [InlineData("<style>.g{fill:red} .f{fill:none}</style>", "class=\"f g\"", false)]
+    [InlineData("<style>#a{fill:red} .f{fill:none}</style>", "id=\"a\" class=\"f\"", true)] // an id above a class
+    [InlineData("<style>.f{fill:red} rect{fill:none}</style>", "class=\"f\"", true)] // a class above an element's name
+    [InlineData("<style>.f{fill:none}</style>", "class=\"f\" fill=\"red\"", false)] // a rule above a presentation attribute
+    [InlineData("<style>#a{fill:none}</style>", "id=\"a\" style=\"fill:red\"", true)] // the style attribute above every rule
+    public async Task A_style_sheet_is_read_by_specificity_and_order(string sheet, string attributes, bool filled)
+    {
+        // A filled square paints 100 mm²; an unfilled one with a stroke is an outline, which alone nests as a face too, so a
+        // second filled shape tells them apart: unfilled, the square is a construction line.
+        var sketch = await Sketch($"{sheet}<rect {attributes} x=\"0\" y=\"0\" width=\"10\" height=\"10\" stroke=\"blue\"/><path d=\"M50 0 h1 v1 h-1 Z\"/>");
+        Assert.Equal(filled ? 101 : 1, sketch.Sketch.Area, 6);
+    }
+
+    // ----- 5 to 9. The residue
+
+    [Fact]
+    public async Task A_root_size_in_em_or_percent_is_said()
+    {
+        var value = Assert.IsType<SketchValue>(await ImportTests.Imported(BuiltIn.ImportDrawingId, "em.svg",
+            Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10em\" height=\"100%\" viewBox=\"0 0 96 96\"><rect width=\"96\" height=\"96\"/></svg>")));
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-svg-size-relative");
+        Assert.Equal(25.4 * 25.4, value.Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task An_LWPOLYLINE_vertex_without_its_Y_is_refused_naming_its_line()
+    {
+        var dxf = "0\r\nSECTION\r\n2\r\nENTITIES\r\n0\r\nLWPOLYLINE\r\n90\r\n3\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n10\r\n10\r\n10\r\n20\r\n10\r\n0\r\nENDSEC\r\n0\r\nEOF\r\n";
+        var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportDrawingId, "gap.dxf", Encoding.ASCII.GetBytes(dxf)));
+        Assert.Equal("swarf.import-dxf-unreadable", refused.Code);
+        Assert.True(refused.Message.Contains("line 16", StringComparison.Ordinal), refused.Message);
+        Assert.Contains("line 16", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Every_STL_number_that_isnt_finite_is_refused_in_words()
+    {
+        var box = Encoding.ASCII.GetString(ImportTests.BoxStl());
+        foreach (var bad in new[] { box.Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal), box.Replace("facet normal 0 0 0", "facet normal NaN 0 0", StringComparison.Ordinal) })
+        {
+            var refused = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bad.stl", Encoding.ASCII.GetBytes(bad)));
+            Assert.Equal("swarf.import-stl-not-finite", refused.Code);
+            Assert.Contains("line", refused.Message, StringComparison.Ordinal);
+        }
+
+        var binary = ImportCostTests.Grid(30);
+        BitConverter.GetBytes(float.NaN).CopyTo(binary, 84 + 12);
+        Assert.Equal("swarf.import-stl-not-finite", Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "nan.stl", binary)).Code);
+    }
+
+    [Fact]
+    public void Embedded_text_longer_than_a_document_may_hold_is_refused_before_it_is_decoded()
+    {
+        var file = ImportFiles.Embedded("a.svg", Encoding.UTF8.GetBytes("<svg/>"));
+        var text = Files.GraphFile.Write(Graph.Of(Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(file)))));
+        var huge = text.Replace("\"<svg/>\"", "\"" + new string('a', (int)ImportFiles.MaxEmbedded + 10) + "\"", StringComparison.Ordinal);
+        var message = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(huge)).Message;
+        Assert.Contains("holds more than the 32 MB", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_link_to_another_computer_is_never_followed()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-unc-").FullName;
+        try
+        {
+            var link = Path.Combine(folder, "part.stl");
+            try
+            {
+                File.CreateSymbolicLink(link, "//host/share/part.stl");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Assert.Skip("This machine won't make a symbolic link here.");
+            }
+
+            Assert.Null(ImportFiles.RealPath(link));
+            Assert.Contains("can't be followed", ImportFiles.ReadAt(link, Token).Problem, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_document_saved_in_a_wide_folder_asks_before_reading_its_files()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-wide-").FullName;
+        var was = ImportFiles.WideFolders;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "a.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1mm\" height=\"1mm\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\"/></svg>", Token);
+            var node = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(new FileValue("a.svg", "sha256:" + new string('0', 64), 1) { Path = "a.svg" })));
+            Assert.NotNull(ImportFiles.Files(ImportFiles.Load(Graph.Of(node), folder, Token)).Single().File.Read!.Bytes);
+            // The same folder taken as one too wide (a home folder, Downloads…): the file is outside, asked.
+            ImportFiles.WideFolders = () => [.. was(), folder];
+            Assert.True(ImportFiles.IsWide(folder));
+            var read = ImportFiles.Files(ImportFiles.Load(Graph.Of(node), folder, Token)).Single().File.Read!;
+            Assert.NotNull(read.Outside);
+            Assert.True(ImportFiles.IsWide(Path.GetPathRoot(folder)!));
+        }
+        finally
+        {
+            ImportFiles.WideFolders = was;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}

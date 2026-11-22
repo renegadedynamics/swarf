@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using static System.FormattableString;
 
 namespace Kerf.Swarf.Core.Imports;
 
@@ -98,6 +99,7 @@ public static class SvgReader
         // SVG's Y runs down; Swarf's up: Y negated last, as Swarf's own export negates it.
         var flip = new Matrix(1, 0, 0, -1, 0, 0);
         Walk(root, flip.Then(top), drawing, css, new Paint("black", false), 0, cancellationToken, isRoot: true);
+
         return drawing;
     }
 
@@ -107,6 +109,16 @@ public static class SvgReader
     {
         var (width, wUnit) = Length(root.Attribute("width")?.Value);
         var (height, hUnit) = Length(root.Attribute("height")?.Value);
+        // A size in em, ex or percent needs a font or a page Swarf hasn't: said, and read as no size.
+        if (new[] { root.Attribute("width")?.Value, root.Attribute("height")?.Value }.Any(Relative))
+        {
+            drawing.Notes.Add(new Values.Notice("swarf.import-svg-size-relative",
+                "The drawing's width or height is in em, ex or percent, which Swarf can't turn into millimetres, so its units are read as pixels at 96 an inch.")
+            {
+                Try = "Check its size in the view; if it is wrong, Scale it, or save the drawing again with its size in mm.",
+            });
+            (width, wUnit, height, hUnit) = (null, null, null, null);
+        }
         var box = Numbers(root.Attribute("viewBox")?.Value);
         var px = 25.4 / 96;
         if (box.Count == 4 && box[2] > 0 && box[3] > 0)
@@ -145,7 +157,18 @@ public static class SvgReader
     };
 
     /// <summary>What a shape is painted with, inherited from its groups: its fill (<c>none</c> for none) and fill rule.</summary>
-    private sealed record Paint(string Fill, bool EvenOdd);
+    private sealed record Paint(string Fill, bool EvenOdd)
+    {
+        /// <summary>The stroke, inherited: "none" where none is drawn.</summary>
+        public string Stroke { get; init; } = "none";
+
+        /// <summary>Whether the fill is drawn at all (fill-opacity above nothing).</summary>
+        public bool FillShown { get; init; } = true;
+    }
+
+    // A length in em, ex or a percentage.
+    private static bool Relative(string? text) =>
+        text?.Trim() is { Length: > 0 } t && (t.EndsWith('%') || t.EndsWith("em", StringComparison.OrdinalIgnoreCase) || t.EndsWith("ex", StringComparison.OrdinalIgnoreCase));
 
     private static void Walk(XElement element, Matrix parent, DrawingData drawing, Css css, Paint inherited, int depth, CancellationToken cancellationToken, bool isRoot = false)
     {
@@ -156,7 +179,8 @@ public static class SvgReader
 
         cancellationToken.ThrowIfCancellationRequested();
         var name = element.Name.LocalName;
-        if (Style(element, css, "display") == "none" || Style(element, css, "visibility") is "hidden" or "collapse")
+        if (Style(element, css, "display") == "none" || Style(element, css, "visibility") is "hidden" or "collapse" ||
+            Style(element, css, "opacity") is { } opacity && Zero(opacity))
         {
             if (element.DescendantsAndSelf().Any(e => Drawn.Contains(e.Name.LocalName)))
             {
@@ -193,7 +217,11 @@ public static class SvgReader
         }
 
         var paint = new Paint(Style(element, css, "fill") is { } fill && fill != "inherit" ? fill : inherited.Fill,
-                              Style(element, css, "fill-rule") is { } rule && rule != "inherit" ? rule == "evenodd" : inherited.EvenOdd);
+                              Style(element, css, "fill-rule") is { } rule && rule != "inherit" ? rule == "evenodd" : inherited.EvenOdd)
+        {
+            Stroke = Style(element, css, "stroke") is { } stroked && stroked != "inherit" ? stroked : inherited.Stroke,
+            FillShown = Style(element, css, "fill-opacity") is { } fillOpacity && fillOpacity != "inherit" ? !Zero(fillOpacity) : inherited.FillShown,
+        };
         var before = drawing.Paths.Count;
         try
         {
@@ -210,7 +238,25 @@ public static class SvgReader
         if (name is "path" or "rect" or "circle" or "ellipse" or "line" or "polyline" or "polygon")
         {
             var shape = css.Shapes++;
-            var filled = name != "line" && paint.Fill != "none" && paint.Fill != "transparent";
+            var fills = paint.Fill != "none" && paint.Fill != "transparent";
+            var filled = name != "line" && fills && paint.FillShown;
+            var isStroked = paint.Stroke != "none" && paint.Stroke != "transparent";
+            if (fills && !paint.FillShown)
+            {
+                drawing.Notes.RemoveAll(n => n.Code == "swarf.import-svg-fill-transparent");
+                css.Transparent++;
+                drawing.Notes.Add(new Values.Notice("swarf.import-svg-fill-transparent",
+                    Invariant($"{css.Transparent} shape{(css.Transparent == 1 ? " has" : "s have")} a fill that isn't drawn (fill-opacity 0), so {(css.Transparent == 1 ? "it paints" : "they paint")} no area: an outline where stroked, else left out.")));
+            }
+
+            if (!filled && !isStroked && name != "line")
+            {
+                // Neither filled nor stroked: it paints nothing at all.
+                drawing.Paths.RemoveRange(before, drawing.Paths.Count - before);
+                drawing.Leave("shapes that paint nothing (no fill and no stroke, or nothing drawn)");
+                return;
+            }
+
             for (var i = before; i < drawing.Paths.Count; i++)
             {
                 drawing.Paths[i] = drawing.Paths[i] with { Shape = shape, Filled = filled, EvenOdd = paint.EvenOdd };
@@ -345,8 +391,9 @@ public static class SvgReader
         }
     }
 
-    // A property as CSS decides it: the style attribute's, then a style sheet's rule for the element's id, then for one
-    // of its classes, then for its kind of element, then its own attribute.
+    // A property as CSS decides it: the style attribute's above all; then, among the style sheets' rules that match the
+    // element, the one of highest specificity (an id's above a class's above an element name's), the later of equal
+    // specificity; then the element's own presentation attribute, below every rule.
     private static string? Style(XElement element, Css css, string property)
     {
         if (element.Attribute("style")?.Value is { } style && Declared(style, property) is { } inline)
@@ -354,26 +401,30 @@ public static class SvgReader
             return inline;
         }
 
-        if (element.Attribute("id")?.Value is { } id && css.ById.TryGetValue(id, out var byId) && byId.TryGetValue(property, out var a))
+        var id = element.Attribute("id")?.Value;
+        var classes = (element.Attribute("class")?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Css.Rule? best = null;
+        foreach (var rule in css.Rules)
         {
-            return a;
-        }
-
-        foreach (var cls in (element.Attribute("class")?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (css.ByClass.TryGetValue(cls, out var byClass) && byClass.TryGetValue(property, out var b))
+            var matches = rule.Kind switch
             {
-                return b;
+                '#' => rule.Key == id,
+                '.' => classes.Contains(rule.Key, StringComparer.Ordinal),
+                _ => rule.Key == element.Name.LocalName,
+            };
+            if (matches && rule.Properties.ContainsKey(property) &&
+                (best is null || rule.Specificity > best.Specificity || rule.Specificity == best.Specificity && rule.Order > best.Order))
+            {
+                best = rule;
             }
         }
 
-        if (css.ByTag.TryGetValue(element.Name.LocalName, out var byTag) && byTag.TryGetValue(property, out var c))
-        {
-            return c;
-        }
-
-        return element.Attribute(property)?.Value?.Trim();
+        return best is not null ? best.Properties[property] : element.Attribute(property)?.Value?.Trim();
     }
+
+    // Whether an opacity is nothing: 0, or 0%.
+    private static bool Zero(string value) =>
+        double.TryParse(value.Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n <= 0;
 
     private static string? Declared(string declarations, string property)
     {
@@ -396,12 +447,16 @@ public static class SvgReader
     /// </summary>
     private sealed class Css
     {
-        public Dictionary<string, Dictionary<string, string>> ById { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Dictionary<string, string>> ByClass { get; } = new(StringComparer.Ordinal);
-        public Dictionary<string, Dictionary<string, string>> ByTag { get; } = new(StringComparer.Ordinal);
+        /// <summary>A rule of one simple selector: '#' an id, '.' a class, else an element's name; its specificity and place.</summary>
+        public sealed record Rule(char Kind, string Key, int Specificity, int Order, Dictionary<string, string> Properties);
+
+        public List<Rule> Rules { get; } = [];
 
         /// <summary>How many shapes have been met, each a number of its own.</summary>
         public int Shapes { get; set; }
+
+        /// <summary>How many shapes had a fill not drawn.</summary>
+        public int Transparent { get; set; }
 
         public static Css Of(XElement root, DrawingData drawing)
         {
@@ -422,11 +477,11 @@ public static class SvgReader
                     var declarations = rule[(open + 1)..];
                     foreach (var selector in rule[..open].Split(',').Select(x => x.Trim()).Where(x => x.Length > 0))
                     {
-                        var (table, key) = selector[0] switch
+                        var (kind, key, specificity) = selector[0] switch
                         {
-                            '#' => (css.ById, selector[1..]),
-                            '.' => (css.ByClass, selector[1..]),
-                            _ => (css.ByTag, selector),
+                            '#' => ('#', selector[1..], 100),
+                            '.' => ('.', selector[1..], 10),
+                            _ => (' ', selector, 1),
                         };
                         if (key.Length == 0 || key.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '-' or '_')))
                         {
@@ -434,18 +489,16 @@ public static class SvgReader
                             continue;
                         }
 
-                        if (!table.TryGetValue(key, out var props))
-                        {
-                            table[key] = props = new Dictionary<string, string>(StringComparer.Ordinal);
-                        }
-
-                        foreach (var property in new[] { "display", "visibility", "fill", "fill-rule", "stroke-width" })
+                        var props = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var property in new[] { "display", "visibility", "fill", "fill-rule", "fill-opacity", "opacity", "stroke", "stroke-width" })
                         {
                             if (Declared(declarations, property) is { } value)
                             {
                                 props[property] = value;
                             }
                         }
+
+                        css.Rules.Add(new Rule(kind, key, specificity, css.Rules.Count, props));
                     }
                 }
             }

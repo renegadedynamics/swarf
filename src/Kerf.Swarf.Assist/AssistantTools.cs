@@ -587,6 +587,21 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"{read.Problem} Nothing was imported. (swarf.import-file-unreadable)");
         }
 
+        // A file outside the document's folder isn't read when the document is opened again (C28): kept in the document
+        // where the caller hasn't said, if it fits, so later commands have it; kept by path only where asked, and then the
+        // reply says what later commands need.
+        var outside = read.Real is { } real && workspace.Folder is { } folder && ImportFiles.RealPath(folder) is { } realFolder && !ImportFiles.IsInside(real, realFolder);
+        string? keptNote = null;
+        if (outside && embed is null && content.Length <= ImportFiles.MaxEmbedded)
+        {
+            embed = true;
+            keptNote = "It is outside the document's folder, so it is kept in the document, which a later command reads without asking.";
+        }
+        else if (outside && embed is not true)
+        {
+            keptNote = "It is outside the document's folder: later commands read it only with --read-outside yes (the app asks once).";
+        }
+
         FileValue file;
         try
         {
@@ -622,7 +637,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             return a with { Editing = s.Editing, Selected = s.Selected };
         });
 
-        var said = Importing.Said(file, Graph[added!.Value].Name is { } called ? $"{called} (node {Addresses.Of(Graph, added.Value)})" : $"node {Addresses.Of(Graph, added.Value)}");
+        var said = Importing.Said(file, Graph[added!.Value].Name is { } called ? $"{called} (node {Addresses.Of(Graph, added.Value)})" : $"node {Addresses.Of(Graph, added.Value)}") +
+                   (keptNote is null ? "" : " " + keptNote);
         var report = await Report("Added", added.Value, cancellationToken).ConfigureAwait(false);
         // Every warning the import gives, with its code and what to try, as the export's notes are said: what was left
         // out, a unit assumed, a mesh's faults are each what the maker must hear.

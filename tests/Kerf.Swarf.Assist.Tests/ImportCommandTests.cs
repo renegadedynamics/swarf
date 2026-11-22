@@ -94,6 +94,16 @@ public sealed class ImportCommandTests : IDisposable
         Assert.Contains("swarf.import-file-outside", await Program.Run(["check", graph], Data), StringComparison.Ordinal);
         Assert.DoesNotContain("swarf.import-file-outside", await Program.Run(["check", graph, "--read-outside", "yes"], Data), StringComparison.Ordinal);
 
+        // Kept by path, the reply says what later commands need; not said how, it is kept in the document and said, so a
+        // later command has it without asking.
+        var other = Path.Combine(docs, "other.swarf");
+        await Program.Run(["new", other], Data);
+        Assert.Contains("--read-outside yes", await Program.Run(["import", other, Path.Combine(library, "part.svg"), "--embed", "no"], Data), StringComparison.Ordinal);
+        System.IO.File.Delete(other);
+        await Program.Run(["new", other], Data);
+        Assert.Contains("outside the document's folder, so it is kept in the document", await Program.Run(["import", other, Path.Combine(library, "part.svg")], Data), StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.import-file", await Program.Run(["check", other], Data), StringComparison.Ordinal);
+
         // A link named as an import, to a key: never read, by the command line or by a tool.
         var key = Path.Combine(_folder, "id_rsa");
         await System.IO.File.WriteAllTextAsync(key, "PRIVATE KEY", Token);
