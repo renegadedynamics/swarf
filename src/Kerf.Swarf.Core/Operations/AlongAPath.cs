@@ -38,7 +38,7 @@ public static class AlongAPath
 
         if (run.Doubt is { } doubt)
         {
-            Warned.Add("swarf.path-start-unclear", doubt);
+            Warned.Add("swarf.path-start-unclear", $"{doubt} {Settles(run.Closed)}");
         }
 
         return joined;
@@ -125,7 +125,8 @@ public static class AlongAPath
 
         public double Length { get; } = path.Length;
 
-        /// <summary>Where the start was as near one place as another, so it may jump as the solid moves: what to say.</summary>
+        /// <summary>Where the start was about as near one place as another, so it may jump as the solid moves: what to say
+        /// (and what settles it, <see cref="Settles"/>).</summary>
         public string? Doubt { get; } = doubt;
 
         /// <summary>The wire's own length at a distance along the run.</summary>
@@ -272,6 +273,21 @@ public static class AlongAPath
     // How near two distances must be to be a tie, in millimetres: a start that would jump with a move of a micron.
     private const double Tie = 1e-3;
 
+    // How near two distances must be for the start to be said to be in doubt, which reaches further than a tie: within a
+    // hundredth of the path's length, so a move of the solid small beside the path can swing every copy round it, but
+    // never once the farther is half as far again as the nearer, where the solid is plainly nearer one place (a solid on a
+    // loop's edge, or by a corner); never less than a tie. On a 40 by 20 plate's loop, 120 round: a solid 0.5 mm off the
+    // middle line is 9.5 mm from one side and 10.5 from the other, within 1.2, and is said.
+    private static double Reach(double length, double nearer) => System.Math.Max(Tie, System.Math.Min(length / 100, nearer / 2));
+
+    /// <summary>What settles a start in doubt (<see cref="Run.Doubt"/>), said with it: moving the solid so the place to
+    /// start is plainly its nearest; Run the other way only turns the run, from the same start.</summary>
+    public static string Settles(bool closed) => closed
+        ? "Move the solid nearer the place where the copies should start, so that place is plainly its nearest; Run the other way " +
+          "(under More options) turns which way round they go, not where they start."
+        : "Move the solid nearer the end the copies should start from, so that end is plainly its nearest; Run the other way " +
+          "(under More options) then starts them from the other end.";
+
     // Nearer first, by more than a tie; else the lower X, then Y, then Z, so the rule always gives one answer.
     private static int Nearer((double D, Point3D P) a, (double D, Point3D P) b) =>
         System.Math.Abs(a.D - b.D) > Tie ? a.D.CompareTo(b.D)
@@ -313,8 +329,8 @@ public static class AlongAPath
             }
 
             var (da, db) = (a.DistanceTo(c), b.DistanceTo(c));
-            var doubt = System.Math.Abs(da - db) <= Tie
-                ? $"The solid is as near the path's two ends, {P(a)} and {P(b)} ({F(da)} mm from each), so which end the copies start from may jump to the other as it moves."
+            var doubt = System.Math.Abs(da - db) <= Reach(length, System.Math.Min(da, db))
+                ? $"The solid is about as near the path's two ends, {P(a)} ({F(da)} mm away) and {P(b)} ({F(db)} mm), so which end the copies start from may jump to the other as it moves."
                 : null;
             return new Run(wire, 0, (Nearer((da, a), (db, b)) <= 0 ? 1 : -1) * flip, false, doubt);
         }
@@ -342,13 +358,14 @@ public static class AlongAPath
                          .OrderBy(k => d[k]).ThenBy(k => k).ToList();
         var nearest = dips[0];
         var best = Refined(wire, c, length, length * nearest / n, length / n);
-        // Another dip, well round the loop from the nearest, as near to within a tie (what the samples can tell, plus a
-        // tie): refined, and said if it is.
-        var other = dips.Skip(1).Where(k => Around(length * k / n, length * nearest / n, length) > 4 * length / n && d[k] <= d[nearest] + Tie + length / n)
+        // Another dip, well round the loop from the nearest, about as near (Reach, and what the samples can tell): refined,
+        // and said if it is.
+        var reach = Reach(length, best.D);
+        var other = dips.Skip(1).Where(k => Around(length * k / n, length * nearest / n, length) > 4 * length / n && d[k] <= d[nearest] + reach + length / n)
                         .Select(k => ((double At, double D, Point3D P)?)Refined(wire, c, length, length * k / n, length / n))
-                        .FirstOrDefault(x => System.Math.Abs(x!.Value.D - best.D) <= Tie);
+                        .FirstOrDefault(x => System.Math.Abs(x!.Value.D - best.D) <= reach);
         var said = other is { } o
-            ? $"The solid is as near two places on the path, {P(best.P)} and {P(o.P)} ({F(best.D)} mm from each), so where the copies start may jump to the other as it moves."
+            ? $"The solid is about as near two places on the path, {P(best.P)} ({F(best.D)} mm away) and {P(o.P)} ({F(o.D)} mm), so where the copies start may jump to the other as it moves."
             : null;
         return new Run(wire, best.At, (up ? 1 : -1) * flip, true, said);
     }

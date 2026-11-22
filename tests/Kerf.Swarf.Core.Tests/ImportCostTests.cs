@@ -220,6 +220,11 @@ public sealed class ImportCostTests
             ("a QR code of 986 squares as rectangles", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(qr.Select(c => $"<rect x=\"{c.I}\" y=\"{c.J}\" width=\"1\" height=\"1\"/>")))), t)),
             ("a QR code of 986 squares in one path", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg("<path d=\"" + string.Concat(qr.Select(c => $"M{c.I} {c.J} h1 v1 h-1 Z ")) + "\"/>")), t)),
             ("a chain of 300 circles", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 300).Select(i => $"<circle cx=\"{N(5 + (i * 1.8))}\" cy=\"50\" r=\"1\"/>")), 600)), t)),
+            // The worst accepted: the most shapes united in one piece, and another making up the drawing's most.
+            ("chains of 1,000 and 200 circles", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(new[] { 1_000, 200 }
+                .SelectMany((n, c) => Enumerable.Range(0, n).Select(i => $"<circle cx=\"{N(5 + (i * 1.8))}\" cy=\"{N(10 + (c * 10))}\" r=\"1\"/>"))), 2_000)), t)),
+            ("a grille of 40 thin outlines crossing", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 20).Select(i =>
+                $"<rect x=\"{N(5 + (i * 4.5))}\" y=\"5\" width=\"1\" height=\"90\" fill=\"none\" stroke=\"black\"/><rect x=\"5\" y=\"{N(5 + (i * 4.5))}\" width=\"90\" height=\"1\" fill=\"none\" stroke=\"black\"/>")))), t)),
         };
         var said = new Said(Path.Combine(Path.GetTempPath(), "swarf-import-drawings.txt"));
         foreach (var (name, read) in cases)

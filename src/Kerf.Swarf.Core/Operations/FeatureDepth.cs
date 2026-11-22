@@ -453,12 +453,32 @@ public static class FeatureDepth
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
         if (!Offset(faces.Select(f => (Shape)f), amount, mitred).TryGetValue(out var all) || all.Faces().Count == 0)
         {
-            if (quick)
+            // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
+            // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
+            var straight = faces.All(f => f.Edges().All(e => e.GeomType == GeomType.Line));
+            if (quick && !straight)
             {
                 return CantOffset;
             }
 
             if (!Offset(faces.Select(f => (Shape)f), System.Math.Sign(amount) * 1e-3, mitred).TryGetValue(out var hair) || hair.Faces().Count == 0)
+            {
+                switch (straight ? Straight(faces, amount) : null)
+                {
+                    case (Kept.Yes, var area):
+                        far = area;
+                        return null;
+                    case (Kept.Shrinks, _):
+                        return ChangesShape(taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes");
+                    case (Kept.Meets, _):
+                        return taper > 0 ? Closes("part of the profile closes")
+                            : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other");
+                    default:
+                        return CantOffset;
+                }
+            }
+
+            if (quick)
             {
                 return CantOffset;
             }
@@ -563,10 +583,234 @@ public static class FeatureDepth
 
     private static int CornersOf(System.Collections.Generic.IEnumerable<Face> faces) => faces.Sum(f => new[] { f.OuterWire() }.Concat(f.InnerWires()).Sum(Corners));
 
-    // The area of the outline offset as the taper moves its sides, for the volume the profile describes.
-    private static double OffsetArea(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper) =>
-        by <= 0 ? faces.Sum(f => f.Area)
-        : Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).Value.Faces().Sum(f => f.Area);
+    // The area of the outline offset as the taper moves its sides, for the volume the profile describes: Kerf's offset, or
+    // where it can't be made of straight sides that keep their shape, their own (Straight).
+    private static double OffsetArea(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper)
+    {
+        if (by <= 0)
+        {
+            return faces.Sum(f => f.Area);
+        }
+
+        var offset = Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection });
+        return !offset.TryGetValue(out _) && Straight(faces, taper > 0 ? -by : by) is (Kept.Yes, var area) ? area : offset.Value.Faces().Sum(f => f.Area);
+    }
+
+    // Whether straight sides offset keep the outline's shape (Straight): they do; a side shrinks to nothing (or turns
+    // inside out); or two sides that share no corner meet.
+    private enum Kept
+    {
+        Yes,
+        Shrinks,
+        Meets,
+    }
+
+    /// <summary>
+    /// A profile of straight sides offset exactly, without Kerf's offset (which can't make some: the letter X's): each loop
+    /// its corners in order, the material on its left; each corner's mitred point moves straight as the sides do, so each
+    /// side's length is linear in how far they have moved (t, outwards), and the area is A + P·t + K·t², K the sum over the
+    /// corners of the tangent of half the turn there (less than nothing where it turns away, as round a hole): the
+    /// quadratic the second guard integrates. Whether the outline keeps its shape out to t: no side shorter than nothing
+    /// at t (each linear, so t is enough), and no two sides that share no corner meeting, tried at each quarter of the way.
+    /// Null where a side isn't straight or a loop can't be read as corners.
+    /// </summary>
+    private static (Kept Kept, double Area)? Straight(System.Collections.Generic.IReadOnlyList<Face> faces, double t)
+    {
+        if (faces.Count == 0 || faces.Any(f => f.Edges().Any(e => e.GeomType != GeomType.Line)))
+        {
+            return null;
+        }
+
+        // Points in the plane, by two directions across the normal.
+        var normal = new Plane(faces[0]).ZDir.ToVector();
+        var size = System.Math.Sqrt(normal.X * normal.X + normal.Y * normal.Y + normal.Z * normal.Z);
+        var (nx, ny, nz) = (normal.X / size, normal.Y / size, normal.Z / size);
+        var (ax, ay, az) = System.Math.Abs(nz) < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
+        var (ux, uy, uz) = (ny * az - nz * ay, nz * ax - nx * az, nx * ay - ny * ax);
+        var across = System.Math.Sqrt(ux * ux + uy * uy + uz * uz);
+        (ux, uy, uz) = (ux / across, uy / across, uz / across);
+        var (vx, vy, vz) = (ny * uz - nz * uy, nz * ux - nx * uz, nx * uy - ny * ux);
+        var origin = faces[0].OuterWire().Edges()[0].PositionAt(0);
+
+        var loops = new System.Collections.Generic.List<(double X, double Y)[]>();
+        foreach (var face in faces)
+        {
+            foreach (var (wire, hole) in new[] { (face.OuterWire(), false) }.Concat(face.InnerWires().Select(w => (w, true))))
+            {
+                if (CornersOf(wire) is not { Count: >= 3 } corners)
+                {
+                    return null;
+                }
+
+                var points = corners.Select(p => (X: (p.X - origin.X) * ux + (p.Y - origin.Y) * uy + (p.Z - origin.Z) * uz,
+                                                  Y: (p.X - origin.X) * vx + (p.Y - origin.Y) * vy + (p.Z - origin.Z) * vz)).ToArray();
+                var twice = 0.0;
+                for (var k = 0; k < points.Length; k++)
+                {
+                    var (p, q) = (points[k], points[(k + 1) % points.Length]);
+                    twice += p.X * q.Y - q.X * p.Y;
+                }
+
+                // The material on the left: an outer loop anticlockwise, a hole clockwise.
+                if (hole ? twice > 0 : twice < 0)
+                {
+                    System.Array.Reverse(points);
+                }
+
+                loops.Add(points);
+            }
+        }
+
+        // Each loop's sides' ways, the tangent of half the turn at each corner, and how each corner moves.
+        var turns = 0.0;
+        var shrinks = false;
+        var moves = new System.Collections.Generic.List<(double X, double Y)[]>();
+        foreach (var points in loops)
+        {
+            var m = points.Length;
+            var ways = new (double X, double Y)[m];
+            var lengths = new double[m];
+            for (var k = 0; k < m; k++)
+            {
+                var (p, q) = (points[k], points[(k + 1) % m]);
+                lengths[k] = System.Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+                if (lengths[k] <= Tolerance)
+                {
+                    return null;
+                }
+
+                ways[k] = ((q.X - p.X) / lengths[k], (q.Y - p.Y) / lengths[k]);
+            }
+
+            var halves = new double[m];
+            var move = new (double X, double Y)[m];
+            for (var k = 0; k < m; k++)
+            {
+                var (a, b) = (ways[(k + m - 1) % m], ways[k]);
+                var dot = a.X * b.X + a.Y * b.Y;
+                if (1 + dot < 1e-9)
+                {
+                    return null; // a side doubling back on the one before: no mitre
+                }
+
+                halves[k] = (a.X * b.Y - a.Y * b.X) / (1 + dot);
+                // Outwards, the material on the left: each side's normal is its way turned a quarter clockwise.
+                move[k] = ((a.Y + b.Y) / (1 + dot), (-a.X - b.X) / (1 + dot));
+                turns += halves[k];
+            }
+
+            for (var k = 0; k < m; k++)
+            {
+                shrinks |= lengths[k] + t * (halves[k] + halves[(k + 1) % m]) <= Tolerance;
+            }
+
+            moves.Add(move);
+        }
+
+        var area = faces.Sum(f => f.Area) + faces.Sum(f => f.Edges().Sum(e => e.Length)) * t + turns * t * t;
+        if (shrinks)
+        {
+            return (Kept.Shrinks, area);
+        }
+
+        foreach (var part in new[] { 0.25, 0.5, 0.75, 1.0 })
+        {
+            var sides = new System.Collections.Generic.List<(double Ax, double Ay, double Bx, double By, int Loop, int Index, int Count)>();
+            for (var l = 0; l < loops.Count; l++)
+            {
+                var (points, move) = (loops[l], moves[l]);
+                for (var k = 0; k < points.Length; k++)
+                {
+                    var j = (k + 1) % points.Length;
+                    sides.Add((points[k].X + part * t * move[k].X, points[k].Y + part * t * move[k].Y, points[j].X + part * t * move[j].X,
+                               points[j].Y + part * t * move[j].Y, l, k, points.Length));
+                }
+            }
+
+            for (var m = 0; m < sides.Count; m++)
+            {
+                for (var n = m + 1; n < sides.Count; n++)
+                {
+                    var (a, b) = (sides[m], sides[n]);
+                    if (a.Loop == b.Loop && (System.Math.Abs(a.Index - b.Index) == 1 || System.Math.Abs(a.Index - b.Index) == a.Count - 1))
+                    {
+                        continue;
+                    }
+
+                    if (System.Math.Max(a.Ax, a.Bx) + Tolerance < System.Math.Min(b.Ax, b.Bx) || System.Math.Max(b.Ax, b.Bx) + Tolerance < System.Math.Min(a.Ax, a.Bx) ||
+                        System.Math.Max(a.Ay, a.By) + Tolerance < System.Math.Min(b.Ay, b.By) || System.Math.Max(b.Ay, b.By) + Tolerance < System.Math.Min(a.Ay, a.By))
+                    {
+                        continue;
+                    }
+
+                    if (Apart(a.Ax, a.Ay, a.Bx, a.By, b.Ax, b.Ay, b.Bx, b.By) <= Tolerance)
+                    {
+                        return (Kept.Meets, area);
+                    }
+                }
+            }
+        }
+
+        return (Kept.Yes, area);
+    }
+
+    // A loop of straight sides as its corners in order, or null where its sides don't join end to end.
+    private static System.Collections.Generic.List<Point3D>? CornersOf(Wire loop)
+    {
+        var edges = loop.OrderEdges();
+        if (edges.Count < 3)
+        {
+            return null;
+        }
+
+        static bool Same(Point3D p, Point3D q) => (p - q).Magnitude < 1e-6;
+        var (a, b) = (edges[0].PositionAt(0), edges[0].PositionAt(1));
+        var (c, d) = (edges[1].PositionAt(0), edges[1].PositionAt(1));
+        var at = Same(b, c) || Same(b, d) ? b : a;
+        var corners = new System.Collections.Generic.List<Point3D> { Same(at, b) ? a : b };
+        for (var k = 1; k < edges.Count; k++)
+        {
+            corners.Add(at);
+            var (p, q) = (edges[k].PositionAt(0), edges[k].PositionAt(1));
+            if (Same(p, at))
+            {
+                at = q;
+            }
+            else if (Same(q, at))
+            {
+                at = p;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        return Same(at, corners[0]) ? corners : null;
+    }
+
+    // How far apart two sides are in the plane: nothing where they cross.
+    private static double Apart(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy)
+    {
+        static double Side(double px, double py, double qx, double qy, double rx, double ry) => (qx - px) * (ry - py) - (qy - py) * (rx - px);
+        var (d1, d2) = (Side(ax, ay, bx, by, cx, cy), Side(ax, ay, bx, by, dx, dy));
+        var (d3, d4) = (Side(cx, cy, dx, dy, ax, ay), Side(cx, cy, dx, dy, bx, by));
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
+        {
+            return 0;
+        }
+
+        static double ToSide(double px, double py, double qx, double qy, double rx, double ry)
+        {
+            var (wx, wy) = (qx - px, qy - py);
+            var along = System.Math.Clamp(((rx - px) * wx + (ry - py) * wy) / (wx * wx + wy * wy), 0, 1);
+            var (ex, ey) = (px + along * wx - rx, py + along * wy - ry);
+            return System.Math.Sqrt(ex * ex + ey * ey);
+        }
+
+        return System.Math.Min(System.Math.Min(ToSide(ax, ay, bx, by, cx, cy), ToSide(ax, ay, bx, by, dx, dy)),
+                               System.Math.Min(ToSide(cx, cy, dx, dy, ax, ay), ToSide(cx, cy, dx, dy, bx, by)));
+    }
 
     // The same where the offset may not be made (a free-form outline part way along): NaN where it can't.
     private static double OffsetAreaOrNot(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper)

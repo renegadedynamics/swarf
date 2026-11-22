@@ -2584,7 +2584,17 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
   questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
   update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
-  once dismissed.
+  once dismissed. *Added* (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **the outcome of an
+  action just taken is shown at once too**, where the maker must see it while it is news: an export's Cancel while it
+  runs (its progress, body by body, taking its own place), and what it wrote, with its warnings, or why it wasn't
+  written (shape and C# exports alike). What it displaces waits at the front, as for a question, and comes back when it
+  is dismissed. Never over a question, though, which keeps its place (the question being answered is never hidden, and
+  Esc answers one about the document Cancel from anywhere, as before), the outcome then the next shown. One banner at a
+  time, so its keys are only ever the shown message's (C15, C26), and nothing moves the focus. The same for why a
+  command can't be done now, said when a key, the palette or a menu asks for it (`MainView.Say`): shown at once before
+  an error waiting, waiting first behind a question. Before, behind an error
+  waiting to be dismissed, an export's Cancel, its message and its warnings about what had just been written to disk
+  all queued unseen.
 - **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
   (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
   owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
@@ -2977,7 +2987,18 @@ the choices are there for those who want them.
   millimetres, layer `outline`) holds ellipses and splines exactly; SVG (millimetres, a view box that fits, hairline
   strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
   **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
-  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. A sketch's ellipses and
+  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. **A sketch is written as its
+  curves, as drawn, not as its faces** (*added* 22 November 2026, *proposed*): a sketch's faces are the regions of its
+  curves, so where they cross (a pattern's copies overlapping, said by `swarf.sketch-curves-cross`; a line drawn
+  across) Kerf splits each curve at every crossing; the pieces of one circle, arc or straight line that meet where more
+  than two ends meet are joined again into the curve (each copy whole), and a piece lying along another (the edge
+  between the two faces a line drawn across parts, where the line is too) is written once (`Outlines.Whole`). A sketch
+  whose curves don't cross is written exactly as before; an ellipse's or a spline's pieces are left as split. So a
+  cutter cuts what was drawn, and a round trip reads back the same curves: a rim and six overlapping holes is seven
+  circles in the file and, imported again, the same 25 faces of the same area (before, the pieces were joined into
+  loops never drawn, and six overlapping circles alone came back as nothing). A file's reader keeps the faces a cutter
+  reads (even-odd), where the sketch keeps every region, so where a region lies inside none of the curves (the middle
+  of a ring of overlapping circles) the two still differ, and the sketch's warning says its curves cross. A sketch's ellipses and
   splines (draft 20) come through it: an ELLIPSE and a SPLINE in DXF, read back with the ellipse's area π·a·b; points
   within the tolerance in SVG, said, with length and area within the tolerance of the sketch's own (the two kept forms).
   Construction geometry, the helper lines the Ellipse and Spline tools add (`ID_major_axis`, `ID_minor_axis`,
@@ -3098,9 +3119,19 @@ node after the selected one, named after the file, one undo step. Every head imp
   Kerf, a drawing's outlines are put in a grid and their crossings counted as they are found, the counting itself
   bounded (40 million comparisons) and stopped when asked: at most 3,000 crossings in one shape's regions, 6,000 in all
   the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most
-  2,000 shapes united in one piece, 4,000 in the drawing (*changed by the third review*, which found the count of
-  shapes refusing ordinary files: the bound is on a piece's size and the work, and a piece is united in pairs, then
-  pairs of those, so each union stays small). Past any of them it is refused in words with the count
+  shapes united only as far as their uniting is estimated to take about two and a half seconds (*changed by the third
+  review*, which found the count of shapes refusing ordinary files: the bound is on a piece's size and the work, and a
+  piece is united in pairs, then pairs of those, so each union stays small; *changed again*, 22 November 2026,
+  *proposed*: it was 2,000 shapes in one piece and 4,000 in the drawing, and two chains of 2,000 overlapping circles
+  took 7.5 s or more; **the bound is now the work, not the count**, each shape's cost estimated from its pieces, by
+  weights measured and fixed as constants (`DrawingSketch.UnitingLine` and the rest: a line along X or Y 0.12 ms, one at
+  a slant 0.5, a circle or arc 1.9, any other curve 2.2), every piece's together at most 2.5 s (`MaxUnitingCost`).
+  Measured, warm: QR codes as separate squares, version 1 0.3 s, version 10 (57 × 57) 1.5 s, version 15 (77 × 77) 1.7
+  s, all coming in; a chain of 1,000 circles 2.2 s and chains of 1,000 and 200 2.4 s, coming in; 2,000 circles in one
+  piece refused in a tenth of a second, with nothing handed to Kerf; the refusal says the count and that it is too
+  much to unite in good time). Outlines with no fill that cross one another
+  past the 3,000 are said as the drawing's outlines crossing that often, more than Swarf cuts apart, with what to do
+  (unite or fill them where they were made, or take What is filled), not as one shape's curves. Past any of them it is refused in words with the count
   (`swarf.import-drawing-too-tangled`), before anything is built, in milliseconds; a mesh's crossing check is bounded the
   same way (a fan of 20,000 triangles round one corner is checked in a fraction of a second, or said unchecked).
   Measured (Release, this machine), each refused or made in under a second, and each stopped within 10 ms of being
@@ -4743,7 +4774,17 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   nothing to integrate, and the taper Kerf built is accepted with `swarf.taper-unchecked`, saying the profile can't be
   offset so there is nothing to compare its volume with, where before it was accepted saying nothing (the letters X and
   x of Liberation Sans, lines only, tapered 1° over 1 mm: Kerf drafts them, and its planar offset of them fails); the
-  same where a lofted profile can be offset at the far end but not part of the way along. *Changed* (ellipses and
+  same where a lofted profile can be offset at the far end but not part of the way along. *Changed again*
+  (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **a profile of straight sides is offset by
+  Swarf itself** where Kerf can't offset it even a hair (`FeatureDepth.Straight`): each corner's mitred point moves
+  straight, so each side's length is linear in how far the sides have moved (none may reach nothing) and the area is
+  A + P·d + K·d², K the sum of the tangent of half the turn at each corner (less than nothing where it turns away);
+  no two sides that share no corner may meet, tried at each quarter of the way. So the first rule and the second guard
+  both apply, and the advice too: the letters X and x tapered 0.5°, 1° or 3° over 1 mm are checked and accepted with
+  nothing to warn of (X at 1°: 12.773235261700963 mm³ by the formula, Kerf's 12.773235261700968), and the X at 30°
+  over 1 mm is refused as part of the profile closing 0.58 mm along, advising 18.63°, where it was refused as Kerf
+  couldn't build it with nothing to advise. `swarf.taper-unchecked` stays only where neither Kerf's offset nor this
+  can be made. *Changed* (ellipses and
   splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
   past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
@@ -4851,8 +4892,12 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   nearest the solid copied** (its box's middle projected onto the path), so the start is continuous in where the solid
   is (a corner start swung the copies 40 mm round a plate for a 0.02 mm move), the first copy is the solid where it
   stands, and a pin on an edge has its copies on the edge; it runs anticlockwise seen from its normal pointed by D10's
-  rule (`AlongAPath.Started`). A near tie (within a micron: the solid at a loop's middle, or as near an open run's two
-  ends) warns, `swarf.path-start-unclear`, naming both places. **Run the other way** (`reverse`, tucked, off) runs a loop
+  rule (`AlongAPath.Started`). A near tie warns, `swarf.path-start-unclear`, naming both places and their distances,
+  and saying what settles it (move the solid nearer the place to start; Run the other way turns a loop's run, not its
+  start), in the app and the exported code alike: near meaning the two nearest places' distances differ by less than a
+  hundredth of the path's length, unless the farther is half as far again as the nearer (a solid plainly nearer one
+  place), and never by less than a micron (*proposed*, 22 November 2026: it reached only a micron, so a solid 0.5 mm off
+  a 40 by 20 plate's middle line said nothing, and moved across swung every copy round). **Run the other way** (`reverse`, tucked, off) runs a loop
   clockwise and an open path from its other end. For an open path no continuous rule both covers the whole path, as The
   whole path promises, and starts at the solid; so its start stays an end, and its tie is loud. Three or more ends at one point is a branch, refused naming it.
   **As many as fit round a loop** leaves every gap, the last back to the first too, at least the spacing (the floor,

@@ -264,4 +264,73 @@ public sealed class ImportOverlapTests
         Assert.Equal(0, counts.KerfCalls);
         Assert.InRange(counts.Comparisons, 1, DrawingSketch.MaxWork);
     }
+
+    [Fact]
+    public void A_grille_of_outlines_crossing_too_often_is_said_as_the_drawings_outlines_not_one_shape()
+    {
+        // 20 tall and 20 wide thin rectangles, drawn as outlines with no fill: 40 shapes, whose outlines cross one another
+        // far more often than Swarf cuts them apart at. It said "a shape whose curves cross 3,042 times".
+        var tall = Enumerable.Range(0, 20).Select(i => $"<rect x=\"{N(5 + (i * 4.5))}\" y=\"5\" width=\"1\" height=\"90\" fill=\"none\" stroke=\"black\"/>");
+        var wide = Enumerable.Range(0, 20).Select(j => $"<rect x=\"5\" y=\"{N(5 + (j * 4.5))}\" width=\"90\" height=\"1\" fill=\"none\" stroke=\"black\"/>");
+        var (value, counts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(tall.Concat(wide)))), Token));
+        var refused = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("swarf.import-drawing-too-tangled", refused.Code);
+        Assert.StartsWith("t's outlines cross one another ", refused.Message, StringComparison.Ordinal);
+        Assert.EndsWith($" times or more, more than the {DrawingSketch.MaxRegionCrossings:N0} Swarf cuts them apart at in good time to make their faces.",
+                        refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("a shape", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Unite the outlines", refused.Try, StringComparison.Ordinal);
+        Assert.Equal(0, counts.KerfCalls);
+    }
+
+    // Chains of circles of radius 1, each overlapping its neighbours, one row a chain.
+    private static string Chains(params int[] lengths) =>
+        string.Concat(lengths.SelectMany((n, c) => Enumerable.Range(0, n).Select(i => $"<circle cx=\"{N(5 + (i * 1.8))}\" cy=\"{N(10 + (c * 10))}\" r=\"1\"/>")));
+
+    // A QR-like grid of side n, its modules separate unit squares, about three in five dark, nearly all of them touching
+    // in one piece (the 986 squares above are this pattern's first 986).
+    private static List<(int I, int J)> Grid(int n) =>
+        [.. Enumerable.Range(0, n * n).Select(k => (I: k / n, J: k % n)).Where(c => ((c.I * 7) + (c.J * 13) + (c.I * c.J)) % 5 < 3)];
+
+    [Theory]
+    [InlineData(57)]
+    [InlineData(77)]
+    public void A_QR_code_of_thousands_of_squares_comes_in_as_its_uniting_is_cheap(int side)
+    {
+        // Version 10 (57 x 57) and version 15 (77 x 77): what bounds uniting is its cost, estimated from each shape's pieces,
+        // and a square of four lines along X and Y is cheap (a 57 x 57 code was refused when the count of shapes was
+        // bounded at 1,000). Each square's wire and face made, and a union for each but the first of each piece; the area
+        // every square's.
+        var cells = Grid(side);
+        var (value, counts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(cells.Select(c => $"<rect x=\"{c.I}\" y=\"{c.J}\" width=\"1\" height=\"1\"/>")))), Token));
+        var sketch = Assert.IsType<SketchValue>(value);
+        Assert.Equal(cells.Count, sketch.Sketch.Area, 6);
+        Assert.InRange(counts.KerfCalls, 2 * cells.Count, 3 * cells.Count);
+    }
+
+    [Fact]
+    public void Uniting_is_bounded_by_its_cost_and_what_passes_is_refused_before_Kerf_is_called()
+    {
+        // A chain of 1,000 circles comes in (about two seconds): each circle's wire and face, a union for each but the first.
+        var (chain, counts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(Chains(1_000), size: 2_000)), Token));
+        Assert.Single(Assert.IsType<SketchValue>(chain).Sketch.Faces());
+        Assert.Equal((3 * 1_000) - 1, counts.KerfCalls);
+
+        // Chains of 1,000 and 200 (about two and a half seconds) come in too.
+        var (two, both) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(Chains(1_000, 200), size: 2_000)), Token));
+        Assert.Equal(2, Assert.IsType<SketchValue>(two).Sketch.Faces().Count);
+        Assert.Equal((3 * 1_200) - 2, both.KerfCalls);
+
+        // 2,000 circles in one piece, and chains of 1,000 and 400, pass what takes about two and a half seconds: refused,
+        // saying how many, before anything is handed to Kerf.
+        foreach (var (lengths, said) in new[] { (new[] { 2_000 }, "has 2,000 filled shapes that overlap or touch one another in one piece, too many"),
+                                               ([1_000, 400], "has 1,400 filled shapes overlapping or touching others, too many") })
+        {
+            var (more, refused) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(Chains(lengths), size: 2_000)), Token));
+            var error = Assert.IsType<ErrorValue>(more);
+            Assert.Equal("swarf.import-drawing-too-many-overlapping", error.Code);
+            Assert.Contains(said, error.Message, StringComparison.Ordinal);
+            Assert.Equal(0, refused.KerfCalls);
+        }
+    }
 }
