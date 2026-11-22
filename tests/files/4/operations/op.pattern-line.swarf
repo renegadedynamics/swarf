@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 22,
+  "draft": 24,
   "settings": {
     "units": {
       "length": "mm"
@@ -46,25 +46,15 @@
         "shape": {
           "node": "canfaj4gbe"
         },
-        "step": {
-          "call": "value.vector",
-          "arguments": {
-            "x": {
-              "number": 10,
-              "unit": "mm"
-            },
-            "y": {
-              "number": 0,
-              "unit": "mm"
-            },
-            "z": {
-              "number": 0,
-              "unit": "mm"
-            }
-          }
-        },
         "count": {
           "number": 3
+        },
+        "direction": {
+          "axis": "X"
+        },
+        "spacing": {
+          "number": 10,
+          "unit": "mm"
         },
         "result": {
           "choice": "join"

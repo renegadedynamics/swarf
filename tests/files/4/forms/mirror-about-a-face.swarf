@@ -1,0 +1,120 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "az9ujq7v25",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "k9427ju63w",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "az9ujq7v25"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 5,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "b5nc6qvzra",
+      "operation": "op.mirror",
+      "arguments": {
+        "shape": {
+          "node": "k9427ju63w"
+        },
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "k9427ju63w"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "X"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [5, 0, 4], "size": [10, 20, 8], "mean": [5, 0, 4]},
+            "elements": [
+              {"type": "plane", "at": [10, 0, 4], "size": [0, 20, 8], "measure": 160, "facing": [[1, 0, 0]]}
+            ],
+            "frame": {
+              "x": [
+                0,
+                1,
+                0
+              ],
+              "normal": [
+                1,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "k9427ju63w"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,100 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "syr6tdr8eq",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "byh6dwxr86",
+              "name": "c",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "7h6geekjgf",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "byh6dwxr86"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a62wf9j9xs",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "d3kmsz8wzx",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "a62wf9j9xs"
+        },
+        "path": {
+          "node": "syr6tdr8eq"
+        },
+        "spacing-is": {
+          "choice": "between"
+        },
+        "count": {
+          "number": 11
+        },
+        "spacing": {
+          "number": 6.3,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

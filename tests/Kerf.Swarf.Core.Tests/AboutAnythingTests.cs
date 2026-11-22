@@ -320,6 +320,31 @@ public sealed class AboutAnythingTests
         Assert.Contains(cut.Warnings, w => w.Code == BuiltIn.CutMissed);
     }
 
+    [Fact]
+    public async Task A_fillet_picked_on_the_last_copy_warns_when_the_count_drops_and_made_by_names_the_copies()
+    {
+        // Pins 10 apart along a 40 mm line, the last copy's top edges rounded (picked as the top edges furthest along X):
+        // five pins, the fifth at x = 40. Four, and the rule picks the fourth, at 30: the selection the maker made has
+        // moved, and the fillet says so (D6), never quietly rounding another pin.
+        var path = Sketch("line a (0, 0) (40, 0)\nfix a");
+        var pin = Node("op.move", ("shape", Box(2, 2, 2) is var b ? Ref(b) : Up), ("by", Vector(0, 0, 1)));
+        var row = Node("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Plain(5)), ("spacing-is", Choice("between")), ("spacing", Mm(10)));
+        var fillet = Node("op.fillet", ("edges", Select("select.edges", Ref(row), ".GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(0.2)));
+        var graph = await Filled(Linked(path, b, pin, row, fillet));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(results[fillet.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+
+        var fewer = graph.Replace(graph[row.Id].WithArgument("count", Plain(4)));
+        results = await new Evaluator().Evaluate(fewer, TestContext.Current.CancellationToken);
+        Assert.Contains(results[fillet.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+
+        // What the pattern made, as every pattern's: the copies it brought in, not the solid it was given (Kerf's record of
+        // the join), so a made-by step names four pins' faces of the five, 24.
+        var made = Node("select.faces", ("select", new Selector(Selection.Selects.Faces, Ref(row), Selection.SelectorSteps.Of([new Selection.MadeByStep(Ref(row))]), null)));
+        var faces = (await new Evaluator().Evaluate(Linked(path, b, pin, row, made), TestContext.Current.CancellationToken))[made.Id];
+        Assert.Equal(24, Assert.IsType<FacesValue>(faces).Count);
+    }
+
     // The graph's last result, and its exported C# compiled and run: the same solid.
     private static async Task Same(params Node[] nodes)
     {
