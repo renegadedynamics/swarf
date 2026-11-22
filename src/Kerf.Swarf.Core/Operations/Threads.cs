@@ -193,7 +193,7 @@ public static class Threads
             return new Refused("swarf.thread-allowance",
                 $"An Allowance of {F(allowance)} mm takes {size}'s whole thread away: the thread is {F(depth / 2)} mm deep, so its major and minor diameters " +
                 $"differ by {F(depth)} mm, and an allowance that large leaves a screw nothing to bite on.",
-                $"Make the Allowance less than {F(depth / 2)} mm: 0.2 mm suits most printers.");
+                Fits(depth));
         }
 
         if (!inside && minor - allowance <= 0)
@@ -204,6 +204,15 @@ public static class Threads
         return null;
     }
 
+    // What Allowance to give a thread whose major and minor diameters differ by `depth`: less than that is cut (the sweep
+    // of the table built every allowance up to 95% of it), and half of it or less is cut without the warning that too
+    // little engages; 0.2 mm, which suits most printers, is offered only where it is so.
+    private static string Fits(double depth) =>
+        depth / 2 >= 0.2
+            ? $"Make the Allowance less than {F(depth)} mm; 0.2 mm, which suits most printers, fits this thread."
+            : $"Make the Allowance less than {F(depth)} mm, and {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less for a thread that holds: a pitch this " +
+              "fine leaves little to engage, so 0.2 mm is too much here, and a heat-set insert or a coarser thread holds better.";
+
     /// <summary>The warning of an allowance that leaves less than half the thread's depth to engage, or null.</summary>
     public static Finding? Shallow(string size, double major, double pitch, double allowance)
     {
@@ -211,7 +220,7 @@ public static class Threads
         return allowance > depth / 2
             ? new Finding("swarf.thread-shallow",
                 $"An Allowance of {F(allowance)} mm leaves less than half of {size}'s thread to engage: the thread's major and minor diameters differ by {F(depth)} mm.",
-                $"For a thread that holds, make the Allowance {F(depth / 2)} mm or less; for a small screw in a print, a heat-set insert holds better.")
+                $"For a thread that holds, make the Allowance {F(System.Math.Floor(depth / 2 * 100) / 100)} mm or less; for a small screw in a print, a heat-set insert holds better.")
             : null;
     }
 
@@ -382,31 +391,45 @@ public static class Threads
     }
 
     /// <summary>
-    /// Whether the part leaves at least <see cref="LeastWall"/> round each threaded hole: points at the major radius and
-    /// the least wall, at 16 angles, at three heights along the thread, each in the part. The holes where one isn't.
-    /// What it can't see: a gap narrower than the 22.5° between two probes, or between the three heights.
+    /// Whether the part leaves at least <see cref="LeastWall"/> round each threaded hole, exactly: the least distance from
+    /// the hole's axis, along the thread, to each face of the part the axis doesn't pass through (the face it starts on
+    /// and those it leaves by, a blind hole deeper than its part's included, are the hole's own ends, not its wall), against
+    /// the thread's major radius and the least wall. Faces whose box is further off than that are passed over without
+    /// measuring. The holes where a face is nearer. What it can't see: a face the axis passes through that also curves back
+    /// near the thread (the inside of a tube drilled across).
     /// </summary>
     public static System.Collections.Generic.List<int> ThinWalls(Part target, System.Collections.Generic.IReadOnlyList<Location> at, double majorRadius,
                                                                 System.Collections.Generic.IReadOnlyList<(double From, double To)> spans)
     {
         var thin = new System.Collections.Generic.List<int>();
+        var far = target.Shape.Bounds().Diagonal + 1;
+        var reach = majorRadius + LeastWall;
         for (var n = 0; n < at.Count; n++)
         {
             var frame = new Plane(at[n]);
             var (from, to) = spans[n];
-            var found = false;
-            for (var d = 0; d < 3 && !found; d++)
+            if (to - from < 1e-6)
             {
-                var z = from + (to - from) * (d + 0.5) / 3;
-                for (var k = 0; k < 16 && !found; k++)
-                {
-                    found = !target.IsInside(At(frame, majorRadius + LeastWall, 2 * System.Math.PI * k / 16, z));
-                }
+                continue;
             }
 
-            if (found)
+            var along = (Shape)Edge.MakeLine(At(frame, 0, 0, from), At(frame, 0, 0, to));
+            var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
+            var box = along.Bounds();
+            foreach (var face in target.Faces())
             {
-                thin.Add(n + 1);
+                var b = ((Shape)face).Bounds();
+                if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
+                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || ((Shape)face).DistanceTo(line) < 1e-6)
+                {
+                    continue;
+                }
+
+                if (((Shape)face).DistanceTo(along) < reach - 1e-9)
+                {
+                    thin.Add(n + 1);
+                    break;
+                }
             }
         }
 
@@ -609,7 +632,11 @@ public static class Threads
         {
             throw new Refused("swarf.thread-face",
                 $"The face is {F(2 * radius)} mm across, and {size}'s thread wants a cylinder of about {F(major)} mm: " +
-                (radius < rMinor + pitch / 8 ? "it is narrower than the thread's root." : "the thread would cut it down by more than a pitch."),
+                (radius < rMinor + pitch / 8
+                    ? $"it is narrower than the thread's root, {F(2 * rMinor)} mm across with its allowance, and a quarter of its pitch, {F(pitch / 4)} mm, " +
+                      $"the least that leaves the thread a crest ({F(2 * rMinor + pitch / 4)} mm)."
+                    : $"wider than its major diameter with its allowance, {F(2 * rMajor)} mm, by more than two pitches, so the thread would cut it down by " +
+                      $"more than a pitch all round."),
                 $"Make the cylinder {F(major)} mm across (its Diameter), or choose the thread of its size.");
         }
 

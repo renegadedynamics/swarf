@@ -143,6 +143,55 @@ public sealed class ThreadedHoleTests
     }
 
     [Fact]
+    public async Task A_narrow_slot_beside_a_thread_is_its_thin_wall_however_narrow()
+    {
+        // A slot 0.4 mm wide, its end 0.4 mm from an M5 thread's major radius (2.6): between two of 16 probes, it was missed.
+        var plate = Box(40, 20, 5);
+        var slot = Node("part.box", ("length", Mm(5)), ("width", Mm(0.4)), ("height", Mm(10)), ("align", Choice("centre")));
+        var placed = Node("op.move", ("shape", Ref(slot)), ("by", Vector(3 + 2.5, 0, 0)));
+        var slotted = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(placed)));
+        var tapped = Node("op.hole", ("at", Vector(0, 0, 2.5)), ("target", Ref(slotted)), ("kind", Choice("threaded")), ("thread", Choice("M5")));
+        var warned = Assert.IsType<PartValue>(await Last(Tabled(Linked(plate, slot, placed, slotted, tapped))));
+        Assert.Contains(warned.Warnings, w => w.Code == "swarf.thread-wall");
+    }
+
+    [Fact]
+    public async Task A_blind_thread_deeper_than_its_part_isnt_said_to_have_a_thin_wall()
+    {
+        // An M5 hole 9 deep in a 6 mm plate, the plate 40 × 20: the wall is 7 mm, and the hole simply goes through, as a
+        // plain Hole deeper than its part does, saying nothing.
+        var warned = Assert.IsType<PartValue>(await Last(Drilled(6, "point a (0, 0)\nfix a", ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(9)))));
+        Assert.DoesNotContain(warned.Warnings, w => w.Code == "swarf.thread-wall");
+    }
+
+    [Fact]
+    public async Task A_bolts_face_too_narrow_says_the_rule_with_its_figures()
+    {
+        // M10 with 0.2: root 8.376202 − 0.2 = 8.1762, and a quarter of the 1.5 pitch, 0.375: 8.5512 at least.
+        var plate = Box(30, 30, 10);
+        var rod = Node("part.cylinder", ("diameter", Mm(8.5)), ("height", Mm(20)));
+        var face = Select("select.faces", Ref(rod), ".Where(GeomType.Cylinder)");
+        var error = Assert.IsType<ErrorValue>(await Last(Tabled(Linked(plate, rod, Node("op.thread", ("face", face), ("thread", Choice("M10")))))));
+        Assert.Equal("swarf.thread-face", error.Code);
+        Assert.Contains("8.1762 mm across with its allowance, and a quarter of its pitch, 0.375 mm", error.Message);
+        Assert.Contains("(8.5512 mm)", error.Message);
+    }
+
+    [Fact]
+    public async Task An_allowance_near_a_fine_pitchs_limit_is_cut_and_the_advice_is_true()
+    {
+        // M3×0.35: major and minor differ by 1.082532 × 0.35 = 0.3789. At 0.36 it is cut (and warned shallow); at 0.38 refused,
+        // with the true limit, and 0.2 not offered, as it is more than half.
+        var cut = Assert.IsType<PartValue>(await Last(Drilled(5, "point a (0, 0)\nfix a", ("thread", Choice("M3x0.35")), ("allowance", Mm(0.36)))));
+        Assert.Contains(cut.Warnings, w => w.Code == "swarf.thread-shallow");
+        var refused = Assert.IsType<ErrorValue>(await Last(Drilled(5, "point a (0, 0)\nfix a", ("thread", Choice("M3x0.35")), ("allowance", Mm(0.38)))));
+        Assert.Equal("swarf.thread-allowance", refused.Code);
+        Assert.Contains("less than 0.3789 mm", refused.Try);
+        Assert.Contains("0.18 mm or less", refused.Try);
+        Assert.Contains("0.2 mm is too much here", refused.Try);
+    }
+
+    [Fact]
     public async Task A_custom_thread_is_cut_from_the_figures_typed()
     {
         var custom = PartOf(await Last(Drilled(5, TwoPoints, ("thread", Choice("custom")), ("major", Mm(5)), ("pitch", Mm(0.8)), ("lead-in", new Literal(new BooleanValue(false))))));
