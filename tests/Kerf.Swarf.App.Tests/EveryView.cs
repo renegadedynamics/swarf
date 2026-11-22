@@ -113,6 +113,30 @@ internal static class EveryView
             Look($"a Chamfer, {kind}");
         }
 
+        // Patterns about the model (22 November 2026): a Pattern along a path with each Spacing is, and a line pattern
+        // whose Direction is a face, its More options open.
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.pattern-path"));
+        var along = view.Store.State.Selected!.Value;
+        foreach (var spread in new[] { "whole", "between", "fit" })
+        {
+            view.Store.Dispatch(s => Commands.SetArgument(s, along, "spacing-is", new Literal(new Core.Values.ChoiceValue(spread)), view.Store.Registry));
+            await Settle();
+            Look($"a Pattern along a path, {spread}");
+        }
+
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.pattern-line"));
+        var row = view.Store.State.Selected!.Value;
+        view.Store.Dispatch(s => Commands.SetArgument(s, row, "direction",
+            Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(chamfer)), view.Store.Registry));
+        await Settle();
+        if (view.GetVisualDescendants().OfType<Expander>().FirstOrDefault(e => e.Name == "MoreOptions") is { } options)
+        {
+            options.IsExpanded = true;
+            await Settle();
+        }
+
+        Look("a Pattern in a line along a face's normal, More options open");
+
         // Sketch mode, with each tool.
         var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "sketch.swarf"));

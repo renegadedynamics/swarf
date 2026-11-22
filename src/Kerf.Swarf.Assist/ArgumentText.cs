@@ -380,7 +380,7 @@ public static partial class ArgumentText
             return p.SketchAxesOf is not null
                 ? new Given(own)
                 : throw new AssistException($"{p.DisplayName} can't be {own.Text}: only an axis of an operation that takes a sketch (op.revolve's axis) can be " +
-                                            "one of a sketch's own. Give X, Y or Z, an axis node, an edge or a round face.");
+                                            "one of a sketch's own. Give X, Y or Z, an axis node, an edge, or a round or flat face.");
         }
 
         if (!plane && Through().Match(text) is { Success: true } through)
@@ -393,7 +393,7 @@ public static partial class ArgumentText
         {
             if (!plane)
             {
-                throw new AssistException($"{p.DisplayName} takes an axis (X, Y or Z, @name, or a selector of one edge or one round face); an axis isn't moved " +
+                throw new AssistException($"{p.DisplayName} takes an axis (X, Y or Z, @name, or a selector of one edge or one face, round or flat); an axis isn't moved " +
                                           "along a normal: for one through a point, add axis.through.");
             }
 
@@ -456,7 +456,7 @@ public static partial class ArgumentText
             ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or one flat face " +
               $"(faces(@plate: .GroupBy(Axis.Z).Last())); not \"{text}\"."
             : $"{p.DisplayName} takes an axis: {(p.SketchAxesOf is null ? "" : "sketch vertical or sketch horizontal (the sketch's own, which follow it), ")}" +
-              $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), or one round face (faces(@bore: .Where(GeomType.Cylinder))); not \"{text}\".");
+              $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), one round face (faces(@bore: .Where(GeomType.Cylinder))), or one flat face, its normal; not \"{text}\".");
     }
 
     // "sketch vertical" or "sketch horizontal", as the tools write them, or as the inspector says them ("the sketch's

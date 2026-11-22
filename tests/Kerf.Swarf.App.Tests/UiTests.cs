@@ -440,7 +440,7 @@ public sealed class UiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.pattern-line"));
         view.Store.Dispatch(s =>
         {
-            var pattern = s.Graph.Nodes[1].WithArgument("step", Core.Operations.Literals.Vector(100, 0, 0));
+            var pattern = s.Graph.Nodes[1].WithArgument("spacing", new Core.Graphs.Literal(new Core.Values.NumberValue(100, Core.Values.Dimension.Length)));
             return Commands.Edit(s, s.Graph.Replace(pattern));
         });
         await Settle(view);

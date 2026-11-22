@@ -202,6 +202,19 @@ public sealed class PicksPanel : UserControl
                 actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
             }
 
+            if (picks.OneFlatFace)
+            {
+                // The solid mirrored about its own face, joined to it: half a part made whole about its flat side.
+                actions.Children.Add(Action("Mirror about it", "split", () =>
+                    _store.Dispatch(st => Commands.MirrorAbout(st, registry, chosen, Selected(), picks.Source))));
+            }
+
+            if (picks.Numbers.Length == 2 && picks.Part is not Sketch)
+            {
+                // Two faces, the plane midway between them: what a part is made symmetric about.
+                actions.Children.Add(Action("Plane between them", "layers-2", () => Add("plane.between")));
+            }
+
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).

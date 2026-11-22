@@ -58,6 +58,7 @@ public static class PaletteSynonyms
         ["op.mirror"] = ["flip", "reflect", "symmetry", "mirror image"],
         ["op.pattern-line"] = ["array", "linear array", "linear pattern", "rectangular pattern", "repeat", "copy", "duplicate", "grid", "row"],
         ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
+        ["op.pattern-path"] = ["array", "curve pattern", "path pattern", "curve driven pattern", "along a curve", "repeat", "copy", "duplicate"],
 
         // ----- Curves
         ["curve.helix"] = ["spiral", "coil", "spring", "corkscrew"],
@@ -78,6 +79,10 @@ public static class PaletteSynonyms
         ["axis.of-edge"] = ["datum axis", "construction axis", "edge axis", "line"],
         ["axis.of-face"] = ["datum axis", "hole axis", "cylinder axis", "centre line", "center line"],
         ["axis.through"] = ["datum axis", "axis through point", "pivot", "hinge"],
+        ["plane.between"] = ["mid plane", "midplane", "middle plane", "symmetry plane", "datum plane", "centre plane", "center plane"],
+        ["plane.of-sketch"] = ["sketch plane", "datum plane", "work plane"],
+        ["axis.along"] = ["datum axis", "construction axis", "direction", "vector axis", "diagonal"],
+        ["axis.of-sketch"] = ["datum axis", "sketch axis", "centre line", "center line"],
         ["Rectangle"] = ["square", "rect"],
         ["Circle"] = ["disc", "disk"],
         ["Polygon"] = ["hexagon", "hex", "triangle", "octagon", "pentagon", "nut"],

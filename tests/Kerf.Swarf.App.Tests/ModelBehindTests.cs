@@ -337,14 +337,14 @@ public sealed class ModelBehindTests
     public async Task A_patterns_step_reversed_keeps_the_original_hidden_and_shows_a_copy_that_went_saying_so()
     {
         var peg = Box("peg", 5);
-        var row = N("op.pattern-line", ("shape", Ref(peg)), ("step", Literals.Vector(20, 0, 0)), ("count", new Literal(new NumberValue(3, Dimension.None)))).WithName("row");
+        var row = N("op.pattern-line", ("shape", Ref(peg)), ("spacing", new Literal(new NumberValue(20, Dimension.Length))), ("count", new Literal(new NumberValue(3, Dimension.None)))).WithName("row");
         var s = await Evaluated(Graph.Of(peg, row), row.Id);
         var bodies = Bodies.Of(s, Shown.For(s));
         Assert.Equal(3, bodies.Bodies.Count);
         s = Bodies.Show(s, At(bodies, 0), shown: false); // the peg itself
         s = Bodies.Show(s, At(Bodies.Of(s, Shown.For(s)), 20), shown: false); // the first copy
 
-        var reversed = row with { Arguments = Node.Args(("shape", Ref(peg)), ("step", Literals.Vector(-20, 0, 0)), ("count", new Literal(new NumberValue(3, Dimension.None)))) };
+        var reversed = row with { Arguments = Node.Args(("shape", Ref(peg)), ("spacing", new Literal(new NumberValue(-20, Dimension.Length))), ("count", new Literal(new NumberValue(3, Dimension.None)))) };
         s = await Again(s with { Graph = s.Graph.Replace(reversed) });
         var after = Bodies.Of(s, Shown.For(s));
         Assert.True(At(after, 0).Hidden); // the peg is where it was: known again

@@ -124,7 +124,7 @@ public sealed class PaletteSearchTests
         var found = Find("round").Found;
         Assert.Equal(
             [("Round corners", PaletteTier.TitleStart), ("Rounded rectangle", PaletteTier.TitleStart), ("Fillet", PaletteTier.ExactSynonym),
-             ("Pattern round a circle", PaletteTier.Title), ("Axis of a round face", PaletteTier.Title)],
+             ("Pattern round a circle", PaletteTier.Title), ("Sketch: Rounded rectangle", PaletteTier.Title)],
             found.Take(5).Select(f => (f.Item.Title, f.Tier)));
         Assert.Equal("matches ‘round’", found[2].Hint);
     }
@@ -170,7 +170,7 @@ public sealed class PaletteSearchTests
 
         // Equal matches keep the catalogue's order: a line before a circle. "merge" finds Join alone, Union all and Sketch union
         // having gone into it (D12), by its own word and by theirs.
-        Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Pattern in a line", "Pattern round a circle", "Pattern along a path"], Find("array").Found.Select(f => f.Item.Title));
         Assert.Equal(["Join"], Find("merge").Found.Select(f => f.Item.Title));
 
         // A whole synonym before the start of one ("merge sketches"), as above, and before a description: Rotate

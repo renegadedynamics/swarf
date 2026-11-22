@@ -36,7 +36,7 @@ public static class Explain
         ["op.loft"] = "loft", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
-        ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern",
+        ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern", ["op.pattern-path"] = "pattern",
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
@@ -105,7 +105,7 @@ public static class Explain
     private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)> Say);
 
     private static readonly string[] Booleans = ["op.join", "op.cut", "op.intersect", "op.split", "op.hole",
-                                                 "op.mirror", "op.pattern-line", "op.pattern-circle", "op.extrude",
+                                                 "op.mirror", "op.pattern-line", "op.pattern-circle", "op.pattern-path", "op.extrude",
                                                  "op.revolve", "op.loft", "op.sweep", "op.thicken"];
 
     private static readonly string[] Faceless = ["op.extrude", "op.revolve", "op.sweep", "op.thicken", "op.loft"];

@@ -205,7 +205,7 @@ public static class DocScenes
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
             "part.cylinder | diameter=4 mm; height=10 mm; align=Centre",
             "op.move | by=(-30, 0, 0)",
-            "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
+            "op.pattern-line | direction=X; spacing=20 mm; count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
             "part.cylinder | diameter=60 mm; height=4 mm | disc",
             "part.cylinder | diameter=5 mm; height=10 mm; align=Centre",
@@ -415,7 +415,7 @@ public static class DocScenes
         "part.box | length=60 mm; width=30 mm; height=10 mm | plate",
         "part.cylinder | diameter=6 mm; height=30 mm; align=Centre | pin",
         "op.move | by=(-12.5, 0, 0)",
-        "op.pattern-line | step=(25, 0, 0); count=2; result=Cut; target=@plate | drilled",
+        "op.pattern-line | direction=X; spacing=25 mm; count=2; result=Cut; target=@plate | drilled",
     ];
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;

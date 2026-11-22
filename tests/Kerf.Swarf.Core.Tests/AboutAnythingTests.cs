@@ -321,28 +321,54 @@ public sealed class AboutAnythingTests
     }
 
     [Fact]
-    public async Task A_fillet_picked_on_the_last_copy_warns_when_the_count_drops_and_made_by_names_the_copies()
+    public async Task A_pick_on_the_last_copy_follows_the_last_and_one_on_the_fifth_fails_when_there_are_four_and_made_by_names_the_copies()
     {
-        // Pins 10 apart along a 40 mm line, the last copy's top edges rounded (picked as the top edges furthest along X):
-        // five pins, the fifth at x = 40. Four, and the rule picks the fourth, at 30: the selection the maker made has
-        // moved, and the fillet says so (D6), never quietly rounding another pin.
+        // Pins 10 apart along a 40 mm line, five, the fifth at x = 40. A pick is a rule (C14): "the top edge furthest along
+        // X" is the last copy's, whatever the count, so with four it is the fourth's, at x = 30 + 1, and D6 judges it the
+        // same selection (the row's end edge, in the row's own frame), so says nothing. "The fifteenth group of top edges
+        // along X" (each pin has three: its two sides and its middle) is the fifth pin's, and with four there is none: the
+        // fillet fails, saying so, never quietly rounding another pin.
         var path = Sketch("line a (0, 0) (40, 0)\nfix a");
         var pin = Node("op.move", ("shape", Box(2, 2, 2) is var b ? Ref(b) : Up), ("by", Vector(0, 0, 1)));
         var row = Node("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Plain(5)), ("spacing-is", Choice("between")), ("spacing", Mm(10)));
-        var fillet = Node("op.fillet", ("edges", Select("select.edges", Ref(row), ".GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()")), ("radius", Mm(0.2)));
-        var graph = await Filled(Linked(path, b, pin, row, fillet));
+        var last = Selecting("select.edges", Ref(row), ".GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
+        var fifth = Node("op.fillet", ("edges", Select("select.edges", Ref(row), ".GroupBy(Axis.Z).Last().GroupBy(Axis.X)[14]")), ("radius", Mm(0.2)));
+        var graph = await Filled(Linked(path, b, pin, row, last, fifth));
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
-        Assert.DoesNotContain(results[fillet.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Near(41, Assert.IsType<EdgesValue>(results[last.Id]).Edges.Single().Center().X, "the fifth's edge");
+        Assert.IsType<PartValue>(results[fifth.Id]);
 
         var fewer = graph.Replace(graph[row.Id].WithArgument("count", Plain(4)));
         results = await new Evaluator().Evaluate(fewer, TestContext.Current.CancellationToken);
-        Assert.Contains(results[fillet.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        var now = Assert.IsType<EdgesValue>(results[last.Id]);
+        Near(31, now.Edges.Single().Center().X, "the fourth's edge");
+        Assert.DoesNotContain(now.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.IsType<ErrorValue>(results[fifth.Id]);
 
         // What the pattern made, as every pattern's: the copies it brought in, not the solid it was given (Kerf's record of
         // the join), so a made-by step names four pins' faces of the five, 24.
         var made = Node("select.faces", ("select", new Selector(Selection.Selects.Faces, Ref(row), Selection.SelectorSteps.Of([new Selection.MadeByStep(Ref(row))]), null)));
         var faces = (await new Evaluator().Evaluate(Linked(path, b, pin, row, made), TestContext.Current.CancellationToken))[made.Id];
         Assert.Equal(24, Assert.IsType<FacesValue>(faces).Count);
+    }
+
+    [Fact]
+    public async Task A_suppressed_path_pattern_hands_on_its_solid_and_a_mirror_whose_plane_is_off_is_off_with_it()
+    {
+        // HandingOn's rule, unchanged: a pattern joined to its solid hands that solid on; a plane node has no base, so a
+        // Mirror about it, suppressed, is off with it, never mirrored about some other plane.
+        var path = LineAndArc();
+        var pin = Box(2, 2, 2);
+        var row = Node("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Plain(5)), ("result", Choice("join")), ("target", Ref(pin))) with { Suppressed = true };
+        var results = await Run(path, pin, row);
+        var handed = Assert.IsType<OffValue>(results[row.Id]);
+        Assert.Same(results[pin.Id], handed.Passed);
+
+        var plate = Box(20, 10, 6);
+        var between = Node("plane.between", ("faces", Select("select.faces", Ref(plate), ".ParallelTo(Axis.Z)"))) with { Suppressed = true };
+        var mirror = Node("op.mirror", ("shape", Ref(plate)), ("plane", Ref(between)));
+        results = await Run(plate, between, mirror);
+        Assert.IsType<OffValue>(results[mirror.Id]);
     }
 
     // The graph's last result, and its exported C# compiled and run: the same solid.

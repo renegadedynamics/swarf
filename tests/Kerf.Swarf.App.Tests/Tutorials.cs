@@ -523,7 +523,7 @@ internal static class Tutorials
         at["3"] = s;
         s = Add(s, "op.pattern-line", null, ("count", "5"));
         var pattern = s.Selected!.Value;
-        s = Commands.SetArgument(s, pattern, "step", Literals.Vector(18, 0, 0));
+        s = Commands.SetArgument(s, pattern, "spacing", new Literal(new NumberValue(18, Dimension.Length)));
         var cutOption = Registry["op.pattern-line"].Parameter("result")!.OptionNamed("Cut")!;
         s = Commands.SetArgument(s, pattern, "result", new Literal(new ChoiceValue(cutOption.Key)));
         s = Commands.SetArgument(s, pattern, "target", new NodeReference(plate));

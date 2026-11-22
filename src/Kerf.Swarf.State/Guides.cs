@@ -1,0 +1,157 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>
+/// What a selected Mirror or pattern is about, drawn in the view while it is selected (the roadmap's feature depth:
+/// "what was picked is drawn"): its plane as a thin translucent sheet across the result, its axis or direction as a thin
+/// rod through it, its path as a thin tube along it, ghosted as a Boolean's tool is. Worked out from the node's own
+/// arguments as the evaluator gave them, so it is the plane, axis or path the node used, never a guess; where it can't
+/// be (the node failed, an input isn't worked out yet), nothing is drawn, and the node's own error or the inspector says
+/// why. Made once for each result, as a result never changes.
+/// </summary>
+public static class Guides
+{
+    private sealed class Made(Part? part)
+    {
+        public Part? Part { get; } = part;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Made> Kept = [];
+
+    /// <summary>The guide of the node, a solid to ghost; null where it has none, or it can't be told.</summary>
+    public static Part? For(AppState s, NodeId node)
+    {
+        if (s.Graph.Find(node)?.Node is not { } n || n.Operation is not ("op.mirror" or "op.split" or "op.pattern-circle" or "op.pattern-line" or "op.pattern-path") ||
+            s.ResultOf(node) is not PartValue { Part: var made } result)
+        {
+            return null;
+        }
+
+        return Kept.GetValue(result, _ => new Made(Safely(() => Make(s, n, made)))).Part;
+    }
+
+    // A guide that Kerf can't build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an input
+    // the node has already used, and the node says anything wrong with that input itself.
+    private static Part? Safely(Func<Part?> make)
+    {
+        try
+        {
+            return make();
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or AlongAPath.Refused)
+        {
+            return null;
+        }
+    }
+
+    private static Part? Make(AppState s, Node node, Part made)
+    {
+        var box = made.Shape.Bounds();
+        var (lx, ly, lz) = (box.Max.X - box.Min.X, box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z);
+        var size = Math.Max(1, Math.Max(lx, Math.Max(ly, lz))) * 1.4;
+        var thin = size / 400;
+        var centre = new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+        switch (node.Operation)
+        {
+            case "op.mirror" or "op.split":
+            {
+                if (PlaneOf(s, node.Id, Given(node, "plane")) is not { } plane)
+                {
+                    return null;
+                }
+
+                // The sheet across the result, centred where the result's middle drops onto the plane.
+                var n = plane.ZDir;
+                var along = (centre.X - plane.Origin.X) * n.X + (centre.Y - plane.Origin.Y) * n.Y + (centre.Z - plane.Origin.Z) * n.Z;
+                var at = new Point3D(centre.X - n.X * along, centre.Y - n.Y * along, centre.Z - n.Z * along);
+                var sheet = new Plane(at, new Vector3D(plane.XDir.X, plane.XDir.Y, plane.XDir.Z), new Vector3D(n.X, n.Y, n.Z));
+                return new Location(sheet) * (Part)new Box(size, size, thin);
+            }
+
+            case "op.pattern-circle" or "op.pattern-line":
+            {
+                var name = node.Operation == "op.pattern-circle" ? "axis" : "direction";
+                if (AxisOf(s, node.Id, Given(node, name)) is not { } axis)
+                {
+                    return null;
+                }
+
+                // A rod along the axis, centred where the result's middle drops onto it; a direction is drawn through the
+                // result's middle, as only its way counts.
+                var d = axis.Direction;
+                var through = node.Operation == "op.pattern-line" ? centre : axis.Position;
+                var t = (centre.X - through.X) * d.X + (centre.Y - through.Y) * d.Y + (centre.Z - through.Z) * d.Z;
+                var at = new Point3D(through.X + d.X * t, through.Y + d.Y * t, through.Z + d.Z * t);
+                return new Location(new Plane(at, zDir: new Vector3D(d.X, d.Y, d.Z))) * (Part)new Cylinder(thin, size);
+            }
+
+            default:
+            {
+                if (Value(s, node.Id, node.Arguments.GetValueOrDefault("path")) is not { } given)
+                {
+                    return null;
+                }
+
+                var path = AlongAPath.PathOf(given switch
+                {
+                    CurveValue c => c.Segments,
+                    EdgesValue e => e.Edges,
+                    SketchValue k => k.Sketch,
+                    _ => given,
+                });
+                var tube = path.LocationAt(0, frameMethod: FrameMethod.Corrected) * (Sketch)new Circle(thin);
+                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.Operations.SweepOptions { Transition = Transition.Round }).TryGetValue(out var swept)
+                    ? swept
+                    : null;
+            }
+        }
+    }
+
+    // An input as the node has it, its default where it leaves it out (a Mirror's YZ, a pattern's Z or X).
+    private static Argument? Given(Node node, string name) =>
+        node.Arguments.GetValueOrDefault(name) ?? Registry.Default.Find(node.Operation)?.Parameter(name)?.DefaultArgument;
+
+    // An input's value as the node was given it: a node's result, or a selector's selection.
+    private static Value? Value(AppState s, NodeId node, Argument? argument) => argument switch
+    {
+        NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
+        Selector selector => Selectors.Selection(s, node, selector),
+        _ => null,
+    };
+
+    /// <summary>The plane a plane argument stands for now: a standard one, a face's frame, a plane node's or an inline
+    /// call's (moved along its normal, midway between two faces); null where it can't be told yet.</summary>
+    public static Plane? PlaneOf(AppState s, NodeId node, Argument? argument) => argument switch
+    {
+        Literal { Value: PlaneValue p } => p.Plane,
+        Call c when Literals.Value(c, Registry.Default) is PlaneValue p => p.Plane,
+        Call { Operation: PlaneArguments.Offset } c when PlaneOf(s, node, c.Arguments.GetValueOrDefault("plane")) is { } start &&
+                                                         Literals.Value(c.Arguments.GetValueOrDefault("distance") ?? new Literal(new NumberValue(0, Dimension.Length)), Registry.Default) is NumberValue d =>
+            start.Offset(d.Number),
+        Call { Operation: "plane.between" } c when Value(s, node, c.Arguments.GetValueOrDefault("faces")) is FacesValue f =>
+            (Planes.PlaneBetween(f.Faces, "Faces") as PlaneValue)?.Plane,
+        _ => Value(s, node, argument) switch
+        {
+            PlaneValue p => p.Plane,
+            FacesValue f => (Planes.PlaneOf(f.Faces, "Plane") as PlaneValue)?.Plane,
+            _ => null,
+        },
+    };
+
+    /// <summary>The axis an axis argument stands for now (<see cref="PlaneArguments.Derived"/>, and a standard one).</summary>
+    public static Axis? AxisOf(AppState s, NodeId node, Argument? argument) => argument switch
+    {
+        Literal { Value: AxisValue a } => a.Axis,
+        // An inline call of fixed values (Z through a point, an axis along a direction) is worked out as it stands.
+        Call c when Literals.Value(c, Registry.Default) is AxisValue a => a.Axis,
+        Call { Operation: PlaneArguments.AxisThrough } c when AxisOf(s, node, c.Arguments.GetValueOrDefault("axis")) is { } inner &&
+                                                            Literals.Value(c.Arguments.GetValueOrDefault("point") ?? Literals.Vector(0, 0, 0), Registry.Default) is VectorValue p =>
+            inner.WithPosition(new Point3D(p.X, p.Y, p.Z)),
+        _ => PlaneArguments.Derived(s, node, argument),
+    };
+}
