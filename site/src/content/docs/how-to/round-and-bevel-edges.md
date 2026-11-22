@@ -36,6 +36,15 @@ solid's edges, choose that solid under **Of**.
 
 The box with rounded corners and a narrow bevel round its top, following the rounded corners.
 
+## A bevel longer on one face
+
+A chamfer's **Kind** is Equal lengths unless you choose otherwise. Choose **Two lengths** for a bevel that cuts back
+further along one face than the other, or **Length and angle** for a bevel at an angle to one face. Either asks for a
+**First face**: choose **A selector** under it and click the face the Length lies on, say the box's top. The Length is
+measured along that face and the Second length (or the Angle) along the other face at each edge; every edge chamfered
+must be one of the first face's edges, or the node says which isn't. To swap the sides, swap the two lengths. An angle
+is exact only where the faces meet square: anywhere else the node warns, with the angle they meet at.
+
 ## The most that fits
 
 A radius or length too large for the edges is an error naming the edges, with Kerf's own words beneath saying how

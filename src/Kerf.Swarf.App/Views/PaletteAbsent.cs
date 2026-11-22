@@ -33,10 +33,11 @@ public static class PaletteAbsent
             "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",
             ["value.list", "value.group"]),
-        new(["scale", "resize", "stretch"],
-            "Swarf has no scale operation. Change the sizes the part is made from instead: give them names in Number " +
-            "nodes, and everything after them follows.",
-            ["value.number"]),
+        new(["stretch", "squash"],
+            "Swarf's Scale is the same in every direction: it can't stretch a part along one axis, which would turn its " +
+            "round holes oval and no longer round to any selector. Change the sizes the part is made from instead: give " +
+            "them names in Number nodes, and everything after them follows.",
+            ["op.scale", "value.number"]),
         new(["hull", "minkowski"],
             "Swarf has no hull or Minkowski sum. Loft makes a solid through sketches; Offset grows a sketch.",
             ["op.loft", "op.offset"]),

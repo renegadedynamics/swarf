@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 15,
+  "draft": 16,
   "settings": {
     "units": {
       "length": "mm"
@@ -50,6 +50,9 @@
           },
           "steps": "unset",
           "expect": "unset"
+        },
+        "kind": {
+          "choice": "equal"
         },
         "length": {
           "number": 1,

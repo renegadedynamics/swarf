@@ -74,6 +74,10 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
+| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Ends' Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -1054,6 +1058,19 @@ arguments; accepting a reference there later would be an addition that changes n
 key may be**, a Choice node's options and a table's row keys alike (`TableKind.KeyRule`): no comma, no " of ", no
 spaces round it, no control character, at most 40 characters; stored and compared exactly. A choice that reaches a
 table through a function's input is followed to it (`Rows.Reached`), so a call's size copies its row in.
+
+*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **an option most nodes never
+change is tucked** (`Parameter.Tucked`, which must have a default: the registry checks), so the simple case stays simple.
+A new node leaves it out, so it means its default and the file doesn't hold it; the inspector shows it under **More
+options**, a closed expander, while it holds its default (`Parameter.IsDefault`: left out, or written in as it), and in
+its place once it doesn't; and a node's text says it only when it isn't the default ("taper 5°"). The first is an
+Extrude's Taper. **A selection only a solid's will do** (`Parameter.OfSolid`: the face an Extrude goes up to, a Chamfer's
+first face) is written as a selector of the nearest solid above, never of a sketch, and the C# export gives the solid
+with it, as it does a base's. **A selection another choice reveals** (those two) is left out of a new node, since nothing
+chooses which solid it is of: once the choice uses it, the node says it needs it, and the inspector offers A selector.
+A figure another choice reveals that a new node's own choice doesn't use (a Chamfer's Second length and Angle, while it
+is Equal lengths) is left out of the new node too, so the file holds no number that does nothing; its default is given
+when the choice comes to use it. The Hole writes its figures as it always has.
 
 **C12. Evaluation.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*), with four rules from
 spike A; the first two replace the Kerf caveats below, which spike A found obsolete:
@@ -3802,6 +3819,91 @@ to settle; changed after its review the same day): **quiet faults around sketche
   3.2500000000000004), and the depths are compared within 1e-9 mm. *Changed* (fix/operations-after-the-soak, after its
   re-review, 21 November 2026): to the hundredth, every figure of the message to the same places, by the one helper
   every hole message uses (above, under "what was quiet and wrong after a change of size").
+
+*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **how far an Extrude goes,
+its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exactly, and what it can't do refused:
+
+- **Extent** gains **Up to a face** and **Through**; Distance is used only for One way and Symmetric. *Up to a face* is
+  exactly the part of the profile's prism between the profile and the chosen face: a prism long enough to pass the face
+  is split by the face itself, where the face is (Kerf 0.9.0's split of a solid by a face), and the piece holding the
+  profile is kept if the face closed it off, judged by the pieces themselves (the kept piece doesn't reach the prism's
+  far end, and holds the whole profile), never by corners. It ends on the face's own surface, flat, slanted or curved,
+  and goes whichever way the face is: behind the sketch, the first face into a solid from a sketch on it (a pocket down
+  to a void's ceiling, a window through a cup's wall to its inside), or one beyond it, in the middle of a solid. Only the
+  chosen face counts, so nothing else is "in the way". Errors: `swarf.up-to-one-face` (not one face),
+  `swarf.up-to-not-reached` (the face is nowhere in the profile's way either way, lies along that way rather than
+  across it, or is the profile's own plane) and `swarf.up-to-past-the-face` (the face doesn't lie across the whole of
+  the profile's path: the profile is wider than the face, or the face crosses the profile itself). It records no
+  history of Kerf's (the split's is kept only inside Kerf's own operations), so as a new solid its made-by says it can't
+  name what it made; joined or cut, the Boolean's record names it. *Through* is for a cut or an intersection only
+  (`swarf.through-needs-a-cut`), judged by the target's own material in line with the profile (within its prism, both
+  ways), along the profile's own direction, never by a box: it goes the way that material is, to its far end and 1 mm
+  past, worked out each time, so a target made larger later is still cut through. A taper with it is judged over the
+  material really in line; the 1 mm past it is shortened where it would close the profile, never refused for it, and a
+  refusal advises the taper alone, as Through has no length to type. Where there is material on both sides of the sketch it goes the way the sketch faces, along
+  its normal, and warns, `swarf.through-one-side`, saying how deep the other side is and how to cut it (One way) or both
+  (Symmetric). None of the target in line is `swarf.through-misses`. Profile faces facing more than one way are
+  `swarf.profile-faces-differ`, for Through, Up to a face and a taper. Both ways with two distances is not built: Kerf
+  0.9.0's both ways is symmetric, which Symmetric is.
+- **Taper**, an angle from -89° to 89°, 0° by default: positive leans the sides in, so the solid narrows away from the
+  profile (Kerf's sign, and the draft a moulded boss or a printed one wants; a pocket narrower at the bottom), and holes
+  in the profile lean the other way, as a mould's core is drafted. It applies to One way, Symmetric (each half narrowing
+  away from the profile) and Through. *Changed after the fourth review* (21 November 2026): **a taper goes only as far
+  as the outline keeps its shape.** Kerf's draft carries each side of the outline straight along, so it is right only
+  while the outline offset by how far each side has moved (mitred, as Kerf's draft keeps a straight side's corners sharp)
+  has the same faces, the same loops in each and the same corners in each loop as the profile, and, leaning out, faces
+  that were apart stay apart. Past where a side shrinks to nothing, a gap or a neck closes, or a hole closes or runs
+  into an edge, Kerf builds a solid that crosses itself and calls it valid (docs/kerf-requests.md, 32): Swarf can't yet
+  taper past that point, and says so. It is a limit of Kerf's draft, not of geometry. Corners are counted, not edges, as
+  an offset may cut a circle or a smooth run of arcs into other pieces without changing its shape. Edges and loops lost
+  don't come back, so the far end is enough. A round that shrinks to nothing leaves its sides meeting at a corner
+  (corners gained), said as "a rounded corner of the profile shrinks to nothing"; a side shrinking or a gap closing
+  takes corners away. **A second guard, independent of the first:** the built solid's volume must be the outline's
+  offset area integrated along the length, to a part in a hundred thousand, or it is refused ("the tapered solid Kerf
+  built isn't the one the profile describes"). *Changed after the fifth review* (22 November 2026): the guard knows its
+  own error. Where no arc meets a corner the area is exactly a quadratic, its slope at the start the profile's length
+  round its loops and its far end the first rule's own offset, so it is integrated exactly with no offset more. Where
+  an arc meets a corner (a lens, a half disc) the corner moves along a curve: Simpson's rule on two, four and then
+  eight pieces, each compared with the last to know its error, until the error is a tenth of the tolerance; a mismatch
+  then is a refusal. Past that bound Swarf can't call Kerf's solid wrong: within the estimate's own error it is
+  accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
+  closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
+  arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
+  outline can't be offset there is nothing to integrate, so there the guard can't speak. **Through** is built over the
+  material in line and up to 1 mm past it, the extra halved in the plane (up to 40 times, or none) as far as the
+  profile keeps its shape, and its advised taper is confirmed at the very length it would be built. **The built solid** must also
+  be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its
+  far end's loops crossing neither themselves nor each other. **A refusal's figures** (how far along, the most taper,
+  the longest Distance) are searched on the outline in the plane alone, never by building: where loops move towards each
+  other the half-gap between them is tried first, else the length is halved, at most 40 times. Each advised figure is
+  rounded down and confirmed by one build; one not confirmed is left out, never searched again; so a refusal builds the
+  profile at most three times (`FeatureDepth.MostBuilds`). Where only the built solid could judge, what is true is said
+  without figures. The figures are the Distance as the maker types it (Symmetric's whole length, both sides), and for
+  Through, where no length is typed, the taper alone. Faces are named by which they are from the left, their area to a
+  hundredth and where they are, and one sharing another's centre as the face inside it; no figure reads "-0". **Where
+  Kerf can't build the taper at all,** however slight, it is `swarf.taper-not-built`, naming the faces it can't (counted
+  from the left, as text reads), and advising only a straight extrusion: Kerf 0.9.0 drafts sides that are lines and
+  arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
+  W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is `swarf.taper-up-to-face`, as
+  Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so the made-by step says it
+  can't name what one made as a new solid.
+- **One piece of code for the rules** (`FeatureDepth`): what the nodes refuse, the exported C# throws, with the same
+  code and words, as the file is embedded and written into the class (as SketchFollow's is).
+- **A Chamfer's Kind**: Equal lengths (as every Chamfer was), Two lengths (Length and Second length) or Length and angle
+  (the bevel's angle to the first face; 45° by default). Kerf without a face puts the first length on whichever face of
+  each edge it meets first, which a maker can't see or control, so the other two take a **First face** by a selector,
+  which survives the model changing; every edge must be one of its edges (`swarf.chamfer-edge-off-face`), and one face
+  is needed (`swarf.chamfer-one-face`). Swapping the sides is swapping the two lengths. Kerf makes an angle's second
+  length the first times its tangent, which is the bevel's angle only where the faces meet square; elsewhere it warns,
+  `swarf.chamfer-not-square`, with the angle they meet at, the bevel's real angle, and the Second length (with Two
+  lengths) that gives the angle asked. A second length, or an angle, too large for the other face is said by that
+  figure, with the most that fits found by trying, rounded down; a Length too large keeps the plain chamfer's words.
+- **Scale** (`op.scale`): a solid or a sketch, by a Factor (2 by default) about a point (the origin by default), the same
+  in every direction, which Kerf does exactly, keeping every face's kind; a sketch's plane is scaled with it. A factor of
+  1 warns, `swarf.scale-one`, as a pattern of one does; 0 or less is `swarf.scale-factor`, a negative one pointing to
+  Mirror. A factor along each axis isn't offered: Kerf 0.9.0 does it only by turning the geometry into splines, so a
+  round hole would be round to no selector, and a thread no longer a thread. Kerf records nothing for a scale, so the
+  made-by step says it can't name what one made.
 
 ## Assistants
 

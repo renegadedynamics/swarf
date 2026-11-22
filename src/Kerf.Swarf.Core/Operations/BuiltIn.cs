@@ -16,7 +16,7 @@ public static partial class BuiltIn
 {
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Scale(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
         Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
@@ -404,28 +404,7 @@ public static partial class BuiltIn
         Export = e => $"Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]}).Value",
     };
 
-    private static Operation Chamfer() => new()
-    {
-        Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
-        Documentation = "Bevels edges of a solid: the solid the edges are selected of.",
-        Parameters =
-        [
-            new Parameter("edges", "Edges", ValueKind.Edges)
-            {
-                Verb = "bevel", NothingChosen = "nothing is bevelled",
-                Documentation = "The edges to bevel, and so the solid: pick them in the view, or write a selector of the solid's edges.",
-            },
-            Length("length", "Length", 1) with
-            {
-                Documentation = "How far the bevel cuts back along each face from the edge. Too long is an error that says the most that fits.",
-            },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("edges", carriesOn: "edges"),
-        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels",
-            solid => Results.From(Kerf.Modeling.Operations.Chamfer(solid, i.Edges("edges").Edges, i.Number("length")))),
-        Export = e => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
-    };
+    // Chamfer: BuiltIn.Chamfers.cs (one length, two lengths, or a length and an angle).
 
     /// <summary>What an operation makes of the solid a selection is of; a selection of a sketch's edges or faces is its
     /// error, saying so, since these operations reshape solids.</summary>

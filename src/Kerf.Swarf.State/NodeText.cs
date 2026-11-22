@@ -143,7 +143,11 @@ public static class NodeText
         var before = Tree.Before(graph, node.Id);
         string? after = null; // said last: a primitive centred, an extrusion symmetric
         var parts = new List<string>();
-        var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
+        // The choice that says whether the node joins, cuts or intersects (its Result), whose target reads "cut from plate":
+        // the operation's own where it says (Operation.Chain), so a parameter another choice reveals (an Extrude's Distance,
+        // shown for One way and Symmetric) reads as any other does.
+        var combining = op.Chain.Combining is { } target ? op.Parameter(target)?.OnlyWhen?.Choice
+            : op.Id == "op.hole" ? op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice : null;
         var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
         var lead = op.Parameters.FirstOrDefault(p => p.Lead);
         var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
@@ -164,7 +168,8 @@ public static class NodeText
                 continue; // a Number's value says its kind, with its unit
             }
 
-            if (p.OnlyWhen is { } when)
+            // A Hole reads its revealed figures after the choice that reveals them ("to a depth 10 mm"), as it always has.
+            if (p.OnlyWhen is { } when && (op.Chain.Combining is null ? op.Id == "op.hole" : when.Choice == combining))
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
                 var how = choice switch
@@ -182,11 +187,23 @@ public static class NodeText
                 continue;
             }
 
+            // An option kept out of the way (an Extrude's Taper) reads only when it isn't its default: "taper 5°".
+            if (p.Tucked)
+            {
+                if (!p.IsDefault(a))
+                {
+                    parts.Add($"{p.DisplayName.ToLowerInvariant()} {Argument(graph, registry, node.Id, a, p, nameBefore)}");
+                }
+
+                continue;
+            }
+
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
-            if (p.Name is "align" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
+            if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
             {
-                if (placed.Choice != (p.Default as ChoiceValue)?.Choice)
+                // Up to a face reads with its face: "up to the slab's bottom face".
+                if (placed.Choice != (p.Default as ChoiceValue)?.Choice && !(op.Id == "op.extrude" && placed.Choice == BuiltIn.UpToFace))
                 {
                     after = placed.Choice == BuiltIn.Centre ? "centred" : (p.Option(placed.Choice)?.Name ?? placed.Choice).ToLowerInvariant();
                 }
@@ -221,6 +238,9 @@ public static class NodeText
             {
                 // What an if or a loop works on reads as that, not as one more value: "If: wide, from plate".
                 parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}"
+                    : op.Id == "op.extrude" && p.Name == "face" ? $"up to {text}"
+                    // A chamfer's second figure and its face read with their names, so neither is read as its Length.
+                    : op.Id == "op.chamfer" && p.Name is "second" or "angle" or "face" ? $"{p.DisplayName.ToLowerInvariant()} {text}"
                     : labelled && p.OnlyWhen is null && Tree.Joins(p) ? $"{p.DisplayName.ToLowerInvariant()} {text}"
                     : text);
             }

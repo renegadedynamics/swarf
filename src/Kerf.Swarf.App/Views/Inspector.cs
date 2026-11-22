@@ -58,6 +58,10 @@ public sealed partial class Inspector : UserControl
     // are the same place); the places, and how many of them have rows; and whether Kerf's words are folded away, kept
     // while Swarf runs.
     private readonly List<Border> _placeRows = [];
+
+    // The nodes whose More options the maker opened: each node's own, closed for any other, kept while Swarf runs so it
+    // stays open for its node as the inspector is built again.
+    private readonly HashSet<NodeId> _moreOpen = [];
     private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
     private readonly HashSet<int> _placed = [];
     private static bool s_kerfFolded;
@@ -212,8 +216,17 @@ public sealed partial class Inspector : UserControl
         }
 
         var selectorNode = Selectors.SelectedBy(op.Id);
+        // Options kept out of the way (an Extrude's Taper): under More options while they hold their default, so a node
+        // that doesn't use them looks as simple as it is; in their place once one is changed.
+        var tucked = new StackPanel { Spacing = Tokens.SpaceS };
         foreach (var p in op.Parameters)
         {
+            if (p.Tucked && op.Uses(p, node.Arguments) && p.IsDefault(node.Arguments.GetValueOrDefault(p.Name)))
+            {
+                tucked.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
+                continue;
+            }
+
             if (node.Arguments.GetValueOrDefault(p.Name) is Missing gone && op.Uses(p, node.Arguments))
             {
                 // What this input used was deleted (D2): said here with what it was, beside the place to give it something else.
@@ -259,6 +272,28 @@ public sealed partial class Inspector : UserControl
             {
                 _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
             }
+        }
+
+        if (tucked.Children.Count > 0)
+        {
+            var more = new Expander
+            {
+                Header = Ui.Text("More options", Tokens.TextSmall, Tokens.Muted), Content = tucked, Name = "MoreOptions",
+                HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _moreOpen.Contains(node.Id),
+            };
+            // Its name for assistive technology (C26), which its header, part of it, is labelled by, so the two read as one.
+            Avalonia.Automation.AutomationProperties.SetName(more, "More options");
+            more.TemplateApplied += (_, e) =>
+            {
+                if (e.NameScope.Find<Avalonia.Controls.Primitives.ToggleButton>("ExpanderHeader") is { } header)
+                {
+                    Avalonia.Automation.AutomationProperties.SetLabeledBy(header, more);
+                }
+            };
+            // Kept open across rebuilds (an edit, a result arriving), as a maker who opened it is still using it.
+            more.Expanded += (_, _) => _moreOpen.Add(node.Id);
+            more.Collapsed += (_, _) => _moreOpen.Remove(node.Id);
+            _parameters.Children.Add(more);
         }
 
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
