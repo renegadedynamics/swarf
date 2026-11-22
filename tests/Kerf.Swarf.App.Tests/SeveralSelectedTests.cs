@@ -301,6 +301,47 @@ public sealed class SeveralSelectedTests
         Assert.Equal(new NodeReference(b.Id), added.Graph.Nodes[3].Arguments["shape"]);
     }
 
+    [Fact]
+    public void A_list_arguments_references_are_followed_by_delete_duplicate_and_paste_of_several()
+    {
+        var graph = GraphFile.Read(File.ReadAllText(Path.Combine(FilesRoot(), "4", "forms", "sketch-with-a-line-pattern-extruded.swarf")));
+        var pattern = Tree.AllNodes(graph).First(n => n.Arguments.Values.Any(a => a is ArgumentList));
+        var (parameter, list) = pattern.Arguments.First(a => a.Value is ArgumentList) is var e ? (e.Key, (ArgumentList)e.Value) : default;
+        var copied = list.Items.OfType<NodeReference>().Select(r => r.Node).ToList();
+        Assert.NotEmpty(copied);
+        var block = graph.Find(pattern.Id)!.Nodes;
+        var set = block.Select(n => n.Id).Where(i => copied.Contains(i) || i == pattern.Id).ToList();
+        var s = Selecting.Nodes(Commands.Opened(graph, "pattern.swarf"), set);
+
+        // Duplicated together: the copy of the pattern copies the copies, not the originals.
+        var after = Commands.Duplicate(s, Registry, set);
+        Assert.Null(after.Refusal);
+        {
+            var copies = after.SelectedInOrder;
+            var copy = after.Graph[copies[set.IndexOf(pattern.Id)]];
+            var items = Assert.IsType<ArgumentList>(copy.Arguments[parameter]).Items.OfType<NodeReference>().Select(r => r.Node).ToList();
+            Assert.All(items, i => Assert.Contains(i, copies));
+            Assert.Null(GraphFile.Problem(after.Graph, Registry));
+        }
+
+        // Pasted together, the same.
+        var (pasted, refused) = Commands.Paste(s, Registry, Clip.Of(graph, set)!);
+        Assert.Null(refused);
+        {
+            var copies = pasted.SelectedInOrder;
+            var items = Assert.IsType<ArgumentList>(pasted.Graph[copies[set.IndexOf(pattern.Id)]].Arguments[parameter]).Items.OfType<NodeReference>().Select(r => r.Node);
+            Assert.All(items, i => Assert.Contains(i, copies));
+        }
+
+        // Deleted with one of what it copies: the same graph as one at a time, from the last up.
+        var two = new List<NodeId> { copied[0], pattern.Id }.OrderBy(i => block.Select(n => n.Id).ToList().IndexOf(i)).ToList();
+        Assert.Equal(GraphFile.Write(two.AsEnumerable().Reverse().Aggregate(graph, (g, id) => Deleting.Plan(g, Registry, id)!.After)),
+                     GraphFile.Write(Deleting.Plan(graph, Registry, two)!.After));
+        // And the pattern's list loses only what went, as one at a time.
+        var one = Deleting.Plan(graph, Registry, [copied[0]])!.After;
+        Assert.DoesNotContain(Tree.AllNodes(one).SelectMany(n => n.Arguments.Values).OfType<ArgumentList>().SelectMany(l => l.Items).OfType<NodeReference>(), r => r.Node == copied[0]);
+    }
+
     // ----- Move
 
     [Fact]
