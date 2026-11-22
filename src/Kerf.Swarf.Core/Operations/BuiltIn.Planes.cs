@@ -73,11 +73,14 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var faces = i.Faces("face").Faces;
-            var plane = Planes.PlaneOf(faces, "Face");
+            var plane = About(Planes.PlaneOf(faces, "Face"), "face");
             return plane is PlaneValue frame && i.Choice("origin") == Centre ? new PlaneValue(frame.Plane.WithOrigin(faces[0].Center())) : plane;
         },
         Export = e => (e.Literal("origin") as ChoiceValue)?.Choice == Centre ? $"FaceCentre({e["face"]})" : $"FaceFrame({e["face"]})",
     };
+
+    // A refusal of what an input was given, said to be about that input (by its name), so the inspector shows it there.
+    private static Value About(Value value, string input) => value is ErrorValue error ? error with { Input = input } : value;
 
     private static Operation AxisOfEdge() => new()
     {
@@ -87,7 +90,7 @@ public static partial class BuiltIn
         Parameters = [new Parameter("edge", "Edge", ValueKind.Edges) { Documentation = "One straight edge: pick it in the view." }],
         Output = ValueKind.Axis,
         Chain = Chain.None,
-        Evaluate = i => Planes.AxisOfEdges(i.Edges("edge").Edges, "Edge"),
+        Evaluate = i => About(Planes.AxisOfEdges(i.Edges("edge").Edges, "Edge"), "edge"),
         Export = e => $"EdgeAxis({e["edge"]})",
     };
 
@@ -99,7 +102,7 @@ public static partial class BuiltIn
         Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face: pick it in the view." }],
         Output = ValueKind.Axis,
         Chain = Chain.None,
-        Evaluate = i => Planes.AxisOfFaces(i.Faces("face").Faces, "Face"),
+        Evaluate = i => About(Planes.AxisOfFaces(i.Faces("face").Faces, "Face"), "face"),
         Export = e => $"FaceAxis({e["face"]})",
     };
 
