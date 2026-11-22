@@ -64,22 +64,30 @@ public static class SketchDerived
     /// edge); a direction or a centre that can't be found; an offset of what isn't one chain of lines and arcs; an offset that
     /// collapses or crosses itself; and copies that couldn't be settled.</summary>
     public const string Whole = "swarf.whole-number", One = "swarf.pattern-one", Same = "swarf.pattern-same", Source = "swarf.pattern-source",
-                        Direction = "swarf.pattern-direction", Chain = "swarf.offset-chain", Collapses = "swarf.offset-collapses",
-                        Crosses = "swarf.offset-crosses", Unsettled = "swarf.copies-not-settled";
+                        Direction = "swarf.pattern-direction", Angle = "swarf.pattern-angle", Chain = "swarf.offset-chain",
+                        Collapses = "swarf.offset-collapses", Crosses = "swarf.offset-crosses", Gone = "swarf.copy-gone",
+                        HeldToItsSource = "swarf.copy-held-to-its-source";
 
     /// <summary>The most copies a pattern makes, the original included, as a solid's pattern takes.</summary>
     public const int Most = 1000;
 
-    /// <summary>How many times the sketch is solved again with its copies worked out afresh before it is said not to settle.</summary>
-    public const int MostRounds = 12;
+    /// <summary>How near a copy may come to what it copies, every point of it, before it is said to land on it: a thousandth
+    /// of a millimetre, the precision a sketch's drawing is stored to.</summary>
+    public const double OnItself = 1e-3;
+
+    /// <summary>A constraint or dimension held to derived geometry: its id and what it names, as Kerf's references.</summary>
+    public sealed record Hold(string Id, string[] References);
 
     /// <summary>
-    /// The sketch solved with its derived geometry. <paramref name="sketch"/> is the sketch without it, nor anything held to
-    /// it; <paramref name="first"/> solves that (the app follows its model edges there); <paramref name="held"/> adds what is
-    /// held to a copy, once the copies are there.
+    /// The sketch solved with its derived geometry, one way (C20): <paramref name="sketch"/> is the sketch without it, nor
+    /// anything held to it, and <paramref name="first"/> solves that (the app follows its model edges there); the derived
+    /// geometry is worked out from that solve and fixed; <paramref name="held"/> adds what is held to it (<paramref name="holds"/>
+    /// says what each names), and the sketch is solved once more. A hold that could move what its copy follows is refused
+    /// before that solve, as is one to a copy that isn't made now: so what the second solve says of what is free is true.
     /// </summary>
     public static Solving Solve(ConstrainedSketch sketch, System.Collections.Generic.IReadOnlyList<Rule> rules,
-        System.Func<ConstrainedSketch, ConstrainedSketch> held, System.Func<ConstrainedSketch, Kerf.Result<SketchSolution>> first)
+        System.Func<ConstrainedSketch, ConstrainedSketch> held, System.Func<ConstrainedSketch, Kerf.Result<SketchSolution>> first,
+        System.Collections.Generic.IReadOnlyList<Hold> holds)
     {
         var last = first(sketch);
         if (!last.TryGetValue(out var solution))
@@ -87,50 +95,198 @@ public static class SketchDerived
             return new Solving(last, [], null, [], 1);
         }
 
-        // The sketch as the first solve left it (its model edges where they now are), each round's copies added to it.
-        var start = solution.Sketch;
-        var current = solution;
-        var solves = 1;
-        Shape[]? used = null;
-        for (var round = 0; round <= MostRounds; round++)
+        var derived = Derive(rules, solution);
+        if (derived.Refused is not null)
         {
-            var derived = Derive(rules, current);
-            if (derived.Refused is not null)
-            {
-                return new Solving(last, derived.Shapes, derived.Refused, derived.Said, solves);
-            }
-
-            if (used is not null && Alike(used, derived.Shapes))
-            {
-                Made.AddOrUpdate(current, used);
-                return new Solving(last, used, null, derived.Said, solves);
-            }
-
-            if (round == MostRounds)
-            {
-                break;
-            }
-
-            var stage = round == 0 ? start : Moved(start, current);
-            foreach (var shape in derived.Shapes)
-            {
-                stage = Add(stage, shape);
-            }
-
-            last = held(stage).Solve();
-            solves++;
-            if (!last.TryGetValue(out var again))
-            {
-                return new Solving(last, derived.Shapes, null, derived.Said, solves);
-            }
-
-            (used, current) = (derived.Shapes, again);
+            return new Solving(last, derived.Shapes, derived.Refused, derived.Said, 1);
         }
 
-        var names = string.Join(", ", rules.Select(r => r.Id));
-        return new Solving(last, used ?? [], new Trouble(Unsettled,
-            $"The copies of {names} couldn't be settled: something held to a copy also moves what it is copied from, so working the copies out again " +
-            $"moved them again, {MostRounds} times", [.. rules.Select(r => r.Id)]), [], solves);
+        if ((Missing(rules, derived.Shapes, holds) ?? OneWay(rules, solution, holds)) is { } refused)
+        {
+            return new Solving(last, derived.Shapes, refused, derived.Said, 1);
+        }
+
+        // The sketch as the first solve left it (its model edges where they now are), its derived geometry added, then what
+        // is held to it: solved once, what it copies already where the first solve put it.
+        var stage = solution.Sketch;
+        foreach (var shape in derived.Shapes)
+        {
+            stage = Add(stage, shape);
+        }
+
+        last = held(stage).Solve();
+        if (last.TryGetValue(out var final))
+        {
+            Made.AddOrUpdate(final, derived.Shapes);
+        }
+
+        return new Solving(last, derived.Shapes, null, derived.Said, 2);
+    }
+
+    // A hold to derived geometry that isn't made now (a copy past the count, an offset's curve that dropped out): said by what
+    // the hold names, and which pattern's count leaves it out.
+    private static Trouble? Missing(System.Collections.Generic.IReadOnlyList<Rule> rules, Shape[] shapes, System.Collections.Generic.IReadOnlyList<Hold> holds)
+    {
+        var made = new System.Collections.Generic.HashSet<string>(shapes.Select(s => s.Id), System.StringComparer.Ordinal);
+        foreach (var hold in holds)
+        {
+            foreach (var reference in hold.References)
+            {
+                var id = reference.Split('.')[0];
+                if (!id.Contains('/') || made.Contains(id))
+                {
+                    continue;
+                }
+
+                // The pattern that leaves it out: the first of its parts numbered past its pattern's count.
+                string? why = null;
+                foreach (var part in id.Split('/'))
+                {
+                    var open = part.IndexOf('[');
+                    if (open > 0 && rules.FirstOrDefault(r => r.Id == part[..open]) is { } rule &&
+                        int.TryParse(part[(open + 1)..^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var k))
+                    {
+                        var count = rule switch { Line l => l.Count, Circle c => c.Count, _ => 0 };
+                        if (k >= count)
+                        {
+                            why = $"{rule.Id}'s count is {N(count)}, so its copies are {(count >= 2 ? $"1 to {N(count - 1)}" : "none")}. Give {rule.Id} a count of " +
+                                  $"{N(k + 1)} or more, or hold {hold.Id} to a copy there is, or delete it";
+                            break;
+                        }
+                    }
+                }
+
+                var offset = rules.OfType<Offset>().FirstOrDefault(o => id.StartsWith(o.Id + "/", System.StringComparison.Ordinal));
+                why ??= offset is not null
+                    ? $"{offset.Id} has no such curve now (offset {N(offset.Distance)} mm, it shrinks to nothing and drops out, its neighbours meeting); its curves are " +
+                      $"{string.Join(", ", shapes.Where(s => s.Id.StartsWith(offset.Id + "/", System.StringComparison.Ordinal)).Select(s => s.Id))}. Hold {hold.Id} to one of those, or delete it"
+                    : "nothing in the sketch makes it. Hold it to something that is there, or delete it";
+                return new Trouble(Gone, $"{hold.Id} is held to {id}, which isn't made now: {why}", [hold.Id]);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The one-way rule (C20): derived geometry follows what it copies and is fixed for what is held to it, so a hold may tie
+    /// a copy (or an offset's curve) only to geometry that can't move what that copy follows. Over the free geometry of the
+    /// sketch solved without it (what is fully placed, the origin and model edges are fixed, and tie nothing), a hold to a
+    /// copy of P is refused where it names one of P's sources, where it ties nothing free of its own (it would hold P's free
+    /// sources through their copy), or where what it ties is joined, by the sketch's constraints, to P's free sources, the
+    /// copies of other patterns standing for their own sources.
+    /// </summary>
+    public static Trouble? OneWay(System.Collections.Generic.IReadOnlyList<Rule> rules, SketchSolution solved, System.Collections.Generic.IReadOnlyList<Hold> holds)
+    {
+        var free = new System.Collections.Generic.HashSet<string>(solved.FreeEntities.Select(f => f.Id), System.StringComparer.Ordinal);
+        string RuleOf(string id) => id.Split('/')[0].Split('[')[0];
+        var byId = rules.ToDictionary(r => r.Id, System.StringComparer.Ordinal);
+
+        // Each rule's sources, down to the maker's own geometry, and what steers it (a line it runs along, a point it turns about).
+        System.Collections.Generic.HashSet<string> Roots(Rule rule)
+        {
+            var roots = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            var steering = rule switch { Line { Along: { } a } => [a], Circle c => [c.Center], _ => System.Array.Empty<string>() };
+            foreach (var of in rule.Of.Concat(steering))
+            {
+                var entity = of.Split('.')[0];
+                if (byId.TryGetValue(entity, out var inner) || entity.Contains('/') && byId.TryGetValue(RuleOf(entity), out inner))
+                {
+                    roots.UnionWith(Roots(inner));
+                }
+                else
+                {
+                    roots.Add(entity);
+                }
+            }
+
+            return roots;
+        }
+
+        foreach (var rule in rules)
+        {
+            var roots = Roots(rule);
+            var moving = roots.Where(free.Contains).ToList();
+            var mine = holds.Where(h => h.References.Any(r => r.Split('.')[0] is var e && e.Contains('/') && RuleOf(e) == rule.Id)).ToList();
+            if (mine.Count == 0)
+            {
+                continue;
+            }
+
+            // The free geometry joined by the sketch's constraints, and by the other holds, each other rule standing for its
+            // sources; this rule's own copies stand for nothing, as they are what is asked about.
+            var parent = new System.Collections.Generic.Dictionary<string, string>(System.StringComparer.Ordinal);
+            string Find(string x)
+            {
+                if (!parent.TryGetValue(x, out var p))
+                {
+                    parent[x] = x;
+                    return x;
+                }
+
+                return p == x ? x : parent[x] = Find(p);
+            }
+
+            void Union(string a, string b) => parent[Find(a)] = Find(b);
+            System.Collections.Generic.IEnumerable<string> Ties(System.Collections.Generic.IEnumerable<string> references)
+            {
+                foreach (var reference in references)
+                {
+                    var entity = reference.Split('.')[0];
+                    if (free.Contains(entity))
+                    {
+                        yield return entity;
+                    }
+                    else if (entity.Contains('/') && RuleOf(entity) != rule.Id && byId.ContainsKey(RuleOf(entity)))
+                    {
+                        yield return "#" + RuleOf(entity);
+                    }
+                }
+            }
+
+            foreach (var other in rules.Where(r => r.Id != rule.Id))
+            {
+                foreach (var root in Roots(other).Where(free.Contains))
+                {
+                    Union("#" + other.Id, root);
+                }
+            }
+
+            var links = solved.Sketch.Constraints.Select(c => (System.Collections.Generic.IEnumerable<string>)c.References)
+                .Concat(holds.Select(h => (System.Collections.Generic.IEnumerable<string>)h.References));
+            foreach (var link in links)
+            {
+                var tied = Ties(link).ToList();
+                for (var i = 1; i < tied.Count; i++)
+                {
+                    Union(tied[0], tied[i]);
+                }
+            }
+
+            foreach (var hold in mine)
+            {
+                var copy = hold.References.Select(r => r.Split('.')[0]).First(e => e.Contains('/') && RuleOf(e) == rule.Id);
+                var original = copy[(copy.LastIndexOf('/') + 1)..];
+                var named = hold.References.Select(r => r.Split('.')[0]).FirstOrDefault(roots.Contains);
+                var tied = Ties(hold.References).ToList();
+                var joined = tied.Select(t => moving.FirstOrDefault(m => Find(m) == Find(t))).FirstOrDefault(m => m is not null);
+                string? how = named is not null ? $"it names {named} as well, which {copy} follows"
+                    : tied.Count == 0 && moving.Count > 0 ? $"it ties {copy} to nothing that can move but {string.Join(", ", moving)}, which {copy} follows"
+                    : joined is not null ? $"what it ties {copy} to is held, through the sketch's other constraints, to {joined}, which {copy} follows"
+                    : null;
+                if (how is null)
+                {
+                    continue;
+                }
+
+                return new Trouble(HeldToItsSource,
+                    $"{hold.Id} holds {copy}, and {how}: a copy follows its original, made by {rule.Id}, and Swarf can't yet solve the two together (copies are " +
+                    $"worked out once the rest is solved). Hold {original} itself instead; or change {rule.Id}'s spacing, count, angle or distance; or draw that one " +
+                    "by hand", [hold.Id]);
+            }
+        }
+
+        return null;
     }
 
     // The derived geometry each solution holds, by the solution, so what reads a solution later (its faces, its points) can
@@ -298,7 +454,7 @@ public static class SketchDerived
             }
 
             // A model edge is the model's, held where the model puts it: a copy of it would be the maker's, unheld by anything.
-            if (e.IsReference)
+            if (e.IsReference && !id.Contains('/'))
             {
                 return (null, new Trouble(Source, $"{id} is an edge of the model, which {rule.Id} can't copy: it is where the model puts it, and a copy of it " +
                                                   "would be held by nothing. Draw over it, held to it, and copy that", [rule.Id, id]));
@@ -384,7 +540,7 @@ public static class SketchDerived
 
         if (!double.IsFinite(circle.Angle) || System.Math.Abs(circle.Angle) > 360)
         {
-            return new Motion(null, new Trouble(Same, $"{circle.Id}'s angle is {N(circle.Angle)}°: give one from −360° to 360° (all the way round is 360°)", [circle.Id]));
+            return new Motion(null, new Trouble(Angle, $"{circle.Id}'s angle is {N(circle.Angle)}°: give one from −360° to 360° (all the way round is 360°)", [circle.Id]));
         }
 
         var full = System.Math.Abs(circle.Angle) == 360;
@@ -418,7 +574,7 @@ public static class SketchDerived
             foreach (var source in sources)
             {
                 var points = source.Shape.Points.Select(move).ToArray();
-                onItself &= points.Zip(source.Shape.Points).All(z => Apart(z.First, z.Second) <= ConstrainedSketch.Tolerance);
+                onItself &= points.Zip(source.Shape.Points).All(z => Apart(z.First, z.Second) <= OnItself);
                 made.Add(new Shape($"{rule.Id}[{k.ToString(System.Globalization.CultureInfo.InvariantCulture)}]/{source.Id}", source.Shape.Kind, points, source.Shape.Size,
                     source.Shape.From));
             }
@@ -426,7 +582,7 @@ public static class SketchDerived
             if (onItself)
             {
                 return (null, new Trouble(Same, rule is Line
-                    ? $"{rule.Id}'s copy {k} lands on what it copies, so the copies would lie on top of one another: give it a spacing that isn't 0"
+                    ? $"{rule.Id}'s copy {k} lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)"
                     : $"{rule.Id}'s copy {k} lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: " +
                       "turn it about a point away from its middle, or give it an angle", [rule.Id]));
             }
@@ -520,76 +676,100 @@ public static class SketchDerived
         // Which way is out: a chain gone round counter-clockwise has its outside on its right.
         var left = closed ? (Area(pieces!) > 0) == (offset.Side == "inside") : offset.Side == "left";
         var s = left ? 1.0 : -1.0;
-        var moved = new System.Collections.Generic.List<Piece>();
-        foreach (var p in pieces!)
+        // Each piece offset whole, as its carrier (its line, or its circle at the new radius); an arc offset to nothing is
+        // gone from the start.
+        var carriers = new Piece?[pieces!.Count];
+        for (var i = 0; i < pieces.Count; i++)
         {
+            var p = pieces[i];
             if (!p.Arc)
             {
                 var length = Apart(p.A, p.B);
                 var (nx, ny) = (-(p.B.Y - p.A.Y) / length, (p.B.X - p.A.X) / length);
-                moved.Add(p with { A = new Point2D(p.A.X + s * d * nx, p.A.Y + s * d * ny), B = new Point2D(p.B.X + s * d * nx, p.B.Y + s * d * ny) });
+                carriers[i] = p with { A = new Point2D(p.A.X + s * d * nx, p.A.Y + s * d * ny), B = new Point2D(p.B.X + s * d * nx, p.B.Y + s * d * ny) };
                 continue;
             }
 
             // Gone round counter-clockwise, its left is towards its centre.
             var r = p.Ccw ? p.R - s * d : p.R + s * d;
-            if (r <= ConstrainedSketch.Tolerance)
-            {
-                return (null, new Trouble(Collapses, $"{id} collapses: {p.Id}'s radius is {N(p.R)} mm, so an offset {N(d)} mm to its inside has nothing left", [id, p.Id]));
-            }
-
-            moved.Add(p with { R = r, A = Toward(p.C, p.A, r), B = Toward(p.C, p.B, r) });
+            carriers[i] = r <= ConstrainedSketch.Tolerance ? null : p with { R = r, A = Toward(p.C, p.A, r), B = Toward(p.C, p.B, r) };
         }
 
+        // A piece that shrinks to nothing drops out and its neighbours meet, as a planar offset does past a corner smaller than
+        // the distance (a chamfer, a fillet's arc); again until every piece left keeps its way. An open chain's ends stay.
+        var live = Enumerable.Range(0, pieces.Count).Where(i => carriers[i] is not null).ToList();
         var made = new System.Collections.Generic.List<Shape>();
-        var corners = new System.Collections.Generic.List<(int After, Piece Arc)>();
-        var joints = closed ? moved.Count : moved.Count - 1;
-        for (var i = 0; i < joints; i++)
+        System.Collections.Generic.List<Piece> trimmed;
+        System.Collections.Generic.List<(int After, Piece Arc)> corners;
+        while (true)
         {
-            var (a, b) = (moved[i], moved[(i + 1) % moved.Count]);
-            if (Apart(a.B, b.A) <= ConstrainedSketch.Tolerance)
+            if (!closed && (carriers[0] is null || carriers[^1] is null) || live.Count == 0 || closed && live.Count < 2)
             {
-                continue; // the chain runs on smoothly here, and so does its offset
+                return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, {(live.Count == 0 ? "nothing is left of it" : "its whole loop shrinks to nothing")}", [id]));
             }
 
-            var at = pieces[i].B;
-            var (ta, tb) = (Tangent(pieces[i], end: true), Tangent(pieces[(i + 1) % pieces.Count], end: false));
-            var turn = ta.X * tb.Y - ta.Y * tb.X;
-            if (offset.Round && s * turn < 0)
+            trimmed = [.. live.Select(i => carriers[i]!)];
+            corners = [];
+            var joints = closed ? live.Count : live.Count - 1;
+            for (var j = 0; j < joints; j++)
             {
-                // A corner the offset opens, rounded about the corner: an arc of the distance, from one curve's end to the next one's start.
-                var ccw = (a.B.X - at.X) * (b.A.Y - at.Y) - (a.B.Y - at.Y) * (b.A.X - at.X) > 0;
-                corners.Add((i, new Piece($"{id}/{pieces[i].Id}_{pieces[(i + 1) % pieces.Count].Id}", true, a.B, b.A, at, d, ccw, pieces[i].From)));
-                continue;
+                var (i, k) = (live[j], live[(j + 1) % live.Count]);
+                var (a, b) = (trimmed[j], trimmed[(j + 1) % trimmed.Count]);
+                var neighbours = k == (i + 1) % pieces.Count;
+                if (neighbours && Apart(carriers[i]!.B, carriers[k]!.A) <= ConstrainedSketch.Tolerance)
+                {
+                    continue; // the chain runs on smoothly here, and so does its offset
+                }
+
+                if (neighbours && offset.Round)
+                {
+                    var at = pieces[i].B;
+                    var (ta, tb) = (Tangent(pieces[i], end: true), Tangent(pieces[k], end: false));
+                    if (s * (ta.X * tb.Y - ta.Y * tb.X) < 0)
+                    {
+                        // A corner the offset opens, rounded about the corner: an arc of the distance, from one curve's end to the next one's start.
+                        var ccw = (carriers[i]!.B.X - at.X) * (carriers[k]!.A.Y - at.Y) - (carriers[i]!.B.Y - at.Y) * (carriers[k]!.A.X - at.X) > 0;
+                        corners.Add((j, new Piece($"{id}/{pieces[i].Id}_{pieces[k].Id}", true, carriers[i]!.B, carriers[k]!.A, at, d, ccw, pieces[i].From)));
+                        continue;
+                    }
+                }
+
+                if (Meeting(carriers[i]!, carriers[k]!, Mid(carriers[i]!.B, carriers[k]!.A)) is not { } meet)
+                {
+                    return (null, new Trouble(Collapses, $"{id} collapses at the corner of {pieces[i].Id} and {pieces[k].Id}: offset {N(d)} mm, they no longer meet", [id]));
+                }
+
+                trimmed[j] = a with { B = meet };
+                trimmed[(j + 1) % trimmed.Count] = trimmed[(j + 1) % trimmed.Count] with { A = meet };
             }
 
-            if (Meeting(a, b, Mid(a.B, b.A)) is not { } meet)
+            // Each piece must keep its way: a line still running as it did, with a length; an arc still going round as it did.
+            var dropped = live.Where((i, j) =>
             {
-                return (null, new Trouble(Collapses, $"{id} collapses at the corner of {pieces[i].Id} and {pieces[(i + 1) % pieces.Count].Id}: offset {N(d)} mm, they no longer meet", [id]));
+                var (was, now) = (pieces[i], trimmed[j]);
+                return !(was.Arc
+                    ? Sweep(now) is var sweep && sweep > 1e-9 && System.Math.Abs(sweep - Sweep(was)) < System.Math.PI
+                    : (now.B.X - now.A.X) * (was.B.X - was.A.X) + (now.B.Y - now.A.Y) * (was.B.Y - was.A.Y) > 0 && Apart(now.A, now.B) > ConstrainedSketch.Tolerance);
+            }).ToList();
+            if (dropped.Count == 0)
+            {
+                break;
             }
 
-            moved[i] = a with { B = meet };
-            moved[(i + 1) % moved.Count] = moved[(i + 1) % moved.Count] with { A = meet };
-        }
-
-        // Each piece must keep its way: a line still running as it did, with a length; an arc still going round as it did.
-        for (var i = 0; i < moved.Count; i++)
-        {
-            var (was, now) = (pieces[i], moved[i]);
-            var keeps = was.Arc
-                ? Sweep(now) is var sweep && sweep > 1e-9 && System.Math.Abs(sweep - Sweep(was)) < System.Math.PI
-                : (now.B.X - now.A.X) * (was.B.X - was.A.X) + (now.B.Y - now.A.Y) * (was.B.Y - was.A.Y) > 0 && Apart(now.A, now.B) > ConstrainedSketch.Tolerance;
-            if (!keeps)
-            {
-                return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, {was.Id} shrinks to nothing between its neighbours", [id, was.Id]));
-            }
+            live.RemoveAll(dropped.Contains);
         }
 
         var all = new System.Collections.Generic.List<Piece>();
-        for (var i = 0; i < moved.Count; i++)
+        for (var j = 0; j < live.Count; j++)
         {
-            all.Add(moved[i] with { Id = $"{id}/{pieces[i].Id}" });
-            all.AddRange(corners.Where(c => c.After == i).Select(c => c.Arc));
+            all.Add(trimmed[j] with { Id = $"{id}/{pieces[live[j]].Id}" });
+            all.AddRange(corners.Where(c => c.After == j).Select(c => c.Arc));
+        }
+
+        // A closed loop left with nothing inside it (its sides met on one another) is gone too.
+        if (closed && (Area(all) is var inside && (inside * Area(pieces) <= 0 || System.Math.Abs(inside) <= 1e-6)))
+        {
+            return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, its loop has nothing left inside it", [id]));
         }
 
         if (Crossing(all, closed) is { } crossing)
@@ -625,7 +805,9 @@ public static class SketchDerived
 
         var free = sources.Select((s, i) => (s, i)).Where(x => Joined(Ends(x.s.Shape).Start, x.i) == 0 || Joined(Ends(x.s.Shape).End, x.i) == 0).ToList();
         var closed = free.Count == 0;
-        var first = closed ? 0 : free[0].i;
+        // An open chain runs from the free end of the end curve whose name comes first (ordinal), so its left and right don't
+        // depend on the order its curves are listed in; a closed one from its first curve listed, the way that curve runs.
+        var first = closed ? 0 : free.OrderBy(x => x.s.Id, System.StringComparer.Ordinal).First().i;
         var (start, end) = Ends(sources[first].Shape);
         var forward = closed || Joined(start, first) == 0;
         var pieces = new System.Collections.Generic.List<Piece>();
@@ -836,43 +1018,6 @@ public static class SketchDerived
 
     // ----- Small things
 
-    // The sketch with every entity of the maker's drawn where a solution has it, for the next round's start.
-    private static ConstrainedSketch Moved(ConstrainedSketch sketch, SketchSolution solution)
-    {
-        foreach (var e in sketch.Entities.Where(e => !e.IsReference))
-        {
-            if (solution.Entities.FirstOrDefault(s => s.Id == e.Id) is not { } now)
-            {
-                continue;
-            }
-
-            foreach (var (name, at) in PointsOf(Of(now, now.Id)))
-            {
-                sketch = sketch.WithPoint(now is SketchPoint ? now.Id : $"{now.Id}.{name}", at);
-            }
-
-            if (now is SketchPoint p)
-            {
-                sketch = sketch.WithPoint(p.Id, p.Position);
-            }
-            else if (now is SketchCircle c)
-            {
-                sketch = sketch.WithRadius(c.Id, c.Radius);
-            }
-            else if (now is SketchEllipse el)
-            {
-                sketch = sketch.WithMinorRadius(el.Id, el.MinorRadius);
-            }
-        }
-
-        return sketch;
-    }
-
-    private static bool Alike(Shape[] a, Shape[] b) =>
-        a.Length == b.Length && a.Zip(b).All(z => z.First.Id == z.Second.Id && z.First.Kind == z.Second.Kind &&
-                                                   System.Math.Abs(z.First.Size - z.Second.Size) <= 1e-9 &&
-                                                   z.First.Points.Length == z.Second.Points.Length &&
-                                                   z.First.Points.Zip(z.Second.Points).All(p => Apart(p.First, p.Second) <= 1e-9));
 
     // Kerf's own cosine and sine, exact at multiples of 90°, as a sketch's angles are.
     private static double Cos(double degrees) => ((degrees % 360 + 360) % 360) switch { 0 => 1, 90 => 0, 180 => -1, 270 => 0, var a => System.Math.Cos(a * System.Math.PI / 180) };

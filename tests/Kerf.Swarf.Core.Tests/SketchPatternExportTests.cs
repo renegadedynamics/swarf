@@ -72,6 +72,23 @@ public sealed class SketchPatternExportTests
     }
 
     [Fact]
+    public async Task A_count_that_drops_a_held_copy_throws_the_apps_words_in_the_exported_code()
+    {
+        var n = Node("value.number", ("value", Plain(3)), ("kind", Choice("number"))).Named("n") with { IsParameter = true };
+        var sketch = Sketch("circle hole (-40, 0) 3\nfix hole\npattern-line row of hole count 3 spacing 15 mm\npoint p (-10, 2)\ncoincident p row[2]/hole.center");
+        var row = Sketching.SketchNodes.NodesOf(sketch).First(Sketching.SketchNodes.IsDerived);
+        sketch = Sketching.SketchNodes.With(sketch, row.Id, r => r.WithArgument("count", Ref(n)));
+        var graph = Linked(n, sketch);
+        var code = CSharpExport.Export(graph);
+        Assert.IsType<Sketch>(Run(code, new Dictionary<string, double>()));
+        var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, new Dictionary<string, double> { ["n"] = 2 }));
+        Assert.Contains("row[2]/hole, which isn't made now: row's count is 2", thrown.InnerException!.Message, StringComparison.Ordinal);
+        var app = Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(graph with { Nodes = graph.Nodes.SetItem(0, n.WithArgument("value", Plain(2))) },
+            TestContext.Current.CancellationToken))[sketch.Id]);
+        Assert.Contains("row[2]/hole, which isn't made now: row's count is 2", app.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_count_the_app_refuses_throws_in_the_exported_code()
     {
         var code = CSharpExport.Export(Plate(3));

@@ -37,6 +37,13 @@ public static class ConstrainedSketches
             return new(Empty);
         }
 
+        // A pattern or an offset whose source was deleted says so first: that is why there may be nothing left to draw.
+        if (input.Items.FirstOrDefault(i => i.Lost is not null) is { } lost)
+        {
+            var refusal = new SketchInput.Refusal(lost.Node, lost.Lost!) { Code = SketchDerived.Source };
+            return new(new ErrorValue(SketchDerived.Source, lost.Lost!), Refused: refusal);
+        }
+
         if (input.Profile.Count == 0 && input.Points.Count == 0)
         {
             return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction, so it has no faces, and no points " +

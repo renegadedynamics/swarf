@@ -25,6 +25,9 @@ public static partial class SketchNodes
     /// to an offset's curve it no longer has.</summary>
     public const string CopyGone = "swarf.copy-gone";
 
+    /// <summary>How the text form writes what a pattern or an offset copied that is gone: missing:hole.</summary>
+    public const string MissingWord = "missing:";
+
     /// <summary>Whether a node is a pattern or an offset.</summary>
     public static bool IsDerived(Node node) => KindOf(node.Operation) is { } kind && Drawing.Derived.Contains(kind) && node.Operation.StartsWith(GeometryPrefix, StringComparison.Ordinal);
 
@@ -175,11 +178,16 @@ public static partial class SketchNodes
         }
 
         var of = new List<string>();
+        string? lost = null;
         foreach (var item in list.Items)
         {
             if (item is Missing gone)
             {
-                return (null, $"{display} copied {gone.Was}, and {gone.Deleted} {gone.Gone}: give it what to copy again, or undo {(gone.Gone == Missing.WasDeleted ? "the delete" : "the paste")}.");
+                // What it copied is gone (deleted, or not pasted with it): kept in the text form as missing:…, which can't be read
+                // back as geometry, and the node's error, never a pattern quietly copying less.
+                of.Add($"{MissingWord}{gone.Was}");
+                lost ??= $"{display} copied {gone.Was}, and {gone.Deleted} {gone.Gone}: give it what to copy again, or undo {(gone.Gone == Missing.WasDeleted ? "the delete" : "the paste")}.";
+                continue;
             }
 
             if (Reference(item, names, nodes) is not { } written || written.Contains('.', StringComparison.Ordinal))
@@ -245,7 +253,7 @@ public static partial class SketchNodes
             }
         }
 
-        return (new SketchInput.Item(node.Id, kind, names[node.Id]) { Of = of, References = references, Sizes = sizes, Choices = choices }, null);
+        return (new SketchInput.Item(node.Id, kind, names[node.Id]) { Of = of, References = references, Sizes = sizes, Choices = choices, Lost = lost }, null);
     }
 
     // The Kerf id a path into a pattern or an offset reaches (row[2]/hole, wall/bottom, grid[1]/row[2]/hole), and a point of

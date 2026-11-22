@@ -67,6 +67,9 @@ public sealed partial class SketchInput
         /// <summary>For a pattern or an offset: each of its choices by key (spacing-is, side, corners).</summary>
         public IReadOnlyDictionary<string, string> Choices { get; init; } = new Dictionary<string, string>();
 
+        /// <summary>For a pattern or an offset: why it can't be made, where what it copied is gone (deleted, or not pasted with it).</summary>
+        public string? Lost { get; init; }
+
         public bool IsEntity => Drawing.Entities.Contains(Kind);
 
         /// <summary>Whether it makes geometry from the sketch's own: a pattern or an offset.</summary>
@@ -230,8 +233,9 @@ public sealed partial class SketchInput
         var held = Items.Where(i => !i.IsEntity && !i.IsDerived && Holds(i)).ToList();
         try
         {
-            var solved = SketchDerived.Solve(sketch, [.. rules.Select(r => r.Rule)], s => Held(s, held, values), First);
-            var at = solved.Refused is { } trouble ? rules.First(r => trouble.Geometry.Contains(r.Rule.Id)).Item.Node : (NodeId?)null;
+            var solved = SketchDerived.Solve(sketch, [.. rules.Select(r => r.Rule)], s => Held(s, held, values), First,
+                [.. held.Select(h => new SketchDerived.Hold(h.Id, [.. h.References]))]);
+            var at = solved.Refused is { } trouble ? Items.First(i => trouble.Geometry.Contains(i.Id) && (i.IsDerived || !i.IsEntity)).Node : (NodeId?)null;
             var said = first!.Said.Concat(solved.Said.Select(t => new Notice(t.Code, t.Words + ".") { Where = [.. t.Geometry.Select(Explain.Sketch)] })).ToList();
             var sketched = solved.Result.TryGetValue(out var final) ? final.Sketch : sketch;
             if (final is not null && solved.Refused is null)
@@ -314,6 +318,11 @@ public sealed partial class SketchInput
         var rules = new List<(Item, SketchDerived.Rule)>();
         foreach (var item in Items.Where(i => i.IsDerived))
         {
+            if (item.Lost is { } lost)
+            {
+                return (rules, new Refusal(item.Node, lost) { Code = SketchDerived.Source });
+            }
+
             double? Size(string name, Dimension dimension, double fallback, out string? problem)
             {
                 problem = null;

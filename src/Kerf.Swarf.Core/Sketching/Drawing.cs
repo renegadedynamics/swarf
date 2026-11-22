@@ -761,6 +761,7 @@ public sealed partial class Drawing
         // added once that is there.
         var rules = new List<string>();
         var held = new StringBuilder("s => s");
+        var holds = new List<string>();
         var derived = Lines.Where(l => Derived.Contains(l.Kind)).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
         bool Holds(Line l) => !Named(l.Kind) && l.Words.Any(x => x.Split('.')[0] is var e && (e.Contains('/', StringComparison.Ordinal) || derived.Contains(e)));
         foreach (var line in Lines)
@@ -813,6 +814,7 @@ public sealed partial class Drawing
                 if (Holds(line))
                 {
                     held.Append(call);
+                    holds.Add($"new SketchDerived.Hold({Q(_ids[line])}, new[] {{ {string.Join(", ", w.Where(x => !x.StartsWith('(') && x is not ("about" or "at" or "within")).Select(Q))} }})");
                     continue;
                 }
             }
@@ -825,7 +827,7 @@ public sealed partial class Drawing
         {
             // Solved without its derived geometry, then with it worked out from that solve, as the app solves it (C20).
             var first = following ? $"s => SketchFollow.Solve(s, {was})" : "s => s.Solve()";
-            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first}))";
+            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first},\n{indent}    new SketchDerived.Hold[] {{ {string.Join(", ", holds)} }}))";
         }
 
         return !following
