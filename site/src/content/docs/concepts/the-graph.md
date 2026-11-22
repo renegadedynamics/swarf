@@ -317,6 +317,34 @@ No move ever leaves a node using something it can't see: a node below it, a node
 count outside that loop. Such a move is refused, saying why, whichever keys you use, and a file holding such a
 reference is refused on opening.
 
+## Several nodes at once
+
+To tidy a model, select several steps and act on them together. **Ctrl+click** (**Cmd+click** on a Mac) a row to add
+it to the selection, or to take it out; **Shift+click** selects every row from the one you clicked first to this one;
+**Shift+Up** and **Shift+Down** do the same from the keyboard; and **Ctrl+A** (**Cmd+A**) selects every node in the
+block, or every top node. **Esc** keeps only one again, as does a plain click on any row.
+
+Nodes selected together are side by side in one block, or all at the top, as everything below works on neighbours: a
+Ctrl+click or Shift+click on a node inside another block starts a new selection there, and Swarf says so. One of them,
+the one you clicked last, is the one the view shows and the inspector edits, exactly as when one is selected; its row
+is outlined, and the inspector says how many are selected and which, with buttons for what acts on them all. The view's
+status line says how many too.
+
+- **Delete** deletes them all, asking once if anything else uses them. What each hands on is worked out for them all
+  together: delete a Fillet and the Cut after it, and what used the Cut is handed the solid the Fillet worked on, never
+  the Fillet.
+- **Ctrl+E** suppresses them all if any is on, and otherwise switches them all back on.
+- **Ctrl+D** copies them together below the last of them: what they used of each other, their copies use of each other,
+  so a copy of a plate and its Fillet is a plate and a Fillet of that plate. **Ctrl+C** and **Ctrl+X** copy or cut them
+  all, and **Ctrl+V** pastes them together, here or into another graph, below the last of those selected there.
+- **Dragging** any of them moves them all, each with its run (with **Ctrl+Shift**, as they are); nodes that aren't side
+  by side are first gathered round the one you grabbed, bringing along what must come with them. **Alt+Up** and the
+  other move keys move them while they're side by side. A splice takes one node, so with several selected it's refused,
+  saying so.
+
+Each of these is one step: one **Ctrl+Z** puts them all back. Naming (**F2**), drawing in a sketch and expanding act on
+the one the view shows.
+
 ## Names and references
 
 Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, wherever

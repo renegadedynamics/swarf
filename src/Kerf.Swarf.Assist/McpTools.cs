@@ -277,16 +277,16 @@ public static class McpTools
              [Description("Its value, as text: 40 mm, 30°, @inputs.width.")] string value,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.SketchDimension(node, dimension, name, value)));
-        Add("delete", "Deletes a node, with its blocks. A node that used it is handed what it worked on (its base: a deleted Fillet's solid, a deleted Cut's target), where it has one and the kind fits; every other input that used it is left missing and says what it needs. The reply lists every input changed and every input left missing, what an if, a loop, a group, a list or a function now gives if that changed, and what nothing uses any more. Nothing is asked.",
-            ([Description("The node: its name, or its place.")] string node,
+        Add("delete", "Deletes a node, with its blocks. A node that used it is handed what it worked on (its base: a deleted Fillet's solid, a deleted Cut's target), where it has one and the kind fits; every other input that used it is left missing and says what it needs. The reply lists every input changed and every input left missing, what an if, a loop, a group, a list or a function now gives if that changed, and what nothing uses any more. Nothing is asked. Several siblings, named together (\"a, b, c\"), are deleted in one step: a node whose base is deleted too is handed what that one worked on.",
+            ([Description("The node: its name, or its place. Several in one block: their names or places, separated by commas.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Delete(node)));
-        Add("duplicate", "Duplicates a node, with its blocks: a copy directly below it, with new ids. References inside the copy point inside the copy (a loop's body to its own loop and variable, a sketch's constraints to its own geometry); references to nodes outside are kept. A named node's copy takes the next free number (holes2). Nothing uses the copy until you set an input to it.",
-            ([Description("The node: its name, or its place.")] string node,
+        Add("duplicate", "Duplicates a node, with its blocks: a copy directly below it, with new ids. References inside the copy point inside the copy (a loop's body to its own loop and variable, a sketch's constraints to its own geometry); references to nodes outside are kept. A named node's copy takes the next free number (holes2). Nothing uses the copy until you set an input to it. Several siblings, named together (\"a, b\"), are copied together below the last, in one step, what they use of each other used among the copies.",
+            ([Description("The node: its name, or its place. Several in one block: their names or places, separated by commas.")] string node,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Duplicate(node)));
-        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It moves the one node named, not the whole run of joined steps the app's own moves take. It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input.",
-            ([Description("The node: its name, or its place.")] string node,
+        Add("move", "Moves a node up or down in its block, in (into the block shown above it) or out (after its block's owner). It moves the one node named, not the whole run of joined steps the app's own moves take. It never changes an input: what the node uses comes up with it, what uses it goes down with it, and the reply says \"No input changed\" and lists what moved with it. A move that would leave a node using something it can't see is refused, saying why. A move that changes what a block gives (an if's branch, a loop's body or a function: its last node; a list's items; a group's shape) says so. To change what a node uses, set its input. Several siblings side by side, named together (\"a, b\"), move together, in one step.",
+            ([Description("The node: its name, or its place. Several side by side in one block: their names or places, separated by commas.")] string node,
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Move(node, how)));
@@ -307,8 +307,8 @@ public static class McpTools
              [Description("true to make it a parameter, false to stop.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.MakeParameter(node, on)));
-        Add("suppress", "Suppresses a node (on true), or switches it back on (on false): the model is worked out without it, as a delete would leave it, and every value it has is kept. What used it is handed what it worked on (a fillet's solid, a cut's target); what a delete would leave with nothing (what uses a suppressed box or sketch) is off with it. Only a whole step of the model can be, never a sketch's own lines.",
-            ([Description("The node: its name, or its place.")] string node,
+        Add("suppress", "Suppresses a node (on true), or switches it back on (on false): the model is worked out without it, as a delete would leave it, and every value it has is kept. What used it is handed what it worked on (a fillet's solid, a cut's target); what a delete would leave with nothing (what uses a suppressed box or sketch) is off with it. Only a whole step of the model can be, never a sketch's own lines. Several siblings, named together (\"a, b\"), in one step; none, saying why, where any can't be.",
+            ([Description("The node: its name, or its place. Several in one block: their names or places, separated by commas.")] string node,
              [Description("true to suppress it, false to switch it back on.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Suppress(node, on)));
