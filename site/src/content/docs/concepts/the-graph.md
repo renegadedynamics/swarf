@@ -196,7 +196,9 @@ shows the model without it. Nothing that is off is listed as a problem, but ever
 suppressed, and the C# export leaves them out with a comment saying so.
 
 What a selector remembers is never overwritten while a step above it is off, so switching the step back on doesn't
-change which edges a fillet rounds. Suppressing and switching back on are each one undo step, and cost nothing to work
+change which edges a fillet rounds. If a selector warns that what it selects has changed while a step above is off,
+its advice names that step: **Remember this selection, of the model without pin** still remembers if you mean it,
+and switching the step back on then warns. Suppressing and switching back on are each one undo step, and cost nothing to work
 out: the model without the step is what the step was given.
 
 ## Duplicating a node

@@ -229,7 +229,9 @@ copy: it's a branch until the maker uses it.
 **Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 21; the roadmap's phase 3).
 A maker switches one step of the model off without deleting it, sees the model without it, and switches it back on
 with everything as it was. The node keeps every value it has; in the file it carries `"suppressed": true`, left out
-when false, so a file with nothing suppressed reads as it always did.
+when false, so a file with nothing suppressed reads as it always did. `"suppressed": false` written by hand is read,
+as what it says, and left out when the file is next written (the review of 22 November 2026: either was fine; this
+is the one rule for every flag the file holds).
 
 - **One rule, a delete's.** A suppressed node is, for everything that uses it, what a delete of it would leave:
   its **base** is handed on (`HandingOn.BaseOf`, which `Deleting.Plan` asks too), to a use that takes it **whole**
@@ -256,7 +258,10 @@ when false, so a file with nothing suppressed reads as it always did.
   last node's result; where that node is off it gives what the node hands on, so a loop whose last step is suppressed
   gives what it worked on, and the model whose last Cut is suppressed is the plate, not the tool. A node off with
   nothing to hand on is passed over, as a delete takes it away, and a block with every node so gives what an empty
-  one does. A list leaves out an item off with nothing, and a path to an item still reaches the same item (no index
+  one does: its From; and where it has none, it is off with the first node's root, never an empty block's error. So
+  a call of a function whose every step is off with nothing is **off with** that step (the rule says so before
+  anything runs), handing on its first input, its base. The model's end (`Shown.Model`: the problems list's
+  "Checked" line, `check`, a picture with no node, an export of the graph's result) is found by this one rule. A list leaves out an item off with nothing, and a path to an item still reaches the same item (no index
   is rewritten, as nothing moved).
 - **Where it can be.** Only a whole step of the model: a node of the graph, a group, a list, a branch, a loop's or a
   function's body, at the levels a delete hands on from (`HandingOn.CanSuppress`). A sketch's own geometry,
@@ -272,13 +277,22 @@ when false, so a file with nothing suppressed reads as it always did.
   which nodes are suppressed (`swarf.suppressed`); `check` and the tools' summaries say it after the problems; the C#
   export leaves a node that is off out (one that hands something on is written as what it hands on, by its own
   name, `Part drilled = plate;`, so what uses it reads as before), says which in a comment at the top and one at each,
-  and builds the model shown.
+  and builds the model shown. A list it writes leaves out an item off with nothing, as a whole use takes the list; a
+  path by place through such a list (`parts[1]`) is written as the node it reaches in the graph (`HandingOn.Resolve`,
+  the walk the evaluator makes), so it builds the item the graph builds. `SuppressExportSweepTests` compiles and runs
+  the export with each step off, for every kept file (`SWARF_EXPORT_ALL=1`; a sample otherwise), against the graph.
+  *Known, and left to a lane of its own:* an Intersect the graph calls empty (`swarf.empty-intersection`), every tool
+  off or none overlapping, is a Part in the exported code, not a refusal; this is older than suppress (the export's
+  Booleans don't check an empty result) and needs an exported helper that refuses with the graph's code and words.
 - **What is remembered is never overwritten by the off state.** A selector downstream of a step that is off
   (`HandingOn.Downstream`, generous on purpose) is never paid what it is owed, and a sketch there is never paid its
   snapshot: they stay owed until the step is on again, so switching it back on neither warns falsely nor passes with
   another pick. A selector already remembering keeps its `expect`: with a step above it off its shape differs, and it
-  warns `swarf.selection-changed` or fails by its own rules, which is true. Picking edges anew while a step above is
-  off is the maker's own act: what is picked is remembered, and switching the step back on then warns.
+  warns `swarf.selection-changed` or fails by its own rules, which is true; its advice then names the suppressed step
+  ("A step above, pin, is suppressed: this is what it selects of the model without it. Switch pin back on before
+  remembering, …"), and the inspector's button reads "Remember this selection, of the model without pin". Remembering
+  then, or picking anew, is the maker's own act and is kept: switching the step back on then warns, never a quiet
+  other pick.
 - **The edits.** Suppress and switching back on are ordinary edits, one undo step each; nothing is held or refused
   for them. A rename, a move, a duplicate, a copy and paste of a suppressed node keep it suppressed (a duplicate of
   a suppressed node is suppressed); of a node off with one, it is off with it where the copy uses it. Deleting a

@@ -1145,7 +1145,8 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   (`HandingOn.Offs`, read from the graph before anything runs). It isn't run and isn't an error; it hands on its base's
   value, the very cached object, or nothing. An input given an off node takes what it hands on and checks it as it
   checks anything; a block gives its last node's result, an off node's being what it hands on, and one off with
-  nothing passed over. Nothing about it goes into a cache key: a node that is off computes nothing, and one that isn't
+  nothing passed over; a block every node of which is so, with no From, is off too, so a call of a function whose
+  every step is off is off with it (the review, 22 November 2026). Nothing about it goes into a cache key: a node that is off computes nothing, and one that isn't
   is keyed by its inputs' values as ever, so suppressing a late step works nothing out and switching it back on is
   served from the cache where its inputs are unchanged (`SuppressTests`, `SuppressKeptFileTests`, and the soak's
   suppress steps against the uncached evaluator). What a run tells to be remembered is never paid through a step that

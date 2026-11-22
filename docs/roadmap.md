@@ -598,6 +598,10 @@ Beside it, in the lanes it leaves free:
   *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"), for one node at a time: the
   rule and the command take one node, so several selected at once will suppress each by the same command in one undo
   step. Duplicate, copy and paste were built with F3b and F4.
+  *Known fault, older than suppress and easier to reach with it, for a lane of its own:* an Intersect the graph
+  calls empty (`swarf.empty-intersection`: every tool off, an empty list, or nothing overlapping) is a Part in the
+  exported C#, the whole target or what Kerf leaves, never a refusal; the export needs a helper that refuses with
+  the graph's code and words (D2's "Suppress").
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
