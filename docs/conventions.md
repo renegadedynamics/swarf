@@ -4915,8 +4915,35 @@ real geometry, sized so the printed part works.**
   solid with threads, which turns their hand (`swarf.mirror-thread`: said, not mended, as re-making the thread would
   make the mirror something other than a mirror, and a left-hand copy may be meant). A threaded hole's tool reaches two
   and a half pitches above its start, and what it cuts there is `swarf.hole-cuts-behind`, as a plain hole's.
-- **Working fast:** a thread costs a second or two to cut (an M6 × 20, about 2.5 s), paid once by the evaluator's cache;
-  a maker working on the rest of a part suppresses the threads. There is no cosmetic mode.
+- **What it costs** (*proposed*, after the review, 22 November 2026): a hole's thread is cut **once into a sleeve**, a
+  plain cylinder half a pitch wider than its major diameter (`Threads.Sleeve`), kept by what defines it (size, pitch,
+  allowance, hand, length, lead-in) and shared by every hole of that kind; each hole is then the part bored to the
+  sleeve's size and the sleeve, turned to its phase, sewn in face to face (the bore's wall and the sleeve's outside lie one
+  on the other, and go), with no Boolean of the thread. The sleeve is checked once (its thread measured; through, its
+  volume against Pappus's), and the whole result's volume against the part's less the bores' and with the sleeves'. Where a
+  sleeve doesn't fit (a start face not flat and square all round it, something else within its radius, holes too close),
+  the hole is cut into the part as before. A solid's volume is kept by its shape (`Volumes`), so a step after the threads
+  doesn't measure them again. Eight M6 × 20 holes in a plate: an edit to the plate 1.6 s (was 15), a step after them
+  nothing; meshing them 4.6 s. Suppress the threads to work fastest. There is no cosmetic mode.
+- **One helix on each axis** (`Threads.Phase`): every thread of one pitch and hand on one axis line is the same helix,
+  anchored on the line (pointed as D10 points an axis; from where it passes nearest the origin; round from the model's X
+  made square to it, its Y for an axis along X), so coaxial tapped parts and a bolt through them are in step whatever
+  their faces. A part moved along its axis afterwards by other than whole pitches isn't. A cut Kerf can't make is tried
+  again changing only what cuts nothing (the order of the cuts; the screw's inner or outer wall), never the thread's place.
+- **The whole form reaches the depth asked:** the screw starts a pitch and a half below a Thread depth (its run-out, in
+  the plain bore below), so the Depth must leave that room; a blind thread the whole hole ends its whole form a pitch and
+  a half above the floor, as a tap's does. A bolt's Length is its whole form's too.
+- **The threads a solid holds travel with it** (`PartValue.Threads`, as `Unrecorded` does): Hole and Thread add theirs,
+  every step carries its inputs' (a pattern's once a copy), and Mirror turns the hand of what it mirrors, never of its
+  target, warning exactly when that holds one (a mirror of a mirror is right-hand again, and says so). A Kind from a Choice
+  node, a thread made in a function or a loop are seen alike; a solid from a file holds none, and nothing is said. Scale
+  refuses a negative factor, so never mirrors. The exported code can't carry the mark (a Kerf solid has nowhere to keep
+  it): its header lists the warning as the app gave it, and the code doesn't say it again at other values.
+- **The wall round a thread is measured exactly:** the least distance from its axis to the part's faces the axis doesn't
+  pass through (so a blind hole deeper than its part isn't a thin wall, and a slot of any width beside it is seen).
+- **What stays:** the plain bore below a blind thread is a hair (0.005 mm) inside the thread's minor radius, as on it two
+  faces would lie one on the other; a bolt's 45° chamfer meets the 0.1-pitch crest flat in a short edge, which is the
+  geometry, not an offset.
 
 ## Assistants
 

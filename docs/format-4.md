@@ -2503,6 +2503,8 @@ document, undoable, and never a side effect of exporting.
   one kind names no row of another's table. A Hole's `extent` and `depth` are the hole's, as before.
 - **`op.thread`**: `{"face": <a selector of one round face>, "thread": "M8", "allowance": …, "extent": "whole" |
   "to-length", "length": …, "hand": …, "chamfer": true}`.
+- **Not in the file:** a thread's sleeve (cut once, kept in memory) and the threads a solid holds (a mark on the value,
+  for Mirror), both worked out again when the file is read.
 
 **Touches.** `Graph.cs` (`Tables`, `Settings`), `GraphFile.cs`, `BuiltIn.Holes.cs`, `Holes.cs`, a data file,
 `ShapeExport.cs`, the export dialogue. **Conventions:** C22 (holes), C13.

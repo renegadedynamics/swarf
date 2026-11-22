@@ -85,10 +85,12 @@ public static partial class BuiltIn
     private static Operation Hole() => new()
     {
         Id = "op.hole", DisplayName = "Hole", Category = "Features", Icon = "circle-dot", NameStem = "holes",
-        Documentation = "Holes for screws, cut into a solid at points: plain, counterbored for a socket head cap screw, or countersunk for a " +
-                        "countersunk screw; a clearance hole for the screw to pass, or a tapping hole for a thread. The size is a screw (M3, " +
+        Documentation = "Holes for screws, cut into a solid at points: plain, counterbored for a socket head cap screw, countersunk for a " +
+                        "countersunk screw, threaded with a real thread a screw turns into, or a pocket for a heat-set insert; a clearance hole for the " +
+                        "screw to pass, or a tapping hole for a thread. The size is a screw (M3, " +
                         "#4-40), whose figures come from the document's screw table, or Custom to type them. Each hole goes into the face its " +
-                        "point is on, square to it.",
+                        "point is on, square to it. A thread is cut once for each kind of hole and takes a few seconds the first time; suppress the threads " +
+                        "to work fastest on the rest of a part.",
         Parameters =
         [
             new Parameter("at", "At", ValueKind.Sketch)

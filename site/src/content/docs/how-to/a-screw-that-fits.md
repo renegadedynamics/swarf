@@ -33,9 +33,17 @@ diameters measured on the result, to a hundredth of a millimetre. A thread that 
 never shown as right. It warns where the part leaves less than a millimetre round the thread, where the allowance takes
 away more than half the thread, and where a thread's tool cuts something above the face it starts on.
 
-A thread takes a second or two to cut. Swarf keeps the result, so it is cut again only when something it depends on
-changes. While you work on the rest of the part, **Suppress** the holes (in the palette, or the inspector's
+A thread is cut once, into a sleeve that every hole of the same kind shares, and each hole is then quick: eight M6 holes
+in a plate take about a second and a half to make again when you change the plate, and nothing when you change a step
+after them. A new size takes a few seconds the first time. Meshing many threads for the view or an export takes a few
+seconds too. To work fastest on the rest of the part, **Suppress** the holes (in the palette, or the inspector's
 Suppressed), and switch them back on to see them.
+
+- **Thread depth:** the thread's whole form reaches the depth you give, and runs out over the next pitch and a half,
+  so the hole must be that much deeper. A thread the whole of a blind hole stops a pitch and a half above the floor, as a
+  tap does.
+- **One thread on one line:** every thread of the same pitch on the same axis is in step, so two parts tapped where
+  they stack take one bolt. Move one part along the axis afterwards and they may not be.
 
 ## A bolt
 
@@ -56,10 +64,14 @@ Set a Hole's Kind to **Heat-set insert** and Insert to **M3**. The pocket is the
 for a standard M3 × 5.7 insert), straight, with no chamfer. For a blind pocket choose **To a depth** and give at least
 the table's depth, the insert's length and a millimetre for the plastic it pushes down (6.7 mm for M3). Swarf warns where
 the pocket is shallower than that, or where the wall round it is thinner than the table's least (2 mm for M3), as the
-wall may split as you press the insert in. Hole sizes vary a little between makers of inserts; the table's figures,
-and where they come from, are under the Insert, and you can change them for your own inserts as you can a screw's.
+wall may split as you press the insert in. **Check your own insert's datasheet:** the table's figures were gathered
+from makers' published guidance (Ruthex, CNC Kitchen, Xometry's table) by search, not from the manufacturers' own
+datasheets; M2.5 varies most between makers (3.5 to 3.9 mm); and the wall figure is Swarf's own cautious rule of thumb.
+The figures, and where they come from, are under the Insert, and you can change them for your own inserts as you can a
+screw's.
 
 ## A mirror turns a thread's hand
 
-A right-hand thread mirrored is a left-hand one, which takes no ordinary screw. **Mirror** says so when what it mirrors
-has threads in it: mirror the part first, then cut the threads in the whole part.
+A right-hand thread mirrored is a left-hand one, which takes no ordinary screw. **Mirror** says so whenever what it
+mirrors has threads in it, however they were made, naming each; a plain part mirrored onto a threaded one says nothing.
+Mirror the part first, then cut the threads in the whole part.

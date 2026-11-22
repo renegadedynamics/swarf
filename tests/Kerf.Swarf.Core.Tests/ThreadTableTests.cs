@@ -93,6 +93,50 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Every_bolt_of_the_table_at_every_length_allowance_and_hand()
+    {
+        if (Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") != "1")
+        {
+            return;
+        }
+
+        // A head twice the thread's size and a shank of it on top, threaded from the shank's free end: three turns, two
+        // diameters, the whole four diameters; at each allowance and hand.
+        var only = Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP_ONLY");
+        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads).Where(r => only is null || only.Split(',').Contains(r.Key)))
+        {
+            var (major, pitch) = (row.Number("major"), row.Number("pitch"));
+            var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
+            var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
+            var bolt = head.Add([shank.Shape]).Value;
+            var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+            foreach (double? length in new double?[] { 3 * pitch, 2 * major, null })
+            {
+                foreach (var allowance in new[] { 0, 0.2, 0.4 })
+                {
+                    foreach (var left in new[] { false, true })
+                    {
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        string outcome;
+                        try
+                        {
+                            var said = new List<Threads.Finding>();
+                            var part = Threads.Threaded(bolt, face, "the size", major, pitch, allowance, length, left, chamfer: true, said);
+                            outcome = $"ok, {part.Faces().Count} faces{(said.Count > 0 ? ", " + string.Join(", ", said.Select(s => s.Code)) : "")}";
+                        }
+                        catch (Refused refused)
+                        {
+                            outcome = $"{refused.Code}: {refused.Said} {refused.Detail}";
+                        }
+
+                        output.WriteLine($"bolt {row.Key} {(length is { } l ? $"{l:0.##} mm" : "whole")}, allowance {allowance}, {(left ? "left" : "right")}: {outcome} ({clock.ElapsedMilliseconds} ms)");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void The_whole_table_at_every_length_allowance_and_hand()
     {
         if (Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") != "1")

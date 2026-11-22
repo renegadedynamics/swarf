@@ -724,6 +724,8 @@ Beside it, in the lanes it leaves free:
   on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
   than the makers' guidance. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
   *Still to come:* "pick a face or points and get a Hole" (another lane's); a nut trap; a run-out at a bolt's shoulder.
+  *For the owner to check:* the insert table's figures were gathered from makers' published guidance by search, not from
+  manufacturers' datasheets; M2.5 varies most between makers; the wall figure is Swarf's own rule of thumb.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two

@@ -51,7 +51,7 @@ public static partial class BuiltIn
         Id = "op.thread", DisplayName = "Thread", Category = "Features", Icon = "tornado", NameStem = "thread",
         Documentation = "A real thread cut on a solid's round face, for a printed bolt, a stud or a bottle's neck: from the face's free end, the " +
                         "standard's form made a little smaller (its Allowance) so it turns into a nut, with a chamfer to start it. For a thread " +
-                        "inside a hole, use a Hole of the Kind Threaded.",
+                        "inside a hole, use a Hole of the Kind Threaded. A thread takes a few seconds to cut; suppress it to work fastest on the rest of a part.",
         Parameters =
         [
             new Parameter("face", "Face", ValueKind.Faces)
