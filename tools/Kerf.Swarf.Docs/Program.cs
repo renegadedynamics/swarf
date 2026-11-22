@@ -314,7 +314,7 @@ public static class Reference
             var shapes = op.Parameters.Where(p => Chain.IsSelection(p.Kind)).ToDictionary(p => p.Name, _ => SolidOfSelection);
             return op.Export(new ExportInputs(names, literals, shapes));
         }
-        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException)
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException or Kerf.Swarf.Core.Export.ExportException)
         {
             return null;
         }
