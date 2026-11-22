@@ -323,7 +323,7 @@ public sealed record SketchView(
         var states = new List<SketchConstraintState>();
         foreach (var c in solution.Sketch.Constraints)
         {
-            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Entities.Contains(l.Kind) && Id(drawing, l) == c.Id);
+            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Named(l.Kind) && Id(drawing, l) == c.Id);
             // Selected (from the graph: a constraint is a node), else how it stands.
             var kind = selected.Contains(c.Id) ? SketchMark.Selected
                 : conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;

@@ -420,7 +420,7 @@ public sealed partial class Drawing
     public bool IsConstruction(string id) => Lines.Any(l => l.Construction && l.Words[0] == id);
 
     /// <summary>The id a constraint or dimension line is given in Kerf's sketch (and so in its messages).</summary>
-    public string IdOf(Line line) => _ids[line];
+    public string IdOf(Line line) => _ids.TryGetValue(line, out var id) ? id : line.Words[0]; // an entity, a pattern or an offset by its own name
 
     /// <summary>Whether a constraint or dimension holds something to the sketch's origin (D11).</summary>
     public bool UsesOrigin => Lines.Any(l => !Entities.Contains(l.Kind) && l.Words.Any(SketchNodes.IsOrigin));
