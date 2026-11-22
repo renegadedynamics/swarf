@@ -97,7 +97,8 @@ public static class McpTools
         node's options can't hold a comma or " of ", and are matched in any case. Kerf 0.9.0's holes cut both ways from
         where they start: a hole that takes material away behind its start face (the far arm of a U, the roof over a
         slot, a shoulder beside a cross-hole) warns, swarf.hole-cuts-behind; drill from the outside there. `settings`
-        says what STL and 3MF exports are made to, and changes it.
+        says what STL and 3MF exports are made to, and changes it; `export` writes a file, each body of a 3MF named by
+        its node's name (name the nodes that make the bodies), a sketch or a flat face as SVG or DXF.
 
         Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
         is plate's vertical edges; faces(@plate: .GroupBy(Axis.Z).Last()) its top face. First the shape: @name, above
@@ -280,8 +281,8 @@ public static class McpTools
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Move(node, how)));
-        Add("settings", "The document's settings: its length unit, and what STL and 3MF exports of it are made to, a tolerance (how far a facet may stand off the true surface; 0.02 mm to start) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
-            ([Description("A tolerance, a length with its unit (0.02 mm); leave out to keep it.")] string? tolerance = null,
+        Add("settings", "The document's settings: its length unit, and what STL and 3MF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+            ([Description("A tolerance, a length with its unit (0.01 mm); leave out to keep it.")] string? tolerance = null,
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => Task.FromResult(t.Settings(tolerance, angle))));
@@ -314,6 +315,13 @@ public static class McpTools
              [Description("iso, top, front or right.")] string? view = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Picture(live, file, node, view ?? "iso"));
+        Add("export", "Writes a node's result, or the graph's result, to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), step (exact, for other CAD programs), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
+            ([Description("stl, 3mf, step, svg or dxf.")] string format,
+             [Description("The file to write, with its extension.")] string path,
+             [Description("The node (name or place); leave out for the graph's result.")] string? node = null,
+             [Description("For svg or dxf: a face of the node's result, by its number (as check and describe number faces), to write that flat face's outline in place of a sketch.")] int? face = null,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.Export(format, path, node, face)));
         Add("selection", "What the maker has selected and picked in Swarf's view (the open graph only), with selectors that pick exactly those faces or edges.",
             () => Selection(live));
 

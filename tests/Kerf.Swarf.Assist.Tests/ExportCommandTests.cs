@@ -1,0 +1,81 @@
+using Kerf.Swarf.Cli;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.Assist.Tests;
+
+/// <summary>
+/// <c>swarf export</c> and the assistants' <c>export</c> tool: the same choices and words as the app's export, and the
+/// same bytes for the same file.
+/// </summary>
+public sealed class ExportCommandTests : IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("swarf-export-").FullName;
+
+    private string Data => Path.Combine(_folder, "data");
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string File(string name) => Path.Combine(_folder, name);
+
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task The_app_the_command_line_and_an_assistant_write_the_same_bytes()
+    {
+        var path = File("bracket.swarf");
+        await System.IO.File.WriteAllTextAsync(path, GraphFile.Write(Examples.Bracket()), Token);
+        var graph = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token));
+        var results = await new Evaluator().Evaluate(graph, Token);
+        // The app's export, of a state with nothing selected, picked or hidden.
+        var app = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+        foreach (var format in new[] { "stl", "3mf", "step" })
+        {
+            var expected = Exports.Write(app, AssistantTools.Format(format)!.Value, cancellationToken: Token).Data;
+            var said = await Program.Run(["export", path, format, "--out", File($"cli.{format}")], Data);
+            Assert.Contains("Wrote node", said);
+            var tool = File($"tool.{format}");
+            var replied = await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export(format, tool, cancellationToken: Token);
+            Assert.Equal(expected, await System.IO.File.ReadAllBytesAsync(File($"cli.{format}"), Token));
+            Assert.Equal(expected, await System.IO.File.ReadAllBytesAsync(tool, Token));
+            Assert.Equal(said.Replace(File($"cli.{format}"), tool, StringComparison.Ordinal), replied); // the same words too
+        }
+    }
+
+    [Fact]
+    public async Task A_sketch_is_exported_as_SVG_and_DXF_and_a_refusal_carries_its_code()
+    {
+        var graph = File("plate.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=5 mm", "--name", "plate"], Data);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["export", graph, "svg", "--out", File("plate.svg")], Data));
+        Assert.Contains("(swarf.export-not-a-sketch)", refused.Message);
+
+        // Face 5 of a box is its top: written as its outline, a rectangle at true size.
+        var said = await Program.Run(["export", graph, "dxf", "--face", "5", "--out", File("top.dxf")], Data);
+        Assert.Contains("DXF outline", said);
+        var dxf = await System.IO.File.ReadAllTextAsync(File("top.dxf"), Token);
+        Assert.Equal(4, dxf.Split('\n').Count(l => l.TrimEnd('\r') == "LINE"));
+
+        var usage = await Assert.ThrowsAsync<UsageException>(() => Program.Run(["export", graph, "obj", "--out", File("x.obj")], Data));
+        Assert.Contains("svg or dxf", usage.Message);
+    }
+
+    [Fact]
+    public async Task A_tolerance_set_from_the_command_line_makes_a_finer_mesh_and_is_said()
+    {
+        var graph = File("pin.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Cylinder", "diameter=20 mm", "height=10 mm"], Data);
+        var coarse = await Program.Run(["settings", graph, "tolerance=0.05mm"], Data);
+        Assert.Contains("0.05 mm", coarse);
+        await Program.Run(["export", graph, "stl", "--out", File("coarse.stl")], Data);
+        await Program.Run(["settings", graph, "tolerance=0.01mm"], Data);
+        var fine = await Program.Run(["export", graph, "stl", "--out", File("fine.stl")], Data);
+        Assert.Contains("to 0.01 mm", fine);
+        Assert.True(new FileInfo(File("fine.stl")).Length > new FileInfo(File("coarse.stl")).Length);
+    }
+}

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
@@ -1456,5 +1457,58 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return Pictures.Png(shown.Shape, view, width, height, shown.Faces);
+    }
+
+    // ----- Exporting
+
+    /// <summary>The formats <see cref="Export"/> takes, by the words a command or a call gives.</summary>
+    public static ShapeFormat? Format(string format) => format.ToLowerInvariant() switch
+    {
+        "stl" => ShapeFormat.Stl,
+        "3mf" => ShapeFormat.ThreeMf,
+        "step" or "stp" => ShapeFormat.Step,
+        "svg" => ShapeFormat.Svg,
+        "dxf" => ShapeFormat.Dxf,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Writes a node's result (the graph's result if none is named) as STL, 3MF, STEP, SVG or DXF to a path, by the same
+    /// rules as the app's export (<see cref="Exports"/>): the document's export settings, each body named, every note said
+    /// with its code. Of the graph alone, never of the maker's view (what is selected, picked or hidden there), so the
+    /// command line and an assistant write the same bytes for the same file. <paramref name="face"/> is a face of the
+    /// node's result, by number, for SVG and DXF; without it they take a sketch.
+    /// </summary>
+    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
+    {
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\".");
+        await workspace.Settle(cancellationToken).ConfigureAwait(false);
+        var s = workspace.State with { Selected = null, Picked = new HashSet<Scene.ElementRef>(), View = new ViewOptions() };
+        var id = node is null ? (NodeId?)null : Addresses.Find(s.Graph, node);
+        ShapeFile file;
+        try
+        {
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Message}{(e.Try is { } t ? $" {t}" : "")} ({e.Code}){(e.Detail is { } d ? $"\nKerf: {d}" : "")}");
+        }
+
+        var full = Path.GetFullPath(path);
+        try
+        {
+            await File.WriteAllBytesAsync(full, file.Data, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new AssistException($"{full} couldn't be written: the system refused it ({e.GetType().Name}). (swarf.export-not-written)");
+        }
+
+        var size = ShapeExport.IsMesh(kind)
+            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} triangles, {file.Data.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
+            : $"{file.Data.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes";
+        return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size})." +
+               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
     }
 }

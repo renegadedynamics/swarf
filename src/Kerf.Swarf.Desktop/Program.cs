@@ -137,6 +137,12 @@ internal static class Program
             view.AttachedToVisualTree += Start;
         }
 
+        // Open in slicer: the slicers installed where their installers put them, the maker's choice kept in the preferences.
+        var desktop = Slicers.Current;
+        view.Slicer = new SlicerService(desktop, Slicers.Find(desktop, p => File.Exists(p) || Directory.Exists(p),
+                                                              d => Directory.Exists(d) ? Directory.EnumerateDirectories(d) : [], Environment.GetEnvironmentVariable),
+                                        new ProcessLauncher(), preferences, Slicers.Folder(Path.GetTempPath()), () => DateTimeOffset.UtcNow);
+
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action), () => view.Preferences);
         var host = new AssistHost(() => workspace, dataFolder: folder);
