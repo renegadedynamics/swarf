@@ -34,7 +34,7 @@ public enum Modifiers
 /// UI thread. It never sees the graph: the host sets a scene of items with ids it chose, and hears back about elements
 /// by those ids.
 /// </summary>
-public sealed class ViewerSession
+public sealed partial class ViewerSession
 {
     /// <summary>How far the pointer may move, in device-independent pixels, and still be a click rather than a drag.</summary>
     public const double ClickSlop = 4;
@@ -1327,7 +1327,7 @@ public sealed class ViewerSession
                                           orbiting ? _pivot : null, CubeHover, _colours)
             {
                 Toolbar = toolbar, Stack = stack, Box = _boxing && _dragging ? new BoxFrame(BoxRect(), _boxX >= _downX) : null, Handles = handles,
-                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Notes = _notes,
+                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _grips.Count == 0 ? _marks : [.. _marks, .. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),
@@ -1428,6 +1428,13 @@ public sealed class ViewerSession
             return;
         }
 
+        // A handle of the host's (Grips): a left press on its shape takes it, not the camera or a pick; the toolbar,
+        // drawn over it, keeps its own buttons.
+        if (ToolbarButtonAt(x, y) is null && PressGrip(x, y, button, modifiers))
+        {
+            return;
+        }
+
         // The second press of a double-click is the double-click's, even where the toolbar has appeared under it since the
         // first (it shows beside what that click picked or selected): it never presses a button the maker hadn't seen.
         var second = button == PointerButton.Left && SecondOfDouble(x, y, modifiers);
@@ -1482,6 +1489,11 @@ public sealed class ViewerSession
     {
         PointerKeys = modifiers;
         if (_toolbarDown is not null)
+        {
+            return;
+        }
+
+        if (MoveGrip(x, y, modifiers))
         {
             return;
         }
@@ -1571,6 +1583,12 @@ public sealed class ViewerSession
         PointerKeys = modifiers;
         if (_button != button)
         {
+            return;
+        }
+
+        if (ReleaseGrip(modifiers))
+        {
+            UpdateHover(x, y);
             return;
         }
 
@@ -1914,6 +1932,7 @@ public sealed class ViewerSession
             PlanePointer?.Invoke(OnPlane(x, y));
         }
 
+        HoverGrip(x, y);
         var onHandle = HandleAt(x, y);
         if (onHandle != _handleHover)
         {

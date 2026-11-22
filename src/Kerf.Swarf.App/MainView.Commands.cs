@@ -140,6 +140,8 @@ public sealed partial class MainView
             items.Add(new PaletteItem($"Edit the function {f.Name}", "Functions", Icons.Pencil, () => Store.Dispatch(s => Commands.EditFunction(s, f.Id))));
         }
 
+        // The selected node's handles, typed at them in the view: what a drag does, from the keys (C26).
+        items.AddRange(Model.HandleCommands());
         items.Add(new PaletteItem("New function", "Functions", Icons.SquareFunction, () => Store.Dispatch(s => Commands.NewFunction(s, "Function"))));
         if (state.Editing is not null)
         {
@@ -465,6 +467,14 @@ public sealed partial class MainView
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
+        // A handle being dragged in the view (C15, proposed): Esc lets go of it, the model as it was, before anything
+        // else, as the pointer is held there; nothing was changed, so nothing is put back.
+        if (e.Key == Key.Escape && Model.CancelHandleDrag())
+        {
+            e.Handled = true;
+            return;
+        }
+
         // A command's key being changed on the keys page: the key pressed is its new one, whatever it is, before anything.
         if (KeysPage is { Capturing: true } page)
         {
@@ -498,6 +508,13 @@ public sealed partial class MainView
             return;
         }
 
+        // A handle's value typed at it (ModelView.Handles): Enter keeps it, Esc leaves it; the rest is the box's.
+        if (Model.HandleEntryFocused && Model.HandleEntryKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // While a question waits, Tab from outside the banner goes to its answers first (C26).
         if (Answering(e))
         {
@@ -514,6 +531,14 @@ public sealed partial class MainView
 
         // Where the view has the keys, a figure starts a size and a letter picks a tool (ModelView.SketchKey).
         if (sketching && Model.SketchKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // A handle the keys act on (pressed or dragged in the view): the arrows nudge it, Tab or a figure types it. Only
+        // once a handle is taken, so no key does anything else until then.
+        if (!sketching && Model.HandleKey(e))
         {
             e.Handled = true;
             return;
@@ -620,6 +645,8 @@ public sealed partial class MainView
             (Key.M, false, false, false) => PinMeasurement,
             (Key.M, false, true, false) => Model.Measures.Clear,
             (Key.L, false, false, false) => Model.Session.OpenStack,
+            // A handle the keys act on is let go before the picks (C15's Esc, proposed).
+            (Key.Escape, false, _, _) when Model.HasActiveHandle => () => Model.LetGoOfHandle(),
             (Key.Escape, false, _, _) => () =>
             {
                 Model.Session.CloseStack();

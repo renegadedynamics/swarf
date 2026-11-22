@@ -184,6 +184,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool OfSolid { get; init; }
 
+    /// <summary>
+    /// For a number (or a vector) a maker may drag in the view: where its handles are, worked out from the node's inputs
+    /// (<see cref="GripsOf"/>), so the view draws an arrow along a length, across an edge for a radius, or a ring
+    /// about an axis for an angle, and writes what is dragged as typing it would. Null: no handle. Said here, once, by
+    /// what the parameter measures and from where; the view keeps no list of operations of its own.
+    /// </summary>
+    public Func<GripInputs, IReadOnlyList<Grip>>? Grips { get; init; }
+
     /// <summary>What to do when nothing is given for it and it has no default: the next step, in the words on screen, which
     /// the node's "needs" error says (after "Sweep needs Path."). Null: choose it in the inspector.</summary>
     public string? WhenMissing { get; init; }

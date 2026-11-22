@@ -49,6 +49,7 @@ public static partial class BuiltIn
             },
             Length("length", "Length", 1) with
             {
+                Grips = i => GripsOf.AcrossEdges(i, rounded: false),
                 Documentation = "How far the bevel cuts back along each face from the edge; with two lengths, or a length and an angle, along the " +
                                 "first face. Too long is an error that says the most that fits.",
             },

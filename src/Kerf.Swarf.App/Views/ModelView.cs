@@ -267,6 +267,8 @@ public sealed partial class ModelView : UserControl
         barContent.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { _count, _off } });
         barContent.Children.Add(_status);
         barContent.Children.Add(options);
+        // The text box a handle's value is typed into, out of sight (ModelView.Handles), as sketch mode's is in its bar.
+        barContent.Children.Add(HandleEntryBox());
         Problems.Changed += ShowCount;
         ShowCount();
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
@@ -573,8 +575,11 @@ public sealed partial class ModelView : UserControl
             }
         };
         Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
+        // The selected node's handles (ModelView.Handles): pressed, dragged, let go.
+        HandleEvents();
         store.Changed += (before, after) =>
         {
+            KeepHandleDragTrue();
             // Turned for printing or back as drawn: which bed is drawn follows (C29: one bed at a time).
             if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn)
             {
@@ -1412,9 +1417,9 @@ public sealed partial class ModelView : UserControl
         // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside it),
         // shows the shape picked on (Shown.Chosen, from Choosing.On), so a click meanwhile counts; once the evaluation has
         // answered, its answer.
-        var shown = State.Shown.For(_store.State);
+        var shown = State.Shown.For(Viewed);
 
-        var tool = Tool(_store.State, shown);
+        var tool = Tool(Viewed, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
         var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&
                        (shown.IsWhole
@@ -1427,7 +1432,13 @@ public sealed partial class ModelView : UserControl
                        shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         _shown = shown;
         _tool = tool;
-        if (shown is null && _store.State.Sketching is null)
+        _handleCommitted &= shown is null;
+        if (shown is null && _store.State.Sketching is null && _handleCommitted)
+        {
+            // A handle just let go (a Move added, worked out now): the scene as it was until the new one is in, so the view
+            // isn't emptied and fitted afresh, turning the camera away from where the maker was dragging.
+        }
+        else if (shown is null && _store.State.Sketching is null)
         {
             _item = null;
             Session.Scene = SceneModel.Empty;
@@ -1463,6 +1474,7 @@ public sealed partial class ModelView : UserControl
         UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
+        ShowHandles();
         ShowStatus();
     }
 
@@ -1550,6 +1562,12 @@ public sealed partial class ModelView : UserControl
         if (PickedWords(_store.State.Picked) is { } picked)
         {
             words.Add(picked);
+        }
+
+        // The selected node's handles: what can be changed here, and what can't, with why (C26).
+        if (Handles.Words(_store.State, _handles) is { } handles)
+        {
+            words.Add(handles.TrimEnd('.'));
         }
 
         words.Add(_status.Text ?? "");
@@ -2050,6 +2068,13 @@ public sealed partial class ModelView : UserControl
         if (_dragProblem is { } dragging)
         {
             parts.Add(dragging);
+        }
+
+        // A handle being dragged: its figure, and whether what is shown is settled, or refused (C17's rule for results
+        // shown before they're worked out).
+        if (HandleStatus is { } handle)
+        {
+            parts.Add(handle);
         }
 
         if (_meshFailure is { } m)

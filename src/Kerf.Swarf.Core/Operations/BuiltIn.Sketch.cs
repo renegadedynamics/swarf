@@ -463,6 +463,7 @@ public static partial class BuiltIn
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Grips = i => GripsOf.TurnAbout(i, "sketch"),
             },
             .. Combining("revolution"),
         ],
