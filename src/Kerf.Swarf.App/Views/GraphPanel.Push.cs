@@ -30,14 +30,44 @@ public sealed partial class GraphPanel
     private sealed class Push
     {
         public required NodeId Node { get; init; }
-        public required AppState Start { get; init; }
+
+        // Where the drag's steps start from: where it began, or, with several selected that weren't side by side, them
+        // gathered round the row grabbed (Moves.Gather), so the rest of the drag moves them as one.
+        public required AppState Start { get; set; }
+
+        // Where the drag began: what a cancel shows again, and what the drop is one move from.
+        public required AppState Origin { get; init; }
+
+        // Several selected, held as they are (Ctrl+Shift): the selection, in order, with what had to come between them
+        // where they were gathered; else the row grabbed alone.
+        public required IReadOnlyList<NodeId> Alone { get; set; }
+
+        // The nodes selected, in order, and with their runs: what the two plain modes are asked to hold, before any gather.
+        public required IReadOnlyList<NodeId> SelectedAlone { get; init; }
+
+        public required IReadOnlyList<NodeId> SelectedRuns { get; init; }
+
+        // What the preview has selected: as the drag began, the row grabbed the primary.
+        public required NodeSelection Selection { get; init; }
+
+        // Whether several selected are held (each with its run, or as they are), rather than one node.
+        public bool Several => SelectedAlone.Count > 1;
+
+        /// <summary>What a mode holds: the runs, for the plain move; the nodes as they are, for Ctrl+Shift; the node alone,
+        /// spliced.</summary>
+        public IReadOnlyList<NodeId> HeldFor(MoveMode mode) => mode switch
+        {
+            MoveMode.Run => Held,
+            MoveMode.Carry => Alone,
+            _ => [Node],
+        };
         public required AppState Preview { get; set; }
         public required double Grab { get; init; }
         public required IReadOnlyDictionary<NodeId, Relation> Related { get; init; }
 
         // The run picked up, fixed for the drag: what is held is what was lifted, even where a step puts the run beside
         // a node it then joins.
-        public required IReadOnlyList<NodeId> Held { get; init; }
+        public required IReadOnlyList<NodeId> Held { get; set; }
         public MoveMode Mode { get; set; } = MoveMode.Run;
         public Point Pointer { get; set; }
 
@@ -93,7 +123,7 @@ public sealed partial class GraphPanel
     /// <summary>The graph the drag shows now, for tests: what would be dropped if it were let go here.</summary>
     internal Graph? Previewing => _push?.Preview.Graph;
 
-    private AppState Shown => _push is { } p ? (p.Cancelling ? p.Start with { Expanded = Opened(p) } : p.Preview) : _holding ?? _store.State;
+    private AppState Shown => _push is { } p ? (p.Cancelling ? p.Origin with { Expanded = Opened(p) } : p.Preview) : _holding ?? _store.State;
 
     // The strip at the graph's left edge while dragging: let go on it to cancel (owner, 18 November 2026).
     private readonly Border _cancel = CancelStrip();
@@ -232,10 +262,30 @@ public sealed partial class GraphPanel
             }
 
             var s = _store.State;
+            _pending = null; // a drag, not a click: the selection stays as it is
+            // One of several selected grabbed: they all go, each with its run (or, Ctrl+Shift, as they are), gathered round
+            // the row grabbed first where they aren't side by side (D2, "Several selected"). Where they can't be gathered,
+            // nothing moves, and why is said where the push's hint is.
+            var several = SelectionHeld(s, press.Node);
+            var selection = several is null ? NodeSelection.Of(press.Node) : NodeSelection.Of(press.Node, s.Selection.Anchor, s.Selection.Nodes);
+            var start = s;
+            var runs = several?.Runs ?? Moves.Run(s.Graph, press.Node);
+            if (several is { } held)
+            {
+                if (Gathered(s, press.Node, held.Runs, selection) is not { } gathered)
+                {
+                    _press = null;
+                    return; // why is in the hint
+                }
+
+                (start, runs) = gathered;
+            }
+
             _push = new Push
             {
-                Node = press.Node, Start = s, Preview = s, HeadingFrom = press.Start.Y, Grab = press.Start.Y - Y(view), Related = Relations.Of(s.Graph, press.Node),
-                Held = Moves.Run(s.Graph, press.Node),
+                Node = press.Node, Start = start, Origin = s, Preview = start, HeadingFrom = press.Start.Y, Grab = press.Start.Y - Y(view),
+                Related = Relations.Of(s.Graph, press.Node), Held = runs, Alone = several?.Alone ?? [press.Node],
+                SelectedRuns = several?.Runs ?? [press.Node], SelectedAlone = several?.Alone ?? [press.Node], Selection = selection,
             };
             e.Pointer.Capture(_nodes);
             _tick = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromMilliseconds(16), Avalonia.Threading.DispatcherPriority.Normal, (_, _) => Tick());
@@ -281,6 +331,12 @@ public sealed partial class GraphPanel
         var shift = keys.HasFlag(KeyModifiers.Shift);
         var ctrl = keys.HasFlag(KeyModifiers.Control) || keys.HasFlag(KeyModifiers.Meta);
         var mode = !shift ? MoveMode.Run : ctrl ? MoveMode.Carry : MoveMode.Splice;
+        // Several held can't be spliced (a splice takes one node out of its chain): Shift alone leaves them as they were.
+        if (_push is { Several: true } && mode == MoveMode.Splice)
+        {
+            mode = MoveMode.Run;
+        }
+
         if (_push is not { } p || mode == p.Mode)
         {
             return;
@@ -288,15 +344,39 @@ public sealed partial class GraphPanel
 
         var was = p.Mode;
         (p.Mode, p.Up, p.Down, p.Wall) = (mode, null, null, null);
-        if (!ReferenceEquals(p.Preview.Graph, p.Start.Graph))
+        // Several held the other way (with their runs, or as they are) are gathered again from where the drag began.
+        var start = p.Start;
+        if (p.Several)
         {
+            // What the new way holds: the selection with its runs, or as it is, gathered from where the drag began; where
+            // that can't be, the drag holds what it held, from where it began, and the hint says why.
+            var wanted = mode == MoveMode.Run ? p.SelectedRuns : p.SelectedAlone;
+            if (Gathered(p.Origin, p.Node, wanted, p.Selection) is var (again0, held0))
+            {
+                start = again0;
+                if (mode == MoveMode.Run)
+                {
+                    p.Held = held0;
+                }
+                else
+                {
+                    p.Alone = held0;
+                }
+            }
+        }
+
+        if (!ReferenceEquals(p.Preview.Graph, p.Start.Graph) || !ReferenceEquals(start.Graph, p.Start.Graph))
+        {
+            var from = p.Start;
+            p.Start = start;
             // The steps taken were the other way's: retracing them would mix the two.
             p.Steps.Clear();
             // Where the node is now, past the rest of its run if that was held with it: alone, it goes where the run ended.
-            var skip = was == MoveMode.Run ? p.Held : null;
-            var again = Moves.Into(p.Start, p.Node, Moves.SlotOf(p.Start.Graph, p.Node, p.Preview.Graph, skip), mode, p.Held);
-            p.Preview = (again.Moved ? again.State : p.Start) with { Expanded = Opened(p), Selected = p.Node };
-            p.Changed = Moves.Changed(p.Start.Graph, p.Preview.Graph).ToHashSet();
+            var skip = was == MoveMode.Run ? p.Held : was == MoveMode.Carry && p.Several ? p.Alone : null;
+            var again = ReferenceEquals(p.Preview.Graph, from.Graph) ? new MoveOutcome(start, null, [])
+                : Moves.Into(start, p.Node, Moves.SlotOf(start.Graph, p.Node, p.Preview.Graph, skip), mode, p.HeldFor(mode));
+            p.Preview = (again.Moved ? again.State : start) with { Expanded = Opened(p), Selection = p.Selection };
+            p.Changed = Moves.Changed(p.Origin.Graph, p.Preview.Graph).ToHashSet();
             _animate = true;
         }
 
@@ -375,9 +455,9 @@ public sealed partial class GraphPanel
     {
         // Whatever the node is inside stays open (retracing can take it back into a node closed behind it).
         p.Opened.UnionWith(Owners(next.Graph, p.Node).Where(o => !p.Start.Expanded.Contains(o)));
-        p.Preview = next with { Expanded = Opened(p), Selected = p.Node };
+        p.Preview = next with { Expanded = Opened(p), Selection = p.Selection };
         (p.Up, p.Down, p.Wall) = (null, null, null);
-        p.Changed = Moves.Changed(p.Start.Graph, p.Preview.Graph).ToHashSet();
+        p.Changed = Moves.Changed(p.Origin.Graph, p.Preview.Graph).ToHashSet();
         _animate = true;
         Rebuild();
     }
@@ -446,7 +526,7 @@ public sealed partial class GraphPanel
             return SpliceNext(p, place, by, into);
         }
 
-        var step = Moves.Step(s, id, by, mode, p.Held);
+        var step = Moves.Step(s, id, by, mode, p.HeldFor(mode));
         if (step.Moved && step.State.Graph.Find(id) is { } after)
         {
             // The nearest sibling passed: into it if it has blocks and is open, its contents in view (owner, 18 November
@@ -464,7 +544,7 @@ public sealed partial class GraphPanel
                 }
 
                 var block = by < 0 ? near.Blocks[^1] : near.Blocks[0];
-                var inside = Moves.Into(s, id, new Slot(near.Id, block.Name, by < 0 ? block.Nodes.Count : 0), mode, p.Held);
+                var inside = Moves.Into(s, id, new Slot(near.Id, block.Name, by < 0 ? block.Nodes.Count : 0), mode, p.HeldFor(mode));
                 return inside.Moved ? Make(s, inside.State, id) : new Candidate(null, 0, 0, inside.Refused, near.Id, null);
             }
 
@@ -473,23 +553,23 @@ public sealed partial class GraphPanel
 
         // At the end of its block (or stopped by what it can't leave behind): out of the block, past the node holding it.
         // The edge is the run's, where the run is held: its head at the top, its tail at the bottom.
-        var held = place.Nodes.Select((n, i) => (n.Id, i)).Where(e => mode == MoveMode.Run ? p.Held.Contains(e.Id) : e.Id == id).Select(e => e.i).ToList();
+        var held = place.Nodes.Select((n, i) => (n.Id, i)).Where(e => p.HeldFor(mode).Contains(e.Id)).Select(e => e.i).ToList();
         var edge = by < 0 ? held.Min() == 0 : held.Max() == place.Nodes.Count - 1;
         if (place.Owners.Count > 0)
         {
             var outer = s.Graph.Find(place.Owners[^1].Owner.Id)!;
             var at = outer.Index + (by > 0 ? 1 : 0);
             var slot = outer.Owners.Count > 0 ? new Slot(outer.Owners[^1].Owner.Id, outer.Owners[^1].Block, at) : new Slot(null, null, at);
-            var exit = Moves.Into(s, id, slot, mode, p.Held);
+            var exit = Moves.Into(s, id, slot, mode, p.HeldFor(mode));
             if (exit.Moved)
             {
                 return Make(s, exit.State, id);
             }
 
-            return new Candidate(null, 0, 0, edge ? exit.Refused : step.Refused, Beyond(s, mode == MoveMode.Run ? p.Held : [id], by), null);
+            return new Candidate(null, 0, 0, edge ? exit.Refused : step.Refused, Beyond(s, p.HeldFor(mode), by), null);
         }
 
-        return edge ? new Candidate(null, 0, 0, null, null, null) : new Candidate(null, 0, 0, step.Refused, Beyond(s, mode == MoveMode.Run ? p.Held : [id], by), null);
+        return edge ? new Candidate(null, 0, 0, null, null, null) : new Candidate(null, 0, 0, step.Refused, Beyond(s, p.HeldFor(mode), by), null);
     }
 
     /// <summary>
@@ -647,14 +727,15 @@ public sealed partial class GraphPanel
         _press = null;
         if (_push is not { } p)
         {
+            Clicked(); // a press let go without a drag: a click
             return;
         }
 
         EndPush();
         e.Pointer.Capture(null);
-        var graph = p.Cancelling ? p.Start.Graph : p.Preview.Graph;
+        var graph = p.Cancelling ? p.Origin.Graph : p.Preview.Graph;
         _animate = true;
-        if (ReferenceEquals(graph, p.Start.Graph))
+        if (ReferenceEquals(graph, p.Origin.Graph))
         {
             Rebuild();
             return;
@@ -675,13 +756,15 @@ public sealed partial class GraphPanel
         // given what was paid before it is dropped, so the drop takes nothing back.
         MoveOutcome Drop(AppState s)
         {
-            if (s.Edits != p.Start.Edits)
+            if (s.Edits != p.Origin.Edits)
             {
                 return new MoveOutcome(s, "The graph changed while you were dragging, so nothing moved. Drag it again.", []);
             }
 
             // One move from where the drag began to where it was let go, with one account and one question.
-            var outcome = Moves.Dropped(s, p.Node, _store.Filled(graph), p.Mode, p.Held);
+            var outcome = Moves.Dropped(s, p.Node, _store.Filled(graph), p.Mode, p.HeldFor(p.Mode));
+            // Several moved stay selected, as they were.
+            outcome = outcome.Moved && p.Several ? outcome with { State = outcome.State with { Selection = Selecting.Kept(outcome.State.Graph, s.Selection, s.Editing, () => p.Node) } } : outcome;
             var opened = Owners(graph, p.Node).Where(p.Opened.Contains).ToList();
             return opened.Count > 0 && outcome.Moved
                 ? outcome with { State = outcome.State with { Expanded = new HashSet<NodeId>([.. outcome.State.Expanded, .. opened]) } }
@@ -714,6 +797,7 @@ public sealed partial class GraphPanel
 
         EndPush();
         _press = null;
+        _pending = null;
         _animate = true;
         Rebuild();
     }

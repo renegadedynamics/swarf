@@ -67,6 +67,12 @@ with no name by its place, `node 3`), so check each node works on what you meant
   handing on nothing`. `check` says what is suppressed after the problems (`SUPPRESSED …`), and every export says so.
   Use it to try a part without a step, or to find which step breaks a model; switch it back on before you finish,
   unless the maker asked for it off. Only a whole step can be: never a sketch's own lines (suppress the sketch).
+- **Several at once:** `delete`, `duplicate`, `suppress` and `move` take several siblings (nodes in one block, or all
+  at the top) named together, separated by commas: `swarf delete FILE "boss, bore"`. Each is one step, as the app's
+  own is when a maker selects several. A delete of several hands on past what goes too (deleting `boss` and the Join of
+  it hands the Join's users the plate, never boss); a duplicate copies them together below the last, the copies using
+  each other where the originals did; a move takes only nodes side by side, and moves them as one. Nodes in different
+  blocks are refused, saying why.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
 - **A node can use only nodes before it** (in its block, or the blocks around it).

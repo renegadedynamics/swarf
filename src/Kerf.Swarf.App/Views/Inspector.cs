@@ -104,7 +104,7 @@ public sealed partial class Inspector : UserControl
         {
             // Again when an evaluation finishes too: the steps editor's counts depend on the solid above; and when the app's
             // tables change (a row kept as the maker's own, or forgotten), which the sizes offered and the row's buttons show.
-            if (!ReferenceEquals(before.Graph, after.Graph) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
+            if (!ReferenceEquals(before.Graph, after.Graph) || before.Selection != after.Selection || before.Inspecting != after.Inspecting ||
                 (before.Choosing is null) != (after.Choosing is null) || (before.Evaluating && !after.Evaluating) || !ReferenceEquals(before.Library, after.Library))
             {
                 BuildParameters();
@@ -157,6 +157,11 @@ public sealed partial class Inspector : UserControl
         }
 
         _parameters.Children.Add(title);
+        if (S.Selection.Several)
+        {
+            _parameters.Children.Add(SeveralSelected(node));
+        }
+
         if (op is null)
         {
             _parameters.Children.Add(Ui.Text($"Swarf doesn't know the operation \"{node.Operation}\".", colour: Tokens.Error));
