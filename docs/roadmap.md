@@ -388,6 +388,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
 | Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
+| Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
 (16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
@@ -610,9 +611,12 @@ Beside it, in the lanes it leaves free:
   can't do them exactly: both ways with two distances, and scaling along each axis. A taper of text whose letters are
   free-form curves (A, B, G, M, N, Q, R, S, W leaning in) waits for Kerf (docs/kerf-requests.md, 31), and so does a taper
   past where the outline changes shape, a side shrinking to nothing or a gap closing (32).
-  *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"), for one node at a time: the
-  rule and the command take one node, so several selected at once will suppress each by the same command in one undo
-  step. Duplicate, copy and paste were built with F3b and F4.
+  *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"). Duplicate, copy and paste were
+  built with F3b and F4. *Several nodes selected at once is built* (`graph/several-nodes-selected`, 22 November 2026,
+  *proposed*: C15's table of what each command does with several, D2's "Several selected"): siblings only, a primary
+  the view shows, and delete, suppress, duplicate, copy, cut, paste and move on them all in one step. *Not built:*
+  wrapping the selection in a group ("Group these"; there is no command to wrap nodes in a group yet), editing a value
+  the selected nodes share all at once, and showing every selected node's result in the view.
   *Known fault, older than suppress and easier to reach with it, for a lane of its own:* an Intersect the graph
   calls empty (`swarf.empty-intersection`: every tool off, an empty list, or nothing overlapping) is a Part in the
   exported C#, the whole target or what Kerf leaves, never a refusal; the export needs a helper that refuses with

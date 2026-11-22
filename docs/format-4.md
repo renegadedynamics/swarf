@@ -364,6 +364,58 @@ is the one rule for every flag the file holds).
 - The assistants' `move` is the plain move of the node it names and never changes an input. To change one they `set`
   it.
 
+**Several selected** (*proposed*, as built 22 November 2026, `graph/several-nodes-selected`; the roadmap's phase 3;
+C15 has the selection and its table of every command). Siblings only (one block, or all at the top), one of them the
+primary. Each command below is one edit and one undo step, and with one node is exactly that node's command. Nothing
+in the file changes: a selection isn't saved.
+
+- **Delete** (`Commands.Delete`, `Deleting.Plan` of several): one plan for the set. A node inside another of them goes
+  with that one. Each use of one of them is handed on or taken away by the one node's rule (`HandingOn`), applied to
+  the whole set at once: where a node's base is itself being deleted, a use of it is handed what that one hands on, and
+  so on up the chain, every kind checked on the way; it is never handed a node being deleted. **Defined as deleting
+  them one at a time from the last up** (each node's users gone before it is, as removing a switch's case already
+  did): the graph is byte for byte the one that order gives (`SeveralSelectedTests`, over every kept file, every block,
+  pairs and triples of siblings). Two differences, on purpose, both in what is said or named, not in the model: what is
+  said is of the whole, so an input handed to a node that went too is said as what it was left with, never as two
+  changes; and the command names on demand (D1) only once, at the end, where one at a time names a node handed on to
+  and then deleted, which a missing input then names ("box1" where all at once says "the Box it used"). An expression
+  using two of them is said to have lost the later one, as one at a time from the last up loses it there. The order is
+  a choice that shows only in words: from the first down gives the same graph but for the text a missing input keeps of
+  what it was (the review found 43 sets of the kept files worded otherwise that way), so the last up is chosen. One question,
+  "Delete 3 nodes (plate, boss, hole)? fillet1 will round base instead.", kept true while it waits (C15): if one of
+  them goes meanwhile it is withdrawn, saying why. The node after the last of them is selected, or before the first, or
+  their block's owner.
+- **Suppress** (`Commands.Suppress` of several): the palette's entries do what they say to all; the key (Ctrl+E)
+  suppresses all if any is on, else switches all back on. Refused whole, saying why, where any can't be (a sketch's own
+  geometry); "already" said where all are so. The same graph as suppressing them one at a time (the same test).
+- **Duplicate, copy, cut and paste:** the set as a unit. Copies together, in their order, below the last of them (a
+  paste: below the last selected where it lands); every node a new id, and whatever referred to a node among them
+  refers, in the copies, to that node's copy, so a plate and its Fillet copied are a plate and a Fillet of that plate;
+  whatever referred outside is kept, or, pasted where it can't be seen, taken away and said, by paste's rule. Names take
+  their next free numbers in order, as one at a time would (`Commands.FreeNames`, which jumps runs of numbers taken, so
+  many copies cost what their names do). The copies are selected, the last the primary. Each copy a branch until used.
+- **Move:** a plain move of several holds **each selected node's whole run** (`Moves.WithRuns`), so selecting one node
+  of each of two runs moves both runs; **Ctrl+Shift** holds exactly the nodes selected, as they are; and a **splice**
+  takes one node, so with several selected it is refused, saying "select one" (Shift while dragging is ignored, the
+  legend saying why). The keys move what is held only while it is side by side, as a run is moved, carrying what it
+  uses up and pushing what uses it down; scattered, they are refused, saying to drag. A **drag** of any selected row
+  moves them all: where they aren't side by side, they are first **gathered** round the row grabbed (`Moves.Gather`):
+  those above move down to just above it and those below up to just below it, in their order, what uses one moving down
+  coming down with it and what one moving up uses coming up with it, so no reference changes; where that can't be done,
+  the drag doesn't start and its hint says why. What had to come between them (it uses one above, or one below uses it)
+  is **held with them** from then on, and the legend says so ("holding the 2 nodes selected, as they are, and between
+  them b"); where that is all there was to do, nothing moved, and the gather says so (`MoveOutcome.Unmoved`, its
+  `Gathered` the nodes now held). The drop is one move from where the drag began, checked as a whole
+  (`Moves.Dropped`; let go where it began, it moves nothing, and says so, `Unmoved`), one question where a block's owner would give something else ("Move 3 nodes, those held (a, b,
+  c)?…"), one account ("Moved 3 nodes together: a, b, c."). The assistants' `move` takes several side by side, as they
+  are.
+- **Siblings, in the commands themselves:** `Commands.Delete`, `Commands.Suppress` and `Commands.Duplicate` of
+  several refuse nodes that aren't siblings (a node and one inside it are two levels), saying why, whoever calls them.
+- **Group these** is not built: there is no command yet to wrap nodes in a group (a group is added empty, and nodes
+  moved in), so wrapping the selection waits for one.
+- **The assistants and the command line:** `delete`, `duplicate`, `suppress` and `move` take several siblings named
+  together, separated by commas ("boss, bore"), with the same one-step rules and refusals.
+
 **Why.** The audit's first quiet failure, and anti-patterns 1, 6 and 12, close by construction. The moves the owner
 shaped on 17 and 18 November keep their gestures and their feel; what's underneath them gets smaller.
 

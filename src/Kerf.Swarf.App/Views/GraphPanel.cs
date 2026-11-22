@@ -90,7 +90,7 @@ public sealed partial class GraphPanel : UserControl
 
         store.Changed += (before, after) =>
         {
-            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected ||
+            if (!ReferenceEquals(before.Graph, after.Graph) || !ReferenceEquals(before.Results, after.Results) || before.Selection != after.Selection ||
                 !ReferenceEquals(before.Told, after.Told) ||
                 before.Editing != after.Editing || before.PreviewWith != after.PreviewWith || !ReferenceEquals(before.Expanded, after.Expanded))
             {
@@ -102,6 +102,8 @@ public sealed partial class GraphPanel : UserControl
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() => row.BringIntoView(), Avalonia.Threading.DispatcherPriority.Background);
             }
+
+            SaySelection(before, after);
         };
         _nodes.PointerMoved += (_, e) => DragMoved(e);
         _nodes.PointerReleased += (_, e) => DragReleased(e);
@@ -109,9 +111,9 @@ public sealed partial class GraphPanel : UserControl
         Rebuild();
     }
 
-    // The selected node's row, the graph's selection to assistive technology (ListPeer): what a screen reader is told
-    // of as the arrows move the selection, the keyboard's focus staying on the graph.
-    private ListRow? _selectedRow;
+    // The selected nodes' rows, the graph's selection to assistive technology (ListPeer): what a screen reader is told
+    // of as the arrows move the selection, the keyboard's focus staying on the graph. Several, with several selected.
+    private readonly List<ListRow> _selectedRows = [];
 
     // Each node's shell for assistive technology, kept from build to build round its row as drawn anew (NodeView).
     private readonly Dictionary<NodeId, ListRow> _rows = [];
@@ -119,7 +121,7 @@ public sealed partial class GraphPanel : UserControl
     // Where a row as drawn is in the list of rows: its shell's place, as the row itself sits at the top of its shell.
     private static double Y(Control view) => view.Bounds.Y + (view.Parent is ListRow shell ? shell.Bounds.Y : 0);
 
-    protected override AutomationPeer OnCreateAutomationPeer() => new ListPeer(this, () => _selectedRow);
+    protected override AutomationPeer OnCreateAutomationPeer() => new ListPeer(this, () => _selectedRows, multiple: true);
 
     private static ColumnDefinitions Columns() => new($"{NumberWidth},{NameWidth},*,{OutputWidth}");
 
@@ -150,8 +152,10 @@ public sealed partial class GraphPanel : UserControl
             [
                 (Tokens.Selected, Ui.Keys(p.Mode switch
                 {
+                    MoveMode.Carry when p.Several => $"holding the {p.SelectedAlone.Count} nodes selected, as they are{Between(p.Alone, p.SelectedAlone)}: let go of both for them with their runs",
                     MoveMode.Splice => "holding this node alone, spliced: Ctrl+Shift for it as it is; let go for its run",
                     MoveMode.Carry => "holding this node alone, as it is: let go of Ctrl for it spliced; of both for its run",
+                    _ when p.Several => $"holding the {p.SelectedAlone.Count} nodes selected with their runs ({p.Held.Count} nodes{Between(p.Held, p.SelectedRuns)}): Ctrl+Shift for them as they are; a splice takes one node, so select it alone",
                     _ when p.Held.Count > 1 => $"holding the whole run of {p.Held.Count}: Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced",
                     _ => "holding this node: Ctrl+Shift to pass one node at a time, as it is; Shift to splice it",
                 })),
@@ -228,6 +232,9 @@ public sealed partial class GraphPanel : UserControl
     private void Build()
     {
         var s = Shown;
+        // Rows told quietly while several are, or were, selected: their change is the list's, told once.
+        _quietly = s.Selection.Several || _wasSeveral;
+        _wasSeveral = s.Selection.Several;
         if (_naming is { } naming && !s.Graph.Contains(naming))
         {
             _naming = null;
@@ -237,7 +244,7 @@ public sealed partial class GraphPanel : UserControl
         // What's held: the whole run the node is in, lifted as one (owner, 20 November 2026), or with Shift the node
         // alone, to splice it, so the preview shows which is about to move. What else comes (what it uses, going up, and
         // what uses it, going down) slides with the rest as the steps carry it.
-        _dragRun = _push is { } dragging ? dragging.Mode == MoveMode.Run ? [.. dragging.Held] : [dragging.Node] : [];
+        _dragRun = _push is { } dragging ? [.. dragging.HeldFor(dragging.Mode)] : [];
         _wallRun = _push?.Wall is { } wall ? [.. Moves.Run(s.Graph, wall)] : [];
         _carried.Clear();
         _rails.Clear();
@@ -255,7 +262,7 @@ public sealed partial class GraphPanel : UserControl
         Parameters(s, function is null);
 
         var top = Tree.Nodes(s);
-        _selectedRow = null;
+        _selectedRows.Clear();
         AddNodes(s, top, "", 0, null, null);
         // The rows of nodes no longer shown go.
         foreach (var gone in _rows.Keys.Where(k => !_views.ContainsKey(k)).ToList())
@@ -589,7 +596,10 @@ public sealed partial class GraphPanel : UserControl
         };
         _bars.Add((node.Id, bar, hidden));
 
-        var selected = s.Selected == node.Id;
+        // Every node selected looks selected; with several, the primary (what the view shows and the inspector edits) is
+        // outlined too, a shape and not a colour alone (C26 asks no colour alone).
+        var selected = s.Selection.Contains(node.Id);
+        var primary = s.Selection.Several && s.Selected == node.Id;
         // The row as it is drawn: made anew on every build, with its handlers, exactly as a row always was, so nothing of
         // an earlier build can be left on it.
         var border = new Border
@@ -605,6 +615,13 @@ public sealed partial class GraphPanel : UserControl
         if (selected)
         {
             border.Token(Border.BackgroundProperty, Tokens.Selected);
+        }
+
+        if (primary)
+        {
+            border.BorderThickness = new Thickness(1.5);
+            border.Token(Border.BorderBrushProperty, Tokens.Accent);
+            ToolTip.SetTip(border, "The node the view shows and the inspector edits, of those selected");
         }
 
         Highlight(border, node.Id);
@@ -631,6 +648,21 @@ public sealed partial class GraphPanel : UserControl
         {
             if (e.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
             {
+                // Ctrl+click (Cmd+click) adds or takes away, Shift+click extends from the anchor: on release, so a drag begun
+                // with Shift or Ctrl held moves as it always did (spliced, or as it is). A plain press on one of several
+                // selected waits too: let go without dragging, it selects that one alone; dragged, they all move.
+                Hint(null);
+                var keys = e.KeyModifiers;
+                var adding = keys.HasFlag(KeyModifiers.Control) || keys.HasFlag(KeyModifiers.Meta);
+                var extending = keys.HasFlag(KeyModifiers.Shift);
+                if (adding || extending || (_store.State.Selection.Several && _store.State.Selection.Contains(node.Id)))
+                {
+                    _lastNamePress = null;
+                    _press = (node.Id, e.GetPosition(_nodes));
+                    _pending = (node.Id, adding ? Click.Toggle : extending ? Click.Extend : Click.Alone);
+                    return;
+                }
+
                 // A double-click on the name names it; anywhere else on a sketch's row, or one of its nodes', it enters sketch
                 // mode on the sketch, as the inspector's Draw does, that node selected in it (C20). Checked on the row, as
                 // the first click selects and rebuilds it.
@@ -659,6 +691,7 @@ public sealed partial class GraphPanel : UserControl
                 _lastNamePress = (node.Id, now, onName);
 
                 _press = (node.Id, e.GetPosition(_nodes));
+                _pending = null;
                 _store.Dispatch(st => Commands.Select(st, node.Id));
             }
         };
@@ -673,8 +706,11 @@ public sealed partial class GraphPanel : UserControl
             shell = new ListRow
             {
                 Key = id,
-                // Through assistive technology: only a node still in the graph is selected or folded.
+                // Through assistive technology: only a node still in the graph is selected or folded. Added to the selection,
+                // or taken out of it, as Ctrl+click does.
                 Choose = () => _store.Dispatch(st => st.Graph.Find(id) is null ? st : Commands.Select(st, id)),
+                Add = () => _store.Dispatch(st => st.Graph.Find(id) is null || st.Selection.Contains(id) ? st : Selecting.Toggle(st, id)),
+                Remove = () => _store.Dispatch(st => st.Selection.Contains(id) ? Selecting.Toggle(st, id) : st),
                 Fold = () => _store.Dispatch(st => st.Graph.Find(id) is null ? st : Commands.Toggle(st, id)),
             };
             _rows[id] = shell;
@@ -689,12 +725,13 @@ public sealed partial class GraphPanel : UserControl
         shell.IsExpanded = node.Blocks.Count > 0 ? expanded : null;
         // Its words, told only once settled (never "still being worked out"), then its selection, told only as it changes.
         shell.Words(RowWords(s, node, index, text, useCount, hidden, within), settled: s.ResultOf(node.Id) is not null);
-        shell.Selected(selected);
+        // Several selected at once are told as one change of the list's selection, and said once (SaySelection).
+        shell.Selected(selected, quietly: _quietly);
         Avalonia.Automation.AutomationProperties.SetPositionInSet(shell, index + 1);
         Avalonia.Automation.AutomationProperties.SetSizeOfSet(shell, count);
         if (selected)
         {
-            _selectedRow = shell;
+            _selectedRows.Add(shell);
         }
 
         return (shell, border);

@@ -76,6 +76,9 @@ public sealed record Told
     /// <summary>What happened to <see cref="Deleted"/>: "deleted", or "removed" for a case or a function's input.</summary>
     public string Gone { get; init; } = "deleted";
 
+    /// <summary>How many nodes <see cref="Deleted"/> names: one, or several deleted at once (D2, "Several selected").</summary>
+    public int DeletedCount { get; init; } = 1;
+
     /// <summary>The inputs that now use something else: the new node (an add), or the deleted node's base (a delete).</summary>
     public IReadOnlyList<InputChange> Changes { get; init; } = [];
 
@@ -304,7 +307,7 @@ public static class Telling
             {
                 var labels = Labels(graph, registry, told.Missing);
                 var why = told.Pasted ? $"as what {(labels.Count == 1 ? "it" : "they")} used can't be seen where {(labels.Count == 1 ? "it was" : "they were")} pasted"
-                    : $"as {told.Deleted ?? "a node"} was {told.Gone}";
+                    : $"as {told.Deleted ?? "a node"} {(told.DeletedCount > 1 ? "were" : "was")} {told.Gone}";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, {why}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 
