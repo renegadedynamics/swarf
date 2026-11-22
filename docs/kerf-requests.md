@@ -403,10 +403,20 @@ here is older than it: check them before sending. Each is short; the branch or c
   Kerf builds a valid 1421.579 mm³ where the outline drawn in with sharp corners, integrated along the length, holds
   1422.513 (Simpson over 80 slices of an offset worked independently of Kerf). The error grows with the cube of the
   length (−0.014 at 1 mm, −0.114 at 2 mm, −0.93 at 4 mm) and with the taper (−0.05 at 5° over 4 mm). Where no curve
-  meets a corner the loft is exact: an ellipse at 5°, 10° and 15°, a smooth closed spline, the letter O. Swarf now
-  checks every taper's volume wherever the outline can be offset and refuses such a one (`swarf.taper-closes`, saying
-  the loft is inexact and that rounding the corner removes the cause), so "D" tapered 1° over 1 mm, accepted before,
-  is refused.
+  meets a corner the loft is often exact (an ellipse at 5°, 10° and 15°, the Spline tool's round closed spline, the letter
+  O), **but not always** (*corrected*, 22 November 2026): a stretched smooth closed spline, control points (±20, ±5),
+  10° over 4 mm, is a little out (Kerf 928.877 mm³ against Steiner's 928.893, −1.7e-5), and a smooth eight-point blob is
+  badly wrong. **The smallest such example:** a closed cubic B-spline whose control points are, in order, (14.5, −5.5),
+  (13, 1), (5, 7), (−2, 20), (−6, 8), (−8, −2), (−10, −8), (0, −16), (16, −12) and (14.5, −5.5) (starting and ending
+  halfway between the last and first of the eight points, so it closes smoothly), tapered 10° in over 4 mm: Kerf
+  builds a valid solid of 82.707 mm³, where the outline drawn in, integrated along the length, holds 1714.033 (any
+  region drawn in by d keeps at least A − P·d of its area, A and P measured on the curve itself, which bounds the true
+  figure from below far above Kerf's). The letter D, whose curves meet its upright's lines smoothly, is out too
+  (16.71 against 16.709 at 1° over 1 mm). Swarf
+  now checks every taper's volume wherever the outline can be offset and refuses such a one (`swarf.taper-closes`:
+  where a curve meets another side at a corner, saying the loft is inexact there and that rounding the corner removes
+  the cause; elsewhere, that Kerf's loft of the profile isn't exact here, and that a smaller taper, a shorter Distance
+  or a straight extrusion helps), so "D" tapered 1° over 1 mm, accepted before, is refused.
 
 ### 32. A taper past where the outline changes shape is a solid that crosses itself, called valid (a bug)
 
