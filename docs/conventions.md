@@ -3272,7 +3272,14 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   graph's result (Kerf's sameness of faces), or refused, saying a later step changes it. **In doubt** where the rule
   finds nothing, several faces, a face that isn't flat, one D6 calls changed, or one of another size by more than half
   as much again (or two thirds), or facing more than 1° another way (D6 takes "the top face" for the top face however it
-  changed, which is right for a fillet's edges but not for the face a part stands on): the checks say so
+  changed, which is right for a fillet's edges but not for the face a part stands on), or where the rest of the part
+  has moved relative to the face found: the part's middle (the mean of its corners, D6's) lies a distance behind the
+  face along its normal, and where that differs then and now by more than a twentieth of the part's diagonal (at least
+  0.5 mm), another face sits where the chosen one was (a half turn, a mirror, a square part's quarter turn). A part
+  alike either way (a plain box turned half round) reads the same, and the same shape is down, which is right; a part
+  that is its own mirror image about a plane through the face's normal reads the same too, and lies in mirror image,
+  which prints alike. Followed through a rigid move of the whole part rather than doubted: not built (the doubt is
+  loud, and following would have to be exact): the checks say so
   (`swarf.print-way-up-in-doubt`) and take the part as drawn; the panel says so and offers **Keep the face found now**
   (the selectors' remedy) beside choosing again; an export is never turned by guesswork: it goes out as drawn, saying
   so (`swarf.export-not-turned`). Measured: a Rotate of 90° about Z added after is in doubt (said); the plate the face
@@ -3284,8 +3291,12 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
 - **One turn** (`PrintTurn.Turning`, in the scene beside the bed, `TurningExactly` for Kerf): the least turn that takes
   the way down to −Z. The overhang check and every STL, 3MF and STEP export use it, so none disagrees. **An export turns
   the part** (this changes C27's "what is shown is what is exported" only in which way up: the bodies, names and hidden
-  ones are as C27 says): about the origin, then set down with its lowest point on Z = 0 (by Kerf's tight bounds), said
-  with the file (`swarf.export-turned-for-print`); the banner offers **Export again as drawn**, where the maker is. As
+  ones are as C27 says): about the origin, then set down with its lowest point on Z = 0, said with the file (`swarf.export-turned-for-print`); the banner offers **Export again as drawn**, where the maker is. An
+  STL or 3MF is the as-drawn mesh, its points turned and set down (in double precision from their single-precision
+  places, so points that were one stay one): the same triangles, closedness and tolerance as the as-drawn file. A STEP's
+  solid is turned and set down by Kerf's tight bounds. (Meshing a joined solid rotated and then translated opens it in
+  Kerf 0.9.0: Kerf request 47; a maker's own Rotate then Move of a joined part meets the same, said by
+  `swarf.mesh-open`.) As
   drawn, its bytes are what they were. Turned exports are the same bytes from the app, the command line and the
   assistants, as C27 asks. Several bodies are turned and checked together, as placed: one orientation for the part, the
   bed under the lowest point of all of them. **One bed in the view:** while the part is turned, the view's own bed on Z
@@ -3300,7 +3311,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   each triangle's corners' surface normals on a mesh of 0.01 mm, crosses the limit (a ball of r 10: the cap within
   0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
   facing down, within 0.05 mm of the lowest point), and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
-  a hole is a whole bore, a hollow cylinder all the way round (Kerf's face has a seam), through or blind, whose overhang
+  a hole is a whole bore, a hollow cylinder all the way round (its mesh's points, seen along its axis, leave no gap
+  over 45°), through or blind, whose overhang
   is only its own roof, which prints as a slight droop; a cove or a groove (part of a round) is judged by its slope as
   any face is. A thread's flanks in a bigger hole, or a vertical one, are said. A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
@@ -3311,13 +3323,18 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   where the sides lean together it reads along the normal, a little more than the ball (a 10° wedge 0.8%, 30° 8%, 60°
   50%); near an outside edge sharper than 90° it reads the tip's true thinness. A ray leaving along a face (within 15°)
   reads at most the wall, enough where that is at the limit or over; under it, it isn't read, and is counted and said.
-  **A wall has two sides facing away from each other:** a reading counts as a wall only where the side the ray leaves
-  by faces within 30° of opposite the side it starts on; otherwise the ray has found a **sharp edge** (a knife edge, a
-  cone's rim, a tip), said once, quietly ("prints blunt", `swarf.print-sharp-edges`), never as a wall of 0 mm, and not
-  at all within the wall limit of the bed. **One thin place is one finding:** each point joined to where its ray left,
+  *Changed* (the second review): **a sharp edge is where two faces meet at an edge**, and a reading under the limit is
+  the edge's, not a wall's, only where the ray leaves by a face sharing an edge with its own (or by its own face, round
+  a tip) and the point lies within the limit of that edge or tip; anything else thinner than the limit is a wall,
+  whatever the angle between its sides (a rib with a 0.4 mm flat top, its sides 35° or 45° apart, is one thin wall).
+  Sharp edges themselves are found by the part's shape: a convex edge between two faces meeting at under 60° in the
+  material, or a point where one face closes on itself at under 87° (a cone's tip, even one whose rays all graze), or
+  several at under 60°; one finding each (a face pair's edges together), said once and quietly ("prints blunt",
+  `swarf.print-sharp-edges`), never as a wall of 0 mm, and not at all within the wall limit of the bed. **One thin place is one finding:** each point joined to where its ray left,
   and to points within one and a half spacings, so a wall's two sides, and a web between two holes, are one region;
-  its area is one side's (half the surface measured thin). Points: along each triangle's longest side a column every
-  half the limit, and in each column a point every half the limit across, or its middle where it is narrower, so even
+  its area is one side's (half the surface measured thin); points join within two spacings. Points: along each
+  triangle's longest side columns no more than half the limit apart, and in each column points no more than that apart,
+  spread evenly so the first and last are a quarter of the limit from the sides, so even
   a cylinder's or cone's sliver triangles are measured along their length; a thin place bounded by faces of its own is
   measured on every triangle, and a slope is found to within half the limit. Said under the limit by more than 0.02 mm
   (the mesh's two sides' tolerance): plates of 0.5 and 0.77 mm are walls, 0.79 and 0.8 aren't.

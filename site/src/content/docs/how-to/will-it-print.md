@@ -36,7 +36,7 @@ keeps the face for the checks but exports the part as drawn; **Print as drawn, Z
 
 Swarf keeps the face itself, as it keeps the edges a fillet rounds, so it follows the part through your edits: make
 the part longer and the same face stays down. If an edit means the face can't be found as it was (a Rotate added
-after, or the step that made the face switched off), the checks say which way up is **in doubt** and check the part as
+after, a Mirror, or the step that made the face switched off), the checks say which way up is **in doubt** and check the part as
 drawn, and an export goes out as drawn and says so: never on another face. Put the right face on the bed again, or, if
 the face found now is the one, choose **Keep the face found now** in the panel.
 
@@ -56,8 +56,9 @@ Which way up is saved in the document, and undone as any edit is.
 - **A thin wall:** thinner than two lines of your nozzle (0.8 mm for a 0.4 mm nozzle), so it may not print, or be
   weak. A thin place between a hole and the side of the part, or between two holes, is a thin wall too. Each thin
   place is one finding, its area one side's.
-- **A sharp edge:** an edge sharper than a nozzle line lays (a knife edge, a cone's tip) prints blunt, which is usually
-  fine: said once, quietly. One resting on the bed isn't said.
+- **A sharp edge:** where two faces meet at less than 60° (a knife edge), or a point closes in (a cone's tip), the edge
+  prints blunt, which is usually fine: said once for each, quietly. One resting on the bed isn't said. A thin rib
+  with a flat top is a thin wall, whatever its taper.
 
 ## Left out, and not checked
 
