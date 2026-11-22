@@ -119,6 +119,13 @@ public static class CSharpExport
             code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
+        // Swarf's checks of a join, a cut or an intersection (D13), only where the code combines: the node's own.
+        if ((build + methods.ToString()).Contains("Booleans.", StringComparison.Ordinal))
+        {
+            code.Append(ExportedSource.Nested("Kerf.Swarf.Core.Operations.Booleans.cs", "Booleans",
+                "Swarf's checks of a join, a cut or an intersection (C9, D13): Swarf's own code, as Swarf runs it.").Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        }
+
         // Swarf's own selector steps (D5), only where the code calls one.
         if (Selection.SwarfSteps.Used(build + methods.ToString()))
         {

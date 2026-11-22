@@ -27,8 +27,6 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
     /// switch, where every file is swept) until it is taken off.</summary>
     private static readonly IReadOnlyDictionary<string, string> KnownSteps = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["forms/intersect-a-list-of-tools.swarf, part.cylinder off"] = "22 November 2026: an empty intersection gives a part",
-        ["forms/intersect-a-list-of-tools.swarf, op.move off"] = "22 November 2026: an empty intersection gives an empty part",
         // Reached once the file's export with nothing off refused with the graph's code, and so was swept.
         ["problems/made-by-a-step-before.swarf, op.fillet off"] =
             "22 November 2026: the export refuses a made-by step whose selector is of a step off, which the graph follows through it",

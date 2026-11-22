@@ -226,18 +226,18 @@ public static partial class BuiltIn
         var into = Into(e) ? "true" : "false";
         if (extent == UpToFace)
         {
-            return Combined(e, $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]})");
+            return Combined(e, "extrusion", $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]})");
         }
 
         if (extent == Through)
         {
-            return Combined(e, $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into})");
+            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into})");
         }
 
         var symmetric = extent == "symmetric";
         var distance = symmetric ? Halved(e["distance"]) : Into(e) ? Negated(e["distance"]) : e["distance"];
         return straight
-            ? Combined(e, $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
-            : Combined(e, $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
+            ? Combined(e, "extrusion", $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
+            : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
     }
 }

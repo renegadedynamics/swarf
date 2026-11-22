@@ -32,9 +32,6 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     {
         // The roadmap's known faults (22 November 2026): an empty intersection is a part in the code; a choice that isn't
         // one, with a step off, doesn't compile.
-        ["problems/empty-intersection.swarf"] = "22 November 2026: an empty intersection gives an empty part",
-        ["problems/empty-intersection-of-an-extrusion.swarf"] = "22 November 2026: an empty intersection gives an empty part",
-        ["problems/empty-intersection-of-sketches.swarf"] = "22 November 2026: an empty intersection gives an empty sketch",
         ["problems/hole-kind-not-a-choice.swarf"] = "22 November 2026: doesn't compile",
         ["problems/hole-kind-not-an-option.swarf"] = "22 November 2026: doesn't compile",
 
@@ -43,7 +40,6 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         ["problems/draft-a-sphere.swarf"] = "22 November 2026: the app's check of a draft isn't in the code",
         ["problems/ellipse-without-an-axis.swarf"] = "22 November 2026: the app's check of a drawing isn't in the code",
         ["problems/selector-by-radius.swarf"] = "22 November 2026: the app's check of a selector isn't in the code",
-        ["problems/tool-of-the-other-kind.swarf"] = "22 November 2026: the app's check of a Boolean's kinds isn't in the code",
         ["problems/model-edge-gone-held-to-nothing.swarf"] = "22 November 2026: the code throws where the graph gives the sketch",
     };
 

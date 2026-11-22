@@ -175,46 +175,26 @@ public static partial class BuiltIn
             return result;
         }
 
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-
         // A Boolean that leaves nothing is an error, not an empty solid passed on (D13 of docs/format-4.md): a cut that
         // was silent was almost always a target that's the wrong solid, such as a pattern's copies cut from the solid
         // they copy (the guide's how-to pages found it, 16 November 2026), and an intersection of solids that don't
         // overlap gave an empty solid that every node below then failed on, far from the cause.
-        if (part.Solids().Count == 0 || Same(part.Volume, 0))
+        if (Booleans.IsEmpty(part))
         {
             return Empty(id, toolName, targetName, hint);
         }
 
         // Each way a combining step can do nothing is said by its verb's code (the soak, 21 November 2026: a collar joined
-        // to a post grown round it added nothing, said nowhere): a cut that removes nothing, a join that adds nothing, an
-        // intersection that keeps all of the target. A list's items and a pattern's copies are said by the same codes.
-        var warning = id switch
-        {
-            "op.cut" when Same(part.Volume, target.Volume) =>
-                new Notice(CutNothing, $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
-            "op.join" when Same(part.Volume, target.Volume) && part.Solids().Count == target.Solids().Count =>
-                new Notice(JoinNothing, $"The {toolName} lies wholly inside the {targetName}: joining it adds nothing."),
-            "op.intersect" when Same(part.Volume, target.Volume) =>
-                new Notice(IntersectNothing, $"The {toolName} holds the whole {targetName}: intersecting them keeps all of the {targetName}, so nothing changes."),
-            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
-                new Notice(JoinApart, $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
-            // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
-            // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
-            "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
-                new Notice(id == "op.cut" ? CutApart : IntersectApart,
-                    $"{(id == "op.cut" ? $"Cutting the {toolName} from" : $"Intersecting the {toolName} with")} the {targetName} leaves {part.Solids().Count} " +
-                    $"separate solids, where the {targetName} was {Solids(target.Solids().Count)}.")
-                {
-                    Try = $"If the {toolName} should make a hole or a notch, check its size and place: one that reaches right across the " +
-                          $"{targetName} divides it. If the pieces are meant, nothing is wrong.",
-                },
-            _ => null,
-        };
-        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = warning.Try ?? hint }] };
+        // to a post grown round it added nothing, said nowhere), by the checks the exported code runs too (Booleans).
+        var warning = Booleans.Warning(id, target, toolSolids, part, toolName, targetName, hint) is { } found ? Said(found) : null;
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
     }
 
-    private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+    /// <summary>A finding of the shared checks (Booleans), as the node's warning.</summary>
+    internal static Notice Said(Booleans.Finding found) => new(found.Code, found.Said) { Try = found.Try };
+
+    /// <summary>A finding of the shared checks (Booleans), as the node's error.</summary>
+    internal static ErrorValue Failed(Booleans.Finding found) => new(found.Code, found.Said) { Try = found.Try };
 
     // One code, one meaning (the review of the family): *-nothing, a step, or an item or copy of it, that met the target
     // and changed nothing (or an empty list); *-missed and join-apart, an item or copy that didn't meet the target.
@@ -249,15 +229,7 @@ public static partial class BuiltIn
 
     /// <summary>The error of a Boolean, of solids or of sketches, whose result is empty: it says what didn't overlap, or
     /// what took everything away (D13).</summary>
-    private static ErrorValue Empty(string id, string toolName, string targetName, string hint) => id switch
-    {
-        "op.cut" => new ErrorValue(EmptyCut, $"Cutting the {toolName} from the {targetName} leaves nothing.") { Try = hint },
-        "op.intersect" => new ErrorValue(EmptyIntersection, $"The {targetName} and the {toolName} don't overlap, so intersecting them leaves nothing.")
-        {
-            Try = hint + " An intersection keeps only where the two overlap.",
-        },
-        _ => new ErrorValue("swarf.empty-join", $"Joining the {toolName} to the {targetName} leaves nothing: both are empty.") { Try = hint },
-    };
+    private static ErrorValue Empty(string id, string toolName, string targetName, string hint) => Failed(Booleans.Empty(id, toolName, targetName, hint));
 
     /// <summary>
     /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
@@ -281,10 +253,10 @@ public static partial class BuiltIn
     public const string NoVolume = "swarf.no-volume";
 
     /// <summary>The error of a cut that leaves nothing.</summary>
-    public const string EmptyCut = "swarf.empty-cut";
+    public const string EmptyCut = Booleans.EmptyCut;
 
     /// <summary>The error of an intersection of shapes that don't overlap (D13): never an empty shape passed on.</summary>
-    public const string EmptyIntersection = "swarf.empty-intersection";
+    public const string EmptyIntersection = Booleans.EmptyIntersection;
 
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
     // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same node.
@@ -356,18 +328,16 @@ public static partial class BuiltIn
             };
         }
 
-        var hint = made is "pattern" or "mirror"
-            ? $"Is the target the right solid? It must be another solid, not the one the {made} copies (a new {made} node starts with that one, to join)."
-            : "Is the target the right solid, and the distance the right way?";
-        return Checked(id, target, part, new PartValue(result), made, "target", hint);
+        return Checked(id, target, part, new PartValue(result), made, "target", Booleans.Hint(made));
     }
 
-    /// <summary>The feature's C# combined with the target's, as the node combines them.</summary>
-    private static string Combined(ExportInputs e, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
+    /// <summary>The feature's C# combined with the target's, as the node combines them, by the checks the node runs
+    /// (Booleans): an empty result refused, one that does nothing kept as a warning.</summary>
+    private static string Combined(ExportInputs e, string made, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
     {
-        "join" => $"{e["target"]}.Add({feature}).Value",
-        "cut" => $"{e["target"]}.Subtract({feature}).Value",
-        "intersect" => $"{e["target"]}.Common({feature}).Value",
+        "join" => $"Booleans.Join({e["target"]}, {feature}, made: \"{made}\")",
+        "cut" => $"Booleans.Cut({e["target"]}, {feature}, made: \"{made}\")",
+        "intersect" => $"Booleans.Intersect({e["target"]}, {feature}, made: \"{made}\")",
         _ => feature,
     };
 

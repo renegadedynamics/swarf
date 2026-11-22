@@ -307,7 +307,7 @@ public sealed class ExportTests
         var code = CSharpExport.Export(Build("primitives and Booleans"));
         Assert.Contains("Part cylinder1 = new Cylinder(4.0, 40.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
         Assert.Contains("Part box1 = new Box(30.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
-        Assert.Contains("Part cut1 = box1.Subtract(cylinder1).Value;", code);
+        Assert.Contains("Part cut1 = Booleans.Cut(box1, cylinder1);", code);
     }
 
     [Theory]

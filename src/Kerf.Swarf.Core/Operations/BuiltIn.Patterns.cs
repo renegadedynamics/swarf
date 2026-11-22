@@ -53,7 +53,7 @@ public static partial class BuiltIn
                 }
                 : result;
         },
-        Export = e => Combined(e, $"Mirror({e["shape"]}, {e["plane"]})"),
+        Export = e => Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})"),
     };
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
@@ -99,7 +99,7 @@ public static partial class BuiltIn
                 "Check Count and Step against the target: the copies run from the solid itself, a Step apart, and each must meet the target to " +
                 "do anything to it. Give a smaller Count or Step, or make the target bigger.");
         },
-        Export = e => Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
+        Export = e => Combined(e, "pattern", $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
     };
 
     private static Operation PatternCircle() => new()
@@ -155,7 +155,7 @@ public static partial class BuiltIn
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
             var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
+            return Combined(e, "pattern", $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
         },
     };
 
