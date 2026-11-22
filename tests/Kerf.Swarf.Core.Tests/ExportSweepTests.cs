@@ -80,12 +80,13 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     /// <summary>
     /// No exported program holds what only a test uses (ExportedSource's <c>&lt;not-exported&gt;</c> parts): every kept
     /// file's code, with nothing off and with each step that can be suppressed toggled, is read for the words that mark
-    /// test plumbing, so a hook written into the exported region is caught.
+    /// test plumbing, so a hook written into the exported region is caught; and for <c>dynamic</c>, as nothing in exported
+    /// code is bound only where it runs (a value the exporter can't type is an object, cast to what takes it).
     /// </summary>
     [Fact]
     public async Task No_exported_program_holds_test_plumbing()
     {
-        string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "withoutTheEndRule"];
+        string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "withoutTheEndRule", "dynamic"];
         var root = ExportSweep.Root();
         var found = new List<string>();
         var read = 0;

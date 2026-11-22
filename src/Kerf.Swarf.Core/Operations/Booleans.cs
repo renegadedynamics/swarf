@@ -176,6 +176,23 @@ public static class Booleans
     /// <summary>What two sketches share: none is refused.</summary>
     public static Sketch Intersect(Sketch target, object tool) => Combined("op.intersect", target, Tools<Sketch>(tool, "Intersect"), tool is not Sketch);
 
+    /// <summary>A Boolean whose target the code can't type before it runs (a solid or a sketch from a mixed list or a
+    /// function): by what it is, as the node takes it, or refused as the node refuses it.</summary>
+    public static object Join(object target, object tool, string made = "tool") => Either("op.join", "Join", target, tool, made);
+
+    /// <summary>A cut whose target the code can't type before it runs.</summary>
+    public static object Cut(object target, object tool, string made = "tool") => Either("op.cut", "Cut", target, tool, made);
+
+    /// <summary>An intersection whose target the code can't type before it runs.</summary>
+    public static object Intersect(object target, object tool, string made = "tool") => Either("op.intersect", "Intersect", target, tool, made);
+
+    private static object Either(string id, string display, object target, object tool, string made) => target switch
+    {
+        Part part => Combined(id, part, Tools(tool, display), tool is not Part, made),
+        Sketch sketch => Combined(id, sketch, Tools<Sketch>(tool, display), tool is not Sketch),
+        _ => throw new Refused("swarf.wrong-argument", $"{display} takes two solids or two sketches, and the target is neither."),
+    };
+
     private static System.Collections.Generic.List<Part> Tools(object tool, string display) => Tools<Part>(tool, display);
 
     // The tool, or a list's items, each of the target's kind, as the node takes them; anything else is refused, as the node

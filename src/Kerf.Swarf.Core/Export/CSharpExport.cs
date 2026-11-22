@@ -1291,7 +1291,7 @@ public static class CSharpExport
 
             if (!value.Shape.IsSelection)
             {
-                return (value, value);
+                return (value, Typed(value, parameter));
             }
 
             // A selection given to a function, or put where anything goes (a list's item, what a branch works on), keeps
@@ -1311,6 +1311,30 @@ public static class CSharpExport
                 (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
                 _ => (items, value.Shape),
             });
+        }
+
+        /// <summary>
+        /// A value the exporter couldn't type (an object: an item of a mixed list, a function's result written further
+        /// down), given where a parameter takes one kind, cast to that kind's C# type; where it takes a solid or a sketch, to
+        /// what both are (<c>ModelShape</c>). So the code is typed where it compiles, and a value of another kind is a cast
+        /// that fails where it runs, never a member bound by its run's own type. Where the parameter takes anything, it stays
+        /// an object, which the operation's C# takes as one.
+        /// </summary>
+        private static (string Expression, Shape Shape) Typed((string Expression, Shape Shape) value, Parameter parameter)
+        {
+            if (value.Shape.Kind != ValueKind.Any || parameter.Kind == ValueKind.Any)
+            {
+                return value;
+            }
+
+            if (parameter.AlsoAccepts.Count == 0)
+            {
+                return ($"(({TypeOf(parameter.Kind)}){Wrapped(value.Expression)})", new Shape(parameter.Kind));
+            }
+
+            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k == ValueKind.Sketch)
+                ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
+                : value;
         }
 
         /// <summary>A value used as a shape: a group as its shape (Flow.ShapeOf), as in the graph.</summary>
@@ -1366,15 +1390,19 @@ public static class CSharpExport
 
                     foreach (var step in p.Steps)
                     {
-                        // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
-                        var (key, next) = step switch
+                        // Each step an indexer, typed truly, never bound only where the code runs (dynamic): a step by name
+                        // is into a group, by place into a list, as the graph's steps are, so a container the exporter
+                        // can't type (an item of a mixed list, a function's result) is cast to the one its step takes; the
+                        // item is cast to its C# type where the exporter knows it, else is an object, which what takes it
+                        // casts to what it takes (Given).
+                        var (key, next, into) = step switch
                         {
-                            NameStep name => (StringLiteral(name.Name), shape.Named?.GetValueOrDefault(name.Name) ?? Shape.Unknown),
-                            IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown),
+                            NameStep name => (StringLiteral(name.Name), shape.Named?.GetValueOrDefault(name.Name) ?? Shape.Unknown, ValueKind.Group),
+                            IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown, ValueKind.List),
                             _ => throw new ExportException(ExportException.Unwritten, $"{where}: a path step of an unknown kind."),
                         };
-                        var container = shape.Kind is ValueKind.Group or ValueKind.List ? expression : $"((dynamic){expression})";
-                        expression = $"(({TypeOf(next)}){container}[{key}])";
+                        var container = shape.Kind == into ? expression : $"(({TypeOf(into)}){expression})";
+                        expression = next.Kind == ValueKind.Any && !next.IsSelection ? $"{container}[{key}]" : $"(({TypeOf(next)}){container}[{key}])";
                         shape = next;
                     }
 
@@ -1549,7 +1577,8 @@ public static class CSharpExport
         ValueKind.Group => "ImmutableDictionary<string, object>",
         ValueKind.Plane => "Plane",
         ValueKind.Axis => "Axis",
-        _ => "dynamic",
+        // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
+        _ => "object",
     };
 
     /// <summary>
