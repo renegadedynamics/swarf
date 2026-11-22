@@ -537,6 +537,15 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // A 40 × 20 profile with a 0.71 mm chamfer, offset 2 inside: the chamfer drops out, the inner loop 36 × 16 = 576 mm².
+            var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',
+                "line bottom (0, 0) (39.29, 0)", "line cut (39.29, 0) (40, 0.71)", "line right (40, 0.71) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
+                "coincident bottom.end cut.start", "coincident cut.end right.start", "coincident right.end top.start", "coincident top.end left.start",
+                "coincident left.end bottom.start", "fix bottom", "fix cut", "fix right", "fix top", "fix left", "offset wall of bottom cut right top left distance 2 mm inside"));
+            yield return ("sketch-with-an-offset-past-a-chamfer", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(5)))));
+        }
+
+        {
             // An ellipse held by its radii, level, about the origin, extruded: π · 20 · 5 · 10 mm³ (C20, 22 November 2026).
             var sketch = Core.Sketching.SketchNodes.Create("""
                 ellipse oval (1, 2) (22, 3) 4
@@ -1148,6 +1157,10 @@ public sealed class FileCompatibilityTests
             "line bottom (0, 0) (40, 0)", "line right (40, 0) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
             "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
             "fix bottom", "fix top", "fix left", "offset wall of bottom right top left distance 12 mm inside"))));
+        // A hole on a fixed line, its x free, held to its own first copy: refused, as copies follow one way (C20, after the review).
+        yield return ("copy-held-to-its-own-source", Graph.Of(Core.Sketching.SketchNodes.Create(
+            "line base (-50, 0) (100, 0)\nfix base\ncircle hole (5, 0) 2\nradius hole = 2 mm\non hole.center base\npattern-line row of hole count 2 spacing 10 mm\n" +
+            "distance hole.center row[1]/hole.center = 10 mm")));
         yield return ("offset-of-an-ellipse", Graph.Of(Core.Sketching.SketchNodes.Create("ellipse oval (0, 0) (10, 0) 5\nfix oval\noffset wall of oval distance 1 mm outside")));
         yield return ("pattern-turned-about-its-own-centre", Graph.Of(Core.Sketching.SketchNodes.Create("circle hole (10, 10) 3\nfix hole\npattern-circle ring of hole count 4 about hole.center")));
 
