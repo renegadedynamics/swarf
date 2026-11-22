@@ -1367,6 +1367,33 @@ sketch's own,** the form D11 left room for:
   that rectangle would straddle its own vertical, and say so (`swarf.axis-crosses`, offering Z). The solid is the one
   it was.
 
+*As built (feature/patterns-and-mirrors-about-anything, 22 November 2026, proposed; conventions.md, C22's notes; draft
+24):* **every form a plane or an axis takes, one way each in the file, for every operation.** Nothing was unified away:
+Mirror already took any plane and Pattern round a circle any axis, through the one `Plane` and `Axis` kinds and the one
+inspector editor. The forms they lacked:
+
+| Says | In the file |
+|---|---|
+| A standard plane, axis | `{"plane": "XY"}`, `{"axis": "Z"}` (as before) |
+| A picked flat face as a plane; a straight edge (a sketch's line too), a round face as an axis | a selector of one, with its `expect` (as before) |
+| **A flat face as an axis: its normal, through its centre** (pointed up, else +X, else +Y) | a selector of one flat face where an axis goes (new meaning; it was refused) |
+| A plane moved along its normal; a face's plane at its centre; an axis through a point | `plane.offset`, `plane.of-face`, `axis.through` (as before) |
+| **The plane midway between two parallel flat faces**, facing as the first does | `{"call": "plane.between", "arguments": {"faces": <a selector of two faces>}}`, or a node |
+| **A sketch's own plane**, as it travels with the sketch | `plane.of-sketch` with `sketch` |
+| **A line through a point along a direction** | `axis.along` with `point` and `direction`, two vectors |
+| **A named sketch's vertical or horizontal**, for any operation | `axis.of-sketch` with `sketch` and `part` (`vertical`, `horizontal`) |
+| Revolve's own sketch's vertical or horizontal | `{"sketch": "y"}`, `{"sketch": "x"}` (as before, only in an operation that takes a sketch) |
+
+**A direction is an axis**, only its way counting: Pattern in a line's **Direction** (`direction`, `{"axis": "X"}` by
+default) with a signed **Spacing** (`spacing`) and **Spacing is** (`spacing-is`: `between`, the default, or `whole`,
+first to last, a sketch pattern's words) replace its `step` vector, which a file of an earlier draft held and this
+draft refuses, naming them. **Pattern along a path** is new (`op.pattern-path`: `shape`, `path`, `spacing-is` of
+`whole`, `between` or `fit`, `count`, `spacing`, `turn`, `reverse` (Run the other way: tucked, `false` by default, so
+a new node and the simple case hold no question), `result`, `target`); its rules are conventions.md's, C22's notes: a
+closed path starts at its point nearest the solid, an open one at an end. Of the kept files only `operations/op.pattern-line` changed in what it holds (`direction` and `spacing` for
+`step`, the same bar of three boxes); every kept result is the same; new kept forms and problems hold each new form and
+refusal.
+
 **Touches.** `Value.cs`, `Operation.cs`, new `BuiltIn.Planes.cs`, Rotate, Mirror, Split, Draft, Place, Pattern round a
 circle, `GraphFile.cs`, `CSharpExport.cs`, a plane and an axis editor in the inspector, `ArgumentText` (`XY`,
 `XY + 5 mm`, `Z`, `faces(…)`). **Conventions:** C10, C20 (planes).
@@ -2057,6 +2084,7 @@ Every operation in `BuiltIn*.cs` was read for a default or a parameter that a ma
 | Intersect | Solids that don't touch give an empty solid passed on with a warning (`BuiltIn.cs:272`; run) | An error, as a cut that leaves nothing already is. The same for sketches and for a feature's Intersect |
 | Extrude | "Both ways" goes the distance each way, so the solid is twice the number typed (`BuiltIn.Sketch.cs:375`) | **Extent**: `distance` or `symmetric`, where the distance is the whole length. The choice is named so that `through-all` and `to-face`, which Kerf already has, are further values |
 | Rotate, Pattern round a circle | About X, Y or Z through the origin | D10: any axis |
+| Pattern in a line | A step vector | *As built, draft 24:* a Direction (any axis, X by default) and a Spacing, between copies by default (D10's as built) |
 | Mirror, Split, Draft | A plane through the origin, and an offset | D10: any plane |
 | Place on a face | Origin at the face's centre, turned as Kerf chooses | D10's frame; the centre by `plane.of-face` |
 | Fillet, Chamfer, Shell, Draft | Edges or faces chosen for the maker | D7: none, and said |

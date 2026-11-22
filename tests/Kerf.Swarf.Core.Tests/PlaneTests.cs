@@ -244,11 +244,13 @@ public sealed class PlaneTests
         var rim = Select("select.edges", Up, ".GroupBy(Axis.Z).Last()");
         e = Assert.IsType<ErrorValue>(await Last(round, Node("op.rotate", ("shape", Up), ("axis", rim))));
         Assert.Equal("swarf.not-an-axis", e.Code);
-        Assert.Equal("Axis takes an axis, one straight edge or one round face; it was given a circle edge, which isn't straight.", e.Message);
+        Assert.Equal("Axis takes an axis: one straight edge, one round face (its axis) or one flat face (its normal); it was given a circle edge, which isn't straight.", e.Message);
 
-        var flat = Select("select.faces", Up, ".GroupBy(Axis.Z).Last()");
-        e = Assert.IsType<ErrorValue>(await Last(round, Node("op.rotate", ("shape", Up), ("axis", flat))));
-        Assert.Equal("Axis takes an axis, one straight edge or one round face; it was given a flat face, which has no one axis.", e.Message);
+        // A flat face is an axis now (its normal, through its centre); a ball's face has no one axis.
+        var ball = Node("part.sphere", ("diameter", Mm(10)));
+        var ballFace = Select("select.faces", Up, "");
+        e = Assert.IsType<ErrorValue>(await Last(ball, Node("op.rotate", ("shape", Up), ("axis", ballFace))));
+        Assert.Equal("Axis takes an axis: one straight edge, one round face (its axis) or one flat face (its normal); it was given a sphere face, which has no one axis.", e.Message);
     }
 
     [Fact]

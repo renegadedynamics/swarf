@@ -141,7 +141,7 @@ public sealed class PlaneEditorUiTests
         Assert.Same(SketchFrame.Vertical, Argument(view, "axis"));
         Assert.Equal("the sketch's vertical: Z", Find<TextBlock>(view, "Words.axis").Text);
         var source = Find<ComboBox>(view, "Source.axis");
-        Assert.Equal(["The sketch's vertical", "The sketch's horizontal", "X", "Y", "Z", "An edge or a round face, picked in the view"],
+        Assert.Equal(["The sketch's vertical", "The sketch's horizontal", "X", "Y", "Z", "An edge or a face, picked in the view"],
             source.Items.Take(6).Select(i => i!.ToString()));
         Assert.Equal("The sketch's vertical", source.SelectedItem!.ToString());
 
@@ -171,7 +171,7 @@ public sealed class PlaneEditorUiTests
         await Settle(view);
         Assert.Equal("Z", Find<TextBlock>(view, "Words.axis").Text);
         var source = Find<ComboBox>(view, "Source.axis");
-        Assert.Equal(["X", "Y", "Z", "An edge or a round face, picked in the view"], source.Items.Take(4).Select(i => i!.ToString()));
+        Assert.Equal(["X", "Y", "Z", "An edge or a face, picked in the view"], source.Items.Take(4).Select(i => i!.ToString()));
         source.SelectedItem = source.Items.First(i => i!.ToString() == "X");
         await Settle(view);
         Assert.Equal(new Literal(AxisValue.Named("X")!), Argument(view, "axis"));
@@ -194,7 +194,7 @@ public sealed class PlaneEditorUiTests
         Assert.Equal(new Literal(AxisValue.Named("Z")!), Argument(view, "axis")); // unchanged: still Z
         Assert.IsType<PartValue>(view.Store.State.ResultOf(rotate));
         Assert.Equal("Nothing picked yet: Z until one is", Find<TextBlock>(view, "Words.axis").Text);
-        Assert.Equal("Pick a straight edge or a round face in the view, then Use for Rotate's Axis.", Find<TextBlock>(view, "Hint.axis").Text);
+        Assert.Equal("Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then Use for Rotate's Axis.", Find<TextBlock>(view, "Hint.axis").Text);
         Assert.False(Find<TextBlock>(view, "Refused.axis").IsVisible);
         Assert.StartsWith("An edge", Find<ComboBox>(view, "Source.axis").SelectedItem!.ToString());
 

@@ -1,0 +1,132 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "jz2kfqm4kc",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "j82d7f4mxk",
+              "name": "a",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "imtmxwedmi",
+              "name": "r",
+              "operation": "geometry.arc",
+              "arguments": {
+                "center": {
+                  "point": [
+                    20,
+                    10
+                  ]
+                },
+                "start": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    30,
+                    10
+                  ]
+                }
+              }
+            },
+            {
+              "id": "a46xnh4t2a",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "j82d7f4mxk"
+                }
+              }
+            },
+            {
+              "id": "6ydaabdgfv",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "imtmxwedmi"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2mxq3ap2km",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "7qt6kq8hxg",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "2mxq3ap2km"
+        },
+        "path": {
+          "node": "jz2kfqm4kc"
+        },
+        "count": {
+          "number": 5
+        },
+        "turn": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}

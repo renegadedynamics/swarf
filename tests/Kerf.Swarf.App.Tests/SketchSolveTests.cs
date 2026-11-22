@@ -386,6 +386,9 @@ public sealed partial class SketchSolveTests
     // (22 November 2026, patterns and offsets: nine kept files added, recorded from the nodes, each checked by hand: the
     // plate of 60 × 20 and its five holes, seven faces of a rim and six holes, area 900π; the rectangle and its offset,
     // 44 × 24 in all; and the six refusals, each by its words.)
+    // (22 November 2026, patterns and mirrors about anything: eleven kept files added, recorded from the nodes, each checked by
+    // hand: a 40 × 20 rectangle, 800 mm²; circles of radius 20 (400π) and 5 (25π); two circles of 10 and 5 (125π); a 20 mm
+    // square about the origin, 400 mm²; and the path of a 20 mm line and a quarter arc of radius 10 about (20, 10), open.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

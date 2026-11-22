@@ -286,6 +286,17 @@ how to use it all.
   pick, rather than starting with a guess that is at once an error. The C# export
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
+- **Patterns and mirrors about the model, and along a path.** A plane can be **midway between two faces** (Plane
+  between two faces: a plate's top and bottom; pick both and choose **Plane between them**) or **a sketch's own
+  plane** (Plane of a sketch); an axis can be **a flat face's normal**, through its centre, **a line along any
+  direction** (Axis along a direction) or **a sketch's own vertical or horizontal** (Axis of a sketch), and a sketch's
+  line as an edge. Every operation that takes a plane or an axis takes them all. A picked flat face offers **Mirror
+  about it**. **Pattern in a line runs along any direction** (an edge, a face's normal, an axis node), its **Spacing**
+  between copies or first to last, as a sketch's pattern's; its Step is gone. **Pattern along a path** is new: copies
+  along a sketch's path (open, or a closed loop), a helix or a solid's edges, spread over the whole path or a set
+  spacing apart (or as many as fit), measured along its true length, keeping their orientation or turning with the
+  path; the solid itself stays where it is, the first. A path too short, a loop the copies come round onto, turning at a
+  sharp corner, and copies that cross are each said. Files from an earlier development build aren't opened (draft 24).
 
 ### One operation per idea, and defaults that don't surprise
 
