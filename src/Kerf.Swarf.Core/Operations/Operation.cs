@@ -53,6 +53,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
     public bool Optional { get; init; }
 
+    /// <summary>Whether it takes several things by reference, in order (<see cref="Graphs.ArgumentList"/>): a sketch's pattern's
+    /// or offset's geometry (C20). Only such a parameter may be given a list.</summary>
+    public bool TakesSeveral { get; init; }
+
     /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
     /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without
     /// breaking a file.</summary>

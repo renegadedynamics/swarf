@@ -264,6 +264,11 @@ public static partial class SketchCommands
             return MirrorTool(s, m);
         }
 
+        if (Copies(tool))
+        {
+            return CopyingTool(s, m, tool);
+        }
+
         var chosen = m with { Tool = tool, Clicks = [], Editing = null, Said = null, Size = null, Held = [], Chosen = [] };
         return Selecting(s with { Sketching = chosen }, chosen, tool == SketchTool.Select ? m.Selected : []);
     }
@@ -283,7 +288,7 @@ public static partial class SketchCommands
         { Said: not null } m => Escape(s with { Sketching = m with { Said = null } }),
         { Size: not null } m => s with { Sketching = m with { Size = null } },
         { Clicks.Count: > 0 } or { Tool: SketchTool.Fillet, Chosen.Count: > 0 } => s with { Sketching = s.Sketching with { Clicks = [], Held = [], Chosen = [] } },
-        { Tool: SketchTool.Mirror } m => Selecting(s with { Sketching = m with { Tool = SketchTool.Select, Chosen = [] } }, m with { Tool = SketchTool.Select, Chosen = [] }, m.Chosen),
+        { Tool: SketchTool.Mirror or SketchTool.PatternLine or SketchTool.PatternCircle or SketchTool.Offset } m => Selecting(s with { Sketching = m with { Tool = SketchTool.Select, Chosen = [] } }, m with { Tool = SketchTool.Select, Chosen = [] }, m.Chosen),
         { Tool: not SketchTool.Select } m => s with { Sketching = m with { Tool = SketchTool.Select } },
         { Selected.Count: > 0 } m => Selecting(s, m, []),
         _ => Exit(s),

@@ -108,6 +108,20 @@ public static class Deleting
                     return reached && HandOn(user, parameter) is { } given ? (given, true, false) : (null, false, true);
                 case LoopVariable variable when gone.Contains(variable.Loop):
                     return (null, false, true);
+                case ArgumentList list:
+                {
+                    // A pattern's or an offset's geometry (C20): each item kept, handed on, or left saying what it was, so
+                    // the node names what it lost, never quietly copies less.
+                    var (handedAny, lostAny) = (false, false);
+                    var followed = Nested.With(list, inner =>
+                    {
+                        var (now, wasHanded, lost) = Again(user, parameter, inner);
+                        (handedAny, lostAny) = (handedAny || wasHanded, lostAny || lost);
+                        return wasHanded || lost ? now ?? Gone(user, parameter, inner) : inner;
+                    });
+                    return handedAny || lostAny ? (followed, handedAny, lostAny) : (argument, false, false);
+                }
+
                 case Selector selector:
                 {
                     // A selector keeps its steps, and what it selected, when something it refers to goes or is handed
@@ -208,7 +222,7 @@ public static class Deleting
         {
             NodeReference or PathReference => Reaches(argument) is not null,
             LoopVariable v => gone.Contains(v.Loop),
-            Call or Selector => Nested.In(argument).Any(Uses),
+            Call or Selector or ArgumentList => Nested.In(argument).Any(Uses),
             _ => false,
         };
 

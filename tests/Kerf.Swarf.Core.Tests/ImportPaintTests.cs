@@ -269,6 +269,22 @@ public sealed class ImportPaintTests
     }
 
     [Fact]
+    public void A_file_is_never_read_as_a_list_of_references_nor_a_list_as_a_file()
+    {
+        // The list form (C20) goes only where a parameter takes several; an import's file takes one.
+        var file = new Literal(ImportFiles.Embedded("a.svg", Encoding.UTF8.GetBytes("<svg/>")));
+        var listed = Graph.Of(Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new ArgumentList(Schematiq.Collections.SchematiqList.ToSchematiqList(new Argument[] { file })))));
+        Assert.ThrowsAny<Exception>(() => Files.GraphFile.Read(Files.GraphFile.Write(listed)));
+        // Both forms in one argument: refused by the reader, not read as either.
+        var text = Files.GraphFile.Write(Graph.Of(Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", file))));
+        // The argument "file" holds the literal {"file": {…}}: the list put beside that inner key.
+        var inner = text.IndexOf("\"file\": {", text.IndexOf("\"file\": {", StringComparison.Ordinal) + 1, StringComparison.Ordinal);
+        Assert.True(inner > 0, text);
+        var both = text.Insert(inner, "\"list\": [], ");
+        Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(both));
+    }
+
+    [Fact]
     public void A_link_to_another_computer_is_never_followed()
     {
         var folder = Directory.CreateTempSubdirectory("swarf-unc-").FullName;

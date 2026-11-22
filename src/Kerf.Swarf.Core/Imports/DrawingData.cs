@@ -202,7 +202,7 @@ public static class DrawingSketch
 
     /// <summary>The most straight lines round one loop: built as Kerf's polygon, in linear time, but its face takes Kerf
     /// longer than linear (measured: 4,000 lines 0.7 s, 10,000 2.6 s, 20,000 8.8 s), so past this it is refused, saying so
-    /// (docs/kerf-requests.md 40).</summary>
+    /// (docs/kerf-requests.md 41).</summary>
     public const int MaxLoopLines = 6_000;
 
     /// <summary>The most pieces round one loop with curves in it: Kerf joins them into a wire in quadratic time (1,000 pieces

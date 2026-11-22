@@ -1924,6 +1924,25 @@ nothing more of the format than this.
 - A model edge still can't be an ellipse (`swarf.model-edge-ellipse`, its words now saying a model edge, not a sketch,
   can't be one yet): its stored place would need a form of its own (centre, major, minor) and following a path of its own.
 
+*As built (patterns and offsets, 22 November 2026, draft 22; C20's "as built (pattern and offset within a sketch)"):*
+three more `geometry.…` operations, adding to the format and changing nothing stored before:
+
+- **`geometry.pattern-line`**: `geometry`, `count`, `spacing`, `spacing-is` (`between`, `whole`), `along` (optional), `angle`.
+  **`geometry.pattern-circle`**: `geometry`, `count`, `center` (optional: the origin), `angle`. **`geometry.offset`**:
+  `geometry`, `distance`, `side` (`outside`, `inside`, `left`, `right`), `corners` (`sharp`, `round`). Sizes are numbers
+  with their unit, or any reference or expression a dimension's value takes; choices are keys.
+- **`geometry`** is a new argument form, **a list of references**, `{"list": [{"node": "…"}, {"path": {…}}]}`
+  (`ArgumentList`), allowed only where a parameter takes several (`Parameter.TakesSeveral`), never empty, each item a
+  reference or what a delete left of one (`{"missing": …}`, the node's error).
+- **A reference to a copy** is a path from the pattern: `{"path": {"root": {"node": "row"}, "steps": [2, "hole", "center"]}}`
+  for `row[2]/hole.center`; to an offset's curve, `{"path": {"root": {"node": "wall"}, "steps": ["bottom"]}}`.
+- Nothing derived is stored: the snapshot (D12) writes only drawn geometry's positions, and the solve's cache key holds the
+  pattern's node and the values its sizes take.
+- **Names** in a sketch may no longer hold `/`, `[` or `]` (they name copies), and no node anywhere `/` or `]` (a rename
+  is refused, saying why). A file from an earlier draft with a sketch entity named so (`p/1`, `a[1]`) opens with that
+  sketch in error, its message naming the rule and saying to rename it: a tightening before the freeze, as old files
+  needn't load.
+
 ## D12. One operation per idea
 
 **Today.** An operation has one fixed output kind (`Operation.cs:165`), so what works on solids and on sketches exists

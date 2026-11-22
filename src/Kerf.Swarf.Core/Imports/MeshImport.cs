@@ -102,7 +102,7 @@ public static class MeshImport
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
         // Kerf 0.9.0 reads no triangles from some sound binary STLs (of 10,800, 196,608 or 199,692 triangles, where 11,532
-        // and 202,800 read: docs/kerf-requests.md 38). Such a file is given to it again as the same triangles in text,
+        // and 202,800 read: docs/kerf-requests.md 39). Such a file is given to it again as the same triangles in text,
         // each number written so it reads back to the very float, so what is imported is exactly the file's.
         if (!read.IsSuccess && Binary(bytes.Span) is > 0 and var claimedCount && 84 + (50 * claimedCount) == bytes.Length)
         {
@@ -117,7 +117,7 @@ public static class MeshImport
         if (!read.TryGetValue(out var face))
         {
             // A binary STL whose length is just what its count says is sound as far as can be told: that Kerf read no
-            // triangles from it is Kerf's failing (seen with 10,800 triangles, docs/kerf-requests.md 38), said as such.
+            // triangles from it is Kerf's failing (seen with 10,800 triangles, docs/kerf-requests.md 39), said as such.
             if (Binary(bytes.Span) is > 0 and var count && 84 + (50 * count) == bytes.Length)
             {
                 return new ErrorValue("swarf.import-stl-kerf-refused",

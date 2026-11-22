@@ -383,6 +383,9 @@ public sealed partial class SketchSolveTests
     // area π · 100; the closed spline, area 260 as an independent integration of its B-spline gives (Kerf.Swarf.Core.Tests);
     // an ellipse with no axis and a spline of two points, each by its words. The words of "nothing drawn" and of a model
     // edge that is an ellipse were changed by hand, as sketches now hold ellipses and splines.)
+    // (22 November 2026, patterns and offsets: nine kept files added, recorded from the nodes, each checked by hand: the
+    // plate of 60 × 20 and its five holes, seven faces of a rim and six holes, area 900π; the rectangle and its offset,
+    // 44 × 24 in all; and the six refusals, each by its words.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
@@ -455,7 +458,7 @@ public sealed partial class SketchSolveTests
                 for (var i = 0; i < drawing.Lines.Count; i++)
                 {
                     var line = drawing.Lines[i];
-                    fromText[Core.Sketching.Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
+                    fromText[Core.Sketching.Drawing.Named(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
                 }
             }
 

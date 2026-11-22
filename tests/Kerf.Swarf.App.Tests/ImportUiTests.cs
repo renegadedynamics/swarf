@@ -219,4 +219,23 @@ public sealed class ImportUiTests
         Assert.Contains("mesh", refused.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [AvaloniaFact]
+    public async Task A_sketch_with_a_pattern_exported_as_SVG_and_DXF_reads_back_with_every_copy()
+    {
+        // A hole of radius 3 and two copies 15 apart (C20): exported, the copies are written; read back, three discs of 9π.
+        var s = Commands.AddNode(AppState.Empty, Core.Operations.Registry.Default, "sketch.drawn");
+        var sketch = Core.Sketching.SketchNodes.WithText(s.Graph.Nodes[^1], "circle hole (-40, 0) 3\nfix hole\npattern-line row of hole count 3 spacing 15 mm").Sketch!;
+        var graph = s.Graph.Replace(sketch);
+        var results = await new Core.Evaluation.Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        var state = Commands.WithResults(s with { Graph = graph }, graph, results, evaluating: false);
+        Assert.Equal(27 * Math.PI, Assert.IsType<SketchValue>(results[sketch.Id]).Sketch.Area, 6);
+        foreach (var format in new[] { Core.Export.ShapeFormat.Svg, Core.Export.ShapeFormat.Dxf })
+        {
+            var written = Exports.Write(state, format, cancellationToken: TestContext.Current.CancellationToken);
+            var back = Assert.IsType<SketchValue>(await Imported(Core.Operations.BuiltIn.ImportDrawingId, format == Core.Export.ShapeFormat.Svg ? "row.svg" : "row.dxf", written.Data));
+            Assert.Equal(3, back.Sketch.Faces().Count);
+            Assert.Equal(27 * Math.PI, back.Sketch.Area, 4);
+        }
+    }
+
 }
