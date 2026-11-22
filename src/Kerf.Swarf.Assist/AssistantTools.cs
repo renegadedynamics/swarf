@@ -446,7 +446,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
         // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
-        var last = Graph.Nodes.LastOrDefault(n => workspace.State.ResultOf(n.Id) is not OffValue { Passed: null }) ?? (Graph.Nodes.Count > 0 ? Graph.Nodes[^1] : null);
+        var last = Shown.Model(workspace.State); // the model's end, as the app names it
         var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
         var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
         // What is suppressed is never a problem, and always said: a model with steps off isn't the whole of it.
@@ -454,7 +454,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             : $" SUPPRESSED {string.Join(", ", problems.Suppressed.Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}"))}" +
               (problems.OffWith.Count == 0 ? "." : $"; {problems.OffWith.Count} node{(problems.OffWith.Count == 1 ? " is" : "s are")} off with {(problems.Suppressed.Count == 1 ? "it" : "them")}: " +
                   $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
-              " The model is worked out without them; `suppress NODE off` switches one back on.";
+              (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
+                  : " The model is worked out without them; `suppress NODE off` switches one back on.");
         return $"{status}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
@@ -1485,7 +1486,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException("There's nothing to draw: the graph has no nodes.");
         }
 
-        var id = node is null ? s.Graph.Nodes[^1].Id : Addresses.Find(s.Graph, node);
+        var id = node is null ? Shown.Model(s)!.Id : Addresses.Find(s.Graph, node); // the model's end, as the view shows it
         var shown = Shown.For(s with { Selected = id, Editing = s.Graph.Find(id)?.Function?.Id, Inspecting = null })
                     ?? throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         if (shown.Node != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)

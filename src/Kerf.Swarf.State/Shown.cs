@@ -109,7 +109,18 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// be told to be something else (<see cref="Chains.Gives"/>), so an earlier part is never shown as the model in the
     /// place of one being worked out. Null where no node gives a part.
     /// </summary>
-    public static Node? End(AppState s, IReadOnlyList<Node> nodes)
+    public static Node? End(AppState s, IReadOnlyList<Node> nodes) => EndOf(s, nodes);
+
+    /// <summary>
+    /// The model, as every place that says "the graph's result" names it (the problems list, <c>check</c>, a picture with no
+    /// node, an export of the graph's result): the model's end among the graph's own nodes (<see cref="End"/>), which
+    /// passes over a node off with nothing to hand on (D2, "Suppress"); where no node gives a part, the last node that
+    /// isn't off with nothing, else the last. Null with no nodes.
+    /// </summary>
+    public static Node? Model(AppState s) =>
+        EndOf(s, s.Graph.Nodes) ?? s.Graph.Nodes.LastOrDefault(n => s.ResultOf(n.Id) is not OffValue { Passed: null }) ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null);
+
+    private static Node? EndOf(AppState s, IReadOnlyList<Node> nodes)
     {
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
@@ -595,6 +606,14 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// one with no shape in it.</summary>
     public static Shown? WholeOf(AppState s, NodeId id)
     {
+        // A node that is off handing on a list or a group (D2, "Suppress"): what its base shows, as what is exported.
+        if (s.ResultOf(id) is OffValue { Passed: ListValue or GroupValue } && s.Graph.Find(id)?.Node is { } off &&
+            HandingOn.BaseOf(s.Graph, Registry.Default, off) is { } @base && HandingOn.Resolve(s.Graph, @base.Reference) is { Left.Count: 0 } reached &&
+            reached.Target != id)
+        {
+            return WholeOf(s, reached.Target);
+        }
+
         if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or GroupValue) || s.ResultOf(id) is not { } value)
         {
             return null;
@@ -611,7 +630,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// its shape failed or has nothing to show (the group's node says why).</summary>
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
-        if (Flow.ShapeOf(group, Registry.Default.Find) is not { } made)
+        // Passing over a node off with nothing to hand on, as the evaluator's group does (D2, "Suppress").
+        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.ResultOf(id) is OffValue { Passed: null }) is not { } made)
         {
             return null;
         }
@@ -630,6 +650,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         {
             case PartValue or SketchValue or CurveValue:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(value)!));
+                break;
+            // Off (D2, "Suppress"): what it hands on, under its own name; with nothing to hand on, nothing.
+            case OffValue { Passed: PartValue or SketchValue or CurveValue } off:
+                items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(off.Passed)!));
                 break;
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                 failed++;

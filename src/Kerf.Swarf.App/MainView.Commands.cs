@@ -536,6 +536,10 @@ public sealed partial class MainView
         {
             Store.Dispatch(s => Commands.Suppress(s, id, on));
         }
+        else
+        {
+            ShowMessage(on ? "Nothing is selected to suppress: select a node first." : "Nothing is selected to switch back on: select a suppressed node first.", error: false);
+        }
     }
 
     private void ToggleSuppressed()

@@ -287,11 +287,11 @@ public sealed partial class MainView
                 ? selected.Id
                 : (NodeId?)null;
 
-            var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
+            var target = chosen ?? State.Shown.Model(s)?.Id; // the model's end, as the view shows it
             var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
             var file = await Task.Run(() =>
                 whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format, s.Graph.Settings.Export)
-                : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
+                : target is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
                 : ShapeExport.Write(s.Graph, s.Results, format));
             // What is suppressed is said with every export, as the graph's own export says it (D2, "Suppress").
             if (whole is not null && HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off)

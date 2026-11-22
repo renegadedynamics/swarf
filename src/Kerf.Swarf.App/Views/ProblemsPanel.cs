@@ -269,7 +269,7 @@ public sealed class ProblemsPanel : UserControl
         Rebuild(); // "still being worked out" said while checking is said no more
         var p = _problems;
         var lines = new List<string> { $"Checked: {(p.Items.Count == 0 ? "no errors or warnings" : p.Counted)}." };
-        var last = Tree.Nodes(_store.State).Count > 0 && _store.State.Graph.Nodes.Count > 0 ? _store.State.Graph.Nodes[^1] : null;
+        var last = p.ResultNode is { } model ? _store.State.Graph.Find(model)?.Node : null; // the model's end (Shown.Model)
         if (last is not null && p.Result is { } result)
         {
             lines.Add($"The graph's result ({Tree.Label(_store.State.Graph, last.Id)}) is {result}.");

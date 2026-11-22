@@ -111,4 +111,48 @@ public sealed class SuppressEditTests
         var back = await new Evaluator().Evaluate(whole, Token);
         Assert.DoesNotContain(back[round.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
     }
+
+    [Fact]
+    public async Task Remembering_while_a_step_above_is_off_says_so_and_switching_it_on_is_loud()
+    {
+        var plate = Plate();
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(30)), ("align", new Literal(new ChoiceValue("centre")))).WithName("pin");
+        var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(pin))).WithName("drilled");
+        var round = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(cut))), ("radius", Mm(0.5))).WithName("round");
+        var whole = await Selectors.Filled(Graph.Of(plate, pin, cut, round), new Evaluator(), Token);
+        var off = whole.Replace(whole[pin.Id] with { Suppressed = true });
+
+        // Off: the warning's advice names the step and what remembering now would remember.
+        var selected = new Dictionary<SelectorPlace, Value>();
+        await new Evaluator().Evaluate(off, Token, onSelection: r => selected[r.Place] = r.Value);
+        var warning = selected.Values.SelectMany(v => v.Warnings).Single(w => w.Code == BuiltIn.SelectionChanged);
+        Assert.Contains("A step above, pin, is suppressed", warning.Try, StringComparison.Ordinal);
+
+        // Remembered anyway, as a maker may mean: switched back on, it warns, never a quiet other pick.
+        var s = Commands.WithResults(AppState.Empty with { Graph = off }, off, await new Evaluator().Evaluate(off, Token), evaluating: false, selected);
+        var remembered = Commands.Remember(s, round.Id, "edges");
+        var on = remembered.Graph.Replace(remembered.Graph[pin.Id] with { Suppressed = false });
+        var back = await new Evaluator().Evaluate(on, Token);
+        Assert.Contains(back[round.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+    }
+
+    [Fact]
+    public async Task The_model_is_named_by_its_end_when_the_last_node_is_off_with_nothing()
+    {
+        var plate = Plate();
+        var spare = N("part.sphere", ("diameter", Mm(5))).WithName("spare") with { Suppressed = true };
+        var graph = Graph.Of(plate, spare);
+        var s = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+        Assert.Equal(plate.Id, Shown.Model(s)!.Id);
+        Assert.Equal(plate.Id, Problems.Of(s).ResultNode);
+        Assert.StartsWith("solid", Problems.Of(s).Result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Suppressing_what_is_so_already_says_so()
+    {
+        var plate = Plate();
+        var s = Commands.Suppress(Of(plate), plate.Id, false);
+        Assert.Equal("plate is already on.", s.Refusal);
+    }
 }

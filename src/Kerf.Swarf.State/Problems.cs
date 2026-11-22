@@ -48,6 +48,9 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
 {
     public static ProblemList None { get; } = new([], false, null, 0);
 
+    /// <summary>The node whose result <see cref="Result"/> is: the model's end (<see cref="Shown.Model"/>).</summary>
+    public NodeId? ResultNode { get; init; }
+
     /// <summary>The nodes suppressed (D2, "Suppress"), in the graph's order: never a problem, but always said, beside
     /// the problems, so a model with steps off is never taken for the whole of it.</summary>
     public IReadOnlyList<NodeId> Suppressed { get; init; } = [];
@@ -140,7 +143,7 @@ public static class Problems
                           .Concat(orphans).Concat(Travelled(s, warnings)).ToList();
         // As check says it: the last node's value, or that it failed or didn't run; passing over the nodes that are off,
         // as the model does (D2, "Suppress").
-        var last = s.Graph.Nodes.LastOrDefault(n => s.ResultOf(n.Id) is not OffValue { Passed: null }) ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null);
+        var last = Shown.Model(s);
         var result = last is null ? null : OffValue.Shown(s.ResultOf(last.Id)) switch
         {
             null when s.ResultOf(last.Id) is OffValue => "nothing: every node is off",
@@ -151,6 +154,7 @@ public static class Problems
         };
         return new ProblemList(items, working, result, Marks.Marked(s.Graph).Count)
         {
+            ResultNode = last?.Id,
             Suppressed = Suppressing.Suppressed(s.Graph), OffWith = Suppressing.OffWith(s.Graph),
         };
     }

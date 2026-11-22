@@ -177,8 +177,8 @@ public static class Program
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
-            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
-            "suppress" => await tools.Suppress(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "suppress" => await tools.Suppress(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
             "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
             "table" => tools.Table(rest.Count > 0 ? rest[0] : null,
                                    rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal))) : null,
@@ -195,6 +195,14 @@ public static class Program
             "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
+
+    // On or off, as a command's last word: a word it doesn't know is refused, never taken for off.
+    private static bool OnOff(string word) => word.ToLowerInvariant() switch
+    {
+        "on" or "yes" or "true" => true,
+        "off" or "no" or "false" => false,
+        _ => throw new UsageException($"Say on or off, not \"{word}\"."),
+    };
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
     {
@@ -235,7 +243,8 @@ public static class Program
             "step" or "stp" => ShapeFormat.Step,
             _ => throw new UsageException($"Export as csharp, stl, 3mf or step; not \"{format}\"."),
         };
-        var file = ShapeExport.Write(s.Graph, s.Results, shape);
+        // The model's end, as the app shows and exports it (Shown.Model).
+        var file = Shown.Model(s) is { } model ? ShapeExport.Write(s.Graph, s.Results, shape, model.Id) : ShapeExport.Write(s.Graph, s.Results, shape);
         await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
         return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
                string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));

@@ -905,14 +905,21 @@ public sealed partial class ModelView : UserControl
     /// the way through them, for a maker who can't see the dimmed rows).</summary>
     private static AppState NextSuppressed(AppState s)
     {
-        var off = Suppressing.Suppressed(s.Graph).Where(id => s.Graph.Find(id) is { Function: null }).ToList();
+        var off = Suppressing.Suppressed(s.Graph);
         if (off.Count == 0)
         {
             return s;
         }
 
-        var at = s.Selected is { } selected ? off.IndexOf(selected) : -1;
+        var at = s.Selected is { } selected ? off.ToList().IndexOf(selected) : -1;
         var next = off[(at + 1) % off.Count];
+        // One in a function's body: the function opened, as the graph shows a body only while it is edited.
+        var function = s.Graph.Find(next)?.Function?.Id;
+        if (function != s.Editing)
+        {
+            s = Commands.EditFunction(s, function);
+        }
+
         return Commands.Reveal(Commands.Select(s, next));
     }
 
