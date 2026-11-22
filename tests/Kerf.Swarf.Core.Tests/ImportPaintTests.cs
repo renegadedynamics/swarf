@@ -286,11 +286,11 @@ public sealed class ImportPaintTests
     {
         // Written by hand, as a document would come: Import drawing's file given in the list form a pattern's geometry
         // takes (C20), holding a file. The file argument takes one file, so the document is refused, naming the argument.
-        const string document = """
+        var document = $$"""
             {
               "format": "swarf",
               "version": 4,
-              "draft": 23,
+              "draft": {{Files.GraphFile.Draft}},
               "settings": {
                 "units": { "length": "mm" },
                 "export": { "tolerance": { "number": 0.01, "unit": "mm" }, "angle": { "number": 15, "unit": "deg" } }

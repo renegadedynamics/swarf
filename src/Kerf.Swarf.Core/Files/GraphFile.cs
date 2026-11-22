@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 23;
+    public const int Draft = 25;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each

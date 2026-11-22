@@ -361,6 +361,19 @@ radius left = 8 mm                            # or a value written here
   `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
   and `target=@plate`. A grid is a line pattern of a line pattern.
+- **Threads, real geometry:** a Hole of `kind=Threaded` cuts a real thread a screw turns into (`thread` `M2` to `M12`,
+  fine pitches such as `M5x0.5`, UNC/UNF `#4-40` to `3/8-24`, or `custom` with `major` and `pitch`; `allowance`, 0.2 mm
+  by default, how much larger than the standard it is cut so a metal screw fits a print, never "clearance", which is
+  the screw table's hole a screw passes through; `thread-extent` `Whole hole` or `To a depth` with `thread-depth`;
+  `hand` `Right` or `Left`; `lead-in` true). `op.thread` cuts the same thread on a cylinder's round `face` (a printed
+  bolt: the allowance taken off, from the face's free end, `extent` `Whole face` or `To a length` with `length`,
+  `chamfer`). A Hole of `kind=Heat-set insert` with `insert` `M2` to `M6` is the pocket for a brass insert. Their sizes
+  are the document's `threads` and `inserts` tables: `swarf table FILE M5 table=threads`. Each thread is checked (its
+  volume and its three diameters); a wrong one is `swarf.thread-wrong`. Limits are errors with codes
+  (`swarf.thread-length`, `swarf.thread-allowance`, `swarf.thread-face`, `swarf.thread-size`) or warnings
+  (`swarf.thread-wall`, `swarf.thread-shallow`, `swarf.thread-crests`, `swarf.insert-shallow`, `swarf.insert-wall`);
+  a Mirror of a threaded part warns `swarf.mirror-thread`, as a mirrored thread is left-handed. A thread takes a second
+  or two to cut: suppress it while working on the rest.
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
   list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
   `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; extent `Through` or

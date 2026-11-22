@@ -1,0 +1,131 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// Swarf's thread and insert tables (proposed, 22 November 2026): each figure pinned to the standard it was read from, and
+/// every row of the thread table cut into a plate, so a size Kerf can't make is found here and not by a maker. With
+/// <c>SWARF_THREAD_SWEEP=1</c>, every row at three lengths, three allowances and both hands, timed (the limits in
+/// docs/kerf-requests.md and the pull request were found so).
+/// </summary>
+public sealed class ThreadTableTests(ITestOutputHelper output)
+{
+    // ISO 261's coarse pitches for M2 to M12, and the unified threads' pitches as 1/TPI inch.
+    [Theory]
+    [InlineData("M2", 2, 0.4)]
+    [InlineData("M2.5", 2.5, 0.45)]
+    [InlineData("M3", 3, 0.5)]
+    [InlineData("M4", 4, 0.7)]
+    [InlineData("M5", 5, 0.8)]
+    [InlineData("M6", 6, 1)]
+    [InlineData("M8", 8, 1.25)]
+    [InlineData("M10", 10, 1.5)]
+    [InlineData("M12", 12, 1.75)]
+    [InlineData("M8x1", 8, 1)]
+    [InlineData("1/4-20", 6.35, 1.27)]
+    [InlineData("#10-24", 4.826, 1.0583333333333333)]
+    [InlineData("#4-40", 2.8448, 0.635)]
+    public void A_thread_rows_figures_are_the_standards(string key, double major, double pitch)
+    {
+        var row = TableLibrary.Swarf.Row(TableKind.Threads, key)!;
+        Assert.Equal(major, row.Number("major"), 9);
+        Assert.Equal(pitch, row.Number("pitch"), 9);
+        Assert.Empty(TableKind.Threads.Doubts(row));
+    }
+
+    [Theory]
+    [InlineData("M2", 3.2, 5.0, 1.6)]
+    [InlineData("M3", 4.0, 6.7, 2.0)]
+    [InlineData("M4", 5.6, 9.1, 2.8)]
+    [InlineData("M5", 6.4, 10.5, 3.2)]
+    [InlineData("M6", 8.0, 13.7, 4.0)]
+    public void An_insert_rows_figures_are_the_makers_guidance(string key, double diameter, double depth, double wall)
+    {
+        var row = TableLibrary.Swarf.Row(TableKind.Inserts, key)!;
+        Assert.Equal(diameter, row.Number("diameter"), 9);
+        Assert.Equal(depth, row.Number("depth"), 9);
+        Assert.Equal(wall, row.Number("wall"), 9);
+        Assert.Contains("CNC Kitchen", row.Source);
+    }
+
+    [Fact]
+    public void A_pitch_typed_ten_times_too_large_is_doubted()
+    {
+        var row = TableLibrary.Swarf.Row(TableKind.Threads, "M5")!;
+        var slip = row.With("pitch", new Literal(new Values.NumberValue(8, Values.Dimension.Length)));
+        Assert.Single(TableKind.Threads.Doubts(slip));
+    }
+
+    // A thread cut through a plate twice its diameter thick, or blind to a depth, checked by Threads' own measures.
+    private static (Part Part, List<Threads.Finding> Said) Cut(double major, double pitch, double allowance, double length, bool through, bool left)
+    {
+        var side = 3 * major + 10;
+        var plate = new Box(side, side, through ? length : length + 2 * major, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        var said = new List<Threads.Finding>();
+        var part = Threads.Tapped(plate, [new Location()], "the size", major, pitch, allowance, through, through ? 0 : length, null, left, leadIn: true, said);
+        return (part, said);
+    }
+
+    [Fact]
+    public void Every_row_of_Swarfs_thread_table_cuts_a_sound_thread()
+    {
+        var failed = new List<string>();
+        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads))
+        {
+            try
+            {
+                var (part, said) = Cut(row.Number("major"), row.Number("pitch"), Operations.BuiltIn.FirstAllowance, 2 * row.Number("major"), through: true, left: false);
+                Assert.True(((Kerf.Topology.Shape)part.Shape).IsValid);
+                // A fine pitch is shallow: 0.2 mm is more than half of M3x0.35's thread, and that alone is said.
+                Assert.All(said, s => Assert.Equal("swarf.thread-shallow", s.Code));
+            }
+            catch (Refused refused)
+            {
+                failed.Add($"{row.Key}: {refused.Said} {refused.Detail}");
+            }
+        }
+
+        Assert.Empty(failed);
+    }
+
+    [Fact]
+    public void The_whole_table_at_every_length_allowance_and_hand()
+    {
+        if (Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP") != "1")
+        {
+            return;
+        }
+
+        var only = Environment.GetEnvironmentVariable("SWARF_THREAD_SWEEP_ONLY");
+        foreach (var row in TableLibrary.Swarf.Rows(TableKind.Threads).Where(r => only is null || only.Split(',').Contains(r.Key)))
+        {
+            var (major, pitch) = (row.Number("major"), row.Number("pitch"));
+            foreach (var (length, through) in new[] { (3 * pitch, false), (2 * major, true), (4 * major, false) })
+            {
+                foreach (var allowance in new[] { 0, 0.2, 0.4 })
+                {
+                    foreach (var left in new[] { false, true })
+                    {
+                        var clock = System.Diagnostics.Stopwatch.StartNew();
+                        string outcome;
+                        try
+                        {
+                            var (part, said) = Cut(major, pitch, allowance, length, through, left);
+                            outcome = $"ok, {part.Faces().Count} faces{(said.Count > 0 ? ", " + string.Join(", ", said.Select(s => s.Code)) : "")}";
+                        }
+                        catch (Refused refused)
+                        {
+                            outcome = $"{refused.Code}: {refused.Said} {refused.Detail}";
+                        }
+
+                        output.WriteLine($"{row.Key} {(through ? "through" : "blind")} {length:0.##} mm, allowance {allowance}, {(left ? "left" : "right")}: {outcome} ({clock.ElapsedMilliseconds} ms)");
+                    }
+                }
+            }
+        }
+    }
+}

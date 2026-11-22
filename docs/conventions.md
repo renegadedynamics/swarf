@@ -82,6 +82,9 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
+| (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
+| (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
+| (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -4609,6 +4612,36 @@ shape (an `extent` choice, and a length used only for some of its keys), so **Up
 later as a further key with its `face`, as the Extrude's is, changing no file: it would need the hole's tool cut from
 each point up to the chosen face, which Kerf 0.9.0's hole calls (a depth, or none for through) don't take, so the
 Extrude's split by a face, applied to each hole's tool.
+
+*Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 25): **a thread is
+real geometry, sized so the printed part works.**
+
+- **Where they live.** A threaded hole is a Hole (Kind **Threaded**); a pocket for a heat-set insert is a Hole (Kind
+  **Heat-set insert**); a thread on a cylinder isn't a hole, so it is **Thread** (`op.thread`), on the cylinder's round
+  face, as a Shell's openings say which solid. Their sizes are the document's **thread table** and **insert table**,
+  rows copied in as the screw table's are, Swarf's own in `Tables/tables.json`, a maker's own beside them; a thread may
+  also be Custom (its major diameter and pitch typed). The glossary has the words.
+- **The form** is the ISO 68-1 basic profile (H = 0.866025·P; flats of P/8 at the major diameter and P/4 at the minor;
+  D1 = D − 1.082532·P, D2 = D − 0.649519·P), every diameter moved by the **allowance**: a hole's each D + a, a bolt's
+  D − a. **0.2 mm** to start (`BuiltIn.FirstAllowance`): an FDM printer's holes come out 0.1 to 0.2 mm small and makers
+  printing threads for metal screws report 0.2 to 0.4 mm; 0 is the standard's own size.
+- **The construction** is one screw solid sewn from ruled faces between one-turn helices, the true helicoid, then one cut
+  (`Threads`, embedded and written into exported code). A thread's tool is checked by Pappus (its volume within 1e-6 of
+  2π times the profile's first moment a turn), and the result measured: the major, pitch and minor diameters and the
+  hand, the form's surface found within 0.005 mm of where it should be at four angles. Either wrong is
+  `swarf.thread-wrong`, never a part shown as right.
+- **Its limits, each with its code:** a size that leaves no thread or no core (`swarf.thread-size`); an allowance that
+  takes the thread away, or is negative (`swarf.thread-allowance`); a thread deeper than its hole, longer than its face
+  or of fewer than three turns (`swarf.thread-length`); a face that isn't one whole round cylinder of solid, or is far
+  from the thread's size (`swarf.thread-face`). Warned: an allowance taking more than half the thread's depth
+  (`swarf.thread-shallow`); less than 1 mm of part round a thread or under a bolt's root (`swarf.thread-wall`); a
+  cylinder narrower than the thread's major diameter, so flat crests (`swarf.thread-crests`); a pocket shallower than
+  its insert (`swarf.insert-shallow`) or with less wall than the table's least (`swarf.insert-wall`); and a Mirror of a
+  solid with threads, which turns their hand (`swarf.mirror-thread`: said, not mended, as re-making the thread would
+  make the mirror something other than a mirror, and a left-hand copy may be meant). A threaded hole's tool reaches two
+  and a half pitches above its start, and what it cuts there is `swarf.hole-cuts-behind`, as a plain hole's.
+- **Working fast:** a thread costs a second or two to cut (an M6 × 20, about 2.5 s), paid once by the evaluator's cache;
+  a maker working on the rest of a part suppresses the threads. There is no cosmetic mode.
 
 ## Assistants
 

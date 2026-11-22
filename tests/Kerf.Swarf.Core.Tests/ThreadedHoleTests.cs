@@ -175,6 +175,22 @@ public sealed class ThreadedHoleTests
         Assert.Equal(expected.Volume, part.Volume, 6);
     }
 
+    [Fact]
+    public async Task A_mirror_of_a_threaded_part_says_it_turns_the_threads_hand()
+    {
+        // A right-hand thread mirrored is left-hand: no ordinary screw goes into the copy, and the solid can't tell.
+        var plate = Box(20, 20, 5);
+        var hole = Node("op.hole", ("at", Vector(5, 0, 2.5)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3"))).Named("tapped");
+        var mirrored = Node("op.mirror", ("shape", Ref(hole)), ("plane", PlaneOf("YZ", 10)));
+        var result = Assert.IsType<PartValue>(await Last(Tabled(Linked(plate, hole, mirrored))));
+        var said = Assert.Single(result.Warnings, w => w.Code == BuiltIn.MirrorThread);
+        Assert.Contains("tapped", said.Message);
+        // A mirror of a plain hole says nothing of threads.
+        var plain = Node("op.hole", ("at", Vector(5, 0, 2.5)), ("target", Ref(plate)), ("size", Choice("M3")));
+        var quiet = Assert.IsType<PartValue>(await Last(Tabled(Linked(plate, plain, Node("op.mirror", ("shape", Ref(plain)), ("plane", PlaneOf("YZ", 10)))))));
+        Assert.DoesNotContain(quiet.Warnings, w => w.Code == BuiltIn.MirrorThread);
+    }
+
     // ----- Pockets for heat-set inserts
 
     private static Graph Pocketed(double thick, string drawing, params (string, Argument)[] hole)

@@ -612,7 +612,13 @@ Beside it, in the lanes it leaves free:
 - **Handles and placement,** on one pattern for every tool: a handle to move and turn, with Tab to type; drag an
   Extrude's distance and a Fillet's radius; "put this on that face"; align.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
-  with clearance, never cosmetic; pockets for heat-set inserts.
+  with clearance, never cosmetic; pockets for heat-set inserts. *In (22 November 2026, draft 25):* a threaded Hole (ISO
+  metric coarse and fine, UNC and UNF, or typed; through or to a depth; its thread the whole hole or a depth; right or
+  left hand; a lead-in chamfer) and a Thread on a cylinder's face for a printed bolt, both the ISO 68-1 basic profile
+  enlarged or reduced by an **allowance** (0.2 mm on the diameter by default), each checked against Pappus and measured
+  on the result; and a Hole that is a pocket for a heat-set insert (M2 to M6), warned where shallower or thinner-walled
+  than the makers' guidance. Their sizes are tables in the document, as the screw table is (conventions.md, C22).
+  *Still to come:* "pick a face or points and get a Hole" (another lane's); a nut trap; a run-out at a bolt's shoulder.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two

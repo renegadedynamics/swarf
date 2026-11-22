@@ -573,6 +573,42 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** 20,000 `Edge.MakeLine` round a circle of radius 50, in order; `Wire.Make` then `Face.Make` take 84 s.
 - *Raised 22 November 2026 (phase 3, Import review).*
 
+### 43. A point a hundredth of a millimetre into a cut thread's groove is said to be in the solid (a bug)
+
+- **What:** `IsInside` (`ClassifyPoint`) right to its tolerance on a solid whose faces are ruled B-spline surfaces after
+  a cut. Today a point 0.016 mm inside a threaded hole's groove, where `DistanceTo` the solid says it is 0.01 mm from
+  the surface and outside it, is classified In.
+- **Why:** Swarf measures every thread it cuts (wrong must be loud), and first did so by asking whether points either
+  side of each diameter were in the part; this misclassification made sound threads fail the check at a quarter turn
+  round. Swarf now measures by distance from the surface, which is exact (1e-12), so nothing waits on this; but any
+  caller testing points near such a face is misled, Swarf's hole shoulder checks among them.
+- **Example:** a 20 × 20 × 8 box (top at z = 0) less an M5 screw solid of ruled faces between one-turn helices and a
+  core cylinder (Swarf's `Threads.HoleTool(5, 0.8, 0.2, 8, true, null, false)`): at (0, 2.59, −3.84),
+  `IsInside` is true and `DistanceTo` 0.01; at (0, 2.59, −3.83), false and 0.01.
+- *Raised 22 November 2026 (phase 3, threads).*
+
+### 44. A cone and a helical solid cut in one go give an invalid result (a bug)
+
+- **What:** `Subtract` of a list holding a cone and a helical solid that overlap (a thread's lead-in chamfer and the
+  thread), valid, or a failure that says why. Today the result fails Kerf's own check, "Unorientable shape", at M3 in
+  every cone tried (half-angles 30°, 45° and 60°, tips at three radii); cutting the thread first and then the cone works.
+- **Why:** Swarf cuts the chamfer by a second cut, which costs a second Boolean of a threaded part.
+- **Example:** a 20 × 20 × 8 box less `[screw, core, cone]` with the screw M3 × 0.5, allowance 0.2 (`Threads.HoleTool(3,
+  0.5, 0.2, 8, true, null, false)`) and the cone `new Cone(0.83, 2.225, 1.39)` from z = −0.89.
+- *Raised 22 November 2026 (phase 3, threads).*
+
+### 45. A long helical face meets a cylinder in time near its length
+
+- **What:** the intersection of a helicoidal face many turns long with a cylinder (or a plane) in time about linear in
+  its turns. Today a ridge swept or ruled along a 31-turn helix, cut with a cylinder its root meets, takes 51 s (M10 ×
+  40); the same ridge in pieces of three turns, 4.7 s; of one turn, 6 s.
+- **Why:** a thread is the obvious construction: a ridge swept along a helix and a tap-drill core. Swarf builds its
+  threads another way (one solid sewn turn by turn, whose long faces meet nothing but the part's own faces near the
+  hole's ends), so it doesn't wait on this; but anyone building a thread the obvious way meets it.
+- **Example:** Kerf's `Sweep` of the M10 truncated profile (Frenet) along `new Helix(1.5, 46, 5.1)`, then a 30 × 30 ×
+  40 box less the swept ridge and a cylinder of radius 4.29.
+- *Raised 22 November 2026 (phase 3, threads).*
+
 ## Done
 
 ### 10. A 2D constraint solver

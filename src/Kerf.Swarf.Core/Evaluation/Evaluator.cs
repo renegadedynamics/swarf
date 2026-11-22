@@ -983,6 +983,13 @@ public sealed class Evaluator
                 value = Holes.SketchFirst(value);
             }
 
+            // A mirror turns a thread's hand: the mirrored copy of a right-hand threaded hole takes no right-hand screw. Only
+            // the graph knows a thread was cut upstream (the solid is just faces by then), so it is said here.
+            if (operation.Id == "op.mirror" && value is PartValue && ThreadsBefore(arguments) is { Count: > 0 } threads)
+            {
+                value = value with { Warnings = [.. value.Warnings, BuiltIn.MirroredThreads(threads)] };
+            }
+
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
             var inline = new List<Notice>();
@@ -1272,6 +1279,46 @@ public sealed class Evaluator
 
         // A size the document's table hasn't a row for (D18): said, with where to find one. Never Swarf's own row read in
         // its place, which would make the file mean something else on a machine whose table differs.
+        // The threads cut upstream of a node's inputs, by name (or operation), each once: threaded Holes and Threads, followed
+        // back through every reference and selector. One whose kind is driven, or inside a function, isn't seen (a limit).
+        private List<string> ThreadsBefore(IReadOnlyDictionary<string, Argument> arguments)
+        {
+            var found = new List<string>();
+            var seen = new HashSet<NodeId>();
+            var waiting = new Stack<Argument>(arguments.Values);
+            while (waiting.Count > 0)
+            {
+                switch (waiting.Pop())
+                {
+                    case NodeReference r when seen.Add(r.Node) && graph.Find(r.Node)?.Node is { Suppressed: false } node:
+                        if (node.Operation == "op.thread" || node.Operation == "op.hole" && node.Arguments.GetValueOrDefault("kind") is Literal { Value: ChoiceValue { Choice: BuiltIn.Threaded } })
+                        {
+                            found.Add(node.Name ?? (node.Operation == "op.thread" ? "a Thread" : "a threaded Hole"));
+                        }
+
+                        foreach (var a in node.Arguments.Values)
+                        {
+                            waiting.Push(a);
+                        }
+
+                        break;
+                    case Selector { Of: { } of }:
+                        waiting.Push(of);
+                        break;
+                    case Call call:
+                        foreach (var a in call.Arguments.Values)
+                        {
+                            waiting.Push(a);
+                        }
+
+                        break;
+                }
+            }
+
+            found.Reverse();
+            return found;
+        }
+
         private ErrorValue MissingRow(Parameter parameter, TableKind table, string key) =>
             new(BuiltIn.NoRow, graph.Table(table) is null
                 ? $"{parameter.DisplayName} is {key}, and this document has no {table.Name}."

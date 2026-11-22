@@ -44,9 +44,8 @@ Type the word you know, from another program or plain English; you don't need Sw
 - **Anywhere, in any order:** "rude" finds Extrude, and so does "extrude sketch", the name it once had.
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
 - **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
-- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "thread" says Swarf has no
-  thread operation yet and offers Helix and Sweep, which make one; "obj", "hull", "stretch" and
-  "assembly" do the same. If nothing matches, the palette says what to try.
+- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "obj", "hull", "stretch" and
+  "assembly" say so, and what to use instead. If nothing matches, the palette says what to try.
 
 The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
 operation whose other word is exactly what you typed ("round" lists Fillet straight after Round corners and Rounded

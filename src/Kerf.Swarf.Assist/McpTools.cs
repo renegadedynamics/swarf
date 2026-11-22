@@ -91,7 +91,7 @@ public static class McpTools
         screw (M3, #8-32), read from the document's own screw table, which giving a size copies a row into (the maker's
         own rows first, then Swarf's; the reply says when a row was the maker's), whether given to the Hole, to a Choice
         node it takes, or to a function's call that reaches it; or custom with numbers typed; fit=tap is the tapping
-        drill. `table` shows and changes the rows (an edited row's source says it was edited); `table` with a size alone
+        drill. kind=threaded cuts a real thread (thread M5, M5x0.5, 1/4-20 or custom; allowance 0.2 mm larger than the standard so a printed hole fits a metal screw); kind=insert is a heat-set insert's pocket (insert M3); op.thread cuts a thread on a cylinder's round face, a printed bolt. `table` (table=screws, threads or inserts) shows and changes the rows (an edited row's source says it was edited); `table` with a size alone
         adds Swarf's row, which is what a Hole's swarf.no-row error needs; mine=keep or mine=forget keeps a row as the
         maker's own, or forgets it. A row whose figures look like a slip warns, swarf.row-figures. Sizes and a Choice
         node's options can't hold a comma or " of ", and are matched in any case. Kerf 0.9.0's holes cut both ways from
@@ -295,13 +295,14 @@ public static class McpTools
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => Task.FromResult(t.Settings(tolerance, angle))));
-        Add("table", "The document's screw table: every row it holds (M3, #8-32), each figure with its unit (clearance, tap, counterbore, counterbore-depth, countersink, countersink-angle) and where it comes from, and the sizes Swarf's table has that it hasn't. A Hole reads its size from the document's row only; giving a Hole a size copies Swarf's row in. Give a size and figures to set the document's row: an existing row changed (every hole of that size follows), Swarf's copied in and changed, or a new size with every figure and its source.",
+        Add("table", "One of the document's tables: screws by default (M3, #8-32: clearance, tap, counterbore, counterbore-depth, countersink, countersink-angle), threads (M5, M5x0.5, 1/4-20: major, pitch) or inserts (M3: diameter, depth, wall); every row it holds, each figure with its unit and where it comes from, and the sizes Swarf's table has that it hasn't. A Hole (and a Thread) reads its size from the document's row only; giving it a size copies Swarf's row in. Give a size and figures to set the document's row: an existing row changed (every hole of that size follows), Swarf's copied in and changed, or a new size with every figure and its source.",
             ([Description("A size, the row's key (M3, 1/4-20); leave out to list the table.")] string? size = null,
              [Description("Figures by column, each with its unit: {\"clearance\": \"3.5 mm\"}.")] Dictionary<string, string>? figures = null,
              [Description("Where the figures come from, for a new size or to say so anew.")] string? source = null,
              [Description("keep: keep the document's row of the size as the maker's own, offered to later documents in place of Swarf's; forget: forget one of the maker's own (documents that hold it keep it).")] string? mine = null,
+             [Description("Which table: screws (the default), threads or inserts.")] string? table = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, dataFolder, file, t => Task.FromResult(t.Table(size, figures, source, mine))));
+                Run(live, dataFolder, file, t => Task.FromResult(t.Table(size, figures, source, mine, table))));
         Add("parameter", "Makes a top-level Number or Choice node one of the graph's parameters, or not.",
             ([Description("The node: its name, or its place.")] string node,
              [Description("true to make it a parameter, false to stop.")] bool on,

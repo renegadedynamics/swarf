@@ -356,6 +356,31 @@ public sealed class SoakTests
                 "offset wall of bottom right top left distance 2 mm inside")).WithName("walls");
             yield return new Model("own/offset-wall", "the soak's own", Graph.Of(box, N("op.extrude", ("profile", Ref(box)), ("distance", Mm(15))).WithName("tray")));
         }
+
+        // Threads (22 November 2026): threaded holes of three sizes, through and blind, their allowance, depths and thread
+        // depth each changed (halved, the thread depth goes under three turns; doubled, past the hole); and a printed bolt.
+        static Graph Rows(Graph graph, TableKind kind, params string[] keys) =>
+            keys.Aggregate(graph, (g, k) => g.WithRow(kind, TableLibrary.Swarf.Row(kind, k)!));
+        foreach (var (size, thick) in new[] { ("M3", 6.0), ("M6", 12.0), ("M10", 20.0) })
+        {
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(thick))).WithName("plate");
+            var through = N("op.hole", ("at", Literals.Vector(-15, 0, thick)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice(size)),
+                ("allowance", Mm(0.2))).WithName("tapped");
+            var blind = N("op.hole", ("at", Literals.Vector(15, 0, thick)), ("target", Ref(through)), ("kind", Choice("threaded")), ("thread", Choice(size)),
+                ("allowance", Mm(0.2)), ("extent", Choice("to-depth")), ("depth", Mm(thick * 0.75)), ("thread-extent", Choice("to-depth")),
+                ("thread-depth", Mm(thick / 2))).WithName("blind");
+            yield return new Model($"own/threaded-{size.ToLowerInvariant()}", "the soak's own", Rows(Graph.Of(plate, through, blind), TableKind.Threads, size));
+        }
+
+        {
+            var head = N("part.cylinder", ("diameter", Mm(13)), ("height", Mm(5))).WithName("head");
+            var shank = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(16))).WithName("shank");
+            var moved = N("op.move", ("shape", Ref(shank)), ("by", Literals.Vector(0, 0, 5))).WithName("raised");
+            var bolt = N("op.join", ("target", Ref(head)), ("tool", Ref(moved))).WithName("blank");
+            var face = new Selector(Selects.Faces, Ref(bolt), SelectorSteps.Parse(".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()"), null);
+            var thread = N("op.thread", ("face", face), ("thread", Choice("M8")), ("allowance", Mm(0.2)), ("extent", Choice("to-length")), ("length", Mm(12))).WithName("bolt");
+            yield return new Model("own/printed-m8-bolt", "the soak's own", Rows(Graph.Of(head, shank, moved, bolt, thread), TableKind.Threads, "M8"));
+        }
     }
 
     private static async Task<List<(Model Model, string? Problem)>> Models(string root)
