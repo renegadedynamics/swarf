@@ -29,26 +29,29 @@ public static partial class SketchCommands
 
     /// <summary>
     /// Every constraint and dimension the solver supports that a sketch's drawing can say, in the order the toolbar offers
-    /// them: each with every selection it applies to, so none is reachable only by typing the drawing. (Kerf's ellipse
-    /// radii and its references to a face aren't here, as a drawing has no ellipses or faces.)
+    /// them: each with every selection it applies to, so none is reachable only by typing the drawing. An ellipse's major
+    /// axis is a line from its centre wherever Kerf takes a line's direction (horizontal, parallel, angle, symmetric about
+    /// it); a spline is tangent only at its ends, by the end points. (Kerf's references to a face aren't here, as a drawing
+    /// has no faces.)
     /// </summary>
     public static IReadOnlyList<SketchRelation> Relations { get; } =
     [
         new("coincident", "Coincident", "●", false, [["point", "point"]], "two points"),
-        new("horizontal", "Horizontal", "H", false, [["line"], ["point", "point"]], "a line, or two points to put level"),
-        new("vertical", "Vertical", "V", false, [["line"], ["point", "point"]], "a line, or two points to put one above the other"),
-        new("parallel", "Parallel", "∥", false, [["line", "line"]], "two lines"),
-        new("perpendicular", "Perpendicular", "⊥", false, [["line", "line"]], "two lines"),
-        new("collinear", "Collinear", "—", false, [["line", "line"]], "two lines"),
+        new("horizontal", "Horizontal", "H", false, [["line"], ["point", "point"], ["ellipse"]], "a line or an ellipse (its major axis), or two points to put level"),
+        new("vertical", "Vertical", "V", false, [["line"], ["point", "point"], ["ellipse"]], "a line or an ellipse (its major axis), or two points to put one above the other"),
+        new("parallel", "Parallel", "∥", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
+        new("perpendicular", "Perpendicular", "⊥", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
+        new("collinear", "Collinear", "—", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
         new("equal", "Equal", "=", false, [["line", "line"], ["curve", "curve"]], "two lines, or two circles or arcs"),
-        new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"]], "a line and a circle or an arc, or two circles or arcs"),
-        new("concentric", "Concentric", "○", false, [["curve", "curve"]], "two circles or arcs"),
-        new("on", "On", "·", false, [["point", "line"], ["point", "curve"]], "a point and a line, a circle or an arc"),
+        new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"], ["line", "ellipse"], ["ellipse", "curve"], ["ellipse", "ellipse"], ["point", "point"]],
+            "a line and a circle, an arc or an ellipse, two circles, arcs or ellipses, or a spline's end and the end of a line, an arc or another spline"),
+        new("concentric", "Concentric", "○", false, [["curve", "curve"], ["ellipse", "curve"], ["ellipse", "ellipse"]], "two circles, arcs or ellipses"),
+        new("on", "On", "·", false, [["point", "line"], ["point", "curve"], ["point", "ellipse"], ["point", "spline"]], "a point and a line, a circle, an arc, an ellipse or a spline"),
         new("on-within", "On, within its ends", "·", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
         new("midpoint", "Midpoint", "M", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
-        new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"]],
-            "two points, then the line or the point to mirror them about"),
-        new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
+        new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"], ["point", "point", "ellipse"]],
+            "two points, then the line, the ellipse (its major axis) or the point to mirror them about"),
+        new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"], ["ellipse"], ["spline"]], "one point, line, circle, arc, ellipse or spline"),
         new("length", "Length", "↔", true, [["line"]], "a line"),
         new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"], ["line", "line"]],
             "two points, a point and a line, or two parallel lines (the gap between them)"),
@@ -56,7 +59,9 @@ public static partial class SketchCommands
         new("vdistance", "Vertical distance", "↕", true, [["point", "point"]], "two points"),
         new("radius", "Radius", "R", true, [["curve"]], "a circle or an arc"),
         new("diameter", "Diameter", "Ø", true, [["curve"]], "a circle or an arc"),
-        new("angle", "Angle", "°", true, [["line", "line"]], "two lines"),
+        new("major-radius", "Major radius", "R", true, [["ellipse"]], "an ellipse"),
+        new("minor-radius", "Minor radius", "R", true, [["ellipse"]], "an ellipse"),
+        new("angle", "Angle", "°", true, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
         new("arc-angle", "Arc angle", "°", true, [["arc"]], "an arc"),
     ];
 
@@ -72,7 +77,7 @@ public static partial class SketchCommands
             if (fit.Length == 3)
             {
                 // Two points and what they mirror about: a line wherever it was picked, else the last point picked.
-                var axis = kinds.Select((k, i) => (k, i)).Where(x => x.k == "line").Select(x => x.i).DefaultIfEmpty(2).First();
+                var axis = kinds.Select((k, i) => (k, i)).Where(x => x.k is "line" or "ellipse").Select(x => x.i).DefaultIfEmpty(2).First();
                 var rest = Enumerable.Range(0, 3).Where(i => i != axis).ToList();
                 if (rest.All(i => kinds[i] == "point") && Is(kinds[axis], fit[2]))
                 {
@@ -175,7 +180,19 @@ public static partial class SketchCommands
         view.Solution.Entities.FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
             ? $"Distance between two lines is the gap between parallel lines, and {a} and {b} aren't parallel. Make them parallel first " +
               "(select both and choose Parallel), or select an end of one line and the other line for the distance from that end."
+            : r.Id == "tangent" && ordered is [var p, var q] && p.Contains('.', StringComparison.Ordinal) && !TangentEnds(view, p, q)
+            ? $"Tangent between two points is a spline's end held along the end of a line, an arc or another spline, and {p} and {q} aren't such " +
+              "ends. Select a spline's start or end and the end of what it should leave or arrive along; for a line and a curve, select the two."
             : null;
+
+    // Whether two points are ends a tangency can be written at: a spline's start or end, and a line's, an arc's or another
+    // spline's (Kerf holds a spline tangent at its ends only, along its end leg).
+    private static bool TangentEnds(SketchView view, string p, string q)
+    {
+        Kerf.Sketching.SketchEntity? End(string reference) =>
+            reference.Split('.') is [var id, "start" or "end"] && view.Solution.Entities.FirstOrDefault(e => e.Id == id) is { } e && e is SketchLine or SketchArc or SketchSpline ? e : null;
+        return End(p) is { } a && End(q) is { } b && a.Id != b.Id && (a is SketchSpline || b is SketchSpline);
+    }
 
     // Whether two lines are parallel within the solver's tolerance: each one's far end is no further from the other's line,
     // measured from its own start, than Kerf counts as the same place.
@@ -189,7 +206,7 @@ public static partial class SketchCommands
     // What's selected, in words: "a line", "a line and a point", "3 points".
     private static string Said(IReadOnlyList<string> kinds)
     {
-        static string A(string kind) => kind switch { "arc" => "an arc", "constraint" => "a constraint", "other" => "a number", _ => "a " + kind };
+        static string A(string kind) => kind switch { "arc" or "ellipse" or "elliptical arc" => "an " + kind, "constraint" => "a constraint", "other" => "a number", _ => "a " + kind };
         if (kinds.Count > 3)
         {
             return $"{kinds.Count} things";
@@ -208,11 +225,8 @@ public static partial class SketchCommands
         id.Contains('.', StringComparison.Ordinal) ? (Points(view).Any(p => p.Reference == id) ? "point" : "other")
         : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
         {
-            SketchLine => "line",
-            SketchCircle => "circle",
-            SketchArc => "arc",
             null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) ? "constraint" : "other",
-            _ => "point",
+            var e => SketchGeometry.Kind(e),
         };
 
     /// <summary>The entities and points whose places put the toolbar beside what's selected: each entity or point itself,
@@ -613,6 +627,14 @@ public static partial class SketchCommands
     // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension at the end of the
     // sketch: the maker changes its value there, or makes it refer to a node. One that the sketch already holds is added
     // driven (it measures, shown in brackets), said, rather than as a second, redundant hold on the same size.
+    // The way a line runs, or an ellipse's major axis, as Kerf's Angle reads them; null for anything else.
+    private static Vector2? Direction(Kerf.Sketching.SketchEntity e) => e switch
+    {
+        SketchLine l => new Vector2((float)(l.End.X - l.Start.X), (float)(l.End.Y - l.Start.Y)),
+        SketchEllipse el => new Vector2((float)(el.Major.X - el.Center.X), (float)(el.Major.Y - el.Center.Y)),
+        _ => null,
+    };
+
     private static AppState Dimension(AppState s, Registry registry, NodeId node, SketchView view, SketchRelation relation, IReadOnlyList<string> r)
     {
         Point2D At(string id) => view.Solution.Position(id); // a point entity, or an entity's point (bottom.end)
@@ -644,10 +666,15 @@ public static partial class SketchCommands
             case "vdistance" when b is not null:
                 value = Math.Abs(At(b).Y - At(a).Y);
                 break;
-            case "angle" when b is not null && view.Solution.Entity(a) is SketchLine l1 && view.Solution.Entity(b) is SketchLine l2:
-                var u = new Vector2((float)(l1.End.X - l1.Start.X), (float)(l1.End.Y - l1.Start.Y));
-                var v = new Vector2((float)(l2.End.X - l2.Start.X), (float)(l2.End.Y - l2.Start.Y));
+            case "angle" when b is not null && Direction(view.Solution.Entity(a)) is { } u && Direction(view.Solution.Entity(b)) is { } v:
+                // Between two lines, or an ellipse's major axis (from its centre to its end) and a line or another's.
                 value = Math.Atan2(u.X * v.Y - u.Y * v.X, Vector2.Dot(u, v)) * 180 / Math.PI;
+                break;
+            case "major-radius" when view.Solution.Entity(a) is SketchEllipse major:
+                value = major.MajorRadius;
+                break;
+            case "minor-radius" when view.Solution.Entity(a) is SketchEllipse minor:
+                value = minor.MinorRadius;
                 break;
             case "arc-angle" when view.Solution.Entity(a) is SketchArc arc:
                 value = arc.SweepAngle;

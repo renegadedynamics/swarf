@@ -85,6 +85,8 @@ public static class PaletteSynonyms
 
         // ----- Sketch mode's tools
         ["Sketch: Three-point arc"] = ["3 point arc", "3-point arc", "arc through points"],
+        ["Sketch: Ellipse"] = ["oval", "ellipses", "centre ellipse", "center ellipse"],
+        ["Sketch: Spline"] = ["splines", "bezier", "curve", "control point spline", "nurbs", "freeform", "free-form curve"],
         ["Sketch: Centre rectangle"] = ["center rectangle", "center point rectangle", "centered rectangle", "rectangle from centre"],
         ["Sketch: Polygon"] = ["regular polygon", "inscribed polygon", "circumscribed polygon", "hexagon sketch"],
         ["Sketch: Fillet"] = ["sketch fillet", "2d fillet", "corner radius", "radius a corner"],
