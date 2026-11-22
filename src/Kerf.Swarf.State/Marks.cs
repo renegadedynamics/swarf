@@ -51,9 +51,13 @@ public static class Marks
     {
         var changed = Changed(before, after);
         var old = All(before).ToDictionary(r => r.Id);
-        var mine = changed.Where(id => named?.Contains(id) == true || !(old.TryGetValue(id, out var was) && after.Find(id)?.Node is { } now &&
-                                                                        was.Name is null && now.Name is not null && SaysTheSame(was with { Name = now.Name }, now, before, after)));
-        return Set(after, mine, byAssistant: true);
+        bool OnlyNamed(NodeId id) => named?.Contains(id) != true && old.TryGetValue(id, out var was) && after.Find(id)?.Node is { } now &&
+                                     was.Name is null && now.Name is not null && SaysTheSame(was with { Name = now.Name }, now, before, after);
+        var onlyNamed = changed.Where(OnlyNamed).ToList();
+        // What was only named keeps the mark it had (the edit's own touch, inside the command, may have cleared it).
+        var graph = Set(after, changed.Except(onlyNamed), byAssistant: true);
+        graph = Set(graph, onlyNamed.Where(id => old[id].ByAssistant), byAssistant: true);
+        return Set(graph, onlyNamed.Where(id => !old[id].ByAssistant), byAssistant: false);
     }
 
     /// <summary>Every marked node, in the graph and its functions.</summary>
