@@ -331,7 +331,7 @@ public sealed class NewStepTests
         Assert.Equal(expected.Part.Faces().Count, part.Faces().Count);
         if (step != "axis")
         {
-            Assert.Contains(step switch { "of" => "private static ShapeList<Edge> OuterEdgesOf(", "chain" => "private static ShapeList<Edge> Chain(", _ => "private static ShapeList<T> Near<T>(" }, code);
+            Assert.Contains(step switch { "of" => "public static ShapeList<Edge> OuterEdgesOf(", "chain" => "public static ShapeList<Edge> Chain(", _ => "public static ShapeList<T> Near<T>(" }, code);
         }
     }
 }

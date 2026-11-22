@@ -58,7 +58,7 @@ public static class SketchBooleans
                 throw new Refused(empty.Code, empty.Said, empty.Try ?? "");
             }
 
-            Warnings.Add(empty.Code, empty.Said);
+            Warned.Add(empty.Code, empty.Said);
             return target;
         }
 
@@ -93,7 +93,7 @@ public static class SketchBooleans
 
         foreach (var finding in said)
         {
-            Warnings.Add(finding.Code, finding.Said);
+            Warned.Add(finding.Code, finding.Said);
         }
 
         return sketch;

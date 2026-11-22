@@ -91,11 +91,11 @@ public static class Checks
         var joined = shape.Add(list).Value;
         if (list.Count == 0)
         {
-            Warnings.Add("swarf.pattern-one", PatternOneSaid);
+            Warned.Add("swarf.pattern-one", PatternOneSaid);
         }
         else if (System.Math.Abs(joined.Volume - shape.Volume) <= 1e-6 * System.Math.Max(1, System.Math.Abs(shape.Volume)) && Lands(shape, list))
         {
-            Warnings.Add("swarf.pattern-same", PatternSameSaid);
+            Warned.Add("swarf.pattern-same", PatternSameSaid);
         }
 
         return joined;

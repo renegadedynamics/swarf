@@ -93,12 +93,12 @@ public static class CSharpExport
         code.AppendLine();
         code.Append("public static class ").AppendLine(Identifier(className, "Model", pascal: true));
         code.AppendLine("{");
-        code.Append(build);
-        code.Append(methods);
-        code.Append(Helpers(writer, build + methods));
+        var helpers = Helpers(writer, build + methods, out var qualify);
+        code.Append(qualify(build + methods));
+        code.Append(helpers);
         code.AppendLine("}");
         var text = code.ToString();
-        var keeps = text.Contains("Warnings.Add(", StringComparison.Ordinal);
+        var keeps = text.Contains("Warned.Add(", StringComparison.Ordinal);
         var head = text.IndexOf("using System;", StringComparison.Ordinal);
         text = text.Insert(head, writer.Warned(results, keeps, (build + methods).Contains("Edges()", StringComparison.Ordinal) || (build + methods).Contains("Faces()", StringComparison.Ordinal)));
         // Where the code keeps warnings, each Build keeps its own: it begins afresh.
@@ -108,7 +108,7 @@ public static class CSharpExport
         }
 
         var open = text.IndexOf("    {" + Environment.NewLine, text.IndexOf(" Build(", StringComparison.Ordinal), StringComparison.Ordinal) + 5 + Environment.NewLine.Length;
-        return text.Insert(open, "        Warnings.Begin();" + Environment.NewLine);
+        return text.Insert(open, "        Warned.Begin();" + Environment.NewLine);
     }
 
     /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
@@ -119,33 +119,52 @@ public static class CSharpExport
     /// only where the program (or a helper it carries) calls it, and of Swarf's own source only the members used. Nothing
     /// at all for a program that uses none, such as a box alone.
     /// </summary>
-    private static string Helpers(Writer writer, string program)
+    private static string Helpers(Writer writer, string program, out Func<string, string> qualify)
     {
         var added = new StringBuilder();
         string Uses() => program + added;
         bool Calls(params string[] names) => names.Any(n => Uses().Contains(n, StringComparison.Ordinal));
         void Add(string text) => added.Append(text.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         void Nested(string resource, string name, string summary) => Add(ExportedSource.Nested(resource, name, summary, Uses()));
+        // Swarf's helpers written as text, each in a nested class of its own (never a bare member of the model's class,
+        // where its name could hide a type the model names: Kerf's Unit), its calls in the model then qualified.
+        var groups = new List<(string Name, IReadOnlyList<string> Members)>();
+        void Group(string name, string summary, string text)
+        {
+            if (ExportedSource.Names(text).Count == 0)
+            {
+                return;
+            }
+
+            // What the model calls of it, by the class's name; its members reached from the model, so not private.
+            groups.Add((name, Entries[name]));
+            var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim('\n').Split('\n');
+            var at = new string(' ', lines.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length));
+            var body = string.Join('\n', lines
+                .Select(l => l.StartsWith(at + "private static ", StringComparison.Ordinal) ? at + "public static " + l[(at.Length + "private static ".Length)..] : l)
+                .Select(l => l.Length == 0 ? l : "    " + l));
+            Add($"\n    /// <summary>{summary}</summary>\n    private static class {name}\n    {{\n{body}\n    }}\n");
+        }
 
         if (writer.UsesAttempt)
         {
-            Add(AttemptCode);
+            Group("Attempts", "A value that may have failed, as \"is error\" reads it (C8, C10).", AttemptCode);
         }
 
         if (writer.UsesHoles)
         {
-            Add(ExportedSource.Only(Holes.ExportedCode, Uses()));
+            Group("HolePlaces", "Where a hole goes at each point, as the Hole node puts it.", ExportedSource.Only(Holes.ExportedCode, Uses()));
         }
 
         if (Calls("GroupPlace("))
         {
-            Add(GroupPlaceCode);
+            Group("Places", "A group's place from a number, counted as the graph counts it (D5).", GroupPlaceCode);
         }
 
         // A sketch's model edges (F11b): the edge and the line's ends, and how the sketch follows them, Swarf's own code (C20).
         if (Calls("SketchEdge("))
         {
-            Add(Sketching.ModelEdges.CSharpHelper);
+            Group("ModelEdges", "A sketch's model edges, as the Sketch node takes them (F11b).", Sketching.ModelEdges.CSharpHelper);
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
@@ -165,7 +184,7 @@ public static class CSharpExport
         // An import's helpers (D19): only those the code calls.
         if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
-            Add(ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
+            Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
 
         // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
@@ -194,23 +213,80 @@ public static class CSharpExport
         // Swarf's own selector steps (D5).
         if (Selection.SwarfSteps.Used(Uses()))
         {
-            Add(ExportedSource.Only(Selection.SwarfSteps.ExportedCode, Uses()));
+            Group("Steps", "Swarf's own selector steps, as the graph's selectors take them (D5).", ExportedSource.Only(Selection.SwarfSteps.ExportedCode, Uses()));
         }
 
         // The face's frame and the axes' helpers (D10).
         if (Calls("FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane("))
         {
-            Add(ExportedSource.Only(Planes.ExportedCode, Uses()));
+            Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
         }
 
         // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
-        if (Calls("Refused", "Warnings."))
+        if (Calls("Refused", "Warned."))
         {
             Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4, Uses()) + Environment.NewLine);
         }
 
-        return added.Length == 0 ? "" : Environment.NewLine + "    " + HelpersHeading + Environment.NewLine + added;
+        // A call of a helper from the model, or from another helper, by its class's name: never a bare name the model's class
+        // could hide or be hidden by.
+        string Qualify(string text, string? within)
+        {
+            foreach (var (name, members) in groups.Where(g => g.Name != within))
+            {
+                foreach (var member in members)
+                {
+                    text = System.Text.RegularExpressions.Regex.Replace(text, $@"(?<![\w.@]){member}(?=\s*[(<])", $"{name}.{member}");
+                }
+            }
+
+            return text;
+        }
+
+        qualify = text => Qualify(text, null);
+        if (added.Length == 0)
+        {
+            return "";
+        }
+
+        // Each helper class's own text is qualified against the others'.
+        var all = added.ToString();
+        foreach (var (name, _) in groups)
+        {
+            var start = all.IndexOf($"    private static class {name}" + Environment.NewLine, StringComparison.Ordinal);
+            var end = all.IndexOf(Environment.NewLine + "    }" + Environment.NewLine, start, StringComparison.Ordinal);
+            all = all[..start] + Qualify(all[start..end], name) + all[end..];
+        }
+
+        return Environment.NewLine + "    " + HelpersHeading + Environment.NewLine + all;
     }
+
+    /// <summary>The nested classes and types Swarf may write into the exported class, whose names no Kerf or System type a
+    /// program names may share (a test holds it).</summary>
+    public static readonly IReadOnlyList<string> HelperClasses =
+    [
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned",
+    ];
+
+    /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
+    /// where the model calls them.</summary>
+    private static readonly IReadOnlyDictionary<string, string[]> Entries = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["Attempts"] = ["Try"],
+        ["HolePlaces"] = ["HoleLocations", "ThroughDepth"],
+        ["Places"] = ["GroupPlace"],
+        ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
+        ["Imported"] = ["ImportedStep", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
+        ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane"],
+    };
+
+    /// <summary>The names Swarf's helpers take in the exported class: its nested classes and types, and what the model
+    /// calls of them. A maker's function is never named one of them (<see cref="Writer.MethodName"/>), so no call of the
+    /// model's is taken for another's.</summary>
+    internal static readonly IReadOnlySet<string> Reserved = new HashSet<string>(
+        Entries.Values.SelectMany(e => e).Concat(HelperClasses).Append("Build"), StringComparer.Ordinal);
 
     // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
     // the end when negative. Kerf's groups take an index or an index from the end, and a number is neither until read.
@@ -338,12 +414,17 @@ public static class CSharpExport
 
         public bool UsesAttempt { get; private set; }
 
+        /// <summary>A maker's function's method name: its name in Pascal case, but never one of Swarf's helpers' names
+        /// (<see cref="Reserved"/>), which would hide or be hidden by it: Chain becomes ChainFunction.</summary>
+        public static string MethodName(string name) =>
+            Identifier(name, "Function", pascal: true) is var id && Reserved.Contains(id) ? id + "Function" : id;
+
         /// <summary>Each node's name in the code.</summary>
         public IReadOnlyDictionary<NodeId, string> Names => _ids;
 
         /// <summary>
         /// What the header says of Swarf's warnings (C9): exported code has no banner, so what its own checks meet as it runs
-        /// it keeps in <c>Warnings.Said</c>; it checks no other (nor a selection against what was remembered), so those
+        /// it keeps in <c>Warned.Said</c>; it checks no other (nor a selection against what was remembered), so those
         /// Swarf gave when it was exported are listed, by node, where the caller gave the results.
         /// </summary>
         public string Warned(IReadOnlyDictionary<NodeId, Value>? results, bool keeps, bool selects)
@@ -351,7 +432,7 @@ public static class CSharpExport
             var s = new StringBuilder();
             if (keeps)
             {
-                s.AppendLine("// What Swarf would warn of that this program checks as it runs is kept in Model.Warnings.Said, each warning's code and");
+                s.AppendLine("// What Swarf would warn of that this program checks as it runs is kept in Model.Warned.Said, each warning's code and");
                 s.AppendLine("// words (the checks are at the end of the file); it checks no other warning.");
             }
 
@@ -556,7 +637,7 @@ public static class CSharpExport
                 written.Add(named ? $"{Identifier(p.Name, "input")}: {value}" : value);
             }
 
-            return $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", written)})";
+            return $"{MethodName(operation.DisplayName)}({string.Join(", ", written)})";
         }
 
         /// <summary>A function as a static method: its inputs the parameters, its body's last node returned.</summary>
@@ -599,7 +680,7 @@ public static class CSharpExport
                 $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
             var s = new StringBuilder();
             s.AppendLine();
-            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
+            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(MethodName(function.Name))
              .Append('(').Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
             s.Append(body);

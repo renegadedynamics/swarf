@@ -210,7 +210,10 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         }
 
         var kept = new List<IReadOnlyList<string>>();
-        var built = ExportSweep.Build([.. programs.Select(p => p.Code)], kept, [.. programs.Select(p => p.Arguments ?? new Dictionary<string, object?>())]);
+        var strays = new List<string>();
+        var built = ExportSweep.Build([.. programs.Select(p => p.Code)], kept, [.. programs.Select(p => p.Arguments ?? new Dictionary<string, object?>())], strays);
+        // No member of the model's class is Swarf's: a stray is a fault of every program it is in.
+        rows.AddRange(strays.Distinct().Select(s => new Row("stray: " + s, Outcome.Fault, "a member of the model's class is Swarf's")));
         for (var i = 0; i < programs.Count; i++)
         {
             var (file, code, expected, warned, node, _) = programs[i];

@@ -28,10 +28,10 @@ public sealed record Warning(string Code, string Said);
 
 /// <summary>
 /// What Swarf would warn of, kept as the exported code runs (C9): exported code has no banner, so each warning its
-/// checks meet is kept here, in the order met, for whoever ran it to read (<c>Model.Warnings.Said</c>). Build begins
+/// checks meet is kept here, in the order met, for whoever ran it to read (<c>Model.Warned.Said</c>). Build begins
 /// afresh; a warning met outside a Build (Swarf's own run of the same code) is kept nowhere.
 /// </summary>
-public static class Warnings
+public static class Warned
 {
     [System.ThreadStatic]
     private static System.Collections.Generic.List<Warning>? s_said;

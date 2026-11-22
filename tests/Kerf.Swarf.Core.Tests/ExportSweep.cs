@@ -89,7 +89,11 @@ internal static partial class ExportSweep
             "private static T SweepMarked<T>(System.Func<T> make, string node) { try { return make(); } catch (System.Exception e) { " +
             $"if (e.Data[\"{MarkKey}\"] is not System.Collections.Generic.List<string> through) {{ through = new System.Collections.Generic.List<string>(); e.Data[\"{MarkKey}\"] = through; }} " +
             "through.Add(node); throw; } }")!;
-        return tree.WithRootAndOptions(root.ReplaceNode(model, marked.AddMembers(helper)), tree.Options);
+        var mark = SyntaxFactory.ParseMemberDeclaration(
+            "private static bool SweepMark(System.Exception e, string node) { " +
+            $"if (e.Data[\"{MarkKey}\"] is not System.Collections.Generic.List<string> through) {{ through = new System.Collections.Generic.List<string>(); e.Data[\"{MarkKey}\"] = through; }} " +
+            "through.Add(node); return false; }")!;
+        return tree.WithRootAndOptions(root.ReplaceNode(model, marked.AddMembers(helper, mark)), tree.Options);
     }
 
     private sealed class Marker : CSharpSyntaxRewriter
@@ -97,6 +101,32 @@ internal static partial class ExportSweep
         // Only the model's own methods: Swarf's helpers, nested classes, are left as they are.
         public override SyntaxNode? VisitClassDeclaration(Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax node) =>
             node.Identifier.Text == "Model" ? base.VisitClassDeclaration(node) : node;
+
+        // A loop, a branch or a throw is marked by the node declared just before it, which holds its result: a loop's
+        // count and limit, a branch's condition, a switch's case none matches.
+        public override SyntaxNode? VisitBlock(Microsoft.CodeAnalysis.CSharp.Syntax.BlockSyntax node)
+        {
+            var statements = new List<Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax>();
+            string? last = null;
+            foreach (var statement in node.Statements)
+            {
+                var visited = (Microsoft.CodeAnalysis.CSharp.Syntax.StatementSyntax)Visit(statement)!;
+                if (statement is Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax declared)
+                {
+                    last = declared.Declaration.Variables[0].Identifier.Text;
+                }
+                else if (last is not null && statement is Microsoft.CodeAnalysis.CSharp.Syntax.ForStatementSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.ForEachStatementSyntax
+                             or Microsoft.CodeAnalysis.CSharp.Syntax.IfStatementSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.SwitchStatementSyntax
+                             or Microsoft.CodeAnalysis.CSharp.Syntax.WhileStatementSyntax or Microsoft.CodeAnalysis.CSharp.Syntax.ThrowStatementSyntax)
+                {
+                    visited = SyntaxFactory.ParseStatement($"try {{ {visited} }} catch (System.Exception sweepFailure) when (SweepMark(sweepFailure, \"{last}\")) {{ throw; }}");
+                }
+
+                statements.Add(visited);
+            }
+
+            return node.WithStatements(SyntaxFactory.List(statements));
+        }
 
         public override SyntaxNode? VisitLocalDeclarationStatement(Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax node)
         {
@@ -118,9 +148,10 @@ internal static partial class ExportSweep
     /// <see cref="InvalidProgramException"/> saying why.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
 
-    /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warnings.Said</c>, C9); each
+    /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warned.Said</c>, C9); each
     /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
-    public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null)
+    public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
+                                      List<string>? strays = null)
     {
         var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
@@ -172,7 +203,20 @@ internal static partial class ExportSweep
                 continue;
             }
 
-            var build = assembly.GetType($"Sweep{i}.Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+            var model = assembly.GetType($"Sweep{i}.Model")!;
+            // Nothing of Swarf's is a bare member of the model's class, where its name could hide one the model names: only
+            // Build and the maker's own methods (those declared before Swarf's checks), the rest nested classes.
+            if (strays is not null)
+            {
+                var heading = programs[i].IndexOf(Kerf.Swarf.Core.Export.CSharpExport.HelpersHeading, StringComparison.Ordinal);
+                var own = System.Text.RegularExpressions.Regex.Matches(heading < 0 ? programs[i] : programs[i][..heading], @"(?m)^    public static [^\n(]*?\b(\w+)\(")
+                    .Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+                strays.AddRange(model.GetMembers(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
+                    .Where(m => m is not Type && !m.Name.StartsWith("Sweep", StringComparison.Ordinal) && !m.Name.StartsWith('<') && !m.Name.StartsWith('.') && !own.Contains(m.Name))
+                    .Select(m => $"program {i}: {m.MemberType} {m.Name}"));
+            }
+
+            var build = model.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
             try
             {
                 var given = arguments?[i];
@@ -185,7 +229,7 @@ internal static partial class ExportSweep
             }
 
             // What it kept as it ran, read before the next Build begins afresh.
-            var said = assembly.GetType($"Sweep{i}.Model+Warnings")?.GetProperty("Said")?.GetValue(null) as System.Collections.IEnumerable;
+            var said = assembly.GetType($"Sweep{i}.Model+Warned")?.GetProperty("Said")?.GetValue(null) as System.Collections.IEnumerable;
             warned?.Add([.. (said?.Cast<object>() ?? []).Select(w => (string)w.GetType().GetProperty("Code")!.GetValue(w)!)]);
         }
 
@@ -255,7 +299,14 @@ internal static partial class ExportSweep
             // By its node too: a failure thrown through a statement of the model, one of those that may hold the graph's.
             var through = built is Exception t ? Through(t) : [];
             // A node's own helper locals (a sketch's sketch1Solved, sketch1Was) are the node's.
-            if (node is not null && through.Count > 0 && !through.Any(t => node.Any(n => t == n || t.StartsWith(n, StringComparison.Ordinal) && t.Length > n.Length && char.IsUpper(t[n.Length]))))
+            // With no statement on the failure's path, the node can't be told: that is a fault, not a pass.
+            if (node is not null && built is Exception && through.Count == 0)
+            {
+                why = $"the graph fails ({error.Code}) at {string.Join(" or ", node)}, and the code's failure passed through no marked statement";
+                return false;
+            }
+
+            if (node is not null && !through.Any(t => node.Any(n => t == n || t.StartsWith(n, StringComparison.Ordinal) && t.Length > n.Length && char.IsUpper(t[n.Length]))))
             {
                 why = $"the graph fails ({error.Code}) at {string.Join(" or ", node)}, the code throws it at {string.Join(", then ", through)}";
                 return false;

@@ -154,7 +154,7 @@ public static class Booleans
 
         if (Warning(id, target, tool.Solids().Count, part, made, "target", hint) is { } warning)
         {
-            Warnings.Add(warning.Code, warning.Said);
+            Warned.Add(warning.Code, warning.Said);
         }
 
         return part;
@@ -215,7 +215,7 @@ public static class Booleans
         if (tools.Count == 0)
         {
             var (empty, error) = EmptyList(id);
-            return error ? throw new Refused(empty.Code, empty.Said, empty.Try ?? "") : Warned(empty, target);
+            return error ? throw new Refused(empty.Code, empty.Said, empty.Try ?? "") : Said(empty, target);
         }
 
         var part = target;
@@ -253,15 +253,15 @@ public static class Booleans
 
         foreach (var finding in said)
         {
-            Warnings.Add(finding.Code, finding.Said);
+            Warned.Add(finding.Code, finding.Said);
         }
 
         return part;
     }
 
-    private static Part Warned(Finding finding, Part part)
+    private static Part Said(Finding finding, Part part)
     {
-        Warnings.Add(finding.Code, finding.Said);
+        Warned.Add(finding.Code, finding.Said);
         return part;
     }
     // </exported>

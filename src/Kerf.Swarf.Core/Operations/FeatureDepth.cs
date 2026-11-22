@@ -1051,7 +1051,7 @@ public static class FeatureDepth
         var part = Tapered(faces, distance, both, taper, out var doubt, inLine);
         if (doubt is not null)
         {
-            Warnings.Add("swarf.taper-unchecked", doubt);
+            Warned.Add("swarf.taper-unchecked", doubt);
         }
 
         return part;

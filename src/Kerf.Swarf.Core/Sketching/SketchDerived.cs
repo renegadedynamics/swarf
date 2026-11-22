@@ -330,7 +330,7 @@ public static class SketchDerived
         // What the app says beside the sketch (a pattern of one), kept for the code's caller as the app shows it.
         foreach (var said in solving.Said)
         {
-            Warnings.Add(said.Code, said.Words + ".");
+            Warned.Add(said.Code, said.Words + ".");
         }
 
         return solving.Result.Value;

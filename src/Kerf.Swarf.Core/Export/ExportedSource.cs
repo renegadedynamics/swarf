@@ -62,6 +62,10 @@ public static class ExportedSource
     public static string Only(string text, string uses) =>
         string.Join('\n', Used([.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')], uses)).TrimEnd() + "\n";
 
+    /// <summary>The names of the members of helpers written as text (members of a class, at its indent).</summary>
+    public static IReadOnlyList<string> Names(string text) =>
+        [.. Members([.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')]).Select(m => m.Name).OfType<string>().Distinct(StringComparer.Ordinal)];
+
     /// <summary>The marked lines of an embedded source as a nested class of the exported class, named
     /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given.</summary>
     public static string Nested(string resource, string name, string summary, string? uses = null) =>
@@ -76,6 +80,29 @@ public static class ExportedSource
     /// only a member too many.
     /// </summary>
     private static List<string> Used(List<string> lines, string uses)
+    {
+        var members = Members(lines);
+        var words = Words(uses);
+        var keep = new bool[members.Count];
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            for (var i = 0; i < members.Count; i++)
+            {
+                if (!keep[i] && members[i].Name is { } name && words.Contains(name))
+                {
+                    keep[i] = changed = true;
+                    words.UnionWith(Words(string.Join('\n', members[i].Lines)));
+                }
+            }
+        }
+
+        return [.. members.Where((_, i) => keep[i]).SelectMany(m => m.Lines)];
+    }
+
+    // A class's lines as its members: each declaration at the class's own indent, with its comments before it and every
+    // line below it to the next.
+    private static List<(string? Name, List<string> Lines)> Members(List<string> lines)
     {
         var at = lines.Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
         var members = new List<(string? Name, List<string> Lines)>();
@@ -107,22 +134,7 @@ public static class ExportedSource
             }
         }
 
-        var words = Words(uses);
-        var keep = new bool[members.Count];
-        for (var changed = true; changed;)
-        {
-            changed = false;
-            for (var i = 0; i < members.Count; i++)
-            {
-                if (!keep[i] && members[i].Name is { } name && words.Contains(name))
-                {
-                    keep[i] = changed = true;
-                    words.UnionWith(Words(string.Join('\n', members[i].Lines)));
-                }
-            }
-        }
-
-        return [.. members.Where((_, i) => keep[i]).SelectMany(m => m.Lines)];
+        return members;
     }
 
     // A declaration's name: a type's after its keyword; else the last word before its parameters, its value or its body.

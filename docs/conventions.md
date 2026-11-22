@@ -839,7 +839,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   `ModelShape` where it takes a solid or a sketch; the Booleans take an untyped target by what it is.
 - **Swarf's warnings, one rule:** exported code has no banner. What its own checks meet as it runs (a join, a cut or an
   intersection that changes nothing or leaves pieces, a sketch's pattern of one, a taper whose volume can't be checked)
-  it keeps in `Model.Warnings.Said`, each warning's code and words, in order, Build beginning afresh (per thread). It
+  it keeps in `Model.Warned.Said`, each warning's code and words, in order, Build beginning afresh (per thread). It
   checks no other warning, nor a selection against what was remembered; the header says so where the program keeps warnings or selects, and lists the warnings
   Swarf gave when the code was exported, by the node's name in the code (the app and the command line pass their
   results; a bare `CSharpExport.Export` lists none). The sweep checks that every warning the graph gives is in the
@@ -852,7 +852,17 @@ checked over every kept file, and exported code refuses and warns where the app 
   under one heading at the end of the file (`// ----- Swarf's checks: what the app checks, so this program refuses where
   the app would.`), never between the maker's steps; one file stays one file. (3) **A step reads as Kerf's call**:
   `Booleans.Cut(plate, hole)`, `Checks.Draft(plate, sides, Plane.XY, 2.0)`, a named helper, never a lambda round a
-  call. Line counts on 22 November 2026, before the checks (the review's base) and now, with Swarf's checks at the end: a
+  call. (4) **Nothing of Swarf's is a bare member of the model's class** (the review's last fault, 22 November 2026: a
+  taper's helper `Unit(…)`, a member of `Model`, hid Kerf's `Unit` an STL import names): every helper lives in a nested
+  class of its own (`Booleans`, `Checks`, `Steps`, `Frames`, `HolePlaces`, `Places`, `ModelEdges`, `Imported`,
+  `Attempts`, …), the model's calls of it qualified (`Steps.OuterEdgesOf(…)`, `Frames.FaceFrame(…)`); those classes'
+  names, and Swarf's types (`Refused`, `Warning`, `Warned`), share no name with a Kerf or System type or Kerf's static
+  operations a program can name (a test reads them), and a maker's function is never named as one of them or as what
+  the model calls of them (a function called Chain is `ChainFunction`). The warnings a program keeps are read as
+  `Model.Warned.Said`. A test appends to every kept solid a Cut, a Join and an Intersect of a list of two cylinders and of
+  one, and a tapered join, each also suppressed (1,386 programs with `SWARF_EXPORT_ALL=1`, a tenth in the ordinary
+  run): each compiles and agrees, and the model's class holds only Build, the maker's methods and nested classes. Line
+  counts on 22 November 2026, before the checks (the review's base) and now, with Swarf's checks at the end: a
   centred box 18 → 19 (no checks); a join of a list of tools 23 → 268 (242 of checks: the list's, each item and the
   whole); the hole plate 36 → 209 (168: one Cut of one solid 95, the numbers' checks 30, the refusal and the warnings
   40); the spacer → 193 (160); the bracket 205 → 269 (238: Booleans 101, Swarf's selector steps about 95); a drawing
@@ -872,8 +882,9 @@ checked over every kept file, and exported code refuses and warns where the app 
   sorted; a sketch face by face. A part moved within its box, or mirrored in it, moves some face's box (a hole's, a
   step's), while a symmetric part mirrored onto itself is the same part; that is why these suffice where centres of mass
   aren't to hand. A failure is told by its node too: the sweep compiles each program with every statement of the
-  model's own methods marked (the program the maker reads is unchanged), and the code's failure must pass through the
-  graph's failing node or what holds it. The sweep has models of its own (`SweepModels`: a list taken by place, every
+  model's own methods marked, a loop, a branch or a throw by the node declared before it (the program the maker reads is
+  unchanged), and the code's failure must pass through the graph's failing node or what holds it; one that passes
+  through no marked statement fails the sweep. The sweep has models of its own (`SweepModels`: a list taken by place, every
   item on; a function called with an input left out, so its default is the method's, and given), and runs each kept
   file with each parameter of Build changed, to a value the app takes and one it may refuse, the graph given the same.
   A call leaves out what the node leaves out, so a function's default is the method's (`Plate()`, or `Hole(box,
