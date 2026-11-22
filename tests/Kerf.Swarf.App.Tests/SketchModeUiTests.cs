@@ -226,7 +226,7 @@ public sealed class SketchModeUiTests
         await Settle(view);
         view.PaletteCommands().Single(c => c.Title == "Constrain: Parallel").Run();
         await Settle(view);
-        Assert.StartsWith("Parallel needs two lines selected", Find<TextBlock>(view, "SketchHint").Text);
+        Assert.StartsWith("Parallel needs two lines or ellipses (their major axes) selected", Find<TextBlock>(view, "SketchHint").Text);
         Assert.True(Find<Control>(view, "SketchSaidIcon").IsVisible);
         window.Close();
     }

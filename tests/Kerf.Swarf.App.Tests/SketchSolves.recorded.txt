@@ -223,7 +223,7 @@ tail geometry.line: {end=(60, 5, 0), free="start.x, start.y, end.x, end.y", leng
 - dimension.length: 20 Length
 results for 16 nodes
 == nothing drawn: sketch 1
-sketch: error swarf.drawing "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points that aren't construction either." try "" detail "" cause  where []
+sketch: error swarf.drawing "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction, so it has no faces, and no points that aren't construction either." try "" detail "" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #sketch where []
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #sketch where []
 results for 2 nodes
@@ -1192,8 +1192,8 @@ c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed
 - constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
 == kept 4/problems/model-edge-ellipse.swarf: sketch 1
-sketch: error swarf.model-edge-ellipse "rim: This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
-rim geometry.model-edge: error swarf.model-edge-ellipse "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an ellipse yet." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+sketch: error swarf.model-edge-ellipse "rim: This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't be an ellipse yet: following one as the model changes isn't built. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't follow the model." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+rim geometry.model-edge: error swarf.model-edge-ellipse "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't be an ellipse yet: following one as the model changes isn't built." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't follow the model." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
 c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 - constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
@@ -1234,3 +1234,32 @@ top geometry.model-edge: error swarf.model-edge-not-one-edge "A model edge is on
 c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 - constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
+== kept 4/forms/sketch-with-a-spline-extruded.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 260, "sketch, 1 face, 260 mm²" parts [loop={end=(10, 0, 0), p1=(10, 10, 0), p2=(-10, 10, 0), p3=(-10, -10, 0), p4=(10, -10, 0), start=(10, 0, 0)}, loop_closing={end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}]
+loop geometry.spline: {end=(10, 0, 0), p1=(10, 10, 0), p2=(-10, 10, 0), p3=(-10, -10, 0), p4=(10, -10, 0), start=(10, 0, 0)}
+loop_closing geometry.line: {end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.midpoint: True
+- constraint.coincident: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+results for 10 nodes
+== kept 4/forms/sketch-with-an-ellipse-extruded.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 314.15926535897927, "sketch, 1 face, 314.1593 mm²" parts [oval={angle=4.655238725228133E-57 Angle, center=(2.9329848881469294E-57, 6.578816176372852E-57, 0), major=(20, 8.203801040804343E-57, 0), major_radius=20 Length, minor_radius=5 Length}]
+oval geometry.ellipse: {angle=4.655238725228133E-57 Angle, center=(2.9329848881469294E-57, 6.578816176372852E-57, 0), major=(20, 8.203801040804343E-57, 0), major_radius=20 Length, minor_radius=5 Length}
+- constraint.coincident: True
+- constraint.horizontal: True
+- dimension.major-radius: 20 Length
+- dimension.minor-radius: 5 Length
+results for 5 nodes
+== kept 4/problems/ellipse-without-an-axis.swarf: sketch 1
+sketch: error swarf.drawing "oval: The ellipse's major axis has no length: its centre and the end of its major axis are both at (3, 4). Move the end of its major axis (major) away from its centre." try "" detail "" cause  where []
+oval geometry.ellipse: error swarf.drawing "The ellipse's major axis has no length: its centre and the end of its major axis are both at (3, 4). Move the end of its major axis (major) away from its centre." try "" detail "" cause #0 where []
+results for 1 nodes
+== kept 4/problems/spline-of-two-points.swarf: sketch 1
+sketch: error swarf.drawing "spline_#0: A spline needs 3 or more control points, and this has 2." try "" detail "" cause  where []
+- geometry.spline: error swarf.drawing "A spline needs 3 or more control points, and this has 2." try "" detail "" cause #0 where []
+results for 1 nodes

@@ -212,8 +212,6 @@ public sealed class PaletteSearchTests
     [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
     [InlineData("import", new[] { "Open…", "Open the guide" })]
     [InlineData("step import", new[] { "Open…", "Open the guide" })]
-    [InlineData("spline", new[] { "Loft" })]
-    [InlineData("ellipse", new[] { "Slot" })]
     [InlineData("assembly", new[] { "List", "Group" })]
     [InlineData("joint", new[] { "List", "Group" })]
     [InlineData("scale", new[] { "Number" })]
@@ -226,6 +224,19 @@ public sealed class PaletteSearchTests
         Assert.NotNull(result.Absent);
         Assert.StartsWith("Swarf", result.Absent.Message, StringComparison.Ordinal);
         Assert.Equal(ways, result.Found.Select(f => f.Item.Title));
+    }
+
+    /// <summary>Splines and ellipses, which sketches have now, are found as the sketch tools, by other programs' words too.</summary>
+    [AvaloniaTheory]
+    [InlineData("spline", "Sketch: Spline")]
+    [InlineData("bezier", "Sketch: Spline")]
+    [InlineData("ellipse", "Sketch: Ellipse")]
+    [InlineData("oval", "Sketch: Ellipse")]
+    public void A_spline_and_an_ellipse_are_found_as_the_sketch_tools(string query, string tool)
+    {
+        var result = Find(query);
+        Assert.Null(result.Absent);
+        Assert.Equal(tool, result.Found[0].Item.Title);
     }
 
     /// <summary>What Swarf hasn't got is said as it is today, with no promise ("yet", "soon") that no plan keeps.</summary>

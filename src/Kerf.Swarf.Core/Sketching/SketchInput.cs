@@ -464,7 +464,8 @@ public sealed partial class SketchInput
             case "ellipse":
                 // Kerf refuses an ellipse whose axis has no length: said in Swarf's words, as a drawing can hold one.
                 return p[0].X == p[1].X && p[0].Y == p[1].Y
-                    ? (null, $"{id}'s major axis has no length: its centre and the end of its major axis are both at {SketchNodes.Point(p[0])}.")
+                    ? (null, $"The ellipse's major axis has no length: its centre and the end of its major axis are both at {SketchNodes.Point(p[0])}. " +
+                             "Move the end of its major axis (major) away from its centre.")
                     : (s.Ellipse(id, Point(p[0]), Point(p[1]), Number(item.Radius!)!.Number), null);
             case "spline": return (s.Spline(id, p.Select(Point), Drawing.SplineDegree(p.Count)), null);
             case ModelEdges.Kind:
