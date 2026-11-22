@@ -291,7 +291,7 @@ public static class FeatureDepth
     private const string NotBuilt = "Kerf couldn't build the tapered sides";
 
     // The mitred offset can't be made of this outline at all, even a hair: only what Kerf builds can judge it.
-    private const string CantOffset = "the outline can't be offset";
+    private const string CantOffset = "the profile can't be offset";
 
     // What the outline is: each face's loops, and the corners in each loop (where two sides meet at an angle), so two
     // outlines of the same shape compare equal. Corners, not edges: an offset may cut a circle or a smooth run of arcs into
@@ -644,7 +644,7 @@ public static class FeatureDepth
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
             return new Refused("swarf.taper-not-built",
                 $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
-                "0.9.0 tapers by lofting each outline to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
+                "0.9.0 tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
                 "with such curves, so text often can't be tapered.)",
                 "Extrude it straight, with a Taper of 0°; or taper a profile drawn with lines and arcs, which Kerf drafts.");
         }
@@ -707,7 +707,7 @@ public static class FeatureDepth
 
         var at = System.Math.Round(fails / tan, 2);
         var limit = ChangesShape(outline)
-            ? " Swarf can't yet taper past where the outline changes shape: Kerf's draft carries each side straight on, and past there it " +
+            ? " Swarf can't yet taper past where the profile changes shape: Kerf's draft carries each side straight on, and past there it " +
               "builds a solid that crosses itself."
             : "";
         return new Refused("swarf.taper-closes",

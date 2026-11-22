@@ -330,7 +330,7 @@ public sealed class FeatureDepthReviewTests
             Assert.Equal(BuiltIn.TaperCloses, refused.Code);
             Assert.Contains("a gap in the profile closes", refused.Message, StringComparison.Ordinal);
             Assert.Contains(" 1 mm along", refused.Message, StringComparison.Ordinal);
-            Assert.Contains("Swarf can't yet taper past where the outline changes shape", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("Swarf can't yet taper past where the profile changes shape", refused.Message, StringComparison.Ordinal);
         }
 
         var at = ErrorOf(await Last(c, Distance(c, 1.5, -45)));
