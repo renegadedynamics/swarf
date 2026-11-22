@@ -23,6 +23,20 @@ public sealed class ImportCommandTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    /// <summary>A link made on a real disk, or the test skipped where the platform won't make one (Windows without the
+    /// right to).</summary>
+    private static void Link(string path, string target)
+    {
+        try
+        {
+            System.IO.File.CreateSymbolicLink(path, target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("This machine won't make a symbolic link here (on Windows it takes developer mode or an administrator).");
+        }
+    }
+
     private const string Square = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"10mm\" viewBox=\"0 0 20 10\"><rect width=\"20\" height=\"10\"/></svg>";
 
     [Fact]
@@ -84,7 +98,7 @@ public sealed class ImportCommandTests : IDisposable
         var key = Path.Combine(_folder, "id_rsa");
         await System.IO.File.WriteAllTextAsync(key, "PRIVATE KEY", Token);
         var link = Path.Combine(docs, "secret.stl");
-        System.IO.File.CreateSymbolicLink(link, key);
+        Link(link, key);
         var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", graph, link, "--embed", "yes"], Data));
         Assert.Contains("(swarf.import-file-unreadable)", refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("PRIVATE", await System.IO.File.ReadAllTextAsync(graph, Token), StringComparison.Ordinal);

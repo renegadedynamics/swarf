@@ -22,6 +22,20 @@ public sealed class ImportRuleTests : IDisposable
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    /// <summary>A link made on a real disk, or the test skipped where the platform won't make one (Windows without the
+    /// right to).</summary>
+    private static void Link(string path, string target)
+    {
+        try
+        {
+            System.IO.File.CreateSymbolicLink(path, target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip("This machine won't make a symbolic link here (on Windows it takes developer mode or an administrator).");
+        }
+    }
+
     private string Folder(string name) => Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
 
     private static string Write(string path, string text)
@@ -47,7 +61,7 @@ public sealed class ImportRuleTests : IDisposable
         var docs = Folder("docs");
         var secret = Write(Path.Combine(_root, "id_rsa"), "PRIVATE KEY");
         var link = Path.Combine(docs, "secret.stl");
-        File.CreateSymbolicLink(link, secret);
+        Link(link, secret);
         var read = ImportFiles.ReadAt(link, Token);
         Assert.Null(read.Bytes);
         Assert.Contains("isn't a file of the same kind", read.Problem, StringComparison.Ordinal);
@@ -61,9 +75,9 @@ public sealed class ImportRuleTests : IDisposable
         var parts = Directory.CreateDirectory(Path.Combine(docs, "parts")).FullName;
         var outside = Folder("elsewhere");
         Write(Path.Combine(parts, "a.svg"), Square);
-        File.CreateSymbolicLink(Path.Combine(docs, "inner.svg"), Path.Combine(parts, "a.svg"));
+        Link(Path.Combine(docs, "inner.svg"), Path.Combine(parts, "a.svg"));
         var far = Write(Path.Combine(outside, "far.svg"), Square);
-        File.CreateSymbolicLink(Path.Combine(docs, "out.svg"), far);
+        Link(Path.Combine(docs, "out.svg"), far);
 
         var results = await Opened(docs, null, "parts/a.svg", "inner.svg", "out.svg", "../elsewhere/far.svg", far.Replace('\\', '/'));
         Assert.IsType<SketchValue>(results[0]);
