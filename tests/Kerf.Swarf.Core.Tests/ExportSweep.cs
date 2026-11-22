@@ -61,7 +61,10 @@ internal static partial class ExportSweep
 
     /// <summary>What each program's Build gives: its value, or what it threw; one that doesn't compile is an
     /// <see cref="InvalidProgramException"/> saying why.</summary>
-    public static List<object?> Build(IReadOnlyList<string> programs)
+    public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
+
+    /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warnings.Said</c>, C9).</summary>
+    public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned)
     {
         var trees = programs.Select((code, i) => CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
@@ -109,6 +112,7 @@ internal static partial class ExportSweep
             if (broken.TryGetValue(i, out var fault))
             {
                 built.Add(new InvalidProgramException(fault));
+                warned?.Add([]);
                 continue;
             }
 
@@ -121,6 +125,10 @@ internal static partial class ExportSweep
             {
                 built.Add(e.InnerException ?? e);
             }
+
+            // What it kept as it ran, read before the next Build begins afresh.
+            var said = assembly.GetType($"Sweep{i}.Model+Warnings")?.GetProperty("Said")?.GetValue(null) as System.Collections.IEnumerable;
+            warned?.Add([.. (said?.Cast<object>() ?? []).Select(w => (string)w.GetType().GetProperty("Code")!.GetValue(w)!)]);
         }
 
         return built;

@@ -41,7 +41,11 @@ public static class CSharpExport
     /// <param name="registry">The operations.</param>
     /// <param name="suppressed">The names of the suppressed nodes, said in a comment at the top, so code that leaves steps
     /// out is never taken for the whole model; by default, each node's name, or its operation.</param>
-    public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null)
+    /// <param name="results">The graph's results as Swarf showed them when it was exported, where the caller has them: the
+    /// warnings among them are listed in the header, each by the name its node has in the code, so the code's silence on
+    /// them is never taken for the graph's (C9).</param>
+    public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null,
+                                IReadOnlyDictionary<NodeId, Value>? results = null)
     {
         registry ??= Registry.Default;
         if (graph.Nodes.Count == 0)
@@ -65,6 +69,8 @@ public static class CSharpExport
             code.AppendLine($"// {(suppressed.Count == 1 ? "1 step was" : $"{suppressed.Count} steps were")} suppressed in Swarf, and left out here as the model is without " +
                             $"{(suppressed.Count == 1 ? "it" : "them")}: {string.Join(", ", suppressed)}.");
         }
+
+        code.Append(writer.Warned(results));
 
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
@@ -284,6 +290,41 @@ public static class CSharpExport
         }
 
         public bool UsesAttempt { get; private set; }
+
+        /// <summary>
+        /// What the header says of Swarf's warnings (C9): exported code has no banner, so what its own checks meet as it runs
+        /// it keeps in <c>Warnings.Said</c>; it checks no other (nor a selection against what was remembered), so those
+        /// Swarf gave when it was exported are listed, by node, where the caller gave the results.
+        /// </summary>
+        public string Warned(IReadOnlyDictionary<NodeId, Value>? results)
+        {
+            var s = new StringBuilder();
+            s.AppendLine("// Swarf's warnings: what this code's own checks meet as it runs (a join, a cut or an intersection that changes nothing or");
+            s.AppendLine("// leaves pieces, a sketch's pattern of one, a taper whose volume can't be checked) is kept in Model.Warnings.Said, each");
+            s.AppendLine("// warning's code and words, for whoever runs it. It checks no other warning, nor that a selection still selects what it");
+            s.AppendLine("// did when it was made: Swarf does.");
+            if (results is null)
+            {
+                return s.ToString();
+            }
+
+            var said = _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
+                .SelectMany(n => (OffValue.Shown(results[n.Id])?.Warnings ?? []).Select(w => $"//   {_ids[n.Id]}: {w.Message} ({w.Code})"))
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (said.Count == 0)
+            {
+                s.AppendLine("// When it was exported, Swarf warned of nothing.");
+                return s.ToString();
+            }
+
+            s.AppendLine("// When it was exported, Swarf warned:");
+            foreach (var line in said)
+            {
+                s.AppendLine(line.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal));
+            }
+
+            return s.ToString();
+        }
 
         /// <summary>Whether a Hole node is written, so the code needs its helpers (Holes.ExportedCode).</summary>
         public bool UsesHoles { get; private set; }

@@ -206,7 +206,7 @@ public static class FeatureDepth
             return Tapered(faces, distance, false, 0);
         }
 
-        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, out _, inLine: depth);
+        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, inLine: depth);
     }
 
     /// <summary>The Extrude through the target, and the warning of a taper whose volume couldn't be checked, if any.</summary>
@@ -1045,8 +1045,17 @@ public static class FeatureDepth
     }
 
     /// <summary>The faces extruded by a distance (each way where <paramref name="both"/>), tapered, as the judge accepts it.</summary>
-    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null) =>
-        Tapered(faces, distance, both, taper, out _, inLine);
+    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null)
+    {
+        // A taper whose volume couldn't be checked is kept as the node warns of it, for the exported code's caller.
+        var part = Tapered(faces, distance, both, taper, out var doubt, inLine);
+        if (doubt is not null)
+        {
+            Warnings.Add("swarf.taper-unchecked", doubt);
+        }
+
+        return part;
+    }
 
     /// <summary>The same, giving the warning of a taper whose volume couldn't be checked closely enough, if any.</summary>
     public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out string? warning, double? inLine = null)

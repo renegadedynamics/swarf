@@ -38,6 +38,10 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         ["problems/ellipse-without-an-axis.swarf"] = "22 November 2026: the app's check of a drawing isn't in the code",
         ["problems/selector-by-radius.swarf"] = "22 November 2026: the app's check of a selector isn't in the code",
         ["problems/model-edge-gone-held-to-nothing.swarf"] = "22 November 2026: the code throws where the graph gives the sketch",
+
+        // Found when the sweep began reading what the code keeps of the warnings, 22 November 2026: a mirror that is its solid
+        // itself, which Swarf says (swarf.mirror-same) in place of the join adding nothing, is said by the code as the join.
+        ["operations/op.mirror.swarf"] = "22 November 2026: the code keeps swarf.join-nothing where Swarf says swarf.mirror-same",
     };
 
     private enum Outcome
@@ -61,7 +65,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             output.WriteLine($"{group.Key}: {group.Count()}");
         }
 
-        foreach (var row in rows.Where(r => r.Outcome != Outcome.Agrees))
+        foreach (var row in rows.Where(r => r.Outcome != Outcome.Agrees || r.Why.Length > 0))
         {
             output.WriteLine($"  {row.Outcome} {row.File}: {row.Why}");
         }
@@ -125,7 +129,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             var expected = ExportSweep.Expected(graph, results);
             try
             {
-                programs.Add((file, CSharpExport.Export(graph), expected, ExportSweep.Warned(results)));
+                programs.Add((file, CSharpExport.Export(graph, results: results), expected, ExportSweep.Warned(results)));
             }
             catch (ExportException e)
             {
@@ -139,12 +143,18 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             }
         }
 
-        var built = ExportSweep.Build([.. programs.Select(p => p.Code)]);
+        var kept = new List<IReadOnlyList<string>>();
+        var built = ExportSweep.Build([.. programs.Select(p => p.Code)], kept);
         for (var i = 0; i < programs.Count; i++)
         {
-            rows.Add(ExportSweep.Same(programs[i].Expected, built[i], out var why, programs[i].Warned)
-                ? new Row(programs[i].File, Outcome.Agrees, "")
-                : new Row(programs[i].File, Outcome.Fault, why));
+            var (file, code, expected, warned) = programs[i];
+            // The warnings (C9's rule): every one Swarf gave is in the header, and the code keeps none Swarf didn't give.
+            var unsaid = warned.Where(w => !code.Contains($"({w})", StringComparison.Ordinal)).ToList();
+            var invented = kept[i].Where(w => !warned.Contains(w)).Distinct().ToList();
+            rows.Add(!ExportSweep.Same(expected, built[i], out var why, warned) ? new Row(file, Outcome.Fault, why)
+                : unsaid.Count > 0 ? new Row(file, Outcome.Fault, $"the header doesn't say Swarf's warnings {string.Join(", ", unsaid)}")
+                : invented.Count > 0 ? new Row(file, Outcome.Fault, $"the code keeps warnings Swarf didn't give: {string.Join(", ", invented)}")
+                : new Row(file, Outcome.Agrees, kept[i].Count > 0 ? $"kept {string.Join(", ", kept[i].Distinct())}" : ""));
         }
 
         return [.. rows.OrderBy(r => r.File, StringComparer.Ordinal)];
