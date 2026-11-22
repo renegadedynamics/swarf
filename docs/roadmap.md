@@ -406,7 +406,7 @@ checks on every platform come before anything else is built on it.
 
 **Still to do beyond format 4:** phase 2's loose ends: pattern and offset within a sketch came on 22 November 2026
 (file draft 22), as nodes of their own whose copies are worked out at each solve, but their sizes aren't yet shown as
-dimensions in the view, and copies don't take part in the solve (Kerf request 35); ellipses and splines came the same
+dimensions in the view, and copies don't take part in the solve (Kerf request 36); ellipses and splines came the same
 day (draft 17, then 20), but a spline through the points clicked waits for Kerf request 33, and nothing draws an
 elliptical arc yet. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
 and so are the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through

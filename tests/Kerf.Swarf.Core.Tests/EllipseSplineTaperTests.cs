@@ -250,11 +250,122 @@ public sealed class EllipseSplineTaperTests
                 Assert.IsType<PartValue>(value);
                 break;
             default:
-                // "D": a curve meeting the upright at corners, lofted inexactly: refused, where before it was accepted unchecked.
+                // "D": lofted inexactly, refused, where before it was accepted unchecked. Its curves meet its upright's lines
+                // smoothly (its corners are between lines), so the refusal blames no corner of a curve's.
                 var error = Assert.IsType<ErrorValue>(value);
                 Assert.Equal(BuiltIn.TaperCloses, error.Code);
-                Assert.Contains("the loft is inexact", error.Message, StringComparison.Ordinal);
+                Assert.Contains("its loft of this profile isn't exact here", error.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("corner", error.Message + error.Try, StringComparison.Ordinal);
                 break;
         }
+    }
+
+    // A closed spline as the Spline tool draws it through the points given: from the middle of the leg from the last point to
+    // the first, round, to there again, its points fixed.
+    private static Node Closed(params (double X, double Y)[] p)
+    {
+        var (a, b) = (p[^1], p[0]);
+        var mid = (X: (a.X + b.X) / 2, Y: (a.Y + b.Y) / 2);
+        var lines = new List<string>
+        {
+            "spline s " + string.Join(" ", new[] { mid }.Concat(p).Append(mid).Select(q => FormattableString.Invariant($"({q.X}, {q.Y})"))),
+            FormattableString.Invariant($"line s_closing ({a.X}, {a.Y}) ({b.X}, {b.Y}) construction"),
+            $"coincident s_closing.start s.p{p.Length}",
+            "coincident s_closing.end s.p1",
+            "midpoint s.start s_closing",
+            "coincident s.end s.start",
+        };
+        lines.AddRange(Enumerable.Range(1, p.Length).Select(k => $"fix s.p{k}"));
+        return SketchNodes.Create(string.Join("\n", lines));
+    }
+
+    // A spline's area (by the shoelace) and length, from 200 000 steps of Kerf.Sketching's own evaluation of the curve.
+    private static (double Area, double Length) Measured(Node sketch)
+    {
+        var input = SketchInput.Of(sketch).Input!.Solve(new Dictionary<string, Value>()).Solved!.Value.Value;
+        var spline = (Kerf.Sketching.SketchSpline)input.Entity("s");
+        const int steps = 200_000;
+        var (area, length) = (0.0, 0.0);
+        for (var k = 0; k < steps; k++)
+        {
+            var (p, q) = (spline.Evaluate(spline.Spans * (double)k / steps), spline.Evaluate(spline.Spans * (double)(k + 1) / steps));
+            area += (p.X * q.Y - q.X * p.Y) / 2;
+            length += Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+        }
+
+        return (Math.Abs(area), length);
+    }
+
+    [Fact]
+    public async Task A_stretched_smooth_closed_spline_is_refused_blaming_no_corner_as_it_has_none()
+    {
+        // Control points at (±20, ±5), smooth all round, 10° over 4 mm: Kerf builds 928.877 mm³ where Steiner's figure for
+        // the outline drawn in (convex, drawn in less than its least radius of curvature) is h·A − P·t·h²/2 + π·t²·h³/3.
+        var loop = Closed((20, 5), (-20, 5), (-20, -5), (20, -5));
+        var (area, length) = Measured(loop);
+        var t = Math.Tan(10 * Math.PI / 180);
+        var steiner = 4 * area - length * t * 16 / 2 + Math.PI * t * t * 64 / 3;
+        Assert.Equal(928.893, steiner, 3);
+        var refused = Assert.IsType<ErrorValue>(await Last(loop, Tapered(loop, 4, 10)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("it holds 928.877 mm³, where the profile's sides carried straight on hold 928.893 mm³", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("its loft of this profile isn't exact here", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("corner", refused.Message + refused.Try, StringComparison.Ordinal);
+        Assert.Equal("Make the taper smaller or the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.", refused.Try);
+        // The exported code says the same.
+        var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(Graph.Of(loop, Tapered(loop, 4, 10)))));
+        Assert.StartsWith(refused.Code + ": " + refused.Message, thrown.InnerException!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_eight_point_blob_Kerf_tapers_badly_wrong_is_refused()
+    {
+        // Smooth all round, 10° over 4 mm: Kerf builds a valid solid of 82.707 mm³. Drawn in by d the outline keeps at least
+        // A − P·d of its area (any region does), so the true taper holds at least h·A − P·t·h²/2, and at most h·A.
+        var blob = Closed((13, 1), (5, 7), (-2, 20), (-6, 8), (-8, -2), (-10, -8), (0, -16), (16, -12));
+        var (area, length) = Measured(blob);
+        var t = Math.Tan(10 * Math.PI / 180);
+        var (least, most) = (4 * area - length * t * 16 / 2, 4 * area);
+        var refused = Assert.IsType<ErrorValue>(await Last(blob, Tapered(blob, 4, 10)));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        var figures = System.Text.RegularExpressions.Regex.Match(refused.Message, @"it holds ([\d.]+) mm³, where the profile's sides carried straight on hold ([\d.]+) mm³");
+        var (built, described) = (double.Parse(figures.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                                  double.Parse(figures.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(82.707, built, 3);
+        Assert.True(built < least / 10, $"{built} against at least {least}");
+        Assert.InRange(described, least, most);
+        Assert.DoesNotContain("corner", refused.Message + refused.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_two_volumes_a_refusal_compares_never_read_the_same()
+    {
+        // The letter C at 1° over 1 mm: to a thousandth both read 13.475, so a place more is given.
+        var c = Node("sketch.text", ("text", new Literal(new TextValue("C"))), ("size", Mm(10)));
+        var refused = Assert.IsType<ErrorValue>(await Last(c, Tapered(c, 1, 1)));
+        Assert.Contains("it holds 13.4752 mm³, where the profile's sides carried straight on hold 13.4746 mm³", refused.Message, StringComparison.Ordinal);
+        // And it has corners where its curves meet its ends' lines: blamed on them, as before.
+        Assert.Contains("where such a side meets another at a corner the loft is inexact", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Text_Kerf_cant_taper_is_advised_a_profile_Kerf_drafts_named_truly()
+    {
+        var a = Node("sketch.text", ("text", new Literal(new TextValue("A"))), ("size", Mm(10)));
+        var refused = Assert.IsType<ErrorValue>(await Last(a, Tapered(a, 1, 1)));
+        Assert.Equal("swarf.taper-not-built", refused.Code);
+        Assert.Equal("Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts rather than lofts.", refused.Try);
+    }
+
+    [Fact]
+    public async Task A_taper_whose_profile_cant_be_offset_is_given_and_said_to_be_unchecked()
+    {
+        // The letter X, lines only: Kerf drafts it, but its offset in the plane can't be made, so there is no volume to
+        // compare with. Given, warned, never quietly taken as right (it said nothing before).
+        var x = Node("sketch.text", ("text", new Literal(new TextValue("X"))), ("size", Mm(10)));
+        var made = Assert.IsType<PartValue>(await Last(x, Tapered(x, 1, 1)));
+        var warning = Assert.Single(made.Warnings, w => w.Code == BuiltIn.TaperUnchecked);
+        Assert.StartsWith("Swarf couldn't check this taper's volume: the profile can't be offset in its plane, so there is nothing to compare Kerf's solid of ",
+                          warning.Message, StringComparison.Ordinal);
     }
 }
