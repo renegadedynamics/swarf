@@ -266,52 +266,151 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Writes the graph's result (its last node's, as the C# export's) as STL, 3MF or STEP, once the evaluation
-    /// has finished. Kerf's warnings show in the banner with the file's name; a result that can't be written says why.</summary>
-    public async Task ExportShapeAsync(ShapeFormat format)
+    /// <summary>
+    /// Exports the model as STL, 3MF, STEP, SVG or DXF, to a file the maker chooses: the selected node's result where the
+    /// format takes it, else the graph's result (<see cref="Exports"/>, as the command line and the assistants do). One
+    /// action, no questions: the document's own export settings, every body shown, each named as the list of bodies names
+    /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
+    /// export again with it.
+    /// </summary>
+    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false)
     {
+        if (await WriteExportAsync(format, withHidden) is not var (file, s))
+        {
+            return;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+        var extension = ShapeExport.Extension(format);
+        string? name;
         try
         {
-            await Store.Idle;
-            var s = Store.State;
-            // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
-            // the message says which node was written either way. A list or a group writes what the view shows for it
-            // (C8, 0.2.0): its shapes together, or a group's last.
-            var chosen = s.SelectedNode is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
-            {
-                PartValue => true,
-                SketchValue => format == ShapeFormat.Step,
-                ListValue or GroupValue => State.Shown.WholeOf(s, selected.Id) is not null,
-                _ => false,
-            }
-                ? selected.Id
-                : (NodeId?)null;
+            name = await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage("The file couldn't be written there: the system refused it. Choose another folder and export again. (swarf.export-not-written)");
+            return;
+        }
 
-            var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
-            var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
-            var file = await Task.Run(() =>
-                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format, s.Graph.Settings.Export)
-                : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
-                : ShapeExport.Write(s.Graph, s.Results, format));
-            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
-            var extension = ShapeExport.Extension(format);
-            if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
+        if (name is not null)
+        {
+            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true)));
+        }
+    }
+
+    /// <summary>
+    /// Exports the model as 3MF and opens it in the maker's slicer (desktop only: <see cref="SlicerService"/>), the file
+    /// written where the slicer can load it again when it is exported again. Said as any export is, with the slicer's name.
+    /// </summary>
+    public async Task OpenInSlicerAsync(bool withHidden = false)
+    {
+        if (Slicer is not { } slicer)
+        {
+            ShowMessage("Opening a file in a slicer needs Swarf on the desktop: a browser can't start a program. Export as 3MF and open the download in your slicer. (swarf.slicer-not-here)");
+            return;
+        }
+
+        if (await WriteExportAsync(ShapeFormat.ThreeMf, withHidden) is not var (file, s))
+        {
+            return;
+        }
+
+        try
+        {
+            var (path, used, notes) = slicer.Open(file.Data, Path.GetFileNameWithoutExtension(s.FileName ?? "Model"), "3mf");
+            var where = used is null ? $"and opened {Path.GetFileName(path)} with the system's program for 3MF" : $"and opened it in {used}";
+            SayExported(file, s, ShapeFormat.ThreeMf, where, () => Ui.Observe(OpenInSlicerAsync(withHidden: true)), notes);
+        }
+        catch (SlicerException e)
+        {
+            ShowMessage($"{e.Message} ({e.Code})");
+        }
+    }
+
+    /// <summary>The desktop's slicers, where Swarf can start one; null in the browser, which can't.</summary>
+    public SlicerService? Slicer { get; set; }
+
+    /// <summary>
+    /// Works out an export off the UI thread, from the state as it is once its results are in, with Cancel in the banner
+    /// and each body said as it is meshed. The store is never held: the maker goes on editing, and the export is of the
+    /// graph as it was. Null where it was refused or cancelled, which is said.
+    /// </summary>
+    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden)
+    {
+        await Store.Idle;
+        var s = Store.State;
+        using var cancel = new CancellationTokenSource();
+        var shown = $"Exporting as {ShapeExport.TypeName(format)}…";
+        ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel));
+        var done = false;
+        var progress = new Progress<ExportProgress>(p =>
+        {
+            // A report posted before the end but run after it is let go of: its message would never be taken away.
+            if (done || cancel.IsCancellationRequested || p.Of < 2)
             {
-                var label = Tree.Label(s.Graph, file.Node);
-                var message = $"Exported {label}'s result as {name}.";
-                // Kerf's warnings in Swarf's words, Kerf's own after them (D17).
-                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} {string.Join(" ", file.Warnings.Select(w => w.Detail is { } d ? $"{w.Message} Kerf: {d}" : w.Message))}",
-                            error: false, warning: file.Warnings.Count > 0);
+                return;
             }
+
+            WithdrawMessage(shown);
+            shown = $"Exporting as {ShapeExport.TypeName(format)}: body {p.Body} of {p.Of}{(p.Name is { } n ? $" ({n})" : "")}…";
+            ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel));
+        });
+        try
+        {
+            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token), cancel.Token);
+            return (file, s);
         }
         catch (ShapeExportException e)
         {
-            ShowMessage(e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message);
+            ShowMessage($"{e.Said} ({e.Code})");
+            return null;
         }
-        catch (Exception e)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            ShowMessage($"The graph's result couldn't be exported: {e.Message}");
+            ShowMessage("The export was cancelled; nothing was written.", error: false);
+            return null;
         }
+        finally
+        {
+            done = true;
+            WithdrawMessage(shown);
+        }
+    }
+
+    /// <summary>
+    /// What an export wrote, said once in the banner: what it was of, where it went, its size (bodies, triangles, bytes and
+    /// the tolerance for a mesh), then every note with its code, Kerf's words after Swarf's (D17). A body left out as
+    /// hidden gives the button to do it again with it.
+    /// </summary>
+    private void SayExported(ShapeFile file, AppState s, ShapeFormat format, string where, Action again, IReadOnlyList<string>? more = null)
+    {
+        var label = Tree.Label(s.Graph, file.Node);
+        var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
+        var said = string.Concat(file.Warnings.Select(w => $" {w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
+        var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
+        var hidden = file.Warnings.Any(w => w.Code == "swarf.export-hidden-left-out");
+        ShowMessage(message + said + beside, error: false, warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
+                    action: hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again) : null);
+    }
+
+    /// <summary>An export's size as a maker reads it: "2 bodies, 24,812 triangles, 1.2 MB, to 0.01 mm". With a point and
+    /// commas between thousands, as Swarf writes every number, whatever the machine's language.</summary>
+    public static string Size(ShapeFile file, ShapeFormat format, Core.Values.ExportSettings settings)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var bytes = file.Data.Length;
+        var size = bytes >= 1_000_000 ? string.Create(culture, $"{bytes / 1e6:0.0} MB")
+            : bytes >= 1_000 ? string.Create(culture, $"{bytes / 1e3:0} KB")
+            : $"{bytes} bytes";
+        if (!ShapeExport.IsMesh(format))
+        {
+            return format == ShapeFormat.Step && file.Bodies > 1 ? $"{file.Bodies} bodies, {size}" : size;
+        }
+
+        var triangles = file.Triangles.ToString("N0", culture);
+        var bodies = file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ";
+        return $"{bodies}{triangles} triangles, {size}, to {BodyMeshes.Tolerance(settings)}";
     }
 
     public async Task ExportAsync()

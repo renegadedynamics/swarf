@@ -76,8 +76,26 @@ public sealed record NumberUnit
 /// </summary>
 public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Angle)
 {
-    /// <summary>0.02 mm, a fiftieth of a millimetre, finer than any printer lays down, and 15°.</summary>
-    public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.02, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
+    /// <summary>
+    /// 0.01 mm and 15°: a new document's (an old one keeps what it holds). A hundredth of a millimetre is finer than any
+    /// printer shows or any slicer keeps: a resin printer's pixel is 0.02 to 0.05 mm across, an FDM printer's line 0.4 mm
+    /// wide, and PrusaSlicer and Cura simplify what they slice to about 0.0125 and 0.025 mm. So no facet can show in a
+    /// print, at about 1.3 to 1.4 times the triangles of 0.02 mm. The angle keeps a small hole round where the distance
+    /// alone would make it a few flats: Kerf turns at most half the angle from one facet to the next, so 15° is 48 sides
+    /// on any hole up to about Ø6 (measured: Ø1, Ø2 and Ø3 each 48; Ø20 100, from the distance). <see cref="Coarse"/> is
+    /// for a large model.
+    /// </summary>
+    public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.01, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
+
+    /// <summary>
+    /// The coarser choice offered for a large model: 0.05 mm, still under a quarter of an FDM printer's thinnest layer
+    /// and an eighth of its line, and 30°, so a small hole is 24 sides (each flat 0.013 mm deep on a Ø3 hole, inside the
+    /// tolerance). The angle loosens with the distance because on a model of small holes the angle alone sets the count:
+    /// at 15° a plate of 256 Ø2 holes is 50,188 triangles at 0.05 mm as at 0.01 mm, and at 30° 25,612. About half the
+    /// triangles of <see cref="Default"/> on both kinds of model (a Ø100 cylinder: 888 to 396). Facets may show on a resin
+    /// print.
+    /// </summary>
+    public static ExportSettings Coarse { get; } = new(Graphs.Literal.Number(0.05, NumberUnit.Millimetre), Graphs.Literal.Number(30, NumberUnit.Degree));
 
     /// <summary>The tolerance in millimetres.</summary>
     public double Millimetres => ((NumberValue)Tolerance.Value).Number;
@@ -85,18 +103,46 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
     /// <summary>The angle in degrees.</summary>
     public double Degrees => ((NumberValue)Angle.Value).Number;
 
-    /// <summary>Why a tolerance or an angle can't be one, or null. The tolerance is a length more than nothing and at most
-    /// 10 mm; the angle more than 0° and at most 90°: anything else is no mesh a maker could want.</summary>
+    /// <summary>
+    /// The finest tolerance taken: a thousandth of a millimetre, ten times finer than the default and than anything a
+    /// printer or a slicer keeps. Finer meshes take minutes and millions of triangles for nothing (0.0001 mm took 172 s
+    /// and a million triangles on a 20 mm ball).
+    /// </summary>
+    public const double Finest = 0.001;
+
+    /// <summary>
+    /// Why a tolerance or an angle can't be one a document is given, or null. The tolerance is a length from
+    /// <see cref="Finest"/> to 10 mm; the angle more than 0° and at most 90°: anything else is no mesh a maker could want.
+    /// For what an edit sets; a file is read by <see cref="Unreadable"/>, which holds less.
+    /// </summary>
     public static string? Problem(string what, Graphs.Literal value) => (what, value.Value) switch
     {
-        ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) => t is > 0 and <= 10 && double.IsFinite(t) ? null
-            : $"the tolerance must be more than 0 mm and at most 10 mm; it is {NumberValue.Format(t)} mm",
+        ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) => t is >= Finest and <= 10 && double.IsFinite(t) ? null
+            : $"the tolerance must be from 0.001 mm to 10 mm; it is {NumberValue.Format(t)} mm",
         ("tolerance", _) => "the tolerance is a length",
         ("angle", NumberValue { Dimension: Dimension.Angle, Number: var a }) => a is > 0 and <= 90 ? null
             : $"the angle must be more than 0° and at most 90°; it is {NumberValue.Format(a)}°",
         ("angle", _) => "the angle is an angle, in degrees",
         _ => $"there is no export setting \"{what}\"",
     };
+
+    /// <summary>
+    /// Why a file's tolerance or angle can't be read at all, or null: only what is no length or angle, or no size. A
+    /// document is never refused for a tolerance finer than <see cref="Finest"/>, which an earlier draft could hold:
+    /// it opens, its export refuses (<c>swarf.export-too-fine</c>), and its settings say it wants changing
+    /// (<see cref="Unmet"/>).
+    /// </summary>
+    public static string? Unreadable(string what, Graphs.Literal value) => (what, value.Value) switch
+    {
+        ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) when t is > 0 and < Finest && double.IsFinite(t) => null,
+        _ => Problem(what, value),
+    };
+
+    /// <summary>What a document's export settings want changing before it can export, or null: a tolerance finer than
+    /// <see cref="Finest"/>, read from an earlier file.</summary>
+    public string? Unmet => Millimetres < Finest
+        ? $"The export tolerance is {NumberValue.Format(Millimetres)} mm, finer than Swarf meshes to: exports are refused until it is 0.001 mm or more (0.01 mm is finer than any printer shows)."
+        : null;
 
     public bool Equals(ExportSettings? other) =>
         other is not null && Operations.Literals.Same(Tolerance, other.Tolerance) && Operations.Literals.Same(Angle, other.Angle);

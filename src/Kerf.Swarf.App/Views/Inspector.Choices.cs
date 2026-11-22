@@ -302,6 +302,12 @@ public sealed partial class Inspector
                 _store.Dispatch(s => Commands.SetExport(s, name == "tolerance" ? s.Graph.Settings.Export with { Tolerance = given }
                                                                               : s.Graph.Settings.Export with { Angle = given }));
             });
+            // A tolerance read from an earlier file that Swarf won't mesh to: said where it is set, until it is changed.
+            if (name == "tolerance" && export.Unmet is { } unmet)
+            {
+                Say(problem, unmet);
+            }
+
             panel.Children.Add(Field(label, new StackPanel { Spacing = 2, Children = { box, problem } }, tip));
         }
 
