@@ -3306,7 +3306,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
   limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang.
 - **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
-  normal before it leaves the solid; not the largest inscribed ball (truer and far dearer). True across parallel sides;
+  normal before it leaves the solid; not the largest inscribed ball (truer and far dearer; Kerf request 46 asks Kerf for
+  both, and for the part of a face past a slope, exactly). True across parallel sides;
   where the sides lean together it reads along the normal, a little more than the ball (a 10° wedge 0.8%, 30° 8%, 60°
   50%); near an outside edge sharper than 90° it reads the tip's true thinness. A ray leaving along a face (within 15°)
   reads at most the wall, enough where that is at the limit or over; under it, it isn't read, and is counted and said.

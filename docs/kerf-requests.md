@@ -590,7 +590,7 @@ here is older than it: check them before sending. Each is short; the branch or c
   gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
-### 43. A solid's wall thickness, and the part of a face past a slope
+### 46. A solid's wall thickness, and the part of a face past a slope
 
 - **What:** `Result<ThicknessMap> WallThickness(this Shape solid, double spacing, ThicknessMethod method, CancellationToken)`
   giving, at points on every face no further apart than `spacing` (and at least one on each), the solid's thickness
