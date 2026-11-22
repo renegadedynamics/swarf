@@ -761,7 +761,8 @@ public sealed class Evaluator
             return result is ErrorValue e
                 ? e with
                 {
-                    Message = e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal) ? e.Message : $"In {function.Name}: {e.Message}",
+                    Message = e.Within == function.Id ? e.Message : $"In {function.Name}: {e.Message}",
+                    Within = function.Id,
                     Cause = e.Cause is { } c && graph.Contains(c) ? c : node.Id,
                 }
                 : result;
@@ -856,7 +857,7 @@ public sealed class Evaluator
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
+                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w.After(operation.Parameters[p].DisplayName)));
                 }
             }
 
@@ -1455,7 +1456,7 @@ public sealed class Evaluator
                     // the node it is written in, or nobody would see it (C14).
                     if (given is SelectionValue && given.Warnings.Count > 0)
                     {
-                        inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                        inner.AddRange(given.Warnings.Select(w => w.After("Its faces")));
                     }
 
                     if (makers.TryGetValue(argument, out var maker))

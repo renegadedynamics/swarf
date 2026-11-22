@@ -154,7 +154,7 @@ public sealed partial class GraphPanel
         panel.Children.Add(line);
 
         // A call that errs before its body runs gave no inputs; one whose body failed did ("In Hole: …").
-        if (used is { } call && s.ResultOf(call) is ErrorValue e && !e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal))
+        if (used is { } call && s.ResultOf(call) is ErrorValue e && e.Within != function.Id)
         {
             var note = Ui.Text($"That call didn't run ({e.Message}), so the preview uses the defaults.", Tokens.TextSmall, Tokens.Warning);
             note.TextWrapping = TextWrapping.Wrap;

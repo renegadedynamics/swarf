@@ -395,6 +395,15 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>Whether this is "Not run": an input failed, and the failure is <see cref="Cause"/>'s.</summary>
     public bool IsNotRun => Code == NotRunCode;
 
+    /// <summary>The function (its id) in whose body this failed, the outermost where calls nest: a call's failure in its
+    /// body, said "In …:", set by the evaluator; null for a failure that isn't from a body. Not part of what the maker sees
+    /// (the message says it), so not of equality.</summary>
+    public string? Within { get; init; }
+
+    /// <summary>The input (the parameter's name) the error is about, where it is about one of the node's inputs: a plane or
+    /// an axis given what can't stand for one. Not part of what the maker sees (the message names it), so not of equality.</summary>
+    public string? Input { get; init; }
+
     /// <summary>Whether Kerf's words (the detail) number the edges among those the node was given, where
     /// <see cref="Where"/> numbers them in the solid: said where the detail is shown, so the two aren't confused.</summary>
     public bool DetailCountsGiven { get; init; }
@@ -478,6 +487,16 @@ public sealed record Notice(string Code, string Message)
     /// it is, as almost all do. Not part of what the maker sees, so not of equality.
     /// </summary>
     public Graphs.NodeId? RaisedAt { get; init; }
+
+    /// <summary>
+    /// The words as first said, where the message has since been put after the name of where it came from (an input's
+    /// "Edges: …", a model edge's "edge1: …"), so what was said can be found again without reading the message; null where
+    /// the message is still its own. Not part of what the maker sees, so not of equality.
+    /// </summary>
+    public string? Own { get; init; }
+
+    /// <summary>The same warning's message put after <paramref name="where"/>, keeping its own words.</summary>
+    public Notice After(string where) => this with { Message = $"{where}: {Message}", Own = Own ?? Message };
 
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>

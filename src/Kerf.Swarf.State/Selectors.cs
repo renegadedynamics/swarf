@@ -604,9 +604,9 @@ public static class Selectors
         var relayed = new List<Notice>();
         foreach (var warning in reference?.Warnings.Where(Remembering) ?? [])
         {
-            // The selection's own words, which are Swarf's (a selection's warnings are made by Swarf, never Kerf's).
-            var own = selections.SelectMany(v => v.Warnings).Select(w => w is { Message: var said } ? said : "")
-                .FirstOrDefault(m => m.Length > 0 && warning.Message.EndsWith(m, StringComparison.Ordinal)) ?? warning.Message;
+            // The selection's own words, which are Swarf's (a selection's warnings are made by Swarf, never Kerf's): the
+            // warning's own, where it is one of the selections' said after the input's name (Notice.Own); else the whole.
+            var own = warning.Own is { Length: > 0 } words && selections.Any(v => v.Warnings.Any(w => w.Own is null && w.Message == words)) ? words : warning.Message;
             relayed.Add(warning with
             {
                 Message = $"{warning.Message[..^own.Length]}{said}, {char.ToLowerInvariant(own[0])}{own[1..]}",

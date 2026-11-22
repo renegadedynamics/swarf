@@ -145,7 +145,7 @@ public sealed partial class Inspector
         // it; it is said here too, under the input it is about.
         var refused = Editors.Problem($"Refused.{p.Name}");
         if (S.ResultOf(node.Id) is ErrorValue error &&
-            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" && error.Message.StartsWith(p.DisplayName, StringComparison.Ordinal) ||
+            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" && error.Input == p.Name ||
              error.Code == BuiltIn.NoSketchPlane && p.SketchAxesOf is not null))
         {
             Say(refused, error.Message + (error.Try is { } tryThis ? $" {tryThis}" : ""));
