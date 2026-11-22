@@ -356,12 +356,15 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
     // Over the file of that name, whole, so the slicer can load it again; where that is refused, the next free name.
     private string Write(byte[] data, string stem, string extension, List<string> notes)
     {
+        string? why = null;
         for (var n = 1; n <= 20; n++)
         {
             var path = Path.Combine(folder, n == 1 ? $"{stem}.{extension}" : $"{stem} ({n}).{extension}");
-            // Never through a link left in the folder: it is passed over for the next name.
+            // Never through a link left in the folder, nor over a folder: it is passed over for the next name.
             if (new FileInfo(path).LinkTarget is not null || Directory.Exists(path))
             {
+                why ??= new FileInfo(path).LinkTarget is not null ? "a link to somewhere else is there, which Swarf never writes through"
+                                                                   : "a folder is there";
                 continue;
             }
 
@@ -370,13 +373,14 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
                 WholeFiles.Write(path, data);
                 if (n > 1)
                 {
-                    notes.Add($"{stem}.{extension} couldn't be written over (a slicer may hold it open), so this is {Path.GetFileName(path)}");
+                    notes.Add($"{stem}.{extension} wasn't written over ({why}), so this is {Path.GetFileName(path)}");
                 }
 
                 return path;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                why ??= "the system refused it: a slicer may hold it open";
             }
         }
 

@@ -282,6 +282,7 @@ public static class Outlines
         var height = maxY - minY + 2 * pad;
         var s = new StringBuilder();
         s.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        s.Append(ShapeExport.SvgMark).Append('\n');
         s.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" ")
          .Append($"width=\"{N(width)}mm\" height=\"{N(height)}mm\" viewBox=\"{N(minX - pad)} {N(-maxY - pad)} {N(width)} {N(height)}\">\n");
         s.Append($"<g fill=\"none\" stroke=\"#000000\" stroke-width=\"{N(Hairline)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n");
@@ -358,6 +359,10 @@ public static class Outlines
             };
         }
 
+        // Swarf's mark first, a DXF comment (group 999), with Kerf's own line ends.
+        var written = stream.ToArray();
+        var newline = written.AsSpan().IndexOf((byte)'\r') >= 0 ? "\r\n" : "\n";
+        written = [.. System.Text.Encoding.ASCII.GetBytes($"999{newline}{ShapeExport.Mark}{newline}"), .. written];
         var notes = new List<Notice>();
         if (outline.NotExactInDxf.Count > 0)
         {
@@ -368,7 +373,7 @@ public static class Outlines
         }
 
         notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-        return (stream.ToArray(), notes);
+        return (written, notes);
     }
 
     /// <summary>

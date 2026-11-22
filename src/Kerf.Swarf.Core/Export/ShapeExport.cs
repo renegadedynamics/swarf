@@ -96,6 +96,20 @@ public static class ShapeExport
     /// </summary>
     public const string StepTimestamp = "2000-01-01T00:00:00";
 
+    /// <summary>
+    /// What every file Swarf writes says it is, so that writing over a file at a path given (the command line's, an
+    /// assistant's) can be limited to an earlier one of Swarf's own: a 3MF's <c>Application</c> metadata, an STL's
+    /// header, a comment in a STEP, an SVG and a DXF.
+    /// </summary>
+    public const string Mark = "Written by Swarf";
+
+    /// <summary>The mark as an SVG comment, after its XML declaration.</summary>
+    public const string SvgMark = "<!-- " + Mark + " -->";
+
+    /// <summary>The mark as a STEP comment, on the line after <c>ISO-10303-21;</c> (Part 21 allows a comment anywhere
+    /// space is allowed).</summary>
+    public const string StepMark = "/* " + Mark + " */";
+
     public static string Extension(ShapeFormat format) => format switch
     {
         ShapeFormat.Stl => "stl",
@@ -271,7 +285,7 @@ public static class ShapeExport
             }
 
             notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-            return new ShapeFile(stream.ToArray(), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
+            return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
         }
 
         var meshes = new List<BodyMesh>(target.Bodies.Count);
@@ -297,6 +311,19 @@ public static class ShapeExport
         cancellationToken.ThrowIfCancellationRequested();
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
+    }
+
+    // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.
+    private static byte[] Marked(byte[] step)
+    {
+        var end = Array.IndexOf(step, (byte)'\n');
+        if (end < 0)
+        {
+            return step;
+        }
+
+        var newline = end > 0 && step[end - 1] == '\r' ? "\r\n" : "\n";
+        return [.. step.AsSpan(0, end + 1), .. System.Text.Encoding.ASCII.GetBytes(StepMark + newline), .. step.AsSpan(end + 1)];
     }
 
     // "The graph's result, node 4," as it reads mid-sentence.

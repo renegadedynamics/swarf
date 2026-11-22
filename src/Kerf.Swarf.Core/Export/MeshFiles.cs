@@ -15,6 +15,9 @@ namespace Kerf.Swarf.Core.Export;
 public static class MeshFiles
 {
     /// <summary>The 3MF core model's namespace (3MF Core Specification 1.3).</summary>
+    /// <summary>A binary STL's header as Swarf writes it, its mark in it.</summary>
+    public const string StlHeader = "Binary STL in millimetres. " + ShapeExport.Mark;
+
     public const string CoreNamespace = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
 
     // A zip entry's time, fixed so the file is the same each time it is written: the earliest a zip can hold.
@@ -28,7 +31,7 @@ public static class MeshFiles
     {
         var count = bodies.Sum(b => b.TriangleCount);
         var data = new byte[84 + 50 * count];
-        var header = Encoding.ASCII.GetBytes("Binary STL written by Swarf, in millimetres");
+        var header = Encoding.ASCII.GetBytes(StlHeader);
         header.CopyTo(data, 0);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), (uint)count);
         var at = 84;
@@ -111,7 +114,7 @@ public static class MeshFiles
                 w.WriteAttributeString("xml", "lang", null, "en-GB");
                 w.WriteStartElement("metadata");
                 w.WriteAttributeString("name", "Application");
-                w.WriteString("Swarf");
+                w.WriteString(ShapeExport.Mark);
                 w.WriteEndElement();
                 w.WriteStartElement("resources");
                 for (var i = 0; i < bodies.Count; i++)

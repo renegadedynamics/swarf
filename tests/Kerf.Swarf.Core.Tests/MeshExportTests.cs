@@ -277,6 +277,23 @@ public sealed class MeshExportTests
     }
 
     [Fact]
+    public async Task A_document_whose_tolerance_is_finer_than_Swarf_meshes_to_opens_and_its_export_says_what_to_set()
+    {
+        // An earlier draft took any tolerance more than nothing: the document opens, shows its model, and only the
+        // export refuses, saying what to set.
+        var graph = Linked(Box(10, 10, 10)) with { Settings = Settings.Default with { Export = new ExportSettings(Mm(0.0005), Deg(15)) } };
+        var read = Files.GraphFile.Read(System.Text.Encoding.UTF8.GetBytes(Files.GraphFile.Write(graph)));
+        Assert.Equal(0.0005, read.Settings.Export.Millimetres);
+        Assert.Contains("0.001 mm or more", read.Settings.Export.Unmet);
+        var results = await new Evaluation.Evaluator().Evaluate(read, Token);
+        Assert.IsType<PartValue>(results[read.Nodes[0].Id]);
+        var refused = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(read, results, ShapeFormat.Stl, Token));
+        Assert.Equal("swarf.export-too-fine", refused.Code);
+        Assert.Contains("0.001 mm or more", refused.Try);
+        Assert.Null(ExportSettings.Default.Unmet);
+    }
+
+    [Fact]
     public void A_whole_file_appears_whole_or_not_at_all()
     {
         var folder = Directory.CreateTempSubdirectory("swarf-whole-").FullName;

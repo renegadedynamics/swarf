@@ -1491,9 +1491,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"{full} doesn't end with {string.Join(" or ", extensions)}, so it isn't a {ShapeExport.TypeName(kind)}'s name; nothing was written. (swarf.export-wrong-extension)");
         }
 
-        if (Directory.Exists(full) || (File.Exists(full) && !IsOfFormat(full, kind)))
+        if (Directory.Exists(full) || (File.Exists(full) && !IsSwarfs(full, kind)))
         {
-            throw new AssistException($"{full} is already there and isn't a {ShapeExport.TypeName(kind)}, so it wasn't written over; nothing was written. Choose another path. (swarf.export-would-overwrite)");
+            throw new AssistException($"{full} is already there and isn't a {ShapeExport.TypeName(kind)} Swarf wrote (a slicer's project, say), so it wasn't written over; nothing was written. Choose another path. (swarf.export-would-overwrite)");
+        }
+
+        if (File.Exists(full) && ReadOnly(full))
+        {
+            throw new AssistException($"{full} is read-only, so it wasn't written over; nothing was written. Make it writable, or choose another path. (swarf.export-would-overwrite)");
         }
 
         if (face is < 0)
@@ -1546,29 +1551,54 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
     }
 
-    /// <summary>Whether a file already there is one of the format, by how such a file begins, so writing over it can
-    /// only replace an earlier export.</summary>
-    internal static bool IsOfFormat(string path, ShapeFormat format)
+    /// <summary>
+    /// Whether a file already there is one Swarf wrote, of the format, by Swarf's mark in it (<see cref="ShapeExport.Mark"/>):
+    /// a 3MF's Application metadata, a binary STL's header, a comment at a STEP's, an SVG's or a DXF's start. Anything else
+    /// (a slicer's project 3MF, an STL from elsewhere, an ASCII STL, which Swarf never writes) can't be told for one of
+    /// Swarf's, so it is never written over.
+    /// </summary>
+    internal static bool IsSwarfs(string path, ShapeFormat format)
     {
-        var head = new byte[512];
-        int read;
-        long length;
-        using (var stream = File.OpenRead(path))
+        try
         {
-            length = stream.Length;
-            read = stream.Read(head, 0, head.Length);
-        }
+            if (format == ShapeFormat.ThreeMf)
+            {
+                using var zip = new System.IO.Compression.ZipArchive(File.OpenRead(path));
+                if (zip.GetEntry("3D/3dmodel.model") is not { Length: < 1_000_000_000 } model)
+                {
+                    return false;
+                }
 
-        var text = Encoding.ASCII.GetString(head, 0, read);
-        return format switch
+                using var reader = new StreamReader(model.Open());
+                var start = new char[2048];
+                var read = reader.ReadBlock(start, 0, start.Length);
+                return new string(start, 0, read).Contains($"<metadata name=\"Application\">{ShapeExport.Mark}</metadata>", StringComparison.Ordinal);
+            }
+
+            var head = new byte[512];
+            int count;
+            using (var stream = File.OpenRead(path))
+            {
+                count = stream.Read(head, 0, head.Length);
+            }
+
+            var text = Encoding.ASCII.GetString(head, 0, count);
+            return format switch
+            {
+                ShapeFormat.Stl => text.StartsWith(MeshFiles.StlHeader, StringComparison.Ordinal),
+                ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
+                ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
+                ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
+                _ => false,
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            // Binary STL: an 80-byte header, then a count whose triangles fill the rest exactly; or an ASCII one.
-            ShapeFormat.Stl => (read >= 84 && length == 84 + 50L * BitConverter.ToUInt32(head, 80)) || text.TrimStart().StartsWith("solid", StringComparison.Ordinal),
-            ShapeFormat.ThreeMf => read >= 4 && head[0] == (byte)'P' && head[1] == (byte)'K' && head[2] == 3 && head[3] == 4,
-            ShapeFormat.Step => text.TrimStart().StartsWith("ISO-10303-21;", StringComparison.Ordinal),
-            ShapeFormat.Svg => text.Contains("<svg", StringComparison.Ordinal),
-            ShapeFormat.Dxf => text.TrimStart().StartsWith('0') && text.Contains("SECTION", StringComparison.Ordinal),
-            _ => false,
-        };
+            return false;
+        }
     }
+
+    /// <summary>Whether a file is read-only to this user: marked so, or, on a Mac and Linux, with no write for its owner.</summary>
+    internal static bool ReadOnly(string path) =>
+        new FileInfo(path).IsReadOnly || (!OperatingSystem.IsWindows() && !File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserWrite));
 }

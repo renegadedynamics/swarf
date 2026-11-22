@@ -136,6 +136,22 @@ public sealed class ExportTests
     private static Node Sketching(string drawing) => Core.Sketching.SketchNodes.Create(drawing);
 
     [Fact]
+    public async Task An_ellipses_helper_axes_are_left_out_and_said_once()
+    {
+        // As the Ellipse tool draws one: the curve, and its two axes as construction lines named for it.
+        var sketch = Sketching("ellipse oval (0, 0) (20, 0) 5\nline oval_major_axis (-20, 0) (20, 0) construction\nline oval_minor_axis (0, -5) (0, 5) construction");
+        var s = await Evaluated(Graph.Of(sketch), sketch.Id);
+        foreach (var format in new[] { ShapeFormat.Svg, ShapeFormat.Dxf })
+        {
+            var file = Exports.Write(s, format, cancellationToken: Token);
+            var said = Assert.Single(file.Warnings, w => w.Code == "swarf.export-construction-left-out");
+            Assert.Contains("2 entities", said.Message);
+            Assert.DoesNotContain("LINE\n", System.Text.Encoding.UTF8.GetString(file.Data).Replace("\r", "", StringComparison.Ordinal)
+                                                     .Replace("LWPOLYLINE", "", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task A_picked_flat_face_is_written_with_its_holes_and_a_curved_one_is_refused()
     {
         var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
@@ -388,7 +404,7 @@ public sealed class ExportTests
             var (path, _, notes) = service.Open([9], "m", "3mf");
             Assert.Equal(Path.Combine(service.Folder, "m (2).3mf"), path);
             Assert.Equal([7, 7, 7], File.ReadAllBytes(thesis));
-            Assert.Contains(notes, n => n.Contains("couldn't be written over", StringComparison.Ordinal));
+            Assert.Contains(notes, n => n.Contains("wasn't written over (a link to somewhere else is there, which Swarf never writes through)", StringComparison.Ordinal));
         }
         finally
         {

@@ -116,7 +116,35 @@ public sealed class ExportCommandTests : IDisposable
         Assert.Contains("(swarf.export-would-overwrite)", refused.Message);
         Assert.Equal("my notes", await System.IO.File.ReadAllTextAsync(notes, Token));
 
-        // Over an earlier export of its own format, yes; and the reply names the bodies.
+        // Nor over a slicer's own project, a 3MF of its plates and settings that Swarf didn't write.
+        var project = File("project.3mf");
+        using (var zip = new System.IO.Compression.ZipArchive(System.IO.File.Create(project), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var model = new StreamWriter(zip.CreateEntry("3D/3dmodel.model").Open());
+            await model.WriteAsync("<model xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><metadata name=\"Application\">PrusaSlicer</metadata></model>");
+        }
+
+        var before = await System.IO.File.ReadAllBytesAsync(project, Token);
+        var project3mf = await Assert.ThrowsAsync<AssistException>(() => tools.Export("3mf", project, cancellationToken: Token));
+        Assert.Contains("(swarf.export-would-overwrite)", project3mf.Message);
+        Assert.Equal(before, await System.IO.File.ReadAllBytesAsync(project, Token));
+
+        // Over an earlier export of its own format, yes, each format by Swarf's mark in it; and the reply names the bodies.
+        foreach (var (format, name) in new[] { ("stl", "again.stl"), ("step", "again.step") })
+        {
+            await tools.Export(format, File(name), cancellationToken: Token);
+            await tools.Export(format, File(name), cancellationToken: Token);
+        }
+
+        // Not over a file that is read-only, though it is Swarf's.
+        var locked = File("locked.stl");
+        await tools.Export("stl", locked, cancellationToken: Token);
+        new FileInfo(locked).IsReadOnly = true;
+        var readOnly = await Assert.ThrowsAsync<AssistException>(() => tools.Export("stl", locked, cancellationToken: Token));
+        Assert.Contains("is read-only", readOnly.Message);
+        Assert.Contains("(swarf.export-would-overwrite)", readOnly.Message);
+        new FileInfo(locked).IsReadOnly = false;
+
         var out3mf = File("parts.3mf");
         Assert.Contains("Bodies written: lid, base.", await tools.Export("3mf", out3mf, cancellationToken: Token));
         Assert.Contains("Bodies written: lid, base.", await tools.Export("3mf", out3mf, cancellationToken: Token));

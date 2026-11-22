@@ -2555,7 +2555,9 @@ the choices are there for those who want them.
   distance), and on a model of small holes the angle alone sets the count (a plate of 256 Ø2 holes: 50,188 triangles
   at 0.01 mm and at 0.05 mm alike at 15°), so the coarse choice loosens the angle with the distance (30°: 25,612, each
   hole 24 sides, a flat 0.013 mm deep on a Ø3 hole; a Ø100 cylinder 888 to 396). The floor is 0.001 mm
-  (`ExportSettings.Finest`): finer is refused, `swarf.export-too-fine`, as it takes minutes and millions of triangles
+  (`ExportSettings.Finest`): an edit to anything finer is refused, and an export of a document holding one (an earlier
+  draft could) is refused, `swarf.export-too-fine`, saying what to set, while the document itself opens and shows its
+  model (`ExportSettings.Unreadable` reads it; the inspector's tolerance says it wants changing, `Unmet`); as it takes minutes and millions of triangles
   for nothing a printer shows (0.0001 mm took 172 s and a million triangles on a 20 mm ball). No estimate is made
   before meshing: the floor and the ten-million limit bound it, and a long export can be cancelled. The view's mesh is its own (Kerf's default, cached per shape):
   the export's setting never changes what is drawn, nor the other way about.
@@ -2586,8 +2588,11 @@ the choices are there for those who want them.
   millimetres, layer `outline`) holds ellipses and splines exactly; SVG (millimetres, a view box that fits, hairline
   strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
   **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
-  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. Construction geometry and a
-  sketch's points are left out, each said; a face that isn't flat is refused (`swarf.export-face-not-flat`).
+  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. A sketch's ellipses and
+  splines (draft 20) come through it: an ELLIPSE and a SPLINE in DXF, read back with the ellipse's area π·a·b; points
+  within the tolerance in SVG, said, with length and area within the tolerance of the sketch's own (the two kept forms).
+  Construction geometry, the helper lines the Ellipse and Spline tools add (`ID_major_axis`, `ID_minor_axis`,
+  `ID_closing`) among it, and a sketch's points are left out, each kind said once; a face that isn't flat is refused (`swarf.export-face-not-flat`).
 - **Open in slicer** (desktop only; absent from the browser's palette, where nothing can be started) exports a 3MF and
   opens it in the maker's slicer: PrusaSlicer, OrcaSlicer, Bambu Studio or UltiMaker Cura, found where each installs on
   macOS, Windows and Linux (Flatpak's too), or the system's program for 3MF. The maker's choice is a preference
@@ -2603,14 +2608,19 @@ the choices are there for those who want them.
   at most 80 characters), **written over** each time, so a slicer that has it open can load it again; a link left in
   the folder is passed over, never written through; where a file can't be written over, the next free name is taken,
   said. Every file Swarf exports, there or anywhere (the app's on a disk, the command line's and the assistants'), is
-  written to a temporary name beside it and moved into its place (`WholeFiles`), so it appears whole or not at all, and
+  written to a temporary name beside it and moved into its place (`WholeFiles`). Where a name is passed over, the note
+  says why (a link there, a folder there, or the system refusing it), so it appears whole or not at all, and
   a failed or cancelled export leaves what was there. All starting is through one launcher (`ILauncher`), faked in every
   test: nothing real is ever started by a test. A slicer that can't be started is said in Swarf's words, with where the
   file is (`swarf.slicer-not-started`). Cura's version folders are compared as versions (5.10 after 5.9); on Linux a
   snap's command and an AppImage in `~/Applications` are found too.
 - **What the assistants' and the command line's export may write** (the review): the path must end with the format's
-  extension (`swarf.export-wrong-extension`), and a file already there is written over only if it is a file of that
-  format, by how it begins (`swarf.export-would-overwrite`), as `new_graph` writes over nothing. The reply names every
+  extension (`swarf.export-wrong-extension`), and a file already there is written over only if Swarf wrote it, by the
+  mark every file of Swarf's carries (`ShapeExport.Mark`, "Written by Swarf": a 3MF's `Application` metadata, a binary
+  STL's header, a comment at the start of a STEP, an SVG and a DXF), and only if it isn't read-only
+  (`swarf.export-would-overwrite`), as `new_graph` writes over nothing. So a slicer's own project 3MF, any file from
+  elsewhere, and an ASCII STL (which Swarf never writes) are never written over by them; the app's own dialog may, as
+  the maker chose the file there. The reply names every
   body written, and, on the graph open in Swarf, says that the bodies the maker has hidden are written too. Every
   refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
   format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),

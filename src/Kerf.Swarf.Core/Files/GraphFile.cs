@@ -973,9 +973,9 @@ public static partial class GraphFile
         {
             var here = $"settings, export, \"{name}\"";
             var value = Argument(Property(export, name, "settings, export", JsonValueKind.Object), here);
-            return value is Literal literal && ExportSettings.Problem(name, literal) is null
+            return value is Literal literal && ExportSettings.Unreadable(name, literal) is null
                 ? literal
-                : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Problem(name, l) : "it is a number written in, with its unit")}.");
+                : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Unreadable(name, l) : "it is a number written in, with its unit")}.");
         }
 
         return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")) };

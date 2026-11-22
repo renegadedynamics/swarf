@@ -242,4 +242,64 @@ public sealed class OutlineExportTests
         Assert.Equal("40.0254mm", svg.Width);
         Assert.Equal(800, Assert.Single(svg.Areas), 6);
     }
+
+    /// <summary>A DXF's ELLIPSE entities' areas, π·a·b, from the major axis's end (11, 21) and the ratio of the axes (40).</summary>
+    private static List<double> EllipseAreas(byte[] data)
+    {
+        var lines = System.Text.Encoding.UTF8.GetString(data).Split('\n').Select(l => l.Trim()).ToList();
+        var areas = new List<double>();
+        for (var i = 0; i + 1 < lines.Count; i += 2)
+        {
+            if (lines[i] != "0" || lines[i + 1] != "ELLIPSE")
+            {
+                continue;
+            }
+
+            var fields = new Dictionary<string, double>();
+            for (var j = i + 2; j + 1 < lines.Count && lines[j] != "0"; j += 2)
+            {
+                if (double.TryParse(lines[j + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+                {
+                    fields.TryAdd(lines[j], v);
+                }
+            }
+
+            var major = Math.Sqrt(fields["11"] * fields["11"] + fields["21"] * fields["21"]);
+            areas.Add(Math.PI * major * major * fields["40"]);
+        }
+
+        return areas;
+    }
+
+    [Theory]
+    [InlineData("sketch-with-an-ellipse-extruded", "ELLIPSE", "ellipse")]
+    [InlineData("sketch-with-a-spline-extruded", "SPLINE", "spline")]
+    public async Task A_sketchs_ellipse_and_spline_are_exact_in_DXF_and_points_within_the_tolerance_in_SVG(string name, string entity, string kind)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "files", "4", "forms", name + ".swarf");
+        var graph = Files.GraphFile.Read(await File.ReadAllBytesAsync(path, Token));
+        var results = await new Evaluation.Evaluator().Evaluate(graph, Token);
+        var sketch = Assert.IsType<SketchValue>(results[graph.Nodes[0].Id]);
+        var settings = graph.Settings.Export;
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", settings);
+        var edge = Assert.Single(sketch.Sketch.Edges());
+
+        // DXF: the curve as one entity of its own kind, never as lines.
+        var dxf = ReadDxfFile(Outlines.Dxf(outline, settings, Token).Data);
+        Assert.Equal([entity], dxf.Kinds);
+        if (entity == "ELLIPSE")
+        {
+            Assert.Equal(Math.PI * 20 * 5, Assert.Single(EllipseAreas(Outlines.Dxf(outline, settings, Token).Data)), 6); // π·a·b, a 20, b 5
+            Assert.Equal(Math.PI * 20 * 5, sketch.Sketch.Area, 6);
+        }
+
+        // SVG: points along it, none further off than the tolerance, so its length and area fall short by no more, said.
+        var svg = ReadSvgFile(Outlines.Svg(outline));
+        Assert.InRange(svg.Length, edge.Length - settings.Millimetres * edge.Length / 2, edge.Length + 1e-9);
+        Assert.InRange(Assert.Single(svg.Areas), sketch.Sketch.Area - settings.Millimetres * edge.Length, sketch.Sketch.Area + settings.Millimetres * edge.Length);
+        var note = Assert.Single(outline.Notes);
+        Assert.Equal("swarf.curve-approximated", note.Code);
+        Assert.Contains($"1 {kind}", note.Message);
+        Assert.Empty(Outlines.Write(outline, graph.Nodes[0].Id, ShapeFormat.Dxf, settings, Token).Warnings); // exact in DXF: nothing to say
+    }
 }

@@ -110,8 +110,11 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
     /// </summary>
     public const double Finest = 0.001;
 
-    /// <summary>Why a tolerance or an angle can't be one, or null. The tolerance is a length from <see cref="Finest"/> to
-    /// 10 mm; the angle more than 0° and at most 90°: anything else is no mesh a maker could want.</summary>
+    /// <summary>
+    /// Why a tolerance or an angle can't be one a document is given, or null. The tolerance is a length from
+    /// <see cref="Finest"/> to 10 mm; the angle more than 0° and at most 90°: anything else is no mesh a maker could want.
+    /// For what an edit sets; a file is read by <see cref="Unreadable"/>, which holds less.
+    /// </summary>
     public static string? Problem(string what, Graphs.Literal value) => (what, value.Value) switch
     {
         ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) => t is >= Finest and <= 10 && double.IsFinite(t) ? null
@@ -122,6 +125,24 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
         ("angle", _) => "the angle is an angle, in degrees",
         _ => $"there is no export setting \"{what}\"",
     };
+
+    /// <summary>
+    /// Why a file's tolerance or angle can't be read at all, or null: only what is no length or angle, or no size. A
+    /// document is never refused for a tolerance finer than <see cref="Finest"/>, which an earlier draft could hold:
+    /// it opens, its export refuses (<c>swarf.export-too-fine</c>), and its settings say it wants changing
+    /// (<see cref="Unmet"/>).
+    /// </summary>
+    public static string? Unreadable(string what, Graphs.Literal value) => (what, value.Value) switch
+    {
+        ("tolerance", NumberValue { Dimension: Dimension.Length, Number: var t }) when t is > 0 and < Finest && double.IsFinite(t) => null,
+        _ => Problem(what, value),
+    };
+
+    /// <summary>What a document's export settings want changing before it can export, or null: a tolerance finer than
+    /// <see cref="Finest"/>, read from an earlier file.</summary>
+    public string? Unmet => Millimetres < Finest
+        ? $"The export tolerance is {NumberValue.Format(Millimetres)} mm, finer than Swarf meshes to: exports are refused until it is 0.001 mm or more (0.01 mm is finer than any printer shows)."
+        : null;
 
     public bool Equals(ExportSettings? other) =>
         other is not null && Operations.Literals.Same(Tolerance, other.Tolerance) && Operations.Literals.Same(Angle, other.Angle);
