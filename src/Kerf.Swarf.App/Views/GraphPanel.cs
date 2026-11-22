@@ -696,6 +696,21 @@ public sealed partial class GraphPanel : UserControl
             }
         };
 
+        // A right-click (Ctrl+click on a Mac) asks for the node's menu: on a row not selected it selects that row alone
+        // first, as Explorer and Finder do; on one of several selected it keeps them all, for the menu to act on (C15).
+        MenuClicks.Attach(border, () =>
+        {
+            if (!_store.State.Selection.Contains(node.Id))
+            {
+                _store.Dispatch(st => st.Graph.Find(node.Id) is null ? st : Commands.Select(st, node.Id));
+            }
+
+            if (_store.State.Graph.Find(node.Id) is not null)
+            {
+                MenuAsked?.Invoke(node.Id);
+            }
+        });
+
         // The list's item assistive technology holds: a thin shell round the drawn row, kept from build to build by the
         // node's id, so the row a screen reader is on, and its peer, survive an edit. It draws nothing and handles nothing:
         // all it holds is the item's identity, words, selection and fold, and what it does when assistive technology
@@ -736,6 +751,12 @@ public sealed partial class GraphPanel : UserControl
 
         return (shell, border);
     }
+
+    /// <summary>A node's row asked for its menu (a right-click, or Ctrl+click on a Mac), the row selected first.</summary>
+    public Action<NodeId>? MenuAsked { get; set; }
+
+    /// <summary>A node's row as assistive technology holds it, kept from build to build: where its menu opens.</summary>
+    public Control? RowOf(NodeId id) => _rows.TryGetValue(id, out var row) && row.Parent is not null ? row : null;
 
     // Whether a double-click on a node's row (not its name) enters sketch mode: a Sketch's row, or one of its own nodes',
     // where that sketch isn't the one being drawn in already (there, the click selects, as any does).

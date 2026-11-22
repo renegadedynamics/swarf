@@ -1,0 +1,399 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
+using Avalonia.Layout;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+
+namespace Kerf.Swarf.App;
+
+/// <summary>What a menu asked for in the view is about.</summary>
+public enum ViewMenuKind
+{
+    /// <summary>The view itself: empty space, or anything while choosing or with several shapes shown.</summary>
+    View,
+
+    /// <summary>The faces or edges picked.</summary>
+    Picks,
+
+    /// <summary>A vertex picked.</summary>
+    Vertex,
+
+    /// <summary>What's selected in sketch mode.</summary>
+    Sketch,
+}
+
+/// <summary>A menu asked for in the view: what it is about, and where in the view (in its own coordinates).</summary>
+public sealed record ViewMenu(ViewMenuKind Kind, Point At, ElementRef? On);
+
+/// <summary>
+/// One entry of a menu (C15, proposed): a command of the palette's, or an action after a pick, by its words, its key as
+/// the palette shows it, why it can't be done now, and how it is run: the same command, never a second one.
+/// </summary>
+public sealed record MenuEntry(string Title, string? Keys, string? Unavailable, Action<Action<string>> Invoke, IReadOnlyList<MenuEntry>? Children = null)
+{
+    /// <summary>A line between groups.</summary>
+    public static MenuEntry Separator { get; } = new("-", null, null, _ => { });
+
+    public bool IsSeparator => ReferenceEquals(this, Separator);
+
+    /// <summary>A palette command as an entry: its title, its key, its reason, and its own run.</summary>
+    public static MenuEntry Of(PaletteItem item) => new(item.Title, item.Shortcut is { } keys ? Ui.Keys(keys) : null, item.Unavailable, item.Invoke);
+
+    /// <summary>An action after a pick as an entry, with the key of the palette command that does the same, if any.</summary>
+    public static MenuEntry Of(PickAction action, string? keys = null) => new(action.Label, keys, action.Unavailable, action.Invoke);
+}
+
+public sealed partial class MainView
+{
+    // ----- Menus where a maker points (C15, proposed): every entry one of the palette's commands or the pick's actions
+
+    /// <summary>The node's menu, by the palette's keys: what can be done to the selected node (or nodes), in groups.</summary>
+    internal static readonly string[][] NodeMenu =
+    [
+        ["Name the node", "Draw the selected sketch in the view"],
+        ["Duplicate the node", "Suppress the node", "Unsuppress the node"],
+        ["Copy the node", "Cut the node", "Paste"],
+        ["Show the problem on the model", "Open the guide"],
+        ["Delete the node"],
+    ];
+
+    /// <summary>The node menu's Move entry: each way the keys move a node.</summary>
+    internal static readonly string[] MoveMenu =
+    [
+        "Move the node up", "Move the node down", "Move the node into the block above", "Move the node out of its block",
+        "Move the node alone up", "Move the node alone down", "Move the node alone into the block above", "Move the node alone out of its block",
+        "Splice the node up", "Splice the node down", "Splice the node into the block above", "Splice the node out of its block",
+    ];
+
+    /// <summary>The view's own menu, over empty space.</summary>
+    internal static readonly string[][] ViewOwnMenu =
+    [
+        ["Fit the model in the view", "Previous view", "Next view"],
+        ["Orthographic or perspective", "Hidden edges dashed, or not", "The rest of the model, shown or hidden", "Show all faces and shapes"],
+        ["Section across X", "Section across Y", "Section across Z", "Section box", "No section"],
+    ];
+
+    /// <summary>What follows the pick's actions in its menu.</summary>
+    internal static readonly string[] PicksMenu = ["Pin the measurement", "Section box round the picks", "Isolate the picked faces"];
+
+    /// <summary>The menu open now, if any (for tests).</summary>
+    internal ContextMenu? OpenMenu { get; private set; }
+
+    /// <summary>The entries the menu shows for one context, each the palette's own command. A name the palette hasn't
+    /// got now is a fault in Swarf, said, never an entry left out quietly.</summary>
+    private static MenuEntry Named(IReadOnlyList<PaletteItem> palette, string key) =>
+        palette.FirstOrDefault(i => i.Key == key) is { } item ? MenuEntry.Of(item)
+            : throw new InvalidOperationException($"The menu names \"{key}\", which the palette hasn't got.");
+
+    private static List<MenuEntry> Groups(IReadOnlyList<PaletteItem> palette, IEnumerable<IEnumerable<string>> groups)
+    {
+        var entries = new List<MenuEntry>();
+        foreach (var group in groups.Select(g => g.ToList()).Where(g => g.Count > 0))
+        {
+            if (entries.Count > 0)
+            {
+                entries.Add(MenuEntry.Separator);
+            }
+
+            entries.AddRange(group.Select(k => Named(palette, k)));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The menu of the selected node's row, or of several selected (C15's table says what each does with
+    /// several): only Draw for a sketch (or a node in one), and whichever of Suppress and Unsuppress applies.</summary>
+    internal IReadOnlyList<MenuEntry> NodeMenuEntries()
+    {
+        var s = Store.State;
+        var palette = PaletteItems();
+        var sketch = SketchCommands.SketchFor(s) is not null;
+        var suppressed = s.SelectedInOrder.Count > 0 && s.SelectedInOrder.All(id => s.Graph.Find(id)?.Node.Suppressed == true);
+        var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) &&
+                                                       (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed))).ToList();
+        var entries = Groups(palette, groups);
+        // Move, with every way the keys move it, after the clipboard's group.
+        var at = entries.FindIndex(e => e.Title == "Paste") + 1;
+        entries.InsertRange(at, [MenuEntry.Separator, new MenuEntry("Move", null, s.Selected is null ? "Select a node first." : null, _ => { },
+            [.. MoveMenu.Select(k => Named(palette, k))])]);
+        return entries;
+    }
+
+    /// <summary>The menu asked for in the view: of the picks (their actions, from the one place they're declared, then the
+    /// view's own for picks), of a vertex, of what's selected in sketch mode, or the view's own.</summary>
+    internal IReadOnlyList<MenuEntry> ViewMenuEntries(ViewMenuKind kind)
+    {
+        var s = Store.State;
+        var palette = PaletteItems();
+        string? KeyOf(string key) => palette.FirstOrDefault(i => i.Key == key)?.Shortcut is { } k ? Ui.Keys(k) : null;
+        switch (kind)
+        {
+            case ViewMenuKind.Picks when PicksPanel.Read(s).Picks is { } picks:
+            {
+                // Sketch here and Hole here are what Sketch and Hole do with one flat face picked: their keys, shown.
+                var actions = PickActions.For(Store, picks, () => PicksPanel.Simplest(Store, picks), Model.ClickedAt(picks), HoleMade)
+                    .Select(a => MenuEntry.Of(a, a.Id switch { "sketch" => KeyOf(Core.Operations.Flow.Sketch), "hole" => KeyOf("op.hole"), _ => null })).ToList();
+                return [.. actions, MenuEntry.Separator, .. PicksMenu.Where(k => k != "Isolate the picked faces" || picks.Of == Core.Selection.Selects.Faces).Select(k => Named(palette, k))];
+            }
+
+            case ViewMenuKind.Picks or ViewMenuKind.Vertex:
+                // Picks no selector can take (vertices, or edges and faces together): what can still be done, and Hole here
+                // saying what to pick.
+                return
+                [
+                    MenuEntry.Of(PickActions.HoleNotHere(PicksPanel.Read(s).Problem is { } problem && kind == ViewMenuKind.Picks ? problem : PickActions.HoleNeedsAFace), KeyOf("op.hole")),
+                    MenuEntry.Separator,
+                    Named(palette, "Pin the measurement"),
+                    MenuEntry.Of(PickActions.Clear(Store)),
+                ];
+            case ViewMenuKind.Sketch:
+                return SketchMenuEntries(palette);
+            default:
+                return Groups(palette, ViewOwnMenu);
+        }
+    }
+
+    // In sketch mode: what fits what's selected, as the toolbar beside it offers it (the palette's constraint commands, and
+    // the toolbar's own construction), then changing a dimension's value and deleting, the palette's.
+    private List<MenuEntry> SketchMenuEntries(IReadOnlyList<PaletteItem> palette)
+    {
+        var s = Store.State;
+        var entries = new List<MenuEntry>();
+        foreach (var (id, label) in SketchCommands.Offers(s))
+        {
+            if (SketchCommands.Relations.FirstOrDefault(r => r.Id == id) is { } relation)
+            {
+                entries.Add(Named(palette, $"{(relation.IsDimension ? "Dimension" : "Constrain")}: {relation.Name}"));
+            }
+            else if (id == "construction")
+            {
+                var offer = id;
+                entries.Add(new MenuEntry(label, null, null, _ => Store.Dispatch(st => SketchCommands.Apply(st, Store.Registry, offer))));
+            }
+        }
+
+        if (entries.Count > 0)
+        {
+            entries.Add(MenuEntry.Separator);
+        }
+
+        entries.Add(Named(palette, "Change the dimension's value"));
+        entries.Add(Named(palette, "Delete what's selected in the sketch"));
+        return entries;
+    }
+
+    /// <summary>The menu of a body in the bodies list: its eye's own command, and showing every body again.</summary>
+    internal IReadOnlyList<MenuEntry> BodyMenuEntries(Body body)
+    {
+        var shown = body.Hidden;
+        return
+        [
+            new MenuEntry(shown ? $"Show {body.Name}" : $"Hide {body.Name}", null, null, _ => Store.Dispatch(st => State.Bodies.Show(st, body, shown))),
+            MenuEntry.Separator,
+            Named(PaletteItems(), "Show all faces and shapes"),
+        ];
+    }
+
+    /// <summary>The menu of a problem's row: showing it on the model, then the menu of its node (chosen as the row's
+    /// press chooses it).</summary>
+    internal IReadOnlyList<MenuEntry> ProblemMenuEntries() => [.. NodeMenuEntries()];
+
+    /// <summary>
+    /// Opens a menu of <paramref name="entries"/> on <paramref name="target"/>, at <paramref name="at"/> in it (else below
+    /// it), named <paramref name="name"/> for assistive technology. A real menu: its items named in the palette's words,
+    /// each with its key as its accelerator key, one that can't be done now disabled with why as its help; opened and
+    /// closed by the platform's own menu, which assistive technology hears, and the focus put back where it was when it
+    /// closes. It is view state: whatever changes what it was about (the graph, the selection, the picks, sketch mode's
+    /// selection, choosing) closes it, so it never acts on something gone or other than it showed. In the browser, where
+    /// the view's canvas would cover a menu drawn over it (C17), its entries are offered in the palette instead.
+    /// </summary>
+    internal void ShowMenu(string name, IReadOnlyList<MenuEntry> entries, Control target, Point? at = null)
+    {
+        OpenMenu?.Close();
+        if (MenusInPalette)
+        {
+            _palette.Choose([.. Flattened(entries).Select(e => new PaletteItem(e.Title, "Menu", Icons.ChevronRight, () => e.Invoke(Say), e.Keys) { Unavailable = e.Unavailable })], name);
+            return;
+        }
+
+        var before = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        var menu = new ContextMenu
+        {
+            Name = "Menu", ItemsSource = Items(entries),
+            Placement = at is null ? PlacementMode.Bottom : PlacementMode.AnchorAndGravity,
+            PlacementRect = at is { } p ? new Rect(p, new Size(1, 1)) : null,
+            PlacementAnchor = PopupAnchor.TopLeft, PlacementGravity = PopupGravity.BottomRight,
+        };
+        AutomationProperties.SetName(menu, name);
+        void Changed(AppState before0, AppState after)
+        {
+            if (!ReferenceEquals(before0.Graph, after.Graph) || before0.Selection != after.Selection || !ReferenceEquals(before0.Picked, after.Picked) ||
+                (before0.Choosing is null) != (after.Choosing is null) || !SameSelected(before0, after))
+            {
+                menu.Close();
+            }
+        }
+
+        Store.Changed += Changed;
+        menu.Closed += (_, _) =>
+        {
+            Store.Changed -= Changed;
+            if (ReferenceEquals(OpenMenu, menu))
+            {
+                OpenMenu = null;
+            }
+
+            // The focus back where it was, if the menu took it and it's still there to go back to.
+            if (before is Visual { } visual && TopLevel.GetTopLevel(visual) is not null && before.Focusable &&
+                !ReferenceEquals(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement(), before))
+            {
+                before.Focus();
+            }
+        };
+        OpenMenu = menu;
+        menu.Open(target);
+    }
+
+    // Sketch mode's selection compared by what it holds (a list rebuilt with the same entries is the same selection).
+    private static bool SameSelected(AppState a, AppState b) =>
+        (a.Sketching?.Selected ?? []).SequenceEqual(b.Sketching?.Selected ?? []);
+
+    /// <summary>Whether menus are offered in the palette rather than drawn as menus: the browser, whose view's canvas
+    /// covers anything drawn over it (tests set it, to see both).</summary>
+    internal bool MenusInPalette { get; set; } = OperatingSystem.IsBrowser();
+
+    private static IEnumerable<MenuEntry> Flattened(IEnumerable<MenuEntry> entries) =>
+        entries.Where(e => !e.IsSeparator).SelectMany(e => e.Children is { } children ? Flattened(children) : [e]);
+
+    private List<object> Items(IEnumerable<MenuEntry> entries)
+    {
+        var items = new List<object>();
+        foreach (var entry in entries)
+        {
+            if (entry.IsSeparator)
+            {
+                items.Add(new Separator());
+                continue;
+            }
+
+            // The title, with the key at the right in the palette's words, as the palette shows it.
+            var header = new DockPanel { LastChildFill = true };
+            if (entry.Keys is { } keys)
+            {
+                var shown = Ui.Text(keys, Tokens.TextSmall, Tokens.Muted);
+                shown.Margin = new Thickness(Tokens.SpaceL, 0, 0, 0);
+                shown.Name = "MenuKeys";
+                DockPanel.SetDock(shown, Dock.Right);
+                header.Children.Add(shown);
+            }
+
+            header.Children.Add(Ui.Text(entry.Title));
+            var item = new MenuItem { Header = header, Name = $"Menu.{entry.Title}", IsEnabled = entry.Unavailable is null };
+            AutomationProperties.SetName(item, entry.Title);
+            if (entry.Keys is { } accelerator)
+            {
+                AutomationProperties.SetAcceleratorKey(item, accelerator);
+            }
+
+            if (entry.Unavailable is { } why)
+            {
+                // Never left out where a maker would look for it: shown, disabled, and saying why, to the pointer and aloud.
+                AutomationProperties.SetHelpText(item, why);
+                ToolTip.SetTip(item, why);
+                ToolTip.SetShowOnDisabled(item, true);
+            }
+
+            if (entry.Children is { } children)
+            {
+                item.ItemsSource = Items(children);
+            }
+            else
+            {
+                var run = entry;
+                item.Click += (_, _) =>
+                {
+                    OpenMenu?.Close();
+                    Ui.Run(() => run.Invoke(Say));
+                };
+            }
+
+            items.Add(item);
+        }
+
+        return items;
+    }
+
+    // Why a command chosen can't be done now: said in the banner, as a note.
+    private void Say(string why) => ShowMessage(why, error: false, warning: true);
+
+    /// <summary>Opens the menu of the thing the keyboard's focus is on (the Menu key, Shift+F10): the graph's (the
+    /// selected node's row), the view's (the picks, or the view's own), a problem's row, a body's eye. False where the
+    /// focus is on nothing of these, and the key is left alone.</summary>
+    private bool MenuForFocus()
+    {
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (focused is Visual v && Model.IsViewer(v))
+        {
+            var kind = Store.State.Sketching is not null ? ViewMenuKind.Sketch : PicksPanel.Read(Store.State).Picks is not null ? ViewMenuKind.Picks
+                : Store.State.Picked.Count > 0 ? ViewMenuKind.Vertex : ViewMenuKind.View;
+            ShowViewMenu(new ViewMenu(kind, new Point(Model.Bounds.Width / 2, Model.Bounds.Height / 2), null));
+            return true;
+        }
+
+        if (focused is Control { Tag: NodeId } row && Ui.InViewOnly(row) is false && row.Name?.StartsWith("Problem.", StringComparison.Ordinal) == true)
+        {
+            ShowMenu("Menu for the problem's node", ProblemMenuEntries(), row);
+            return true;
+        }
+
+        if (focused is Button { Name: { } body } eye && body.StartsWith("Body.", StringComparison.Ordinal) && Model.BodyOf(eye) is { } b)
+        {
+            ShowMenu($"Menu for {b.Name}", BodyMenuEntries(b), eye);
+            return true;
+        }
+
+        if (focused is null or TopLevel || ReferenceEquals(focused, _graph))
+        {
+            if (Store.State.Selected is not { } id)
+            {
+                return false;
+            }
+
+            ShowMenu(MenuName(), NodeMenuEntries(), _graph.RowOf(id) ?? (Control)_graph);
+            return true;
+        }
+
+        return false;
+    }
+
+    // The node menu's name: for which node, or how many.
+    private string MenuName() => Store.State.Selection.Several
+        ? $"Menu for the {Store.State.Selection.Count} nodes selected"
+        : Store.State.Selected is { } id ? $"Menu for {Telling.Name(Store.State.Graph, id)}" : "Menu";
+
+    // The view's menu, where it was asked for.
+    private void ShowViewMenu(ViewMenu menu)
+    {
+        var name = menu.Kind switch
+        {
+            ViewMenuKind.Picks => "Menu for what's picked",
+            ViewMenuKind.Vertex => "Menu for the vertex picked",
+            ViewMenuKind.Sketch => "Menu for what's selected in the sketch",
+            _ => "Menu for the view",
+        };
+        ShowMenu(name, ViewMenuEntries(menu.Kind), Model, menu.At);
+    }
+
+    // Hole here made a hole: say what it is held to, and open its size, where the maker chooses it next.
+    private void HoleMade(HoleSpot spot)
+    {
+        ShowMessage($"A hole {spot.Where}. {spot.Follows}", error: false);
+        _inspector.OpenChoice("size");
+    }
+}

@@ -13,8 +13,25 @@ namespace Kerf.Swarf.App.Views;
 /// before adding it. The id is an operation's; a command, which has none, is known by its title.</summary>
 public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null)
 {
-    /// <summary>What the synonyms, the absences and the recently used know the item by: its operation's id, or its title.</summary>
+    /// <summary>What the synonyms, the absences, the recently used and the maker's keys know the item by: its operation's
+    /// id, or its title.</summary>
     public string Key => Id ?? Title;
+
+    /// <summary>Why it can't be done now, in the maker's words, or null where it can: worked out with the item, from the
+    /// state it was made for, so the palette, every menu and a key say the same reason (the command's one shape).</summary>
+    public string? Unavailable { get; init; }
+
+    /// <summary>Does it, or says why it can't (<see cref="Unavailable"/>): how every way in runs a command.</summary>
+    public void Invoke(Action<string> say)
+    {
+        if (Unavailable is { } why)
+        {
+            say(why);
+            return;
+        }
+
+        Run();
+    }
 }
 
 /// <summary>
@@ -252,6 +269,12 @@ public sealed class Palette : UserControl
             text.Children.Add(why);
         }
 
+        if (item.Unavailable is not null)
+        {
+            // Never left out where a maker would look for it: shown, quieter, and its reason under the list when highlighted.
+            text.Opacity = 0.6;
+        }
+
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         if (item.Shortcut is not null)
@@ -296,7 +319,7 @@ public sealed class Palette : UserControl
     {
         // The focus stays in the search box as the arrows move through the results, so the result they come to is said
         // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
-        var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
+        var description = _index < _shown.Count ? Described(_shown[_index].Item) : null;
         if (announce && _results.IsVisible)
         {
             Announcer.Say(this, _shown.Count == 0 ? _note.Text ?? "Nothing matches"
@@ -319,6 +342,10 @@ public sealed class Palette : UserControl
             }
         }
     }
+
+    // What shows under the list for an item: why it can't be done now, first, then what it does.
+    private static string? Described(PaletteItem item) =>
+        item.Unavailable is { } why ? (item.Description is { } d ? $"Not now: {why} {d}" : $"Not now: {why}") : item.Description;
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
@@ -356,10 +383,15 @@ public sealed class Palette : UserControl
         }
 
         _results.IsVisible = false;
-        Ui.Run(item.Run); // under the app's last line of defence: a fault in a command is said, and the palette closes
+        // Under the app's last line of defence: a fault in a command is said, and the palette closes. One that can't be
+        // done now says why, as it would from a menu or a key.
+        Ui.Run(() => item.Invoke(Say));
         Close();
         Done?.Invoke();
     }
+
+    /// <summary>Says why a command chosen can't be done now (the main view's banner); nothing by default.</summary>
+    public Action<string> Say { get; set; } = _ => { };
 
     /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the graph.</summary>
     public event Action? Done;

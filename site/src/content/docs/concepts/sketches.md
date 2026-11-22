@@ -58,7 +58,7 @@ enclose, crossing or dividing each other, largest first. Curves that enclose not
 
 Every sketch is drawn on a **Plane**: XY unless you choose another, XZ or YZ, a plane moved along its normal
 (`XY + 5 mm`), a work plane, or a flat face of a solid. Pick one flat face of a solid and add a **Sketch** (or choose
-**Sketch on it** beside the pick, offered for one flat face), and the sketch is drawn on that face from the start. On a face, the sketch's origin is
+**Sketch here** beside the pick, offered for one flat face), and the sketch is drawn on that face from the start. On a face, the sketch's origin is
 the model's origin dropped onto the face, and it stands upright on a side face; see
 [planes and axes](/swarf/concepts/planes-and-axes/) for the rule. Extrude a sketch on a face and Swarf joins the result
 to that solid, or cuts it in if you choose Cut (see

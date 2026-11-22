@@ -425,6 +425,7 @@ public sealed partial class ModelView : UserControl
                 return;
             }
 
+            Clicked(pick);
             _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
         };
         Session.BoxPicked += (box, _) =>
@@ -563,11 +564,13 @@ public sealed partial class ModelView : UserControl
                 return;
             }
 
-            if (_store.State.Choosing is null && PicksPanel.Read(_store.State).Picks is { } picks)
+            // The toolbar's buttons are the pick's actions (PickActions), each run as the panel and the menu run it.
+            if (_store.State.Choosing is null && _toolbarActions.FirstOrDefault(a => a.Id == id) is { } action)
             {
-                PicksPanel.Act(_store, picks, id);
+                Ui.Run(() => action.Invoke(say => Said?.Invoke(say)));
             }
         };
+        Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
         store.Changed += (_, _) => Update();
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -1739,6 +1742,85 @@ public sealed partial class ModelView : UserControl
         Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(World(n.At), n.Text, hover))];
     }
 
+    // The pick's actions the toolbar shows now, by their ids.
+    private IReadOnlyList<PickAction> _toolbarActions = [];
+
+    /// <summary>Says why something asked of the view can't be done now (the main view's banner).</summary>
+    public event Action<string>? Said;
+
+    /// <summary>Told where Hole here put a hole (the main view says what it is held to, and opens its size).</summary>
+    public Action<HoleSpot>? HoleMade { get; set; }
+
+    // The last click on a face, where on it, and how far a hole may snap from there: Hole here's point (C15, proposed).
+    private (ElementRef Face, System.Numerics.Vector3 At, double Reach)? _clicked;
+
+    private void Clicked(PickResult pick)
+    {
+        if (pick.Top is { Element.Kind: ElementKind.Face } top)
+        {
+            var at = top.Point - Session.Scene.OffsetOf(top.Element.Item); // as drawn: an exploded view moves it
+            _clicked = (top.Element, at, Session.WorldPerPixel(top.Point) * HoleSpot.SnapPixels);
+        }
+    }
+
+    /// <summary>Where on the one face picked the last click on it was, and how far a hole may snap from there; null where
+    /// the face was picked some other way (a box, an assistant).</summary>
+    public (System.Numerics.Vector3 At, double Reach)? ClickedAt(PicksPanel.Picks picks) =>
+        _clicked is { } c && picks.Of == Core.Selection.Selects.Faces && picks.Numbers is [var face] &&
+        c.Face == new ElementRef(picks.Source.Value, ElementKind.Face, face) ? (c.At, c.Reach) : null;
+
+    /// <summary>Whether a control is the view's own (the viewer's control, which takes the keyboard's focus).</summary>
+    public bool IsViewer(Visual v) => ReferenceEquals(v, _viewer) || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(v).Contains(_viewer);
+
+    /// <summary>The menu asked for in the view (a right-click, Ctrl+click on a Mac, or the menu key): told to the main
+    /// view, which builds it, with what it is for.</summary>
+    public event Action<ViewMenu>? MenuAsked;
+
+    // A right-click in the view: in sketch mode, on what's under it in the sketch (selected first, as a click would, if it
+    // isn't already); else on a face or an edge (picked alone first, unless it's picked already), a vertex, or nothing.
+    private void Menu(PickResult pick, double x, double y)
+    {
+        var s = _store.State;
+        var at = new Point(x / Session.Scale, y / Session.Scale);
+        if (s.Sketching is { } sketching)
+        {
+            if (Session.OnPlane(x, y) is { } point && SketchView.Of(s, sketching.Node) is { } view)
+            {
+                var local = Local(point);
+                var tolerance = Session.WorldPerPixel(point) * 8;
+                var hit = DimensionAt(point) ?? SketchCommands.PointAt(view, local, tolerance) ?? SketchCommands.EntityAt(view, local, tolerance);
+                if (hit is not null && !sketching.Selected.Contains(hit))
+                {
+                    _store.Dispatch(st => st.Sketching is { } m ? SketchCommands.Selecting(st, m, [hit]) : st);
+                }
+            }
+
+            MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.Sketch, at, null));
+            return;
+        }
+
+        // While choosing, or with several shapes shown (where a click selects a node, not a pick), and over nothing: the
+        // view's own menu.
+        if (s.Choosing is not null || _shown is { IsWhole: true } || pick.Top is not { } top)
+        {
+            MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.View, at, null));
+            return;
+        }
+
+        // A right-click on what's picked keeps the picks (several, to act on together); on anything else it picks that alone.
+        if (!s.Picked.Contains(top.Element))
+        {
+            Clicked(pick);
+            _store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef> { top.Element }));
+        }
+        else if (top.Element.Kind == ElementKind.Face)
+        {
+            Clicked(pick);
+        }
+
+        MenuAsked?.Invoke(new ViewMenu(top.Element.Kind == ElementKind.Vertex ? ViewMenuKind.Vertex : ViewMenuKind.Picks, at, top.Element));
+    }
+
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
     private void UpdateToolbar()
     {
@@ -1772,13 +1854,10 @@ public sealed partial class ModelView : UserControl
             bounds = bounds.Union(_item.BoundsOf(kind, n));
         }
 
-        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.Selects.Edges && picks.Part is Sketch
-            ? [new("selector", "Selector"), new("similar", "Similar")]
-            : picks.Of == Core.Selection.Selects.Edges
-            ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
-            : picks.Part is Sketch
-            ? [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")]
-            : [new("extrude", "Extrude"), new("shell", "Shell"), new("selector", "Selector"), new("similar", "Similar")];
+        // What the pick's actions offer on the toolbar (PickActions: the one place they're declared), each made with the
+        // simplest rule for the picks, found when pressed.
+        _toolbarActions = [.. PickActions.For(_store, picks, () => PicksPanel.Simplest(_store, picks), ClickedAt(picks), HoleMade).Where(a => a.Toolbar is not null)];
+        IReadOnlyList<ToolbarItem> items = [.. _toolbarActions.Select(a => new ToolbarItem(a.Id, a.Toolbar!))];
         // Beside the picks where they're drawn, which an exploded view moves.
         Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Moved(Session.Scene.OffsetOf(_item.Id)).Centre);
     }

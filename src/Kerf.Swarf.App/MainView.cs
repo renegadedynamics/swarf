@@ -71,6 +71,18 @@ public sealed partial class MainView : UserControl
         Model.Problems.Home = () => _graph.Focus();
         // The bar's Delete in sketch mode deletes as the key does, asking where something uses what goes.
         Model.SketchDelete = () => Ui.Observe(SketchDeleteAsync());
+        // Menus where a maker points (C15, proposed), every entry a command of the palette's or an action after a pick, and
+        // what can't be done now said, wherever it was chosen.
+        _palette.Say = Say;
+        _graph.MenuAsked = id => ShowMenu(MenuName(), NodeMenuEntries(), _graph.RowOf(id) ?? _graph);
+        Model.MenuAsked += ShowViewMenu;
+        Model.Problems.MenuAsked = row => ShowMenu("Menu for the problem's node", ProblemMenuEntries(), row);
+        Model.BodyMenuAsked += (body, eye) => ShowMenu($"Menu for {body.Name}", BodyMenuEntries(body), eye);
+        Model.Said += Say;
+        Model.HoleMade = HoleMade;
+        inspector.Picks.ClickedAt = Model.ClickedAt;
+        inspector.Picks.HoleMade = HoleMade;
+        inspector.Picks.Say = Say;
         Chat = Chats?.Invoke(this);
         // A file dropped on the window: a graph opened, or a STEP, STL, SVG or DXF imported (D19).
         TakeDrops();

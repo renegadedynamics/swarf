@@ -249,9 +249,18 @@ public sealed partial class ModelView
                 body.Hidden ? $"Show {body.Name}" : $"Hide {body.Name}");
             var shown = body.Hidden;
             button.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => State.Bodies.Show(st, body, shown)));
+            button.Tag = body;
+            // A right-click (Ctrl+click on a Mac) asks for the body's menu, never pressing the eye.
+            MenuClicks.Attach(button, () => BodyMenuAsked?.Invoke(body, button));
             _bodiesList.Children.Add(button);
         }
     }
+
+    /// <summary>A body's eye in the bodies list asked for its menu.</summary>
+    public event Action<Body, Control>? BodyMenuAsked;
+
+    /// <summary>The body an eye of the bodies list is for, if it is one.</summary>
+    public Body? BodyOf(Control eye) => eye.Tag as Body;
 
     /// <summary>What the status line says of the rest of the model and the bodies.</summary>
     private void ContextStatus(Shown shown, List<string> parts, List<string> details)

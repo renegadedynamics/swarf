@@ -135,6 +135,11 @@ public sealed partial class MainView
         }
 
         var selected = state.Selected;
+        // Why a command on the selected node can't be done now: nothing is selected. One shape for every way in (the
+        // palette, a menu, a key): the item says it, and each says the same.
+        string? None(string what) => selected is null ? $"Nothing is selected to {what}: select a node first." : null;
+        // A splice takes one node: with several selected, it says so, in the words the move itself would refuse with.
+        var splice = selected is null ? None("splice") : state.Selection.Several ? Unheld(state, MoveMode.Splice).Refused : null;
         items.AddRange(
         [
             new("Undo", "Edit", Icons.Undo2, () => Store.Dispatch(Commands.Undo), "Ctrl+Z"),
@@ -145,48 +150,57 @@ public sealed partial class MainView
             state.Sketching is null
                 ? new("Delete the node", "Edit", Icons.Trash2, () => Ui.Observe(DeleteAsync()), "Delete",
                     Description: "A node nothing uses goes at once. One that others use is asked about first: they are handed what it worked on, or their inputs are left missing. " +
-                                 "With several selected, all of them, in one step and one question.")
+                                 "With several selected, all of them, in one step and one question.") { Unavailable = None("delete") }
                 : new("Delete what's selected in the sketch", "Sketch", Icons.Trash2, () => Ui.Observe(SketchDeleteAsync()), "Delete",
                     Description: "What's selected in the sketch (a point takes its line or curve, with what holds it), or the sketch's Number selected in the graph. Where something else uses it, you're asked first."),
             new("Duplicate the node", "Edit", Icons.Layers2, () => { if (selected is not null) Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, s.SelectedInOrder)); },
                 "Ctrl+D",
                 Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node. With several selected, " +
-                             "copies of them all together below the last, what they use of each other used among the copies."),
+                             "copies of them all together below the last, what they use of each other used among the copies.") { Unavailable = None("duplicate") },
+            // Naming the selected node in its row (F2, Enter where the node's keys act, a double-click on the name).
+            new("Name the node", "Edit", Icons.Pencil, () => { if (Store.State.Selected is { } named) _graph.EditName(named); }, "F2",
+                Description: "Type a name for the selected node in its row: Enter keeps it, Esc puts it back. Other nodes use it by its id, so a rename changes nothing they use, and every path that names it is rewritten.")
+            {
+                Unavailable = None("name") ?? (state.Sketching is not null ? "In sketch mode a node is named in the graph after leaving the sketch: Finish first." : null),
+            },
             // Suppress (D2 of docs/format-4.md): Ctrl+E switches the node selected either way; each entry here does what it says.
             new("Suppress the node", "Edit", Icons.ToggleLeft, () => Suppress(true), Ui.Keys("Ctrl+E"),
                 Description: "Switches it off without deleting it: the model is worked out as if it were deleted, every value it has kept. What used it is handed what it worked on; what needs it and has nothing else is off with it. " +
-                             "With several selected, all of them; the key suppresses them all if any is on, and else switches them all back on."),
+                             "With several selected, all of them; the key suppresses them all if any is on, and else switches them all back on.") { Unavailable = None("suppress") },
             new("Unsuppress the node", "Edit", Icons.ToggleRight, () => Suppress(false), Ui.Keys("Ctrl+E"),
-                Description: "Switches it back on: the model is worked out with it again, as it was, and what was off with it comes back. With several selected, all of them."),
+                Description: "Switches it back on: the model is worked out with it again, as it was, and what was off with it comes back. With several selected, all of them.")
+            {
+                Unavailable = selected is null ? "Nothing is selected to switch back on: select a suppressed node first." : null,
+            },
             new("Move the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Run)), "Alt+Up",
                 Description: "With the whole run it is in, up past the nearest node they don't need, taking what they use along. What any node uses never changes. " +
-                             "With several selected side by side, all of them, each with its run."),
+                             "With several selected side by side, all of them, each with its run.") { Unavailable = None("move") },
             new("Move the node down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Run)), "Alt+Down",
-                Description: "With the whole run it is in, down past the nearest node that doesn't need them, pushing what uses them along. What any node uses never changes."),
+                Description: "With the whole run it is in, down past the nearest node that doesn't need them, pushing what uses them along. What any node uses never changes.") { Unavailable = None("move") },
             new("Splice the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Splice)), "Alt+Shift+Up",
                 Description: "The node alone, up one place, out of its run and chain and into the one there: what used it is handed what it worked on, it works on the node before its new place, and takes that node's place below. Asked first. " +
-                             "One node only: with several selected, select one first."),
+                             "One node only: with several selected, select one first.") { Unavailable = splice },
             new("Splice the node down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Splice)), "Alt+Shift+Down",
-                Description: "The node alone, down one place, out of its run and chain and into the one there, as splicing up does. Asked first."),
+                Description: "The node alone, down one place, out of its run and chain and into the one there, as splicing up does. Asked first.") { Unavailable = splice },
             new("Move the node alone up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Carry)), "Ctrl+Shift+Up",
                 Description: "Without its run, as it is: up past the nearest node it doesn't need, taking what it uses along. Nothing is re-linked, so its run may be left split; what any node uses never changes. " +
-                             "With several selected side by side, those, without their runs."),
+                             "With several selected side by side, those, without their runs.") { Unavailable = None("move") },
             new("Move the node alone down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Carry)), "Ctrl+Shift+Down",
-                Description: "Without its run, as it is: down past the nearest node that doesn't need it, pushing what uses it along. Nothing is re-linked; what any node uses never changes."),
+                Description: "Without its run, as it is: down past the nearest node that doesn't need it, pushing what uses it along. Nothing is re-linked; what any node uses never changes.") { Unavailable = None("move") },
             new("Move the node alone into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Carry)), "Ctrl+Shift+Right",
-                Description: "Without its run, as it is, into the last block of the node above it; references kept working."),
+                Description: "Without its run, as it is, into the last block of the node above it; references kept working.") { Unavailable = None("move") },
             new("Move the node alone out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Carry)), "Ctrl+Shift+Left",
-                Description: "Without its run, as it is, out to just after the node holding it; references kept working."),
+                Description: "Without its run, as it is, out to just after the node holding it; references kept working.") { Unavailable = None("move") },
             new("Ask again before surprises", "Edit", Icons.CircleHelp, AskAgain,
                 Description: "Turns back on every question you chose not to be asked again, such as before splicing, or before deleting a node others use."),
             new("Move the node into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Run)), "Alt+Right",
-                Description: "With its run, into the last block of the node above the run, at its end, with what it uses; references kept working (group.node, list[2])."),
+                Description: "With its run, into the last block of the node above the run, at its end, with what it uses; references kept working (group.node, list[2]).") { Unavailable = None("move") },
             new("Move the node out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Run)), "Alt+Left",
-                Description: "With its run, out to just after the node holding it, with what uses it there; references kept working."),
+                Description: "With its run, out to just after the node holding it, with what uses it there; references kept working.") { Unavailable = None("move") },
             new("Splice the node into the block above", "Edit", Icons.ArrowRight, () => Ui.Observe(MoveAcrossAsync(Moves.In, MoveMode.Splice)), "Alt+Shift+Right",
-                Description: "Into the block above, spliced: what used it is handed what it worked on, so nothing outside needs to reach in. Asked first."),
+                Description: "Into the block above, spliced: what used it is handed what it worked on, so nothing outside needs to reach in. Asked first.") { Unavailable = splice },
             new("Splice the node out of its block", "Edit", Icons.ArrowLeft, () => Ui.Observe(MoveAcrossAsync(Moves.Out, MoveMode.Splice)), "Alt+Shift+Left",
-                Description: "Out of its block, spliced into the chain after it. Asked first."),
+                Description: "Out of its block, spliced into the chain after it. Asked first.") { Unavailable = splice },
             .. ClipboardCommands(),
             new("New graph", "File", Icons.FilePlus, () => Ui.Observe(NewAsync()), "Ctrl+N"),
             new("Open…", "File", Icons.FolderOpen, () => Ui.Observe(OpenAsync()), "Ctrl+O"),
@@ -225,7 +239,10 @@ public sealed partial class MainView
                 {
                     Store.Dispatch(s => SketchCommands.Enter(s, node));
                 }
-            }),
+            })
+            {
+                Unavailable = SketchCommands.SketchFor(state) is null ? "Select a sketch, or a node in one, first: that's what is drawn in the view." : null,
+            },
             .. SketchToolCommands(),
             .. SketchConstraintCommands(),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.HolePlate(), "Hole plate example"))),
@@ -247,8 +264,8 @@ public sealed partial class MainView
                 Description: "Shows every node's blocks: an if's branches, a loop's nodes, a group's or a list's."),
             new("Collapse every node", "View", Icons.ChevronsDownUp, () => Store.Dispatch(Commands.CollapseAll),
                 Description: "Hides every node's blocks, as a graph opens. A collapsed node marks nodes inside that failed or are still being worked out."),
-            new("Expand the node", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right"),
-            new("Collapse the node", "View", Icons.ChevronRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, false)); }, "Left"),
+            new("Expand the node", "View", Icons.ChevronDown, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, true)); }, "Right") { Unavailable = None("expand") },
+            new("Collapse the node", "View", Icons.ChevronRight, () => { if (selected is { } id) Store.Dispatch(s => Commands.Expand(s, id, false)); }, "Left") { Unavailable = None("collapse") },
             new("Open the guide", "Help", Icons.BookOpen, () => Ui.Observe(HelpAsync()), "F1",
                 Description: "The user guide: tutorials, how-to guides, and a page for every operation (the selected node's, if a node is selected)."),
             new("Welcome", "Help", Icons.BookOpen, ShowWelcome, Description: "The welcome panel, with ways to begin."),
@@ -474,6 +491,9 @@ public sealed partial class MainView
             // Enter with one dimension selected opens its value to type over, where it's drawn.
             (Key.Enter, false, false, false) when sketching && Model.DimensionSelected => Model.EditSelectedDimension,
             (Key.K, true, _, _) => () => _palette.Show(),
+            // The menu of what the focus is on (C15, proposed): the Menu key, or Shift+F10, as on Windows and Linux.
+            (Key.Apps, false, false, false) => () => MenuForFocus(),
+            (Key.F10, false, true, false) => () => MenuForFocus(),
             (Key.Space, false, false, false) => () => _palette.Show(),
             (Key.F1, _, _, _) => () => Ui.Observe(HelpAsync()),
             // The next and the previous problem, as F8 and Shift+F8 step through problems in VS Code and Visual Studio; and

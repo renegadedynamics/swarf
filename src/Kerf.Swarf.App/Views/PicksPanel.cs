@@ -172,86 +172,37 @@ public sealed class PicksPanel : UserControl
             choices.Children.Add(radio);
         }
 
-        var registry = _store.Registry;
         // What the chosen rule selects of the picked shape now: what the new selector remembers (D6), so it is never made
         // without it.
         Expectation? Selected() => Selectors.Picked(picks.Part, picks.Of, chosen);
-        void Add(string operation) =>
-            _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Selected(), picks.Source));
-
-        // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
-        if (picks.Of == Selects.Edges && picks.Part is not Sketch)
+        // What can be done with them, from the one place it is declared (PickActions), with the rule chosen above.
+        foreach (var action in PickActions.For(_store, picks, () => (chosen, Selected()), ClickedAt?.Invoke(picks), HoleMade))
         {
-            actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
-            actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
+            actions.Children.Add(Action(action, Say));
         }
-
-        if (picks.Of == Selects.Edges)
-        {
-            // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
-            actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
-        }
-        else if (picks.Of == Selects.Faces)
-        {
-            actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
-            actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
-            if (picks.OneFlatFace)
-            {
-                // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
-                // Only a flat face: a curved one stands for no plane.
-                actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
-            }
-
-            if (picks.Part is not Sketch)
-            {
-                // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
-                actions.Children.Add(Action("Shell, open here", "square-dashed", () => Add("op.shell")));
-                actions.Children.Add(Action("Draft", "triangle-dashed", () => Add("op.draft")));
-            }
-        }
-
-        actions.Children.Add(Action("Selector node", "mouse-pointer-click", () => Add(Selectors.NodeOperation(picks.Of))));
-
-        // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
-        var s = _store.State;
-        if (s.SelectedNode is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Graph, selected.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
-        {
-            var kind = picks.Of == Selects.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
-            foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
-            {
-                actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
-                    _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Selected(), picks.Source))));
-            }
-        }
-
-        actions.Children.Add(Action("Select similar", "search", () => SelectSimilar(_store, picks)));
-        actions.Children.Add(Action("Clear", "x", () => _store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef>()))));
     }
 
-    /// <summary>
-    /// Does one of the toolbar's actions with the simplest selector of the picks, or by number if none fits (which
-    /// warns): "fillet", "chamfer", "extrude", "shell", "selector" or "similar". The panel offers the other selectors.
-    /// </summary>
-    public static void Act(AppStore store, Picks picks, string action)
-    {
-        if (action == "similar")
-        {
-            SelectSimilar(store, picks);
-            return;
-        }
+    /// <summary>Where on the one face picked the click was, and how far a hole may snap from it (ModelView.ClickedAt).</summary>
+    public Func<Picks, (System.Numerics.Vector3 At, double Reach)?>? ClickedAt { get; set; }
 
+    /// <summary>Told where Hole here put a hole, to say what it is held to and open its size.</summary>
+    public Action<HoleSpot>? HoleMade { get; set; }
+
+    /// <summary>Says why an action can't be done now.</summary>
+    public Action<string> Say { get; set; } = _ => { };
+
+    /// <summary>Does one of the pick's actions (PickActions) by its id ("fillet", "chamfer", "extrude", "shell", "selector",
+    /// "similar", …) with the simplest rule for the picks, as the toolbar beside them does.</summary>
+    public static void Act(AppStore store, Picks picks, string action) =>
+        PickActions.For(store, picks, () => Simplest(store, picks)).FirstOrDefault(a => a.Id == action)?.Invoke(_ => { });
+
+    /// <summary>The simplest rule for the picks, or their numbers if none fits (which warns), with what it selects now:
+    /// what the toolbar beside the picks and the view's menu make a node with. The panel offers the other rules.</summary>
+    public static (SelectorSteps Steps, Expectation? Selected) Simplest(AppStore store, Picks picks)
+    {
         var found = Suggested(store.State, picks, 1);
         var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
-        var operation = action switch
-        {
-            "fillet" => "op.fillet",
-            "chamfer" => "op.chamfer",
-            "extrude" => "op.extrude",
-            "shell" => "op.shell",
-            _ => Selectors.NodeOperation(picks.Of),
-        };
-        var selected = Selectors.Picked(picks.Part, picks.Of, steps);
-        store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
+        return (steps, Selectors.Picked(picks.Part, picks.Of, steps));
     }
 
     /// <summary>
@@ -298,16 +249,24 @@ public sealed class PicksPanel : UserControl
         store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.Source.Value, kind, i)).ToHashSet()));
     }
 
-    private static Button Action(string text, string icon, Action run)
+    private static Button Action(PickAction action, Action<string> say)
     {
         var button = new Button
         {
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(icon, 14), Ui.Text(text) } },
-            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{text}",
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(action.Icon, 14), Ui.Text(action.Label) } },
+            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{action.Label}",
         };
-        // Under the app's last line of defence, as Ui.Button's are: "Sketch on it" searches the face's selectors before it
+        if (action.Unavailable is { } why)
+        {
+            // Shown, never left out where it would be looked for, and saying why when pressed (C26: its help is why).
+            button.Opacity = 0.6;
+            Avalonia.Automation.AutomationProperties.SetHelpText(button, why);
+            ToolTip.SetTip(button, why);
+        }
+
+        // Under the app's last line of defence, as Ui.Button's are: "Sketch here" searches the face's selectors before it
         // dispatches, and a fault there is said, not the end of the app.
-        button.Click += (_, _) => Ui.Run(run);
+        button.Click += (_, _) => Ui.Run(() => action.Invoke(say));
         return button;
     }
 

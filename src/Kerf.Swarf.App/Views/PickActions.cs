@@ -1,0 +1,151 @@
+using System.Numerics;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.State;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>One thing that can be done with what's picked in the view: its id, its words, and what it does, or why it
+/// can't be done now. <paramref name="Toolbar"/> is its short label on the toolbar beside the picks, where it is offered
+/// there.</summary>
+public sealed record PickAction(string Id, string Label, string Icon, Action Run, string? Unavailable = null, string? Toolbar = null)
+{
+    /// <summary>Does it, or says why it can't, as a palette command does.</summary>
+    public void Invoke(Action<string> say)
+    {
+        if (Unavailable is { } why)
+        {
+            say(why);
+            return;
+        }
+
+        Run();
+    }
+}
+
+/// <summary>
+/// What can be done after a pick (C14; C15, proposed): declared once, here, and read by the picks' panel in the sidebar,
+/// the toolbar beside the picks in the view and the view's menu, so all three always offer the same things, and an
+/// action added here (Mirror about it, Plane between them) appears in each without any of them naming it.
+/// </summary>
+public static class PickActions
+{
+    /// <summary>
+    /// The actions for <paramref name="picks"/>, in the order they're offered. <paramref name="rule"/> gives the rule to
+    /// make the new node with when one is run (the panel's chosen suggestion; elsewhere the simplest, found then);
+    /// <paramref name="clicked"/> where on the picked face the click was and how far it may snap (the model's length of
+    /// <see cref="HoleSpot.SnapPixels"/> there), where known, for Hole here; <paramref name="holeMade"/> is told where a
+    /// hole was put, so the app can say what it is held to and open its size.
+    /// </summary>
+    public static IReadOnlyList<PickAction> For(AppStore store, PicksPanel.Picks picks, Func<(SelectorSteps Steps, Expectation? Selected)> rule,
+        (Vector3 At, double Reach)? clicked = null, Action<HoleSpot>? holeMade = null)
+    {
+        var registry = store.Registry;
+        var actions = new List<PickAction>();
+        void Add(string operation) => store.Dispatch(s =>
+        {
+            var (steps, selected) = rule();
+            return Commands.AddForSelection(s, registry, operation, picks.Of, steps, selected, picks.Source);
+        });
+
+        // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
+        if (picks.Of == Selects.Edges && picks.Part is not Sketch)
+        {
+            actions.Add(new("fillet", "Fillet", "squircle", () => Add("op.fillet"), Toolbar: "Fillet"));
+            actions.Add(new("chamfer", "Chamfer", "diamond", () => Add("op.chamfer"), Toolbar: "Chamfer"));
+        }
+
+        if (picks.Of == Selects.Edges)
+        {
+            // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
+            actions.Add(new("sweep", "Sweep along", "route", () => Add("op.sweep")));
+        }
+        else if (picks.Of == Selects.Faces)
+        {
+            actions.Add(new("extrude", "Extrude", "arrow-up-from-line", () => Add("op.extrude"), Toolbar: "Extrude"));
+            actions.Add(new("thicken", "Thicken", "layers-2", () => Add("op.thicken")));
+            if (picks.OneFlatFace)
+            {
+                // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
+                // Only a flat face: a curved one stands for no plane. The short way to it, beside the picks.
+                actions.Add(new("sketch", "Sketch here", "pen-line", () =>
+                {
+                    var (steps, selected) = rule();
+                    PicksPanel.SketchOn(store, picks, steps, selected);
+                }, Toolbar: "Sketch here"));
+                actions.Add(HoleHere(store, picks, rule, clicked, holeMade));
+            }
+
+            if (picks.Part is not Sketch)
+            {
+                // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
+                actions.Add(new("shell", "Shell, open here", "square-dashed", () => Add("op.shell"), Toolbar: "Shell"));
+                actions.Add(new("draft", "Draft", "triangle-dashed", () => Add("op.draft")));
+            }
+        }
+
+        actions.Add(new("selector", "Selector node", "mouse-pointer-click", () => Add(Selectors.NodeOperation(picks.Of)), Toolbar: "Selector"));
+
+        // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
+        var s = store.State;
+        if (s.SelectedNode is { } node && registry.Find(node.Operation) is { } op && Tree.Visible(s.Graph, node.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
+        {
+            var kind = picks.Of == Selects.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
+            foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
+            {
+                actions.Add(new($"use.{p.Name}", $"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () => store.Dispatch(st =>
+                {
+                    var (steps, selected) = rule();
+                    return Commands.UseSelection(st, registry, node.Id, p.Name, picks.Of, steps, selected, picks.Source);
+                })));
+            }
+        }
+
+        actions.Add(new("similar", "Select similar", "search", () => PicksPanel.SelectSimilar(store, picks), Toolbar: "Similar"));
+        actions.Add(Clear(store));
+        return actions;
+    }
+
+    /// <summary>Lets go of the picks.</summary>
+    public static PickAction Clear(AppStore store) => new("clear", "Clear", "x", () => store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef>())));
+
+    /// <summary>Hole here, for a pick of vertices (or anything but one flat face of a solid): never left out where a maker
+    /// would look for it, and saying what to pick.</summary>
+    public static PickAction HoleNotHere(string why) => new("hole", "Hole here", "circle-dot", () => { }, Unavailable: why);
+
+    /// <summary>What Hole here says for picks that aren't one flat face of a solid.</summary>
+    public const string HoleNeedsAFace = "A hole goes into a flat face: click the face where it goes, then Hole here. For holes at several points, " +
+                                         "draw them as points in a sketch on the face and add a Hole after it.";
+
+    // Hole here: at the click on the one flat face picked, snapped as Commands.HoleSpotOn says, its words saying where.
+    private static PickAction HoleHere(AppStore store, PicksPanel.Picks picks, Func<(SelectorSteps Steps, Expectation? Selected)> rule,
+        (Vector3 At, double Reach)? clicked, Action<HoleSpot>? holeMade)
+    {
+        if (picks.Part is not Part solid || picks.Numbers is not [var face])
+        {
+            return HoleNotHere(HoleNeedsAFace);
+        }
+
+        // Where a pick of the face came without a click (a box, an assistant's), the face's centre is the click.
+        var centre = solid.Faces()[face].Center();
+        var (at, reach) = clicked ?? (new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z), 1e-6);
+        if (Commands.HoleSpotOn(solid, face, at, reach) is not { } spot)
+        {
+            return HoleNotHere(HoleNeedsAFace);
+        }
+
+        if (clicked is null && spot.Snap == HoleSnap.Clicked)
+        {
+            return HoleNotHere("Click the face where the hole goes: its centre isn't on the face (it is in a hole, or outside an odd shape), so there's nowhere to put it without a click.");
+        }
+
+        return new("hole", $"Hole here, {spot.Where}", "circle-dot", () =>
+        {
+            var (steps, selected) = rule();
+            store.Dispatch(s => Commands.AddHoleHere(s, store.Registry, picks.Source, solid, face, steps, selected, spot));
+            holeMade?.Invoke(spot);
+        });
+    }
+}

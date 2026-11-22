@@ -40,6 +40,7 @@ public static class Keys
                 P("Next problem", "Select the next problem's node and frame its places on the model."),
                 P("Previous problem", "Select the previous problem's node."),
                 H("Tab", "Move to the next control. The first **Tab** after a question appears in the banner goes to its answers; after that, **Tab** goes on as ever, the answers among the stops."),
+                H("Menu or Shift+F10", "Open the menu of what you're on, as a right-click does: the selected node's in the graph, the picks' (or the view's own) in the view, a problem's in the problems list, a body's in the bodies list. A box you're typing in keeps **Shift+F10** for itself."),
             ],
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
             "place of Cmd on a Mac too."),
@@ -54,7 +55,7 @@ public static class Keys
                 H("Esc", "With several selected, and nothing picked in the view: keep only the one the view shows."),
                 P("Expand the node", "Expand the selected node, showing its blocks."),
                 P("Collapse the node", "Collapse the selected node, or, if it's collapsed, select the node holding it."),
-                H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same. **Enter** on a button you've clicked presses it instead. (Double-clicking the rest of a sketch's row draws in the sketch.)"),
+                P("Name the node", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same. **Enter** on a button you've clicked presses it instead. (Double-clicking the rest of a sketch's row draws in the sketch.)", keys: "F2 or Enter"),
                 // A Mac's delete key is Backspace to the app (MainView.BackspaceDeletesNode), and fn+delete is Delete.
                 P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "Delete or fn+Delete"),
                 P("Duplicate the node", "A copy directly below, which nothing uses yet."),
@@ -405,6 +406,7 @@ public static class Keys
         // Ctrl, or Cmd on a Mac, which Avalonia calls the Windows key: the page writes Ctrl, and Cmd for a Mac.
         "LeftCtrl" or "RightCtrl" or "LWin" or "RWin" => "Ctrl",
         "D5" or "NumPad5" => "5",
+        "Apps" => "Menu",
         "OemPlus" or "Add" => "+",
         "OemMinus" or "Subtract" => "−",
         _ => key,

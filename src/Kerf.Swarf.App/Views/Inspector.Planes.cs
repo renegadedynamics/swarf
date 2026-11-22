@@ -126,7 +126,7 @@ public sealed partial class Inspector
         // this list, so the hint says to move the sketch first.
         var solidAbove = Tree.Visible(S.Graph, node.Id).Any(v => !v.Owner && Gives(v.Node, ValueKind.Part));
         const string route = "select the solid, click the face in the view and choose Selector node, then choose that node here. " +
-                             "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there.";
+                             "Or, with the solid selected, click the face and choose Sketch here, for a new sketch there.";
         var hint = Ui.Text(onlyItsSketch
             ? solidAbove
                 ? "To draw it on a face: " + route
