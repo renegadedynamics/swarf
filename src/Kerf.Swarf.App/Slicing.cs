@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.App;
@@ -13,7 +14,7 @@ public enum Desktop
 
 /// <summary>
 /// A slicer found on this machine: its name as the maker knows it, and what is started to open a file in it (a Mac's
-/// application bundle, a Windows program, a Linux program or Flatpak's command for it).
+/// application bundle, a Windows program, a Linux program, AppImage, snap or Flatpak's command for it).
 /// </summary>
 public sealed record Slicer(string Name, string Path);
 
@@ -41,9 +42,9 @@ public sealed class SlicerException(string message, string code) : Exception(mes
 
 /// <summary>
 /// The slicers a maker is likely to have (PrusaSlicer, OrcaSlicer, Bambu Studio, UltiMaker Cura), where each installs
-/// itself on a Mac, on Windows and on Linux (its own package, or Flatpak), and how a file is opened in one, or in the
-/// program the system opens a 3MF with where the maker chose that or none is found. The places and the starting are
-/// pure, given what exists, so each desktop's rules are tested on any of them.
+/// itself on a Mac, on Windows and on Linux (its own package, an AppImage, a snap or Flatpak), and how a file is opened
+/// in one, or in the program the system opens a 3MF with where the maker chose that or none is found. The places and the
+/// starting are pure, given what exists, so each desktop's rules are tested on any of them.
 /// </summary>
 public static class Slicers
 {
@@ -60,10 +61,10 @@ public static class Slicers
     /// <summary>
     /// The slicers installed, in a fixed order (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura), each once, by where each
     /// is put by its own installer. <paramref name="exists"/> says whether a file or folder is there,
-    /// <paramref name="folders"/> lists a folder's folders (Cura's carry its version), and <paramref name="variable"/>
-    /// reads an environment variable.
+    /// <paramref name="list"/> lists what a folder holds (Cura's folders carry its version, AppImages theirs), and
+    /// <paramref name="variable"/> reads an environment variable.
     /// </summary>
-    public static IReadOnlyList<Slicer> Find(Desktop desktop, Func<string, bool> exists, Func<string, IEnumerable<string>> folders, Func<string, string?> variable)
+    public static IReadOnlyList<Slicer> Find(Desktop desktop, Func<string, bool> exists, Func<string, IEnumerable<string>> list, Func<string, string?> variable)
     {
         var found = new List<Slicer>();
         void Try(string name, IEnumerable<string?> paths)
@@ -78,6 +79,13 @@ public static class Slicers
                 found.Add(new Slicer(name, path));
             }
         }
+
+        // What a folder holds whose name begins with one of the prefixes, newest version first (5.10 after 5.9).
+        IEnumerable<string> Versioned(string folder, params string[] prefixes) =>
+            exists(folder)
+                ? list(folder).Where(f => prefixes.Any(p => Path.GetFileName(f).StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                              .OrderByDescending(VersionOf).ThenByDescending(f => Path.GetFileName(f), StringComparer.Ordinal)
+                : [];
 
         switch (desktop)
         {
@@ -100,11 +108,9 @@ public static class Slicers
                 Try("PrusaSlicer", In("Prusa3D", "PrusaSlicer", "prusa-slicer.exe"));
                 Try("OrcaSlicer", In("OrcaSlicer", "orca-slicer.exe"));
                 Try("Bambu Studio", In("Bambu Studio", "bambu-studio.exe"));
-                // Cura installs to a folder named for its version ("UltiMaker Cura 5.8.1"): the newest-named first.
-                Try("UltiMaker Cura", roots.Where(r => r is not null && exists(r))
-                                         .SelectMany(r => folders(r!).Where(f => Path.GetFileName(f).StartsWith("UltiMaker Cura", StringComparison.OrdinalIgnoreCase) ||
-                                                                                  Path.GetFileName(f).StartsWith("Ultimaker Cura", StringComparison.OrdinalIgnoreCase)))
-                                         .OrderByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                // Cura installs to a folder named for its version ("UltiMaker Cura 5.8.1"): the newest first.
+                Try("UltiMaker Cura", roots.Where(r => r is not null)
+                                         .SelectMany(r => Versioned(r!, "UltiMaker Cura", "Ultimaker Cura"))
                                          .SelectMany(f => new[] { Path.Combine(f, "UltiMaker-Cura.exe"), Path.Combine(f, "Ultimaker-Cura.exe") }));
                 break;
             }
@@ -112,22 +118,33 @@ public static class Slicers
             default:
             {
                 var home = variable("HOME");
-                // A distribution's package, then Flatpak's command for the system's and the maker's own installations.
-                IEnumerable<string?> Bin(string command, string flatpak) =>
+                // A distribution's package, a snap, Flatpak's command for the system's and the maker's own installations,
+                // then an AppImage where people keep them (~/Applications, as AppImageLauncher puts them), newest first.
+                IEnumerable<string?> Bin(string command, string snap, string flatpak, params string[] appImages) =>
                 [
-                    Path.Combine("/usr/bin", command), Path.Combine("/usr/local/bin", command),
+                    Path.Combine("/usr/bin", command), Path.Combine("/usr/local/bin", command), Path.Combine("/snap/bin", snap),
                     Path.Combine("/var/lib/flatpak/exports/bin", flatpak),
                     home is null ? null : Path.Combine(home, ".local", "share", "flatpak", "exports", "bin", flatpak),
+                    .. home is null ? [] : Versioned(Path.Combine(home, "Applications"), appImages).Where(f => f.EndsWith(".AppImage", StringComparison.OrdinalIgnoreCase)),
                 ];
-                Try("PrusaSlicer", Bin("prusa-slicer", "com.prusa3d.PrusaSlicer"));
-                Try("OrcaSlicer", Bin("orca-slicer", "io.github.softfever.OrcaSlicer"));
-                Try("Bambu Studio", Bin("bambu-studio", "com.bambulab.BambuStudio"));
-                Try("UltiMaker Cura", Bin("cura", "com.ultimaker.cura"));
+                Try("PrusaSlicer", Bin("prusa-slicer", "prusa-slicer", "com.prusa3d.PrusaSlicer", "PrusaSlicer"));
+                Try("OrcaSlicer", Bin("orca-slicer", "orcaslicer", "io.github.softfever.OrcaSlicer", "OrcaSlicer"));
+                Try("Bambu Studio", Bin("bambu-studio", "bambu-studio", "com.bambulab.BambuStudio", "Bambu_Studio", "BambuStudio"));
+                Try("UltiMaker Cura", Bin("cura", "cura-slicer", "com.ultimaker.cura", "UltiMaker-Cura", "Ultimaker-Cura", "Cura"));
                 break;
             }
         }
 
         return found;
+    }
+
+    /// <summary>The version a folder's or a file's name carries ("UltiMaker Cura 5.10.0" is 5.10.0), compared as numbers;
+    /// none is 0.</summary>
+    internal static Version VersionOf(string path)
+    {
+        var name = Path.GetFileName(path);
+        var match = System.Text.RegularExpressions.Regex.Match(name, @"(\d+)(\.\d+){0,3}");
+        return match.Success && Version.TryParse(match.Value.Contains('.') ? match.Value : match.Value + ".0", out var v) ? v : new Version(0, 0);
     }
 
     /// <summary>
@@ -170,24 +187,46 @@ public static class Slicers
     }
 
     /// <summary>
-    /// The folder a file for the slicer is written to: Swarf's own in the system's temporary folder, so it is never
-    /// mistaken for the maker's own file, and is cleared of old ones.
+    /// The folder a file for the slicer is written to: the maker's own, never a folder other people on the machine share
+    /// (on Linux the system's temporary folder is everyone's /tmp): on a Mac <c>~/Library/Caches/Swarf/slicer</c>; on
+    /// Windows <c>%LOCALAPPDATA%\Swarf\slicer</c>; on Linux <c>$XDG_RUNTIME_DIR/swarf/slicer</c> where it is set (the
+    /// user's own, cleared at logout), else <c>$XDG_CACHE_HOME/swarf/slicer</c>, else <c>~/.cache/swarf/slicer</c>. Null
+    /// where there is none of those to start from.
     /// </summary>
-    public static string Folder(string temporary) => Path.Combine(temporary, "Swarf", "slicer");
+    public static (string Root, string Folder)? Folder(Desktop desktop, Func<string, string?> variable)
+    {
+        static string? Set(string? value) => string.IsNullOrWhiteSpace(value) || !Path.IsPathFullyQualified(value) ? null : value;
+        var home = Set(variable("HOME"));
+        var (root, swarf) = desktop switch
+        {
+            Desktop.MacOs => (home is null ? null : Path.Combine(home, "Library", "Caches"), "Swarf"),
+            Desktop.Windows => (Set(variable("LOCALAPPDATA")), "Swarf"),
+            _ => (Set(variable("XDG_RUNTIME_DIR")) ?? Set(variable("XDG_CACHE_HOME")) ?? (home is null ? null : Path.Combine(home, ".cache")), "swarf"),
+        };
+        return root is null ? null : (Path.Combine(root, swarf), Path.Combine(root, swarf, "slicer"));
+    }
 }
 
 /// <summary>
 /// "Open in slicer" on the desktop: the slicers found, the one the maker chose (a preference: per machine, never in the
-/// model's file), and writing a file and opening it in that slicer. The file is written to <see cref="Slicers.Folder"/>
-/// under the document's name, overwriting the one written before, so a slicer that keeps it open can load it again (most
-/// offer to, or do, when it changes on disk); where it can't be overwritten (a slicer holding it locked, on Windows), the
-/// next free name is taken, said. Files there older than a week are cleared each time one is written.
+/// model's file), and writing a file and opening it in that slicer. The file is written whole (<see cref="WholeFiles"/>)
+/// into Swarf's own folder (<see cref="Slicers.Folder"/>) under the document's name, over the one written before, so a
+/// slicer that keeps it open can load it again (most offer to, or do, when it changes on disk); where it can't be
+/// overwritten (a slicer holding it locked, on Windows), the next free name is taken, said.
 /// </summary>
-public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> installed, ILauncher launcher, IPreferences preferences, string folder,
-                                  Func<DateTimeOffset> now)
+/// <remarks>
+/// **Nothing is ever deleted** but the write's own temporary file: one file a document, written over, is all the folder
+/// holds, so there is nothing to clear, and a rule for clearing is a rule that can delete the wrong thing. Before
+/// anything is written, Swarf's folder and the folder it made above it must each be a real folder, not a link to
+/// somewhere else (nor a Windows reparse point), and, on a Mac and Linux, the maker's own: each is made owner-only
+/// (read, write and enter by its owner alone), which only its owner can do; where any of that fails, nothing is
+/// written and that is said.
+/// </remarks>
+public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> installed, ILauncher launcher, IPreferences preferences, string root, string folder)
 {
-    /// <summary>How long a file written for a slicer is kept: a week, which is longer than anyone keeps a slicer open.</summary>
-    public static readonly TimeSpan Kept = TimeSpan.FromDays(7);
+    /// <summary>The longest a file's name is made from a document's (before its extension and a number), so the path
+    /// stays well inside every desktop's limit.</summary>
+    public const int LongestName = 80;
 
     /// <summary>The desktop the service starts programs on.</summary>
     public Desktop Desktop => desktop;
@@ -217,7 +256,7 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
                 return (still, null);
             }
 
-            return (installed.FirstOrDefault(), $"The slicer chosen before ({kept}) isn't there any more");
+            return (installed.FirstOrDefault(), $"The slicer chosen before isn't there any more ({kept})");
         }
 
         return installed.Count switch
@@ -234,7 +273,8 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
     /// <summary>
     /// Writes the file and opens it in the slicer chosen. Gives the path written, the slicer's name (null for the
     /// system's program), and what to say beside (another name taken, the choice made for the maker). Throws
-    /// <see cref="SlicerException"/>, saying why, where the file can't be written or the slicer can't be started.
+    /// <see cref="SlicerException"/>, saying why, where the folder isn't Swarf's own, the file can't be written, or the
+    /// slicer can't be started.
     /// </summary>
     public (string Path, string? Slicer, IReadOnlyList<string> Notes) Open(byte[] data, string stem, string extension)
     {
@@ -245,18 +285,9 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
             notes.Add(note);
         }
 
-        string path;
-        try
-        {
-            Directory.CreateDirectory(folder);
-            Clear(stem);
-            path = Write(data, Safe(stem), extension, notes);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            throw new SlicerException($"The file for the slicer couldn't be written in {folder}: {e.Message}", "swarf.slicer-not-written");
-        }
-
+        Prepare(root);
+        Prepare(folder);
+        var path = Write(data, Safe(stem), extension, notes);
         try
         {
             launcher.Start(Slicers.Start(desktop, slicer, path));
@@ -264,60 +295,123 @@ public sealed class SlicerService(Desktop desktop, IReadOnlyList<Slicer> install
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
             throw new SlicerException(slicer is { } s
-                    ? $"{s.Name} couldn't be started ({e.Message}). The file is written, at {path}: open it from {s.Name}."
-                    : $"The system couldn't open the file ({e.Message}). It is written, at {path}: open it from your slicer.",
+                    ? $"{s.Name} couldn't be started. The file is written, at {path}: open it from {s.Name}, or choose another slicer (\"Slicer: use …\")."
+                    : $"The system couldn't open the file with a program for 3MF. It is written, at {path}: open it from your slicer.",
                 "swarf.slicer-not-started");
         }
 
         return (path, slicer?.Name, notes);
     }
 
-    // Overwrites the file of that name so the slicer can load it again; where that is refused, the next free name.
+    // A folder of Swarf's: made where it isn't there, owner-only where the desktop has owners; refused where it is a
+    // link, a reparse point or not a folder, or isn't the maker's own.
+    private void Prepare(string path)
+    {
+        string Refused(string why) => $"Open in slicer writes only to Swarf's own folder, and {path} {why}, so nothing was written. Remove it, and Swarf makes it again.";
+        try
+        {
+            if (!Directory.Exists(path) && !File.Exists(path) && new FileInfo(path).LinkTarget is null)
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    Directory.CreateDirectory(path);
+                }
+                else
+                {
+                    Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+            }
+
+            var info = new DirectoryInfo(path);
+            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                throw new SlicerException(Refused("is a link to somewhere else"), "swarf.slicer-folder-not-own");
+            }
+
+            if (!info.Exists)
+            {
+                throw new SlicerException(Refused("isn't a folder"), "swarf.slicer-folder-not-own");
+            }
+
+            if (!OperatingSystem.IsWindows())
+            {
+                // Only a folder's owner may change who can use it: so this both makes it the maker's alone and finds
+                // out whether it is the maker's.
+                try
+                {
+                    File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    throw new SlicerException(Refused("belongs to someone else"), "swarf.slicer-folder-not-own");
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SlicerException($"Swarf's folder for the slicer, {path}, couldn't be made, so nothing was written.", "swarf.slicer-not-written");
+        }
+    }
+
+    // Over the file of that name, whole, so the slicer can load it again; where that is refused, the next free name.
     private string Write(byte[] data, string stem, string extension, List<string> notes)
     {
-        for (var n = 1; ; n++)
+        for (var n = 1; n <= 20; n++)
         {
             var path = Path.Combine(folder, n == 1 ? $"{stem}.{extension}" : $"{stem} ({n}).{extension}");
+            // Never through a link left in the folder: it is passed over for the next name.
+            if (new FileInfo(path).LinkTarget is not null || Directory.Exists(path))
+            {
+                continue;
+            }
+
             try
             {
-                File.WriteAllBytes(path, data);
+                WholeFiles.Write(path, data);
                 if (n > 1)
                 {
-                    notes.Add($"{stem}.{extension} couldn't be overwritten (a slicer may hold it open), so this is {Path.GetFileName(path)}");
+                    notes.Add($"{stem}.{extension} couldn't be written over (a slicer may hold it open), so this is {Path.GetFileName(path)}");
                 }
 
                 return path;
             }
-            catch (IOException) when (n < 20)
-            {
-            }
-        }
-    }
-
-    // Files written for a slicer more than a week ago, but for this document's.
-    private void Clear(string stem)
-    {
-        foreach (var old in Directory.EnumerateFiles(folder))
-        {
-            try
-            {
-                if (now() - File.GetLastWriteTimeUtc(old) > Kept && !Path.GetFileName(old).StartsWith(Safe(stem), StringComparison.Ordinal))
-                {
-                    File.Delete(old);
-                }
-            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // One held open is left for next time.
             }
         }
+
+        throw new SlicerException($"The file for the slicer couldn't be written in {folder}: the system refused it, and the next 19 names too. Close the slicer's copy and try again.",
+                                  "swarf.slicer-not-written");
     }
 
-    // A document's name as a file's, on every desktop: no folder separators or characters Windows refuses.
+    // The words Windows keeps for devices: a file can't be called these, with or without an extension.
+    private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>
+    /// A document's name as a file's, on every desktop: no folder separators or characters Windows refuses, no dots or
+    /// spaces at either end, never a name Windows keeps for a device, never beginning with a dot (a hidden file, and the
+    /// whole-file writer's own), and no longer than <see cref="LongestName"/>.
+    /// </summary>
     internal static string Safe(string stem)
     {
         var bad = new HashSet<char>(Path.GetInvalidFileNameChars().Concat(['<', '>', ':', '"', '/', '\\', '|', '?', '*']));
-        var safe = new string([.. stem.Select(c => bad.Contains(c) || char.IsControl(c) ? '_' : c)]).Trim().TrimEnd('.');
-        return safe.Length == 0 ? "Model" : safe;
+        var safe = new string([.. stem.Select(c => bad.Contains(c) || char.IsControl(c) ? '_' : c)]);
+        if (safe.Length > LongestName)
+        {
+            safe = safe[..LongestName];
+        }
+
+        safe = safe.Trim(' ', '.');
+        if (safe.Length == 0)
+        {
+            return "Model";
+        }
+
+        var first = safe.Split('.')[0].TrimEnd(' ');
+        return Reserved.Contains(first) ? "_" + safe : safe;
     }
 }
