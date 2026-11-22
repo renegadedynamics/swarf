@@ -146,7 +146,8 @@ gives you back the view you had when you click **Finish**, or press **Esc** unti
 tools: Select (S), Line (L), Spline (Shift+L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Ellipse
 (Shift+C), Arc (A), Three-point arc (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle
 (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, with
+what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, then
+Pattern in a line, Pattern round a circle and Offset, with
 Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
 **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
@@ -365,10 +366,35 @@ minor radius drawn the same but free (Kerf has no Equal for ellipses), which the
 two lines only, and says what else ends there. Extrude, Revolve, Sweep (an open spline is a path), Loft, Offset, Round
 corners and the sketch Booleans take ellipses and splines as they take circles and arcs.
 
+### Pattern in a line, Pattern round a circle and Offset
+
+Select what to copy (a hole, a slot's four curves, a whole profile), choose **Pattern in a line**, **Pattern round a
+circle** or **Offset** on the bar or in the palette, then click once; the preview shows what the click will make before
+you make it, and **Esc** leaves nothing behind.
+
+- **Pattern in a line:** click where the first copy goes. How far that is from what you selected is the spacing, and the
+  way to it is the way the copies run (level or upright within 4°). **Count**, how many in all with the original, is in
+  the bar: type it before you click, or press + and −.
+- **Pattern round a circle:** click the point the copies turn about (a point, an end, a centre, or the sketch's origin).
+  They go all the way round, evenly, **Count** in all.
+- **Offset:** click on the side the offset is to go, as far out as it is to go, or type its **Distance** first. Its
+  corners are sharp, the sides carried on until they meet, or rounded about each corner with **Round corners**. Corners
+  that close up are cut where the curves meet. Lines, arcs and a circle can be offset; an ellipse or a spline can't.
+
+Each becomes a node of its own in the sketch, so its **count, spacing, angle and distance stay values**: change them in
+the inspector, type a sum, or take them from a Number or a table, and the copies come and go. The copies are worked out
+from what they copy every time the sketch is solved, so they follow it when you edit or drag it, and a press on a copy
+drags its original. They're real geometry: they cut the plate, make faces to extrude, cross what they cross (which is
+said), and can be held to and dimensioned from (copy 2 of `hole` is `row[2]/hole`), but a copy can't drive what it
+copies. A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4 is an
+error that says which copies there are; an offset that would collapse or cross itself is refused, saying how far would
+work.
+
 ### What sketch mode hasn't got
 
-Sketch mode has no offset or pattern tool, no elliptical arc, and no spline through the points you click. To offset a whole sketch's faces, or
-repeat a solid, use the **Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
+Sketch mode has no elliptical arc and no spline through the points you click, and a pattern's sizes aren't shown as
+dimensions in the view (change them in the inspector). To offset a whole sketch's faces, or repeat a solid, use the
+**Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
 
 ## Degrees of freedom: what's free
 

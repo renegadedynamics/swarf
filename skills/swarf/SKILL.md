@@ -258,6 +258,17 @@ radius left = 8 mm                            # or a value written here
   sizes are the same on any plane; inside it, everything is in its own XY.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
+- **Patterns and offsets:** `pattern-line ID of A B … count N spacing S [whole] [along LINE] [angle θ]` (copies in a
+  line, N in all, what it copies the first, S apart, or with `whole` S from the first to the last, at θ from the sketch's X
+  or from LINE); `pattern-circle ID of A … count N [about POINT] [angle θ]` (turned about POINT, the origin if none, over
+  θ, 360° by default: all the way round); `offset ID of A B … distance D outside|inside|left|right [round]` (a chain of
+  lines and arcs, or one circle, offset D to a side, corners sharp or `round`). Each size is one word: `5`, `10 mm`, a
+  name it can see (`pitch`, `inputs.pitch`), or a sum in brackets, `(pitch * 2)`. The copies are worked out from what they
+  copy whenever the sketch is solved, so they follow it and the count stays a value: copy 2 of `hole` is `row[2]/hole`
+  (its centre `row[2]/hole.center`), an offset's curve `wall/bottom`; hold to them and dimension from them as to any
+  geometry, but a copy can't drive what it copies. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
+  a pattern (a grid); a model edge can't be copied. A constraint held to a copy the count no longer makes is an error
+  (`swarf.copy-gone`); an offset that collapses or crosses itself is refused with the largest distance that works.
 - **Model edges:** so a hole dimensioned from a plate's edge stays that far from it when the plate grows. A model edge
   is a node in the sketch, `geometry.model-edge`, whose `of` is a selector of exactly one edge of a shape before the
   sketch (`of=edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())`), added into the

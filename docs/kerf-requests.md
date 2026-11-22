@@ -458,6 +458,27 @@ here is older than it: check them before sending. Each is short; the branch or c
   `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
   point's parameter) and the middle point can slide along the curve.
 
+### 35. An entity held as a moved, turned or offset image of another, in the solve
+
+- **What:** constraints that hold one entity as an exact image of another under a transform the sketch knows:
+  `Translated(id, copy, original, step, k)` (each point of `copy` is the same point of `original` moved by k times the
+  vector of a line `step`, or of a length and an angle that are dimensions), `Rotated(id, copy, original, centre, angle, k)`
+  (turned k times `angle` about a point), and `Offset(id, copy, original, distance)` (a line parallel at the distance, an
+  arc or circle concentric at its radius plus or minus the distance), each taking exactly the copy's freedoms, so a copy
+  adds none, and each counted, judged redundant and reported as any constraint is.
+- **Why:** Swarf's sketch patterns and offsets (C20, 22 November 2026) are worked out after the solve and given to a
+  second solve as reference geometry, so a copy is fixed while it solves: what is held to a copy follows it, but a
+  dimension on a copy can't drive the spacing or move the original, and a sketch where something held to a copy also
+  holds the original is solved by turns (up to 12, then `swarf.copies-not-settled`), its count of freedoms Kerf's for the
+  last turn. Writing copies with today's constraints (construction lines Parallel and Equal to a step, double mirrors for
+  a turn) was worked through and set aside: an offset of a closed run of tangent curves can't be written without one row
+  that is redundant or singular at the answer (the loop's distance is implied twice), and the helpers multiply the solve.
+  With these, a copy is an unknown like any other, held exactly, and dragging or dimensioning a copy changes the spacing
+  or moves the original as the maker expects.
+- **Example:** a circle `hole` free (three freedoms) and `Translated("t1", "copy", "hole", "step", 2)` with a line `step`
+  of length 10 along X: the sketch keeps three freedoms; `Distance("d", "copy.center", "edge", 5)` then fixes hole's centre
+  in x at 25 mm less than the edge's x, solved in one go.
+
 ## Done
 
 ### 10. A 2D constraint solver
