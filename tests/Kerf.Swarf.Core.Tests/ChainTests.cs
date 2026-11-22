@@ -20,9 +20,9 @@ public sealed class ChainTests
     // cut from is carried on.)
     private static readonly Dictionary<string, (string Lead, string Base, string Combining)> Table = new(StringComparer.Ordinal)
     {
-        // Move, Rotate, Mirror, the patterns, Split, Offset, Round corners, Place: the same input; a mirror or pattern
+        // Move, Rotate, Scale, Mirror, the patterns, Split, Offset, Round corners, Place: the same input; a mirror or pattern
         // that combines, its target.
-        ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
+        ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.scale"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"),

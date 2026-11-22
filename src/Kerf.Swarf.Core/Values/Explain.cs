@@ -37,7 +37,7 @@ public static class Explain
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern",
-        ["op.move"] = "move", ["op.rotate"] = "rotation", ["curve.helix"] = "helix", ["sketch.text"] = "text",
+        ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
         ["export"] = "export",

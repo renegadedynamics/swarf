@@ -2020,6 +2020,24 @@ of two distances or a distance and an angle; scaling; STEP and STL import; DXF e
 parameter with a default, a new choice or a new operation, so none needs the format to change again. Threads are not
 in Kerf: Swarf builds them from Helix and Sweep.
 
+*As built* (phase 3's feature depth, 21 November 2026, *proposed*; conventions.md, C11 and C22): Extrude's **Extent**
+gains `up-to-face`, shown **Up to a face**, with a **Face** (`face`, a selector of one face of any solid), and
+`through`, shown **Through**, for a cut or an intersection; its Distance is used only for One way and Symmetric. It
+gains a **Taper** (`taper`, an angle, 0° by default), tucked under More options in the inspector while it is 0° and
+left out of a new node. The Chamfer gains a **Kind** (`kind`: `equal`, shown **Equal lengths**, the default;
+`two-lengths`, **Two lengths**, with a **Second length**, `second`; `angle`, **Length and angle**, with an **Angle**),
+and, for the two that aren't equal, a **First face** (`face`). **Scale** (`op.scale`) is new: `shape`, `factor`,
+`about`. Each new parameter's default means what a file without it meant, so every kept file's result is the same to
+the byte; the file is at draft 16. Not built: both ways with two distances (Kerf's both ways is symmetric), scaling
+along each axis (Kerf turns the geometry into splines). *Revised after the review* (21 November 2026): Up to a face is
+the profile's prism split by the chosen face, exactly, reaching any face in line, the first into the material and one in
+the middle alike; Through is judged by the material in line, not a box; a closing taper, or faces leaning out into
+each other, goes only as far as the outline keeps its shape (Kerf's draft is right only so far), checked again by the
+built solid's volume (a guard that knows its own error, and warns `swarf.taper-unchecked` rather than refuse where it
+can't settle it), every figure advised searched in the plane and confirmed by at most one build each, and a taper
+Kerf can't build (a font's curved letters) said as that;
+and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
+
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.
 
 ## D14. One word per idea
@@ -2452,7 +2470,8 @@ rebases; anything not named there waits.
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then F5;
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and
-changes no file. *As of 21 November 2026* every row is done but F13, and the file is at draft 15 (F14's). F11b, F12, V1,
+changes no file. *As of 21 November 2026* every row is done but F13, and the file is at draft 15 (F14's); draft 16
+since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

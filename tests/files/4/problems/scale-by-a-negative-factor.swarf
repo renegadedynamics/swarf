@@ -1,0 +1,52 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 18,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "2deancuhdg",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "mfi9k3wnf6",
+      "operation": "op.scale",
+      "arguments": {
+        "shape": {
+          "node": "2deancuhdg"
+        },
+        "factor": {
+          "number": -1
+        }
+      }
+    }
+  ]
+}

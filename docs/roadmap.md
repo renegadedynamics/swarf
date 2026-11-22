@@ -569,6 +569,12 @@ Beside it, in the lanes it leaves free:
   with clearance, never cosmetic; pockets for heat-set inserts.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
+  *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two
+  lengths or a length and an angle, on a first face picked; Scale, the same in every direction (conventions.md, C22's
+  notes). *Still to come:* patterns and mirrors about anything and along a path. Not offered, as Kerf 0.9.0
+  can't do them exactly: both ways with two distances, and scaling along each axis. A taper of text whose letters are
+  free-form curves (A, B, G, M, N, Q, R, S, W leaning in) waits for Kerf (docs/kerf-requests.md, 31), and so does a taper
+  past where the outline changes shape, a side shrinking to nothing or a gap closing (32).
   *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"), for one node at a time: the
   rule and the command take one node, so several selected at once will suppress each by the same command in one undo
   step. Duplicate, copy and paste were built with F3b and F4.

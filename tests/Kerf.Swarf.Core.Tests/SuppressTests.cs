@@ -240,6 +240,32 @@ public sealed class SuppressTests
     }
 
     [Fact]
+    public async Task An_extrusion_up_to_the_face_of_a_node_that_is_off_is_off_with_it_or_follows_what_it_hands_on()
+    {
+        // A boss on a plate, up to the underside of a slab above it: the slab's face is a use of the slab, by a selector.
+        var plate = Box(40, 40, 4).Named("plate");
+        var raw = Box(40, 40, 3).Named("raw");
+        var slab = Node("op.move", ("shape", Ref(raw)), ("by", Vector(0, 0, 20))).Named("slab");
+        var square = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 4)).Named("square");
+        var boss = Node("op.extrude", ("profile", Ref(square)), ("extent", Choice("up-to-face")),
+            ("face", Select("select.faces", Ref(slab), ".GroupBy(Axis.Z).First()")), ("result", Choice("join")), ("target", Ref(plate))).Named("boss");
+        var graph = Graph.Of(plate, raw, slab, square, boss);
+        var on = await Run(graph);
+        var reaching = PartOf(on[boss.Id]).Volume;
+
+        // The raw box suppressed: the slab is off with it, handing nothing on, so the face is lost and the boss is off with
+        // the box, handing the plate on.
+        var noBox = await Run(graph.Replace(Off(raw)));
+        Assert.Equal(new OffValue(raw.Id, noBox[plate.Id]), noBox[boss.Id]);
+
+        // The slab's move suppressed: it hands the raw box on, at the bed, so the boss goes up to that box's underside,
+        // which it starts above: said by the Extrude's own rule, as any face it can't reach is.
+        var noMove = await Run(graph.Replace(Off(slab)));
+        Assert.IsNotType<OffValue>(noMove[boss.Id]);
+        Assert.NotEqual(reaching, noMove[boss.Id] is PartValue p ? p.Part.Volume : -1);
+    }
+
+    [Fact]
     public async Task The_exported_code_leaves_an_off_step_out_says_so_and_builds_what_is_shown()
     {
         var plate = Box(30, 20, 10).Named("plate");

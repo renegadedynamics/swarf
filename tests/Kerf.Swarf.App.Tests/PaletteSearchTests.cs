@@ -44,6 +44,10 @@ public sealed class PaletteSearchTests
     [InlineData("merge", "Join", "merge")]
     [InlineData("add", "Join", "add")]
     [InlineData("bevel", "Chamfer", "bevel")]
+    [InlineData("scale", "Scale", null)]
+    [InlineData("resize", "Scale", "resize")]
+    [InlineData("enlarge", "Scale", "enlarge")]
+    [InlineData("shrink", "Scale", "shrink")]
     [InlineData("hollow", "Shell", "hollow")]
     [InlineData("thicken", "Thicken", null)]
     [InlineData("revolve", "Revolve", null)]
@@ -216,8 +220,7 @@ public sealed class PaletteSearchTests
     [InlineData("ellipse", new[] { "Slot" })]
     [InlineData("assembly", new[] { "List", "Group" })]
     [InlineData("joint", new[] { "List", "Group" })]
-    [InlineData("scale", new[] { "Number" })]
-    [InlineData("resize", new[] { "Number" })]
+    [InlineData("stretch", new[] { "Scale", "Number" })]
     [InlineData("hull", new[] { "Loft", "Offset" })]
     [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
     public void A_word_for_something_Swarf_hasnt_got_says_so_and_offers_only_the_ways_round_it(string query, string[] ways)
@@ -246,6 +249,17 @@ public sealed class PaletteSearchTests
         Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
         // True today: the helix is a path to sweep a thread's profile along.
         Assert.Contains("thread", Registry.Default["curve.helix"].Documentation, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public void Taper_finds_the_draft_and_the_extrude_each_said_by_its_own_words()
+    {
+        // Draft tilts faces a solid has; an Extrude's Taper leans the sides it makes. Both are found, each with its own
+        // description, so a maker can tell the two apart.
+        var found = Find("taper").Found.Select(f => f.Item).ToList();
+        Assert.Contains(found, i => i.Title == "Draft");
+        var extrude = Assert.Single(found, i => i.Title == "Extrude");
+        Assert.Contains("taper leans the sides", extrude.Description, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]

@@ -84,6 +84,35 @@ internal static class EveryView
             Look($"a new {op.DisplayName}");
         }
 
+        // Feature depth's inspector states: an Extrude with More options open and with each Extent, a Chamfer of each Kind.
+        view.Store.Dispatch(_ => Commands.New());
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "part.box"));
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.extrude"));
+        var extrusion = view.Store.State.Selected!.Value;
+        await Settle();
+        if (view.GetVisualDescendants().OfType<Expander>().FirstOrDefault(e => e.Name == "MoreOptions") is { } more)
+        {
+            more.IsExpanded = true;
+            await Settle();
+            Look("a new Extrude, More options open");
+        }
+
+        foreach (var extent in Core.Operations.BuiltIn.Extents)
+        {
+            view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "extent", new Literal(new Core.Values.ChoiceValue(extent.Key)), view.Store.Registry));
+            await Settle();
+            Look($"an Extrude, {extent.Name}");
+        }
+
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.chamfer"));
+        var chamfer = view.Store.State.Selected!.Value;
+        foreach (var kind in new[] { "equal", "two-lengths", "angle" })
+        {
+            view.Store.Dispatch(s => Commands.SetArgument(s, chamfer, "kind", new Literal(new Core.Values.ChoiceValue(kind)), view.Store.Registry));
+            await Settle();
+            Look($"a Chamfer, {kind}");
+        }
+
         // Sketch mode, with each tool.
         var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(sketch), "sketch.swarf"));

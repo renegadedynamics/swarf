@@ -1,0 +1,53 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 48000,
+    "area": 8800,
+    "bounds": [
+      -30,
+      -20,
+      -10,
+      30,
+      20,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
+    "bounds": [
+      0,
+      0,
+      0,
+      40,
+      20,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 9,
+    "edges": 21,
+    "volume": 42000.00000000001,
+    "area": 8800,
+    "bounds": [
+      -30,
+      -20,
+      -10,
+      30,
+      20,
+      10
+    ],
+    "warnings": [
+      "swarf.through-one-side"
+    ]
+  }
+}
