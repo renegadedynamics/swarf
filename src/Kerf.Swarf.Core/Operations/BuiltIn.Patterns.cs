@@ -206,7 +206,7 @@ public static partial class BuiltIn
             return Patterned(i, shape, places, copies,
                 "Give a path that goes somewhere: the copies are moved by how far along it they are, so a path of no length leaves them where the solid is.",
                 "Check the Path, Count and Spacing against the target: the copies run from the solid itself, moved as far as the path goes, and each " +
-                "must meet the target to do anything to it.");
+                "must meet the target to do anything to it.", overlaps: true);
         },
         Export = e =>
         {
@@ -362,7 +362,7 @@ public static partial class BuiltIn
     // here proves nothing, so says nothing, as Mirror's check.
     // Each copy's place (the solid itself is the first, where it is) is given beside the copy, so where a copy lies can be
     // told by moving points and boxes, not shapes (Missed).
-    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit)
+    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit, bool overlaps = false)
     {
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
         var result = Combined(i, "pattern", joined);
@@ -386,8 +386,10 @@ public static partial class BuiltIn
             return result with { Warnings = [.. result.Warnings.Where(w => w.Code != JoinNothing), warning] };
         }
 
-        // Copies that run into each other are joined where they meet, and said, in every pattern.
-        List<Notice> said = joined.TryGetValue(out var whole) && Overlapping(shape, list, whole) is { } overlap ? [overlap] : [];
+        // Copies along a path that run into each other are joined where they meet, and said. A row or a ring whose copies
+        // overlap says nothing, as C22's settled notes have it (a new Pattern round a circle after a new Box is a star of
+        // six that says nothing): whether they should is the owner's to decide.
+        List<Notice> said = overlaps && joined.TryGetValue(out var whole) && Overlapping(shape, list, whole) is { } overlap ? [overlap] : [];
         said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
         return said.Count > 0 ? result with { Warnings = [.. result.Warnings, .. said] } : result;
     }

@@ -183,10 +183,10 @@ public sealed class AboutAnythingReviewTests
         Assert.Equal(expected, made.Solids().Count);
     }
 
-    // ----- 3. Copies that cross copies other than their neighbours, in every pattern
+    // ----- 3. Copies along a path that cross copies other than their neighbours
 
     [Fact]
-    public async Task Copies_across_a_hairpin_and_overlapping_rows_and_rings_warn()
+    public async Task Copies_across_a_hairpin_warn_and_a_rows_or_a_rings_overlap_stays_as_settled()
     {
         // Out 30, round a half circle of radius 0.75, back 30: 2 mm cubes 5.2 apart cross the copies across the bend,
         // which aren't their neighbours: twelve of them, 57.2 of the path's 60 + 0.75π. Said, joined or cut.
@@ -201,16 +201,19 @@ public sealed class AboutAnythingReviewTests
                 ("result", Choice("cut")), ("target", Ref(plate))));
         Assert.Contains(cut.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
-        // A row of 10 mm boxes 5 apart: each crosses the next, the first and the third only touch; eight 2 mm boxes turned about Z 2 mm from it.
+        // A row of 10 mm boxes 5 apart, each crossing the next; eight 2 mm boxes turned about Z 2 mm from it: a row's and a
+        // ring's overlapping copies say nothing, as C22's settled notes have them (the owner's to change), and are joined.
         var box = Box(10, 10, 10);
         var line = await Last(box, Node("op.pattern-line", ("shape", Ref(box)), ("count", Plain(3)), ("spacing", Mm(5))));
-        Assert.Contains(line.Warnings, w => w.Code == BuiltIn.CopiesOverlap && w.Message.Contains("numbers 1 and 2, 2 and 3 (", StringComparison.Ordinal));
+        Assert.DoesNotContain(line.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
+        Assert.Equal(2000, PartOf(line).Volume, 6);
         var small = Node("op.move", ("shape", Box(2, 2, 2) is var s ? Ref(s) : Up), ("by", Vector(2, 0, 0)));
         var ring = await Last(s, small, Node("op.pattern-circle", ("shape", Ref(small)), ("count", Plain(8))));
-        Assert.Contains(ring.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
+        Assert.DoesNotContain(ring.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
 
-        // Touching is not crossing: three cubes 10 apart make a bar, and say nothing.
-        var bar = await Last(box, Node("op.pattern-line", ("shape", Ref(box)), ("count", Plain(3)), ("spacing", Mm(10))));
+        // Along a path, touching is not crossing: three 2 mm cubes 2 apart along a line make a bar, and say nothing.
+        var straight = Sketch("line a (0, 0) (40, 0)\nfix a");
+        var bar = await Last(straight, cube, Along(cube, Ref(straight), 3, "between", 2));
         Assert.DoesNotContain(bar.Warnings, w => w.Code == BuiltIn.CopiesOverlap);
     }
 

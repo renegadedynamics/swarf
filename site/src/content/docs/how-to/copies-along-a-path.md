@@ -72,6 +72,6 @@ path's Path**. And a sketch used as a path can be another node's profile at the 
   them in the sketch.
 - **"The pattern's copies overlap each other":** the solid is wider than the spacing, or the path bends tighter than
   the solid is wide (copies across a hairpin bend cross too). They are joined where they meet; give a bigger Spacing if
-  that isn't meant. A row or a ring whose copies run into each other says the same.
+  that isn't meant.
 
 See [Pattern along a path](/swarf/reference/operations/patterns/op-pattern-path/) in the reference.
