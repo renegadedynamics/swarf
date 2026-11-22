@@ -68,6 +68,35 @@ public sealed partial class GraphPanel
         Announcer.Say(this, $"{ids.Count} nodes selected: {names}{more}{shown}.");
     }
 
+    /// <summary>
+    /// Several held, side by side for the drag (D2, "Several selected"): as they are where they are so; else gathered
+    /// round the row grabbed (Moves.Gather), what had to come between them held with them from then on, so the drag holds
+    /// what it says it holds (the legend counts it). Null where they can't be gathered, its hint saying why.
+    /// </summary>
+    private (AppState Start, IReadOnlyList<NodeId> Held)? Gathered(AppState origin, NodeId node, IReadOnlyList<NodeId> wanted, NodeSelection selection)
+    {
+        if (Moves.SideBySide(origin.Graph, wanted))
+        {
+            return (origin, wanted);
+        }
+
+        var gathered = Moves.Gather(origin, node, wanted);
+        if (gathered.Refused is { } refused)
+        {
+            Hint(refused);
+            return null;
+        }
+
+        return (gathered.Unmoved ? origin : gathered.State with { Selection = selection, Expanded = origin.Expanded }, gathered.Gathered);
+    }
+
+    // What a gather put between the nodes selected, as the legend says it: ", and between them b".
+    private string Between(IReadOnlyList<NodeId> held, IReadOnlyList<NodeId> wanted)
+    {
+        var extra = held.Where(h => !wanted.Contains(h)).ToList();
+        return extra.Count == 0 ? "" : $", and between them {string.Join(", ", extra.Select(e => Called(Shown.Graph, e)))}";
+    }
+
     private static string Called(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
 
     /// <summary>What a drag of one of several selected holds: with their runs (the plain move), or as they are

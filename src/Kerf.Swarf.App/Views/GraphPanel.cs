@@ -152,10 +152,10 @@ public sealed partial class GraphPanel : UserControl
             [
                 (Tokens.Selected, Ui.Keys(p.Mode switch
                 {
-                    MoveMode.Carry when p.Several => $"holding the {p.Alone.Count} nodes selected, as they are: let go of both for them with their runs",
+                    MoveMode.Carry when p.Several => $"holding the {p.SelectedAlone.Count} nodes selected, as they are{Between(p.Alone, p.SelectedAlone)}: let go of both for them with their runs",
                     MoveMode.Splice => "holding this node alone, spliced: Ctrl+Shift for it as it is; let go for its run",
                     MoveMode.Carry => "holding this node alone, as it is: let go of Ctrl for it spliced; of both for its run",
-                    _ when p.Several => $"holding the {p.Alone.Count} nodes selected with their runs ({p.Held.Count} nodes): Ctrl+Shift for them as they are; a splice takes one node, so select it alone",
+                    _ when p.Several => $"holding the {p.SelectedAlone.Count} nodes selected with their runs ({p.Held.Count} nodes{Between(p.Held, p.SelectedRuns)}): Ctrl+Shift for them as they are; a splice takes one node, so select it alone",
                     _ when p.Held.Count > 1 => $"holding the whole run of {p.Held.Count}: Ctrl+Shift for this node alone, as it is; Shift for it alone, spliced",
                     _ => "holding this node: Ctrl+Shift to pass one node at a time, as it is; Shift to splice it",
                 })),

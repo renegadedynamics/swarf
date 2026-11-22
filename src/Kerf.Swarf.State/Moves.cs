@@ -35,7 +35,16 @@ public enum MoveMode
 /// and the owners of blocks whose result a move changes. Shown amber while dragging.</param>
 public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<NodeId> Changed)
 {
-    public bool Moved => Refused is null;
+    /// <summary>Whether it moved: not refused, and something did move (a drop where the drag began, or nodes already
+    /// gathered, move nothing, and say so).</summary>
+    public bool Moved => Refused is null && !Unmoved;
+
+    /// <summary>Whether nothing moved, though nothing was refused: <see cref="State"/> is the state given.</summary>
+    public bool Unmoved { get; init; }
+
+    /// <summary>After a gather (<see cref="Moves.Gather"/>): the nodes now side by side, in their order, those held and
+    /// what had to come between them; what a drag then holds.</summary>
+    public IReadOnlyList<NodeId> Gathered { get; init; } = [];
 
     /// <summary>Something to say although it moved: what was carried with it, or a carry that stopped short of where it
     /// was dropped.</summary>
@@ -234,6 +243,12 @@ public static class Moves
             return Into(start, id, SlotOf(start.Graph, id, preview), mode);
         }
 
+        // Let go where it began: nothing moved, and that is what is said.
+        if (ReferenceEquals(preview, start.Graph) || Arrangement(preview) == Arrangement(start.Graph))
+        {
+            return new MoveOutcome(start, null, []) { Unmoved = true };
+        }
+
         held = Holding(start.Graph, id, mode, held);
         return Said(Finish(start, preview, id, "there", held), id, held, mode == MoveMode.Run || held.Count > 1 ? CarriedBetween(start.Graph, preview, held) : [], start.Graph);
     }
@@ -318,7 +333,7 @@ public static class Moves
 
         if (Span(place, held) is not null)
         {
-            return new MoveOutcome(s, null, []); // side by side already
+            return new MoveOutcome(s, null, []) { Unmoved = true, Gathered = held }; // side by side already
         }
 
         var nodes = place.Nodes;
@@ -375,9 +390,19 @@ public static class Moves
             .Concat(Enumerable.Range(0, nodes.Count).Where(moving.Contains))
             .Concat(Enumerable.Range(0, nodes.Count).Where(v => v > heldAt.Max() || (v > at && !moving.Contains(v))))
             .ToList();
+        // What comes between them is carried with them, and held with them from now on: they are side by side with it.
+        var gathered = moving.Order().Select(v => nodes[v].Id).ToList();
+        var carried = moving.Where(v => !heldAt.Contains(v)).Order().Select(v => nodes[v].Id).ToList();
+        if (order.SequenceEqual(Enumerable.Range(0, nodes.Count)))
+        {
+            // Nothing to move: what lies between them has to (it uses one above or is used by one below), so they are as
+            // gathered as they can be, with it.
+            return new MoveOutcome(s, null, []) { Unmoved = true, Gathered = gathered, Carried = carried };
+        }
+
         var moved = References.Rewrite(s.Graph, s.Graph.Arrange(id, [.. order.Select(v => nodes[v].Id)])).Graph;
         var outcome = Finish(s, moved, id, "together", held);
-        return outcome.Moved ? outcome with { Carried = [.. moving.Where(v => !heldAt.Contains(v)).Order().Select(v => nodes[v].Id)] } : outcome;
+        return outcome.Moved ? outcome with { Carried = carried, Gathered = gathered } : outcome;
     }
 
     // ----- Into and out of blocks, and to any place
@@ -1424,6 +1449,36 @@ public static class Moves
         }
 
         return taken;
+    }
+
+    // Where every node is, as one text: each id, its blocks' nodes inside brackets, and each function's body; a move
+    // changes it, an edit of an input doesn't.
+    private static string Arrangement(Graph graph)
+    {
+        var text = new System.Text.StringBuilder();
+        void Walk(IEnumerable<Node> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                text.Append(node.Id).Append(' ');
+                foreach (var block in node.Blocks)
+                {
+                    text.Append('[').Append(block.Name).Append(':');
+                    Walk(block.Nodes);
+                    text.Append(']');
+                }
+            }
+        }
+
+        Walk(graph.Nodes);
+        foreach (var function in graph.Functions)
+        {
+            text.Append('{').Append(function.Id).Append(':');
+            Walk(function.Body);
+            text.Append('}');
+        }
+
+        return text.ToString();
     }
 
     /// <summary>Whether nodes are side by side in their block, in the order given, so that they can be moved as one.</summary>

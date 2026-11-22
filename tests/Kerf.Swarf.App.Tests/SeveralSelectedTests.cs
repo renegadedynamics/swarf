@@ -393,6 +393,40 @@ public sealed class SeveralSelectedTests
         return GraphFile.Write(graph);
     }
 
+    [Fact]
+    public void A_gather_that_moves_nothing_says_so_and_holds_what_has_to_come_between()
+    {
+        // a, b, and j joining them (j's target a, its tool b): a and j round a: b, which j uses, comes up with j, and
+        // nothing moves; what is held is a, b and j.
+        var a = Box("a");
+        var b = Box("b");
+        var j = Node.Create("op.join", 1, ("target", new NodeReference(a.Id)), ("tool", new NodeReference(b.Id))).WithName("j");
+        var s = Commands.Opened(Graph.Of(a, b, j), "join.swarf");
+        var gathered = Moves.Gather(s, a.Id, [a.Id, j.Id]);
+        Assert.Null(gathered.Refused);
+        Assert.False(gathered.Moved);
+        Assert.Same(s, gathered.State);
+        Assert.Equal([a.Id, b.Id, j.Id], gathered.Gathered);
+        Assert.Equal([b.Id], gathered.Carried);
+
+        // p, z, r (of z) and q (of r): z and q round z: r comes up with q; again nothing moves.
+        var p = Box("p");
+        var z = Box("z");
+        var r = Move("r", z.Id);
+        var q = Move("q", r.Id);
+        var t = Commands.Opened(Graph.Of(p, z, r, q), "zrq.swarf");
+        var round = Moves.Gather(t, z.Id, [z.Id, q.Id]);
+        Assert.False(round.Moved);
+        Assert.Equal([z.Id, r.Id, q.Id], round.Gathered);
+
+        // And a drop where the drag began moves nothing, and says so, whatever is held.
+        var dropped = Moves.Dropped(t, z.Id, t.Graph, MoveMode.Carry, [z.Id, r.Id, q.Id]);
+        Assert.False(dropped.Moved);
+        Assert.Null(dropped.Refused);
+        Assert.Same(t, dropped.State);
+        Assert.False(Moves.Dropped(t, z.Id, t.Graph.Replace(t.Graph[p.Id] with { Name = "p" }), MoveMode.Run).Moved);
+    }
+
     // ----- Kept files and their sibling sets
 
     private static IEnumerable<(string Name, Graph Graph)> KeptFiles()

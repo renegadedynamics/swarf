@@ -205,6 +205,80 @@ public sealed class SeveralSelectedUiTests
         window.Close();
     }
 
+    // Grabs a row, holds Ctrl+Shift (as they are), and goes the given distance: the legend while held, then let go.
+    private static async Task<string> DragAsTheyAre(Window window, MainView view, int number, double by)
+    {
+        var row = Row(view, number);
+        var from = row.TranslatePoint(new Point(300, row.Bounds.Height / 2), window)!.Value;
+        var held = RawInputModifiers.LeftMouseButton;
+        window.MouseDown(from, MouseButton.Left);
+        await Settle(view);
+        window.MouseMove(from + new Point(0, 3), held);
+        window.MouseMove(from + new Point(0, 6), held);
+        await Settle(view);
+        var keys = RawInputModifiers.Control | RawInputModifiers.Shift;
+        window.KeyPress(Avalonia.Input.Key.LeftShift, RawInputModifiers.Shift, PhysicalKey.ShiftLeft, null);
+        window.KeyPress(Avalonia.Input.Key.LeftCtrl, keys, PhysicalKey.ControlLeft, null);
+        await Settle(view);
+        var legend = string.Join(" / ", Panel(view).GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+        for (var k = 1; k <= 20; k++)
+        {
+            window.MouseMove(from + new Point(0, 6 + (by - 6) * k / 20.0), held | keys);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        await Settle(view);
+        window.MouseUp(from + new Point(0, by), MouseButton.Left, keys);
+        await Settle(view);
+        return legend;
+    }
+
+    [AvaloniaFact]
+    public async Task A_gather_that_moves_nothing_holds_what_comes_between_and_a_drop_in_place_moves_nothing()
+    {
+        // a, b and j joining them: a and j selected, as they are, grabbed by a: b, which j uses, sits between them and is
+        // held with them; let go where it began, nothing moves, and no step is added.
+        var (window, view) = Open();
+        var a = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(5))).WithName("a");
+        var b = Node.Create("part.box", 1, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(9))).WithName("b");
+        var j = Node.Create("op.join", 1, ("target", new NodeReference(a.Id)), ("tool", new NodeReference(b.Id))).WithName("j");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(a, b, j), "join.swarf"));
+        await Settle(view);
+        await Click(window, view, 1);
+        await Click(window, view, 3, RawInputModifiers.Control);
+        var steps = view.Store.State.History.Undo.Count;
+        var legend = await DragAsTheyAre(window, view, 1, 6);
+        Assert.Contains("holding the 2 nodes selected, as they are, and between them b", legend, StringComparison.Ordinal);
+        Assert.Equal(["a", "b", "j"], view.Store.State.Graph.Nodes.Select(n => n.Name));
+        Assert.Equal(steps, view.Store.State.History.Undo.Count);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_gather_with_a_node_between_moves_all_it_holds_and_says_so()
+    {
+        // p, z, r (of z) and q (of r): z and q, as they are, grabbed by z and dragged up past p: z, r and q go, and the
+        // account names all three.
+        var (window, view) = Open();
+        var p = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(5))).WithName("p");
+        var z = Node.Create("part.box", 1, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4))).WithName("z");
+        var r = Node.Create("op.move", 1, ("shape", new NodeReference(z.Id)), ("by", Literals.Vector(1, 0, 0))).WithName("r");
+        var q = Node.Create("op.move", 1, ("shape", new NodeReference(r.Id)), ("by", Literals.Vector(2, 0, 0))).WithName("q");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(p, z, r, q), "zrq.swarf"));
+        await Settle(view);
+        await Click(window, view, 2);
+        await Click(window, view, 4, RawInputModifiers.Control);
+        var legend = await DragAsTheyAre(window, view, 2, -45);
+        Assert.Contains("and between them r", legend, StringComparison.Ordinal);
+        var s = view.Store.State;
+        Assert.Equal(["z", "r", "q", "p"], s.Graph.Nodes.Select(n => n.Name));
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text?.Contains("z, r, q", StringComparison.Ordinal) == true);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+        Assert.Equal(["p", "z", "r", "q"], view.Store.State.Graph.Nodes.Select(n => n.Name)); // one step
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Dragging_one_of_several_moves_them_all_and_scattered_ones_are_gathered()
     {
