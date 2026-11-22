@@ -44,7 +44,7 @@ public static partial class BuiltIn
         Output = ValueKind.Plane,
         Chain = Chain.None,
         Evaluate = i => i["sketch"] is SketchValue { Frame: { } plane } ? new PlaneValue(plane) : NoOwnPlane("plane"),
-        Export = e => e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(FrameNotFollowed("Plane of a sketch")),
+        Export = e => e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(Kerf.Swarf.Core.Export.ExportException.Unwritten, FrameNotFollowed("Plane of a sketch")),
     };
 
     // A sketch made of sketches on different planes, or regions of curves that are no sketch, has no plane of its own (D10).
@@ -78,7 +78,7 @@ public static partial class BuiltIn
         Evaluate = i => i["sketch"] is SketchValue { Frame: { } plane }
             ? new AxisValue(Planes.OwnAxis(plane, i.Choice("part") == "vertical" ? Graphs.SketchFrame.VerticalName : Graphs.SketchFrame.HorizontalName))
             : NoOwnPlane("axis"),
-        Export = e => $"SketchAxis({e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(FrameNotFollowed("Axis of a sketch"))}, vertical: " +
+        Export = e => $"SketchAxis({e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(Kerf.Swarf.Core.Export.ExportException.Unwritten, FrameNotFollowed("Axis of a sketch"))}, vertical: " +
                       $"{((e.Literal("part") as ChoiceValue)?.Choice == "horizontal" ? "false" : "true")})",
     };
 

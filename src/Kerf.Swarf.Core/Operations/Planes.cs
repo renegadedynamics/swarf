@@ -545,12 +545,12 @@ public static class Planes
             {
                 if (faces.Count != 1)
                 {
-                    throw new ArgumentException($"A plane is one flat face; {faces.Count} faces were given.");
+                    throw new Refused("swarf.not-a-plane", $"A plane is one flat face; {faces.Count} faces were given.");
                 }
 
                 if (faces[0].IsPlanar is null)
                 {
-                    throw new ArgumentException("A plane is a flat face, and this face isn't flat.");
+                    throw new Refused("swarf.not-a-plane", "A plane is a flat face, and this face isn't flat.");
                 }
 
                 var n = faces[0].NormalAt();
@@ -585,7 +585,7 @@ public static class Planes
             private static Axis EdgeAxis(ShapeList<Edge> edges) =>
                 edges.Count == 1 && edges[0].GeomType == GeomType.Line
                     ? Pointed(new Axis(edges[0]))
-                    : throw new ArgumentException("An axis is one straight edge.");
+                    : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
             /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointed by Swarf's rule.</summary>
             private static Axis FaceAxis(ShapeList<Face> faces) =>
@@ -593,14 +593,14 @@ public static class Planes
                     ? Pointed(axis)
                     : faces.Count == 1 && faces[0].IsPlanar is not null
                     ? Pointed(new Axis(faces[0].Center(), faces[0].NormalAt()))
-                    : throw new ArgumentException("An axis is one cylinder's or cone's face, or one flat face.");
+                    : throw new Refused("swarf.not-an-axis", "An axis is one cylinder's or cone's face, or one flat face.");
 
             /// <summary>The plane midway between two parallel flat faces, facing as the first does (Swarf's frame rule).</summary>
             private static Plane PlaneBetween(ShapeList<Face> faces)
             {
                 if (faces.Count != 2 || faces[0].IsPlanar is null || faces[1].IsPlanar is null)
                 {
-                    throw new ArgumentException("swarf.not-a-plane: a plane between faces is between two flat faces.");
+                    throw new Refused("swarf.not-a-plane", "A plane between faces is between two flat faces.");
                 }
 
                 var (n, p) = (faces[0].NormalAt(), faces[0].PositionAt(0.5, 0.5));
@@ -610,7 +610,7 @@ public static class Planes
                 var (u, v) = (a.ZDir, b.ZDir);
                 if (Math.Acos(Math.Clamp(Math.Abs(u.X * v.X + u.Y * v.Y + u.Z * v.Z), 0, 1)) * 180 / Math.PI > 1e-6)
                 {
-                    throw new ArgumentException("swarf.faces-not-parallel: the two faces aren't parallel.");
+                    throw new Refused("swarf.faces-not-parallel", "The two faces aren't parallel, so no one plane lies midway between them.");
                 }
 
                 var gap = (b.Origin.X - a.Origin.X) * u.X + (b.Origin.Y - a.Origin.Y) * u.Y + (b.Origin.Z - a.Origin.Z) * u.Z;
@@ -688,7 +688,7 @@ public static class Planes
                 var along = Math.Abs(n.X * tool.ZDir.X + n.Y * tool.ZDir.Y + n.Z * tool.ZDir.Z);
                 return Math.Abs(along - 1) < 1e-9 && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6
                     ? target
-                    : throw new ArgumentException("The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");
+                    : throw new Refused("swarf.no-sketch-plane", "The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");
             }
 
         """;

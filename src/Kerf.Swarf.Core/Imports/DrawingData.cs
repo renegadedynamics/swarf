@@ -1339,7 +1339,7 @@ public static partial class DrawingSketch
         var plan = Plan(drawing, "the drawing", default, facesFrom);
         if (plan.Problem is { } problem)
         {
-            throw new Export.ExportException(problem.Message);
+            throw new Export.ExportException(problem.Code, problem.Message);
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");
@@ -1361,7 +1361,7 @@ public static partial class DrawingSketch
         FaceOf f => $"Mended(Face.Make({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}))",
         RegionsOf r => RegionsCode(r, plan),
         United u => $"DrawingUnited(new Shape[] {{ {string.Join(", ", u.Parts.Select(p => RecipeCode(p, plan)))} }})",
-        _ => throw new Export.ExportException("A drawing's face of a kind Swarf can't write."),
+        _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's face of a kind Swarf can't write."),
     };
 
     // Kerf's regions, the kept ones by their places, worked out now as the node works them out.
@@ -1383,7 +1383,7 @@ public static partial class DrawingSketch
         ConicPiece c => ConicCode(c),
         SplinePiece s => $"Edge.MakeBSpline(new[] {{ {string.Join(", ", s.Control.Select(P))} }}, new[] {{ {string.Join(", ", s.Knots.Select(Operations.Results.CSharp))} }}, {s.Degree}" +
                          (s.Weights is null ? ")" : $", new[] {{ {string.Join(", ", s.Weights.Select(Operations.Results.CSharp))} }})"),
-        _ => throw new Export.ExportException("A drawing's curve of a kind Swarf can't write."),
+        _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's curve of a kind Swarf can't write."),
     };
 
     private static string ConicCode(ConicPiece c)

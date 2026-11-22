@@ -49,5 +49,6 @@ public static class Suppressing
     /// <summary>The C# export of the model as Swarf shows it, each node that is off left out, saying in a comment at the
     /// top which were suppressed, by the names the graph shows.</summary>
     public static string CSharp(AppState s, string className, Core.Operations.Registry registry) =>
-        Core.Export.CSharpExport.Export(s.Graph, className, registry, [.. Suppressed(s.Graph).Select(id => Telling.Name(s.Graph, id))]);
+        Core.Export.CSharpExport.Export(s.Graph, className, registry, [.. Suppressed(s.Graph).Select(id => Telling.Name(s.Graph, id))],
+            ReferenceEquals(s.ResultsOf, s.Graph) ? s.Results : null);
 }

@@ -205,8 +205,8 @@ public sealed class SelectorArgumentTests
         var graph = Graph.Of(box, loop);
 
         var code = CSharpExport.Export(graph);
-        Assert.Contains(".GroupBy(Axis.X)[GroupPlace(", code, StringComparison.Ordinal);
-        Assert.Contains("private static Index GroupPlace(double place)", code, StringComparison.Ordinal);
+        Assert.Contains(".GroupBy(Axis.X)[Places.GroupPlace(", code, StringComparison.Ordinal);
+        Assert.Contains("public static Index GroupPlace(double place)", code, StringComparison.Ordinal);
         var worked = (await new Evaluator().Evaluate(graph, Token))[loop.Id];
         Assert.True(worked is PartValue, (worked as ErrorValue)?.Message);
         Assert.Equal(((PartValue)worked).Part.Volume, Assert.IsType<Part>(ExportTests.Run(code), exactMatch: false).Volume, 6);

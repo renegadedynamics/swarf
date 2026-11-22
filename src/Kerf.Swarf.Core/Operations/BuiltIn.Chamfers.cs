@@ -97,7 +97,7 @@ public static partial class BuiltIn
         {
             face = FeatureDepth.FirstFace(i.Faces("face").Faces, edges, kind == TwoLengths ? "two lengths" : "a length and an angle");
         }
-        catch (FeatureDepth.Refused refused)
+        catch (Refused refused)
         {
             return Refusal(refused);
         }
@@ -110,7 +110,7 @@ public static partial class BuiltIn
         {
             made = FeatureDepth.Chamfered(solid, edges, face, length, second, angle);
         }
-        catch (FeatureDepth.Refused tooLong)
+        catch (Refused tooLong)
         {
             // Said by the figure that doesn't fit, with Kerf's words and its edges kept beneath.
             var failed = angle is { } a ? Kerf.Modeling.Operations.Chamfer(solid, edges, length, null, a, face) : Kerf.Modeling.Operations.Chamfer(solid, edges, length, second, null, face);

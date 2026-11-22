@@ -43,7 +43,7 @@ public static class Guides
         {
             return make();
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or AlongAPath.Refused)
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or Core.Refused)
         {
             return null;
         }

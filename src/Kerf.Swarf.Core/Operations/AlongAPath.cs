@@ -19,30 +19,80 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static class AlongAPath
 {
-    /// <summary>The source between the markers, for the export, as FeatureDepth's is.</summary>
-    public static string ExportedCode()
+    // <exported>
+    /// <summary>
+    /// The pattern along a path as one solid, as the node makes it before any target: the copies joined to the solid,
+    /// keeping what it would warn of where the exported code runs (<see cref="Warned"/>): a count of 1, copies that land
+    /// on the solid (<see cref="Checks.Pattern"/>), copies that cross each other (<see cref="Overlap"/>) and a start that
+    /// is a near tie (<see cref="Run.Doubt"/>).
+    /// </summary>
+    public static Part Copies(object given, Part shape, int count, string spacingIs, double spacing, bool turn, bool reverse)
     {
-        using var stream = typeof(AlongAPath).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Operations.AlongAPath.cs")
-                           ?? throw new InvalidOperationException("Swarf's own AlongAPath.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>Swarf's rules for a pattern along a path (C9).</summary>\n" +
-               "    private static class AlongAPath\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
+        var (run, places) = Pattern(given, shape, count, spacingIs, spacing, turn, reverse);
+        var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();
+        var joined = Checks.Pattern(shape, copies);
+        if (Overlap(shape, copies, joined) is { } said)
+        {
+            Warned.Add("swarf.copies-overlap", said);
+        }
+
+        if (run.Doubt is { } doubt)
+        {
+            Warned.Add("swarf.path-start-unclear", doubt);
+        }
+
+        return joined;
     }
 
-    // <exported>
-    /// <summary>What the pattern refuses, thrown: its code, what is wrong and what to try, as the node says them.</summary>
-    public sealed class Refused(string code, string said, string tryThis) : System.Exception(code + ": " + said)
+    /// <summary>
+    /// Copies that cross each other, in words; null where none do. The joined copies' volume says whether any do; only
+    /// then are the solids of every copy swept by their boxes along X, so only those whose boxes meet are Booleaned, never
+    /// every pair; each pair named as the maker counts the copies, the solid itself the first. Two solids of the one copy
+    /// that overlap (a list given as the shape) are the shape's own, not the pattern's, and say nothing; where the volume
+    /// says copies overlap and no pair can be found, that is still said.
+    /// </summary>
+    public static string? Overlap(Part shape, System.Collections.Generic.IReadOnlyList<Shape> copies, Part joined)
     {
-        public string Code { get; } = code;
+        if (copies.Count == 0 || joined.Volume >= (copies.Count + 1) * shape.Volume * (1 - 1e-6))
+        {
+            return null;
+        }
 
-        public string Said { get; } = said;
+        const double hair = 1e-5;
+        static bool Across(double a0, double a1, double b0, double b1) => System.Math.Min(a1, b1) - System.Math.Max(a0, b0) > hair;
+        var items = shape.Solids().Select(s => (N: 0, S: (Shape)s)).Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Shape)s))))
+                         .Select(x => (x.N, x.S, B: x.S.Bounds())).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
+        var crossing = new System.Collections.Generic.SortedSet<(int, int)>();
+        var own = false;
+        for (var a = 0; a < items.Count; a++)
+        {
+            for (var b = a + 1; b < items.Count && items[b].B.Min.X <= items[a].B.Max.X - hair; b++)
+            {
+                var (p, q) = (items[a], items[b]);
+                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z) ||
+                    !new Part(p.S).Common(q.S).TryGetValue(out var shared) || shared.Volume <= 1e-6 * System.Math.Min(p.S.Volume, q.S.Volume))
+                {
+                    continue;
+                }
 
-        public string Try { get; } = tryThis;
+                if (p.N == q.N)
+                {
+                    own = true;
+                }
+                else
+                {
+                    crossing.Add((System.Math.Min(p.N, q.N) + 1, System.Math.Max(p.N, q.N) + 1));
+                }
+            }
+        }
+
+        if (crossing.Count == 0)
+        {
+            return own ? null : "Some of the pattern's copies overlap each other, so they are joined where they meet.";
+        }
+
+        var named = string.Join(", ", crossing.Take(3).Select(p => $"{p.Item1} and {p.Item2}")) + (crossing.Count > 3 ? $", and {crossing.Count - 3} more pairs" : "");
+        return $"The pattern's copies overlap each other: numbers {named} (counting the solid itself as number 1), so they are joined where they meet.";
     }
 
     // How near two points must be to be one (a closed path's ends), in millimetres; and how far two tangents may turn at a

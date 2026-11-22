@@ -666,10 +666,10 @@ public sealed class Evaluator
                 case Flow.Repeat:
                 {
                     var count = ((NumberValue)values[0]).Number;
-                    if (count < 0 || count != Math.Floor(count))
+                    if (Checks.BadPasses(count) is { } bad)
                     {
                         Mark(node.Blocks, ErrorValue.NotRun("the count", null, node.Id));
-                        return new ErrorValue("swarf.bad-count", $"A loop's count must be a whole number, 0 or more; it is {NumberValue.Format(count)}.");
+                        return new ErrorValue("swarf.bad-count", bad);
                     }
 
                     if (count == 0)

@@ -134,7 +134,7 @@ public static partial class BuiltIn
             var tapered = FeatureDepth.Tapered(faces, distance, symmetric, taper, out var doubt);
             return Unchecked(Combined(i, "extrusion", tapered), doubt);
         }
-        catch (FeatureDepth.Refused refused)
+        catch (Refused refused)
         {
             return Refusal(refused);
         }
@@ -150,8 +150,8 @@ public static partial class BuiltIn
         Warnings = [.. result.Warnings, new Notice(TaperUnchecked, doubt) { Try = "Check the solid in the view; a smaller taper or a shorter extrusion may be checked." }],
     };
 
-    /// <summary>A rule of feature depth's that refused, as the node's error (FeatureDepth.Refused): its code, words and what to try.</summary>
-    private static ErrorValue Refusal(FeatureDepth.Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
+    /// <summary>A rule of feature depth's that refused, as the node's error (Refused): its code, words and what to try.</summary>
+    private static ErrorValue Refusal(Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
 
     // The faces to extrude: a sketch's, or faces picked on a solid.
     private static IReadOnlyList<Face> ProfileOf(Inputs i) => i["profile"] switch
@@ -226,18 +226,20 @@ public static partial class BuiltIn
         var into = Into(e) ? "true" : "false";
         if (extent == UpToFace)
         {
-            return Combined(e, $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]})");
+            return Combined(e, "extrusion", $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]})");
         }
 
         if (extent == Through)
         {
-            return Combined(e, $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into})");
+            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into})");
         }
 
         var symmetric = extent == "symmetric";
-        var distance = symmetric ? Halved(e["distance"]) : Into(e) ? Negated(e["distance"]) : e["distance"];
+        // A distance of 0 makes nothing: refused as the node refuses it, where it isn't a figure the export has seen.
+        var given = e.Literal("distance") is NumberValue { Number: not 0 } ? e["distance"] : $"Checks.NotZero({e["distance"]})";
+        var distance = symmetric ? Halved(given) : Into(e) ? Negated(given) : given;
         return straight
-            ? Combined(e, $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
-            : Combined(e, $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
+            ? Combined(e, "extrusion", $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
+            : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
     }
 }

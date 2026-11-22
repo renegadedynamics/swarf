@@ -264,48 +264,31 @@ public static class ModelEdges
 
         var edge = edges.Edges[0];
         var where = Place.Of([edge]).Select(p => p with { Source = PlaceSource.Given }).ToList();
-        SketchEntity entity;
-        try
+        // Judged by the code the exported program runs too (SketchFollow.Seen), so the two refuse alike; what to try is
+        // the app's.
+        var (entity, refused) = SketchFollow.Seen(Local(edge, plane));
+        if (refused is not null)
         {
-            entity = new ConstrainedSketch(Plane.XY).Project(Kind, Local(edge, plane)).Entities.Single();
-        }
-        catch (ArgumentException e)
-        {
-            return new ErrorValue(Unprojectable, "This edge is a curve Kerf can't project into a sketch: only straight edges, circles and arcs can be model edges.")
+            return new ErrorValue(refused.Code, refused.Words)
             {
-                Try = "Pick a straight edge, or a circle or an arc that lies parallel to the sketch's plane.",
-                Detail = e.Message,
+                Try = refused.Code switch
+                {
+                    EndOn => "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold " +
+                             "the geometry to a corner by an end of an edge that ends there.",
+                    Ellipse when refused.Words.Contains("edge-on", StringComparison.Ordinal) =>
+                        "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge.",
+                    Ellipse => "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to " +
+                               "it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't " +
+                               "follow the model.",
+                    _ => "Pick a straight edge, or a circle or an arc that lies parallel to the sketch's plane.",
+                },
+                Detail = refused.Detail,
                 Where = where,
             };
         }
 
-        var curve = TypeOf(edge) is GeomType.Line ? "straight edge" : "curved edge";
         switch (entity)
         {
-            case SketchPoint:
-                return new ErrorValue(EndOn, $"This {curve} runs straight towards the sketch's plane, so on the plane it is only a point, and as a model " +
-                                             "edge it would be no line at all.")
-                {
-                    Try = "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold " +
-                          "the geometry to a corner by an end of an edge that ends there.",
-                    Where = where,
-                };
-            case SketchLine when TypeOf(edge) is not GeomType.Line:
-                return new ErrorValue(Ellipse, "This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the " +
-                                               "circle: as a model edge it would mislead.")
-                {
-                    Try = "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge.",
-                    Where = where,
-                };
-            case SketchEllipse or SketchEllipseArc:
-                return new ErrorValue(Ellipse, "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't " +
-                                               "be an ellipse yet: following one as the model changes isn't built.")
-                {
-                    Try = "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to " +
-                          "it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't " +
-                          "follow the model.",
-                    Where = where,
-                };
             case SketchLine l:
                 // Its ends the ends they were, whichever way the model's edge runs: given to the solve as a line drawn so,
                 // then made reference geometry, as the export's helper gives it.
@@ -316,32 +299,15 @@ public static class ModelEdges
                     : line;
             case SketchCircle c:
                 return Warned(new Projection("circle", [c.Center], c.Radius), edges);
-            case SketchArc a:
-                return Warned(new Projection("arc", [a.Center, a.Start, a.End], a.Radius), edges);
             default:
-                return new ErrorValue(Unprojectable, $"This edge projects to a {entity.GetType().Name}, which a model edge can't be yet.")
-                {
-                    Try = "Pick a straight edge, or a circle or an arc that lies parallel to the sketch's plane.",
-                    Where = where,
-                };
+                var arc = (SketchArc)entity!;
+                return Warned(new Projection("arc", [arc.Center, arc.Start, arc.End], arc.Radius), edges);
         }
     }
 
     // The projection as the node's value, with what the selector says (a changed selection is loud where it is).
     private static Value Warned(Projection projection, EdgesValue edges) =>
         projection.Value() with { Warnings = edges.Warnings };
-
-    private static GeomType? TypeOf(Edge edge)
-    {
-        try
-        {
-            return edge.GeomType;
-        }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>The warning on a model edge that has turned exactly a quarter since the sketch was last drawn: its two ends
     /// can't be told apart by its direction then, so which is its start was decided by the geometry's rule, and may not be
@@ -378,9 +344,18 @@ public static class ModelEdges
     public const string CSharpHelper = """
 
             /// <summary>A sketch's model edge: its one edge, in the sketch's own coordinates (on XY written in, as it is).</summary>
-            private static Edge SketchEdge(ShapeList<Edge> edges, Plane? plane = null) =>
-                edges.Count != 1 ? throw new InvalidOperationException($"A sketch's model edge is one edge, and its selector selects {edges.Count}.")
-                : plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
+            private static Edge SketchEdge(ShapeList<Edge> edges, Plane? plane = null)
+            {
+                if (edges.Count != 1)
+                {
+                    throw edges.Count == 0
+                        ? new Refused("swarf.selects-nothing", "These edges are none: the selector selects nothing.")
+                        : new Refused("swarf.model-edge-not-one-edge", $"A model edge is one edge of the model, and its selector selects {edges.Count} edges.");
+                }
+
+                var edge = plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
+                return SketchFollow.Seen(edge).Refused is { } refused ? throw new Refused(refused.Code, refused.Words) : edge;
+            }
 
             /// <summary>A sketch with a model edge added, projected and held where the model puts it: a straight one's start is
             /// the end that keeps it running within a quarter turn of the way it ran when the sketch was last drawn
@@ -395,8 +370,8 @@ public static class ModelEdges
                 }
 
                 var (start, end, unclear, far) = SketchFollow.Ends(l.Start, l.End, was.FirstOrDefault(w => w.Id == id));
-                return unclear ? throw new InvalidOperationException($"{id} has turned a quarter turn since the sketch was last drawn, so which of its ends is {id}.start can't be told (swarf.model-edge-ends-unclear).")
-                    : far ? throw new InvalidOperationException($"{id} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places, and anything held to or measured from it may now be at its other end or on its other side (swarf.model-edge-turned-far).")
+                return unclear ? throw new Refused("swarf.model-edge-ends-unclear", $"{id} has turned a quarter turn since the sketch was last drawn, so which of its ends is {id}.start can't be told.")
+                    : far ? throw new Refused("swarf.model-edge-turned-far", $"{id} has turned a long way since the sketch was last drawn (more than 45°), so its ends may have changed places, and anything held to or measured from it may now be at its other end or on its other side.")
                     : sketch.Line(id, start, end).Reference(id);
             }
 

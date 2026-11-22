@@ -21,5 +21,9 @@
     <EmbeddedResource Include="Sketching/SketchDerived.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchDerived.cs" />
     <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
+    <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />
+    <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
+    <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />
+    <EmbeddedResource Include="Operations/Checks.cs" LogicalName="Kerf.Swarf.Core.Operations.Checks.cs" />
   </ItemGroup>
 </Project>

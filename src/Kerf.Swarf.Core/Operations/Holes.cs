@@ -173,12 +173,12 @@ public static class Holes
                     Vector3D p => [new Point3D(p.X, p.Y, p.Z)],
                     System.Collections.Generic.IEnumerable<object> items => items.Select((item, n) => item is Vector3D p
                         ? new Point3D(p.X, p.Y, p.Z)
-                        : throw new InvalidOperationException($"Item {n + 1} of the hole's points isn't a point.")).ToList(),
-                    _ => throw new InvalidOperationException("A hole's points are a sketch's, a point, or a list of points."),
+                        : throw new Refused("swarf.no-points", $"Item {n + 1} of the hole's points isn't a point.")).ToList(),
+                    _ => throw new Refused("swarf.no-points", "A hole's points are a sketch's, a point, or a list of points."),
                 };
                 if (points.Count == 0)
                 {
-                    throw new InvalidOperationException("There are no points to put holes at.");
+                    throw new Refused("swarf.no-points", "There are no points to put holes at.");
                 }
 
                 var faces = shape.Faces();
@@ -187,13 +187,13 @@ public static class Holes
                     var on = faces.Where(f => f.IsInside(point, 1e-5)).ToList();
                     if (on.Count == 0)
                     {
-                        throw new InvalidOperationException($"Point {n + 1}, at {point}, isn't on the solid's surface, so it can't take a hole.");
+                        throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, isn't on the solid's surface, so it can't take a hole.");
                     }
 
                     var normal = on[0].NormalAt(point);
                     if (on.Skip(1).Any(f => f.NormalAt(point).Dot(normal) < 1 - 1e-9))
                     {
-                        throw new InvalidOperationException($"Point {n + 1}, at {point}, is on an edge between faces, so which way to drill isn't clear.");
+                        throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, is on an edge between faces, so which way to drill isn't clear.");
                     }
 
                     return on[0].LocationAt(point);

@@ -230,19 +230,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
                     return $"{DisplayName} needs {Describe(d)}, not {Describe(n.Dimension)}.";
                 }
 
-                if (Minimum is { } min && (MinimumExclusive ? n.Number <= min : n.Number < min))
+                // The least, the most and a finite number: by the rule the exported code runs too (Checked).
+                if (Checks.Problem(n.Number, DisplayName, Unit(n.Dimension), Minimum, MinimumExclusive, Maximum) is { } problem)
                 {
-                    return $"{DisplayName} must be {(MinimumExclusive ? "more than" : "at least")} {NumberValue.Format(min)}; it is {n.Summary}.";
-                }
-
-                if (Maximum is { } max && n.Number > max)
-                {
-                    return $"{DisplayName} must be at most {NumberValue.Format(max)}; it is {n.Summary}.";
-                }
-
-                if (!double.IsFinite(n.Number))
-                {
-                    return $"{DisplayName} must be a finite number.";
+                    return problem;
                 }
 
                 break;
@@ -252,6 +243,14 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
 
         return null;
     }
+
+    /// <summary>How a number of a dimension is shown after its figure, as <see cref="NumberValue.Summary"/> shows it.</summary>
+    public static string Unit(Values.Dimension dimension) => dimension switch
+    {
+        Values.Dimension.Length => " mm",
+        Values.Dimension.Angle => "°",
+        _ => "",
+    };
 
     public static string Describe(ValueKind kind) => kind switch
     {
@@ -549,6 +548,12 @@ public static class Results
     /// <summary>A number as a C# double literal that reads back to the same double.</summary>
     public static string CSharp(double x)
     {
+        // What isn't a figure is written as C# names it, so the code compiles (a parameter given NaN).
+        if (!double.IsFinite(x))
+        {
+            return double.IsNaN(x) ? "double.NaN" : x > 0 ? "double.PositiveInfinity" : "double.NegativeInfinity";
+        }
+
         var s = x.ToString("R", CultureInfo.InvariantCulture);
         return s.Contains('.') || s.Contains('E') ? s : s + ".0";
     }

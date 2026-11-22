@@ -54,7 +54,7 @@ public static partial class BuiltIn
                 }
                 : result;
         },
-        Export = e => Combined(e, $"Mirror({e["shape"]}, {e["plane"]})"),
+        Export = e => Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})"),
     };
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
@@ -119,9 +119,9 @@ public static partial class BuiltIn
         Export = e =>
         {
             var whole = (e.Literal("spacing-is") as ChoiceValue)?.Choice == "whole";
-            var step = whole ? $"{e["spacing"]} / ({e["count"]} - 1)" : e["spacing"];
-            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(DirectionOf({e["direction"]}) * (n * ({step}))) * " +
-                               $"{e["shape"]}).Shape)).Value");
+            var step = whole ? $"{e["spacing"]} / ({Count(e)} - 1)" : e["spacing"];
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape)(new Location(DirectionOf({e["direction"]}) * " +
+                                          $"(n * ({step}))) * {e["shape"]}).Shape))");
         },
     };
 
@@ -206,7 +206,7 @@ public static partial class BuiltIn
                 (run, places) = AlongAPath.Pattern(given, shape, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
                     ((BooleanValue)i["turn"]).Boolean, ((BooleanValue)i["reverse"]).Boolean);
             }
-            catch (AlongAPath.Refused refused)
+            catch (Refused refused)
             {
                 return new ErrorValue(refused.Code, refused.Said) { Input = "path", Try = refused.Try };
             }
@@ -235,10 +235,9 @@ public static partial class BuiltIn
         Export = e =>
         {
             var spread = (e.Literal("spacing-is") as ChoiceValue)?.Choice ?? "whole";
-            var count = spread == "fit" ? "0" : $"(int){e["count"]}";
+            var count = spread == "fit" ? "0" : Count(e);
             var spacing = spread == "whole" ? "0.0" : e["spacing"];
-            var places = $"AlongAPath.Pattern({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}, {e["reverse"]}).Places";
-            return Combined(e, $"{e["shape"]}.Add({places}.Select(l => (Shape)(l * {e["shape"]}).Shape)).Value");
+            return Combined(e, "pattern", $"AlongAPath.Copies({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}, {e["reverse"]})");
         },
     };
 
@@ -254,54 +253,14 @@ public static partial class BuiltIn
     // so only those whose boxes meet are Booleaned, never every pair. Each pair is named as the maker counts the copies.
     // Two solids of the one copy that overlap (a list given as the shape) are the shape's own, not the pattern's, and
     // say nothing here; where the volume says copies overlap and no pair can be found, that is still said.
-    private static Notice? Overlapping(Part shape, IReadOnlyList<Shape> copies, Part joined)
-    {
-        if (copies.Count == 0 || joined.Volume >= (copies.Count + 1) * shape.Volume * (1 - 1e-6))
-        {
-            return null;
-        }
-
-        var items = shape.Solids().Select(s => (N: 0, S: (Shape)s)).Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Shape)s))))
-                         .Select(x => (x.N, x.S, B: x.S.Bounds())).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
-        var crossing = new SortedSet<(int, int)>();
-        var own = false;
-        for (var a = 0; a < items.Count; a++)
-        {
-            for (var b = a + 1; b < items.Count && items[b].B.Min.X <= items[a].B.Max.X - Holes.OnFace; b++)
+    private static Notice? Overlapping(Part shape, IReadOnlyList<Shape> copies, Part joined) =>
+        AlongAPath.Overlap(shape, copies, joined) is { } said
+            ? new Notice(CopiesOverlap, said)
             {
-                var (p, q) = (items[a], items[b]);
-                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z) || !new Part(p.S).Common(q.S).TryGetValue(out var shared) ||
-                    shared.Volume <= 1e-6 * Math.Min(p.S.Volume, q.S.Volume))
-                {
-                    continue;
-                }
-
-                if (p.N == q.N)
-                {
-                    own = true;
-                }
-                else
-                {
-                    crossing.Add((Math.Min(p.N, q.N) + 1, Math.Max(p.N, q.N) + 1));
-                }
+                Try = "Give a bigger spacing or a smaller count, or move the solid further from the path, so the copies stand apart; or leave it, " +
+                      "if copies running into each other is what you want.",
             }
-        }
-
-        static bool Across(double a0, double a1, double b0, double b1) => Math.Min(a1, b1) - Math.Max(a0, b0) > Holes.OnFace;
-
-        const string advice = "Give a bigger spacing or a smaller count, or move the solid further from the axis or the path, so the copies stand apart; or leave " +
-                           "it, if copies running into each other is what you want.";
-        if (crossing.Count == 0)
-        {
-            return own ? null : new Notice(CopiesOverlap, "Some of the pattern's copies overlap each other, so they are joined where they meet.") { Try = advice };
-        }
-
-        var said = string.Join(", ", crossing.Take(3).Select(p => $"{p.Item1} and {p.Item2}")) + (crossing.Count > 3 ? $", and {crossing.Count - 3} more pairs" : "");
-        return new Notice(CopiesOverlap, $"The pattern's copies overlap each other: numbers {said} (counting the solid itself as number 1), so they are joined where they meet.")
-        {
-            Try = advice,
-        };
-    }
+            : null;
 
     private static Operation PatternCircle() => new()
     {
@@ -356,9 +315,13 @@ public static partial class BuiltIn
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
             var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape))");
         },
     };
+
+    // A pattern's count in C#: a literal as it is, checked by the export; anything else checked where the code runs, as the
+    // node checks it (whole, 1 to 1000), never rounded in silence.
+    private static string Count(ExportInputs e) => e.Literal("count") is NumberValue ? $"(int){e["count"]}" : $"Checks.PatternCount({e["count"]})";
 
     private static Parameter Count(double @default = 3) =>
         new("count", "Count", ValueKind.Number)
@@ -376,12 +339,7 @@ public static partial class BuiltIn
     // A count is a whole number: rounding 2.5 quietly would be wrong (it must be loud). Below 1, the parameter's own
     // check has said so before the node runs ("Count must be at least 1; it is 0.").
     private static ErrorValue? Whole(Inputs i, string name) =>
-        i.Number(name) != Math.Floor(i.Number(name))
-            ? new ErrorValue("swarf.whole-number", $"Count must be a whole number; it is {NumberValue.Format(i.Number(name))}.")
-            {
-                Try = "Give how many there are, the solid itself included: 3 is the solid and two copies.",
-            }
-            : null;
+        Checks.NotWhole(i.Number(name)) is { } said ? new ErrorValue("swarf.whole-number", said) { Try = Checks.WholeTry } : null;
 
     // The pattern, combined as the node says, and said where it adds nothing (wrong must be loud): a count of 1 is the
     // solid alone, and copies that all land on it (a round part turned about its own axis) add nothing. Either result is
@@ -400,12 +358,9 @@ public static partial class BuiltIn
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
         var warning = list.Count == 0
-            ? new Notice(PatternOne, "A count of 1 makes no copies: the pattern is the solid alone.")
-            {
-                Try = "Give Count 2 or more: it is how many there are, the solid itself included.",
-            }
+            ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
             : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
-                ? new Notice(PatternSame, "Every copy lands on the solid itself, so the pattern adds nothing to it.") { Try = same }
+                ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
                 : null;
         if (warning is not null)
         {
@@ -587,24 +542,7 @@ public static partial class BuiltIn
     // (Holes.OnFace): each corner of each copy is a corner of the solid or on it. The volumes alone can't tell, as a speck
     // added to a big solid (a 1 mm pin on a metre-square plate) is less than their rounding; this is asked only once the
     // volumes agree, and stops at the first corner off the solid, so a pattern that adds something pays nothing for it.
-    private static bool Lands(Part shape, IReadOnlyList<Shape> copies)
-    {
-        static (long, long, long) Key(Point3D p) => ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6), (long)Math.Round(p.Z * 1e6));
-        var corners = shape.Shape.Vertices().Select(v => Key(v.Center())).ToHashSet();
-        foreach (var copy in copies)
-        {
-            foreach (var vertex in copy.Vertices())
-            {
-                var at = vertex.Center();
-                if (!corners.Contains(Key(at)) && shape.Shape.DistanceTo(at) > Holes.OnFace)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
+    private static bool Lands(Part shape, IReadOnlyList<Shape> copies) => Checks.Lands(shape, copies);
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
     // All the way round either way (±360°): a share of it; less, the first copy and the last are the angle apart.

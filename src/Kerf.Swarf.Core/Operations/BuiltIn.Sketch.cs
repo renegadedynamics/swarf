@@ -433,15 +433,13 @@ public static partial class BuiltIn
             catch (ArgumentException e)
             {
                 // Sections with different numbers of holes, which a maker's sketches can easily have, and which Kerf
-                // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17).
-                return new ErrorValue("swarf.loft", "The sections can't be lofted.")
-                {
-                    Try = "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.",
-                    Detail = e.Message,
-                };
+                // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17). The
+                // exported code says the same.
+                return new ErrorValue("swarf.loft", Checks.Unloftable) { Try = Checks.UnloftableTry, Detail = e.Message };
             }
         },
-        Export = e => Combined(e, $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),
+        // Kerf's Loft, checked as the node checks it (Checks.Loft): sections Kerf can't loft refused alike.
+        Export = e => Combined(e, "loft", $"Checks.Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]})"),
     };
 
     private static Operation Revolve() => new()
@@ -472,7 +470,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
                         OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
-        Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
+        Export = e => Combined(e, "revolution", $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>

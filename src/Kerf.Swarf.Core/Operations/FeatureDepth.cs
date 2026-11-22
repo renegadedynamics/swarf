@@ -15,53 +15,11 @@ namespace Kerf.Swarf.Core.Operations;
 public static class FeatureDepth
 {
     /// <summary>The source between the markers, for the export, as SketchFollow's is.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(FeatureDepth).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Operations.FeatureDepth.cs")
-                           ?? throw new InvalidOperationException("Swarf's own FeatureDepth.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        // What a test counts and switches is Swarf's alone: lines between <not-exported> and </not-exported> are left out.
-        var kept = new List<string>();
-        var hooked = false;
-        foreach (var line in lines[(from + 1)..to])
-        {
-            if (line.Trim() == "// <not-exported>")
-            {
-                hooked = true;
-            }
-            else if (line.Trim() == "// </not-exported>")
-            {
-                hooked = false;
-            }
-            else if (!hooked)
-            {
-                kept.Add(line);
-            }
-        }
-
-        var body = kept.Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).</summary>\n" +
-               "    private static class FeatureDepth\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
+            "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
 
     // <exported>
-    /// <summary>What a node refuses, thrown: its code, what is wrong and what to try, as the node says them.</summary>
-    public sealed class Refused(string code, string said, string tryThis) : System.Exception(code + ": " + said)
-    {
-        public string Code { get; } = code;
-
-        public string Said { get; } = said;
-
-        public string Try { get; } = tryThis;
-    }
-
-    /// <summary>A refusal where a value is wanted.</summary>
-    public static T Refuse<T>(string code, string said, string tryThis) => throw new Refused(code, said, tryThis);
-
     private const double Tolerance = 1e-6;
 
     // A figure as a maker reads it: up to four places, no trailing zeros, the invariant culture.
@@ -248,7 +206,7 @@ public static class FeatureDepth
             return Tapered(faces, distance, false, 0);
         }
 
-        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, out _, inLine: depth);
+        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, inLine: depth);
     }
 
     /// <summary>The Extrude through the target, and the warning of a taper whose volume couldn't be checked, if any.</summary>
@@ -1087,8 +1045,17 @@ public static class FeatureDepth
     }
 
     /// <summary>The faces extruded by a distance (each way where <paramref name="both"/>), tapered, as the judge accepts it.</summary>
-    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null) =>
-        Tapered(faces, distance, both, taper, out _, inLine);
+    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null)
+    {
+        // A taper whose volume couldn't be checked is kept as the node warns of it, for the exported code's caller.
+        var part = Tapered(faces, distance, both, taper, out var doubt, inLine);
+        if (doubt is not null)
+        {
+            Warned.Add("swarf.taper-unchecked", doubt);
+        }
+
+        return part;
+    }
 
     /// <summary>The same, giving the warning of a taper whose volume couldn't be checked closely enough, if any.</summary>
     public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out string? warning, double? inLine = null)
@@ -1207,8 +1174,8 @@ public static class FeatureDepth
 
     /// <summary>Scale's factor: more than 0.</summary>
     public static double Factor(double factor) => factor > 0 ? factor
-        : factor == 0 ? Refuse<double>("swarf.scale-factor", "A factor of 0 would shrink it to nothing.", "Give a factor more than 0: 0.5 halves every size, 2 doubles it.")
-        : Refuse<double>("swarf.scale-factor", $"A factor of {F(factor)} is less than 0, which would turn it inside out through the point, mirrored.",
+        : factor == 0 ? Refused.Throw<double>("swarf.scale-factor", "A factor of 0 would shrink it to nothing.", "Give a factor more than 0: 0.5 halves every size, 2 doubles it.")
+        : Refused.Throw<double>("swarf.scale-factor", $"A factor of {F(factor)} is less than 0, which would turn it inside out through the point, mirrored.",
             $"To mirror it, use Mirror; to scale it, give a factor more than 0 ({F(-factor)}, say), then mirror it if you mean to.");
     // </exported>
 }

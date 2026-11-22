@@ -65,11 +65,11 @@
           "call": "value.vector",
           "arguments": {
             "x": {
-              "number": -18,
+              "number": -10,
               "unit": "mm"
             },
             "y": {
-              "number": -8,
+              "number": -9,
               "unit": "mm"
             },
             "z": {
