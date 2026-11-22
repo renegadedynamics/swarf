@@ -68,6 +68,31 @@ public sealed class SketchModeUiTests
     private static string Text(MainView view, Kerf.Swarf.Core.Graphs.NodeId sketch) => Kerf.Swarf.Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text;
 
     [AvaloniaFact]
+    public async Task Enter_with_too_few_spline_points_says_so_and_with_three_finishes_the_spline()
+    {
+        var (window, view, sketch) = await Rectangle();
+        window.KeyPress(Key.L, RawInputModifiers.Shift, PhysicalKey.L, "L");
+        await Settle(view);
+        Assert.Equal(SketchTool.Spline, view.Store.State.Sketching!.Tool);
+        foreach (var (x, y) in new[] { (5.0, 30.0), (15.0, 40.0) })
+        {
+            view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(x, y), 0.5, snapping: false, adding: false));
+        }
+
+        await Settle(view);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.StartsWith("A spline needs 3 or more control points", view.Store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("A spline needs 3", Find<TextBlock>(view, "SketchHint").Text);
+        view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(25, 30), 0.5, snapping: false, adding: false));
+        await Settle(view);
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        await Settle(view);
+        Assert.Contains("spline spline1 (5, 30) (15, 40) (25, 30)", Text(view, sketch));
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task In_from_the_inspector_the_bar_shows_keys_choose_tools_and_Delete_leaves_the_node_alone()
     {
         var (window, view) = Open();

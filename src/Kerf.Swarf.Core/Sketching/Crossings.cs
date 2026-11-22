@@ -80,6 +80,13 @@ public static class Crossings
     {
         var curves = profile.Select(id => Of(id, solution.Entity(id))).OfType<Curve>().ToList();
         var found = new List<Crossing>();
+        // A spline that crosses itself (a figure of eight, one winding twice) is a crossing too: its faces are the areas
+        // between the crossings, as two curves' are, not the curve drawn.
+        foreach (var c in curves.Where(c => c.General))
+        {
+            found.AddRange(SketchGeometry.SelfCrossing(c.Source).Select(p => new Crossing(c.Id, c.Id, p)));
+        }
+
         for (var i = 0; i < curves.Count; i++)
         {
             for (var j = i + 1; j < curves.Count; j++)
@@ -309,7 +316,7 @@ public static class Crossings
     private const int Shown = 4;
 
     private static string Listed(IReadOnlyList<Crossing> crossings) =>
-        string.Join("; ", crossings.Take(Shown).Select(c => $"{c.A} crosses {c.B} at {At(c.At)}")) +
+        string.Join("; ", crossings.Take(Shown).Select(c => c.A == c.B ? $"{c.A} crosses itself at {At(c.At)}" : $"{c.A} crosses {c.B} at {At(c.At)}")) +
         (crossings.Count > Shown ? $"; and {crossings.Count - Shown} more" : "");
 
     private static IReadOnlyList<Place> Places(IEnumerable<string> ids) => [.. ids.Distinct(StringComparer.Ordinal).Select(Explain.Sketch)];

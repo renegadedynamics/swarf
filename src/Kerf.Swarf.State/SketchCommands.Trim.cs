@@ -522,7 +522,7 @@ public static partial class SketchCommands
                     return n;
                 },
             };
-            said = $"Trimmed: {x.Id} is in two, {x.Id} and {part}, ending where {low.By} and {high.By} cut it, joined there; " +
+            said = $"Trimmed: {x.Id} is in two, {x.Id} and {part}, ending where {(low.By == high.By ? low.By : $"{low.By} and {high.By}")} cut{(low.By == high.By ? "s" : "")} it, joined there; " +
                    (fixedWhole ? $"{part} is fixed, as {x.Id} was." : x is SketchLine ? $"{part} is held in line with {x.Id}." : $"{part} is held on {x.Id}'s circle.");
         }
 

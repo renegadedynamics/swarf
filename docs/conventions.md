@@ -3139,6 +3139,20 @@ the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", 
   point, Symmetric each, and an ellipse by its centre and its axis's end, its minor radius drawn the same and left free,
   said (Kerf has no Equal for ellipses). Fillet rounds a corner of two lines, and names what else ends there ("a line and
   a spline end here").
+- *After the review* (22 November 2026, *proposed*): **a tool's helpers go with their curve.** A construction line a
+  tool made for a curve and named for it (`ID_major_axis`, `ID_minor_axis`, `ID_closing`) is the curve's helper while
+  every constraint and dimension on it names the curve too; deleting the curve deletes it in the same step, said in the
+  bar ("with its helpers …"). One that something else has come to hold (a dimension of an axis, a point joined to its
+  end) stays, and the bar says so. A helper deleted alone says what that does (`ID_closing`: the spline still closes,
+  with a corner where it began, two freedoms freer; an axis: its two quadrant points go). **A spline that crosses itself**
+  (a figure of eight, one winding twice) is said as two curves crossing are (`swarf.sketch-curves-cross`, "s crosses
+  itself at …"), as its faces are the areas between the crossings, not the curve drawn. **Enter** with fewer than three
+  points says a spline needs three; a click on the first point with fewer than three places none there and says closing
+  needs three. **Revolving a free-form side that touches the axis** (an ellipse's, a spline's) is refused,
+  `swarf.axis-touched-by-curve`, as Kerf 0.9.0 can't build it (docs/kerf-requests.md, 34), with what works (a hundredth
+  of a millimetre off the axis); a line or an arc touching it revolves, as before. **Costs:** what is worked out of each
+  solved entity (its run of points, its box, the boxes of runs of eight segments) is kept with the entity, once per solve,
+  and crossings try boxes, then runs, then segments.
 - **Not built:** the elliptical arc (Kerf has one; nothing draws or trims to it yet), a spline through the points clicked
   (above), and a model edge that is an ellipse (a circle at an angle to the plane): `swarf.model-edge-ellipse` stays,
   saying a model edge can't be an ellipse yet, as following one as the model changes needs a path for an ellipse and a
@@ -3933,7 +3947,14 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
   closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
   arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
-  outline can't be offset there is nothing to integrate, so there the guard can't speak. **Through** is built over the
+  outline can't be offset there is nothing to integrate, so there the guard can't speak. *Changed* (ellipses and
+  splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
+  outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
+  past it): the loft of a free-form side is exact where the curve runs smoothly on (an ellipse, a smooth closed spline,
+  the letter O, each within a part in 10⁵ of Steiner's figure) and inexact where it meets another side at a corner (a
+  spline arch over its floor: Kerf's 1421.579 mm³ against 1422.513 at 20° over 4 mm; the letter D), which is refused,
+  saying the loft is inexact, that rounding the corner removes the cause and that a smaller taper or a shorter
+  Distance comes nearer (docs/kerf-requests.md, 31). Lines-and-arcs profiles are judged exactly as before. **Through** is built over the
   material in line and up to 1 mm past it, the extra halved in the plane (up to 40 times, or none) as far as the
   profile keeps its shape, and its advised taper is confirmed at the very length it would be built. **The built solid** must also
   be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its

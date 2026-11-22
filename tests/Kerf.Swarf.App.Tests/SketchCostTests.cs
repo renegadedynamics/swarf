@@ -26,6 +26,12 @@ public sealed class SketchCostTests
         Line($"major-radius e{i} = 10 mm"), Line($"minor-radius e{i} = 4 mm"),
     }));
 
+    // n ellipses each overlapping the next, every one held, so the warning of curves that cross has every pair to try.
+    private static string Overlapping(int n) => string.Join('\n', Enumerable.Range(0, n).SelectMany(i => new[]
+    {
+        Line($"ellipse o{i} ({3 * i}, {i % 5}) ({3 * i + 10}, {i % 5}) 4"), Line($"fix o{i}"),
+    }));
+
     private static string Circles(int n) => string.Join('\n', Enumerable.Range(0, n).SelectMany(i => new[]
     {
         Line($"circle c{i} ({30 * i}, 0) 4"), Line($"fix c{i}.center"), Line($"radius c{i} = 4 mm"),
@@ -52,7 +58,7 @@ public sealed class SketchCostTests
             return;
         }
 
-        foreach (var (name, drawing) in new[] { ("20 ellipses", Ellipses(20)), ("20 circles", Circles(20)), ("a 30-point spline", Spline(30)), ("30 arcs", Arcs(30)) })
+        foreach (var (name, drawing) in new[] { ("20 ellipses", Ellipses(20)), ("20 circles", Circles(20)), ("a 30-point spline", Spline(30)), ("30 arcs", Arcs(30)), ("100 overlapping ellipses", Overlapping(100)), ("a 200-point spline", Spline(200)) })
         {
             var store = new PumpedStore();
             var node = SketchNodes.Create(drawing);
@@ -67,6 +73,13 @@ public sealed class SketchCostTests
                 Assert.IsType<Core.Values.SketchValue>(results[node.Id]);
             }
 
+            // Of which the solve alone, and the faces and the warning of crossings once solved.
+            var solving = Stopwatch.StartNew();
+            var solution = SketchInput.Of(node).Input!.Solve(new Dictionary<string, Core.Values.Value>()).Solved!.Value.Value;
+            var solveOnly = solving.Elapsed.TotalMilliseconds;
+            var crossing = Stopwatch.StartNew();
+            _ = Crossings.Of(SketchInput.Of(node).Input!.Profile.Order(StringComparer.Ordinal), solution);
+            var crossingsOnly = crossing.Elapsed.TotalMilliseconds;
             store.Dispatch(_ => Commands.Opened(graph, "costs.swarf"));
             store.Dispatch(s => SketchCommands.Enter(s, node.Id));
             await store.Settle();
@@ -80,7 +93,7 @@ public sealed class SketchCostTests
                 SketchCommands.Preview(store.State, new Point2D(i * 3.1, 2.2), 1, snapping: true);
             }
 
-            TestContext.Current.TestOutputHelper?.WriteLine(Line($"{name}: evaluated in {best:0.0} ms, its view in {drawn:0.0} ms, a pointer's move {move.Elapsed.TotalMilliseconds / 100:0.00} ms"));
+            TestContext.Current.TestOutputHelper?.WriteLine(Line($"{name}: evaluated in {best:0.0} ms (the solve {solveOnly:0.0}, the crossings {crossingsOnly:0.0}), its view in {drawn:0.0} ms, a pointer's move {move.Elapsed.TotalMilliseconds / 100:0.00} ms"));
         }
     }
 }

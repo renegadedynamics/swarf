@@ -164,20 +164,55 @@ public static class SketchGeometry
     /// of an ellipse, 24 to each span of a spline), from its start to its end; a closed curve ends where it began. A point
     /// has none.
     /// </summary>
-    public static IReadOnlyList<Point2D> Path(SketchEntity entity)
+    public static IReadOnlyList<Point2D> Path(SketchEntity entity) => Known(entity).Path;
+
+    // What is worked out of an entity once, however often it's asked (a pointer's every move, every pair of curves): its
+    // curve, its run of points, its box, and the boxes of its runs of a few segments, for crossings to pass over most of a
+    // long curve at once. Kept by the entity itself, which a solve makes afresh and never changes, so it is always the
+    // entity's, and goes with it.
+    private sealed record Worked(Curve? Curve, Point2D[] Path, (Point2D Min, Point2D Max) Box, (double MinX, double MinY, double MaxX, double MaxY)[] Chunks);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SketchEntity, Worked> Kept = new();
+
+    // Segments to a chunk.
+    private const int Chunk = 8;
+
+    private static Worked Known(SketchEntity entity) => Kept.GetValue(entity, Work);
+
+    private static Worked Work(SketchEntity entity)
     {
-        if (Parametric(entity) is not { } c)
+        var c = Parametric(entity);
+        var path = new Point2D[c is null ? 0 : c.Segments + 1];
+        for (var i = 0; c is not null && i <= c.Segments; i++)
         {
-            return [];
+            path[i] = c.At(c.From + (c.To - c.From) * i / c.Segments);
         }
 
-        var points = new Point2D[c.Segments + 1];
-        for (var i = 0; i <= c.Segments; i++)
+        IEnumerable<Point2D> bounded = entity switch
         {
-            points[i] = c.At(c.From + (c.To - c.From) * i / c.Segments);
+            SketchPoint p => [p.Position],
+            SketchSpline s => s.ControlPoints,
+            _ => path,
+        };
+        var (minX, minY, maxX, maxY) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+        foreach (var q in bounded)
+        {
+            (minX, minY, maxX, maxY) = (Math.Min(minX, q.X), Math.Min(minY, q.Y), Math.Max(maxX, q.X), Math.Max(maxY, q.Y));
         }
 
-        return points;
+        var chunks = new List<(double, double, double, double)>();
+        for (var k = 0; k + 1 < path.Length; k += Chunk)
+        {
+            var (a, b, x, y) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
+            for (var i = k; i <= Math.Min(k + Chunk, path.Length - 1); i++)
+            {
+                (a, b, x, y) = (Math.Min(a, path[i].X), Math.Min(b, path[i].Y), Math.Max(x, path[i].X), Math.Max(y, path[i].Y));
+            }
+
+            chunks.Add((a, b, x, y));
+        }
+
+        return new Worked(c, path, (new Point2D(minX, minY), new Point2D(maxX, maxY)), [.. chunks]);
     }
 
     /// <summary>A curve's control polygon, where it has one: a spline's control points in order. Empty for anything
@@ -195,22 +230,7 @@ public static class SketchGeometry
 
     /// <summary>The box round an entity, as (minimum, maximum); a curve's from its points along it, a spline's from its
     /// control points too (its curve lies within them).</summary>
-    public static (Point2D Min, Point2D Max) Box(SketchEntity entity)
-    {
-        IEnumerable<Point2D> points = entity switch
-        {
-            SketchPoint p => [p.Position],
-            SketchSpline s => s.ControlPoints,
-            _ => Path(entity),
-        };
-        var (minX, minY, maxX, maxY) = (double.MaxValue, double.MaxValue, double.MinValue, double.MinValue);
-        foreach (var p in points)
-        {
-            (minX, minY, maxX, maxY) = (Math.Min(minX, p.X), Math.Min(minY, p.Y), Math.Max(maxX, p.X), Math.Max(maxY, p.Y));
-        }
-
-        return (new Point2D(minX, minY), new Point2D(maxX, maxY));
-    }
+    public static (Point2D Min, Point2D Max) Box(SketchEntity entity) => Known(entity).Box;
 
     /// <summary>
     /// The point of a curve nearest a point, and how far it is: on a line between its ends, an arc or an elliptical arc
@@ -248,9 +268,9 @@ public static class SketchGeometry
                 return angle * 180 / Math.PI <= a.SweepAngle ? Toward(a.Center, p, a.Radius) : null;
             }
 
-            case SketchEllipse or SketchEllipseArc or SketchSpline when Parametric(entity) is { } c:
+            case SketchEllipse or SketchEllipseArc or SketchSpline when Known(entity) is { Curve: { } c } worked:
             {
-                var t = NearestParameter(c, p);
+                var t = NearestParameter(c, worked.Path, p);
                 // Within an open curve's ends, not at them: an end is a point of its own, joined rather than lain on.
                 return !c.Closed && (t <= c.From || t >= c.To) ? null : c.At(t);
             }
@@ -279,14 +299,15 @@ public static class SketchGeometry
 
     // The parameter of the point of a curve nearest a point: the nearest of its samples, then the nearest of the segments
     // either side, then a few steps of golden-section search on the distance, which is smooth along any of these curves.
-    private static double NearestParameter(Curve c, Point2D p)
+    private static double NearestParameter(Curve c, Point2D[] path, Point2D p)
     {
-        var n = c.Segments * 2;
+        // The nearest of its points worked out once (Known), then searched between its neighbours.
+        var n = path.Length - 1;
         var best = 0;
         var bestDistance = double.MaxValue;
         for (var i = 0; i <= n; i++)
         {
-            var d = Distance(c.At(c.From + (c.To - c.From) * i / n), p);
+            var d = (path[i].X - p.X) * (path[i].X - p.X) + (path[i].Y - p.Y) * (path[i].Y - p.Y);
             if (d < bestDistance)
             {
                 (best, bestDistance) = (i, d);
@@ -330,51 +351,126 @@ public static class SketchGeometry
     /// </summary>
     public static IReadOnlyList<Point2D> Crossing(SketchEntity a, SketchEntity b)
     {
-        if (Parametric(a) is not { } ca || Parametric(b) is not { } cb)
+        var (wa, wb) = (Known(a), Known(b));
+        if (wa.Curve is not { } ca || wb.Curve is not { } cb)
         {
             return [];
         }
 
-        var (boxA, boxB) = (Box(a), Box(b));
+        var (boxA, boxB) = (wa.Box, wb.Box);
         if (boxA.Max.X < boxB.Min.X || boxB.Max.X < boxA.Min.X || boxA.Max.Y < boxB.Min.Y || boxB.Max.Y < boxA.Min.Y)
         {
             return [];
         }
 
+        // Each curve's points worked out once (Known); a run of a few segments of one passed over at once where its box
+        // misses the other's run, so only the segments near a crossing are tried. Slack for a crossing at a segment's end
+        // seen from either side: a run's box grown by a quarter of its longest segment either way.
         var found = new List<Point2D>();
-        var (na, nb) = (Math.Max(ca.Segments, 8), Math.Max(cb.Segments, 8));
-        if (a is SketchLine)
-        {
-            na = 1;
-        }
-
-        if (b is SketchLine)
-        {
-            nb = 1;
-        }
-
+        var (pa, pb) = (wa.Path, wb.Path);
+        var (na, nb) = (pa.Length - 1, pb.Length - 1);
         double Pa(int i) => ca.From + (ca.To - ca.From) * i / na;
         double Pb(int j) => cb.From + (cb.To - cb.From) * j / nb;
-        var pa = Enumerable.Range(0, na + 1).Select(i => ca.At(Pa(i))).ToArray();
-        var pb = Enumerable.Range(0, nb + 1).Select(j => cb.At(Pb(j))).ToArray();
-        for (var i = 0; i < na; i++)
+        var slack = 0.25 * Math.Max(Longest(pa), Longest(pb));
+        for (var ci = 0; ci < wa.Chunks.Length; ci++)
         {
-            for (var j = 0; j < nb; j++)
+            for (var cj = 0; cj < wb.Chunks.Length; cj++)
             {
-                if (Segments(pa[i], pa[i + 1], pb[j], pb[j + 1], 0.25) is not var (s, t))
+                var (u, v) = (wa.Chunks[ci], wb.Chunks[cj]);
+                if (u.MaxX + slack < v.MinX || v.MaxX + slack < u.MinX || u.MaxY + slack < v.MinY || v.MaxY + slack < u.MinY)
                 {
                     continue;
                 }
 
-                if (Refined(ca, cb, Pa(i) + s * (Pa(i + 1) - Pa(i)), Pb(j) + t * (Pb(j + 1) - Pb(j))) is { } at &&
-                    !found.Any(f => Distance(f, at) <= 1e-6))
+                for (var i = ci * Chunk; i < Math.Min((ci + 1) * Chunk, na); i++)
                 {
-                    found.Add(at);
+                    for (var j = cj * Chunk; j < Math.Min((cj + 1) * Chunk, nb); j++)
+                    {
+                        if (Segments(pa[i], pa[i + 1], pb[j], pb[j + 1], 0.25) is not var (s, t))
+                        {
+                            continue;
+                        }
+
+                        if (Refined(ca, cb, Pa(i) + s * (Pa(i + 1) - Pa(i)), Pb(j) + t * (Pb(j + 1) - Pb(j))) is { } at &&
+                            !found.Any(f => Distance(f, at) <= 1e-6))
+                        {
+                            found.Add(at);
+                        }
+                    }
                 }
             }
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Where a curve crosses itself (a spline drawn as a figure of eight, or winding twice round), away from its own ends:
+    /// found from its run of points, each crossing of two segments that aren't neighbours made exact on the curve itself.
+    /// A line, a circle, an arc and an ellipse never cross themselves.
+    /// </summary>
+    public static IReadOnlyList<Point2D> SelfCrossing(SketchEntity entity)
+    {
+        if (entity is not SketchSpline || Known(entity) is not { Curve: { } c } worked)
+        {
+            return [];
+        }
+
+        var points = worked.Path;
+        var n = points.Length - 1;
+        double P(int i) => c.From + (c.To - c.From) * i / n;
+        var boxes = Enumerable.Range(0, n).Select(i => (Math.Min(points[i].X, points[i + 1].X), Math.Min(points[i].Y, points[i + 1].Y),
+                                                        Math.Max(points[i].X, points[i + 1].X), Math.Max(points[i].Y, points[i + 1].Y))).ToArray();
+        var (start, end) = (points[0], points[^1]);
+        var found = new List<Point2D>();
+        var step = (c.To - c.From) / n;
+        var chunks = worked.Chunks;
+        // Runs of a few segments first, by their boxes (Known), then the segments of those that meet: neighbouring segments
+        // always touch, so only those two apart or more are tried.
+        for (var ci = 0; ci < chunks.Length; ci++)
+        {
+            for (var cj = ci; cj < chunks.Length; cj++)
+            {
+                var (u, v) = (chunks[ci], chunks[cj]);
+                if (u.MaxX < v.MinX || v.MaxX < u.MinX || u.MaxY < v.MinY || v.MaxY < u.MinY)
+                {
+                    continue;
+                }
+
+                for (var i = ci * Chunk; i < Math.Min((ci + 1) * Chunk, n); i++)
+                {
+                    for (var j = Math.Max(i + 2, cj * Chunk); j < Math.Min((cj + 1) * Chunk, n); j++)
+                    {
+                        var (x, y) = (boxes[i], boxes[j]);
+                        if (x.Item3 < y.Item1 || y.Item3 < x.Item1 || x.Item4 < y.Item2 || y.Item4 < x.Item2 ||
+                            Segments(points[i], points[i + 1], points[j], points[j + 1], 0) is not var (s, t))
+                        {
+                            continue;
+                        }
+
+                        if (Refined(c, c, P(i) + s * step, P(j) + t * step) is { } at && Distance(at, start) > 1e-6 && Distance(at, end) > 1e-6 &&
+                            !found.Any(f => Distance(f, at) <= 1e-6))
+                        {
+                            found.Add(at);
+                        }
+                    }
+                }
+            }
+        }
+
+        return found;
+    }
+
+    // The longest segment of a run of points.
+    private static double Longest(Point2D[] path)
+    {
+        var most = 0.0;
+        for (var i = 0; i + 1 < path.Length; i++)
+        {
+            most = Math.Max(most, Distance(path[i], path[i + 1]));
+        }
+
+        return most;
     }
 
     // Where two segments meet, as the part of the way along each (within a little beyond each segment's ends, so a crossing

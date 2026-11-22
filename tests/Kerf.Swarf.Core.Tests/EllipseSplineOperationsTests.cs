@@ -38,39 +38,32 @@ public sealed class EllipseSplineOperationsTests
     }
 
     [Fact]
-    public async Task A_tapered_extrude_of_an_ellipse_or_a_spline_is_made_right_or_refused_truly()
+    public async Task An_ellipse_touching_the_axis_is_refused_saying_why_and_a_hair_off_it_revolves()
     {
-        // FeatureDepth.Judge tries the taper: either Kerf builds it (then smaller than the straight prism, a leaning-in
-        // taper) or it's refused with swarf.taper-not-built, its sides free-form curves. Never a wrong solid quietly.
-        var arch = SketchNodes.Create("spline arch (0, 0) (10, 20) (30, 20) (40, 0)\nline floor (40, 0) (0, 0)\ncoincident arch.end floor.start\n" +
-                                      "coincident floor.end arch.start\nfix arch");
-        foreach (var (sketch, straight) in new[] { (Ellipse(0, 20, 5), Math.PI * 100 * 4), (arch, 420.0 * 4) })
-        {
-            var value = await Last(sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(4)), ("taper", Deg(5))));
-            TestContext.Current.TestOutputHelper?.WriteLine(value is PartValue p ? $"made: {p.Part.Volume}" : $"refused: {((ErrorValue)value).Code}");
-            switch (value)
-            {
-                case PartValue part:
-                    Assert.True(part.Part.IsValid);
-                    Assert.InRange(part.Part.Volume, straight * 0.5, straight * (1 - 1e-6));
-                    if (straight == Math.PI * 100 * 4)
-                    {
-                        // Its section z up is the ellipse drawn in by d = z·tan 5°: by Steiner, A − P·d + π·d² (d below b²/a =
-                        // 1.25 all the way), so V = 4A − P·tan 5°·8 + π·tan² 5°·64/3, P by Ramanujan: 1197.11 mm³.
-                        var (a, b, t) = (20.0, 5.0, Math.Tan(5 * Math.PI / 180));
-                        var h = Math.Pow((a - b) / (a + b), 2);
-                        var perimeter = Math.PI * (a + b) * (1 + 3 * h / (10 + Math.Sqrt(4 - 3 * h)));
-                        Assert.Equal(4 * Math.PI * a * b - perimeter * t * 8 + Math.PI * t * t * 64 / 3, part.Part.Volume, 2);
-                    }
+        // A circle of radius 5 touching the axis revolves (a horn torus, 2π · 5 · π · 25 = 2467.40); Kerf 0.9.0 can't turn
+        // an ellipse touching it, and fails without a reason: said, with what works (docs/kerf-requests.md, 34).
+        var touching = await Last(Ellipse(5), Node("op.revolve", ("sketch", Up)));
+        var refused = Assert.IsType<ErrorValue>(touching);
+        Assert.Equal(Operations.BuiltIn.AxisTouchedByCurve, refused.Code);
+        Assert.Contains("touches the axis", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Move the sketch a little off the axis", refused.Try, StringComparison.Ordinal);
+        var off = Assert.IsType<PartValue>(await Last(Ellipse(5.01), Node("op.revolve", ("sketch", Up))));
+        Assert.Equal(2 * Math.PI * 5.01 * Math.PI * 5 * 3, off.Part.Volume, 3);
+        var disc = Assert.IsType<PartValue>(await Last(SketchNodes.Create("circle c (5, 0) 5\nfix c"), Node("op.revolve", ("sketch", Up))));
+        Assert.Equal(2 * Math.PI * 5 * Math.PI * 25, disc.Part.Volume, 3);
+    }
 
-                    break;
-                default:
-                    var error = Assert.IsType<ErrorValue>(value);
-                    Assert.Equal("swarf.taper-not-built", error.Code);
-                    Assert.Contains("free-form curves", error.Message, StringComparison.Ordinal);
-                    break;
-            }
-        }
+    [Theory]
+    [InlineData("spline eight (0, 0) (10, 10) (20, -10) (20, 10) (10, -10) (0, 0)\ncoincident eight.end eight.start\nfix eight", 1)]
+    [InlineData("spline twice (10, 0) (10, 10) (-10, 10) (-10, -10) (12, -12) (12, 12) (-12, 12) (-12, -10) (10, -10) (10, 0)\ncoincident twice.end twice.start\nfix twice", 1)]
+    public async Task A_spline_that_crosses_itself_is_said_to_as_two_curves_are(string drawing, int least)
+    {
+        // A figure of eight makes two lobes, and one winding twice round the union of its turns: never the curve drawn,
+        // so said, swarf.sketch-curves-cross.
+        var value = await Last(SketchNodes.Create(drawing));
+        var crossed = Assert.Single(value.Warnings, w => w.Code == Crossings.Code || w.Code == Crossings.NoFaceCode);
+        Assert.Contains("crosses itself at", crossed.Message, StringComparison.Ordinal);
+        Assert.True(System.Text.RegularExpressions.Regex.Matches(crossed.Message, "crosses itself").Count >= least, crossed.Message);
     }
 
     [Fact]

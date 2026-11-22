@@ -40,16 +40,31 @@ public static partial class SketchCommands
             return FinishSpline(s, m, c, tolerance, snapping);
         }
 
-        if (c.Count >= FewestSplinePoints && Distance(c[0].At, click.At) <= tolerance)
+        if (c.Count > 0 && Distance(c[0].At, click.At) <= tolerance)
         {
-            return FinishSpline(s, m, [.. c, click with { Relation = ClosingClick, Reference = null }], tolerance, snapping);
+            // On the first point: closed, with three or more; with fewer there's nothing to close round, said, and no
+            // point added there (a spline can't end where it began without closing).
+            return c.Count >= FewestSplinePoints
+                ? FinishSpline(s, m, [.. c, click with { Relation = ClosingClick, Reference = null }], tolerance, snapping)
+                : s with
+                {
+                    Sketching = m with
+                    {
+                        Said = new SketchSaid($"Closing a spline needs {FewestSplinePoints} or more control points before the click on the first: " +
+                                              $"it has {c.Count}. Click {FewestSplinePoints - c.Count} more elsewhere first.", Problem: true),
+                    },
+                };
         }
 
         return s with { Sketching = m with { Clicks = [.. c, click], Said = null } };
     }
 
-    /// <summary>Whether the Spline tool has enough control points clicked to finish with Enter.</summary>
-    public static bool CanFinish(AppState s) => s.Sketching is { Tool: SketchTool.Spline, Clicks.Count: >= FewestSplinePoints, Size: null, Editing: null };
+    /// <summary>Whether the Spline tool has a spline being drawn, for Enter to finish it: with too few points, Enter says
+    /// so, never does nothing.</summary>
+    public static bool DrawingSpline(AppState s) => s.Sketching is { Tool: SketchTool.Spline, Clicks.Count: > 0, Size: null, Editing: null };
+
+    /// <summary>Whether the Spline tool has enough control points clicked to finish.</summary>
+    public static bool CanFinish(AppState s) => DrawingSpline(s) && s.Sketching!.Clicks.Count >= FewestSplinePoints;
 
     /// <summary>Enter while a spline is drawn: it's added with the control points clicked so far, open; with too few,
     /// said.</summary>

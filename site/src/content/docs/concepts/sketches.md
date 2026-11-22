@@ -253,6 +253,7 @@ ends are the ellipse's quadrant points, to snap to, join to and dimension from; 
 **Horizontal**, **Vertical**, **Parallel** or an **Angle** of its major axis, for **Tangent** to a line, or **Concentric**
 with a circle or an arc. Tangent to a circle, an arc or another ellipse holds only where a point is held on both (an end
 joined, or a point **On** both): Kerf's solver can't otherwise say where they touch, and says so.
+Deleting an ellipse deletes its axes with it, unless something else holds one (a dimension of it), which then stays.
 
 ![An ellipse being drawn, its axes dotted as construction lines.](../../../assets/generated/screens/sketch-ellipse.png)
 
@@ -266,7 +267,8 @@ polygon), and is drawn towards the points between, which it doesn't pass through
 any other: drag it, join it, hold it with **Fix** or a distance. Select a spline's start or end and the end of a line,
 an arc or another spline for **Tangent**, which holds the way it leaves or arrives along that. It's a cubic (a quadratic
 with three points). A spline that passes through the points you click isn't built: Kerf's splines are steered by their
-control points only.
+control points only. Deleting a spline deletes its closing line with it; deleting the closing line alone leaves it closed
+with a corner where it began.
 
 ![A spline being drawn, its control polygon dotted to the pointer.](../../../assets/generated/screens/sketch-spline.png)
 

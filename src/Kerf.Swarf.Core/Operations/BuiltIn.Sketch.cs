@@ -471,12 +471,37 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
-                        OffThePlane(i, Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
+                        OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle")))),
         Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
     };
 
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>
     public const string AxisCrosses = "swarf.axis-crosses";
+
+    /// <summary>The error of a revolve Kerf can't build where a side that is neither a line nor an arc (an ellipse's, a
+    /// spline's) touches the axis (docs/kerf-requests.md, 34).</summary>
+    public const string AxisTouchedByCurve = "swarf.axis-touched-by-curve";
+
+    // A revolution as Kerf made it, or, where Kerf couldn't and the sketch touches the axis with a side that isn't a line
+    // or an arc, why in Swarf's words, with what works: Kerf 0.9.0 turns a circle touching the axis (a horn torus) but not
+    // an ellipse or a spline touching it, failing without a reason.
+    private static Value Turned(Inputs i, Result<Part> revolved)
+    {
+        if (revolved.TryGetValue(out _) || i["sketch"] is not SketchValue sketch || !Planes.Touches(i.Axis("axis"), sketch) ||
+            sketch.Sketch.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle))
+        {
+            return Combined(i, "revolution", revolved);
+        }
+
+        return new ErrorValue(AxisTouchedByCurve, $"Kerf couldn't turn the sketch about the Axis, {Named(i)}: it touches the axis, and Kerf 0.9.0 " +
+                                                  "can't turn a side that touches its axis where that side is a free-form curve (an ellipse's or a " +
+                                                  "spline's), though it turns a line or an arc touching it.")
+        {
+            Try = "Move the sketch a little off the axis (a hundredth of a millimetre is enough), or draw the part of it that meets the axis " +
+                  "with a line or an arc.",
+            Detail = ErrorValue.From(revolved).Message,
+        };
+    }
 
     /// <summary>The error of a revolve whose sketch has faces on both sides of its axis, turned past half a turn.</summary>
     public const string AxisBothSides = "swarf.axis-both-sides";
@@ -536,7 +561,8 @@ public static partial class BuiltIn
         {
             return new ErrorValue(AxisCrosses, $"The sketch crosses the Axis, {named}: a shape can only be turned about an axis it lies to one side of.")
             {
-                Try = "Move the sketch to one side of the axis (touching it is fine), or " + ChooseAnother(sketch, plane, axis, lower: true),
+                Try = "Move the sketch to one side of the axis (touching it is fine where what touches it is a line or an arc), or " +
+                      ChooseAnother(sketch, plane, axis, lower: true),
             };
         }
 

@@ -340,4 +340,79 @@ public sealed class SketchEllipseSplineToolsTests
         // The ellipse's strokes reach its rim, four from its centre across its minor axis.
         Assert.Contains(view.Lines, l => l.Kind != SketchMark.ControlPolygon && Math.Abs(l.From.Y - 4) < 0.01 && Math.Abs(l.From.X - 50) < 0.6);
     }
+
+    [Fact]
+    public async Task Clicking_the_first_point_with_two_placed_adds_none_and_says_closing_needs_three()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Spline));
+        await Click(store, 0, 0, snapping: false);
+        await Click(store, 10, 10, snapping: false);
+        await Click(store, 0.2, 0.1, snapping: false);
+        Assert.Equal(2, store.State.Sketching!.Clicks.Count);
+        Assert.StartsWith("Closing a spline needs 3 or more control points", store.State.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Equal("", Text(store.State).Trim());
+    }
+
+    [Fact]
+    public async Task Deleting_an_ellipse_takes_its_axes_with_it_and_one_held_by_something_else_stays_said()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Ellipse));
+        await Click(store, 0, 0, snapping: false);
+        await Click(store, 20, 0, snapping: false);
+        await Click(store, 5, 8, snapping: false);
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["ellipse1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        Assert.Equal("", Text(store.State).Trim()); // the ellipse, its two axes and all that held them, one step
+        Assert.Contains("with its helpers ellipse1_major_axis and ellipse1_minor_axis", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        // The minor axis given a length of its own: something else holds it now, so it stays, said.
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["ellipse1_minor_axis"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "length"));
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["ellipse1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        var text = Text(store.State);
+        Assert.Contains("line ellipse1_minor_axis", text);
+        Assert.DoesNotContain("ellipse1_major_axis", text);
+        Assert.Contains("ellipse1_minor_axis, drawn as its helper, stays", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Deleting_a_closed_splines_closing_leg_says_it_then_closes_with_a_corner_and_deleting_the_spline_takes_it()
+    {
+        var store = await Sketching("");
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Spline));
+        foreach (var (x, y) in new[] { (10.0, 10.0), (-10.0, 10.0), (-10.0, -10.0), (10.0, -10.0), (10.3, 9.8) })
+        {
+            await Click(store, x, y, snapping: false);
+        }
+
+        store.Dispatch(s => SketchCommands.Tool(s, SketchTool.Select));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["spline1_closing"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        Assert.Contains("spline1's closing leg: without it spline1 still closes, but with a corner where it began", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Equal(10, Free(store.State)); // its start's two freedoms back: it may bend there
+        store.Dispatch(Commands.Undo);
+        await store.Settle();
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["spline1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
+        await store.Settle();
+        Assert.Equal("", Text(store.State).Trim());
+    }
+
+    [Fact]
+    public async Task Trim_names_a_curve_once_where_it_cuts_both_ends_of_the_piece()
+    {
+        var store = await Sketching("ellipse e (0, 0) (20, 0) 8\nfix e\nline l (-30, 4) (30, 4)\nfix l.start\nhorizontal l");
+        await Using(store, SketchTool.Trim, 0, 4);
+        Assert.Contains("ending where e cuts it", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+    }
 }
