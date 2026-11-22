@@ -43,8 +43,33 @@ public static class MeshImport
         var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
+        // Kerf 0.9.0 reads no triangles from some sound binary STLs (of 10,800, 196,608 or 199,692 triangles, where 11,532
+        // and 202,800 read: docs/kerf-requests.md 37). Such a file is given to it again as the same triangles in text,
+        // each number written so it reads back to the very float, so what is imported is exactly the file's.
+        if (!read.IsSuccess && Binary(bytes.Span) is > 0 and var claimedCount && 84 + (50 * claimedCount) == bytes.Length)
+        {
+            using var text = new MemoryStream(AsText(bytes.Span, (int)claimedCount, cancellationToken), writable: false);
+            var again = Importers.ImportStl(text, u.Unit, limits, cancellationToken);
+            if (again.IsSuccess)
+            {
+                read = again;
+            }
+        }
+
         if (!read.TryGetValue(out var face))
         {
+            // A binary STL whose length is just what its count says is sound as far as can be told: that Kerf read no
+            // triangles from it is Kerf's failing (seen with 10,800 triangles, docs/kerf-requests.md 37), said as such.
+            if (Binary(bytes.Span) is > 0 and var count && 84 + (50 * count) == bytes.Length)
+            {
+                return new ErrorValue("swarf.import-stl-kerf-refused",
+                    Invariant($"{file.Name} looks like a sound binary STL of {count:N0} triangles, but Kerf read none from it."))
+                {
+                    Try = "Save it again from the program that made it (as ASCII STL, or binary again); this is a fault in Kerf, reported.",
+                    Detail = read.Error is { } refused ? ErrorValue.Words(refused.Message) : null,
+                };
+            }
+
             return new ErrorValue("swarf.import-stl-unreadable", $"{file.Name} isn't an STL file Swarf can read, or holds no triangles.")
             {
                 Try = "Check it is an STL file (binary, or text beginning \"solid\"), saved again from the program that made it.",
@@ -61,6 +86,37 @@ public static class MeshImport
         var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
         return new MeshValue(mesh, face, health) { Warnings = Warnings(file.Name, health, u.Key) };
+    }
+
+    // A binary STL's triangles as text STL, every number written to read back as the same float.
+    private static byte[] AsText(ReadOnlySpan<byte> bytes, int count, CancellationToken cancellationToken)
+    {
+        var text = new System.Text.StringBuilder("solid binary\n", count * 160);
+        for (var t = 0; t < count; t++)
+        {
+            if ((t & 0xFFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var at = 84 + (50 * t) + 12;
+            text.Append("facet normal 0 0 0\nouter loop\n");
+            for (var c = 0; c < 3; c++)
+            {
+                text.Append("vertex");
+                for (var k = 0; k < 3; k++)
+                {
+                    var x = System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(bytes.Slice(at + (12 * c) + (4 * k), 4));
+                    text.Append(' ').Append(x.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+                }
+
+                text.Append('\n');
+            }
+
+            text.Append("endloop\nendfacet\n");
+        }
+
+        return System.Text.Encoding.ASCII.GetBytes(text.Append("endsolid binary\n").ToString());
     }
 
     /// <summary>The count a binary STL's header gives, where the data is binary by its length (84 bytes and 50 a triangle);

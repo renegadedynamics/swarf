@@ -190,7 +190,9 @@ public sealed record MeshHealth
         var count = mesh.TriangleCount;
         // Each undirected edge: how many triangles have it, and the sum of their directions along it (+1 a→b with a < b,
         // −1 b→a), so two triangles wound alike sum to ±2 and two wound against each other to 0.
-        var edges = new Dictionary<long, (int Uses, int Way)>(count * 3 / 2 + 1);
+        // Keyed by the pair of nodes as a tuple, whose hash mixes the two: a long of the two halves hashes to their exclusive
+        // or, which on a grid collides so often the dictionary takes quadratic time (measured: 25 s for 200,000 triangles).
+        var edges = new Dictionary<(int Lo, int Hi), (int Uses, int Way)>(count * 3 / 2 + 1);
         var pieces = new UnionFind(mesh.NodeCount);
         var degenerate = 0;
         double volume = 0;
@@ -226,7 +228,7 @@ public sealed record MeshHealth
             }
 
             var (lo, hi, way) = from < to ? (from, to, 1) : (to, from, -1);
-            var key = ((long)lo << 32) | (uint)hi;
+            var key = (lo, hi);
             edges[key] = edges.TryGetValue(key, out var e) ? (e.Uses + 1, e.Way + way) : (1, way);
         }
 
@@ -238,7 +240,7 @@ public sealed record MeshHealth
             if (uses == 1)
             {
                 open++;
-                var (lo, hi) = ((int)(key >> 32), (int)(key & 0xFFFFFFFF));
+                var (lo, hi) = key;
                 holes.Join(lo, hi);
                 onHoles.Add(lo);
                 onHoles.Add(hi);
@@ -315,7 +317,7 @@ public sealed record MeshHealth
             }
         }
 
-        var found = new HashSet<long>();
+        var found = new HashSet<(int, int)>();
         var tested = 0L;
         foreach (var list in grid.Values)
         {
@@ -329,7 +331,7 @@ public sealed record MeshHealth
                 for (var j = i + 1; j < list.Count; j++)
                 {
                     var (s, t) = list[i] < list[j] ? (list[i], list[j]) : (list[j], list[i]);
-                    var key = ((long)s << 32) | (uint)t;
+                    var key = (s, t);
                     if (!found.Contains(key) && !SharesCorner(mesh, s, t) && Cross(mesh, s, t))
                     {
                         found.Add(key);

@@ -238,6 +238,18 @@ public sealed class ImportTests
     }
 
     [Fact]
+    public async Task A_binary_STL_Kerf_reads_nothing_from_is_read_exactly_through_text()
+    {
+        // 10,800 triangles: Kerf 0.9.0 reads none from this sound binary file (docs/kerf-requests.md 37).
+        var bytes = ImportCostTests.Grid(30);
+        Assert.False(Importers.ImportStl(new MemoryStream(bytes), cancellationToken: Token).IsSuccess);
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "grid.stl", bytes));
+        Assert.Equal(10_800, mesh.Health.Triangles);
+        Assert.True(mesh.Health.Sound);
+        Assert.Equal(1_000_000, mesh.Health.Volume!.Value, 3);
+    }
+
+    [Fact]
     public async Task A_sound_mesh_is_made_a_solid_with_its_volume_and_a_faulty_one_is_refused_saying_why()
     {
         var file = new Literal(ImportFiles.Embedded("box.stl", BoxStl()));

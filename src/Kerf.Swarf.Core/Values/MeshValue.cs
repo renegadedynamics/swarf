@@ -21,9 +21,22 @@ public sealed record MeshValue(Imports.Triangles Mesh, Face Shape, Imports.MeshH
 
     /// <summary>The mesh as the view shows it: Kerf's face of triangles, as a model shape that is neither a solid nor a
     /// sketch, so nothing reads it as either.</summary>
-    public ModelShape Shown => _shown ??= new Assembly((Shape)Shape);
+    public ModelShape Shown => _shown ??= Mark(new Assembly((Shape)Shape));
 
     private Assembly? _shown;
+
+    // The shapes the view is given for meshes, so what measures a picked face can tell one for a mesh's and say so,
+    // rather than read Kerf's area of a face with no surface.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, object> Meshes = new();
+
+    private static Assembly Mark(Assembly shown)
+    {
+        Meshes.AddOrUpdate(shown, Meshes);
+        return shown;
+    }
+
+    /// <summary>Whether a shape is a mesh's, as the view shows it (<see cref="Shown"/>).</summary>
+    public static bool IsMesh(ModelShape shape) => Meshes.TryGetValue(shape, out _);
 
     /// <summary>Its box, in millimetres.</summary>
     public (Point3D Min, Point3D Max) Box => Mesh.Box;

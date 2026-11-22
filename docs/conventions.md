@@ -2678,7 +2678,8 @@ and the assistants' `import` tool.
   rule, as SVG fills and a laser cuts); open ones open curves; each curve the kind it is, exactly (lines, circular and
   elliptical arcs, quadratic and cubic Béziers, B-splines, polylines' bulges). True size: SVG's width and height over
   its view box (preserveAspectRatio's meet, slice and none), 96 pixels an inch where it gives no size, every transform
-  and nested group; DXF's `$INSUNITS`, millimetres said where it has none, and a **Unit** to choose for a DXF that says
+  and nested group, the drawing's own coordinates scaled but never moved to where they fall on the page (so its origin
+  is the sketch's); a DXF's LINEs and ARCs that meet end to end joined into one path; DXF's `$INSUNITS`, millimetres said where it has none, and a **Unit** to choose for a DXF that says
   wrongly. Y runs up: what Swarf's own SVG and DXF export wrote reads back where it was. Left out, by kind and count
   (`swarf.import-drawing-left-out`): text, images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes,
   layers switched off or frozen, curves out of the drawing's plane; strokes' widths over a tenth of a millimetre said.

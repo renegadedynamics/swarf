@@ -486,6 +486,30 @@ here is older than it: check them before sending. Each is short; the branch or c
   `Cut(ImportStl(box.stl).Value, Cylinder(2, 100))` succeeds, or fails saying the mesh isn't closed.
 - *Raised 22 November 2026 (phase 3, Import).*
 
+### 37. A binary STL of 10,800 triangles reads as none (a bug)
+
+- **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
+  binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
+  header of zeros or of text not beginning "solid"), and the same for 196,608 and 199,692, where 11,532, 202,800 and
+  1,009,200 triangles of the same kind read (in 0.05, 0.2 and 0.4 s). Found by Swarf's import cost test
+  (`ImportCostTests`); no pattern found in the counts.
+- **Why:** Swarf gives Kerf such a file again as text STL, every number written to read back as the same float
+  (`MeshImport.AsText`), which Kerf reads; that costs a text copy (about three times the file) and should go once Kerf
+  reads the binary. If the text is refused too, Swarf says the file looks sound and Kerf read nothing
+  (`swarf.import-stl-kerf-refused`).
+- **Example:** the grid above, written as binary STL, then `Importers.ImportStl(stream).IsSuccess` is false.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 38. A STEP written "in inches" holds the shape's millimetres labelled as inches
+
+- **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
+  shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
+  the coordinates should be converted (10 mm written as 0.3937 in), or the option's summary should say it only labels
+  them (build123d's `export_step(unit=…)` converts).
+- **Why:** found while testing that an inch STEP imports at its true size: Swarf reads such a file truly (as 254 mm), and
+  a maker exporting in inches from Kerf would send a supplier a part 25.4 times too large.
+- *Raised 22 November 2026 (phase 3, Import).*
+
 ## Done
 
 ### 10. A 2D constraint solver
