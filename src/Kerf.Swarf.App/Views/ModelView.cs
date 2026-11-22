@@ -573,7 +573,17 @@ public sealed partial class ModelView : UserControl
             }
         };
         Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
-        store.Changed += (_, _) => Update();
+        store.Changed += (before, after) =>
+        {
+            // The bed's fit is of the part the way up it prints (C29), as the print checks' is.
+            if (!ReferenceEquals(before.Graph.Settings.Print, after.Graph.Settings.Print))
+            {
+                var (x, y, z) = after.Graph.Settings.Print.Down;
+                Session.Down = new System.Numerics.Vector3((float)x, (float)y, (float)z);
+            }
+
+            Update();
+        };
         ActualThemeVariantChanged += (_, _) =>
         {
             // The viewer's colours, and everything drawn in them: a sketch's marks, a Boolean's ghosted tool.

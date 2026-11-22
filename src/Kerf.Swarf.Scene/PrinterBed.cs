@@ -134,3 +134,84 @@ public sealed record PrinterBed(string Key, string Name, float Width, float Dept
 
     private static string Mm(float value) => value.ToString(MathF.Abs(value) >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
 }
+
+/// <summary>
+/// Which way up a part prints, as a turn: the one function the print checks, the view's bed fit and every export share,
+/// so none of them disagrees about which way up the part is. Here, beside the bed, as the viewer and the checks both
+/// read it.
+/// </summary>
+public static class PrintTurn
+{
+    /// <summary>The bed's own X and Y for a way down: the model's X and Y as drawn; turned with the part otherwise, by the
+    /// least turn that takes <paramref name="down"/> to −Z (<see cref="Turning"/>).</summary>
+    public static (Vector3 Right, Vector3 Back) BedAxes(Vector3 down)
+    {
+        var turn = Turning(down);
+        var inverse = Quaternion.Inverse(turn);
+        return (Vector3.Transform(Vector3.UnitX, inverse), Vector3.Transform(Vector3.UnitY, inverse));
+    }
+
+    /// <summary>
+    /// The turn that puts a part the way up it prints: the least turn taking <paramref name="down"/> to −Z, so a part
+    /// turned onto its side keeps its other directions as near as they were; up (+Z down) is half a turn about X. The one
+    /// function the checks, the bed's fit and the export share, so they never disagree about which way up the part is.
+    /// </summary>
+    public static Quaternion Turning(Vector3 down)
+    {
+        var d = Vector3.Normalize(down);
+        var target = -Vector3.UnitZ;
+        var cos = Vector3.Dot(d, target);
+        if (cos > 1 - 1e-6f)
+        {
+            return Quaternion.Identity;
+        }
+
+        if (cos < -1 + 1e-6f)
+        {
+            return Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
+        }
+
+        var axis = Vector3.Normalize(Vector3.Cross(d, target));
+        return Quaternion.CreateFromAxisAngle(axis, MathF.Acos(Math.Clamp(cos, -1, 1)));
+    }
+
+    /// <summary>The same turn in double precision, as an axis through the origin and an angle in degrees, for Kerf to
+    /// turn the exact shape by; null where there is nothing to turn.</summary>
+    public static (Kerf.Geometry.Vector3D Axis, double Degrees)? TurningExactly((double X, double Y, double Z) down)
+    {
+        var (x, y, z) = down;
+        var length = Math.Sqrt(x * x + y * y + z * z);
+        (x, y, z) = (x / length, y / length, z / length);
+        var cos = -z; // d · (0, 0, −1)
+        if (cos > 1 - 1e-12)
+        {
+            return null;
+        }
+
+        if (cos < -1 + 1e-12)
+        {
+            return (new Kerf.Geometry.Vector3D(1, 0, 0), 180);
+        }
+
+        // d × (0, 0, −1) = (−y, x, 0).
+        var (ax, ay) = (-y, x);
+        var a = Math.Sqrt(ax * ax + ay * ay);
+        return (new Kerf.Geometry.Vector3D(ax / a, ay / a, 0), Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI);
+    }
+
+    /// <summary>A shape's size the way up it prints: its points measured along the bed's X and Y and up.</summary>
+    public static Vector3 Size(IEnumerable<Vector3> points, Vector3 down)
+    {
+        var d = Vector3.Normalize(down);
+        var (right, back) = BedAxes(d);
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        foreach (var p in points)
+        {
+            var turned = new Vector3(Vector3.Dot(p, right), Vector3.Dot(p, back), -Vector3.Dot(p, d));
+            min = Vector3.Min(min, turned);
+            max = Vector3.Max(max, turned);
+        }
+
+        return min.X > max.X ? Vector3.Zero : max - min;
+    }
+}

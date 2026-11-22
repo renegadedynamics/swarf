@@ -127,6 +127,8 @@ public sealed class PrintPanelUiTests
         put.Invoke(_ => { });
         await Settle(window, view);
         Assert.Equal((-1.0, 0.0, 0.0), view.Store.State.Graph.Settings.Print.Down);
+        // The view's bed fit follows: it measures the part the way up it prints.
+        Assert.Equal(-System.Numerics.Vector3.UnitX, view.Model.Session.Down);
 
         // On its −X side the shelf stands up from the bed: no overhang now, the part 20 tall across and 30 up.
         await Run(window, view);

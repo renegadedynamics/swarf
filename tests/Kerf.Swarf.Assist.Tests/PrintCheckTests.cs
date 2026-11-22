@@ -103,6 +103,29 @@ public sealed class PrintCheckTests : IDisposable
         Assert.Equal(drawn.Data, kept.Data);
     }
 
+    [Fact]
+    public async Task A_turned_part_is_the_same_bytes_from_the_app_the_command_line_and_an_assistant()
+    {
+        var path = File("turned.swarf");
+        var turned = Examples.Bracket() with
+        {
+            Settings = Core.Values.Settings.Default with { Print = new PrintSettings { Down = (0, -1, 0) } },
+        };
+        await System.IO.File.WriteAllTextAsync(path, GraphFile.Write(turned), Token);
+        var app = await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)));
+        foreach (var format in new[] { "stl", "3mf", "step" })
+        {
+            var expected = Exports.Write(app, AssistantTools.Format(format)!.Value, cancellationToken: Token, printer: Printer.Default);
+            Assert.Single(expected.Warnings, w => w.Code == "swarf.export-turned-for-print");
+            var said = await Program.Run(["export", path, format, "--out", File($"cli.{format}")], Data);
+            Assert.Contains("swarf.export-turned-for-print", said);
+            var tool = File($"tool.{format}");
+            await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export(format, tool, cancellationToken: Token);
+            Assert.Equal(expected.Data, await System.IO.File.ReadAllBytesAsync(File($"cli.{format}"), Token));
+            Assert.Equal(expected.Data, await System.IO.File.ReadAllBytesAsync(tool, Token));
+        }
+    }
+
     // A binary STL's height: its points' greatest z less their least.
     private static double Height(byte[] stl)
     {

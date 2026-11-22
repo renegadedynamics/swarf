@@ -305,62 +305,14 @@ public static class PrintGeometry
         return walls ? Walls(meshes, limits, found, progress, cancellationToken) : found;
     }
 
-    /// <summary>The bed's own X and Y for a way down: the model's X and Y as drawn; turned with the part otherwise, by the
-    /// least turn that takes <paramref name="down"/> to −Z (<see cref="Turning"/>).</summary>
-    public static (Vector3 Right, Vector3 Back) BedAxes(Vector3 down)
-    {
-        var turn = Turning(down);
-        var inverse = Quaternion.Inverse(turn);
-        return (Vector3.Transform(Vector3.UnitX, inverse), Vector3.Transform(Vector3.UnitY, inverse));
-    }
+    /// <summary>The bed's own X and Y for a way down (<see cref="PrintTurn.BedAxes"/>).</summary>
+    public static (Vector3 Right, Vector3 Back) BedAxes(Vector3 down) => PrintTurn.BedAxes(down);
 
-    /// <summary>
-    /// The turn that puts a part the way up it prints: the least turn taking <paramref name="down"/> to −Z, so a part
-    /// turned onto its side keeps its other directions as near as they were; up (+Z down) is half a turn about X. The one
-    /// function the checks, the bed's fit and the export share, so they never disagree about which way up the part is.
-    /// </summary>
-    public static Quaternion Turning(Vector3 down)
-    {
-        var d = Vector3.Normalize(down);
-        var target = -Vector3.UnitZ;
-        var cos = Vector3.Dot(d, target);
-        if (cos > 1 - 1e-6f)
-        {
-            return Quaternion.Identity;
-        }
+    /// <summary>The turn that puts a part the way up it prints (<see cref="PrintTurn.Turning"/>).</summary>
+    public static Quaternion Turning(Vector3 down) => PrintTurn.Turning(down);
 
-        if (cos < -1 + 1e-6f)
-        {
-            return Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
-        }
-
-        var axis = Vector3.Normalize(Vector3.Cross(d, target));
-        return Quaternion.CreateFromAxisAngle(axis, MathF.Acos(Math.Clamp(cos, -1, 1)));
-    }
-
-    /// <summary>The same turn in double precision, as an axis through the origin and an angle in degrees, for Kerf to
-    /// turn the exact shape by; null where there is nothing to turn.</summary>
-    public static (Kerf.Geometry.Vector3D Axis, double Degrees)? TurningExactly((double X, double Y, double Z) down)
-    {
-        var (x, y, z) = down;
-        var length = Math.Sqrt(x * x + y * y + z * z);
-        (x, y, z) = (x / length, y / length, z / length);
-        var cos = -z; // d · (0, 0, −1)
-        if (cos > 1 - 1e-12)
-        {
-            return null;
-        }
-
-        if (cos < -1 + 1e-12)
-        {
-            return (new Kerf.Geometry.Vector3D(1, 0, 0), 180);
-        }
-
-        // d × (0, 0, −1) = (−y, x, 0).
-        var (ax, ay) = (-y, x);
-        var a = Math.Sqrt(ax * ax + ay * ay);
-        return (new Kerf.Geometry.Vector3D(ax / a, ay / a, 0), Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI);
-    }
+    /// <summary>The same turn for Kerf (<see cref="PrintTurn.TurningExactly"/>).</summary>
+    public static (Kerf.Geometry.Vector3D Axis, double Degrees)? TurningExactly((double X, double Y, double Z) down) => PrintTurn.TurningExactly(down);
 
     // Thin walls: rays inwards from points on every triangle of each closed body, grouped into regions.
     private static PrintFound Walls(List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)> meshes, PrintLimits limits, PrintFound found,
