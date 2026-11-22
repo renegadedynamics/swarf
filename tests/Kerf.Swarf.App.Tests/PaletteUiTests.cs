@@ -120,11 +120,11 @@ public sealed class PaletteUiTests
     public void Something_Swarf_hasnt_got_is_said_plainly_above_the_ways_round_it()
     {
         var (window, view) = Open();
-        Search(window, view, "thread");
+        Search(window, view, "wavefront");
         var note = Find<TextBlock>(view, "PaletteNote");
         Assert.True(note.IsEffectivelyVisible);
-        Assert.StartsWith("Swarf has no thread operation.", note.Text, StringComparison.Ordinal);
-        Assert.Equal(["Helix", "Sweep", "Hole"], Rows(view).Select(r => r[0]));
+        Assert.StartsWith("Swarf imports STEP", note.Text, StringComparison.Ordinal);
+        Assert.Equal(["Import… (STEP, STL, SVG, DXF)"], Rows(view).Select(r => r[0]));
 
         // A real word: no note.
         Search(window, view, "helix");
