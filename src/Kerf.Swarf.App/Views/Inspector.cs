@@ -329,10 +329,12 @@ public sealed partial class Inspector : UserControl
                 return ExpressionEditor(node, p, argument);
             case ValueKind.Plane or ValueKind.Axis:
                 return PlaneEditor(node, p, argument); // D10 of docs/format-4.md
+            case ValueKind.File:
+                return FileEditor(node, p); // D19
             case ValueKind.Boolean when p.Condition:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
-                or ValueKind.Boolean or ValueKind.Any
+                or ValueKind.Boolean or ValueKind.Any or ValueKind.Mesh
                 or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
             default:

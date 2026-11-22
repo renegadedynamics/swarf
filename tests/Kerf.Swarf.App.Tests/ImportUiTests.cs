@@ -1,0 +1,135 @@
+using System.Text;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// Importing in the app (C28; D19 of docs/format-4.md): Import… with nothing asked, one undo step, the mesh shown and said
+/// to be one, the file's state and its actions in the inspector, and a file kept by path read from beside the document.
+/// </summary>
+public sealed class ImportUiTests
+{
+    private readonly FakeFiles _files = new();
+
+    private (Window Window, MainView View) Open()
+    {
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        return (window, view);
+    }
+
+    private static async Task Settle(MainView view)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+        do
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The app didn't settle.");
+            }
+        }
+        while (!view.Store.Idle.IsCompleted || !view.Model.Shown.IsCompleted);
+    }
+
+    private static T Find<T>(Avalonia.Visual root, string name) where T : Control =>
+        root.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name)
+        ?? throw new Xunit.Sdk.XunitException($"No {typeof(T).Name} named {name}.");
+
+    private static byte[] Tetrahedron()
+    {
+        var stl = new StringBuilder("solid t\r\n");
+        double[][] v = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\r\nouter loop\r\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\r\n");
+            }
+
+            stl.Append("endloop\r\nendfacet\r\n");
+        }
+
+        return Encoding.ASCII.GetBytes(stl.Append("endsolid t\r\n").ToString());
+    }
+
+    [AvaloniaFact]
+    public async Task Import_brings_a_mesh_in_with_nothing_asked_said_to_be_a_mesh_and_one_undo_takes_it_out()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("tet.stl", null, Tetrahedron());
+        await view.ImportAsync();
+        await Settle(view);
+        var s = view.Store.State;
+        var node = Assert.Single(s.Graph.Nodes);
+        Assert.Equal("tet", node.Name);
+        Assert.Equal(Core.Operations.BuiltIn.ImportMeshId, node.Operation);
+        var mesh = Assert.IsType<MeshValue>(s.ResultOf(node.Id));
+        Assert.True(mesh.Health.Closed);
+        Assert.Contains("Imported tet.stl as tet, kept in the document", Find<TextBlock>(view, "BannerText").Text, StringComparison.Ordinal);
+        // Shown, never as a solid: the view's note says so.
+        var shown = Shown.For(s);
+        Assert.NotNull(shown);
+        Assert.Contains("is a mesh, not a solid", shown!.Note, StringComparison.Ordinal);
+        // The inspector says what the file is and how it is kept.
+        Assert.Contains("tet.stl", Find<TextBlock>(view, "File.file").Text, StringComparison.Ordinal);
+        Assert.Contains("kept in the document", Find<TextBlock>(view, "File.file").Text, StringComparison.Ordinal);
+
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+        Assert.Empty(view.Store.State.Graph.Nodes);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task A_file_kept_by_path_is_read_from_beside_the_document_and_a_changed_one_can_be_taken_anew()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-import-ui-").FullName;
+        try
+        {
+            var stl = Path.Combine(folder, "tet.stl");
+            await File.WriteAllBytesAsync(stl, Tetrahedron(), TestContext.Current.CancellationToken);
+            var file = ImportFiles.ByPath(stl, folder);
+            var graph = Core.Graphs.Graph.Of(Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Core.Graphs.Literal(file with { Read = null }))));
+            var document = Path.Combine(folder, "part.swarf");
+            await File.WriteAllTextAsync(document, Core.Files.GraphFile.Write(graph), TestContext.Current.CancellationToken);
+
+            // Changed since it was brought in: a larger tetrahedron.
+            var bigger = Encoding.ASCII.GetString(Tetrahedron()).Replace("vertex 10 ", "vertex 20 ", StringComparison.Ordinal);
+            await File.WriteAllTextAsync(stl, bigger, TestContext.Current.CancellationToken);
+
+            var (window, view) = Open();
+            _files.ToOpen = ("part.swarf", await File.ReadAllBytesAsync(document, TestContext.Current.CancellationToken));
+            _files.CurrentPath = document;
+            await view.OpenAsync();
+            await Settle(view);
+            var id = view.Store.State.Graph.Nodes[0].Id;
+            var value = view.Store.State.ResultOf(id)!;
+            Assert.IsType<MeshValue>(value);
+            Assert.Equal("swarf.import-file-changed", value.Warnings[0].Code);
+            var take = Find<Button>(view, "TakeNewFile");
+            take.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Settle(view);
+            Assert.DoesNotContain(view.Store.State.ResultOf(id)!.Warnings, w => w.Code == "swarf.import-file-changed");
+            Assert.True(view.Store.State.CanUndo);
+            window.Close();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+}

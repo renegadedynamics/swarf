@@ -140,6 +140,7 @@ public static class PaletteSynonyms
         ["Delete the node"] = ["remove", "erase", "trash"],
         ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
         ["Open…"] = ["load", "open file"],
+        ["Import… (STEP, STL, SVG, DXF)"] = ["bring in", "open step", "open stl", "stp", "logo", "laser file", "supplier", "thingiverse", "printables"],
         ["Save"] = ["store", "write"],
         ["Export as C#…"] = ["code", "csharp", "c sharp", "program"],
         ["Export as STL… (for 3D printing)"] = ["print", "slicer", "download", "mesh", "cura", "prusa", "bambu"],

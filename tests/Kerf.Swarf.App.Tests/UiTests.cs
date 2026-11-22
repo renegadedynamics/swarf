@@ -46,6 +46,11 @@ internal sealed class FakeFiles : IDocumentFiles
     public Task<(string Name, byte[] Data)?> OpenPathAsync(string path) => Task.FromResult(ToOpen);
 
     public string? CurrentPath { get; set; }
+
+    /// <summary>What "Import…" gives: a file's name, its path if on a disk, and its content.</summary>
+    public (string Name, string? Path, byte[] Data)? ToImport { get; set; }
+
+    public Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync() => Task.FromResult(ToImport);
 }
 
 /// <summary>The app through its controls, on Avalonia's headless platform (no window on screen, C4).</summary>

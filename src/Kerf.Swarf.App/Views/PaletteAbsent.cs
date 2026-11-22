@@ -18,10 +18,10 @@ public static class PaletteAbsent
             "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
             "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
             ["curve.helix", "op.sweep", "op.hole"]),
-        new(["import", "stl import", "step import", "dxf import", "svg import"],
-            "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
-            "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
-            ["Open…", "Open the guide"]),
+        new(["wavefront", "obj file", "reference image", "trace a picture", "picture to trace"],
+            "Swarf imports STEP, STL, SVG and DXF, not OBJ or 3MF, and has no picture to trace behind a sketch. " +
+            "A mesh saved again as STL from the program that made it imports.",
+            ["Import… (STEP, STL, SVG, DXF)"]),
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
             "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",
@@ -67,5 +67,5 @@ public static class PaletteAbsent
         || (typed.Length >= 4 && word.StartsWith(typed, StringComparison.Ordinal));
 
     private static bool Contains(string[] typed, string[] words) =>
-        Enumerable.Range(0, typed.Length - words.Length + 1).Any(i => typed.Skip(i).Take(words.Length).SequenceEqual(words));
+        typed.Length >= words.Length && Enumerable.Range(0, typed.Length - words.Length + 1).Any(i => typed.Skip(i).Take(words.Length).SequenceEqual(words));
 }
