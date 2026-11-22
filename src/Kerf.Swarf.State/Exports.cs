@@ -92,9 +92,10 @@ public static class Exports
             var own = item.Node is { } n && s.Graph.Find(n)?.Node.Name is { } given && !string.IsNullOrWhiteSpace(given) ? given : null;
             var label = own ?? (item.Node is { } m && s.Graph.Find(m) is not null ? Tree.Label(s.Graph, m) : item.Id);
             var map = BodyMap.Of(item.Shape);
+            var named = item.Node is { } of ? ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
             for (var i = 0; i < map.Count; i++)
             {
-                var name = ShapeExport.BodyName(label, i, map.Count);
+                var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 if (hidden.Any(h => h.IsSame(map.Solids[i])))
                 {
                     left.Add(name);

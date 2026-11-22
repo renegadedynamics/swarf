@@ -31,6 +31,9 @@ public static class Program
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
+          swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME]
+                                                STEP as solids, STL as a mesh (with its health), SVG or DXF as a sketch;
+                                                kept in the document up to 2 MB, by its path beside it beyond
           swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
@@ -173,6 +176,8 @@ public static class Program
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "import" => await tools.Import(Need(rest, 0, "a file to import"), Embed(options.GetValueOrDefault("embed")), options.GetValueOrDefault("after"),
+                                           options.GetValueOrDefault("name")).ConfigureAwait(false),
             "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -242,6 +247,14 @@ public static class Program
         // The assistants' own export: the same rules, the same bytes, the same notes.
         return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
     }
+
+    private static bool? Embed(string? given) => given?.ToLowerInvariant() switch
+    {
+        null => null,
+        "yes" or "true" => true,
+        "no" or "false" => false,
+        _ => throw new UsageException($"--embed is yes (keep the file in the document) or no (keep it by its path), not \"{given}\". Nothing was imported."),
+    };
 
     private static string Need(List<string> args, int index, string what) =>
         index < args.Count ? args[index] : throw new UsageException($"This command needs {what}.\n\n{Usage}");

@@ -30,6 +30,10 @@ public interface IWorkspace
     /// default: a workspace that wraps another passes its on.</summary>
     IPreferences? Makers { get; }
 
+    /// <summary>The document's folder, where it has one on a disk: what a file imported by path is kept relative to (D19).
+    /// None for the graph open in the app, whose files a new import keeps in the document or by its full path.</summary>
+    string? Folder => null;
+
     /// <summary>What the store says of something it did without being asked (<see cref="AppStore.Noticed"/>: sketches given
     /// the snapshot they owed), for a tool call during which it happened to say in its reply (<see cref="AssistantTools.Noting"/>).
     /// None where the workspace has no store of its own.</summary>
@@ -108,6 +112,9 @@ public sealed class FileWorkspace : IWorkspace
     }
 
     public IPreferences? Makers { get; private init; }
+
+    /// <summary>The file's folder (<see cref="IWorkspace.Folder"/>), set by <see cref="GraphFiles.Work(string, Func{FileWorkspace, Task{string}}, string?, CancellationToken)"/>.</summary>
+    public string? Folder { get; set; }
 
     public Registry Registry => _store.Registry;
 

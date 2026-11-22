@@ -1,0 +1,156 @@
+using System.Text;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>
+/// Bringing a file in (the roadmap's "Import"; D19 of docs/format-4.md): the import node a file's kind calls for, added
+/// after the selected node and named after the file, its file set, as one edit (one undo step); a file taken anew; a file
+/// kept by path brought into the document. Every head (the app, the command line, the assistants) imports through these,
+/// so each does the same. Reading the file is the head's, off the UI thread; nothing here touches a disk.
+/// </summary>
+public static class Importing
+{
+    /// <summary>How a file is kept where the maker hasn't chosen: in the document up to this size, so a document travels
+    /// whole; by path beyond it, so a large STEP doesn't swell every save.</summary>
+    public const long EmbedUpTo = ImportFiles.LargeEmbedded;
+
+    /// <summary>
+    /// The state with a node importing a file, after the selected node (or at the end of what is being edited), named
+    /// after the file, selected: one edit. Refused, saying why, for a kind of file Swarf doesn't import.
+    /// </summary>
+    public static AppState Import(AppState s, Registry registry, FileValue file)
+    {
+        if (ImportFiles.OperationFor(file.Name) is not { } operation)
+        {
+            return s with { Refusal = $"{file.Name} isn't a kind of file Swarf imports: it imports {ImportFiles.KindsSaid}. (swarf.import-wrong-kind)" };
+        }
+
+        var added = Commands.AddNode(s, registry, operation, settle: false);
+        if (added.Selected is not { } id || ReferenceEquals(added.Graph, s.Graph))
+        {
+            return added;
+        }
+
+        // The file set, and the node named after it, in the same step as the add: the step before is what undo returns to.
+        var graph = added.Graph.Replace(added.Graph[id].WithArgument("file", new Literal(file)));
+        var stem = Stem(file.Name);
+        graph = graph[id].Name is null && !graph.NameNeighbours(id).Any(n => string.Equals(n.Name, stem, StringComparison.OrdinalIgnoreCase))
+            ? graph.Replace(graph[id].WithName(stem))
+            : graph.EnsureNamed(id, stem);
+        return added with { Graph = graph };
+    }
+
+    /// <summary>A name from a file's: its letters and digits, words joined by underscores, never starting with a digit
+    /// (<c>Motor mount v2.step</c> → <c>Motor_mount_v2</c>).</summary>
+    public static string Stem(string fileName)
+    {
+        var stem = Path.GetFileNameWithoutExtension(fileName);
+        var name = new StringBuilder();
+        foreach (var c in stem)
+        {
+            name.Append(char.IsLetterOrDigit(c) ? c : '_');
+        }
+
+        var made = string.Join('_', name.ToString().Split('_', StringSplitOptions.RemoveEmptyEntries));
+        return made.Length == 0 ? "imported" : char.IsDigit(made[0]) ? "file_" + made : made;
+    }
+
+    /// <summary>The file of an import node, or null.</summary>
+    public static FileValue? FileOf(Node node) => node.Arguments.GetValueOrDefault("file") is Literal { Value: FileValue file } ? file : null;
+
+    /// <summary>The state with a node's file taken as it now is (D19: the warning that it changed goes); unchanged where it
+    /// hasn't changed. One edit.</summary>
+    public static AppState TakeNew(AppState s, NodeId id) =>
+        s.Graph.Find(id)?.Node is { } node && FileOf(node) is { Changed: true } file
+            ? Commands.Edit(s, s.Graph.Replace(node.WithArgument("file", new Literal(ImportFiles.Retaken(file)))), id)
+            : s;
+
+    /// <summary>The state with a node's file, kept by path, brought into the document itself, as it is now (refused, saying
+    /// why, where it can't be read or is too large). One edit.</summary>
+    public static AppState Embed(AppState s, NodeId id)
+    {
+        if (s.Graph.Find(id)?.Node is not { } node || FileOf(node) is not { IsEmbedded: false } file)
+        {
+            return s;
+        }
+
+        try
+        {
+            return Commands.Edit(s, s.Graph.Replace(node.WithArgument("file", new Literal(ImportFiles.Embed(ImportFiles.Retaken(file))))), id);
+        }
+        catch (ImportException e)
+        {
+            return s with { Refusal = $"{e.Said} ({e.Code})" };
+        }
+    }
+
+    /// <summary>The state with a node given another file (chosen again): of the same kind of import, one edit; refused for a
+    /// file of another kind.</summary>
+    public static AppState Replace(AppState s, NodeId id, FileValue file)
+    {
+        if (s.Graph.Find(id)?.Node is not { } node)
+        {
+            return s;
+        }
+
+        if (ImportFiles.OperationFor(file.Name) != node.Operation)
+        {
+            return s with { Refusal = $"{file.Name} isn't a kind of file this node imports; import it as a new node instead. (swarf.import-wrong-kind)" };
+        }
+
+        return Commands.Edit(s, s.Graph.Replace(node.WithArgument("file", new Literal(file))), id);
+    }
+
+    /// <summary>
+    /// A file brought in as the maker hasn't chosen otherwise (C27's simple case: nothing asked): in the document where it
+    /// can't be kept by path (the browser, a file with no path), or where it is no larger than <see cref="EmbedUpTo"/>;
+    /// by path, relative to the document's folder, where it is larger. Throws <see cref="ImportException"/>, saying why,
+    /// where it can't be either.
+    /// </summary>
+    /// <param name="name">The file's name.</param>
+    /// <param name="path">Where it is on this machine, if it is on a disk.</param>
+    /// <param name="bytes">Its content, as read.</param>
+    /// <param name="documentFolder">The document's folder, if it has one.</param>
+    /// <param name="embed">The maker's choice, if made: true in the document, false by path.</param>
+    public static FileValue Brought(string name, string? path, byte[] bytes, string? documentFolder, bool? embed = null)
+    {
+        var inDocument = path is null || (embed ?? bytes.LongLength <= EmbedUpTo);
+        if (inDocument)
+        {
+            return ImportFiles.Embedded(name, bytes);
+        }
+
+        var read = new FileRead(bytes, ImportFiles.Hash(bytes), null, path!);
+        return new FileValue(ImportFiles.NameOf(name), read.Hash!, bytes.LongLength) { Path = ImportFiles.Kept(path!, documentFolder), Read = read };
+    }
+
+    /// <summary>What to say once a file is brought in: what it became, and how it is kept.</summary>
+    public static string Said(FileValue file, string node) =>
+        file.IsEmbedded
+            ? $"Imported {file.Name} as {node}, kept in the document ({FileValue.Bytes(file.Size)}){(file.Size > ImportFiles.LargeEmbedded ? ", which makes the document that much larger" : "")}."
+            : $"Imported {file.Name} as {node}, kept by its path ({file.Path}): the document expects it there.";
+
+    /// <summary>A document's files kept by path whose paths are relative, rewritten to be relative to another folder (a
+    /// Save As elsewhere), each from where it was read; the same graph where there are none.</summary>
+    public static Graph Rebased(Graph graph, string? from, string to)
+    {
+        var rebased = graph;
+        foreach (var (node, parameter, file) in ImportFiles.Files(graph))
+        {
+            if (file.Path is { } kept && ImportFiles.Resolve(kept, from) is { } full)
+            {
+                var again = ImportFiles.Kept(full, to);
+                if (again != kept)
+                {
+                    rebased = rebased.Replace(rebased[node.Id].WithArgument(parameter, new Literal(file with { Path = again })));
+                }
+            }
+        }
+
+        return rebased;
+    }
+}

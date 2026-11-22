@@ -15,7 +15,9 @@ public static class GraphFiles
             throw new FileNotFoundException($"There is no file {full}. Make one first (swarf new, or the new_graph tool).", full);
         }
 
-        return GraphFile.Read(await File.ReadAllBytesAsync(full, cancellationToken).ConfigureAwait(false));
+        var graph = GraphFile.Read(await File.ReadAllBytesAsync(full, cancellationToken).ConfigureAwait(false));
+        // Its files kept by path read from beside it (D19), as the app reads them when it opens a document.
+        return await Task.Run(() => Core.Imports.ImportFiles.Load(graph, Path.GetDirectoryName(full), cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -55,6 +57,7 @@ public static class GraphFiles
         try
         {
             var workspace = open(graph, Path.GetFileName(path));
+            workspace.Folder = Path.GetDirectoryName(Path.GetFullPath(path));
             var before = workspace.State.Graph;
             // What the store said of a fill while the tool worked (D11): added to the reply where the file is then saved,
             // and so holds what was filled. A command that only reads leaves the file as it was, so "remembered now" would

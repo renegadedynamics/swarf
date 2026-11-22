@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
@@ -550,6 +551,68 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return await Report("Added", added!.Value, cancellationToken).ConfigureAwait(false);
 
         bool Given(string parameter) => arguments?.Keys.Any(k => string.Equals(k, parameter, StringComparison.OrdinalIgnoreCase)) == true;
+    }
+
+    /// <summary>
+    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP as solids, STL as a mesh,
+    /// SVG or DXF as a sketch, by its kind; the node after <paramref name="after"/> or at the end, named after the file, one
+    /// undo step. Only that file is read, by the rules every import reads by (<see cref="ImportFiles.ReadAt"/>: an ordinary
+    /// file of a kind Swarf imports, within its size), and nothing it names is followed. Kept in the document up to
+    /// <see cref="Importing.EmbedUpTo"/>, by path beyond, unless <paramref name="embed"/> says which.
+    /// </summary>
+    public async Task<string> Import(string path, bool? embed = null, string? after = null, string? name = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var full = Path.GetFullPath(path);
+        if (ImportFiles.OperationFor(full) is null)
+        {
+            throw new AssistException($"{full} isn't a kind of file Swarf imports ({ImportFiles.KindsSaid}); nothing was imported. (swarf.import-wrong-kind)");
+        }
+
+        var read = await Task.Run(() => ImportFiles.ReadAt(full, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (read.Bytes is not { } content)
+        {
+            throw new AssistException($"{read.Problem} Nothing was imported. (swarf.import-file-unreadable)");
+        }
+
+        FileValue file;
+        try
+        {
+            file = Importing.Brought(Path.GetFileName(full), full, content.ToArray(), workspace.Folder, embed);
+        }
+        catch (ImportException e)
+        {
+            throw new AssistException($"{e.Said} Nothing was imported. ({e.Code})");
+        }
+
+        NodeId? added = null;
+        Edit(s =>
+        {
+            var at = after is null ? null : (NodeId?)Addresses.Find(s.Graph, after);
+            var a = Importing.Import(s with { Selected = at ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : null), Editing = null }, Registry, file);
+            if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
+            {
+                throw new AssistException(a.Refusal ?? "Nothing was imported: Swarf couldn't add the node.");
+            }
+
+            added = made;
+            if (name is not null)
+            {
+                a = Rename(a, made, name);
+            }
+
+            return a with { Editing = s.Editing, Selected = s.Selected };
+        });
+
+        var said = Importing.Said(file, Graph[added!.Value].Name is { } called ? $"{called} (node {Addresses.Of(Graph, added.Value)})" : $"node {Addresses.Of(Graph, added.Value)}");
+        var report = await Report("Added", added.Value, cancellationToken).ConfigureAwait(false);
+        // Every warning the import gives, with its code and what to try, as the export's notes are said: what was left
+        // out, a unit assumed, a mesh's faults are each what the maker must hear.
+        var result = workspace.State.ResultOf(added.Value);
+        var warnings = result is ErrorValue failed
+            ? $"\nERROR {failed.Message} ({failed.Code}){(failed.Try is { } et ? $"\n  Try: {et}" : "")}"
+            : string.Concat((result?.Warnings ?? []).Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+        return $"{said}\n{report.TrimEnd()}{warnings}";
     }
 
     /// <summary>Sets some of a node's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>
