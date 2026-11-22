@@ -46,29 +46,85 @@ internal static partial class ExportSweep
 
     /// <summary>The graph's result as the export's Build gives it: its last node not off with nothing, as what it hands
     /// on; a node not run is its cause's failure, which is what the code throws.</summary>
-    public static Value? Expected(Graph graph, IReadOnlyDictionary<NodeId, Value> results)
+    public static Value? Expected(Graph graph, IReadOnlyDictionary<NodeId, Value> results) => Failing(graph, results, out _);
+
+    /// <summary>The same, and the node that failed, where the result is a failure: the cause of a "not run", else the last
+    /// node itself.</summary>
+    public static Value? Failing(Graph graph, IReadOnlyDictionary<NodeId, Value> results, out NodeId? failed)
     {
+        failed = null;
         if (graph.Nodes.LastOrDefault(n => results[n.Id] is not OffValue { Passed: null }) is not { } last)
         {
             return null;
         }
 
         var value = OffValue.Shown(results[last.Id]);
-        return value is ErrorValue { IsNotRun: true, Cause: { } cause } && results.TryGetValue(cause, out var root) && OffValue.Shown(root) is ErrorValue failed
-            ? failed
-            : value;
+        if (value is ErrorValue { IsNotRun: true, Cause: { } cause } && results.TryGetValue(cause, out var root) && OffValue.Shown(root) is ErrorValue rooted)
+        {
+            failed = cause;
+            return rooted;
+        }
+
+        failed = value is ErrorValue error ? error.Cause ?? last.Id : null;
+        return value;
+    }
+
+    /// <summary>
+    /// Which of the code's statements a failure passed through, innermost first, by each node's name in the code: the
+    /// sweep compiles each program with every statement of the model's own methods marked (<see cref="Marked"/>), so a
+    /// refusal of the right code thrown at the wrong node is told apart. The program the maker reads is unchanged.
+    /// </summary>
+    public static IReadOnlyList<string> Through(Exception e) => e.Data[MarkKey] as List<string> ?? [];
+
+    private const string MarkKey = "swarf.sweep.nodes";
+
+    // The model's own methods with each statement's value worked out through a mark that names its node when a failure
+    // passes through it; a helper added to the class, with a name no export writes.
+    private static SyntaxTree Marked(SyntaxTree tree)
+    {
+        var root = (Microsoft.CodeAnalysis.CSharp.Syntax.CompilationUnitSyntax)tree.GetRoot();
+        var model = root.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>().First(c => c.Identifier.Text == "Model");
+        var marked = (Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax)new Marker().Visit(model);
+        var helper = SyntaxFactory.ParseMemberDeclaration(
+            "private static T SweepMarked<T>(System.Func<T> make, string node) { try { return make(); } catch (System.Exception e) { " +
+            $"if (e.Data[\"{MarkKey}\"] is not System.Collections.Generic.List<string> through) {{ through = new System.Collections.Generic.List<string>(); e.Data[\"{MarkKey}\"] = through; }} " +
+            "through.Add(node); throw; } }")!;
+        return tree.WithRootAndOptions(root.ReplaceNode(model, marked.AddMembers(helper)), tree.Options);
+    }
+
+    private sealed class Marker : CSharpSyntaxRewriter
+    {
+        // Only the model's own methods: Swarf's helpers, nested classes, are left as they are.
+        public override SyntaxNode? VisitClassDeclaration(Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax node) =>
+            node.Identifier.Text == "Model" ? base.VisitClassDeclaration(node) : node;
+
+        public override SyntaxNode? VisitLocalDeclarationStatement(Microsoft.CodeAnalysis.CSharp.Syntax.LocalDeclarationStatementSyntax node)
+        {
+            var declaration = node.Declaration;
+            var type = declaration.Type.IsVar ? "" : $"<{declaration.Type}>";
+            var variables = declaration.Variables.Select(v => v.Initializer is null ? v
+                : v.WithInitializer(v.Initializer.WithValue(SyntaxFactory.ParseExpression($"SweepMarked{type}(() => {v.Initializer.Value}, \"{v.Identifier.Text}\")"))));
+            return node.WithDeclaration(declaration.WithVariables(SyntaxFactory.SeparatedList(variables)));
+        }
+
+        public override SyntaxNode? VisitExpressionStatement(Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionStatementSyntax node) =>
+            node.Expression is Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax { Left: Microsoft.CodeAnalysis.CSharp.Syntax.IdentifierNameSyntax name } assignment &&
+            assignment.IsKind(Microsoft.CodeAnalysis.CSharp.SyntaxKind.SimpleAssignmentExpression)
+                ? node.WithExpression(assignment.WithRight(SyntaxFactory.ParseExpression($"SweepMarked(() => {assignment.Right}, \"{name.Identifier.Text}\")")))
+                : base.VisitExpressionStatement(node);
     }
 
     /// <summary>What each program's Build gives: its value, or what it threw; one that doesn't compile is an
     /// <see cref="InvalidProgramException"/> saying why.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
 
-    /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warnings.Said</c>, C9).</summary>
-    public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned)
+    /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warnings.Said</c>, C9); each
+    /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
+    public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null)
     {
-        var trees = programs.Select((code, i) => CSharpSyntaxTree.ParseText(
+        var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
-            new CSharpParseOptions(LanguageVersion.Latest))).ToList();
+            new CSharpParseOptions(LanguageVersion.Latest)))).ToList();
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p));
         var compilation = CSharpCompilation.Create($"Sweep{Guid.NewGuid():N}", trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
@@ -119,7 +175,9 @@ internal static partial class ExportSweep
             var build = assembly.GetType($"Sweep{i}.Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
             try
             {
-                built.Add(build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null));
+                var given = arguments?[i];
+                built.Add(build.Invoke(null, BindingFlags.OptionalParamBinding, null,
+                    [.. build.GetParameters().Select(p => given is not null && given.TryGetValue(p.Name!, out var v) ? v : Type.Missing)], null));
             }
             catch (TargetInvocationException e)
             {
@@ -170,7 +228,12 @@ internal static partial class ExportSweep
     /// <summary>Whether what the code gave is the graph's result: a solid by its volume, solids, faces and box; a sketch by
     /// its area and box; a curve by its length and ends; a selection by how many and how much; a list or a group item by
     /// item; a plane by its origin and axes; a failure by its code. Why not, where it isn't.</summary>
-    public static bool Same(Value? expected, object? built, out string why, IReadOnlySet<string>? warned = null)
+    public static bool Same(Value? expected, object? built, out string why, IReadOnlySet<string>? warned = null) =>
+        Same(expected, built, out why, warned, null);
+
+    /// <summary>The same, a failure also by its node: where <paramref name="node"/> names the node that failed in the
+    /// graph (or what holds it: a call, a loop, a branch), the code's failure must have passed through it.</summary>
+    public static bool Same(Value? expected, object? built, out string why, IReadOnlySet<string>? warned, IReadOnlyCollection<string>? node)
     {
         if (built is InvalidProgramException notBuilt)
         {
@@ -184,7 +247,21 @@ internal static partial class ExportSweep
             why = built is Exception thrown
                 ? $"the graph fails ({error.Code}), the code throws {thrown.GetType().Name} ({code ?? "no code"}): {Short(thrown.Message)}"
                 : $"the graph fails ({error.Code}), the code gives {Describe(built)}";
-            return code == error.Code;
+            if (code != error.Code)
+            {
+                return false;
+            }
+
+            // By its node too: a failure thrown through a statement of the model, one of those that may hold the graph's.
+            var through = built is Exception t ? Through(t) : [];
+            // A node's own helper locals (a sketch's sketch1Solved, sketch1Was) are the node's.
+            if (node is not null && through.Count > 0 && !through.Any(t => node.Any(n => t == n || t.StartsWith(n, StringComparison.Ordinal) && t.Length > n.Length && char.IsUpper(t[n.Length]))))
+            {
+                why = $"the graph fails ({error.Code}) at {string.Join(" or ", node)}, the code throws it at {string.Join(", then ", through)}";
+                return false;
+            }
+
+            return true;
         }
 
         if (expected is null)
@@ -268,14 +345,30 @@ internal static partial class ExportSweep
         _ => ["a C# value of type", built.GetType().Name],
     };
 
+    // A solid by its volume, solids, faces and box; each solid's volume and the middle of its box, and each face's area and
+    // the middle of its box, both sorted. A part moved within its box, or mirrored in it, moves the box of some face (a hole's,
+    // a step's), and a symmetric part mirrored onto itself is the same part; so these tell apart parts that differ in place.
     private static List<object> Solid(Part part)
     {
         var box = part.Shape.Bounds();
-        return ["solid", part.Volume, part.Solids().Count, part.Faces().Count, .. Box(box)];
+        var solids = part.Solids().Select(s => (s.Volume, Centre: Middle(s.AsShape().Bounds()))).OrderBy(s => Round(s.Volume)).ThenBy(s => Key(s.Centre)).ToList();
+        return ["solid", part.Volume, part.Solids().Count, part.Faces().Count, .. Box(box),
+            .. solids.SelectMany(s => (IEnumerable<object>)[s.Volume, .. Point(s.Centre)]), .. Faces(part.Faces())];
     }
 
     private static List<object> Flat(Sketch sketch) =>
-        ["sketch", sketch.Area, sketch.Faces().Count, .. Box(sketch.Shape.Bounds())];
+        ["sketch", sketch.Area, sketch.Faces().Count, .. Box(sketch.Shape.Bounds()), .. Faces(sketch.Faces())];
+
+    // Each face's area and centre of area, in an order that doesn't hang on how the faces were made.
+    private static IEnumerable<object> Faces(IEnumerable<Face> faces) =>
+        faces.Select(f => (f.Area, Centre: Middle(f.AsShape().Bounds()))).OrderBy(f => Round(f.Area)).ThenBy(f => Key(f.Centre))
+            .SelectMany(f => (IEnumerable<object>)["face", f.Area, .. Point(f.Centre)]);
+
+    private static double Round(double x) => Math.Round(x, 4);
+
+    private static Point3D Middle(BoundingBox box) => box.IsEmpty ? new Point3D(0, 0, 0) : new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+
+    private static string Key(Point3D p) => FormattableString.Invariant($"{Round(p.X):F4} {Round(p.Y):F4} {Round(p.Z):F4}");
 
     // An empty shape (a sketch of nothing drawn, a solid that is empty) has no box, and is said so.
     private static object[] Box(BoundingBox box) => box.IsEmpty ? ["no box"] : [.. Point(box.Min), .. Point(box.Max)];

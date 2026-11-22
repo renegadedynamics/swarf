@@ -1,6 +1,7 @@
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
@@ -73,6 +74,10 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         var unlisted = rows.Where(r => r.Outcome == Outcome.Fault && !KnownFaults.ContainsKey(r.File)).Select(r => $"{r.File}: {r.Why}").ToList();
         var mended = rows.Where(r => r.Outcome != Outcome.Fault && KnownFaults.ContainsKey(r.File)).Select(r => $"{r.File} ({r.Outcome})").ToList();
         var gone = KnownFaults.Keys.Concat(Unwritable.Keys).Where(f => rows.All(r => r.File != f)).ToList();
+        foreach (var outcome in rows.GroupBy(r => r.File.StartsWith("sweep/", StringComparison.Ordinal) ? "the sweep's own models" : r.File.Contains(", ", StringComparison.Ordinal) ? "with a parameter changed" : "kept files as they are"))
+        {
+            output.WriteLine($"{outcome.Key}: {string.Join(", ", outcome.GroupBy(r => r.Outcome).Select(g => $"{g.Key} {g.Count()}"))}");
+        }
         Assert.True(unlisted.Count == 0, $"{unlisted.Count} files whose code doesn't give the graph's result:\n{string.Join("\n", unlisted)}");
         Assert.True(mended.Count == 0, $"Known faults now mended: take them off the list:\n{string.Join("\n", mended)}");
         Assert.True(gone.Count == 0, $"Listed files that aren't kept files: {string.Join(", ", gone)}");
@@ -85,7 +90,35 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     /// code is bound only where it runs (a value the exporter can't type is an object, cast to what takes it).
     /// </summary>
     [Fact]
-    public async Task No_exported_program_holds_test_plumbing()
+    public async Task No_exported_program_holds_test_plumbing() => await NoPlumbing();
+
+    /// <summary>
+    /// The exported program stays a maker's program (C9): the model first, as it reads without Swarf's checks, and what
+    /// Swarf adds after it under one heading, only what it uses. A centred box carries nothing; the bracket's model is
+    /// within ten lines of what it was before the checks came (205 lines, 22 November 2026: the review's base).
+    /// </summary>
+    [Fact]
+    public async Task The_exported_program_carries_only_what_it_uses_after_the_model()
+    {
+        var root = ExportSweep.Root();
+        var counts = new Dictionary<string, (int Model, int All)>(StringComparer.Ordinal);
+        foreach (var file in new[] { "forms/box-centred.swarf", "forms/join-a-list-of-tools.swarf", "hole-plate.swarf", "bracket.swarf", "spacer.swarf" })
+        {
+            var code = CSharpExport.Export(GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token)));
+            var lines = code.Split('\n');
+            var heading = Array.FindIndex(lines, l => l.Trim() == CSharpExport.HelpersHeading);
+            counts[file] = (heading < 0 ? lines.Length : heading, lines.Length);
+            output.WriteLine($"{file}: {lines.Length} lines, the model's {counts[file].Model}");
+            // Nothing of Swarf's between the maker's steps: no helper class or member before the heading.
+            Assert.DoesNotContain("private static class", heading < 0 ? code : string.Join('\n', lines[..heading]), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(counts["forms/box-centred.swarf"].Model, counts["forms/box-centred.swarf"].All); // no helper section at all
+        Assert.True(counts["forms/box-centred.swarf"].All <= 20, $"A centred box is {counts["forms/box-centred.swarf"].All} lines.");
+        Assert.True(counts["bracket.swarf"].Model <= 205 + 10, $"The bracket's model is {counts["bracket.swarf"].Model} lines.");
+    }
+
+    private async Task NoPlumbing()
     {
         string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "withoutTheEndRule", "dynamic"];
         var root = ExportSweep.Root();
@@ -117,41 +150,70 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         Assert.True(found.Count == 0, $"Test plumbing in exported code:\n{string.Join("\n", found.Distinct())}");
     }
 
+    // What the sweep runs: a kept file as it is, or with one of its parameters changed (and Build given the same value),
+    // or one of the sweep's own models.
+    private sealed record Case(string Label, Graph Graph, IReadOnlyDictionary<string, double>? Set = null);
+
     private static async Task<List<Row>> Sweep()
     {
         var root = ExportSweep.Root();
-        var rows = new List<Row>();
-        var programs = new List<(string File, string Code, Value? Expected, IReadOnlySet<string> Warned)>();
+        var cases = new List<Case>();
         foreach (var file in ExportSweep.KeptFiles(root))
         {
             var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
-            var results = await new Evaluator().Evaluate(graph, Token);
-            var expected = ExportSweep.Expected(graph, results);
+            cases.Add(new Case(file, graph));
+            // Each parameter of Build changed, the graph's node and Build's argument alike: to a value the app takes, and to
+            // one it may refuse (the review: Build(length: -5) is exactly where a maker needs the app's words).
+            foreach (var p in graph.Nodes.Where(n => n.IsParameter && !n.Suppressed && n.Operation == "value.number" && n.Arguments.GetValueOrDefault("value") is Literal { Value: NumberValue }))
+            {
+                var n = (NumberValue)((Literal)p.Arguments["value"]).Value;
+                foreach (var v in new[] { n.Number * 1.25, -n.Number })
+                {
+                    cases.Add(new Case($"{file}, {p.Name} = {v.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+                        graph.Replace(p.WithArgument("value", new Literal(n with { Number = v }))), new Dictionary<string, double> { [p.Id.ToString()] = v }));
+                }
+            }
+        }
+
+        cases.AddRange(SweepModels.All().Select(m => new Case(m.Label, m.Graph)));
+
+        var rows = new List<Row>();
+        var programs = new List<(string File, string Code, Value? Expected, IReadOnlySet<string> Warned, IReadOnlyCollection<string>? Node, IReadOnlyDictionary<string, object?>? Arguments)>();
+        foreach (var c in cases)
+        {
+            var results = await new Evaluator().Evaluate(c.Graph, Token);
+            var expected = ExportSweep.Failing(c.Graph, results, out var failed);
             try
             {
-                programs.Add((file, CSharpExport.Export(graph, results: results), expected, ExportSweep.Warned(results)));
+                var code = CSharpExport.Export(c.Graph, out var names, results: results);
+                // The node that failed, and what holds it (a call, a loop, a branch): the code's failure passes through one.
+                var node = failed is { } f && c.Graph.Find(f) is { } place
+                    ? place.Owners.Select(o => o.Owner.Id).Append(f).Where(names.ContainsKey).Select(id => names[id]).ToList()
+                    : null;
+                var arguments = c.Set?.ToDictionary(kv => names[c.Graph.AllNodes().First(n => n.Id.ToString() == kv.Key).Id], kv => (object?)kv.Value, StringComparer.Ordinal);
+                programs.Add((c.Label, code, expected, ExportSweep.Warned(results), node, arguments));
             }
             catch (ExportException e)
             {
                 // The graph's own failure, by its code; or nothing to export where the graph gives nothing (every node off).
                 var code = e.Code;
-                rows.Add(expected is ErrorValue failed && failed.Code == code || expected is null && code == ExportException.Nothing
-                    ? new Row(file, Outcome.RefusedAsTheGraphFails, code)
-                    : Unwritable.TryGetValue(file, out var listed) && code == listed
-                        ? new Row(file, Outcome.Unwritable, code)
-                        : new Row(file, Outcome.Fault, $"refused ({code ?? "no code"}), where the graph gives {Said(expected)}: {e.Message}"));
+                rows.Add(expected is ErrorValue error && error.Code == code || expected is null && code == ExportException.Nothing
+                    ? new Row(c.Label, Outcome.RefusedAsTheGraphFails, code)
+                    : Unwritable.TryGetValue(c.Label.Split(", ")[0], out var listed) && code == listed
+                        ? new Row(c.Label, Outcome.Unwritable, code)
+                        : new Row(c.Label, Outcome.Fault, $"refused ({code ?? "no code"}), where the graph gives {Said(expected)}: {e.Message}"));
             }
         }
 
         var kept = new List<IReadOnlyList<string>>();
-        var built = ExportSweep.Build([.. programs.Select(p => p.Code)], kept);
+        var built = ExportSweep.Build([.. programs.Select(p => p.Code)], kept, [.. programs.Select(p => p.Arguments ?? new Dictionary<string, object?>())]);
         for (var i = 0; i < programs.Count; i++)
         {
-            var (file, code, expected, warned) = programs[i];
+            var (file, code, expected, warned, node, _) = programs[i];
             // The warnings (C9's rule): every one Swarf gave is in the header, and the code keeps none Swarf didn't give.
             var unsaid = warned.Where(w => !code.Contains($"({w})", StringComparison.Ordinal)).ToList();
             var invented = kept[i].Where(w => !warned.Contains(w)).Distinct().ToList();
-            rows.Add(!ExportSweep.Same(expected, built[i], out var why, warned) ? new Row(file, Outcome.Fault, why)
+            rows.Add(!ExportSweep.Same(expected, built[i], out var why, warned, node) ? new Row(file, Outcome.Fault, why)
                 : unsaid.Count > 0 ? new Row(file, Outcome.Fault, $"the header doesn't say Swarf's warnings {string.Join(", ", unsaid)}")
                 : invented.Count > 0 ? new Row(file, Outcome.Fault, $"the code keeps warnings Swarf didn't give: {string.Join(", ", invented)}")
                 : new Row(file, Outcome.Agrees, kept[i].Count > 0 ? $"kept {string.Join(", ", kept[i].Distinct())}" : ""));
