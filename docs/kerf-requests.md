@@ -590,6 +590,22 @@ here is older than it: check them before sending. Each is short; the branch or c
   gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
+### 47. A joined solid rotated and then translated meshes open (a bug)
+
+- **What:** `Mesh` of a solid made by a Boolean, then `Rotate` and then `Translate` (two placements composed), gives a
+  mesh with T-junctions: edges with a triangle on one side only, the other face's nodes not on them. Either move alone,
+  or the two as one `Moved(location)`, meshes closed; so does a plain box moved both ways.
+- **Why:** Swarf's turned exports did exactly this (22 November 2026) and wrote open STLs; they now mesh the part as
+  drawn and move the mesh's points, so they are the as-drawn mesh exactly. But a maker's own Rotate followed by a Move of
+  a joined part does the same through Kerf, and its STL and 3MF are written open (Swarf says so,
+  `swarf.mesh-open`); the view meshes the same result, so it may show slits there. Anything else that moves a moved
+  Boolean result is exposed.
+- **Example:** `var part = (new Part(Solid.MakeBox(40, 20, 10).Moved(new Location(new Vector3D(-20, -10, 0)))) +
+  (Shape)Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(12.5, 2.5, 10)))).Shape;`
+  `part.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)).Mesh(new MeshOptions { LinearDeflection = 0.01,
+  AngularDeflection = 15 * Math.PI / 180, Relative = false })`: 28 triangles, 6 edges with one triangle (as drawn, rotated alone or
+  translated alone: 28, all closed).
+
 ### 46. A solid's wall thickness, and the part of a face past a slope
 
 - **What:** `Result<ThicknessMap> WallThickness(this Shape solid, double spacing, ThicknessMethod method, CancellationToken)`

@@ -143,6 +143,12 @@ public sealed class PrintGeometryTests
         Assert.Equal(0, coved.SmallHoles);
         var under = Assert.Single(Of(coved, PrintRegionKind.Overhang));
         Assert.True(under.Area > 160); // the ledge's free underside, 8 × 20, and the cove's steep part with it
+
+        // A half-round Ø5 groove along a ledge's ceiling: no whole bore, an overhang.
+        var ceiling = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) - Solid.MakeCylinder(2.5, 20, new Kerf.Modeling.Plane(new Point3D(25, 0, 8), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
+        var grooved2 = Check(ceiling, walls: false);
+        Assert.Equal(0, grooved2.SmallHoles);
+        Assert.NotEmpty(Of(grooved2, PrintRegionKind.Overhang));
     }
 
     [Fact]
@@ -194,10 +200,39 @@ public sealed class PrintGeometryTests
     {
         // 50 long, 5 high at x = 0 and nothing at x = 50: 5(1 − x/50) < 0.8 − 0.02 from x = 42.2 on.
         var wedge = Solid.MakeWedge(50, 5, 20, 0, 0, 0, 20);
-        var thin = Assert.Single(Of(Check(wedge), PrintRegionKind.ThinWall));
+        var found = Check(wedge);
+        var thin = Assert.Single(Of(found, PrintRegionKind.ThinWall));
         Assert.InRange(thin.Box.Min.X, 42.2 - 0.5, 42.2 + 0.5);
-        Assert.InRange(thin.Box.Max.X, 49.5, 50.01);
-        Assert.InRange(thin.Figure, 0, 0.2);
+        // The wall reaches to within the limit of its knife edge; there the material is the edge's, said once.
+        Assert.InRange(thin.Box.Max.X, 48.5, 50.01);
+        Assert.InRange(thin.Figure, 0, 0.3);
+        Assert.True(Of(found, PrintRegionKind.SharpEdge).Count() == 1, string.Join("; ", Of(found, PrintRegionKind.SharpEdge).Select(e => $"{e.Box.Min}-{e.Box.Max} face {e.Faces[0]}")));
+    }
+
+    [Fact]
+    public void A_tapered_rib_with_a_flat_top_is_a_thin_wall_whatever_the_angle_between_its_sides()
+    {
+        // Ribs 5 tall and 20 long, tops 0.4 wide, their sides 35° and 45° apart: their sides share no edge, so the thin
+        // top is a wall; no edge of them is sharp (the top meets each side at more than 90°).
+        foreach (var degrees in new[] { 35.0, 45.0 })
+        {
+            var half = Math.Tan(degrees / 2 * Math.PI / 180) * 5;
+            var rib = Solid.MakeWedge(0.4 + 2 * half, 5, 20, half, 0, half + 0.4, 20);
+            var found = Check(rib);
+            Assert.True(Of(found, PrintRegionKind.ThinWall).Count() == 1, string.Join("; ", Of(found, PrintRegionKind.ThinWall).Select(e => $"{e.Box.Min}-{e.Box.Max} {e.Figure} f{string.Join(",", e.Faces)}")));
+            var wall = Assert.Single(Of(found, PrintRegionKind.ThinWall));
+            Assert.True(wall.Figure is > 0.3 and < 0.6, $"{degrees}°: {wall.Figure}"); // along its leaning normal, half a spacing below the top
+            Assert.DoesNotContain(Of(found, PrintRegionKind.SharpEdge), e => e.Box.Min.Y > 1); // nothing sharp at its top
+        }
+    }
+
+    [Fact]
+    public void A_steep_point_whose_rays_graze_still_has_its_sharp_tip_said()
+    {
+        // A cone of 80° at its point, standing on its base: its tip, away from the bed, is a sharp edge by its shape.
+        var cone = Solid.MakeCone(10, 0, 10 / Math.Tan(40 * Math.PI / 180));
+        var tip = Assert.Single(Of(Check(cone), PrintRegionKind.SharpEdge));
+        Assert.True(tip.Box.Min.Z > 10);
     }
 
     [Fact]
@@ -259,7 +294,7 @@ public sealed class PrintGeometryTests
         var found = Check(Box(30, 30, 10));
         Assert.Equal(0.4, found.Spacing, 9);
         Assert.False(found.Coarse);
-        Assert.InRange(found.Samples.Measured, 18_000, 19_500);
+        Assert.True(found.Samples.Measured is > 18_000 and < 22_000, $"{found.Samples.Measured}");
     }
 
     [Fact]

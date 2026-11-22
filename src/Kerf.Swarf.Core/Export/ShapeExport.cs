@@ -87,9 +87,13 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// <summary>Whether bodies of the shape were left out, so STEP writes the bodies alone, not the whole shape.</summary>
     public bool Partial { get; init; }
 
-    /// <summary>Whether the bodies were turned the way up they print (the document's print orientation), so the app can
-    /// offer to export again as drawn.</summary>
+    /// <summary>Whether the bodies are to be turned the way up they print (the document's print orientation), so the app
+    /// can offer to export again as drawn.</summary>
     public bool Turned { get; init; }
+
+    /// <summary>The turn, about the origin (an axis and degrees), where <see cref="Turned"/>; none for a turn of nothing
+    /// (the face already down). After it the bodies are set down with their lowest point at Z = 0.</summary>
+    public (Kerf.Geometry.Vector3D Axis, double Degrees)? Turn { get; init; }
 }
 
 /// <summary>
@@ -313,7 +317,8 @@ public static class ShapeExport
         if (format == ShapeFormat.Step)
         {
             using var stream = new MemoryStream();
-            var written = target.Partial ? new Part(target.Bodies.Select(b => b.Solid)) : shape;
+            var solids = target.Turned ? Turned(target) : target.Bodies.Select(b => b.Solid).ToList();
+            var written = target.Partial ? new Part(solids) : shape;
             var result = Exporters3D.ExportStep(written, stream, StepExportOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
             {
@@ -335,6 +340,11 @@ public static class ShapeExport
             meshes.Add(BodyMeshes.Mesh(body, called, settings, notes, cancellationToken: cancellationToken));
         }
 
+        if (target.Turned)
+        {
+            meshes = Turned(meshes, target.Turn);
+        }
+
         var triangles = meshes.Sum(m => (long)m.TriangleCount);
         if (triangles > BodyMeshes.MaxTriangles)
         {
@@ -348,6 +358,57 @@ public static class ShapeExport
         cancellationToken.ThrowIfCancellationRequested();
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
+    }
+
+    // A STEP's solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds.
+    private static List<Shape> Turned(ExportTarget target)
+    {
+        var solids = target.Bodies.Select(b => b.Solid).ToList();
+        if (target.Turn is var (axis, degrees))
+        {
+            var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+            solids = [.. solids.Select(s => s.Rotate(turn, degrees))];
+        }
+
+        var lowest = solids.Min(s => s.Bounds().Min.Z);
+        return Math.Abs(lowest) > 0 ? [.. solids.Select(s => s.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)))] : solids;
+    }
+
+    // Meshes made as drawn, their points turned about the origin and set down with the lowest at Z = 0: the as-drawn
+    // meshes rigidly moved, so their triangles, closedness and tolerance are the as-drawn file's. Each point is moved in
+    // double precision from its single-precision place, so points that were one stay one.
+    private static List<BodyMesh> Turned(List<BodyMesh> meshes, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn)
+    {
+        var (ux, uy, uz, angle) = turn is var (a, d) ? (a.X, a.Y, a.Z, d * Math.PI / 180) : (0.0, 0.0, 1.0, 0.0);
+        var (c, s) = (Math.Cos(angle), Math.Sin(angle));
+        double[] m =
+        [
+            c + ux * ux * (1 - c), ux * uy * (1 - c) - uz * s, ux * uz * (1 - c) + uy * s,
+            uy * ux * (1 - c) + uz * s, c + uy * uy * (1 - c), uy * uz * (1 - c) - ux * s,
+            uz * ux * (1 - c) - uy * s, uz * uy * (1 - c) + ux * s, c + uz * uz * (1 - c),
+        ];
+        var turned = new List<double[]>(meshes.Count);
+        var lowest = double.MaxValue;
+        foreach (var mesh in meshes)
+        {
+            var p = mesh.Positions;
+            var q = new double[p.Length];
+            for (var i = 0; i + 2 < p.Length; i += 3)
+            {
+                double x = p[i], y = p[i + 1], z = p[i + 2];
+                q[i] = m[0] * x + m[1] * y + m[2] * z;
+                q[i + 1] = m[3] * x + m[4] * y + m[5] * z;
+                q[i + 2] = m[6] * x + m[7] * y + m[8] * z;
+                lowest = Math.Min(lowest, q[i + 2]);
+            }
+
+            turned.Add(q);
+        }
+
+        return [.. meshes.Select((mesh, k) => mesh with
+        {
+            Positions = [.. turned[k].Select((v, i) => (float)(i % 3 == 2 ? v - lowest : v) + 0.0f)],
+        })];
     }
 
     // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.

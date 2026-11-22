@@ -122,6 +122,27 @@ public static class PrintFace
             {
                 return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't the face it was: its rule finds a face facing another way." };
             }
+
+            // Another face can sit just where the chosen one was, as large and facing the same way (the part turned half
+            // round, mirrored, or a square part turned a quarter). What tells them apart is where the rest of the part
+            // lies from the face: how far the part's middle (the mean of its corners, D6's) is behind the face, along
+            // its normal, then and now. Beyond a twentieth of the part's diagonal (at least 0.5 mm) it has moved
+            // relative to the face, and the face is in doubt; a part alike either way (a plain box turned) reads the same,
+            // and the same shape is down, which is right.
+            if (face.Expect.Mean is { Length: 3 } meanThen && Expectation.Of(faces, shape) is { Mean: { Length: 3 } meanNow, Shape: { } box } &&
+                was.Facing.Count > 0 && now.Facing.Count > 0)
+            {
+                var behindThen = Dot(Minus(meanThen, was.At), was.Facing[0]);
+                var behindNow = Dot(Minus(meanNow, now.At), now.Facing[0]);
+                var diagonal = Math.Sqrt(box.Size[0] * box.Size[0] + box.Size[1] * box.Size[1] + box.Size[2] * box.Size[2]);
+                if (Math.Abs(behindThen - behindNow) > Math.Max(0.5, diagonal / 20))
+                {
+                    return PrintWayUp.AsDrawn with
+                    {
+                        Doubt = $"The face chosen for the bed isn't the face it was: the face its rule finds now is where the chosen one was, but the rest of the part lies {NumberValue.Format(Math.Round(-behindNow, 1))} mm behind it, where it lay {NumberValue.Format(Math.Round(-behindThen, 1))} mm behind the chosen one (the part was turned or mirrored).",
+                    };
+                }
+            }
         }
 
         var found = faces[0];
@@ -134,6 +155,8 @@ public static class PrintFace
         var index = shape.Faces().Select((f, i) => (f, i)).First(x => x.f.IsSame(found)).i;
         return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index };
     }
+
+    private static double[] Minus(double[] a, double[] b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
     private static double Dot(double[] a, double[] b) => a.Length == 3 && b.Length == 3 ? a[0] * b[0] + a[1] * b[1] + a[2] * b[2] : 1;
 

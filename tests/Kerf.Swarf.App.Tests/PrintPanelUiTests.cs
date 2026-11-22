@@ -169,6 +169,15 @@ public sealed class PrintPanelUiTests
             }
 
             Assert.Contains($"Found {report.Counted}.", said);
+
+            // The substance, not only the words: each finding's kind, code, figure, area and place, as the tools find them.
+            var workspace = new Kerf.Swarf.Assist.FileWorkspace(g);
+            await workspace.Settle(TestContext.Current.CancellationToken);
+            var theirs = PrintChecks.Run(workspace.State, Printer.Default, cancellationToken: TestContext.Current.CancellationToken);
+            static object Substance(PrintFinding f) =>
+                (f.Check, f.Code, f.Note, f.Body, f.Region?.Kind, Math.Round(f.Region?.Figure ?? 0, 4), Math.Round(f.Region?.Area ?? 0, 3), string.Join(",", f.Region?.Faces ?? []));
+            Assert.Equal(theirs.Findings.Select(Substance), report.Findings.Select(Substance));
+            Assert.Equal(theirs.Size, report.Size);
             window.Close();
         }
     }

@@ -176,26 +176,16 @@ public static class Exports
                 return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
             }
 
+            // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
+            // as-drawn mesh exactly; a STEP's solid is turned.
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
-            if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is var (axis, degrees))
-            {
-                var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Rotate(turn, degrees) })];
-            }
-
-            // On the bed: the lowest point of them all at Z = 0, by Kerf's tight bounds.
-            var lowest = bodies.Min(b => b.Solid.Bounds().Min.Z);
-            if (Math.Abs(lowest) > 0)
-            {
-                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
-            }
-
+            var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",
                                  $"Turned for printing: {wayUp.Said}, resting on the bed, as the document's print orientation says, so the slicer gets it the way up it was checked.")
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning };
         }
 
         return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };

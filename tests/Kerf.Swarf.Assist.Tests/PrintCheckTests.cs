@@ -23,6 +23,8 @@ public sealed class PrintCheckTests : IDisposable
 
     private string Data => Path.Combine(_folder, "data");
 
+    private int _bumped;
+
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
     private string File(string name) => Path.Combine(_folder, name);
@@ -62,7 +64,7 @@ public sealed class PrintCheckTests : IDisposable
     // A plate 40 × 20 × 10 with a 5 mm bump at one corner of its top (so its sides can be told apart), joined.
     private async Task<string> Bumped()
     {
-        var graph = File("bumped.swarf");
+        var graph = File($"bumped{++_bumped}.swarf");
         await Program.Run(["new", graph], Data);
         await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=10 mm", "--name", "plate"], Data);
         await Program.Run(["add", graph, "Box", "length=5 mm", "width=5 mm", "height=5 mm", "--name", "bump"], Data);
@@ -165,6 +167,173 @@ public sealed class PrintCheckTests : IDisposable
         }
 
         Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-turned-for-print" && !wayUp.Turned);
+    }
+
+    // The bumped plate (or a 20 × 20 one) with its −Y side on the bed, then the edits given: which way up now, and its STL.
+    private async Task<(PrintWayUp WayUp, ShapeFile File, ModelShape Printed)> AfterEdits(bool square, params string[][] edits)
+    {
+        var graph = await Bumped();
+        if (square)
+        {
+            await Program.Run(["set", graph, "plate", "length=20 mm"], Data);
+            await Program.Run(["set", graph, "placed", "by=(5 mm, -3 mm, 10 mm)"], Data);
+        }
+
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, square ? 200 : 400);
+        foreach (var edit in edits)
+        {
+            await Program.Run([edit[0], graph, .. edit[1..]], Data);
+        }
+
+        var s = await Read(graph);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        return (PrintFace.Of(s.Graph.Settings.Print, printed), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed);
+    }
+
+    // In doubt: said, and the STL as drawn (the bumped plate stands 15 tall), never on another face.
+    private static void InDoubt((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after)
+    {
+        Assert.NotNull(after.WayUp.Doubt);
+        Assert.Single(after.File.Warnings, w => w.Code == "swarf.export-not-turned");
+        Assert.False(after.File.Turned);
+    }
+
+    // Quiet: the chosen face still down, measured: a face of its size lowest, at z = 0.
+    private static void Quiet((PrintWayUp WayUp, ShapeFile File, ModelShape Printed) after, double area)
+    {
+        Assert.Null(after.WayUp.Doubt);
+        Assert.True(after.File.Turned);
+        Assert.Equal(area, after.Printed.Faces()[after.WayUp.Face!.Value].Area, 3);
+        Assert.Equal(0, Heights(after.File.Data).Item1, 3);
+    }
+
+    [Fact]
+    public async Task A_half_turn_a_mirror_or_a_square_parts_quarter_turn_puts_another_face_where_the_chosen_was_and_is_in_doubt()
+    {
+        var half = await AfterEdits(false, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=180 deg"]);
+        Assert.True(half.WayUp.Doubt is not null, "half turn");
+        InDoubt(half);
+        var mirrored = await AfterEdits(false, ["add", "op.mirror", "shape=@part", "plane=XZ", "result=new"]);
+        Assert.True(mirrored.WayUp.Doubt is not null, "mirror");
+        InDoubt(mirrored);
+        InDoubt(await AfterEdits(true, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=90 deg"]));
+    }
+
+    [Fact]
+    public async Task Edits_that_keep_the_face_are_quiet_and_those_that_change_it_are_in_doubt()
+    {
+        Quiet(await AfterEdits(false, ["add", "op.move", "shape=@part", "by=(5 mm, 3 mm, 0 mm)"]), 400);
+        Quiet(await AfterEdits(false, ["set", "plate", "length=50 mm"]), 500);
+        // A Ø4 hole through the face, along Y.
+        var hole = await AfterEdits(false, ["add", "part.cylinder", "diameter=4 mm", "height=40 mm", "align=centre", "--name", "drill"],
+                                    ["add", "op.rotate", "shape=@drill", "axis=X", "angle=90 deg", "--name", "across"],
+                                    ["add", "op.move", "shape=@across", "by=(0 mm, 0 mm, 5 mm)", "--name", "raised"],
+                                    ["add", "op.cut", "target=@part", "tool=@raised"]);
+        Quiet(hole, 400 - Math.PI * 4);
+        InDoubt(await AfterEdits(false, ["add", "op.rotate", "shape=@part", "axis=Z", "angle=90 deg"]));
+        InDoubt(await AfterEdits(false, ["add", "op.scale", "shape=@part", "factor=2"]));
+        // A slot across the face, splitting it in two.
+        InDoubt(await AfterEdits(false, ["add", "Box", "length=2 mm", "width=20 mm", "height=12 mm", "--name", "slot"],
+                                 ["add", "op.move", "shape=@slot", "by=(0 mm, -10 mm, 0 mm)", "--name", "edge"],
+                                 ["add", "op.cut", "target=@part", "tool=@edge"]));
+    }
+
+    // The kept files (tests/files/4), found from the repository's root.
+    private static IEnumerable<string> KeptFiles()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !System.IO.File.Exists(Path.Combine(root.FullName, "Swarf.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        return Directory.EnumerateFiles(Path.Combine(root!.FullName, "tests", "files", "4"), "*.swarf", SearchOption.AllDirectories).Order(StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_turned_mesh_is_the_as_drawn_mesh_moved_closed_the_same_triangles_and_volume_resting_on_the_bed()
+    {
+        var turnedSome = 0;
+        foreach (var path in KeptFiles())
+        {
+            Graph graph;
+            try
+            {
+                graph = GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token));
+            }
+            catch (GraphFileException)
+            {
+                continue; // a kept file of a refusal
+            }
+
+            var s = await Worked(graph);
+            if (PrintFace.Printed(s) is not var (_, printed))
+            {
+                continue;
+            }
+
+            ShapeFile drawn;
+            try
+            {
+                drawn = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
+            }
+            catch (ShapeExportException)
+            {
+                continue;
+            }
+
+            // No wall of no thickness: an edge's thin material is said as the edge's, never as a wall of 0 mm.
+            var report = PrintChecks.Run(s, Printer.Default, cancellationToken: Token);
+            Assert.DoesNotContain(report.Findings, f => f.Region is { Kind: PrintRegionKind.ThinWall, Figure: < 0.05 });
+
+            // A sample: the first three flat faces of each.
+            foreach (var face in printed.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsPlanar is not null).Take(3).Select(x => x.i))
+            {
+                var put = PrintFace.PutOnBed(s, printed, face);
+                if (put.Refusal is not null)
+                {
+                    continue;
+                }
+
+                var turned = Exports.Write(await Worked(put.Graph), ShapeFormat.Stl, cancellationToken: Token);
+                Assert.True(turned.Turned, $"{Path.GetFileName(path)}, face {face}: not turned");
+                Assert.DoesNotContain(turned.Warnings, w => w.Code == "swarf.mesh-open");
+                Assert.Equal(drawn.Triangles, turned.Triangles);
+                Assert.InRange(StlVolume(turned.Data), StlVolume(drawn.Data) * (1 - 1e-5) - 1e-6, StlVolume(drawn.Data) * (1 + 1e-5) + 1e-6);
+                Assert.Equal(0, Heights(turned.Data).Item1, 4);
+                turnedSome++;
+            }
+        }
+
+        Assert.True(turnedSome > 50, $"only {turnedSome} turned");
+    }
+
+    // A binary STL's enclosed volume, by the divergence theorem.
+    private static double StlVolume(byte[] stl)
+    {
+        var count = BitConverter.ToInt32(stl, 80);
+        double volume = 0;
+        for (var t = 0; t < count; t++)
+        {
+            double V(int k, int c) => BitConverter.ToSingle(stl, 84 + 50 * t + 12 + 12 * k + 4 * c);
+            var (ax, ay, az, bx, by, bz, cx, cy, cz) = (V(0, 0), V(0, 1), V(0, 2), V(1, 0), V(1, 1), V(1, 2), V(2, 0), V(2, 1), V(2, 2));
+            volume += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+        }
+
+        return volume / 6;
+    }
+
+    [Fact]
+    public async Task A_plain_box_turned_half_round_is_quiet_as_the_same_shape_is_down()
+    {
+        var graph = File("plain.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=10 mm", "--name", "plate"], Data);
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
+        await Program.Run(["add", graph, "op.rotate", "shape=@plate", "axis=Z", "angle=180 deg"], Data);
+        var s = await Read(graph);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        Quiet((PrintFace.Of(s.Graph.Settings.Print, printed), Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token), printed), 400);
     }
 
     [Fact]
