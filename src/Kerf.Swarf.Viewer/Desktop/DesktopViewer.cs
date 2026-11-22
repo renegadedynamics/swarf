@@ -27,6 +27,37 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
         Focusable = true;
         ClipToBounds = true;
         session.FrameRequested += RequestNextFrameRendering;
+        // Two fingers on a touch screen pinch (Avalonia's recogniser turns the two touches into one gesture); a Mac's
+        // touchpad magnifies, which Avalonia.Native raises as an event of its own. Either zooms about the fingers. A Mac's
+        // rotation is left alone: the view turns like a turntable and never rolls (vision.md).
+        GestureRecognizers.Add(new PinchGestureRecognizer());
+        AddHandler(PinchEvent, (_, e) => Pinched(e));
+        AddHandler(PinchEndedEvent, (_, _) => _pinch = null);
+        AddHandler(PointerTouchPadGestureMagnifyEvent, (_, e) => Magnified(e));
+    }
+
+    // The scale the pinch under way had reached at its last event (Avalonia gives it from the pinch's start).
+    private double? _pinch;
+
+    /// <summary>A pinch on a touch screen, by its scale since it began: zooms by what it grew since its last event.</summary>
+    public void Pinched(PinchEventArgs e)
+    {
+        var before = _pinch ?? 1;
+        _pinch = e.Scale;
+        if (before > 0 && e.Scale > 0)
+        {
+            _session.Magnify(e.ScaleOrigin.X * Scale, e.ScaleOrigin.Y * Scale, e.Scale / before - 1);
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>A Mac's touchpad magnifying (a pinch): its delta is how much larger, 0.1 a tenth.</summary>
+    public void Magnified(PointerDeltaEventArgs e)
+    {
+        var p = e.GetPosition(this);
+        _session.Magnify(p.X * Scale, p.Y * Scale, e.Delta.X);
+        e.Handled = true;
     }
 
     public ViewerSession Session => _session;
@@ -134,7 +165,15 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     private static Modifiers ModifiersOf(KeyModifiers k) =>
         (k.HasFlag(KeyModifiers.Shift) ? Modifiers.Shift : 0) |
         (k.HasFlag(KeyModifiers.Control) || k.HasFlag(KeyModifiers.Meta) ? Modifiers.Control : 0) |
-        (k.HasFlag(KeyModifiers.Alt) ? Modifiers.Alt : 0);
+        (k.HasFlag(KeyModifiers.Alt) ? Modifiers.Alt : 0) |
+        // On a Mac, Ctrl with the main button is the platform's right-click (Cmd is the command key there, Meta to
+        // Avalonia, which reaches the view as Control as before).
+        (CtrlClickIsMenu && k.HasFlag(KeyModifiers.Control) ? Modifiers.Menu : 0);
+
+    /// <summary>Whether Ctrl with the main button asks for the menu: where the command key is Cmd (a Mac), as Avalonia's
+    /// hotkey settings say, as the app's own rule does.</summary>
+    public static bool CtrlClickIsMenu =>
+        Application.Current?.PlatformSettings?.HotkeyConfiguration.CommandModifiers == KeyModifiers.Meta;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -193,7 +232,8 @@ public sealed class DesktopViewer : OpenGlControlBase, ICustomHitTest
     {
         base.OnPointerWheelChanged(e);
         var p = e.GetPosition(this);
-        _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y, ModifiersOf(e.KeyModifiers));
+        // Both ways: a touchpad's two fingers scroll sideways too, which a scroll that pans takes (NavigationSettings).
+        _session.Wheel(p.X * Scale, p.Y * Scale, e.Delta.Y, ModifiersOf(e.KeyModifiers), e.Delta.X);
         e.Handled = true;
     }
 }
