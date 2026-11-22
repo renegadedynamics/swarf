@@ -323,6 +323,39 @@ public sealed class SoakTests
             var solid = N("op.extrude", ("profile", Ref(handle)), ("distance", Mm(5))).WithName("grip");
             yield return new Model("own/spline-handle", "the soak's own", Graph.Of(handle, solid));
         }
+
+        // A sketch's patterns and offsets (C20, 22 November 2026): a count run from 1 to 12 and back, a spacing and a distance
+        // through values some of which are refused (copies off the plate, an offset that collapses inside).
+        {
+            var plate = SketchNodes.Create(string.Join('\n',
+                "line bottom (0, 0) (100, 0)", "line right (100, 0) (100, 30)", "line top (100, 30) (0, 30)", "line left (0, 30) (0, 0)",
+                "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
+                "coincident bottom.start origin", "horizontal bottom", "horizontal top", "vertical left", "vertical right",
+                "length: length bottom = 100 mm", "height: length left = 30 mm",
+                "circle hole (8, 15) 2", "radius hole = 2 mm", "hdistance left.start hole.center = 8 mm", "vdistance bottom.start hole.center = 15 mm",
+                "pattern-line row of hole count 5 spacing 8 mm",
+                "line post (50, 5) (50, 25) construction", "vertical post", "vdistance bottom.start post.start = 5 mm", "length post = 20 mm",
+                "tangent post row[1]/hole")).WithName("slots");
+            yield return new Model("own/line-pattern-plate", "the soak's own", Graph.Of(plate, N("op.extrude", ("profile", Ref(plate)), ("distance", Mm(3))).WithName("plate")));
+        }
+
+        {
+            var flange = SketchNodes.Create(string.Join('\n',
+                "circle rim (0, 0) 30", "coincident rim.center origin", "radius rim = 30 mm",
+                "circle bolt (20, 0) 2.5", "radius bolt = 2.5 mm", "distance rim.center bolt.center = 20 mm", "horizontal rim.center bolt.center",
+                "pattern-circle ring of bolt count 6 angle 360°")).WithName("flange");
+            yield return new Model("own/circle-pattern-flange", "the soak's own", Graph.Of(flange, N("op.extrude", ("profile", Ref(flange)), ("distance", Mm(5))).WithName("disc")));
+        }
+
+        {
+            var box = SketchNodes.Create(string.Join('\n',
+                "line bottom (0, 0) (40, 0)", "line right (40, 0) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
+                "coincident bottom.end right.start", "coincident right.end top.start", "coincident top.end left.start", "coincident left.end bottom.start",
+                "coincident bottom.start origin", "horizontal bottom", "horizontal top", "vertical left", "vertical right",
+                "length bottom = 40 mm", "length left = 20 mm",
+                "offset wall of bottom right top left distance 2 mm inside")).WithName("walls");
+            yield return new Model("own/offset-wall", "the soak's own", Graph.Of(box, N("op.extrude", ("profile", Ref(box)), ("distance", Mm(15))).WithName("tray")));
+        }
     }
 
     private static async Task<List<(Model Model, string? Problem)>> Models(string root)
@@ -565,7 +598,7 @@ public sealed class SoakTests
         {
             // A sketch's geometry and relations hold where the maker drew (positions, a model edge's stored place), which
             // the solve moves: never typed. Its dimensions and Number nodes are.
-            if (SketchNodes.IsGeometry(node) || (SketchNodes.IsConstraint(node) && !SketchNodes.IsDimension(node)))
+            if (SketchNodes.IsGeometry(node) && !SketchNodes.IsDerived(node) || (SketchNodes.IsConstraint(node) && !SketchNodes.IsDimension(node)))
             {
                 continue;
             }
@@ -588,9 +621,11 @@ public sealed class SoakTests
                     var n = (NumberValue)literal.Value;
                     var kind = n.Dimension switch
                     {
+                        // A sketch's offset's distance and a pattern's count (C20) through many values, some refused.
+                        Dimension.Length when SketchNodes.IsDerived(node) && name == "distance" => "offset",
                         Dimension.Length when n.Number != 0 => "length",
                         Dimension.Angle when n.Number != 0 => "angle",
-                        Dimension.None when !inCall && n.Number >= 1 && n.Number == Math.Floor(n.Number) => "count",
+                        Dimension.None when !inCall && n.Number >= 1 && n.Number == Math.Floor(n.Number) => SketchNodes.IsDerived(node) ? "copies" : "count",
                         _ => null,
                     };
                     if (kind is not null)
@@ -658,6 +693,21 @@ public sealed class SoakTests
             case "angle":
                 yield return ("+15°", x + 15);
                 yield return ("−15°", x - 15);
+                break;
+            case "copies":
+                // A pattern's count from 1 to 12 and back, each from the model as saved.
+                foreach (var k in Enumerable.Range(1, 12).Concat(Enumerable.Range(1, 11).Reverse()))
+                {
+                    yield return ($"={k.ToString(Invariant)}", k);
+                }
+
+                break;
+            case "offset":
+                foreach (var factor in new[] { 0.25, 0.5, 2, 3, 4, 5, 8 })
+                {
+                    yield return ($"×{factor.ToString(Invariant)}", x * factor);
+                }
+
                 break;
         }
     }

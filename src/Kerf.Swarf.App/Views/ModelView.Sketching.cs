@@ -395,6 +395,13 @@ public sealed partial class ModelView
             return true;
         }
 
+        // A pattern's count, one more or one fewer, before its click.
+        if (m is { Tool: SketchTool.PatternLine or SketchTool.PatternCircle } && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        {
+            _store.Dispatch(st => SketchCommands.Count(st, (st.Sketching?.Count ?? 3) + (e.Key is Key.OemPlus or Key.Add ? 1 : -1)));
+            return true;
+        }
+
         return false;
     }
 
@@ -429,12 +436,22 @@ public sealed partial class ModelView
         (SketchTool.ModelEdge, "Model edge", Key.N, false, "N"),
     ];
 
-    // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to
-    // mirror about.
+    /// <summary>The tools that copy what's selected as a node of their own (C20, 22 November 2026): on the bar after the
+    /// others and in the palette, with no key of their own (every letter of their names is taken; Shift+I for Pattern in a
+    /// line is proposed to the owner), each with what it does.</summary>
+    public static readonly IReadOnlyList<(SketchTool Tool, string Label, string Tip)> CopyingTools =
+    [
+        (SketchTool.PatternLine, "Pattern in a line", "Copy what's selected in a line, the count kept as a value: click where the first copy goes"),
+        (SketchTool.PatternCircle, "Pattern round a circle", "Copy what's selected round a point, all the way round, the count kept as a value: click the point"),
+        (SketchTool.Offset, "Offset", "The chain selected, moved out to one side and held there by its distance: click the side, as far out as it is to go"),
+    ];
 
-    private NumericUpDown? _sides;
-    private ToggleButton? _round;
-    private StackPanel? _polygonOptions, _mirrorOptions;
+    // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to
+    // mirror about; a pattern's count; an offset's distance and corners.
+
+    private NumericUpDown? _sides, _copies, _distance;
+    private ToggleButton? _round, _roundCorners;
+    private StackPanel? _polygonOptions, _mirrorOptions, _patternOptions, _offsetOptions;
 
     private Control ToolOptions()
     {
@@ -462,7 +479,41 @@ public sealed partial class ModelView
         var yAxis = Ui.Button("About the Y axis", () => _store.Dispatch(st => SketchCommands.MirrorAboutAxis(st, horizontal: false)));
         yAxis.Name = "SketchMirrorY";
         _mirrorOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { xAxis, yAxis } };
-        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _polygonOptions, _mirrorOptions } };
+
+        // A pattern's count, typed or stepped before its click, kept from one pattern to the next.
+        _copies = new NumericUpDown
+        {
+            Name = "SketchCount", Minimum = 1, Maximum = Core.Sketching.SketchDerived.Most, Increment = 1, FormatString = "0", Value = 3,
+            FontSize = Tokens.TextSmall, MinWidth = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_copies, "Count");
+        ToolTip.SetTip(_copies, "How many in all, what's copied included: type a number, or press + or −, before clicking");
+        _copies.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue is { } n && _store.State.Sketching is { } m && (int)n != m.Count)
+            {
+                _store.Dispatch(st => SketchCommands.Count(st, (int)n));
+            }
+        };
+        var countLabel = Ui.Text("Count", Tokens.TextSmall, Tokens.Muted);
+        countLabel.VerticalAlignment = VerticalAlignment.Center;
+        _patternOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { countLabel, _copies } };
+
+        // An offset's distance (empty: how far the click is) and whether the corners it opens are rounded.
+        _distance = new NumericUpDown
+        {
+            Name = "SketchOffsetDistance", Minimum = 0, Increment = 0.5m, FormatString = "0.###", Value = null,
+            FontSize = Tokens.TextSmall, MinWidth = 0, Width = 110, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_distance, "Distance");
+        ToolTip.SetTip(_distance, "How far the offset is, in millimetres; left empty, it is as far as the click");
+        _distance.ValueChanged += (_, e) => _store.Dispatch(st => SketchCommands.OffsetDistance(st, e.NewValue is { } d ? (double)d : null));
+        _roundCorners = Toggle("SketchOffsetRound", "Round corners", "Round the corners the offset opens, about each corner; off, they are sharp, the sides carried on until they meet");
+        _roundCorners.Click += (_, _) => _store.Dispatch(st => SketchCommands.RoundCorners(st, _roundCorners.IsChecked == true));
+        var distanceLabel = Ui.Text("Distance", Tokens.TextSmall, Tokens.Muted);
+        distanceLabel.VerticalAlignment = VerticalAlignment.Center;
+        _offsetOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { distanceLabel, _distance, _roundCorners } };
+        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _polygonOptions, _mirrorOptions, _patternOptions, _offsetOptions } };
     }
 
     private void ShowToolOptions(SketchMode mode)
@@ -477,6 +528,18 @@ public sealed partial class ModelView
         if (_sides.Value != mode.Sides)
         {
             _sides.Value = mode.Sides;
+        }
+
+        if (_patternOptions is not null && _copies is not null && _offsetOptions is not null && _roundCorners is not null)
+        {
+            _patternOptions.IsVisible = mode.Tool is SketchTool.PatternLine or SketchTool.PatternCircle;
+            _offsetOptions.IsVisible = mode.Tool == SketchTool.Offset;
+            if (_copies.Value != mode.Count)
+            {
+                _copies.Value = mode.Count;
+            }
+
+            _roundCorners.IsChecked = mode.RoundCorners;
         }
 
         _round.IsChecked = mode.Circumscribed;

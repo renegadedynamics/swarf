@@ -30,6 +30,9 @@ public static partial class SketchCommands
         (SketchTool.Polygon, 0) => "Sides",
         (SketchTool.Polygon, 1) => "Diameter",
         (SketchTool.Fillet, _) when m.Chosen.Count == 2 => "Radius",
+        // A pattern's count, and an offset's distance, typed before the click that places it (C20).
+        (SketchTool.PatternLine or SketchTool.PatternCircle, _) => "Count",
+        (SketchTool.Offset, _) => "Distance",
         _ => null,
     };
 
@@ -119,6 +122,25 @@ public static partial class SketchCommands
         if (m is { Tool: SketchTool.Fillet })
         {
             return FilletTyped(s, m);
+        }
+
+        // A pattern's count (a whole number from 1 to 1000), or an offset's distance (a length more than 0), typed before
+        // the click that places it: kept for it, nothing drawn yet (C20).
+        if (m.Tool is SketchTool.PatternLine or SketchTool.PatternCircle)
+        {
+            return int.TryParse(m.Size.Text.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var count) &&
+                   count is >= 1 and <= SketchDerived.Most
+                ? Count(s, count) is var counted && counted.Sketching is { } c ? counted with { Sketching = c with { Size = null } } : counted
+                : s with { Sketching = m with { Size = m.Size with { Problem = $"Count must be a whole number from 1 to {SketchDerived.Most}, what's copied included: \"{m.Size.Text}\" isn't." } } };
+        }
+
+        if (m.Tool == SketchTool.Offset)
+        {
+            var text = m.Size.Text.Trim();
+            var number = text.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? text[..^2].Trim() : text;
+            return double.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d) && d > 0 && double.IsFinite(d)
+                ? OffsetDistance(s, d) is var placed && placed.Sketching is { } o ? placed with { Sketching = o with { Size = null } } : placed
+                : s with { Sketching = m with { Size = m.Size with { Problem = $"The offset's distance is a length more than 0, in millimetres: \"{m.Size.Text}\" isn't." } } };
         }
 
         var (at, held, problem) = Sized(s, m, pointer, snapping);
@@ -282,7 +304,7 @@ public static partial class SketchCommands
     /// </summary>
     public static string? SizeWarning(AppState s, SketchMode m, double? bed = null)
     {
-        if (m.Size is not { } size || SizeField(m) == "Sides")
+        if (m.Size is not { } size || SizeField(m) is "Sides" or "Count")
         {
             return null; // a number of sides is no size
         }

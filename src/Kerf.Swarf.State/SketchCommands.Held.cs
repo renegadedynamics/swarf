@@ -113,6 +113,8 @@ public static partial class SketchCommands
         SketchTool.RoundedRectangle => "Rounded rectangle",
         SketchTool.ThreePointArc => "Three-point arc",
         SketchTool.CentreRectangle => "Centre rectangle",
+        SketchTool.PatternLine => "Pattern in a line",
+        SketchTool.PatternCircle => "Pattern round a circle",
         _ => tool.ToString(),
     };
 }

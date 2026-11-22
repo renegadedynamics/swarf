@@ -1,0 +1,36 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 2,
+    "edges": 8,
+    "area": 1056,
+    "bounds": [
+      -2,
+      -2,
+      0,
+      42,
+      22,
+      0
+    ],
+    "warnings": [
+      "sketching.redundant"
+    ]
+  },
+  "2": {
+    "kind": "part",
+    "solids": 2,
+    "faces": 16,
+    "edges": 32,
+    "volume": 10560,
+    "area": 5872,
+    "bounds": [
+      -2,
+      -2,
+      0,
+      42,
+      22,
+      10
+    ],
+    "warnings": []
+  }
+}

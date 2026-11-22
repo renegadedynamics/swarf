@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.copy-gone",
+    "cause": "1",
+    "warnings": []
+  }
+}

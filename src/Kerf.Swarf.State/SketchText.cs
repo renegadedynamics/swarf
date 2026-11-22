@@ -81,6 +81,15 @@ public static class SketchText
             }
         }
 
+        // A pattern's or an offset's sizes that name something (C20), by the same words.
+        foreach (var (id, _, argument) in SketchNodes.Sizes(sketch))
+        {
+            if (SketchNodes.NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { } node && write(node, argument) is { } key && Expressions.Value(s, argument) is { } value)
+            {
+                values[key] = value;
+            }
+        }
+
         return values;
     }
 }

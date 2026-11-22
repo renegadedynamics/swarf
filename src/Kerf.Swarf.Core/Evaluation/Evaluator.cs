@@ -529,6 +529,18 @@ public sealed class Evaluator
                             : Handed(await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false), parameter);
                     }
 
+                    // Each pattern's and offset's sizes that name something (C20): worked out before the solve, as a dimension's
+                    // value is; one worked out from the sketch's own solve would wait on itself, so it is refused.
+                    var sizes = new Dictionary<(NodeId, string), Value>();
+                    foreach (var (id, name, argument) in Sketching.SketchNodes.Sizes(node))
+                    {
+                        var at = Enumerable.Range(0, block.Nodes.Count).First(i => block.Nodes[i].Id == id);
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter(name) ?? new Parameter(name, name, ValueKind.Number);
+                        sizes[(id, name)] = Sketching.SketchNodes.DependsOnSolve(node, argument)
+                            ? new ErrorValue("swarf.sketch-value", $"It can't take its {name}: it is worked out from the sketch's own solved geometry, so the solve would depend on itself.")
+                            : Handed(await Resolve(argument, parameter, block, at, parameter.Name).Value.ConfigureAwait(false), parameter);
+                    }
+
                     // Each model edge's edge (F11b): its selector worked out where it is written, as any selector is (so it is
                     // owed, paid and checked against what it remembers), then projected onto the sketch's plane.
                     var edges = new Dictionary<NodeId, Value>();
@@ -563,7 +575,7 @@ public sealed class Evaluator
 
                     // A dimension's value or a model edge off with nothing to hand on: the sketch is off with it, as the
                     // line a model edge's delete would leave it missing (D2), and its drawing with it.
-                    if (given.Values.Concat(edges.Values).OfType<OffValue>().FirstOrDefault() is { } offInside)
+                    if (given.Values.Concat(edges.Values).Concat(sizes.Values).OfType<OffValue>().FirstOrDefault() is { } offInside)
                     {
                         var off = new OffValue(offInside.Root, null);
                         foreach (var (id, done) in waiting)
@@ -581,7 +593,7 @@ public sealed class Evaluator
                         return off;
                     }
 
-                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0]).ConfigureAwait(false);
+                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0], sizes).ConfigureAwait(false);
                     _solvedFromCache[(scope, node.Id)] = solvedFromCache;
                     // Told once: a snapshot served again from the cache, the last told for this sketch in this run (a loop's
                     // passes that all solve it alike), isn't told again. One another pass gave in between is, so the last
@@ -755,7 +767,8 @@ public sealed class Evaluator
         /// nodes its dimensions refer to (which Kerf's messages use), and the plane it is put on.
         /// </summary>
         private async Task<(Sketching.SketchNodes.Solved Solved, bool FromCache)> Solve(Node node, IReadOnlyDictionary<NodeId, Value> given,
-                                                                                         IReadOnlyDictionary<NodeId, Value> edges, Value? plane)
+                                                                                         IReadOnlyDictionary<NodeId, Value> edges, Value? plane,
+                                                                                         IReadOnlyDictionary<(NodeId, string), Value> sizes)
         {
             var nodes = Sketching.SketchNodes.NodesOf(node);
             var names = new Dictionary<NodeId, string?>();
@@ -781,6 +794,13 @@ public sealed class Evaluator
                 }
             }
 
+            // Each pattern's and offset's sizes worked out from elsewhere (C20), in a fixed order (by id, then parameter): a
+            // count driven from a Number is another key when the Number changes.
+            foreach (var ((id, parameter), value) in sizes.OrderBy(s => s.Key.Item1.Value, StringComparer.Ordinal).ThenBy(s => s.Key.Item2, StringComparer.Ordinal))
+            {
+                key.AddRange(["size", id, parameter, value]);
+            }
+
             foreach (var (id, name) in names.OrderBy(n => n.Key.ToString(), StringComparer.Ordinal))
             {
                 key.AddRange(["name", id, name]);
@@ -793,7 +813,7 @@ public sealed class Evaluator
                     throw fault;
                 }
 
-                var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges);
+                var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges, sizes);
                 // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
                 return new SolvedSketch(solved.Result is SketchValue drawn && bare is PlaneValue on ? solved with { Result = BuiltIn.OnPlane(drawn, on) } : solved);
             }, Number, token, own: true).ConfigureAwait(false);
@@ -811,6 +831,7 @@ public sealed class Evaluator
                 PathReference p => References([p.Root]),
                 Call c => References(c.Arguments.Values),
                 Selector s => References(s.Arguments),
+                ArgumentList l => References(l.Items),
                 _ => [],
             });
         }

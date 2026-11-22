@@ -367,7 +367,7 @@ public static partial class SketchCommands
         NodeReference r => [r.Node],
         LoopVariable v => [v.Loop],
         PathReference p => Used(p.Root),
-        Call or Selector => Nested.In(argument).SelectMany(Used),
+        Call or Selector or ArgumentList => Nested.In(argument).SelectMany(Used),
         _ => [],
     };
 

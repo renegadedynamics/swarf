@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.whole-number",
+    "cause": "1",
+    "warnings": []
+  }
+}
