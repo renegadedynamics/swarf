@@ -39,6 +39,12 @@ public sealed class ViewerSession
     /// <summary>How far the pointer may move, in device-independent pixels, and still be a click rather than a drag.</summary>
     public const double ClickSlop = 4;
 
+    /// <summary>Whether a press that has moved by (<paramref name="dx"/>, <paramref name="dy"/>) pixels (at
+    /// <paramref name="scale"/> device pixels to one device-independent pixel) is still a click, not a drag: within
+    /// <see cref="ClickSlop"/> either way. The one rule for every click: the view's, and every menu's right-click in the
+    /// app (C15).</summary>
+    public static bool StillAClick(double dx, double dy, double scale = 1) => Math.Max(Math.Abs(dx), Math.Abs(dy)) <= ClickSlop * scale;
+
     /// <summary>How near the cursor an edge or vertex must pass to be hovered or picked, in device-independent pixels.</summary>
     public const float PickRadius = 6;
 
@@ -1507,7 +1513,7 @@ public sealed class ViewerSession
 
         if (_button is { } button)
         {
-            if (!_dragging && Math.Max(Math.Abs(x - _downX), Math.Abs(y - _downY)) > ClickSlop * Scale)
+            if (!_dragging && !StillAClick(x - _downX, y - _downY, Scale))
             {
                 _dragging = _cubeDown is null; // a drag that starts on the cube does nothing
                 _pressStart = double.NaN;      // and a moving press isn't a long one

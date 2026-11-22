@@ -137,7 +137,8 @@ public sealed record KeyChord(Key Key, bool Ctrl = false, bool Shift = false, bo
 public sealed class KeyTable
 {
     /// <summary>The preference the maker's keys are kept in: a line for each changed command, its key, a tab, then the
-    /// chord ("op.fillet\tShift+F"), or nothing after the tab for a command whose key was taken away.</summary>
+    /// chord ("op.fillet\tShift+F"), or <c>none</c> for a command whose key was taken away. An empty key is a slip, said as
+    /// any other line that can't be read.</summary>
     public const string Preference = "keys";
 
     /// <summary>
@@ -155,6 +156,21 @@ public sealed class KeyTable
         ["op.hole"] = "Shift+H",
         ["op.move"] = "Shift+V",
     };
+
+    /// <summary>
+    /// Commands whose key is another's (C15, proposed): the two states of one toggle, each in the palette by its own words,
+    /// whose key is the toggle's, so moving it moves both, and the keys page shows it once. Ctrl+E is "Suppress or switch
+    /// back on"; "Suppress the node" and "Unsuppress the node" show it and follow it. No other command shares a key (a
+    /// test holds every default to one command, but these).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> Follows { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Suppress the node"] = MainView.SuppressToggle,
+        ["Unsuppress the node"] = MainView.SuppressToggle,
+    };
+
+    // How a key taken away is written.
+    private const string None = "none";
 
     private readonly Dictionary<string, KeyChord?> _mine;
 
@@ -189,7 +205,12 @@ public sealed class KeyTable
             }
 
             KeyChord? chord = null;
-            if (parts[1].Length > 0)
+            if (parts[1].Length == 0)
+            {
+                return (Defaults, Bad("no key written: \"none\" takes a command's key away"));
+            }
+
+            if (parts[1] != None)
             {
                 if (KeyChord.Parse(parts[1]) is not { } read)
                 {
@@ -222,7 +243,7 @@ public sealed class KeyTable
         var text = new StringBuilder();
         foreach (var (command, chord) in _mine.OrderBy(m => m.Key, StringComparer.Ordinal))
         {
-            text.Append(command).Append('\t').Append(chord?.Text ?? "").Append('\n');
+            text.Append(command).Append('\t').Append(chord?.Text ?? None).Append('\n');
         }
 
         preferences.Set(Preference, text.ToString());
@@ -236,13 +257,15 @@ public sealed class KeyTable
 
     /// <summary>The palette's items with the keys they have now, each remembering its default.</summary>
     public IReadOnlyList<PaletteItem> Apply(IReadOnlyList<PaletteItem> items) =>
-        [.. items.Select(i => i with { Shortcut = Shown(i), Default = Default(i) })];
+        [.. items.Select(i => Follows.TryGetValue(i.Key, out var leader) && items.FirstOrDefault(l => l.Key == leader) is { } led
+            ? i with { Shortcut = Shown(led), Default = Default(led) }
+            : i with { Shortcut = Shown(i), Default = Default(i) })];
 
     /// <summary>The command given <paramref name="chord"/> now that the window's key handler doesn't know of itself: one the
     /// maker gave a key, or one proposed here. Null where the chord is its default command's, handled as it always was.</summary>
     public static PaletteItem? Bound(IReadOnlyList<PaletteItem> applied, KeyChord chord) =>
-        applied.FirstOrDefault(i => i.Shortcut != i.Default && KeyChord.All(i.Shortcut).Contains(chord)) ??
-        applied.FirstOrDefault(i => i.Shortcut == i.Default && i.Shortcut is not null && Proposed.TryGetValue(i.Key, out var p) && p == i.Shortcut &&
+        applied.FirstOrDefault(i => !Follows.ContainsKey(i.Key) && i.Shortcut != i.Default && KeyChord.All(i.Shortcut).Contains(chord)) ??
+        applied.FirstOrDefault(i => !Follows.ContainsKey(i.Key) && i.Shortcut == i.Default && i.Shortcut is not null && Proposed.TryGetValue(i.Key, out var p) && p == i.Shortcut &&
                                     KeyChord.All(i.Shortcut).Contains(chord));
 
     /// <summary>Whether <paramref name="chord"/> is a default the maker has moved away (and no command has now): it does
@@ -258,16 +281,18 @@ public sealed class KeyTable
 
     /// <summary>The command that has <paramref name="chord"/> now, other than <paramref name="except"/>.</summary>
     public static PaletteItem? Holder(IReadOnlyList<PaletteItem> applied, KeyChord chord, string? except = null) =>
-        applied.FirstOrDefault(i => i.Key != except && KeyChord.All(i.Shortcut).Contains(chord));
+        applied.FirstOrDefault(i => i.Key != except && !Follows.ContainsKey(i.Key) && (except is null || Follows.GetValueOrDefault(i.Key) != except) &&
+                                    KeyChord.All(i.Shortcut).Contains(chord));
 
     /// <summary>The table with <paramref name="command"/> given <paramref name="chord"/> (null: no key), any other command
     /// holding it losing it (the maker said to give it over), and a command given back its default forgotten.</summary>
     public KeyTable With(IReadOnlyList<PaletteItem> applied, string command, KeyChord? chord)
     {
+        command = Follows.GetValueOrDefault(command) ?? command; // a toggle's state: the toggle's key
         var mine = new Dictionary<string, KeyChord?>(_mine, StringComparer.Ordinal);
         if (chord is not null)
         {
-            foreach (var holder in applied.Where(i => i.Key != command && KeyChord.All(i.Shortcut).Contains(chord)))
+            foreach (var holder in applied.Where(i => i.Key != command && !Follows.ContainsKey(i.Key) && KeyChord.All(i.Shortcut).Contains(chord)))
             {
                 mine[holder.Key] = null;
             }
@@ -289,6 +314,7 @@ public sealed class KeyTable
     /// <summary>The table with <paramref name="command"/> given its default key back.</summary>
     public KeyTable Reset(string command)
     {
+        command = Follows.GetValueOrDefault(command) ?? command;
         var mine = new Dictionary<string, KeyChord?>(_mine, StringComparer.Ordinal);
         mine.Remove(command);
         return new KeyTable(mine);

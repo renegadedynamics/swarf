@@ -151,9 +151,10 @@ public sealed partial class MainView
             case ViewMenuKind.Picks or ViewMenuKind.Vertex:
                 // Picks no selector can take (vertices, or edges and faces together): what can still be done, and Hole here
                 // saying what to pick.
+                var why = kind == ViewMenuKind.Vertex ? PickActions.HoleNeedsAFace : NotTakenWhy(s);
                 return
                 [
-                    MenuEntry.Of(PickActions.HoleNotHere(PicksPanel.Read(s).Problem is { } problem && kind == ViewMenuKind.Picks ? problem : PickActions.HoleNeedsAFace), KeyOf("op.hole")),
+                    .. PickActions.NotTaken(why).Select(a => MenuEntry.Of(a, a.Id == "hole" ? KeyOf("op.hole") : null)),
                     MenuEntry.Separator,
                     Named(palette, "Pin the measurement"),
                     MenuEntry.Of(PickActions.Clear(Store)),
@@ -163,6 +164,18 @@ public sealed partial class MainView
             default:
                 return Groups(palette, ViewOwnMenu);
         }
+    }
+
+    // Why picks no rule takes can't be filleted, extruded or drilled: a mesh's triangles, or the picks' own problem.
+    private static string NotTakenWhy(AppState s)
+    {
+        var item = s.Picked.Select(p => p.Item).FirstOrDefault();
+        if (item is not null && s.Graph.Find(new NodeId(item)) is not null && s.ResultOf(new NodeId(item)) is Core.Values.MeshValue)
+        {
+            return "A mesh is triangles, not a solid's faces and edges: nothing can be rounded, extruded or drilled on it. Mesh to solid makes a solid of a sound one.";
+        }
+
+        return PicksPanel.Read(s).Problem ?? PickActions.HoleNeedsAFace;
     }
 
     // In sketch mode: what fits what's selected, as the toolbar beside it offers it (the palette's constraint commands, and
@@ -231,12 +244,13 @@ public sealed partial class MainView
         var before = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
         var menu = new ContextMenu
         {
-            Name = "Menu", ItemsSource = Items(entries),
+            Name = "Menu",
             Placement = at is null ? PlacementMode.Bottom : PlacementMode.AnchorAndGravity,
             PlacementRect = at is { } p ? new Rect(p, new Size(1, 1)) : null,
             PlacementAnchor = PopupAnchor.TopLeft, PlacementGravity = PopupGravity.BottomRight,
         };
         AutomationProperties.SetName(menu, name);
+        menu.ItemsSource = Items(entries, () => ReferenceEquals(OpenMenu, menu) && menu.IsOpen);
         void Changed(AppState before0, AppState after)
         {
             if (!ReferenceEquals(before0.Graph, after.Graph) || before0.Selection != after.Selection || !ReferenceEquals(before0.Picked, after.Picked) ||
@@ -277,7 +291,8 @@ public sealed partial class MainView
     private static IEnumerable<MenuEntry> Flattened(IEnumerable<MenuEntry> entries) =>
         entries.Where(e => !e.IsSeparator).SelectMany(e => e.Children is { } children ? Flattened(children) : [e]);
 
-    private List<object> Items(IEnumerable<MenuEntry> entries)
+    // The items, each acting only while its menu is open: a closed menu's item, raised by anything, does nothing.
+    private List<object> Items(IEnumerable<MenuEntry> entries, Func<bool> open)
     {
         var items = new List<object>();
         foreach (var entry in entries)
@@ -317,13 +332,18 @@ public sealed partial class MainView
 
             if (entry.Children is { } children)
             {
-                item.ItemsSource = Items(children);
+                item.ItemsSource = Items(children, open);
             }
             else
             {
                 var run = entry;
                 item.Click += (_, _) =>
                 {
+                    if (!open())
+                    {
+                        return;
+                    }
+
                     OpenMenu?.Close();
                     Ui.Run(() => run.Invoke(Say));
                 };
@@ -336,7 +356,7 @@ public sealed partial class MainView
     }
 
     // Why a command chosen can't be done now: said in the banner, as a note.
-    private void Say(string why) => ShowMessage(why, error: false, warning: true);
+    private void Say(string why) => ShowMessage(why, error: false);
 
     /// <summary>Opens the menu of the thing the keyboard's focus is on (the Menu key, Shift+F10): the graph's (the
     /// selected node's row), the view's (the picks, or the view's own), a problem's row, a body's eye. False where the

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Kerf.Modeling;
+using Kerf.Topology;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -40,7 +41,7 @@ public sealed class HoleHereTests
         var s = AppState.Empty with { Graph = graph };
         var results = await Evaluate(s.Graph);
         var solid = Assert.IsType<PartValue>(results[source]).Part;
-        return (s with { Results = results, ResultsOf = s.Graph }, solid, Top(solid));
+        return (s with { Results = results, ResultsOf = s.Graph }, solid, Highest(solid));
     }
 
     private static int Top(Part solid) =>
@@ -174,5 +175,52 @@ public sealed class HoleHereTests
         var side = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeomType == GeomType.Cylinder);
         Assert.Null(Commands.HoleSpotOn(solid, side, Vector3.Zero, 1));
         Assert.Null(Commands.HoleSpotOn(solid, 99, Vector3.Zero, 1));
+    }
+
+    // The highest face facing up, however the solid came (an imported one's faces are numbered as its file has them).
+    private static int Highest(Part solid) =>
+        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDir.Z > 0.99)
+                  .OrderByDescending(i => solid.Faces()[i].Center().Z).First();
+
+    // The flat top face of a solid with several, the one furthest along X.
+    private static int TopAtMostX(Part solid) =>
+        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDir.Z > 0.99)
+                  .OrderByDescending(i => solid.Faces()[i].Center().X).First();
+
+    private static async Task<Vector2> DrilledAtCentre(Graph graph, NodeId source, Func<Part, int> face)
+    {
+        var (s, solid, _) = await Shown(graph, source);
+        var top = face(solid);
+        var centre = CentreOf(solid, top);
+        var spot = Commands.HoleSpotOn(solid, top, centre, 2)!;
+        Assert.Equal(HoleSnap.FaceCentre, spot.Snap);
+        var added = Commands.AddHoleHere(s, Registry, source, solid, top, Rule(solid, top), null, spot);
+        var at = HoleAt(Drilled(await Evaluate(added.Graph), added.Selected!.Value));
+        Assert.Equal(centre.X, at.X, 1e-3);
+        Assert.Equal(centre.Y, at.Y, 1e-3);
+        return at;
+    }
+
+    [Fact]
+    public async Task On_an_imported_solid_a_patterns_copy_and_a_mirrored_part_it_drills_at_the_faces_centre()
+    {
+        // Imported: a box written as STEP by Kerf and brought in, kept in the document.
+        using var stream = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(Solid.MakeBox(30, 20, 6), stream, StepExportOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
+        var imported = Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(Core.Imports.ImportFiles.Embedded("box.step", stream.ToArray()))));
+        await DrilledAtCentre(Graph.Of(imported), imported.Id, Highest);
+
+        // A pattern's copy: the second of two plates.
+        var plate = Plate(20);
+        var pattern = Node.Create("op.pattern-line", 1, ("shape", new NodeReference(plate.Id)), ("count", new Literal(new NumberValue(2, Dimension.None))),
+            ("direction", new Literal(AxisValue.Named("X")!)), ("spacing", Mm(50)));
+        var copy = await DrilledAtCentre(Graph.Of(plate, pattern), pattern.Id, TopAtMostX);
+        Assert.Equal(50, copy.X, 1e-3);
+
+        // A mirrored part: the plate moved along X and mirrored across YZ.
+        var moved = Moved(plate, 30);
+        var mirrored = Node.Create("op.mirror", 1, ("shape", new NodeReference(moved.Id)), ("plane", new Literal(PlaneValue.Named("YZ")!)));
+        var half = await DrilledAtCentre(Graph.Of(plate, moved, mirrored), mirrored.Id, Top);
+        Assert.Equal(-30, half.X, 1e-3);
     }
 }

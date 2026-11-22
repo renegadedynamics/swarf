@@ -195,7 +195,8 @@ public sealed class KeysPage : UserControl
         var items = _items();
         var table = _table();
         var search = _search.Text?.Trim() ?? "";
-        var shown = items.GroupBy(i => i.Key).Select(g => g.First())
+        // A toggle's two states follow its key: shown once, as the toggle (KeyTable.Follows).
+        var shown = items.Where(i => !KeyTable.Follows.ContainsKey(i.Key)).GroupBy(i => i.Key).Select(g => g.First())
                          .Where(i => search.Length == 0 || PaletteSearch.Find([i], search).Found.Count > 0)
                          .ToList();
         foreach (var item in shown)

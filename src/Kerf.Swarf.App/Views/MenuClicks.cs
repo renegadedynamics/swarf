@@ -18,25 +18,40 @@ internal static class MenuClicks
     public static bool IsMacMenuClick(KeyModifiers keys) => Ui.CommandIsCmd && keys.HasFlag(KeyModifiers.Control);
 
     /// <summary>Makes a right-click (or a Mac's Ctrl+click) on <paramref name="control"/> run <paramref name="asked"/> on
-    /// the release.</summary>
+    /// the release: only one let go over the control, never having moved past the click's slop from where it went down
+    /// (in device-independent pixels, by the view's own rule, <see cref="Viewer.ViewerSession.StillAClick"/>), however long
+    /// it was held. A right drag away is no menu.</summary>
     public static void Attach(Control control, Action asked)
     {
-        var armed = false;
+        Avalonia.Point? down = null;
+        var dragged = false;
+        Avalonia.Point At(PointerEventArgs e) => TopLevel.GetTopLevel(control) is { } top ? e.GetPosition(top) : e.GetPosition(control);
+        bool Still(PointerEventArgs e) => down is { } d && At(e) is var p && Viewer.ViewerSession.StillAClick(p.X - d.X, p.Y - d.Y);
         control.AddHandler(InputElement.PointerPressedEvent, (_, e) =>
         {
             var p = e.GetCurrentPoint(control).Properties;
             if (p.IsRightButtonPressed || p.IsLeftButtonPressed && IsMacMenuClick(e.KeyModifiers))
             {
-                armed = true;
+                (down, dragged) = (At(e), false);
                 e.Handled = true;
             }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
+        control.AddHandler(InputElement.PointerMovedEvent, (_, e) =>
+        {
+            dragged |= down is not null && !Still(e);
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         control.AddHandler(InputElement.PointerReleasedEvent, (_, e) =>
         {
-            if (armed)
+            if (down is null)
             {
-                armed = false;
-                e.Handled = true;
+                return;
+            }
+
+            var click = !dragged && Still(e) && new Avalonia.Rect(control.Bounds.Size).Contains(e.GetPosition(control));
+            (down, dragged) = (null, false);
+            e.Handled = true;
+            if (click)
+            {
                 Ui.Run(asked);
             }
         }, RoutingStrategies.Tunnel, handledEventsToo: true);

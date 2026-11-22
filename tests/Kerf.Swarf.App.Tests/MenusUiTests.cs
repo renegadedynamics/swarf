@@ -344,7 +344,7 @@ public sealed class MenusUiTests
         var palette = view.PaletteCommands();
         var rows = view.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name?.StartsWith("KeysRow.", StringComparison.Ordinal) == true)
                        .ToDictionary(p => p.Name!["KeysRow.".Length..]);
-        foreach (var item in palette.GroupBy(i => i.Key).Select(g => g.First()))
+        foreach (var item in palette.Where(i => !KeyTable.Follows.ContainsKey(i.Key)).GroupBy(i => i.Key).Select(g => g.First()))
         {
             Assert.Equal(view.Keys.Shown(item with { Shortcut = item.Default }), item.Shortcut);
             var row = Assert.Contains(item.Key, (IDictionary<string, StackPanel>)rows);

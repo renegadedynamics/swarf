@@ -44,6 +44,8 @@ public static class PickActions
     {
         var registry = store.Registry;
         var actions = new List<PickAction>();
+        // In sketch mode a node beside the sketch would take the selection from it: what adds one says so (C15).
+        var sketching = store.State.Sketching is not null ? "In sketch mode only the sketch's own geometry is added: finish or leave the sketch first (Finish, or Esc until out)." : null;
         void Add(string operation) => store.Dispatch(s =>
         {
             var (steps, selected) = rule();
@@ -74,14 +76,22 @@ public static class PickActions
                 {
                     var (steps, selected) = rule();
                     PicksPanel.SketchOn(store, picks, steps, selected);
-                }, Toolbar: "Sketch here"));
-                actions.Add(HoleHere(store, picks, rule, clicked, holeMade));
+                }, sketching, Toolbar: "Sketch here"));
+                actions.Add(sketching is null ? HoleHere(store, picks, rule, clicked, holeMade) : HoleNotHere(sketching));
                 // The solid mirrored about its own face, joined to it: half a part made whole about its flat side.
                 actions.Add(new("mirror", "Mirror about it", "split", () => store.Dispatch(st =>
                 {
                     var (steps, selected) = rule();
                     return Commands.MirrorAbout(st, registry, steps, selected, picks.Source);
                 })));
+            }
+
+            else if (picks.Part is Part)
+            {
+                // Faces picked, but not one flat one: Hole here is there, saying what to pick.
+                actions.Add(HoleNotHere(picks.Numbers.Length > 1
+                    ? "Hole here puts one hole on one flat face: pick just the face where it goes. For several holes, draw points in a sketch on the face and add a Hole after it."
+                    : "A hole goes into a flat face, and this one is curved: pick a flat face."));
             }
 
             if (picks.Numbers.Length == 2 && picks.Part is not Sketch)
@@ -126,6 +136,14 @@ public static class PickActions
     /// <summary>Hole here, for a pick of vertices (or anything but one flat face of a solid): never left out where a maker
     /// would look for it, and saying what to pick.</summary>
     public static PickAction HoleNotHere(string why) => new("hole", "Hole here", "circle-dot", () => { }, Unavailable: why);
+
+    /// <summary>What a pick no rule can take offers (a mesh's triangles, vertices, edges and faces together): the
+    /// actions a maker would look for there, each disabled with <paramref name="why"/>.</summary>
+    public static IReadOnlyList<PickAction> NotTaken(string why) =>
+    [
+        new("fillet", "Fillet", "squircle", () => { }, why), new("chamfer", "Chamfer", "diamond", () => { }, why),
+        new("extrude", "Extrude", "arrow-up-from-line", () => { }, why), HoleNotHere(why),
+    ];
 
     /// <summary>What Hole here says for picks that aren't one flat face of a solid.</summary>
     public const string HoleNeedsAFace = "A hole goes into a flat face: click the face where it goes, then Hole here. For holes at several points, " +

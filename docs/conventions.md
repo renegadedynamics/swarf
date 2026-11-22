@@ -2437,6 +2437,26 @@ written inline in an argument.
     however long it was held, it opens the menu; moved past the slop at any point, it is a drag (a pan, or an orbit in a
     preset that orbits with the right button) and never opens the menu. Time doesn't count, as a slow, still click is a
     click for the left button too, and a long press there is the list of what's under the pointer.
+  - *Changed* (the review's follow-ups, 22 November 2026, *proposed*): **a reason is the command's own, and every way in
+    says it.** A command's `Unavailable` asks the command itself what it would refuse for the selection now (`Asks`: the
+    suppress's "Only a whole step of the model can be suppressed…" for a sketch's own line, the duplicate's "not side by
+    side", a move's "already at the top"), never a restatement. **The built-in keys go through the palette's item too**
+    (`MainView.Through`): F2, Delete (and a Mac's Backspace), Ctrl+D, Ctrl+E, Ctrl+C and Ctrl+X, and the move keys with
+    nothing selected, say the item's reason once, as a notice, the focus left where it is, where they did nothing in
+    silence; with a node selected the move keys still say a move's own refusal as they did (the same words, as a warning).
+    In sketch mode Ctrl+C, Ctrl+X, Ctrl+D, Ctrl+E and F2 stay off as the keys page says, so no existing key test changed.
+    **Ctrl+E is one toggle**, "Suppress or switch back on" (the key's own command), whose two states are "Suppress the
+    node" and "Unsuppress the node" (`KeyTable.Follows`): they show its key, moving it moves both, and the keys page lists
+    it once; a test holds every other default key to one command. **In sketch mode** an operation, a function's call,
+    Sketch here and Hole here are unavailable, saying to finish or leave the sketch first, from the palette, the menu and
+    the keys alike (a change: the base's palette added them beside the sketch being drawn, the selection leaving it, and
+    a capital letter would now do that by accident); a sketch's own kinds of node and the starters, drawn into the open
+    sketch, are as before. **A right-click on the app's own controls** (a row, an eye, a problem) is a click by the view's
+    one rule (`ViewerSession.StillAClick`, in device-independent pixels): let go over the same control, never having
+    moved past the slop. **A closed menu's items do nothing**, whatever raises them. Faces picked that aren't one flat
+    face show Hole here disabled, saying to pick one; a mesh's triangles show Fillet, Chamfer, Extrude and Hole here
+    disabled, saying a mesh has no faces or edges to work on and Mesh to solid makes one. In the `keys` preference a key
+    taken away is written `none`, and an empty key is a slip, said with the rest.
   - **Pinch and two-finger scroll**: a pinch zooms about the fingers (a Mac's touchpad magnifying, Avalonia.Native's
     `PointerTouchPadGestureMagnify`; a touch screen's two fingers, Avalonia's `PinchGestureRecognizer`), as the wheel does,
     each run of them one step back; a Mac's rotation gesture is left alone, as the view turns like a turntable and never

@@ -72,6 +72,7 @@ public static class Keys
                 P("Duplicate the node", "A copy directly below, which nothing uses yet."),
                 P("Suppress the node", "Switch the selected node off without deleting it: the model is worked out without it, every value kept. The same key switches a suppressed node back on."),
                 P("Unsuppress the node", "Switch the selected suppressed node back on."),
+                P("Suppress or switch back on", "The key's own command: suppress the selected node, or switch it back on if it's suppressed. Moving its key moves both entries above."),
                 P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
                 P("Move the node up", "Move the node up, with the whole run it is in, taking what they use along. No input changes."),
                 P("Move the node down", "Move the node down, with the whole run it is in, pushing what uses them along. No input changes."),

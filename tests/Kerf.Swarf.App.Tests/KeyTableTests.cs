@@ -169,7 +169,7 @@ public sealed class KeyTableTests
         var applied = KeyTable.Defaults.Apply(Items);
         var table = KeyTable.Defaults.With(applied, "Fit", KeyChord.Parse("Shift+G")).With(applied, "Duplicate", null);
         table.Write(preferences);
-        Assert.Equal("Duplicate\t\nFit\tShift+G\n", preferences.Get(KeyTable.Preference));
+        Assert.Equal("Duplicate\tnone\nFit\tShift+G\n", preferences.Get(KeyTable.Preference));
         var (read, problem) = KeyTable.Read(preferences);
         Assert.Null(problem);
         Assert.Equal(table.Mine, read.Mine);
@@ -180,6 +180,7 @@ public sealed class KeyTableTests
     [InlineData("Fit\tHyper+G", "not a key Swarf knows")]
     [InlineData("Fit\tEsc", "Esc steps back")]
     [InlineData("Fit\tShift+G\nExport\tShift+G", "Shift+G is given to Fit too")]
+    [InlineData("Fit\t", "no key written")]
     public void Keys_that_cant_be_read_fall_back_to_swarfs_own_and_say_so(string kept, string why)
     {
         var preferences = new MemoryPreferences();

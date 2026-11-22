@@ -19,7 +19,21 @@ public sealed record PaletteItem(string Title, string Detail, string Icon, Actio
 
     /// <summary>Why it can't be done now, in the maker's words, or null where it can: worked out with the item, from the
     /// state it was made for, so the palette, every menu and a key say the same reason (the command's one shape).</summary>
-    public string? Unavailable { get; init; }
+    public string? Unavailable
+    {
+        get => _asked?.Value ?? _unavailable;
+        init => _unavailable = value;
+    }
+
+    /// <summary>Asks the command itself why it can't be done now (its own refusal for the state the item was made for),
+    /// worked out only when wanted, once: so a reason is never a restatement that could drift from what the command does.</summary>
+    public Func<string?> Asks
+    {
+        init => _asked = new Lazy<string?>(value);
+    }
+
+    private readonly string? _unavailable;
+    private readonly Lazy<string?>? _asked;
 
     /// <summary>Its key as Swarf gives it, before the maker's changes (<see cref="KeyTable"/>): what the keys page puts
     /// back, and what the window's own handler knows it by.</summary>
