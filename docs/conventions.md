@@ -4531,9 +4531,15 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   refused** (`swarf.path-corner`, naming where), never a guessed half-way turn; kept orientation on it is fine.
 - *Revised after the review* (22 November 2026): **edges picked on a solid are a path** (they were always refused, a
   fault no test had reached), and run by one rule, never the order they were picked in or the way Kerf's edges run: an
-  open run from its end nearest the solid copied, a loop from its corner nearest it, anticlockwise seen from its normal
-  pointed by D10's rule (`AlongAPath.EdgeRun`); ties to the lower X, then Y, then Z. A sketch's path runs from where its
-  first curve was drawn from; a helix from its foot. Three or more ends at one point is a branch, refused naming it.
+  open run from its end nearest the solid copied; a sketch's open path from where its first curve was drawn from; a helix
+  from its foot. *Revised on the second review:* **a closed path, a sketch's or picked edges alike, starts at its point
+  nearest the solid copied** (its box's middle projected onto the path), so the start is continuous in where the solid
+  is (a corner start swung the copies 40 mm round a plate for a 0.02 mm move), the first copy is the solid where it
+  stands, and a pin on an edge has its copies on the edge; it runs anticlockwise seen from its normal pointed by D10's
+  rule (`AlongAPath.Started`). A near tie (within a micron: the solid at a loop's middle, or as near an open run's two
+  ends) warns, `swarf.path-start-unclear`, naming both places. **Run the other way** (`reverse`, tucked, off) runs a loop
+  clockwise and an open path from its other end. For an open path no continuous rule both covers the whole path, as The
+  whole path promises, and starts at the solid; so its start stays an end, and its tie is loud. Three or more ends at one point is a branch, refused naming it.
   **As many as fit round a loop** leaves every gap, the last back to the first too, at least the spacing (the floor,
   with a hair for an exact fit; it took the ceiling, and put a last copy a tenth of a millimetre from the first). **Copies
   along a path that cross any other copy warn** (`swarf.copies-overlap`; the hairpin's copies across the bend, which no
@@ -4542,7 +4548,8 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   copies still say nothing**, as a settled line of C22's notes has it ("a new pattern after a new Box … a star of six,
   and says nothing"); warning there too (the review's suggestion) would make that new Pattern round a circle warn, and is
   the owner's to decide: built, it changed one kept result (`operations/op.pattern-circle`) and two existing tests, each
-  warning truly. The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
+  warning truly. *The question is open with the owner* (the directing session, 22 November 2026: four 10 mm cubes 5 mm apart
+  become one 2,500 mm³ lump, nothing said); the switch is one argument, `overlaps:`, in `Patterned`. The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
   path's start.
 - **Loud:** a path too short for its count and spacing (`swarf.path-too-short`); a closed path the copies come round
   onto their start or past it (`swarf.path-wraps`); what isn't one path (`swarf.pattern-path`); a spacing of 0 or

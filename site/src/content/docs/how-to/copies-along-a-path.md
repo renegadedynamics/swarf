@@ -27,13 +27,17 @@ the row keeps its shape beside the peg: the copies are moved as the path goes, n
 The view shows it while the pattern is selected: the path is drawn as a thin blue tube with an arrow at its start,
 pointing the way the copies go.
 
-- **A sketch's path** starts where its first curve was drawn from and runs the way it was drawn. A line drawn from
-  (40, 0) to (0, 0) runs the copies towards the origin; draw it the other way to turn the row round.
-- **A helix** starts at its foot.
-- **Edges picked on a solid** have no drawn way, so they follow one rule, whatever order you picked them in: an open run
-  starts at its end nearest the solid you are copying; a closed loop (a plate's top edges, say) starts at its corner
-  nearest the solid and runs anticlockwise seen from above (for an upright loop, seen from +X, else from +Y). Edges that
-  don't join end to end, or three that meet at one corner, are refused, saying where.
+- **A closed path** (a sketch's loop, a circle, or a plate's top edges picked as a loop) starts at its point nearest the
+  solid you are copying, so the first copy is the solid where it stands, and a pin on a plate's edge has its copies on the
+  edge. It runs anticlockwise seen from above (for an upright loop, seen from +X, else from +Y). With the solid as near
+  two places on the loop (at its middle, say), the pattern says the start may jump: move the solid nearer where the
+  copies should start.
+- **An open sketch path** starts where its first curve was drawn from and runs the way it was drawn. A line drawn from
+  (40, 0) to (0, 0) runs the copies towards the origin. **A helix** starts at its foot.
+- **Open edges picked on a solid** have no drawn way, so they start at their end nearest the solid, whatever order you
+  picked them in; with the solid as near both ends, the pattern says so.
+- **Run the other way**, under More options, runs a loop clockwise and an open path from its other end.
+- Edges that don't join end to end, or three that meet at one corner, are refused, saying where.
 
 ## A set distance apart
 

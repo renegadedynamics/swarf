@@ -60,10 +60,10 @@ public static class AlongAPath
 
     /// <summary>
     /// A path as the copies run along it: the wire, the length along it where the run starts, which way it goes (+1 the
-    /// wire's own way, −1 against it), and whether it closes on itself. A sketch's path or a curve runs as it was drawn
-    /// or made; edges picked on a solid, which have no drawn way, run by <see cref="EdgeRun"/>'s rule.
+    /// wire's own way, −1 against it), whether it closes on itself, and, where the start was a near tie, the words that
+    /// say so (<see cref="Doubt"/>).
     /// </summary>
-    public sealed class Run(Wire path, double start, int way, bool closed)
+    public sealed class Run(Wire path, double start, int way, bool closed, string? doubt = null)
     {
         public Wire Path { get; } = path;
 
@@ -74,6 +74,9 @@ public static class AlongAPath
         public bool Closed { get; } = closed;
 
         public double Length { get; } = path.Length;
+
+        /// <summary>Where the start was as near one place as another, so it may jump as the solid moves: what to say.</summary>
+        public string? Doubt { get; } = doubt;
 
         /// <summary>The wire's own length at a distance along the run.</summary>
         public double At(double s)
@@ -87,20 +90,69 @@ public static class AlongAPath
             return Way > 0 ? s : Length - s;
         }
 
+        /// <summary>The points and the ways of the run (of length one) at distances along it, read off the wire's own curve
+        /// in one pass from its start, each from the last, never measured from the start again for every point.</summary>
+        public (Point3D[] Points, Vector3D[] Ways) Sample(System.Collections.Generic.IReadOnlyList<double> distances)
+        {
+            var (points, ways) = OnWire(Path, [.. distances.Select(At)]);
+            return (points, [.. ways.Select(w => w * Way)]);
+        }
+
         /// <summary>The point a distance along the run.</summary>
-        public Point3D PointAt(double s) => Path.PositionAt(At(s), PositionMode.Length);
+        public Point3D PointAt(double s) => Sample([s]).Points[0];
 
         /// <summary>Which way the run goes a distance along it, of length one.</summary>
-        public Vector3D WayAt(double s) => Unit(Path.TangentAt(At(s), PositionMode.Length)) * Way;
+        public Vector3D WayAt(double s) => Sample([s]).Ways[0];
+    }
+
+    /// <summary>
+    /// Points and ways (of length one, the wire's own way) at lengths along a wire, worked out in one pass along its curve:
+    /// the lengths in order, each point's parameter found from the last one's, so a path of many points costs once for all
+    /// of them. Where the curve doesn't start where the wire does (it runs the other way), each is measured on its own.
+    /// </summary>
+    private static (Point3D[] Points, Vector3D[] Ways) OnWire(Wire wire, double[] lengths)
+    {
+        var points = new Point3D[lengths.Length];
+        var ways = new Vector3D[lengths.Length];
+        var curve = wire.AsCurve();
+        var first = curve.Range.Min;
+        if (curve.Evaluate(first).DistanceTo(wire.StartPoint()) > 1e-6)
+        {
+            for (var k = 0; k < lengths.Length; k++)
+            {
+                points[k] = wire.PositionAt(lengths[k], PositionMode.Length);
+                ways[k] = Unit(wire.TangentAt(lengths[k], PositionMode.Length));
+            }
+
+            return (points, ways);
+        }
+
+        var order = System.Linq.Enumerable.Range(0, lengths.Length).OrderBy(k => lengths[k]).ToArray();
+        var (u, at) = (first, 0.0);
+        var total = wire.Length;
+        foreach (var k in order)
+        {
+            var target = System.Math.Clamp(lengths[k], 0, total);
+            if (target > at)
+            {
+                u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Max);
+                at = target;
+            }
+
+            points[k] = curve.Evaluate(u);
+            ways[k] = Unit(curve.DerivativeN(u, 1));
+        }
+
+        return (points, ways);
     }
 
     /// <summary>
     /// The path a pattern follows, as one run: a sketch's open curves; or, of a sketch with none, the boundary of its one
     /// face, a closed path (a circle, a rounded rectangle); or curves (a helix); or edges picked on a solid, joined end to
-    /// end. Anything that isn't one path, or branches, is refused, saying where. <paramref name="near"/> is the solid the
-    /// copies are of, which picks where a run of edges starts (<see cref="EdgeRun"/>).
+    /// end. Anything that isn't one path, or branches, is refused, saying where. Where it starts (<see cref="Started"/>)
+    /// depends on <paramref name="near"/>, the solid the copies are of; <paramref name="reverse"/> runs it the other way.
     /// </summary>
-    public static Run PathOf(object given, IShape near)
+    public static Run PathOf(object given, IShape near, bool reverse = false)
     {
         System.Collections.Generic.List<IShape1D> curves;
         var picked = false;
@@ -164,50 +216,63 @@ public static class AlongAPath
                 "Give curves or edges that join end to end, with no gaps between them.");
         }
 
-        var wire = wires[0];
-        var closed = wire.StartPoint().DistanceTo(wire.EndPoint()) < Near;
-        if (picked)
-        {
-            return EdgeRun(wire, closed, near);
-        }
-
-        // A sketch's path or a curve runs from where its first curve starts, as it was drawn or made, whatever way Kerf
-        // joined the wire: from the wire's end that is that point (or, where the first curve starts mid-path, its other end).
-        var first = curves[0];
-        bool AnEnd(Point3D p) => p.DistanceTo(wire.StartPoint()) < 1e-4 || p.DistanceTo(wire.EndPoint()) < 1e-4;
-        var from = AnEnd(first.StartPoint()) ? first.StartPoint() : first.EndPoint();
-        var backwards = !closed && from.DistanceTo(wire.EndPoint()) < 1e-4 && from.DistanceTo(wire.StartPoint()) >= 1e-4;
-        return new Run(wire, 0, backwards ? -1 : 1, closed);
+        return Started(wires[0], picked ? null : curves[0], near, reverse);
     }
 
-    // Nearer first, by a hair; ties to the lower X, then Y, then Z, so the rule always gives one answer.
+    // How near two distances must be to be a tie, in millimetres: a start that would jump with a move of a micron.
+    private const double Tie = 1e-3;
+
+    // Nearer first, by more than a tie; else the lower X, then Y, then Z, so the rule always gives one answer.
     private static int Nearer((double D, Point3D P) a, (double D, Point3D P) b) =>
-        System.Math.Abs(a.D - b.D) > 1e-6 ? a.D.CompareTo(b.D)
+        System.Math.Abs(a.D - b.D) > Tie ? a.D.CompareTo(b.D)
         : a.P.X != b.P.X ? a.P.X.CompareTo(b.P.X)
         : a.P.Y != b.P.Y ? a.P.Y.CompareTo(b.P.Y)
         : a.P.Z.CompareTo(b.P.Z);
 
     /// <summary>
-    /// Where a run of edges picked on a solid starts and which way it goes, from where they are, never from the order
-    /// they were picked in or the way Kerf's edges happen to run: an open run starts at its end nearest the solid copied
-    /// (the middle of its box); a loop at its corner (or, with none, its point) nearest that, going anticlockwise seen
-    /// from its normal's tip, the normal pointed by D10's rule (up, else +X, else +Y).
+    /// Where a path's run starts and which way it goes, continuous in where the solid is, so moving it a hair moves the
+    /// copies a hair, never round the path:
+    /// <list type="bullet">
+    /// <item>A <b>closed</b> path, a sketch's or picked edges alike, starts at its point nearest the solid copied (the middle
+    /// of its box), so the first copy is the solid where it stands and each keeps the solid's own offset from the path (a
+    /// pin on a plate's edge, patterned round the edge, stays on it); it runs anticlockwise seen from its normal's tip,
+    /// the normal pointed by D10's rule (up, else +X, else +Y).</item>
+    /// <item>An <b>open</b> sketch's path or a curve runs from where its first curve starts, as drawn or made; open
+    /// picked edges, which have no drawn way, from their end nearest the solid.</item>
+    /// </list>
+    /// <paramref name="reverse"/> runs it the other way: a loop clockwise, an open path from its other end. Where the
+    /// nearest place is a tie (the solid at a loop's middle, or as near both ends), the run says so (<see cref="Run.Doubt"/>).
     /// </summary>
-    public static Run EdgeRun(Wire wire, bool closed, IShape near)
+    public static Run Started(Wire wire, IShape1D? drawn, IShape near, bool reverse)
     {
         var box = near.AsShape().Bounds();
         var c = new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
         var length = wire.Length;
+        var flip = reverse ? -1 : 1;
+        var closed = wire.StartPoint().DistanceTo(wire.EndPoint()) < Near;
         if (!closed)
         {
             var (a, b) = (wire.StartPoint(), wire.EndPoint());
-            return new Run(wire, 0, Nearer((a.DistanceTo(c), a), (b.DistanceTo(c), b)) <= 0 ? 1 : -1, false);
+            if (drawn is not null)
+            {
+                // From where the first curve starts, whichever way Kerf joined the wire (or, where it starts mid-path, its other end).
+                bool AnEnd(Point3D p) => p.DistanceTo(a) < 1e-4 || p.DistanceTo(b) < 1e-4;
+                var from = AnEnd(drawn.StartPoint()) ? drawn.StartPoint() : drawn.EndPoint();
+                var backwards = from.DistanceTo(b) < 1e-4 && from.DistanceTo(a) >= 1e-4;
+                return new Run(wire, 0, (backwards ? -1 : 1) * flip, false);
+            }
+
+            var (da, db) = (a.DistanceTo(c), b.DistanceTo(c));
+            var doubt = System.Math.Abs(da - db) <= Tie
+                ? $"The solid is as near the path's two ends, {P(a)} and {P(b)} ({F(da)} mm from each), so which end the copies start from may jump to the other as it moves."
+                : null;
+            return new Run(wire, 0, (Nearer((da, a), (db, b)) <= 0 ? 1 : -1) * flip, false, doubt);
         }
 
         // The loop's normal by Newell's sum over points along it in the wire's own order: which way it points says which
-        // way round the wire runs.
-        const int n = 256;
-        var ps = System.Linq.Enumerable.Range(0, n).Select(k => wire.PositionAt(length * k / n, PositionMode.Length)).ToList();
+        // way round the wire runs; the run goes anticlockwise about that normal pointed as D10 points axes.
+        const int n = 1024;
+        var (ps, _) = OnWire(wire, [.. System.Linq.Enumerable.Range(0, n).Select(k => length * k / n)]);
         double nx = 0, ny = 0, nz = 0;
         for (var k = 0; k < n; k++)
         {
@@ -217,42 +282,66 @@ public static class AlongAPath
             nz += (p.X - q.X) * (p.Y + q.Y);
         }
 
-        // The wire runs anticlockwise about its own normal; the run does so about the normal pointed as D10 points axes.
-        var size = System.Math.Sqrt(nx * nx + ny * ny + nz * nz);
-        var tiny = 1e-9 * System.Math.Max(1, size);
+        var tiny = 1e-9 * System.Math.Max(1, System.Math.Sqrt(nx * nx + ny * ny + nz * nz));
         var up = System.Math.Abs(nz) > tiny ? nz > 0 : System.Math.Abs(nx) > tiny ? nx > 0 : ny >= 0;
 
-        // Where it starts: the corner nearest the solid, where the loop has corners (its edges' joins); else its nearest point.
-        var places = new System.Collections.Generic.List<(double At, Point3D P)>();
-        var along = 0.0;
-        foreach (var edge in wire.OrderEdges())
-        {
-            places.Add((along, wire.PositionAt(along, PositionMode.Length)));
-            along += edge.Length;
-        }
+        // Its point nearest the solid: each dip of the distance along the samples refined, and the nearest of them; a
+        // second dip as near is a tie, said.
+        var d = ps.Select(p => p.DistanceTo(c)).ToArray();
+        var dips = System.Linq.Enumerable.Range(0, n).Where(k => d[k] <= d[(k + n - 1) % n] && d[k] <= d[(k + 1) % n])
+                         .OrderBy(k => d[k]).ThenBy(k => k).ToList();
+        var nearest = dips[0];
+        var best = Refined(wire, c, length, length * nearest / n, length / n);
+        // Another dip, well round the loop from the nearest, as near to within a tie (what the samples can tell, plus a
+        // tie): refined, and said if it is.
+        var other = dips.Skip(1).Where(k => Around(length * k / n, length * nearest / n, length) > 4 * length / n && d[k] <= d[nearest] + Tie + length / n)
+                        .Select(k => ((double At, double D, Point3D P)?)Refined(wire, c, length, length * k / n, length / n))
+                        .FirstOrDefault(x => System.Math.Abs(x!.Value.D - best.D) <= Tie);
+        var said = other is { } o
+            ? $"The solid is as near two places on the path, {P(best.P)} and {P(o.P)} ({F(best.D)} mm from each), so where the copies start may jump to the other as it moves."
+            : null;
+        return new Run(wire, best.At, (up ? 1 : -1) * flip, true, said);
+    }
 
-        if (places.Count == 1)
-        {
-            places = [.. System.Linq.Enumerable.Range(0, n).Select(k => (length * k / n, ps[k]))];
-        }
+    // How far apart two lengths are round a loop, the short way.
+    private static double Around(double a, double b, double length) => System.Math.Min(System.Math.Abs(a - b), length - System.Math.Abs(a - b));
 
-        var first = places[0];
-        foreach (var place in places.Skip(1))
+    // The nearest point to c within a step either side of a length round a loop, by golden-section search.
+    private static (double At, double D, Point3D P) Refined(Wire wire, Point3D c, double length, double at, double step)
+    {
+        double Wrap(double s) => ((s % length) + length) % length;
+        double Distance(double s) => wire.PositionAt(Wrap(s), PositionMode.Length).DistanceTo(c);
+        var (lo, hi) = (at - step, at + step);
+        const double g = 0.6180339887498949;
+        var (x1, x2) = (hi - g * (hi - lo), lo + g * (hi - lo));
+        var (f1, f2) = (Distance(x1), Distance(x2));
+        for (var k = 0; k < 40; k++)
         {
-            if (Nearer((place.P.DistanceTo(c), place.P), (first.P.DistanceTo(c), first.P)) < 0)
+            if (f1 <= f2)
             {
-                first = place;
+                (hi, x2, f2) = (x2, x1, f1);
+                x1 = hi - g * (hi - lo);
+                f1 = Distance(x1);
+            }
+            else
+            {
+                (lo, x1, f1) = (x1, x2, f2);
+                x2 = lo + g * (hi - lo);
+                f2 = Distance(x2);
             }
         }
 
-        return new Run(wire, first.At, up ? 1 : -1, true);
+        var s = Wrap((lo + hi) / 2);
+        var p = wire.PositionAt(s, PositionMode.Length);
+        return (s, p.DistanceTo(c), p);
     }
 
     /// <summary>The path given, and where each copy after the solid itself goes along it (<see cref="Distances"/>,
     /// <see cref="Places"/>): the whole rule, one call, for the node and the exported code alike.</summary>
-    public static (Run Path, System.Collections.Generic.IReadOnlyList<Location> Places) Pattern(object given, IShape near, int count, string spacingIs, double spacing, bool turn)
+    public static (Run Path, System.Collections.Generic.IReadOnlyList<Location> Places) Pattern(object given, IShape near, int count, string spacingIs, double spacing,
+                                                                                               bool turn, bool reverse = false)
     {
-        var path = PathOf(given, near);
+        var path = PathOf(given, near, reverse);
         return (path, Places(path, Distances(path, count, spacingIs, spacing), turn));
     }
 
@@ -344,18 +433,16 @@ public static class AlongAPath
     /// <summary>
     /// Where each copy goes, after the solid itself: moved by where the path has got to from its start; and, turned
     /// (<paramref name="turn"/>), turned as the path's rotation-minimising frame turns, about its place on the path. A
-    /// path with a corner has no one way it runs there, so turning with it is refused, naming the corner.
+    /// path with a corner has no one way it runs there, so turning with it is refused, naming the corner. Every point is
+    /// read off the path in one pass, and the frame carried along once, each copy's read off as it is passed.
     /// </summary>
     public static System.Collections.Generic.IReadOnlyList<Location> Places(Run path, double[] distances, bool turn)
     {
-        var start = path.PointAt(0);
         if (!turn)
         {
-            return [.. distances.Skip(1).Select(s =>
-            {
-                var p = path.PointAt(s);
-                return new Location(new Vector3D(p.X - start.X, p.Y - start.Y, p.Z - start.Z));
-            })];
+            var (points, _) = path.Sample([0, .. distances.Skip(1)]);
+            var start = points[0];
+            return [.. points.Skip(1).Select(p => new Location(new Vector3D(p.X - start.X, p.Y - start.Y, p.Z - start.Z)))];
         }
 
         if (Corners(path) is { Count: > 0 } corners)
@@ -367,23 +454,29 @@ public static class AlongAPath
 
         // The frame carried along, from the start to the last copy, through samples close enough that a path at a slant
         // stays within a hair (a path in one plane is exact whatever the sampling), and through each copy's own place.
-        var length = path.Length;
+        var last = distances.Length == 0 ? 0 : distances.Max();
         const int samples = 512;
-        var at = System.Linq.Enumerable.Range(0, samples + 1).Select(k => length * k / samples).Concat(distances).Distinct().Order().ToList();
-        var x = at.Select(path.PointAt).ToList();
-        var t = at.Select(path.WayAt).ToList();
+        var at = System.Linq.Enumerable.Range(0, samples + 1).Select(k => last * k / samples).Concat(distances).Distinct().Order().ToList();
+        var (x, t) = path.Sample(at);
         // Any way square to the first tangent will do: a rotation-minimising frame turned about the tangent at the start
         // is the same frame turned so at every point, so the turn from the start to a copy is the same.
-        var r = new System.Collections.Generic.List<Vector3D> { Unit(Square(t[0])) };
+        var r = new Vector3D[at.Count];
+        r[0] = Unit(Square(t[0]));
         for (var k = 0; k + 1 < at.Count; k++)
         {
-            r.Add(Reflected(x[k], x[k + 1], t[k], t[k + 1], r[k]));
+            r[k + 1] = Reflected(x[k], x[k + 1], t[k], t[k + 1], r[k]);
+        }
+
+        var index = new System.Collections.Generic.Dictionary<double, int>();
+        for (var k = 0; k < at.Count; k++)
+        {
+            index[at[k]] = k;
         }
 
         var first = new Location(new Plane(x[0], r[0], t[0])).Inverse();
         return [.. distances.Skip(1).Select(s =>
         {
-            var k = at.IndexOf(s);
+            var k = index[s];
             return new Location(new Plane(x[k], r[k], t[k])) * first;
         })];
     }

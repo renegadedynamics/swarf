@@ -1388,8 +1388,9 @@ inspector editor. The forms they lacked:
 default) with a signed **Spacing** (`spacing`) and **Spacing is** (`spacing-is`: `between`, the default, or `whole`,
 first to last, a sketch pattern's words) replace its `step` vector, which a file of an earlier draft held and this
 draft refuses, naming them. **Pattern along a path** is new (`op.pattern-path`: `shape`, `path`, `spacing-is` of
-`whole`, `between` or `fit`, `count`, `spacing`, `turn`, `result`, `target`); its rules are conventions.md's, C22's
-notes. Of the kept files only `operations/op.pattern-line` changed in what it holds (`direction` and `spacing` for
+`whole`, `between` or `fit`, `count`, `spacing`, `turn`, `reverse` (Run the other way: tucked, `false` by default, so
+a new node and the simple case hold no question), `result`, `target`); its rules are conventions.md's, C22's notes: a
+closed path starts at its point nearest the solid, an open one at an end. Of the kept files only `operations/op.pattern-line` changed in what it holds (`direction` and `spacing` for
 `step`, the same bar of three boxes); every kept result is the same; new kept forms and problems hold each new form and
 refusal.
 

@@ -56,18 +56,85 @@ public sealed class AboutAnythingReviewTests
 
     // ----- 1. Edges picked on a solid as a path
 
-    [Fact]
-    public async Task A_closed_loop_of_four_top_edges_starts_at_its_nearest_corner_and_runs_anticlockwise_from_above()
+    // A 1 mm cube on the plate's top loop (corners (±20, ±10, 2), 120 round), its middle at (x, y, 3), four spread round.
+    private static async Task<Value> OnLoop(double x, double y, bool reverse = false, bool turn = false, double length = 1, bool rounded = false)
     {
-        // The top loop is 120 round; the pin at the origin is equally near all four corners, so the lowest X, then Y,
-        // starts it: (−20, −10). Anticlockwise seen from above it runs +X first: 30 along, (10, −10); 60 along, 40 to the
-        // corner (20, −10) and 20 up the right side, (20, 10); 90 along, 30 back along the top, (−10, 10). Each copy is moved
-        // by its place less the start: (30, 0), (40, 20), (10, 20).
         var box = Box(40, 20, 4);
-        var pin = Box(1, 1, 1);
-        var loop = Along(pin, Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()"), 4);
-        var made = PartOf(await Last(box, pin, loop));
-        Assert.Equal([(0, 0, 0), (10, 20, 0), (30, 0, 0), (40, 20, 0)], Centres(made));
+        // Rounded: its upright edges filleted, radius 3, so the top loop is lines and arcs meeting tangent.
+        var of = rounded ? Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z)")), ("radius", Mm(3))) : null;
+        var loopOf = of ?? box;
+        var cube = Node("op.move", ("shape", Box(length, 1, 1) is var b ? Ref(b) : Up), ("by", Vector(x, y, 3)));
+        var along = Node("op.pattern-path", ("shape", Ref(cube)), ("path", Select("select.edges", Ref(loopOf), ".GroupBy(Axis.Z).Last()")), ("count", Plain(4)),
+            ("turn", new Literal(new BooleanValue(turn))), ("reverse", new Literal(new BooleanValue(reverse))));
+        return of is null ? await Last(box, b, cube, along) : await Last(box, of, b, cube, along);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(0)]
+    [InlineData(0.01)]
+    public async Task A_loop_starts_at_its_point_nearest_the_solid_so_a_hair_of_a_move_moves_the_copies_a_hair(double x)
+    {
+        // The cube on the middle of the front edge, at (x, −10): the loop starts there, anticlockwise from above. 30 along:
+        // 20 − x to the corner, 10 + x up the right side, (20, x). 60 along: (−x, 10). 90 along: (−20, −x). Every copy on
+        // the loop, as the cube is, and 0.02 mm of move moves them 0.02 mm, never round the plate.
+        var made = await OnLoop(x, -10);
+        Assert.DoesNotContain(made.Warnings, w => w.Code == BuiltIn.PathStartUnclear);
+        var expected = new[] { (x, -10.0, 3.0), (20, x, 3), (-x, 10, 3), (-20, -x, 3) }.Select(c => (R(c.Item1), R(c.Item2), R(c.Item3)))
+            .OrderBy(c => c.Item1).ThenBy(c => c.Item2).ThenBy(c => c.Item3).ToList();
+        Assert.Equal(expected, Centres(PartOf(made)));
+    }
+
+    [Fact]
+    public async Task A_solid_off_the_loop_keeps_its_offset_and_the_other_way_runs_clockwise()
+    {
+        // 5 mm out from the front edge's middle, at (0, −15): the start is (0, −10), and each copy is the cube moved as far
+        // as the loop goes: (20, 0) − (0, −10) + (0, −15) = (20, −5); then (0, 5); then (−20, −5).
+        Assert.Equal([(-20, -5, 3), (0, -15, 3), (0, 5, 3), (20, -5, 3)], Centres(PartOf(await OnLoop(0, -15))));
+
+        // The other way, clockwise from above, from (0, −10): 30 along, (−20, 0); 60, (0, 10); 90, (20, 0).
+        Assert.Equal([(-20, 0, 3), (0, -10, 3), (0, 10, 3), (20, 0, 3)], Centres(PartOf(await OnLoop(0, -10, reverse: true))));
+    }
+
+    [Fact]
+    public async Task A_solid_at_the_loops_middle_is_as_near_two_places_and_says_the_start_may_jump()
+    {
+        var made = await OnLoop(0, 0);
+        var said = Assert.Single(made.Warnings, w => w.Code == BuiltIn.PathStartUnclear);
+        Assert.Contains("(0, -10, 2) mm", said.Message, StringComparison.Ordinal);
+        Assert.Contains("(0, 10, 2) mm", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Copies_turned_round_a_rounded_loop_start_square_to_it_at_the_solids_place()
+    {
+        // The loop's corners rounded (radius 3): a 4 mm bar along the front edge's middle, turned with the path. A quarter
+        // of the way round (114.85 / 4: 17 along the front, the quarter arc, 7 up the right side) it is at (20, 0), turned a
+        // quarter: 1 across X and 4 across Y; half way, at (0, 10), along X again.
+        var made = PartOf(await OnLoop(0, -10, turn: true, length: 4, rounded: true));
+        var boxes = made.Solids().Select(s => s.Bounds()).ToList();
+        var side = boxes.Single(b => Math.Abs((b.Min.X + b.Max.X) / 2 - 20) < 1e-6);
+        Assert.Equal(0, (side.Min.Y + side.Max.Y) / 2, 6);
+        Assert.Equal(1, side.Max.X - side.Min.X, 6);
+        Assert.Equal(4, side.Max.Y - side.Min.Y, 6);
+        var back = boxes.Single(b => Math.Abs((b.Min.Y + b.Max.Y) / 2 - 10) < 1e-6);
+        Assert.Equal(4, back.Max.X - back.Min.X, 6);
+    }
+
+    [Fact]
+    public async Task The_exported_code_starts_a_loop_where_the_graph_does()
+    {
+        foreach (var (x, reverse) in new[] { (0.01, false), (-0.01, true) })
+        {
+            var box = Box(40, 20, 4);
+            var cube = Node("op.move", ("shape", Box(1, 1, 1) is var b ? Ref(b) : Up), ("by", Vector(x, -10, 3)));
+            var along = Node("op.pattern-path", ("shape", Ref(cube)), ("path", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")), ("count", Plain(4)),
+                ("reverse", new Literal(new BooleanValue(reverse))));
+            var graph = Linked(box, b, cube, along);
+            var made = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[along.Id]);
+            var run = Assert.IsAssignableFrom<Part>(ExportTests.Run(Export.CSharpExport.Export(graph)));
+            Assert.Equal(Centres(made), Centres(run));
+        }
     }
 
     [Fact]

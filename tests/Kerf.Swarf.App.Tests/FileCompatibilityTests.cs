@@ -945,9 +945,9 @@ public sealed class FileCompatibilityTests
             yield return ("pattern-along-a-closed-path-joined", Graph.Of(disc, circle, box, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(circle)),
                 ("spacing-is", Choice("between")), ("count", Plain(6)), ("spacing", Mm(15)), ("result", Choice("join")), ("target", Ref(disc)))));
 
-            // Along edges picked on a solid: the top loop of a plate, four pins from the corner nearest them, anticlockwise.
+            // Along edges picked on a solid: the top loop of a plate, four pins from its point nearest the first, anticlockwise.
             var edged = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(4)));
-            var peg = Pin(-18, -8, 4, out var block);
+            var peg = Pin(-10, -9, 4, out var block);
             var loop = Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(edged));
             yield return ("pattern-along-edges-of-a-solid", Graph.Of(edged, block, peg, N("op.pattern-path", ("shape", Ref(peg)), ("path", loop), ("count", Plain(4)))));
 

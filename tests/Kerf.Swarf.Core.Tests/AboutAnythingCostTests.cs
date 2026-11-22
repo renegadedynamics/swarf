@@ -59,6 +59,23 @@ public sealed class AboutAnythingCostTests(ITestOutputHelper output)
             timings.Add(($"round a closed path, turned, {result}", await Time(plate, c, pin, circle, round)));
         }
 
+        // Along a spline through 200 points, 100 copies, kept and turned: the frame carried along once, every point read
+        // off the path in one pass (the review: turned took 8.2 s where kept took 1.5).
+        var points = string.Join(' ', Enumerable.Range(0, 200).Select(k => FormattableString.Invariant($"({2 * k}, {(k % 2 == 0 ? 0 : 3)})")));
+        foreach (var turn in new[] { false, true })
+        {
+            var spline = Sketch($"spline s {points}\nfix s");
+            var bead = Box(0.5, 0.5, 0.5);
+            var along = Node("op.pattern-path", ("shape", Ref(bead)), ("path", Ref(spline)), ("count", Plain(100)), ("turn", new Literal(new BooleanValue(turn))));
+            timings.Add(($"along a 200-point spline, {(turn ? "turned" : "kept")}", await Time(spline, bead, along)));
+
+            // The places alone, without the Booleans that join the copies.
+            var sketch = Assert.IsType<SketchValue>((await new Evaluator().Evaluate(Linked(spline), TestContext.Current.CancellationToken))[spline.Id]).Sketch;
+            var clock = Stopwatch.StartNew();
+            _ = Operations.AlongAPath.Pattern(sketch, new Kerf.Modeling.Box(0.5, 0.5, 0.5), 100, "whole", 0, turn);
+            timings.Add(($"  its places alone, {(turn ? "turned" : "kept")}", clock.Elapsed.TotalMilliseconds));
+        }
+
         foreach (var (what, ms) in timings)
         {
             output.WriteLine($"{what}: {F(ms)} ms");

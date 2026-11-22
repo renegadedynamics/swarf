@@ -147,9 +147,10 @@ public static partial class BuiltIn
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the copies follow, from its start: a sketch's open curves, from where its first curve was drawn from, or the " +
                                 "boundary of a sketch of one closed shape; a helix, from its foot; or edges picked on a solid, joining end to end, which " +
-                                "start at their end nearest the solid copied (a loop: at its corner nearest the solid, going anticlockwise seen from " +
-                                "above, else from +X, else +Y), whatever order they were picked in. The view's arrow on the path shows where it starts " +
-                                "and which way it goes. A sketch used here can be another node's profile too.",
+                                "start at their end nearest the solid copied, whatever order they were picked in. A closed path, a sketch's or edges, " +
+                                "starts at its point nearest the solid, so the first copy is the solid where it stands, and runs anticlockwise seen " +
+                                "from above (else from +X, else +Y). The view's arrow on the path shows where it starts and which way it goes. A " +
+                                "sketch used here can be another node's profile too.",
                 WhenMissing = "Draw the path in a sketch (lines, arcs and splines, open or closed into one loop) above the pattern, then choose it as the " +
                               "pattern's Path in the inspector; or pick edges of a solid in the view.",
             },
@@ -170,6 +171,13 @@ public static partial class BuiltIn
                 Documentation = "Turn each copy as the path turns, so a copy stays square to it (a sweep's profile turns so). Off, every copy keeps " +
                                 "the solid's own orientation, as pegs on a plate stand up whichever way the path runs. A path with a sharp corner " +
                                 "runs no one way there, so can't be turned with: round its corners.",
+            },
+            new Parameter("reverse", "Run the other way", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(false),
+                Tucked = true,
+                Documentation = "Run the copies the other way along the path: round a closed one clockwise, seen from above; along an open one from " +
+                                "its other end.",
             },
             .. Combining("pattern"),
         ],
@@ -192,10 +200,11 @@ public static partial class BuiltIn
             };
             var shape = i.Part("shape");
             IReadOnlyList<Location> places;
+            AlongAPath.Run run;
             try
             {
-                (_, places) = AlongAPath.Pattern(given, shape, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
-                    ((BooleanValue)i["turn"]).Boolean);
+                (run, places) = AlongAPath.Pattern(given, shape, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
+                    ((BooleanValue)i["turn"]).Boolean, ((BooleanValue)i["reverse"]).Boolean);
             }
             catch (AlongAPath.Refused refused)
             {
@@ -203,20 +212,38 @@ public static partial class BuiltIn
             }
 
             var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();
-            return Patterned(i, shape, places, copies,
+            var made = Patterned(i, shape, places, copies,
                 "Give a path that goes somewhere: the copies are moved by how far along it they are, so a path of no length leaves them where the solid is.",
                 "Check the Path, Count and Spacing against the target: the copies run from the solid itself, moved as far as the path goes, and each " +
                 "must meet the target to do anything to it.", overlaps: true);
+            // A start that is a near tie may jump round the path as the solid moves: said, never left to surprise.
+            return made is PartValue && run.Doubt is { } doubt
+                ? made with
+                {
+                    Warnings =
+                    [
+                        .. made.Warnings,
+                        new Notice(PathStartUnclear, doubt)
+                        {
+                            Try = "Move the solid nearer the place on the path where the copies should start, so that place is its nearest; along an " +
+                                  "open path, Run the other way (under More options) chooses the other end.",
+                        },
+                    ],
+                }
+                : made;
         },
         Export = e =>
         {
             var spread = (e.Literal("spacing-is") as ChoiceValue)?.Choice ?? "whole";
             var count = spread == "fit" ? "0" : $"(int){e["count"]}";
             var spacing = spread == "whole" ? "0.0" : e["spacing"];
-            var places = $"AlongAPath.Pattern({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}).Places";
+            var places = $"AlongAPath.Pattern({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}, {e["reverse"]}).Places";
             return Combined(e, $"{e["shape"]}.Add({places}.Select(l => (Shape)(l * {e["shape"]}).Shape)).Value");
         },
     };
+
+    /// <summary>The warning of a path whose start is a near tie, so may jump round it as the solid moves.</summary>
+    public const string PathStartUnclear = "swarf.path-start-unclear";
 
     /// <summary>The warning of copies along a path that cross each other.</summary>
     public const string CopiesOverlap = "swarf.copies-overlap";
