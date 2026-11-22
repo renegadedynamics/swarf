@@ -20,16 +20,6 @@ public static class FeatureDepth
             "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
 
     // <exported>
-    /// <summary>What a node refuses, thrown: its code, what is wrong and what to try, as the node says them.</summary>
-    public sealed class Refused(string code, string said, string tryThis) : System.Exception(code + ": " + said)
-    {
-        public string Code { get; } = code;
-
-        public string Said { get; } = said;
-
-        public string Try { get; } = tryThis;
-    }
-
     /// <summary>A refusal where a value is wanted.</summary>
     public static T Refuse<T>(string code, string said, string tryThis) => throw new Refused(code, said, tryThis);
 

@@ -132,8 +132,24 @@ public static class CSharpExport
             code.Append(Planes.ExportedCode);
         }
 
+        // Swarf's refusals and warnings (C9), wherever the code can refuse or warn: one type of refusal, with the app's code
+        // and words, and the warnings kept for the caller to read, as the header says.
+        var all = code.ToString();
+        if (all.Contains("Refused(", StringComparison.Ordinal) || all.Contains("Warnings.", StringComparison.Ordinal))
+        {
+            code.Append(Environment.NewLine).Append(ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4).Replace("\n", Environment.NewLine, StringComparison.Ordinal)).AppendLine();
+        }
+
         code.AppendLine("}");
-        return code.ToString();
+        var text = code.ToString();
+        // Where the code keeps warnings, each Build keeps its own: it begins afresh.
+        if (!text.Contains("Warnings.Add(", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var open = text.IndexOf("    {" + Environment.NewLine, text.IndexOf(" Build(", StringComparison.Ordinal), StringComparison.Ordinal) + 5 + Environment.NewLine.Length;
+        return text.Insert(open, "        Warnings.Begin();" + Environment.NewLine);
     }
 
     // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
@@ -142,7 +158,7 @@ public static class CSharpExport
 
             /// <summary>A group's place from a number: from 0, or from the end when negative (-1 is the last).</summary>
             private static Index GroupPlace(double place) =>
-                place != Math.Floor(place) ? throw new ArgumentException($"A group's place is a whole number, not {place}.")
+                place != Math.Floor(place) ? throw new Refused("swarf.bad-selector", $"A group's place is a whole number, not {place}.")
                 : place < 0 ? ^(int)(-place) : (int)place;
 
         """;
@@ -1015,7 +1031,7 @@ public static class CSharpExport
                     if (node.Block(Operations.Flow.Default) is null)
                     {
                         body.Append(inner).AppendLine("default:");
-                        body.Append(inner).AppendLine("    throw new InvalidOperationException(\"No case matches, and there is no default.\");");
+                        body.Append(inner).AppendLine("    throw new Refused(\"swarf.no-case\", \"No case matches, and there is no default.\");");
                     }
 
                     body.Append(indent).AppendLine("}");
@@ -1063,7 +1079,7 @@ public static class CSharpExport
                     }
 
                     shape = Unify(seedShape, r.Shape, where);
-                    var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new InvalidOperationException(\"The loop reached its limit of passes.\");\n{inner}}}\n";
+                    var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new Refused(\"swarf.loop-limit\", \"The loop reached its limit of passes.\");\n{inner}}}\n";
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{");
                     if (operation.Id == Operations.Flow.While)
@@ -1221,7 +1237,7 @@ public static class CSharpExport
                 makes = made;
             }
 
-            arms.Add($"_ => throw new ArgumentException($\"{driven.DisplayName} must be {string.Join(", ", cases)}; it is {{{choice.Expression}}}.\")");
+            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", $\"{driven.DisplayName} must be {string.Join(", ", cases)}; it is {{{choice.Expression}}}.\")");
             return $"({choice.Expression} switch {{ {string.Join(", ", arms)} }})";
         }
 

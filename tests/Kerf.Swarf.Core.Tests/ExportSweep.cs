@@ -126,8 +126,9 @@ internal static partial class ExportSweep
         return built;
     }
 
-    /// <summary>The code an exception from exported code carries: a refusal's own (<c>Code</c>), Kerf's first error's, or
-    /// one written in its words in brackets; null where it has none, which never matches the graph's.</summary>
+    /// <summary>The code an exception from exported code carries: Swarf's refusal's own (<c>Refused.Code</c>), or Kerf's
+    /// first error's (a <see cref="ModelingException"/>'s, or a failed result's value asked for, whose words Kerf documents
+    /// to begin with that code); null where it has none, which never matches the graph's.</summary>
     public static string? CodeOf(Exception e)
     {
         if (e.GetType().GetProperty("Code", BindingFlags.Public | BindingFlags.Instance)?.GetValue(e) is string code)
@@ -140,16 +141,28 @@ internal static partial class ExportSweep
             return kerf.Diagnostics.FirstOrDefault(d => d.IsError)?.Code.Value ?? kerf.Error.Code.Value;
         }
 
-        return CodeInWords().Match(e.Message) is { Success: true } m ? m.Groups[1].Value : null;
+        return e is InvalidOperationException && KerfFailure().Match(e.Message) is { Success: true } m ? m.Groups[1].Value : null;
     }
 
-    [GeneratedRegex(@"\(((?:swarf|kerf|sketching|modeling)\.[a-z0-9.-]+)\)")]
-    private static partial Regex CodeInWords();
+    // Kerf's Result.Value of a failure: "the message gives the first error's code and message" (Kerf 0.9.0's own words).
+    [GeneratedRegex(@"^The result is a failure, with no value: ([a-z0-9-]+(?:\.[a-z0-9-]+)+):")]
+    private static partial Regex KerfFailure();
+
+    /// <summary>The warnings the exported code throws where Swarf warns, by C9's decided rule for a sketch's model edges:
+    /// following that changed a side or turned a part over, and a line edge's ends that can't be told or turned far.</summary>
+    public static readonly IReadOnlySet<string> ThrownWarnings = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "swarf.sketch-side-changed", "swarf.sketch-follow-flipped", "swarf.model-edge-ends-unclear", "swarf.model-edge-turned-far",
+    };
+
+    /// <summary>Every warning's code on any node's result.</summary>
+    public static IReadOnlySet<string> Warned(IReadOnlyDictionary<NodeId, Value> results) =>
+        results.Values.Select(OffValue.Shown).OfType<Value>().SelectMany(v => v.Warnings).Select(w => w.Code).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether what the code gave is the graph's result: a solid by its volume, solids, faces and box; a sketch by
     /// its area and box; a curve by its length and ends; a selection by how many and how much; a list or a group item by
     /// item; a plane by its origin and axes; a failure by its code. Why not, where it isn't.</summary>
-    public static bool Same(Value? expected, object? built, out string why)
+    public static bool Same(Value? expected, object? built, out string why, IReadOnlySet<string>? warned = null)
     {
         if (built is InvalidProgramException notBuilt)
         {
@@ -170,6 +183,13 @@ internal static partial class ExportSweep
         {
             why = $"the graph gives nothing, the code {Describe(built)}";
             return built is null;
+        }
+
+        // Where Swarf warns and C9 has the code throw that warning (following a sketch's model edges), by its code.
+        if (built is Exception thrownWarning && CodeOf(thrownWarning) is { } warning && ThrownWarnings.Contains(warning) && warned?.Contains(warning) == true)
+        {
+            why = "";
+            return true;
         }
 
         if (built is Exception ex)

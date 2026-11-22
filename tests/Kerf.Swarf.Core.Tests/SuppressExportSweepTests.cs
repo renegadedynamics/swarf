@@ -21,7 +21,7 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
 
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
-    private sealed record Case(string File, string Off, string Code, Value? Expected);
+    private sealed record Case(string File, string Off, string Code, Value? Expected, IReadOnlySet<string> Warned);
 
     /// <summary>Known faults of a step off, by file and step, each with its date; one mended fails the test (with the
     /// switch, where every file is swept) until it is taken off.</summary>
@@ -29,8 +29,6 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
     {
         ["forms/intersect-a-list-of-tools.swarf, part.cylinder off"] = "22 November 2026: an empty intersection gives a part",
         ["forms/intersect-a-list-of-tools.swarf, op.move off"] = "22 November 2026: an empty intersection gives an empty part",
-        ["problems/hole-cuts-behind-its-start.swarf, part.box off"] = "22 November 2026: the hole's refusal thrown with no code",
-        ["problems/hole-cuts-behind-its-start.swarf, op.cut off"] = "22 November 2026: the hole's refusal thrown with no code",
         // Reached once the file's export with nothing off refused with the graph's code, and so was swept.
         ["problems/made-by-a-step-before.swarf, op.fillet off"] =
             "22 November 2026: the export refuses a made-by step whose selector is of a step off, which the graph follows through it",
@@ -60,7 +58,7 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
                 var expected = ExportSweep.Expected(off, results);
                 try
                 {
-                    cases.Add(new Case(file, label, CSharpExport.Export(off), expected));
+                    cases.Add(new Case(file, label, CSharpExport.Export(off), expected, ExportSweep.Warned(results)));
                 }
                 catch (ExportException e)
                 {
@@ -79,7 +77,7 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
         var built = ExportSweep.Build([.. cases.Select(c => c.Code)]);
         for (var i = 0; i < cases.Count; i++)
         {
-            if (!ExportSweep.Same(cases[i].Expected, built[i], out var why))
+            if (!ExportSweep.Same(cases[i].Expected, built[i], out var why, cases[i].Warned))
             {
                 failures.Add(($"{cases[i].File}, {cases[i].Off}", why));
             }

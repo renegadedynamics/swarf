@@ -38,40 +38,13 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         ["problems/hole-kind-not-a-choice.swarf"] = "22 November 2026: doesn't compile",
         ["problems/hole-kind-not-an-option.swarf"] = "22 November 2026: doesn't compile",
 
-        // Found by this sweep, 22 November 2026: Kerf's failure is thrown in Kerf's words, its code read from them by nothing.
-        ["problems/chamfer-too-large.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/failure-in-a-function.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/failure-in-a-loop.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/fillet-and-what-waits.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/shell-too-thick.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/sketch-in-conflict.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-        ["problems/three-fillets-at-a-corner.swarf"] = "22 November 2026: Kerf's failure thrown with no code",
-
-        // Found by this sweep, 22 November 2026: Swarf's own code written into the program throws the app's refusal with no code.
-        ["problems/copy-held-to-its-own-source.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/offset-collapses.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/offset-of-an-ellipse.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/pattern-copy-gone.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/pattern-count-not-whole.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/pattern-on-itself.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/pattern-turned-about-its-own-centre.swarf"] = "22 November 2026: the sketch's refusal thrown with no code",
-        ["problems/made-by-a-shell.swarf"] = "22 November 2026: the selector's refusal thrown with no code",
-        ["problems/made-by-nothing.swarf"] = "22 November 2026: the selector's refusal thrown with no code",
-        ["problems/near-a-tie.swarf"] = "22 November 2026: the selector's refusal thrown with no code",
-        ["problems/model-edge-gone.swarf"] = "22 November 2026: the model edge's refusal thrown with no code",
-        ["problems/model-edge-to-four-edges.swarf"] = "22 November 2026: the model edge's refusal thrown with no code",
-
         // Found by this sweep, 22 November 2026: the app's own check isn't in the code, which throws Kerf's or .NET's words, or
         // builds what the graph refuses.
         ["problems/draft-a-sphere.swarf"] = "22 November 2026: the app's check of a draft isn't in the code",
         ["problems/ellipse-without-an-axis.swarf"] = "22 November 2026: the app's check of a drawing isn't in the code",
         ["problems/selector-by-radius.swarf"] = "22 November 2026: the app's check of a selector isn't in the code",
         ["problems/tool-of-the-other-kind.swarf"] = "22 November 2026: the app's check of a Boolean's kinds isn't in the code",
-        ["problems/model-edge-edge-on.swarf"] = "22 November 2026: the app's check of a model edge seen edge on isn't in the code",
-        ["problems/model-edge-end-on.swarf"] = "22 November 2026: the app's check of a model edge seen end on isn't in the code",
-        ["problems/model-edge-ellipse.swarf"] = "22 November 2026: the app's check of a model edge seen as an ellipse isn't in the code, which builds a sketch",
         ["problems/model-edge-gone-held-to-nothing.swarf"] = "22 November 2026: the code throws where the graph gives the sketch",
-        ["problems/model-edge-side-lost.swarf"] = "22 November 2026: the code throws the graph's warning with no code to match",
     };
 
     private enum Outcome
@@ -116,7 +89,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     [Fact]
     public async Task No_exported_program_holds_test_plumbing()
     {
-        string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "ThreadStatic", "withoutTheEndRule"];
+        string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "withoutTheEndRule"];
         var root = ExportSweep.Root();
         var found = new List<string>();
         var read = 0;
@@ -150,14 +123,15 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     {
         var root = ExportSweep.Root();
         var rows = new List<Row>();
-        var programs = new List<(string File, string Code, Value? Expected)>();
+        var programs = new List<(string File, string Code, Value? Expected, IReadOnlySet<string> Warned)>();
         foreach (var file in ExportSweep.KeptFiles(root))
         {
             var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
-            var expected = ExportSweep.Expected(graph, await new Evaluator().Evaluate(graph, Token));
+            var results = await new Evaluator().Evaluate(graph, Token);
+            var expected = ExportSweep.Expected(graph, results);
             try
             {
-                programs.Add((file, CSharpExport.Export(graph), expected));
+                programs.Add((file, CSharpExport.Export(graph), expected, ExportSweep.Warned(results)));
             }
             catch (ExportException e)
             {
@@ -174,7 +148,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         var built = ExportSweep.Build([.. programs.Select(p => p.Code)]);
         for (var i = 0; i < programs.Count; i++)
         {
-            rows.Add(ExportSweep.Same(programs[i].Expected, built[i], out var why)
+            rows.Add(ExportSweep.Same(programs[i].Expected, built[i], out var why, programs[i].Warned)
                 ? new Row(programs[i].File, Outcome.Agrees, "")
                 : new Row(programs[i].File, Outcome.Fault, why));
         }

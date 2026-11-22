@@ -324,7 +324,13 @@ public static class SketchDerived
     {
         if (solving.Refused is { } refused)
         {
-            throw new System.InvalidOperationException(refused.Words + ".");
+            throw new Refused(refused.Code, refused.Words + ".");
+        }
+
+        // What the app says beside the sketch (a pattern of one), kept for the code's caller as the app shows it.
+        foreach (var said in solving.Said)
+        {
+            Warnings.Add(said.Code, said.Words + ".");
         }
 
         return solving.Result.Value;

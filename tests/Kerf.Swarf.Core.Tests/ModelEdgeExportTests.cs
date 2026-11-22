@@ -165,8 +165,8 @@ public sealed class ModelEdgeExportTests
 
         Assert.IsType<Kerf.Modeling.Sketch>(Run(code, new Dictionary<string, double>()));
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
-        Assert.IsType<InvalidOperationException>(thrown.InnerException);
-        Assert.Contains("hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges (swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Equal("Refused", thrown.InnerException!.GetType().Name); // Swarf's one refusal, written into the code
+        Assert.Contains("swarf.sketch-side-changed: hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
     // The app's sketch and the exported one at these values, each one face, whose centres are the same to the last digit.
@@ -205,8 +205,8 @@ public sealed class ModelEdgeExportTests
         Assert.Equal(ConstrainedSketches.NotFollowed, error.Code);
         Assert.IsType<Kerf.Modeling.Sketch>(Run(code, new Dictionary<string, double>()));
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
-        Assert.IsType<InvalidOperationException>(thrown.InnerException);
-        Assert.Contains("The sketch couldn't follow its model edges to where they now are: it had no answer as soon as left and front began to move (swarf.sketch-not-followed).",
+        Assert.Equal("Refused", thrown.InnerException!.GetType().Name); // Swarf's one refusal, written into the code
+        Assert.Contains("swarf.sketch-not-followed: The sketch couldn't follow its model edges to where they now are: it had no answer as soon as left and front began to move.",
             thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
@@ -236,7 +236,7 @@ public sealed class ModelEdgeExportTests
         Assert.Contains((await Results(At(graph, small)))[graph.Nodes[^1].Id].Warnings, w => w.Code == ConstrainedSketches.SideChanged);
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, small));
         Assert.Contains("ti is now round rim, where it was drawn inside it", thrown.InnerException!.Message, StringComparison.Ordinal);
-        Assert.Contains("(swarf.sketch-side-changed)", thrown.InnerException!.Message, StringComparison.Ordinal);
+        Assert.Contains("swarf.sketch-side-changed", thrown.InnerException!.Message, StringComparison.Ordinal);
     }
 
     // ----- The fifth review's cases, compiled and run: the exported code is the app's to the last digit
@@ -329,8 +329,8 @@ public sealed class ModelEdgeExportTests
         var warned = Assert.Single((await Results(At(graph, values)))[graph.Nodes[^1].Id].Warnings);
         Assert.Equal(ConstrainedSketches.FollowFlipped, warned.Code);
         var thrown = Assert.Throws<TargetInvocationException>(() => Run(code, values));
-        Assert.IsType<InvalidOperationException>(thrown.InnerException);
-        Assert.Equal("rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length went through " +
-                     "nothing as the sketch followed its model edges (swarf.sketch-follow-flipped).", thrown.InnerException!.Message);
+        Assert.Equal("Refused", thrown.InnerException!.GetType().Name); // Swarf's one refusal, written into the code
+        Assert.Equal("swarf.sketch-follow-flipped: rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): " +
+                     "its length went through nothing as the sketch followed its model edges.", thrown.InnerException!.Message);
     }
 }

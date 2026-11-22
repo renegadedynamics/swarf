@@ -134,7 +134,7 @@ public static partial class BuiltIn
             var tapered = FeatureDepth.Tapered(faces, distance, symmetric, taper, out var doubt);
             return Unchecked(Combined(i, "extrusion", tapered), doubt);
         }
-        catch (FeatureDepth.Refused refused)
+        catch (Refused refused)
         {
             return Refusal(refused);
         }
@@ -150,8 +150,8 @@ public static partial class BuiltIn
         Warnings = [.. result.Warnings, new Notice(TaperUnchecked, doubt) { Try = "Check the solid in the view; a smaller taper or a shorter extrusion may be checked." }],
     };
 
-    /// <summary>A rule of feature depth's that refused, as the node's error (FeatureDepth.Refused): its code, words and what to try.</summary>
-    private static ErrorValue Refusal(FeatureDepth.Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
+    /// <summary>A rule of feature depth's that refused, as the node's error (Refused): its code, words and what to try.</summary>
+    private static ErrorValue Refusal(Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
 
     // The faces to extrude: a sketch's, or faces picked on a solid.
     private static IReadOnlyList<Face> ProfileOf(Inputs i) => i["profile"] switch
