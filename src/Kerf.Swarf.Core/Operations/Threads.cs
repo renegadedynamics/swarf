@@ -24,7 +24,7 @@ namespace Kerf.Swarf.Core.Operations;
 /// <para>
 /// <b>Checked independently</b> (wrong must be loud: Kerf has twice given valid solids of the wrong volume): the screw's
 /// volume against Pappus's for a helicoid, the profile's first moment about the axis times 2π a turn; and on the result,
-/// the three diameters and the hand, by points the form puts on its surface (<see cref="Probe"/>).
+/// the three diameters and the hand, by points the form puts on its surface (<see cref="SurfaceTolerance"/>).
 /// </para>
 /// </summary>
 public static class Threads
@@ -42,7 +42,7 @@ public static class Threads
 
     /// <summary>How far from the result's surface a point the form puts on it may be, in millimetres: so each diameter is
     /// checked to a hundredth of a millimetre.</summary>
-    public const double Probe = 0.005;
+    public const double SurfaceTolerance = 0.005;
 
     /// <summary>How near the thread's root a plain bore below a blind thread comes, in millimetres on the radius: never on
     /// the root's own surface, where two faces would lie one on the other.</summary>
@@ -321,7 +321,7 @@ public static class Threads
     /// The thread's three diameters and its hand, measured on the cut part (wrong must be loud): at four angles, at a
     /// height in the middle of the thread, the points where the form puts its surface (the middle of the flat at the
     /// major diameter, the middle of the flat at the minor, and both flanks where they cross the pitch diameter) must lie
-    /// on the result's surface, to within <see cref="Probe"/>. Measured by distance from the surface, not by asking
+    /// on the result's surface, to within <see cref="SurfaceTolerance"/>. Measured by distance from the surface, not by asking
     /// whether a point is inside: Kerf 0.9.0 says points a hundredth of a millimetre into a cut thread's groove are in
     /// the solid (docs/kerf-requests.md, the point classifier). Where the part had no material to begin with beside a
     /// point, it isn't judged (a thin wall is the wall's warning, not this). Refused, saying which, where any is off.
@@ -364,7 +364,7 @@ public static class Threads
                     continue;
                 }
 
-                if (surface.DistanceTo(At(frame, r, angle, z)) > Probe && !wrong.Contains(what))
+                if (surface.DistanceTo(At(frame, r, angle, z)) > SurfaceTolerance && !wrong.Contains(what))
                 {
                     wrong.Add(what);
                 }
@@ -376,7 +376,7 @@ public static class Threads
             var which = inside ? $"The thread of hole {hole}" : "The thread";
             throw new Refused("swarf.thread-wrong",
                 $"{which} came out the wrong shape: measured on the result, its {string.Join(" and ", wrong)} diameter" +
-                $"{(wrong.Count == 1 ? " isn't" : "s aren't")} where the form puts {(wrong.Count == 1 ? "it" : "them")}, to within {F(Probe)} mm.",
+                $"{(wrong.Count == 1 ? " isn't" : "s aren't")} where the form puts {(wrong.Count == 1 ? "it" : "them")}, to within {F(SurfaceTolerance)} mm.",
                 "Try another Allowance or length; if it persists, the thread can't be made here.");
         }
     }
