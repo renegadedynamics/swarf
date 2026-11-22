@@ -121,13 +121,63 @@ public sealed class PrintGeometryTests
     }
 
     [Fact]
+    public void A_small_hole_tilted_is_left_out_and_a_cove_and_a_groove_are_judged_as_any_face()
+    {
+        // A Ø5 bore at 10° to the bed: a whole round, so left out at any tilt.
+        var tilt = 10 * Math.PI / 180;
+        var tilted = Box(20, 20, 20) - Solid.MakeCylinder(2.5, 30, new Kerf.Modeling.Plane(new Point3D(-3, 10, 10 - 3 * Math.Tan(tilt)), new Vector3D(0, 1, 0),
+                                                                                              new Vector3D(Math.Cos(tilt), 0, Math.Sin(tilt))));
+        var found = Check(tilted, walls: false);
+        Assert.Equal(1, found.SmallHoles);
+        Assert.Empty(found.Regions);
+
+        // A half-round groove r 1.5 along a wall: no whole bore, so its upper half is an overhang.
+        var groove = Box(20, 20, 10) - Solid.MakeCylinder(1.5, 20, new Kerf.Modeling.Plane(new Point3D(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
+        var grooved = Check(groove, walls: false);
+        Assert.Equal(0, grooved.SmallHoles);
+        Assert.Single(Of(grooved, PrintRegionKind.Overhang));
+
+        // A concave cove r 2 in the corner under a ledge: judged by its slope, one overhang with the ledge's underside.
+        var ledge = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) + (Box(2, 20, 2, 20, 0, 6) - Solid.MakeCylinder(2, 20, new Kerf.Modeling.Plane(new Point3D(22, 0, 6), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0))));
+        var coved = Check(ledge, walls: false);
+        Assert.Equal(0, coved.SmallHoles);
+        var under = Assert.Single(Of(coved, PrintRegionKind.Overhang));
+        Assert.True(under.Area > 160); // the ledge's free underside, 8 × 20, and the cove's steep part with it
+    }
+
+    [Fact]
+    public void Plates_under_the_limit_are_one_wall_each_and_those_at_it_are_none()
+    {
+        Assert.Single(Of(Check(Box(30, 30, 0.77)), PrintRegionKind.ThinWall));
+        Assert.Empty(Of(Check(Box(30, 30, 0.79)), PrintRegionKind.ThinWall));
+    }
+
+    [Fact]
+    public void A_web_between_two_holes_is_one_thin_wall()
+    {
+        // Two Ø4 holes 4.5 apart, centre to centre: a web of 0.5 between them.
+        var web = Box(30, 20, 10) - Solid.MakeCylinder(2, 10, new Kerf.Modeling.Plane(new Point3D(12.75, 10, 0))) - Solid.MakeCylinder(2, 10, new Kerf.Modeling.Plane(new Point3D(17.25, 10, 0)));
+        var wall = Assert.Single(Of(Check(web), PrintRegionKind.ThinWall));
+        Assert.InRange(wall.Figure, 0.49, 0.52);
+    }
+
+    [Fact]
+    public void A_cone_has_a_sharp_tip_not_thin_walls_and_its_rim_on_the_bed_says_nothing()
+    {
+        var found = Check(Solid.MakeCone(10, 0, 20));
+        Assert.Empty(Of(found, PrintRegionKind.ThinWall));
+        var tip = Assert.Single(Of(found, PrintRegionKind.SharpEdge));
+        Assert.True(tip.Box.Min.Z > 15); // near the tip, at the top: the rim, on the bed, isn't said
+    }
+
+    [Fact]
     public void A_plate_thinner_than_the_limit_is_thin_all_over_and_reads_its_thickness()
     {
         var found = Check(Box(30, 30, 0.5));
         var plate = Assert.Single(Of(found, PrintRegionKind.ThinWall));
         Assert.InRange(plate.Figure, 0.499, 0.502);
-        // Both its sides read 0.5: its rim reads across the plate, 30 mm.
-        Assert.InRange(plate.Area, 1800 * 0.98, 1800 * 1.02);
+        // Both its sides read 0.5, joined as one wall, its area one side's: 30 × 30. Its rim reads across the plate, 30 mm.
+        Assert.InRange(plate.Area, 900 * 0.98, 900 * 1.02);
         Assert.Equal(0, found.Samples.Unread);
     }
 

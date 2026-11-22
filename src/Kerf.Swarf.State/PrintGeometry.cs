@@ -77,6 +77,10 @@ public enum PrintRegionKind
 
     /// <summary>Where the part is thinner than the wall limit.</summary>
     ThinWall,
+
+    /// <summary>An edge sharper than a nozzle line lays (a knife edge, a cone's rim, a tip), away from the bed: it prints
+    /// blunt. Said once, quietly, never as a wall of no thickness.</summary>
+    SharpEdge,
 }
 
 /// <summary>One shape to check, and which of its bodies (by number in its <see cref="BodyMap"/>): those shown.</summary>
@@ -264,10 +268,10 @@ public static class PrintGeometry
                     continue;
                 }
 
-                // A round hole lying flat, small enough to print as it is.
-                if (f.GeomType == GeomType.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
-                    f.AxisOfRotation is { } axis &&
-                    Math.Abs(Vector3.Dot(new Vector3((float)axis.Direction.X, (float)axis.Direction.Y, (float)axis.Direction.Z), d)) < Math.Sin(Math.PI / 180))
+                // A small round hole, at any tilt: a whole bore (a cylinder face all the way round, so it has a seam, and
+                // hollow), up to the stated diameter. Its overhang is only its own roof, which prints as a slight droop. A
+                // cove or a groove (part of a round) is no hole, and is judged as any face is.
+                if (f.GeomType == GeomType.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 && f.Seams.Count > 0)
                 {
                     if (mesh.MaxSlope(range, d) >= limit)
                     {
@@ -302,7 +306,7 @@ public static class PrintGeometry
         var footprint = (min + max) / 2;
         var bedCentre = right * footprint.X + back * footprint.Y - d * min.Z;
         var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, Size = max - min, BedCentre = bedCentre };
-        return walls ? Walls(meshes, limits, found, progress, cancellationToken) : found;
+        return walls ? Walls(meshes, limits, found, bed, d, progress, cancellationToken) : found;
     }
 
     /// <summary>The bed's own X and Y for a way down (<see cref="PrintTurn.BedAxes"/>).</summary>
@@ -316,7 +320,7 @@ public static class PrintGeometry
 
     // Thin walls: rays inwards from points on every triangle of each closed body, grouped into regions.
     private static PrintFound Walls(List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)> meshes, PrintLimits limits, PrintFound found,
-                                    IProgress<double>? progress, CancellationToken cancellationToken)
+                                    float bed, Vector3 d, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         var wall = limits.WallLimit;
         var (area, triangleCount) = (0.0, 0);
@@ -342,7 +346,8 @@ public static class PrintGeometry
         }
 
         var h = (float)spacing;
-        var thin = new List<(Vector3 At, float Thickness, int Item, int Face, float Area, int Body)>();
+        var thin = new List<(Vector3 At, Vector3 Exit, float Thickness, int Item, int Face, float Area, int Body)>();
+        var sharp = new List<(Vector3 At, int Item, int Face, int Body)>();
         var (measured, unread, reported) = (0, 0, 0);
         var notClosed = new List<(int, int)>();
         var total = Math.Max(1, (int)(area / (spacing * spacing)) + triangleCount);
@@ -407,7 +412,17 @@ public static class PrintGeometry
 
                         if (thickness < wall - PrintLimits.WallTolerance)
                         {
-                            thin.Add((at, thickness, item, mesh.FaceOf[t], share, body));
+                            // A wall has two sides facing away from each other (within 30° of opposite): a ray that leaves
+                            // through a side meeting its own at a sharp edge (a knife edge, a cone's rim, a tip) has found
+                            // an edge, not a wall, and a sharp edge resting on the bed isn't worth a word.
+                            if (Vector3.Dot(normal, exit / length) <= -0.866f)
+                            {
+                                thin.Add((at, at + direction * distance, thickness, item, mesh.FaceOf[t], share, body));
+                            }
+                            else if (bed - Vector3.Dot(at, d) > wall)
+                            {
+                                sharp.Add((at, item, mesh.FaceOf[t], body));
+                            }
                         }
                     }
 
@@ -420,16 +435,50 @@ public static class PrintGeometry
             }
         }
 
-        // Points measured thin that are near each other are one thin place: within one and a half spacings.
+        // One thin place is one finding: points measured thin within one and a half spacings of each other, and each
+        // point with where its ray left, so the wall's two sides (and a web between two holes) are one region. Its area is
+        // one side's: half the surface measured thin, which counts both.
         var regions = new List<PrintRegion>(found.Regions);
-        foreach (var group in Clusters([.. thin.Select(p => p.At)], [.. thin.Select(p => p.Item)], 1.5f * h))
+        var linked = new List<Vector3>(thin.Count * 2);
+        var linkedItems = new List<int>(thin.Count * 2);
+        foreach (var p in thin)
         {
-            var members = group.Select(i => thin[i]).ToList();
-            var regionArea = members.Sum(m => (double)m.Area);
+            linked.Add(p.At);
+            linkedItems.Add(p.Item);
+        }
+
+        foreach (var p in thin)
+        {
+            linked.Add(p.Exit);
+            linkedItems.Add(p.Item);
+        }
+
+        foreach (var group in Clusters(linked, linkedItems, 1.5f * h, pairs: thin.Count))
+        {
+            var members = group.Where(i => i < thin.Count).Select(i => thin[i]).ToList();
+            if (members.Count == 0)
+            {
+                continue;
+            }
+
+            var regionArea = members.Sum(m => (double)m.Area) / 2;
             var box = members.Aggregate(Bounds.Empty, (bx, m) => bx.Including(m.At));
             var centre = members.Aggregate(Vector3.Zero, (c, m) => c + m.At) / members.Count;
             var points = members.GroupBy(m => m.Face).ToDictionary(g => g.Key, g => (IReadOnlyList<Vector3>)[.. g.Select(m => m.At)]);
             regions.Add(new PrintRegion(PrintRegionKind.ThinWall, members[0].Body, [.. points.Keys.Order()], regionArea, members.Min(m => m.Thickness), centre, box)
+            {
+                Item = members[0].Item, Points = points,
+            });
+        }
+
+        // Sharp edges, each a region of its own kind, said once together and quietly.
+        foreach (var group in Clusters([.. sharp.Select(p => p.At)], [.. sharp.Select(p => p.Item)], 1.5f * h))
+        {
+            var members = group.Select(i => sharp[i]).ToList();
+            var box = members.Aggregate(Bounds.Empty, (bx, m) => bx.Including(m.At));
+            var points = members.GroupBy(m => m.Face).ToDictionary(g => g.Key, g => (IReadOnlyList<Vector3>)[.. g.Select(m => m.At)]);
+            regions.Add(new PrintRegion(PrintRegionKind.SharpEdge, members[0].Body, [.. points.Keys.Order()], 0, 0,
+                                        members.Aggregate(Vector3.Zero, (c, m) => c + m.At) / members.Count, box)
             {
                 Item = members[0].Item, Points = points,
             });
@@ -463,7 +512,8 @@ public static class PrintGeometry
 
     // Groups of points, each point within reach of another in its group: a grid of cells the reach across, and a union of
     // each point with those in its own and the neighbouring cells.
-    private static List<List<int>> Clusters(List<Vector3> points, List<int> items, float reach)
+    // With pairs: the first pairs points each joined to the one pairs after it (a point and where its ray left).
+    private static List<List<int>> Clusters(List<Vector3> points, List<int> items, float reach, int pairs = 0)
     {
         var parent = Enumerable.Range(0, points.Count).ToArray();
         int Root(int i)
@@ -486,6 +536,11 @@ public static class PrintGeometry
         }
 
         var reach2 = reach * reach;
+        for (var i = 0; i < pairs; i++)
+        {
+            parent[Root(i + pairs)] = Root(i);
+        }
+
         for (var i = 0; i < points.Count; i++)
         {
             var (cx, cy, cz) = Cell(points[i]);
@@ -930,13 +985,26 @@ internal sealed class CheckMesh
 
     /// <summary>
     /// Points on a triangle to measure from, each with the surface's normal there (its corners' normals, weighted by where
-    /// it is): a grid of spacing <paramref name="h"/> in the triangle's plane, and its centroid where the grid misses it.
+    /// it is). Along its longest side, a column every <paramref name="h"/>; in each column, a point every
+    /// <paramref name="h"/> across the triangle, and its middle where the column is narrower than that. So no point of the
+    /// triangle is further than about h from a point measured, however long and thin the triangle (a cylinder's or a
+    /// cone's are slivers the face's whole length), and it costs its area over h² and its length over h.
     /// </summary>
     public List<(Vector3 At, Vector3 Normal)> Samples(int t, float h)
     {
         var (a, b, c) = Corners(t);
         var (na, nb, nc) = (CornerNormal(t, 0), CornerNormal(t, 1), CornerNormal(t, 2));
         var points = new List<(Vector3, Vector3)>();
+        // The longest side first, from a to b, so every column crosses the triangle from it to c's side.
+        if (Vector3.DistanceSquared(b, c) > Vector3.DistanceSquared(a, b) && Vector3.DistanceSquared(b, c) >= Vector3.DistanceSquared(c, a))
+        {
+            (a, b, c, na, nb, nc) = (b, c, a, nb, nc, na);
+        }
+        else if (Vector3.DistanceSquared(c, a) > Vector3.DistanceSquared(a, b))
+        {
+            (a, b, c, na, nb, nc) = (c, a, b, nc, na, nb);
+        }
+
         var ab = b - a;
         var length = ab.Length();
         var plane = Vector3.Cross(ab, c - a);
@@ -947,24 +1015,28 @@ internal sealed class CheckMesh
 
         var u = ab / length;
         var w = Vector3.Normalize(Vector3.Cross(Vector3.Normalize(plane), u));
-        var (bx, cx, cy) = (length, Vector3.Dot(c - a, u), Vector3.Dot(c - a, w));
-        var (minX, maxX) = (MathF.Min(0, cx), MathF.Max(bx, cx));
-        var (minY, maxY) = (MathF.Min(0, cy), MathF.Max(0, cy));
-        var det = bx * cy;
-        for (var y = minY + h / 2; y < maxY; y += h)
+        var (cx, cy) = (Vector3.Dot(c - a, u), Vector3.Dot(c - a, w)); // 0 ≤ cx ≤ length, cy > 0: c's foot is on ab
+        void Add(float x, float y)
         {
-            for (var x = minX + h / 2; x < maxX; x += h)
-            {
-                // Barycentric in the plane: p = a + β·(b − a) + γ·(c − a).
-                var gamma = y / cy;
-                var beta = (x - gamma * cx) / bx;
-                if (det == 0 || beta < 0 || gamma < 0 || beta + gamma > 1)
-                {
-                    continue;
-                }
+            var gamma = y / cy;
+            var beta = (x - gamma * cx) / length;
+            var alpha = 1 - beta - gamma;
+            points.Add((a * alpha + b * beta + c * gamma, Normal(na * alpha + nb * beta + nc * gamma)));
+        }
 
-                var alpha = 1 - beta - gamma;
-                points.Add((a * alpha + b * beta + c * gamma, Normal(na * alpha + nb * beta + nc * gamma)));
+        for (var x = MathF.Min(h / 2, length / 2); x < length; x += h)
+        {
+            // The column's height at x: rising to c's foot, then falling to b.
+            var top = x <= cx ? (cx > 0 ? cy * x / cx : cy) : (length - cx > 0 ? cy * (length - x) / (length - cx) : cy);
+            if (top <= h)
+            {
+                Add(x, top / 2);
+                continue;
+            }
+
+            for (var y = h / 2; y < top; y += h)
+            {
+                Add(x, y);
             }
         }
 
