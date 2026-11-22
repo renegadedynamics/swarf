@@ -1063,15 +1063,11 @@ public static class Commands
 
     public static AppState Rename(AppState s, NodeId id, string? name)
     {
-        if (s.Graph.Find(id) is not { } place)
+        // A name that can't be changes nothing here: what asks for a rename (the graph's box, the assistants' tools) says why
+        // from CheckName, which gives the words for every rule, a / or a bracket included.
+        if (s.Graph.Find(id) is not { } place || CheckName(s.Graph, id, name) is not null)
         {
             return s;
-        }
-
-        // A name that can't be is refused saying why, never quietly left as it was.
-        if (CheckName(s.Graph, id, name) is { } why)
-        {
-            return s with { Refusal = why };
         }
 
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
