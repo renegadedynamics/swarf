@@ -4544,6 +4544,11 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   itself where it is joined to a target), a pattern of one records nothing. A pick is a rule: "the last copy's edge"
   follows the last copy when the count changes, and D6 judges it the same selection (the row's end, in the row's
   frame), while a rule naming the fifth copy fails, saying so, when there are four.
+- **Imports (D19):** a STEP's solid is mirrored and patterned as any solid is, and an imported drawing's sketch is a
+  path and has a plane (`plane.of-sketch`), as a drawn one does. **A mesh is refused** by Mirror and every pattern in
+  the words every operation taking a solid says ("Shape needs a solid, not a mesh."): they join, cut or intersect their
+  copies, which a mesh can't take part in (Kerf request 38); Mesh to solid makes one a solid, and Move and Rotate place
+  a mesh as it is.
 - **Picking:** a picked flat face offers **Mirror about it** (the picked solid mirrored about its face, joined) and two
   picked faces **Plane between them**; a Pattern's or a Mirror's plane, axis, direction and path are picked as any is,
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
