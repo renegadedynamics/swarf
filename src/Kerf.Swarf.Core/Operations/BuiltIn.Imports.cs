@@ -139,7 +139,7 @@ public static partial class BuiltIn
         }
         catch (ImportException e)
         {
-            return (null, new ErrorValue(e.Code, $"{file.Name}: {e.Message}") { Try = e.Try });
+            return (null, new ErrorValue(e.Code, $"{file.Name}: {e.Words}") { Try = e.Try });
         }
     }
 

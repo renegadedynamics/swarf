@@ -312,6 +312,9 @@ public sealed class ImportException(string code, string message, string? tryThis
 
     public string? Try { get; } = tryThis;
 
+    /// <summary>Swarf's own words for why (the message: never a parser's, which no import passes on).</summary>
+    public string Words => Message;
+
     /// <summary>The whole of it as one line: the words, then what to try.</summary>
     public string Said => Try is null ? Message : $"{Message} {Try}";
 }
