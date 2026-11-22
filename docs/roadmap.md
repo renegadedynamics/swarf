@@ -342,7 +342,7 @@ plain-text file) and the front door is rebuilt on them.
 
 ### Where it stands
 
-*As of 21 November 2026. This section is kept up to date as pull requests merge: it is the one place that says what
+*As of 22 November 2026. This section is kept up to date as pull requests merge: it is the one place that says what
 is done, what is under way and what is still to do. The phases below say what each item is.*
 
 **Done** (pull request numbers are Swarf's unless they say Kerf):
@@ -382,8 +382,13 @@ checks on every platform come before anything else is built on it.
 | Phase 2 | A key is the focused control's first, by one rule and one table; deleting in sketch mode asks as any delete does; a waiting question is kept true | `fix/keys-go-where-the-focus-is` |
 | Keeping the work sound | An edit's cost on a large graph grows with the graph, not its cube: a rename at 1,600 nodes in milliseconds, where it took seconds | `fix/an-edits-cost-on-large-graphs` |
 | Keeping the work sound | A sketch's solve is served from the cache, so an edit no longer works out everything after a sketch (at 1,222 nodes, 404 operations and 64 s became 2 and under a second), with warnings in every key; one count of depth, by the writer's walk, for the edit check, fills and saves, so no document saves that won't open | `fix/a-sketch-is-not-worked-out-twice` |
+| Phase 2 | A double-click on a sketch's lines, or its row, enters sketch mode on it; what used a removed entity is left missing, saying it was deleted; a sketch's problem names every dimension left without its value | `view/into-a-sketch-and-small-faults` |
+| Phase 2 | Every control has a true name for assistive technology, from one source, in the glossary's words, and a test keeps it so; what is heard is said once, from one place; the graph is a real list whose rows are kept from build to build; a question moves no focus, and only the first Tab after it goes to its answers (C26, proposed) | `fix/names-for-assistive-technology` |
+| Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
+| Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
 
-**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 15.
+**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
+(16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
 
 - **F13, closing the window:** the draft counter goes, the kept files are fixed, the promise is written down. Not to
   be done while GitHub is unavailable: the freeze fixes the kept files, which must first pass on every platform.
@@ -401,8 +406,9 @@ checks on every platform come before anything else is built on it.
 **Still to do beyond format 4:** the rest of phase 2: within a sketch, pattern and
 offset, which want a node of their own to stay live, and ellipses and splines, which are new kinds of entity, so the
 file. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done, and so are
-the keys going where the focus is.) All of phase 3; phase 4 but for the packages, which wait to be tried on real
-machines.
+the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through and
+tapered; a Chamfer's two lengths; Scale): patterns and mirrors about anything and along a path, suppress, and the rest
+of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -437,6 +443,10 @@ machines.
   the view and drawing a sketch need a pointer; the web app draws to a canvas and gives a screen reader nothing
   (Avalonia 12.1.6's browser head has no accessibility tree); the VS Code viewer's controls (`Kerf.Swarf.Show.View`)
   aren't named.
+- Tapers: Kerf 0.9.0 can't taper sides that are free-form curves, so many of a font's letters can't be tapered (request
+  31); past where the outline changes shape (a side shrinking to nothing, a gap closing) Kerf builds a solid that
+  crosses itself and calls it valid, so Swarf refuses a taper past there (request 32). Where an arc meets a corner and
+  the volume guard can't settle its own error, the taper is accepted with the warning `swarf.taper-unchecked`.
 - Sketches: what a crossing does to faces is said, not prevented (a profile that turns inside out as it follows its
   model edges warns, and its faces are still Kerf's regions).
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
@@ -493,12 +503,22 @@ machines.
 - The proposed warnings and rules he hasn't seen: in [conventions.md](conventions.md), C7 and C15 (Ctrl+Shift), C14
   (made-by's limit and meaning; a loop's pass not run), C16 (the logo), C17 (the model's end; the drawing order of
   every frame), C20 (decision 2's exception), C22 (a fixed axis off the sketch's plane, `swarf.axis-off-plane`; the
-  least shoulder of 1 mm under a screw's head).
+  least shoulder of 1 mm under a screw's head; the Hole's Ends renamed its Extent, keeping its keys `through` and
+  `to-depth`, before the freeze).
+- **C26, names for assistive technology** (proposed): every control named from one source; the graph a list whose rows
+  are kept between builds; a question moves no focus, and only the first Tab after one goes to its answers, after
+  which Tab moves in the ordinary order. Nothing of it has been heard on a real screen reader yet (VoiceOver, Narrator
+  or Orca): only through Avalonia's peers, headlessly.
+- **C22 and D13, feature depth's taper rules** (proposed): a taper goes only as far as the outline keeps its shape, and
+  is checked again by the built solid's volume, a guard that knows its own error; where it can't settle it, the taper
+  is accepted with the new warning `swarf.taper-unchecked`, never refused in untrue words. Two of Kerf's limits are
+  behind the rules: a taper of free-form sides (request 31, a font's letters) and a taper past where the outline
+  changes shape (request 32).
 - `CLAUDE.md` still says "Don't change Kerf from here", which C5 now contradicts by his decision of 19 November.
 - Publishing the Kerf release that carries Kerf #93 to #97, which Swarf needs before it can say a limit as a number,
   show Kerf's warnings by their codes or drill a hole one way (Kerf #96 and #97 break the API: an offset's mode and
   self-intersection flag are gone, and a hole tool must be given a depth); passing on the requests for Kerf in
-  [kerf-requests.md](kerf-requests.md), requests 15 to 30 (14 is answered on Kerf's `main`, waiting for the release).
+  [kerf-requests.md](kerf-requests.md), requests 15 to 32 (14 is answered on Kerf's `main`, waiting for the release).
 - GitHub: when it is back, the branches merged here going up in order, each built and tested on every platform.
 - The certificates, the installers and the tags; an Intel Mac and a Linux desktop to try the new packages on, and the
   Intel package started once under Rosetta before the first tag that carries it.

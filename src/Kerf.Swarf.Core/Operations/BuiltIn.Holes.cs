@@ -32,7 +32,12 @@ public static partial class BuiltIn
 
     private const string Through = "through";
 
-    private static ChoiceOption[] HoleEnds => [new(Through, "Through"), new("to-depth", "To a depth")];
+    // A hole's typed length is a Depth, from the surface into the material, so its Extent is "To a depth", as the
+    // Extrude's "Up to a face" says where it stops; Through is the Extrude's own. The choice is the Extrude's in name and
+    // shape (an `extent` choice, and what it uses only for some keys), so Up to a face could join it as a further key.
+    private const string ToDepth = "to-depth";
+
+    private static ChoiceOption[] HoleExtents => [new(Through, "Through"), new(ToDepth, "To a depth")];
 
     /// <summary>The screw size a new Hole is given: a row of Swarf's screw table, copied into the document when it is.</summary>
     public const string FirstScrew = "M3";
@@ -106,13 +111,13 @@ public static partial class BuiltIn
                 OnlyWhen = new UsedWhen("size", [CustomSize]),
                 Documentation = "For a countersunk hole: the countersink's included angle, 90° for metric screws (82° for most imperial ones).",
             },
-            ChoiceOf("ends", "Ends", HoleEnds, Through) with
+            ChoiceOf("extent", "Extent", HoleExtents, Through) with
             {
-                Documentation = "Right through the solid, or to a depth.",
+                Documentation = "How far the hole goes: right through the solid, or to a depth.",
             },
             Length("depth", "Depth", 10) with
             {
-                OnlyWhen = new UsedWhen("ends", ["to-depth"]),
+                OnlyWhen = new UsedWhen("extent", [ToDepth]),
                 Documentation = "How deep the hole goes from the surface, its counterbore or countersink included.",
             },
         ],
@@ -159,7 +164,7 @@ public static partial class BuiltIn
         }
 
         var size = SizingOf(i);
-        var through = i.Choice("ends") == Through;
+        var through = i.Choice("extent") == Through;
         var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
         if (Refused(i, kind, size, through, depth) is { } refused)
         {
@@ -536,7 +541,7 @@ public static partial class BuiltIn
             var bore = row is null ? "the Counterbore depth" : $"{row}'s Counterbore depth";
             return new ErrorValue("swarf.hole-size", $"The Depth must be more than {bore}: it is {F(depth)}, and the Counterbore depth {F(size.BoreDepth)}.")
             {
-                Try = $"Make the Depth more than {AtLeast(size.BoreDepth)}, or choose Through for Ends.",
+                Try = $"Make the Depth more than {AtLeast(size.BoreDepth)}, or choose Through for Extent.",
             };
         }
 
@@ -546,7 +551,7 @@ public static partial class BuiltIn
             return new ErrorValue("swarf.hole-size", $"The Depth must be at least {AtLeast(cone)}, the depth of the countersink's cone to its tip, or the tip " +
                                                      $"would poke out below the hole's floor: it is {F(depth)}.")
             {
-                Try = $"Make the Depth at least {AtLeast(cone)}, or choose Through for Ends.",
+                Try = $"Make the Depth at least {AtLeast(cone)}, or choose Through for Extent.",
             };
         }
 
@@ -561,7 +566,7 @@ public static partial class BuiltIn
                                       throw new InvalidOperationException($"A hole's {name} must be written in by now.");
         var kind = Chosen("kind");
         var size = (ChoiceValue)e.Literal("size")!;
-        var depth = Chosen("ends") == Through ? $"ThroughDepth({e["target"]})" : e["depth"];
+        var depth = Chosen("extent") == Through ? $"ThroughDepth({e["target"]})" : e["depth"];
         string radius, head, bore, angle;
         if (size.Choice == CustomSize)
         {

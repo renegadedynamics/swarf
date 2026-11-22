@@ -303,6 +303,7 @@ public sealed class MergedOperationTests
     [InlineData("part.cylinder", "radius", "radius is now diameter: the diameter, twice the radius.")]
     [InlineData("part.box", "origin", "origin is now align: how it sits against the origin: base, standing on the XY plane centred over the origin, or centre, centred on it.")]
     [InlineData("part.wedge", "origin", "origin is now align: how it sits against the origin")]
+    [InlineData("op.hole", "ends", "ends is now extent: how far the hole goes, as an Extrude's Extent says how far it goes: through, or to-depth, as deep as the Depth.")]
     public void A_file_holding_a_parameter_renamed_is_refused_saying_what_it_is_now(string operation, string old, string said)
     {
         // A size that changed its meaning changed its name (F10's review), so a file or text holding the old one is

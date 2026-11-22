@@ -22,7 +22,7 @@ namespace Kerf.Swarf.App.Tests;
 /// new one: after every step of a long scripted run, each row as the live graph draws it is compared with the row a graph
 /// built from nothing for the same state draws (an oracle, as the cache's tests have), and every row's pointer handlers
 /// are run (entered, left) after every step, as none may throw. Over the hole plate and two kept files with blocks, folds
-/// and failures.
+/// and failures. The shell a row is kept in is compared too, its own look as well as its order, as it is what is kept.
 /// </summary>
 public sealed class GraphRowsOracleUiTests
 {
@@ -66,6 +66,16 @@ public sealed class GraphRowsOracleUiTests
             var held = row.Parent is Kerf.Swarf.Theme.ListRow shell ? (Control)shell : row;
             text.Append($"{row.Name}: background {Colour(row.Background)}, border {row.BorderThickness} {Colour(row.BorderBrush)}, shadow {row.BoxShadow}, " +
                         $"z {held.ZIndex}, opacity {row.Opacity}, margin {row.Margin}, padding {row.Padding}, classes [{string.Join(" ", row.Classes.Where(c => !c.StartsWith(':')))}]"); // a pseudo-class is the pointer's, now
+            // The shell is the one thing kept from build to build, so a value left on it from before would show only here:
+            // its own look, against a shell made new.
+            if (held is Kerf.Swarf.Theme.ListRow kept)
+            {
+                text.Append($"; shell: background {Colour(kept.Background)}, border {kept.BorderThickness} {Colour(kept.BorderBrush)}, corners {kept.CornerRadius}, " +
+                            $"shadow {kept.BoxShadow}, opacity {kept.Opacity}, margin {kept.Margin}, padding {kept.Padding}, " +
+                            $"transform {kept.RenderTransform?.Value.ToString() ?? "none"}, visible {kept.IsVisible}, " +
+                            $"classes [{string.Join(" ", kept.Classes.Where(c => !c.StartsWith(':')))}]");
+            }
+
             foreach (var part in row.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible))
             {
                 switch (part)

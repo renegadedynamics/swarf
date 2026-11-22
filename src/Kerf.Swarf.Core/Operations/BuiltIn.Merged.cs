@@ -90,6 +90,8 @@ public static partial class BuiltIn
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
         [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
         [("op.hole", "shape")] = ("target", "the solid to drill"),
+        // One word per idea, before the format froze: how far a hole goes is its Extent, as an Extrude's is.
+        [("op.hole", "ends")] = ("extent", "how far the hole goes, as an Extrude's Extent says how far it goes: through, or to-depth, as deep as the Depth"),
         // F11: a sketch's origin is a point, so how a primitive sits against the origin is its Align.
         [("part.box", "origin")] = ("align", AlignSaid),
         [("part.cylinder", "origin")] = ("align", AlignSaid),
