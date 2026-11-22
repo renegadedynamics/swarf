@@ -65,6 +65,13 @@ public enum ValueKind
 
     /// <summary>For parameters only: any value but an error (a list's item, a group's named node).</summary>
     Any,
+
+    /// <summary>A file brought in (D19 of docs/format-4.md): an import node's <c>file</c>, by path or embedded
+    /// (<see cref="FileValue"/>). Only ever written in, never a node's result.</summary>
+    File,
+
+    /// <summary>A mesh of triangles (an STL's, <see cref="MeshValue"/>): shown, measured and placed, never a solid.</summary>
+    Mesh,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -197,7 +204,22 @@ public sealed record AxisValue(Axis Axis) : Value
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
-    public override string Summary => $"solid, {NumberValue.Format(Part.Volume)} mm³";
+    public override string Summary => Imported is null
+        ? $"solid, {NumberValue.Format(Part.Volume)} mm³"
+        : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{NumberValue.Format(Part.Volume)} mm³, from {Imported}";
+
+    /// <summary>
+    /// Where a solid was brought in from a file (an Import STEP node's): the file and the unit it was in, as the maker reads
+    /// it ("motor.step, in inches, converted to mm"); null for any other. Said in its summary. Never part of what the value is.
+    /// </summary>
+    public string? Imported { get; init; }
+
+    /// <summary>
+    /// The names its file gives its solids (C17's bodies), in Kerf's order of them, null for one it doesn't name; empty
+    /// where none is named or it wasn't imported. The view's list of bodies and a 3MF name each body so. Only the import
+    /// node's own result carries them: a solid made from it is the maker's, named by its node. Never part of what the value is.
+    /// </summary>
+    public IReadOnlyList<string?> BodyNames { get; init; } = [];
 
     /// <summary>
     /// Why Kerf's record on this solid doesn't say what the node that gave it made, though it carries one (D5's made-by

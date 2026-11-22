@@ -263,6 +263,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.Plane => "a plane",
         ValueKind.Axis => "an axis",
         ValueKind.Any => "a value",
+        ValueKind.Mesh => "a mesh",
+        ValueKind.File => "a file",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 
@@ -318,7 +320,7 @@ public sealed record Chain
     /// <summary>Whether a kind of value is a shape, which a result can carry on: a solid, a sketch, a curve, a list
     /// (which a loop builds), or what an if or a loop is given. A number, a vector, a yes or no and a selection are
     /// values: a step that takes one is never put "in its place" for the nodes below.</summary>
-    public static bool IsShape(ValueKind kind) => kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Group or ValueKind.Any;
+    public static bool IsShape(ValueKind kind) => kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Mesh or ValueKind.List or ValueKind.Group or ValueKind.Any;
 
     /// <summary>Whether a kind of value is a selection, which knows the shape it is of (D4): an operation whose base
     /// is one carries that shape on.</summary>
@@ -392,7 +394,7 @@ public sealed class Operation
     /// <summary>Every kind a node of it can make: <see cref="Output"/>; or, where the result follows an input, each kind of
     /// shape that input takes (a list it may take, as a Join's tool, is never the result).</summary>
     public IReadOnlyList<ValueKind> Makes => OutputFollows is { } follows && Parameter(follows) is { } p
-        ? [.. p.AlsoAccepts.Prepend(p.Kind).Where(k => k is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve).Distinct()]
+        ? [.. p.AlsoAccepts.Prepend(p.Kind).Where(k => k is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Mesh).Distinct()]
         : [Output];
 
     /// <summary>

@@ -1,0 +1,215 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
+using static System.FormattableString;
+
+namespace Kerf.Swarf.Core.Imports;
+
+/// <summary>
+/// An STL file as a mesh (the roadmap's "STL as a mesh to work against, with a report of its health"): read by Kerf, binary
+/// or ASCII, within limits, its coincident corners merged, in the unit the maker says (STL has none), its health worked
+/// out (<see cref="MeshHealth"/>). And the explicit step from a sound mesh to a solid (<see cref="ToSolid"/>).
+/// </summary>
+public static class MeshImport
+{
+    /// <summary>The most triangles imported: ten million, about 500 MB of binary STL, far past any part a maker prints.</summary>
+    public const long MaxTriangles = 10_000_000;
+
+    /// <summary>The most triangles made into a solid: each is a face of the solid, and past this Kerf takes too long to sew
+    /// them and the solid is too heavy to work with (measured in the description of the pull request that added it).</summary>
+    public const int MaxToSolid = 20_000;
+
+    /// <summary>The units a mesh may be read in, by key, with their size in millimetres and Kerf's unit.</summary>
+    public static IReadOnlyList<(string Key, string Name, double Millimetres, Unit Unit)> Units { get; } =
+    [
+        ("mm", "Millimetres", 1, Unit.Millimeter),
+        ("cm", "Centimetres", 10, Unit.Centimeter),
+        ("m", "Metres", 1000, Unit.Meter),
+        ("in", "Inches", 25.4, Unit.Inch),
+    ];
+
+    /// <summary>A mesh of an STL file's triangles, in a unit by key, or the file's error.</summary>
+    public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default)
+    {
+        var u = Units.First(x => x.Key == unit);
+        // A binary STL says how many triangles it holds: a count that its length can't hold is refused before anything is
+        // read (a header claiming four billion triangles in a small file).
+        if (Binary(bytes.Span) is { } claimed && claimed > MaxTriangles)
+        {
+            return new ErrorValue("swarf.import-too-large", Invariant($"{file.Name} says it holds {claimed:N0} triangles, more than the {MaxTriangles:N0} Swarf imports."));
+        }
+
+        var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
+        using var stream = new MemoryStream(bytes.ToArray(), writable: false);
+        var read = Importers.ImportStl(stream, u.Unit, limits, cancellationToken);
+        if (!read.TryGetValue(out var face))
+        {
+            return new ErrorValue("swarf.import-stl-unreadable", $"{file.Name} isn't an STL file Swarf can read, or holds no triangles.")
+            {
+                Try = "Check it is an STL file (binary, or text beginning \"solid\"), saved again from the program that made it.",
+                Detail = read.Error is { } error ? ErrorValue.Words(error.Message) : null,
+            };
+        }
+
+        var mesh = Of(face);
+        if (mesh.Positions.Any(x => !double.IsFinite(x)))
+        {
+            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has corners that aren't numbers (NaN or infinity), so it can't be shown or measured.");
+        }
+
+        var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
+        var health = MeshHealth.Of(mesh, said, cancellationToken);
+        return new MeshValue(mesh, face, health) { Warnings = Warnings(file.Name, health, u.Key) };
+    }
+
+    /// <summary>The count a binary STL's header gives, where the data is binary by its length (84 bytes and 50 a triangle);
+    /// null for text, or data whose length isn't that.</summary>
+    public static long? Binary(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < 84)
+        {
+            return null;
+        }
+
+        var count = BitConverter.ToUInt32(bytes.Slice(80, 4)) switch { var c when BitConverter.IsLittleEndian => c, var c => System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(c) };
+        var text = bytes[..5].SequenceEqual("solid"u8) && (84 + (50L * count)) != bytes.Length;
+        return text ? null : count;
+    }
+
+    /// <summary>What a mesh's health says as warnings: each fault, with what to try; and the unit assumed, with its size, so a
+    /// 25.4 times mistake is plain.</summary>
+    public static IReadOnlyList<Notice> Warnings(string name, MeshHealth health, string unit)
+    {
+        var warnings = new List<Notice>();
+        if (health.OpenEdges > 0)
+        {
+            warnings.Add(new Notice("swarf.mesh-open", $"{name} isn't closed: it has {(health.Holes == 1 ? "a hole" : $"{health.Holes} holes")}, so it encloses no volume and can't be made a solid.")
+            {
+                Try = "Repair it in a mesh program (Meshmixer, PrusaSlicer's repair, Blender's 3D-Print toolbox) and import it again.",
+            });
+        }
+
+        if (health.OverSharedEdges > 0)
+        {
+            warnings.Add(new Notice("swarf.mesh-not-manifold", $"{name} has {(health.OverSharedEdges == 1 ? "an edge" : $"{health.OverSharedEdges} edges")} shared by more than two triangles: it isn't one surface."));
+        }
+
+        if (health.FlippedEdges > 0)
+        {
+            warnings.Add(new Notice("swarf.mesh-flipped", $"Some triangles of {name} face the other way to their neighbours (along {health.FlippedEdges} {(health.FlippedEdges == 1 ? "edge" : "edges")})."));
+        }
+
+        if (health.InsideOut)
+        {
+            warnings.Add(new Notice("swarf.mesh-inside-out", $"{name} is inside out: every triangle faces in."));
+        }
+
+        if (health.Degenerate > 0)
+        {
+            warnings.Add(new Notice("swarf.mesh-degenerate", $"{name} has {(health.Degenerate == 1 ? "a triangle" : $"{health.Degenerate} triangles")} of no area."));
+        }
+
+        if (health.Crossings is > 0)
+        {
+            warnings.Add(new Notice("swarf.mesh-self-crossing", $"{name} crosses itself: {health.Crossings} {(health.Crossings == 1 ? "pair" : "pairs")} of triangles pass through each other."));
+        }
+        else if (health.Crossings is null)
+        {
+            warnings.Add(new Notice("swarf.mesh-crossing-unchecked",
+                Invariant($"{name} has {health.Triangles:N0} triangles, too many to check whether it crosses itself (Swarf checks up to {MeshHealth.CrossingLimit:N0}).")));
+        }
+
+        if (unit == "mm")
+        {
+            warnings.Add(new Notice("swarf.mesh-unit-assumed",
+                Invariant($"STL says no unit, so {name} is read as millimetres: {health.Size.X:0.###} × {health.Size.Y:0.###} × {health.Size.Z:0.###} mm."))
+            {
+                Try = "If that is 25.4 times too small, it was made in inches: choose Inches as its Unit in the inspector.",
+            });
+        }
+
+        return warnings;
+    }
+
+    /// <summary>Kerf's face of triangles as Swarf's mesh: its nodes in millimetres, as doubles, and its triangles.</summary>
+    public static Triangles Of(Face face)
+    {
+        var shown = face.Triangulate();
+        var count = shown.NodeCount;
+        var positions = new double[count * 3];
+        var corners = new int[shown.TriangleCount * 3];
+        int p = 0, c = 0, first = 0;
+        foreach (var f in shown.Faces)
+        {
+            foreach (var x in f.Positions.Span)
+            {
+                positions[p++] = x;
+            }
+
+            foreach (var i in f.Triangles.Span)
+            {
+                corners[c++] = first + i;
+            }
+
+            first += f.NodeCount;
+        }
+
+        return new Triangles(positions, corners);
+    }
+
+    /// <summary>
+    /// A solid of a sound mesh (Mesh to solid): each triangle a flat face, sewn into a shell, the solid it closes, with
+    /// faces that lie in one plane merged into one. Refused, saying which, for a mesh that isn't sound (closed, wound one way,
+    /// facing out, no triangle of no area, none crossing) or has more than <see cref="MaxToSolid"/> triangles; and checked
+    /// afterwards: a solid whose volume isn't the mesh's is refused, never shown as right.
+    /// </summary>
+    public static Value ToSolid(MeshValue mesh, CancellationToken cancellationToken = default)
+    {
+        var health = mesh.Health;
+        if (!health.Sound)
+        {
+            return new ErrorValue("swarf.mesh-not-sound", $"The mesh can't be made a solid: it is {string.Join("; ", health.Faults)}.")
+            {
+                Try = health.Crossings is null
+                    ? Invariant($"It has too many triangles to be checked; a mesh of at most {MaxToSolid:N0} triangles that is closed and facing out can be made a solid.")
+                    : "Repair it in a mesh program (Meshmixer, PrusaSlicer's repair, Blender's 3D-Print toolbox) and import it again.",
+            };
+        }
+
+        if (health.Triangles > MaxToSolid)
+        {
+            return new ErrorValue("swarf.mesh-too-large-for-solid", Invariant($"The mesh has {health.Triangles:N0} triangles, more than the {MaxToSolid:N0} Swarf makes a solid of."))
+            {
+                Try = $"Reduce it to fewer triangles in a mesh program (decimate), or use it as a mesh: shown, measured and placed.",
+            };
+        }
+
+        var t = mesh.Mesh;
+        var faces = new List<Face>(t.TriangleCount);
+        for (var i = 0; i < t.TriangleCount; i++)
+        {
+            if ((i & 0x3FF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var wire = Wire.MakePolygon([t.Node(t.Corners[3 * i]), t.Node(t.Corners[(3 * i) + 1]), t.Node(t.Corners[(3 * i) + 2])]);
+            faces.Add(Face.Make(wire));
+        }
+
+        var shell = Shell.Make(faces);
+        var solid = Solid.Make(shell).Clean();
+        var volume = ((Shape)solid).Volume;
+        var expected = health.Volume ?? 0;
+        if (!((Shape)solid).IsValid || Math.Abs(volume - expected) > 1e-6 * Math.Max(1, expected))
+        {
+            return new ErrorValue("swarf.mesh-solid-wrong", "Kerf couldn't make a sound solid of the mesh: what it made isn't valid, or doesn't enclose the mesh's volume.")
+            {
+                Detail = Invariant($"The mesh encloses {expected:0.###} mm³; the solid {volume:0.###} mm³."),
+            };
+        }
+
+        return new PartValue(new Part([(Shape)solid]));
+    }
+}

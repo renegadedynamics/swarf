@@ -1,0 +1,240 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// Imports (the roadmap's phase 3 "Import"; D19 of docs/format-4.md): a STEP file's solids, an STL's mesh, an SVG's or a
+/// DXF's curves as a sketch, and a sound mesh made a solid. Each import is a source, as a Box is: it takes a file, by path
+/// or in the document (<see cref="FileValue"/>), which the evaluator is given with its content, never reading a disk
+/// itself, and the cache parses once per content. A file that is missing is the node's error; one that changed since it
+/// was brought in is read, and warns, until the maker takes the new one.
+/// </summary>
+public static partial class BuiltIn
+{
+    public const string ImportStepId = "import.step";
+    public const string ImportMeshId = "import.mesh";
+    public const string ImportDrawingId = "import.drawing";
+    public const string MeshSolidId = "mesh.solid";
+
+    private const string ImportCategory = "Import";
+
+    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportMesh(), ImportDrawing(), MeshSolid()];
+
+    private static Parameter FileInput(string kinds) => new("file", "File", ValueKind.File)
+    {
+        Documentation = $"The file: {kinds}. Kept by its path beside the document (with what it held when brought in, so a change to it is said), " +
+                        "or in the document itself, which lets the document travel alone (the browser keeps every file so).",
+        WhenMissing = "Import… in the palette or the File menu, or drop the file on the window",
+    };
+
+    private static Operation ImportStep() => new()
+    {
+        Id = ImportStepId, DisplayName = "Import STEP", Category = ImportCategory, Icon = "file-plus", NameStem = "imported",
+        Documentation = "A STEP file's solids, as a solid like any other: moved, cut, joined, filleted, measured and exported. Several solids are " +
+                        "bodies, named as the file names them. Its unit is the file's, converted to millimetres. Anything that isn't a solid " +
+                        "(surfaces, curves) is left out and said; an assembly's parts come in where it places them.",
+        Parameters = [FileInput("a STEP file (.step, .stp)")],
+        Output = ValueKind.Part,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportStepId, (file, bytes) => StepImport.Read(file, bytes, Kerf.Cancellation.Current)),
+        Export = e => $"ImportedStep({e["file"]})",
+    };
+
+    private static Parameter MeshUnit() =>
+        ChoiceOf("unit", "Unit", [.. MeshImport.Units.Select(u => new ChoiceOption(u.Key, u.Name))], "mm") with
+        {
+            Documentation = "The unit the file's numbers are in. STL says none: millimetres unless you know otherwise (its size is shown, so a part " +
+                            "25.4 times too small was made in inches).",
+        };
+
+    private static Operation ImportMesh() => new()
+    {
+        Id = ImportMeshId, DisplayName = "Import mesh", Category = ImportCategory, Icon = "file-plus", NameStem = "mesh",
+        Documentation = "An STL file's triangles, as a mesh: shown, measured and placed, with a report of its health (closed or with holes, inside " +
+                        "out, crossing itself, its volume). A mesh isn't a solid: Kerf can't cut or join with one, so to model on it, make it a " +
+                        "solid with Mesh to solid (a sound mesh of at most 20,000 triangles) or draw against it.",
+        Parameters = [FileInput("an STL file (.stl), binary or text"), MeshUnit()],
+        Output = ValueKind.Mesh,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportMeshId, (file, bytes) => MeshImport.Read(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current)),
+        Export = e => $"Importers.ImportStl(new System.IO.MemoryStream({e["file"]}), Unit.{MeshImport.Units.First(u => u.Key == ((e.Literal("unit") as ChoiceValue)?.Choice ?? "mm")).Unit}).Value",
+    };
+
+    private static Operation ImportDrawing() => new()
+    {
+        Id = ImportDrawingId, DisplayName = "Import drawing", Category = ImportCategory, Icon = "file-text", NameStem = "drawing",
+        Documentation = "An SVG or DXF file's curves as a sketch, at true size, on a plane: closed paths are faces (a path inside another a hole, as " +
+                        "a laser cuts it), open ones open curves, each curve the kind it is (lines, arcs, ellipses, Béziers, splines). Extrude it " +
+                        "like any sketch. It follows its file; text, images, hatches and the like are left out and said.",
+        Parameters =
+        [
+            FileInput("an SVG (.svg) or DXF (.dxf) file"),
+            ChoiceOf("unit", "Unit", [.. DxfReader.UnitChoices.Select(u => new ChoiceOption(u.Key, u.Name))], "file") with
+            {
+                Tucked = true,
+                Documentation = "The unit a DXF's numbers are in, where it doesn't say ($INSUNITS) or says wrongly: as the file says, unless you choose. " +
+                                "An SVG always says its own size.",
+            },
+            PlaneInput("plane", "Plane", "XY") with
+            {
+                Documentation = "The plane it is drawn on, as a Sketch's: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face.",
+                PassesWarnings = true,
+            },
+        ],
+        Output = ValueKind.Sketch,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportDrawingId, (file, bytes) =>
+        {
+            var (drawing, problem) = Drawn(file, bytes, i.Choice("unit"), Kerf.Cancellation.Current);
+            if (problem is not null)
+            {
+                return problem;
+            }
+
+            var built = DrawingSketch.Build(drawing!, file.Name, Kerf.Cancellation.Current);
+            return built is SketchValue sketch ? OnPlane(sketch, (PlaneValue)i["plane"]) : built;
+        }),
+        Export = e => OnPlane(e, DrawingCode(e.Literal("file") as FileValue, (e.Literal("unit") as ChoiceValue)?.Choice ?? "file")),
+    };
+
+    private static Operation MeshSolid() => new()
+    {
+        Id = MeshSolidId, DisplayName = "Mesh to solid", Category = ImportCategory, Icon = "box", NameStem = "solid",
+        Documentation = "A solid of a sound mesh (closed, facing out, not crossing itself, at most 20,000 triangles): each triangle a flat face, " +
+                        "those in one plane made one. Refused, saying why, for any other. The solid is exact to the mesh, so its curved surfaces " +
+                        "stay facets: a hole drilled in it is round, a fillet on a facet's edge is a facet's.",
+        Parameters =
+        [
+            new Parameter("mesh", "Mesh", ValueKind.Mesh) { Documentation = "The mesh: an Import mesh node.", Verb = "make a solid of" },
+        ],
+        Output = ValueKind.Part,
+        Chain = Chain.Leads("mesh", carriesOn: null),
+        Evaluate = i => MeshImport.ToSolid((MeshValue)i["mesh"], Kerf.Cancellation.Current),
+        Export = e => $"MeshSolid({e["mesh"]})",
+    };
+
+    /// <summary>A drawing of an SVG or DXF file, by its name's extension; or why it can't be read.</summary>
+    private static (DrawingData? DrawingData, ErrorValue? Problem) Drawn(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (file.Name.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+            {
+                var drawing = SvgReader.Read(bytes, cancellationToken);
+                if (unit != "file")
+                {
+                    drawing.Notes.Add(new Notice("swarf.import-svg-unit-ignored",
+                        $"An SVG says its own size, so the Unit chosen ({DxfReader.UnitChoices.First(u => u.Key == unit).Name}) isn't used; it was read in {drawing.Unit}.")
+                    {
+                        Try = "Choose \"As the file says\", or Scale the drawing.",
+                    });
+                }
+
+                return (drawing, null);
+            }
+
+            return (DxfReader.Read(bytes, unit, cancellationToken), null);
+        }
+        catch (ImportException e)
+        {
+            return (null, new ErrorValue(e.Code, $"{file.Name}: {e.Message}") { Try = e.Try });
+        }
+    }
+
+    /// <summary>
+    /// An import's work, given its file's content: or the file's own error (missing, not read, of the wrong kind), and the
+    /// warning that it changed since it was brought in, on whatever the work gives.
+    /// </summary>
+    private static Value Imported(Inputs i, string operation, Func<FileValue, ReadOnlyMemory<byte>, Value> work)
+    {
+        var file = (FileValue)i["file"];
+        if (ImportFiles.OperationFor(file.Name) is { } wanted && wanted != operation)
+        {
+            return new ErrorValue("swarf.import-wrong-kind", $"{file.Name} isn't a kind of file this node imports.")
+            {
+                Try = $"Use {Registry.Default.Find(wanted)?.DisplayName ?? wanted} for it: Import… chooses the right one by the file's kind.",
+            };
+        }
+
+        if (file.Content is not { } bytes)
+        {
+            return file.Read is { Problem: { } problem }
+                ? new ErrorValue("swarf.import-file-missing", $"{file.Name} can't be read: {problem}")
+                {
+                    Try = "Put the file back where it was, or choose it again in the inspector (Choose file…); keeping it in the document lets it travel with it.",
+                }
+                : new ErrorValue("swarf.import-file-not-read", $"{file.Name} is kept by its path ({file.Path}), and nothing has read it: opened this way, the document's files aren't.")
+                {
+                    Try = "Open the document in Swarf, or with swarf on the command line, which read its files from beside it.",
+                };
+        }
+
+        var made = work(file, bytes);
+        if (file.Changed && made is not ErrorValue)
+        {
+            var changed = new Notice("swarf.import-file-changed",
+                $"{file.Name} has changed since it was brought in ({FileValue.Bytes(file.Size)} then, {FileValue.Bytes(bytes.Length)} now): what is shown is the file as it is now.")
+            {
+                Try = "Take the new file (the button in the inspector) to make it the one this document expects, or put the old file back.",
+            };
+            return made with { Warnings = [changed, .. made.Warnings] };
+        }
+
+        return made;
+    }
+
+    // ----- The C# export (C9): a file's content is read where the program runs, by its path, or written into it.
+
+    /// <summary>A file's content as C#: an embedded file's bytes written in as base64; one kept by path read from it as it
+    /// is kept, a relative path from the folder the program runs in (the document's, where it is exported beside it).</summary>
+    public static string FileCode(FileValue file) =>
+        file.Embedded is { } bytes
+            ? $"Convert.FromBase64String({Results.String(Convert.ToBase64String(bytes.Span))})"
+            : $"System.IO.File.ReadAllBytes({Results.String(file.Path ?? file.Name)})";
+
+    /// <summary>The C# a drawing makes: its curves as Kerf calls, read now from the file's content, so the program needs no
+    /// reader of its own and builds the sketch the node gives.</summary>
+    private static string DrawingCode(FileValue? file, string unit)
+    {
+        if (file?.Content is not { } bytes)
+        {
+            throw new Export.ExportException($"The drawing {file?.Name} can't be exported: its file couldn't be read, so its curves aren't known.");
+        }
+
+        var (drawing, problem) = Drawn(file, bytes, unit, CancellationToken.None);
+        return problem is not null ? throw new Export.ExportException($"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!);
+    }
+
+    /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>
+    public const string ImportsExportedCode = """
+
+            /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP).</summary>
+            private static Part ImportedStep(byte[] file) =>
+                new Part(((Shape)Importers.ImportStep(new System.IO.MemoryStream(file)).Value).Solids().Select(s => (Shape)s));
+
+            /// <summary>A solid of a mesh's triangles, each a flat face, those in one plane merged (Swarf's Mesh to solid).</summary>
+            private static Part MeshSolid(Face mesh)
+            {
+                var shown = mesh.Triangulate();
+                var faces = new System.Collections.Generic.List<Face>();
+                foreach (var f in shown.Faces)
+                {
+                    var p = f.Positions.ToArray();
+                    var t = f.Triangles.ToArray();
+                    Point3D Node(int i) => new Point3D(p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+                    for (var i = 0; i < t.Length; i += 3)
+                    {
+                        faces.Add(Face.Make(Wire.MakePolygon(new[] { Node(t[i]), Node(t[i + 1]), Node(t[i + 2]) })));
+                    }
+                }
+
+                return new Part(new[] { (Shape)Solid.Make(Shell.Make(faces)).Clean() });
+            }
+
+            /// <summary>A face as Kerf made it, or mended where it isn't valid (Swarf's Import drawing).</summary>
+            private static Shape Mended(Face face) => ((Shape)face).IsValid ? face : ((Shape)face).Fix();
+
+    """;
+}

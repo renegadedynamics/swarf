@@ -86,6 +86,12 @@ public static class CSharpExport
             code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
+        // An import's helpers (D19), only where the code calls one.
+        if (new[] { "ImportedStep(", "MeshSolid(", "Mended(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
+        {
+            code.Append(BuiltIn.ImportsExportedCode.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        }
+
         // Swarf's own selector steps (D5), only where the code calls one.
         if (Selection.SwarfSteps.Used(build + methods.ToString()))
         {
@@ -1321,6 +1327,8 @@ public static class CSharpExport
         // A standard plane or axis as Kerf names it (D10): the same normals, XZ's −Y among them.
         PlaneValue { Key: { } plane } => $"Plane.{plane}",
         AxisValue { Key: { } axis } => $"Axis.{axis}",
+        // A file brought in (D19): its content, read where the program runs or written in.
+        FileValue file => BuiltIn.FileCode(file),
         _ => throw new ExportException($"{where}: a {value.Kind} can't be written as a literal."),
     };
 
@@ -1344,6 +1352,8 @@ public static class CSharpExport
         ValueKind.Group => "ImmutableDictionary<string, object>",
         ValueKind.Plane => "Plane",
         ValueKind.Axis => "Axis",
+        ValueKind.File => "byte[]",
+        ValueKind.Mesh => "Face",
         _ => "dynamic",
     };
 
