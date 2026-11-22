@@ -727,7 +727,9 @@ Kerf's Fillet, Chamfer, Offset and Draft take the solid and its edges or faces; 
   after the sizes fed to it change, it rounds whatever edges the selector then finds, and says nothing. It never
   did, before selectors became arguments or since; it is recorded here so that nobody takes the export's silence
   for the graph's. Closing it means writing what each selector remembers into the code, with the comparison,
-  which is for after F7 settles the form of what is remembered.
+  which is for after F7 settles the form of what is remembered. *Still so* (22 November 2026): checking it in the code means
+  writing every selector's remembered elements into it and Swarf's comparison beside them, which isn't cheap; it stays a
+  said limit, now in every exported file's header too (below, "Swarf's warnings").
 
 *Changed* (`docs/format-4.md`, D5's three steps and an axis from a node; pull request F7, 20 November 2026): **Swarf's
 own selector steps are helpers written into the class, only where used** (`SwarfSteps.ExportedCode`), around the
@@ -791,6 +793,120 @@ Round corners and Regions keep the plane, and a group's or a list's own nodes ar
 the same day (by the session directing "Closing the gap", and reported to the owner): where the export can't follow the
 plane, it refuses, saying so, never writing another axis. That is a function's input or result, a loop's pass, a branch,
 or a Join of a list of sketches; the graph gives all of these.
+
+*Changed* (*proposed*, 22 November 2026, the lane "the exported code refuses where the app does"): **the promise is
+checked over every kept file, and exported code refuses and warns where the app does, by the app's own code.**
+
+- **One sweep** (`ExportSweepTests`) exports every kept file under `tests/files/4`, compiles all the programs at once,
+  runs each, and measures what it gives against the graph's result the same way for every kind (`ExportSweep.Same`): a
+  solid by its volume, solids, faces and box; a sketch by its area, faces and box; a curve by its length and ends; a
+  selection by how many and how much; a value by its value; a list or a group item by item; a failure **by its code**
+  (where the graph's result is "not run", its cause's). Each file is one of three, and none is passed over: it agrees
+  (or the export refuses it with the very code the graph fails with); the export refuses to write it, with a code of
+  its own, as the graph can't be said in C# (the table below); or it is a known fault, listed with its date, on which
+  the test fails once it is mended, so that list only shrinks. The suppress sweep (D2) measures alike and passes over
+  only the files the sweep lists, naming them; `SWARF_EXPORT_ALL=1` sweeps every file's every step off there.
+- **Every refusal of the export has a code** (`ExportException.Code`): the graph's own where its node fails there too
+  (a missing input `swarf.missing-argument`, a deleted one `swarf.missing-input`, `swarf.empty-block`, a made-by step
+  `swarf.made-by-…`, `swarf.drawing`, `swarf.no-row`, `swarf.node-below`, …); `swarf.export-nothing` where every node
+  is off; `swarf.export-csharp-unwritten` where the graph works and C# can't say it. The files refused so today:
+
+  | Kept file | Code | Why |
+  | --- | --- | --- |
+  | `operations/flow.repeat`, `flow.until`, `flow.while` | `swarf.export-csharp-unwritten` | a loop with no From: its running result has nothing to start as in C# |
+
+- **One refusal, Swarf's** (`Refused.cs`, embedded and written into any program that can refuse): `Refused(code, said,
+  try)`, thrown with the code, words and advice the node gives, and `Refused.Throw<T>` where a value is wanted.
+  Everything of Swarf's written into a program throws it: feature depth, a sketch's following, patterns and offsets, a
+  model edge (judged by one piece of code the app runs too, `SketchFollow.Seen`), Swarf's selector steps, a hole's
+  points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and what Kerf refuses with no code of
+  its own (a sphere drafted, sections that can't be lofted: `Checks.Draft(plate, sides, Plane.XY, 2.0)`).
+  A node given a value of a kind it doesn't take is thrown where the node is, in `Parameter.Check`'s words, so the code
+  always compiles. Kerf's own failure stays Kerf's (`Result.Value`'s exception, Kerf's code first in its words), which is
+  the graph's code too.
+- **Shared, not written twice:** where the code checks what the app checks, it runs the app's code. A join, a cut and an
+  intersection are `Booleans.Join`, `Cut`, `Intersect` (the node's checks, `Operations/Booleans.cs`, embedded; of
+  sketches `SketchBooleans`, apart, so a program of solids carries none of it): an
+  empty result refused (`swarf.empty-intersection` for every tool off, an empty list or nothing overlapping, which the
+  code once gave as the whole target), a list's items each, one that does nothing kept as a warning. **One way of
+  marking** Swarf's source for the export (`ExportedSource`): the lines between `// <exported>` and `// </exported>`,
+  less those between `// <not-exported>` and `// </not-exported>`, which only a test uses; a test reads every kept
+  file's program, each step toggled, for the words of test plumbing and for `dynamic`. The older helpers written as text
+  beside their app code (`Holes`, `Planes`, `SwarfSteps`, `ModelEdges.CSharpHelper`) throw `Refused` with the app's
+  codes; their words are shorter than the app's (a known limit).
+- **Typed throughout:** no `dynamic`. A path step by name is into a group and by place into a list, cast so; a value
+  the exporter can't type is an `object`, which what takes it casts to the one kind it takes (`(double)sizes[1]`), or to
+  `ModelShape` where it takes a solid or a sketch; the Booleans take an untyped target by what it is.
+- **Swarf's warnings, one rule:** exported code has no banner. What its own checks meet as it runs (a join, a cut or an
+  intersection that changes nothing or leaves pieces, a sketch's pattern of one, a taper whose volume can't be checked)
+  it keeps in `Model.Warned.Said`, each warning's code and words, in order, Build beginning afresh (per thread). It
+  checks no other warning, nor a selection against what was remembered; the header says so where the program keeps warnings or selects, and lists the warnings
+  Swarf gave when the code was exported, by the node's name in the code (the app and the command line pass their
+  results; a bare `CSharpExport.Export` lists none). The sweep checks that every warning the graph gives is in the
+  header and that the code keeps none Swarf didn't give. The one exception stays C9's decided rule for a sketch's model
+  edges: following that changes a side or turns a part over throws, as the code can't show the warning beside a result.
+- **A maker's program** (*proposed*, 22 November 2026, after the review of this lane): three rules. (1) **It carries
+  only what it uses**: each of Swarf's helpers only where the program, or a helper it carries, calls it, and of Swarf's
+  own source (`ExportedSource`) only the members used, and those they use (a member is kept where its name is a word of
+  the code; overloads go together). A centred box carries nothing. (2) **The model first, Swarf's checks after it**,
+  under one heading at the end of the file (`// ----- Swarf's checks: what the app checks, so this program refuses where
+  the app would.`), never between the maker's steps; one file stays one file. (3) **A step reads as Kerf's call**:
+  `Booleans.Cut(plate, hole)`, `Checks.Draft(plate, sides, Plane.XY, 2.0)`, a named helper, never a lambda round a
+  call. (4) **Nothing of Swarf's is a bare member of the model's class** (the review's last fault, 22 November 2026: a
+  taper's helper `Unit(…)`, a member of `Model`, hid Kerf's `Unit` an STL import names): every helper lives in a nested
+  class of its own (`Booleans`, `Checks`, `Steps`, `Frames`, `HolePlaces`, `Places`, `ModelEdges`, `Imported`,
+  `Attempts`, …), the model's calls of it qualified (`Steps.OuterEdgesOf(…)`, `Frames.FaceFrame(…)`); those classes'
+  names, and Swarf's types (`Refused`, `Warning`, `Warned`), share no name with a Kerf or System type or Kerf's static
+  operations a program can name (a test reads them), and a maker's function is never named as one of them or as what
+  the model calls of them (a function called Chain is `ChainFunction`). The warnings a program keeps are read as
+  `Model.Warned.Said`. A test appends to every kept solid a Cut, a Join and an Intersect of a list of two cylinders and of
+  one, and a tapered join, each also suppressed (1,386 programs with `SWARF_EXPORT_ALL=1`, a tenth in the ordinary
+  run): each compiles and agrees, and the model's class holds only Build, the maker's methods and nested classes. Line
+  counts on 22 November 2026, before the checks (the review's base) and now, with Swarf's checks at the end: a
+  centred box 18 → 19 (no checks); a join of a list of tools 23 → 268 (242 of checks: the list's, each item and the
+  whole); the hole plate 36 → 209 (168: one Cut of one solid 95, the numbers' checks 30, the refusal and the warnings
+  40); the spacer → 193 (160); the bracket 205 → 269 (238: Booleans 101, Swarf's selector steps about 95); a drawing
+  imported from SVG and extruded → 25 (5). A Boolean of one solid by another is `Booleans.Cut(plate, hole)`, carrying
+  none of a list's checks; a list of tools is `Booleans.CutEach(plate, holes)`. A test keeps a box helper-free and the
+  bracket's model within ten lines of its base.
+- **A number the code works out is checked where it is used, by the node's own rule** (`Checks.Number`, embedded once;
+  `Parameter.Check` asks the same function, `Checks.Problem`, for its words): a parameter of Build, an expression, a
+  function's input, given to an operation, is `Checks.Number(length, "Length", moreThan: 0, unit: " mm")`, its least, its
+  most and a finite number refused with `swarf.wrong-argument` in the app's words; each parameter of Build is checked at
+  its top as its Number node checks what it holds (`size = Checks.Number(size, "Value");`); a literal needs no call, as
+  the export has checked it. A pattern's count is `Checks.PatternCount(count)` (1 to 1000, whole: `swarf.whole-number`, never
+  rounded), a Repeat's `Checks.Passes(count)` (`swarf.bad-count`), an Extrude's distance `Checks.NotZero(distance)` (`swarf.zero-distance`); a pattern's own warnings (`swarf.pattern-one`,
+  `swarf.pattern-same`) are kept by `Checks.Pattern`, as the node gives them.
+- **The sweep tells apart what measures the same** (*proposed*, the same review): a solid is also measured solid by
+  solid (each one's volume and the middle of its box) and face by face (each face's area and the middle of its box),
+  sorted; a sketch face by face. A part moved within its box, or mirrored in it, moves some face's box (a hole's, a
+  step's), while a symmetric part mirrored onto itself is the same part; that is why these suffice where centres of mass
+  aren't to hand. A failure is told by its node too: the sweep compiles each program with every statement of the
+  model's own methods marked, a loop, a branch or a throw by the node declared before it (the program the maker reads is
+  unchanged), and the code's failure must pass through the graph's failing node or what holds it; one that passes
+  through no marked statement fails the sweep. The sweep has models of its own (`SweepModels`: a list taken by place, every
+  item on; a function called with an input left out, so its default is the method's, and given), and runs each kept
+  file with each parameter of Build changed, to a value the app takes and one it may refuse, the graph given the same.
+  A call leaves out what the node leaves out, so a function's default is the method's (`Plate()`, or `Hole(box,
+  diameter: 4.0)`). Six scratch edits of the exporter were each caught (a Move dropping its step, a list reversed,
+  defaults × 1.1, the wrong code thrown, the right code thrown at an earlier node, a cut's result mirrored within its
+  box), then undone. The import kept files pass too: an embedded file is written into the program, one by path read
+  from its path; a mesh is measured by its triangles' area and its box.
+- **What the code still doesn't check** (22 November 2026; the codes Operations and Evaluation raise, 99 in all: 39
+  thrown by exported code, 14 refused by the export itself, 46 not), ordered by harm. *Silent and wrong* (each pinned as
+  a known fault by `ExportRefusalTests.Known_fault_the_code_doesnt_make_the_apps_check`): a solid with no volume after a
+  step (`swarf.no-volume`); a Number given a value of another kind (`swarf.units`); a split keeping the side with nothing
+  (`swarf.split-empty`); a sketch turned about an axis it crosses or touches (`swarf.axis-crosses`,
+  `swarf.axis-both-sides`, `swarf.axis-touched-by-curve`); the Hole's sizes (`swarf.hole-size`); and a sketch's points
+  or open curves in a Boolean (`swarf.sketch-points`, `swarf.sketch-open-curves`). *Warned in
+  Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
+  `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
+  an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
+  nothing chosen, a chamfer not square, and a selection against what it remembers (`swarf.selection-…`,
+  `swarf.picked-by-number`). *Loud in Kerf's or .NET's words:* an Extrude of nothing (`swarf.no-faces`), a path into a list or group that isn't there (`swarf.no-item`, `swarf.no-property`,
+  `swarf.bad-path`), a loop's condition not a yes or no, a sweep's path. The rest are the graph's own checks of its
+  shape (a node below, a function's preview, a version, too deep), which the export refuses or C# can't reach. Each is
+  said in the roadmap's known faults.
 
 **C10. Values.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Values are immutable and
 typed: number (with a dimension: length, angle, none), boolean, text, vector, point, plane, location, axis, the shape
@@ -3685,8 +3801,8 @@ Pattern take the same choice when they arrive. Union, Cut and their "all" forms 
   mirrored becomes the whole; a pattern's copies become one part. For holes, Cut with the plate as the target.
 - **Files:** a row from before C22 has no result, which means a new solid, as it always did, so no migration is
   needed and the operations' versions are unchanged.
-- **Export:** the feature's Kerf call combined with the target's, as the row combines them:
-  `box1.Subtract(Extrude(…, -4.0).Value).Value`.
+- **Export:** the feature's Kerf call combined with the target's, as the row combines them, by the row's own checks
+  (C9, 22 November 2026): `Booleans.Cut(box1, Extrude(…, -4.0).Value, made: "extrusion")`.
 - **Holes** (release 0.1.0, B11) always cut, so they have no Result; their solid is filled in the same way, from the
   face their points' sketch is placed on (`Parameter.FilledFromSketch`). Each hole goes into the face of the solid its
   point lies on, along that face's normal, so no direction is chosen: a point off the solid, or on an edge between

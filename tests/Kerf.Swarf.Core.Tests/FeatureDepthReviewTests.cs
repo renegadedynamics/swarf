@@ -382,7 +382,7 @@ public sealed class FeatureDepthReviewTests
             FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
             try
             {
-                var refused = Assert.Throws<FeatureDepth.Refused>(() => FeatureDepth.Tapered(faces, distance, false, taper));
+                var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, distance, false, taper));
                 Assert.Equal(BuiltIn.TaperCloses, refused.Code);
                 Assert.Contains("the tapered solid Kerf built isn't the one the profile describes", refused.Said, StringComparison.Ordinal);
             }
@@ -399,7 +399,7 @@ public sealed class FeatureDepthReviewTests
         FeatureDepth.Probing.Value = new FeatureDepth.Probe { NoShapeRule = true };
         try
         {
-            Assert.Equal(BuiltIn.TaperCloses, Assert.Throws<FeatureDepth.Refused>(() => FeatureDepth.Tapered(curvedFaces, 1.5, false, 45)).Code);
+            Assert.Equal(BuiltIn.TaperCloses, Assert.Throws<Refused>(() => FeatureDepth.Tapered(curvedFaces, 1.5, false, 45)).Code);
         }
         finally
         {
@@ -430,7 +430,7 @@ public sealed class FeatureDepthReviewTests
                 {
                     FeatureDepth.Tapered(faces, distance, false, taper);
                 }
-                catch (FeatureDepth.Refused)
+                catch (Refused)
                 {
                 }
 

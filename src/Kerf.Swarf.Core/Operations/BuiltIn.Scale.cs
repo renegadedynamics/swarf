@@ -51,7 +51,7 @@ public static partial class BuiltIn
         {
             FeatureDepth.Factor(factor);
         }
-        catch (FeatureDepth.Refused refused)
+        catch (Refused refused)
         {
             return Refusal(refused);
         }

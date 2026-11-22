@@ -7,8 +7,22 @@ using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Export;
 
-/// <summary>A graph that can't be exported, saying which node and why.</summary>
-public sealed class ExportException(string message) : Exception(message);
+/// <summary>
+/// A graph that can't be exported, saying which node and why, with a code (C9's table): the graph's own where its node
+/// fails there too (a missing input is <c>swarf.missing-argument</c>, as in the app), or the export's own where the graph
+/// is fine and C# can't say it (<see cref="Unwritten"/>), or there is nothing to export (<see cref="Nothing"/>).
+/// </summary>
+public sealed class ExportException(string code, string message) : Exception(message)
+{
+    /// <summary>The C# export can't write this part of a graph that Swarf works out.</summary>
+    public const string Unwritten = "swarf.export-csharp-unwritten";
+
+    /// <summary>There is nothing to export: no nodes, or every node is off with nothing to hand on.</summary>
+    public const string Nothing = "swarf.export-nothing";
+
+    /// <summary>What is wrong, as a code.</summary>
+    public string Code { get; } = code;
+}
 
 /// <summary>
 /// Exports a graph as readable C# over Kerf.Modeling (C9): one node is one statement (<c>Part topEdges = …;</c>), named
@@ -27,15 +41,26 @@ public static class CSharpExport
     /// <param name="registry">The operations.</param>
     /// <param name="suppressed">The names of the suppressed nodes, said in a comment at the top, so code that leaves steps
     /// out is never taken for the whole model; by default, each node's name, or its operation.</param>
-    public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null)
+    /// <param name="results">The graph's results as Swarf showed them when it was exported, where the caller has them: the
+    /// warnings among them are listed in the header, each by the name its node has in the code, so the code's silence on
+    /// them is never taken for the graph's (C9).</param>
+    public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null,
+                                IReadOnlyDictionary<NodeId, Value>? results = null) =>
+        Export(graph, out _, className, registry, suppressed, results);
+
+    /// <summary>The same, with each node's name in the code (for the tests that tell which node a refusal is thrown at).</summary>
+    internal static string Export(Graph graph, out IReadOnlyDictionary<NodeId, string> names, string className = "Model", Registry? registry = null,
+                                  IReadOnlyList<string>? suppressed = null, IReadOnlyDictionary<NodeId, Value>? results = null)
     {
+        names = new Dictionary<NodeId, string>();
         registry ??= Registry.Default;
         if (graph.Nodes.Count == 0)
         {
-            throw new ExportException("An empty graph has nothing to export.");
+            throw new ExportException(ExportException.Nothing, "An empty graph has nothing to export.");
         }
 
         var writer = new Writer(graph, registry);
+        names = writer.Names;
         var methods = new StringBuilder();
         foreach (var function in graph.Functions)
         {
@@ -68,65 +93,200 @@ public static class CSharpExport
         code.AppendLine();
         code.Append("public static class ").AppendLine(Identifier(className, "Model", pascal: true));
         code.AppendLine("{");
-        code.Append(build);
-        code.Append(methods);
+        var helpers = Helpers(writer, build + methods, out var qualify);
+        code.Append(qualify(build + methods));
+        code.Append(helpers);
+        code.AppendLine("}");
+        var text = code.ToString();
+        var keeps = text.Contains("Warned.Add(", StringComparison.Ordinal);
+        var head = text.IndexOf("using System;", StringComparison.Ordinal);
+        text = text.Insert(head, writer.Warned(results, keeps, (build + methods).Contains("Edges()", StringComparison.Ordinal) || (build + methods).Contains("Faces()", StringComparison.Ordinal)));
+        // Where the code keeps warnings, each Build keeps its own: it begins afresh.
+        if (!keeps)
+        {
+            return text;
+        }
+
+        var open = text.IndexOf("    {" + Environment.NewLine, text.IndexOf(" Build(", StringComparison.Ordinal), StringComparison.Ordinal) + 5 + Environment.NewLine.Length;
+        return text.Insert(open, "        Warned.Begin();" + Environment.NewLine);
+    }
+
+    /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
+    public const string HelpersHeading = "// ----- Swarf's checks: what the app checks, so this program refuses where the app would.";
+
+    /// <summary>
+    /// What Swarf adds to the maker's program, after it and under one heading (C9), and only what it uses: each helper
+    /// only where the program (or a helper it carries) calls it, and of Swarf's own source only the members used. Nothing
+    /// at all for a program that uses none, such as a box alone.
+    /// </summary>
+    private static string Helpers(Writer writer, string program, out Func<string, string> qualify)
+    {
+        var added = new StringBuilder();
+        string Uses() => program + added;
+        bool Calls(params string[] names) => names.Any(n => Uses().Contains(n, StringComparison.Ordinal));
+        void Add(string text) => added.Append(text.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        void Nested(string resource, string name, string summary) => Add(ExportedSource.Nested(resource, name, summary, Uses()));
+        // Swarf's helpers written as text, each in a nested class of its own (never a bare member of the model's class,
+        // where its name could hide a type the model names: Kerf's Unit), its calls in the model then qualified.
+        var groups = new List<(string Name, IReadOnlyList<string> Members)>();
+        void Group(string name, string summary, string text)
+        {
+            if (ExportedSource.Names(text).Count == 0)
+            {
+                return;
+            }
+
+            // What the model calls of it, by the class's name; its members reached from the model, so not private.
+            groups.Add((name, Entries[name]));
+            var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim('\n').Split('\n');
+            var at = new string(' ', lines.Where(l => l.Trim().Length > 0).Min(l => l.Length - l.TrimStart().Length));
+            var body = string.Join('\n', lines
+                .Select(l => l.StartsWith(at + "private static ", StringComparison.Ordinal) ? at + "public static " + l[(at.Length + "private static ".Length)..] : l)
+                .Select(l => l.Length == 0 ? l : "    " + l));
+            Add($"\n    /// <summary>{summary}</summary>\n    private static class {name}\n    {{\n{body}\n    }}\n");
+        }
+
         if (writer.UsesAttempt)
         {
-            code.Append(AttemptCode);
+            Group("Attempts", "A value that may have failed, as \"is error\" reads it (C8, C10).", AttemptCode);
         }
 
         if (writer.UsesHoles)
         {
-            code.Append(Holes.ExportedCode);
+            Group("HolePlaces", "Where a hole goes at each point, as the Hole node puts it.", ExportedSource.Only(Holes.ExportedCode, Uses()));
         }
 
-        if ((build + methods.ToString()).Contains("GroupPlace(", StringComparison.Ordinal))
+        if (Calls("GroupPlace("))
         {
-            code.Append(GroupPlaceCode);
+            Group("Places", "A group's place from a number, counted as the graph counts it (D5).", GroupPlaceCode);
         }
 
-        // A sketch's model edges (F11b), only where the code has one: the edge and the line's ends, and how the sketch follows
-        // them, Swarf's own code (C20).
-        if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
+        // A sketch's model edges (F11b): the edge and the line's ends, and how the sketch follows them, Swarf's own code (C20).
+        if (Calls("SketchEdge("))
         {
-            code.Append(Sketching.ModelEdges.CSharpHelper);
-            code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            Group("ModelEdges", "A sketch's model edges, as the Sketch node takes them (F11b).", Sketching.ModelEdges.CSharpHelper);
+            Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
-        // A sketch's patterns and offsets (C20), only where the code has one: Swarf's own code, which works their geometry out.
-        if ((build + methods.ToString()).Contains("SketchDerived.", StringComparison.Ordinal))
+        // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
+        if (Calls("SketchDerived."))
         {
-            code.Append(Sketching.SketchDerived.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            Nested("Kerf.Swarf.Core.Sketching.SketchDerived.cs", "SketchDerived", "A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
-        // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor), only where the code calls one.
-        if ((build + methods.ToString()).Contains("FeatureDepth.", StringComparison.Ordinal))
+        // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor).
+        if (Calls("FeatureDepth."))
         {
-            code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
+                "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
-        // An import's helpers (D19), only where the code calls one.
-        if (new[] { "ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
+        // An import's helpers (D19): only those the code calls.
+        if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
-            code.Append(BuiltIn.ImportsExportedCode.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
         }
 
-        // Swarf's own selector steps (D5), only where the code calls one.
-        if (Selection.SwarfSteps.Used(build + methods.ToString()))
+        // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
+        // The sketches' use some of the solids' checks, and the solids' take an untyped target by what it is, a sketch's
+        // too: so whether the sketches' are wanted is asked of the solids' as they would be written, and they are written
+        // first, the solids' then kept for both.
+        const string solids = "Kerf.Swarf.Core.Operations.Booleans.cs", sketches = "Kerf.Swarf.Core.Operations.SketchBooleans.cs";
+        var booleans = Calls("Booleans.");
+        var solidChecks = booleans ? ExportedSource.Members(solids, 4, Uses()) : "";
+        if (Calls("SketchBooleans.") || solidChecks.Contains("SketchBooleans.", StringComparison.Ordinal))
         {
-            code.Append(Selection.SwarfSteps.ExportedCode);
+            Add(ExportedSource.Nested(sketches, "SketchBooleans", "Swarf's checks of a join, a cut or an intersection of sketches (C9, D13).", Uses() + solidChecks));
         }
 
-        // The face's frame and the axes' helpers, only where the code calls one (D10).
-        var written = build + methods.ToString();
-        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
+        if (booleans)
         {
-            code.Append(Planes.ExportedCode);
+            Nested(solids, "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
         }
 
-        code.AppendLine("}");
-        return code.ToString();
+        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft).
+        if (Calls("Checks."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
+        }
+
+        // Swarf's own selector steps (D5).
+        if (Selection.SwarfSteps.Used(Uses()))
+        {
+            Group("Steps", "Swarf's own selector steps, as the graph's selectors take them (D5).", ExportedSource.Only(Selection.SwarfSteps.ExportedCode, Uses()));
+        }
+
+        // The face's frame and the axes' helpers (D10).
+        if (Calls("FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane("))
+        {
+            Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
+        }
+
+        // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
+        if (Calls("Refused", "Warned."))
+        {
+            Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4, Uses()) + Environment.NewLine);
+        }
+
+        // A call of a helper from the model, or from another helper, by its class's name: never a bare name the model's class
+        // could hide or be hidden by.
+        string Qualify(string text, string? within)
+        {
+            foreach (var (name, members) in groups.Where(g => g.Name != within))
+            {
+                foreach (var member in members)
+                {
+                    text = System.Text.RegularExpressions.Regex.Replace(text, $@"(?<![\w.@]){member}(?=\s*[(<])", $"{name}.{member}");
+                }
+            }
+
+            return text;
+        }
+
+        qualify = text => Qualify(text, null);
+        if (added.Length == 0)
+        {
+            return "";
+        }
+
+        // Each helper class's own text is qualified against the others'.
+        var all = added.ToString();
+        foreach (var (name, _) in groups)
+        {
+            var start = all.IndexOf($"    private static class {name}" + Environment.NewLine, StringComparison.Ordinal);
+            var end = all.IndexOf(Environment.NewLine + "    }" + Environment.NewLine, start, StringComparison.Ordinal);
+            all = all[..start] + Qualify(all[start..end], name) + all[end..];
+        }
+
+        return Environment.NewLine + "    " + HelpersHeading + Environment.NewLine + all;
     }
+
+    /// <summary>The nested classes and types Swarf may write into the exported class, whose names no Kerf or System type a
+    /// program names may share (a test holds it).</summary>
+    public static readonly IReadOnlyList<string> HelperClasses =
+    [
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned",
+    ];
+
+    /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
+    /// where the model calls them.</summary>
+    private static readonly IReadOnlyDictionary<string, string[]> Entries = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["Attempts"] = ["Try"],
+        ["HolePlaces"] = ["HoleLocations", "ThroughDepth"],
+        ["Places"] = ["GroupPlace"],
+        ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
+        ["Imported"] = ["ImportedStep", "MeshSolid", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
+        ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane"],
+    };
+
+    /// <summary>The names Swarf's helpers take in the exported class: its nested classes and types, and what the model
+    /// calls of them. A maker's function is never named one of them (<see cref="Writer.MethodName"/>), so no call of the
+    /// model's is taken for another's.</summary>
+    internal static readonly IReadOnlySet<string> Reserved = new HashSet<string>(
+        Entries.Values.SelectMany(e => e).Concat(HelperClasses).Append("Build"), StringComparer.Ordinal);
 
     // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
     // the end when negative. Kerf's groups take an index or an index from the end, and a number is neither until read.
@@ -134,7 +294,7 @@ public static class CSharpExport
 
             /// <summary>A group's place from a number: from 0, or from the end when negative (-1 is the last).</summary>
             private static Index GroupPlace(double place) =>
-                place != Math.Floor(place) ? throw new ArgumentException($"A group's place is a whole number, not {place}.")
+                place != Math.Floor(place) ? throw new Refused("swarf.bad-selector", $"A group's place is a whole number, not {place}.")
                 : place < 0 ? ^(int)(-place) : (int)place;
 
         """;
@@ -254,6 +414,50 @@ public static class CSharpExport
 
         public bool UsesAttempt { get; private set; }
 
+        /// <summary>A maker's function's method name: its name in Pascal case, but never one of Swarf's helpers' names
+        /// (<see cref="Reserved"/>), which would hide or be hidden by it: Chain becomes ChainFunction.</summary>
+        public static string MethodName(string name) =>
+            Identifier(name, "Function", pascal: true) is var id && Reserved.Contains(id) ? id + "Function" : id;
+
+        /// <summary>Each node's name in the code.</summary>
+        public IReadOnlyDictionary<NodeId, string> Names => _ids;
+
+        /// <summary>
+        /// What the header says of Swarf's warnings (C9): exported code has no banner, so what its own checks meet as it runs
+        /// it keeps in <c>Warned.Said</c>; it checks no other (nor a selection against what was remembered), so those
+        /// Swarf gave when it was exported are listed, by node, where the caller gave the results.
+        /// </summary>
+        public string Warned(IReadOnlyDictionary<NodeId, Value>? results, bool keeps, bool selects)
+        {
+            var s = new StringBuilder();
+            if (keeps)
+            {
+                s.AppendLine("// What Swarf would warn of that this program checks as it runs is kept in Model.Warned.Said, each warning's code and");
+                s.AppendLine("// words (the checks are at the end of the file); it checks no other warning.");
+            }
+
+            if (selects)
+            {
+                s.AppendLine("// It doesn't check that a selection still selects what it did when it was made, as Swarf does.");
+            }
+
+            var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
+                .SelectMany(n => (OffValue.Shown(results[n.Id])?.Warnings ?? []).Select(w => $"//   {_ids[n.Id]}: {w.Message} ({w.Code})"))
+                .Distinct(StringComparer.Ordinal).ToList();
+            if (said.Count == 0)
+            {
+                return s.ToString();
+            }
+
+            s.AppendLine("// When it was exported, Swarf warned:");
+            foreach (var line in said)
+            {
+                s.AppendLine(line.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal));
+            }
+
+            return s.ToString();
+        }
+
         /// <summary>Whether a Hole node is written, so the code needs its helpers (Holes.ExportedCode).</summary>
         public bool UsesHoles { get; private set; }
 
@@ -338,7 +542,7 @@ public static class CSharpExport
                     }
                     else
                     {
-                        throw new ExportException($"{Describe(node)}: \"is error\" can be exported only of a node in the graph.");
+                        throw new ExportException(ExportException.Unwritten, $"{Describe(node)}: \"is error\" can be exported only of a node in the graph.");
                     }
                 }
 
@@ -356,6 +560,7 @@ public static class CSharpExport
         public string Build()
         {
             var signature = new List<string>();
+            var checks = new List<string>();
             foreach (var p in _graph.Nodes.Where(r => r.IsParameter && !_offs.ContainsKey(r.Id))) // a suppressed one is left out
             {
                 // A Choice node's key, as text: what the cases of a driven choice switch over (D15).
@@ -368,10 +573,13 @@ public static class CSharpExport
 
                 if (p.Operation != "value.number" || !p.Arguments.TryGetValue("value", out var a) || a is not Literal { Value: NumberValue } n)
                 {
-                    throw new ExportException($"{Describe(p)}: only a number or a choice written in its node can be a parameter.");
+                    throw new ExportException(ExportException.Unwritten, $"{Describe(p)}: only a number or a choice written in its node can be a parameter.");
                 }
 
                 signature.Add($"double {_ids[p.Id]} = {Literal(n, Describe(p))}"); // in mm, with what was typed beside it
+                // Given as the program runs, a parameter is checked as its Number node checks what it holds (a finite number), at
+                // the top, where the maker sees it; what each step takes of it is checked where the step takes it.
+                checks.Add($"        {_ids[p.Id]} = Checks.Number({_ids[p.Id]}, \"Value\");");
                 _shapes[p.Id] = new Shape(ValueKind.Number);
             }
 
@@ -381,10 +589,55 @@ public static class CSharpExport
             var s = new StringBuilder();
             s.Append("    public static ").Append(TypeOf(last.Shape)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
+            foreach (var check in checks)
+            {
+                s.AppendLine(check);
+            }
+
             s.Append(body);
             s.Append("        return ").Append(last.Expression).AppendLine(";");
             s.AppendLine("    }");
             return s.ToString();
+        }
+
+        /// <summary>From which input on a function's inputs are C#'s optional parameters: those after it all have a default
+        /// C# can hold as a constant (a vector's can't, so it and every one before it is said in a comment).</summary>
+        private static int OptionalFrom(Function function)
+        {
+            var optional = function.Inputs.Count;
+            while (optional > 0 && function.Inputs[optional - 1] is { Default: not null } last && Default(last, function.Name) is var d && !d.StartsWith("new ", StringComparison.Ordinal))
+            {
+                optional--;
+            }
+
+            return optional;
+        }
+
+        /// <summary>
+        /// A call of a function, its arguments as the node gives them: an input the node leaves out, which C# holds as an
+        /// optional parameter, is left out of the call too, so it takes the method's default as the graph takes the input's
+        /// (every input after it named); one C# can't hold as a default is written in.
+        /// </summary>
+        private string Call(Node node, Operation operation, Context context, IReadOnlyList<Node> nodes, int index, string where)
+        {
+            var function = _graph.Function(node.Operation);
+            var optional = function is null ? int.MaxValue : OptionalFrom(function);
+            var written = new List<string>();
+            var named = false;
+            for (var n = 0; n < operation.Parameters.Count; n++)
+            {
+                var p = operation.Parameters[n];
+                if (n >= optional && !node.Arguments.ContainsKey(p.Name))
+                {
+                    named = true;
+                    continue;
+                }
+
+                var value = Argument(operation, p, node.Arguments, context, nodes, index, where).Expression;
+                written.Add(named ? $"{Identifier(p.Name, "input")}: {value}" : value);
+            }
+
+            return $"{MethodName(operation.DisplayName)}({string.Join(", ", written)})";
         }
 
         /// <summary>A function as a static method: its inputs the parameters, its body's last node returned.</summary>
@@ -392,7 +645,7 @@ public static class CSharpExport
         {
             if (function.Body.Count == 0)
             {
-                throw new ExportException($"The function \"{function.Name}\" has no nodes.");
+                throw new ExportException("swarf.empty-block", $"The function \"{function.Name}\" has no nodes.");
             }
 
             // Every step of it off with nothing to hand on (D2, "Suppress"): every call of it is off with it, written as what
@@ -421,17 +674,13 @@ public static class CSharpExport
             // C#'s optional parameters take constants only, and only after the required ones. Every call in the graph
             // gives every input (its default where the call leaves it out), so a default that C# can't hold (a vector)
             // is said in a comment instead, and so is every default before it.
-            var optional = function.Inputs.Count;
-            while (optional > 0 && function.Inputs[optional - 1] is { Default: not null } last1 && Default(last1, function.Name) is var d && !d.StartsWith("new ", StringComparison.Ordinal))
-            {
-                optional--;
-            }
+            var optional = OptionalFrom(function);
 
             var signature = function.Inputs.Select((i, n) =>
                 $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
             var s = new StringBuilder();
             s.AppendLine();
-            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(Identifier(function.Name, "Function", pascal: true))
+            s.Append("    public static ").Append(TypeOf(last.Shape)).Append(' ').Append(MethodName(function.Name))
              .Append('(').Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
             s.Append(body);
@@ -460,8 +709,8 @@ public static class CSharpExport
             return context.Seed is { } seed
                 ? (seed, context.SeedShape ?? Shape.Unknown)
                 : nodes.Count > 0
-                    ? throw new ExportException($"{context.Where}s: every node here is off (suppressed, or off with one that is) and hands nothing on, so there is nothing to export. Switch one back on.")
-                    : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
+                    ? throw new ExportException(ExportException.Nothing, $"{context.Where}s: every node here is off (suppressed, or off with one that is) and hands nothing on, so there is nothing to export. Switch one back on.")
+                    : throw new ExportException("swarf.empty-block", $"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
         // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's own;
@@ -538,7 +787,7 @@ public static class CSharpExport
         private string FrameOf(Argument? sketch, Parameter parameter, string where, SketchFrame frame) =>
             FrameNode(sketch) is { } id && _frames.TryGetValue(id, out var plane)
                 ? plane
-                : throw new ExportException($"{where}: its axis is {frame.Words}, and the C# export can't follow its {parameter.DisplayName}'s plane here: it follows " +
+                : throw new ExportException(ExportException.Unwritten, $"{where}: its axis is {frame.Words}, and the C# export can't follow its {parameter.DisplayName}'s plane here: it follows " +
                                             "a Sketch's or a Text's, through Place, Move, Rotate, Offset, Round corners, Regions and a Join, Cut or Intersect of " +
                                             "two sketches, and through a group's or a list's own nodes, but not a function's input or result, a loop's pass or " +
                                             "a branch. Choose a fixed axis to export it.");
@@ -591,7 +840,7 @@ public static class CSharpExport
         {
             var node = nodes[index];
             var where = $"{context.Where} \"{node.Name ?? Operation(node)?.DisplayName ?? node.Operation}\"";
-            var operation = Operation(node) ?? throw new ExportException($"{where}: there is no operation \"{node.Operation}\".");
+            var operation = Operation(node) ?? throw new ExportException("swarf.unknown-operation", $"{where}: there is no operation \"{node.Operation}\".");
             var id = _ids[node.Id];
             if (node.IsParameter && context.Inputs is null && !_offs.ContainsKey(node.Id))
             {
@@ -615,13 +864,13 @@ public static class CSharpExport
             Shape shape;
             if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                expression = $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})";
+                expression = Call(node, operation, inner, nodes, index, where);
                 shape = _returns.GetValueOrDefault(node.Operation) ?? new Shape(operation.Output); // a selection a function gives comes back with its shape
             }
             else if (BuiltIn.IsSelectorNode(operation.Id))
             {
                 // A named selection: its selector's C#, and the shape it is of, which whatever uses it by name writes.
-                (expression, shape) = Value(node.Arguments.GetValueOrDefault("select") ?? throw new ExportException($"{where}: {operation.DisplayName} needs its selector."),
+                (expression, shape) = Value(node.Arguments.GetValueOrDefault("select") ?? throw new ExportException("swarf.missing-argument", $"{where}: {operation.DisplayName} needs its selector."),
                     false, inner, nodes, index, where);
             }
             else
@@ -635,9 +884,9 @@ public static class CSharpExport
             KeepFrame(node, operation, inner, nodes, index, where);
             // No rule chosen yet (D7): the statement gives the shape unchanged, as the node does, and a comment keeps the
             // node's warning, so the code says why a fillet rounds nothing.
-            if (operation.Base(node.Arguments) is { } @base && Chain.IsSelection(@base.Kind) && node.Arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
+            if (Unchosen(operation, node.Arguments) is var (lead, unchosen, _))
             {
-                s.Append(indent).Append("// No ").Append(unchosen.Selects == Selects.Edges ? "edges" : "faces").Append(" chosen yet: ").Append(@base.NothingChosen).AppendLine(".");
+                s.Append(indent).Append("// No ").Append(unchosen.Selects == Selects.Edges ? "edges" : "faces").Append(" chosen yet: ").Append(lead.NothingChosen).AppendLine(".");
             }
 
             if (_attempts.Contains(node.Id))
@@ -681,6 +930,29 @@ public static class CSharpExport
 
         // ----- Selections and their shapes (D4)
 
+        /// <summary>
+        /// No rule chosen yet (D7): the input whose selector has none where the node then gives a shape unchanged, by the
+        /// evaluator's two rules: its base is the selection, and it gives the selection's shape (a Fillet); or it carries
+        /// another shape on, and gives that (an Extrude or a Thicken of faces joined to its target).
+        /// </summary>
+        private static (Parameter Lead, Selector Selector, bool Carries)? Unchosen(Operation operation, IReadOnlyDictionary<string, Argument> arguments)
+        {
+            if (operation.Base(arguments) is not { } @base)
+            {
+                return null;
+            }
+
+            if (Chain.IsSelection(@base.Kind))
+            {
+                return arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } own ? (@base, own, false) : null;
+            }
+
+            return Chain.IsShape(@base.Kind) && operation.Parameters.FirstOrDefault(p => p is { Lead: true, NothingChosen: not null } &&
+                                                                                        arguments.GetValueOrDefault(p.Name) is Selector { Steps: null }) is { } lead
+                ? (lead, (Selector)arguments[lead.Name], true)
+                : null;
+        }
+
         /// <summary>What a function's input or result of a kind is: a selection is carried with its shape.</summary>
         private static Shape InputShape(ValueKind kind) => new(kind) { Carried = kind is ValueKind.Edges or ValueKind.Faces };
 
@@ -698,7 +970,7 @@ public static class CSharpExport
 
             return value.Shape.Of is { } of
                 ? ($"((ModelShape){of}, {value.Expression})", new Shape(value.Shape.Kind) { Carried = true })
-                : throw new ExportException($"{where}: Swarf can't tell which shape this selection is of, to carry it.");
+                : throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which shape this selection is of, to carry it.");
         }
 
         /// <summary>A selection's edges or faces, as Kerf's calls take them: a carried one's items.</summary>
@@ -710,9 +982,9 @@ public static class CSharpExport
         {
             { Carried: true } => $"(Part){value.Expression}.Of",
             { Of: { } of, OfKind: ValueKind.Part } => of,
-            { Of: not null, OfKind: ValueKind.Sketch } => throw new ExportException($"{where}: it works on a solid's edges or faces, and these are a sketch's."),
+            { Of: not null, OfKind: ValueKind.Sketch } => throw new ExportException("swarf.wrong-argument", $"{where}: it works on a solid's edges or faces, and these are a sketch's."),
             { Of: { } of } => $"(Part){of}",
-            _ => throw new ExportException($"{where}: Swarf can't tell which solid this selection is of."),
+            _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which solid this selection is of."),
         };
 
         /// <summary>
@@ -765,7 +1037,7 @@ public static class CSharpExport
 
                     if (Sketching.SketchNodes.UsesSolve(node, inside[i].Id))
                     {
-                        throw new ExportException($"{where}: \"{inside[i].Name ?? inside[i].Operation}\" is worked out from the sketch's solve, which " +
+                        throw new ExportException(ExportException.Unwritten, $"{where}: \"{inside[i].Name ?? inside[i].Operation}\" is worked out from the sketch's solve, which " +
                                                   "the C# export can't write.");
                     }
 
@@ -782,7 +1054,7 @@ public static class CSharpExport
                     {
                         if (Sketching.SketchNodes.DependsOnSolve(node, argument))
                         {
-                            throw new ExportException($"{where}: {constraint.Name ?? constraint.Operation}'s {size} is worked out from the sketch's own solve, which it sizes.");
+                            throw new ExportException("swarf.sketch-value", $"{where}: {constraint.Name ?? constraint.Operation}'s {size} is worked out from the sketch's own solve, which it sizes.");
                         }
 
                         var place = Enumerable.Range(0, inside.Count).First(k => inside[k].Id == constraint.Id);
@@ -801,7 +1073,7 @@ public static class CSharpExport
 
                     if (plan.Problem is { } why)
                     {
-                        throw new ExportException($"{where}: {constraint.Name ?? constraint.Operation} can't take its value: {why}");
+                        throw new ExportException("swarf.sketch-value", $"{where}: {constraint.Name ?? constraint.Operation} can't take its value: {why}");
                     }
 
                     var at = Enumerable.Range(0, inside.Count).First(k => inside[k].Id == constraint.Id);
@@ -818,17 +1090,17 @@ public static class CSharpExport
                 var written = Sketching.SketchNodes.Text(node, Key);
                 if (written.Problem is { } unwritable)
                 {
-                    throw new ExportException($"{where}: {unwritable}");
+                    throw new ExportException("swarf.drawing", $"{where}: {unwritable}");
                 }
 
                 var (drawing, problem) = Sketching.Drawing.Read(written.Text);
                 if (drawing is null)
                 {
-                    throw new ExportException($"{where}: {problem}");
+                    throw new ExportException("swarf.drawing", $"{where}: {problem}");
                 }
 
                 string Dimension(string name) =>
-                    expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException($"{where}: there's no value called {name}.");
+                    expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException(ExportException.Unwritten, $"{where}: there's no value called {name}.");
                 UsesSketching = true;
                 // Drawn in its own XY, then put on its plane (D11), as the evaluator does: as it is on XY written in.
                 var plane = node.Arguments.ContainsKey("plane") ? Arg("plane") : "Plane.XY";
@@ -872,7 +1144,7 @@ public static class CSharpExport
                     s.Append(indent).AppendLine("};");
                 }
 
-                string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException($"{where}: there's no model edge called {name}.");
+                string Edge(string name) => edges.TryGetValue(name, out var edge) ? edge : throw new ExportException(ExportException.Unwritten, $"{where}: there's no model edge called {name}.");
                 _shapes[node.Id] = new Shape(ValueKind.Sketch);
                 _frames[node.Id] = plane;
                 string Placed(string sketch) => BuiltIn.OnPlane(sketch, plane, literal);
@@ -971,7 +1243,7 @@ public static class CSharpExport
                             ? "default:"
                             : block.Name.StartsWith(Operations.Flow.CasePrefix, StringComparison.Ordinal)
                                 ? $"case {CaseKeyLiteral(block.Name[Operations.Flow.CasePrefix.Length..])}:"
-                                : throw new ExportException($"{where}: a switch's block \"{block.Name}\" is neither a case nor default.");
+                                : throw new ExportException(ExportException.Unwritten, $"{where}: a switch's block \"{block.Name}\" is neither a case nor default.");
                         var caseBody = new StringBuilder();
                         var r = Carry(Nodes(block.Nodes, context with { Owners = ownerAsSeed }, caseBody, inner + "    "), where);
                         shape = first ? r.Shape : Unify(shape, r.Shape, where);
@@ -984,7 +1256,7 @@ public static class CSharpExport
                     if (node.Block(Operations.Flow.Default) is null)
                     {
                         body.Append(inner).AppendLine("default:");
-                        body.Append(inner).AppendLine("    throw new InvalidOperationException(\"No case matches, and there is no default.\");");
+                        body.Append(inner).AppendLine("    throw new Refused(\"swarf.no-case\", \"No case matches, and there is no default.\");");
                     }
 
                     body.Append(indent).AppendLine("}");
@@ -1002,7 +1274,9 @@ public static class CSharpExport
                     var loopBody = new StringBuilder();
                     var r = Carry(Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner), where);
                     shape = Unify(seedShape, r.Shape, where);
-                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(Arg("count")).Append("; ").Append(pass).AppendLine("++)");
+                    // A count the code works out as it runs is checked as the loop checks it; a literal, by the export.
+                    var count = node.Arguments.GetValueOrDefault("count") is Graphs.Literal or null ? Arg("count") : $"Checks.Passes({Arg("count")})";
+                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(count).Append("; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
                     body.Append(indent).AppendLine("}");
                     break;
@@ -1032,7 +1306,7 @@ public static class CSharpExport
                     }
 
                     shape = Unify(seedShape, r.Shape, where);
-                    var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new InvalidOperationException(\"The loop reached its limit of passes.\");\n{inner}}}\n";
+                    var limit = $"{inner}if ({pass} >= {Arg("limit")})\n{inner}{{\n{inner}    throw new Refused(\"swarf.loop-limit\", \"The loop reached its limit of passes.\");\n{inner}}}\n";
                     body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{");
                     if (operation.Id == Operations.Flow.While)
@@ -1053,7 +1327,7 @@ public static class CSharpExport
                 }
 
                 default:
-                    throw new ExportException($"{where}: Swarf can't export {operation.DisplayName}.");
+                    throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't export {operation.DisplayName}.");
             }
 
             // A loop starts from its From; an if or switch is assigned in every branch.
@@ -1062,7 +1336,7 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(id);
             if (isLoop)
             {
-                s.Append(" = ").Append(context.Seed ?? throw new ExportException(
+                s.Append(" = ").Append(context.Seed ?? throw new ExportException(ExportException.Unwritten, 
                     $"{where}: a loop with no From can't be exported: its running result has nothing to start as. Give it what its first pass works on."));
             }
 
@@ -1079,7 +1353,7 @@ public static class CSharpExport
 
         private static Shape Unify(Shape a, Shape b, string where) =>
             a.Kind == b.Kind ? a : b.Kind == ValueKind.Any ? a : a.Kind == ValueKind.Any ? b
-                : throw new ExportException($"{where}: its branches give different kinds of result ({a.Kind} and {b.Kind}).");
+                : throw new ExportException(ExportException.Unwritten, $"{where}: its branches give different kinds of result ({a.Kind} and {b.Kind}).");
 
         private static string CaseLiteral(Value value) => value switch
         {
@@ -1087,7 +1361,7 @@ public static class CSharpExport
             TextValue t => StringLiteral(t.Text),
             ChoiceValue c => StringLiteral(c.Choice),
             BooleanValue b => b.Boolean ? "true" : "false",
-            _ => throw new ExportException($"A switch can't switch on {value.Summary}."),
+            _ => throw new ExportException(ExportException.Unwritten, $"A switch can't switch on {value.Summary}."),
         };
 
         private static string CaseKeyLiteral(string key) =>
@@ -1103,14 +1377,19 @@ public static class CSharpExport
             makes = operation.Output;
             if (arguments.Keys.FirstOrDefault(k => operation.Parameter(k) is null) is { } unknown)
             {
-                throw new ExportException($"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
+                throw new ExportException("swarf.unknown-parameter", $"{where}: {operation.DisplayName} has no parameter \"{unknown}\".");
             }
 
             // No rule chosen yet (D7 of docs/format-4.md): the graph's node gives the selector's shape unchanged, and so
             // does its statement.
-            if (operation.Base(arguments) is { } @base && Chain.IsSelection(@base.Kind) && arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } unchosen)
+            if (Unchosen(operation, arguments) is var (_, unchosen, carries))
             {
-                var of = Shaped(Value(unchosen.Of, false, context, nodes, index, where), where);
+                // The selection's own shape, or the shape the node carries on (an Extrude or a Thicken of faces joined to
+                // its target), as the evaluator gives it.
+                var of = carries
+                    ? Shaped(Argument(operation, operation.Base(arguments)!, arguments, context, nodes, index, where), where)
+                    : Shaped(Value(unchosen.Of, false, context, nodes, index, where), where);
+                makes = ValueKind.Part;
                 return of.Shape.Kind == ValueKind.Part ? of.Expression : $"(Part){Wrapped(of.Expression)}";
             }
 
@@ -1129,21 +1408,21 @@ public static class CSharpExport
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                               parameter.DefaultArgument ?? throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
+                               parameter.DefaultArgument ?? throw new ExportException("swarf.missing-argument", $"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
                 if (argument is Literal literal)
                 {
                     // A row of the document's table (a Hole's size, D18) goes with its key: its figures are written as numbers.
                     literals[parameter.Name] = parameter.Table is { } table && literal.Value is ChoiceValue key && parameter.Option(key.Choice) is null
                         ? key with
                         {
-                            Row = _graph.Row(table, key.Choice) ?? throw new ExportException(
+                            Row = _graph.Row(table, key.Choice) ?? throw new ExportException("swarf.no-row", 
                                 $"{where}: {parameter.DisplayName} is {key.Choice}, which isn't a row of the document's {table.Name}."),
                         }
                         : literal.Value;
                 }
 
                 var (given, used) = Given(operation, parameter, arguments, context, nodes, index, where);
-                expressions[parameter.Name] = used.Expression;
+                expressions[parameter.Name] = argument is Literal ? used.Expression : CheckedWhereItRuns(operation, parameter, used);
                 kinds[parameter.Name] = used.Shape.Kind;
                 if (parameter.Name == operation.OutputFollows)
                 {
@@ -1163,6 +1442,44 @@ public static class CSharpExport
         }
 
         /// <summary>
+        /// A number an operation takes that the code works out as it runs (a parameter of Build, an expression, a function's
+        /// input), checked where it is used by the node's own rule (Parameter.Check: its least, its most, a finite number),
+        /// one short call: <c>new Box(Checks.Number(length, "Length", moreThan: 0, unit: " mm"), …)</c>. A literal needs no
+        /// call: the export has checked it, as the graph has. Numbers that only make numbers (an expression, a vector, a
+        /// value node) and a function's inputs pass on as they are, and are checked where an operation takes them; a
+        /// pattern's count is checked as a count (Checks.PatternCount).
+        /// </summary>
+        // A bound as a maker writes it: 0, not 0.0.
+        private static string Bound(double x) => Results.CSharp(x) is var c && c.EndsWith(".0", StringComparison.Ordinal) ? c[..^2] : c;
+
+        private static string CheckedWhereItRuns(Operation operation, Parameter parameter, (string Expression, Shape Shape) used)
+        {
+            if (parameter.Kind != ValueKind.Number || used.Shape.Kind is not (ValueKind.Number or ValueKind.Any) || parameter.Name == "count" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) ||
+                operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) || operation.Id.Split('.')[0] is "math" or "value" or "list" or "flow" or "geometry" or "constraint")
+            {
+                return used.Expression;
+            }
+
+            var bounds = new StringBuilder();
+            if (parameter.Minimum is { } least)
+            {
+                bounds.Append(parameter.MinimumExclusive ? ", moreThan: " : ", atLeast: ").Append(Bound(least));
+            }
+
+            if (parameter.Maximum is { } most)
+            {
+                bounds.Append(", atMost: ").Append(Bound(most));
+            }
+
+            if (bounds.Length > 0 && Parameter.Unit(parameter.Dimension ?? Dimension.None) is { Length: > 0 } unit)
+            {
+                bounds.Append(", unit: ").Append(Results.String(unit));
+            }
+
+            return $"Checks.Number({used.Expression}, {Results.String(parameter.DisplayName)}{bounds})";
+        }
+
+        /// <summary>
         /// A node whose choice is driven (D15), as a switch over the choice's value: each case the node with that option
         /// written in, and anything else thrown, as the node's error would be. The cases are the Choice node's own options,
         /// where it comes from one, else every option the parameter has (and every row of the document's table it reads).
@@ -1172,6 +1489,12 @@ public static class CSharpExport
         {
             var argument = arguments[driven.Name];
             var choice = Value(argument, false, context, nodes, index, where);
+            makes = operation.Output;
+            if (Mismatched(choice.Shape, driven) is { } wrong)
+            {
+                return $"Refused.Throw<{TypeOf(operation.Output)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})";
+            }
+
             IReadOnlyList<string> cases = argument is NodeReference r && _graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } chooser &&
                                           chooser.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } }
                 ? of
@@ -1185,7 +1508,9 @@ public static class CSharpExport
                 makes = made;
             }
 
-            arms.Add($"_ => throw new ArgumentException($\"{driven.DisplayName} must be {string.Join(", ", cases)}; it is {{{choice.Expression}}}.\")");
+            // Anything else is the node's error, in the graph's words where they are its options' (Parameter.Check).
+            var must = driven.Choices is not null && driven.Table is null ? driven.ChoiceNames() : string.Join(", ", cases);
+            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", $\"{driven.DisplayName} must be {must}; it is \\\"{{{choice.Expression}}}\\\".\")");
             return $"({choice.Expression} switch {{ {string.Join(", ", arms)} }})";
         }
 
@@ -1200,7 +1525,7 @@ public static class CSharpExport
             Operation operation, Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, Context context, IReadOnlyList<Node> nodes, int index, string where)
         {
             var argument = arguments.GetValueOrDefault(parameter.Name) ??
-                           parameter.DefaultArgument ?? throw new ExportException($"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
+                           parameter.DefaultArgument ?? throw new ExportException("swarf.missing-argument", $"{where}: {operation.DisplayName} needs {parameter.DisplayName}.");
 
             // One of the sketch's own axes (D10; a Revolve's by default): worked out where the code runs from the plane of the
             // sketch it is given, as the graph works it out, so the code gives the same axis at any values.
@@ -1212,18 +1537,34 @@ public static class CSharpExport
             }
 
             var value = Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
+            var function = operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal);
+
+            // A choice written in, given to a function's input, is the text of its key: only an operation's own C# turns a
+            // bare key into what it stands for (Axis.Z).
+            if (function && argument is Graphs.Literal { Value: ChoiceValue chosen })
+            {
+                var text = (Results.String(chosen.Choice), new Shape(ValueKind.Choice));
+                return (text, text);
+            }
+
+            // A value of a kind the parameter doesn't take is the node's error in the graph (Parameter.Check), so the code
+            // throws it there, with the graph's code and words, rather than not compiling or building something else.
+            if (Mismatched(value.Shape, parameter) is { } wrong)
+            {
+                var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
+                return (refused, refused);
+            }
 
             // A group goes where a shape goes as its shape, as in the graph.
             if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
             {
-                var made = value.Shape.Made ?? throw new ExportException($"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+                var made = value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, $"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
                 return (made, made);
             }
 
             // A value the exporter can't type (the result of a function written further down, an item of a mixed list),
             // given where an operation takes edges or faces, is a selection carried with its shape: every selection that
             // reaches such a place unfollowed was carried there (D4).
-            var function = operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal);
             if (value.Shape.Kind == ValueKind.Any && Chain.IsSelection(parameter.Kind) && !function)
             {
                 var carried = new Shape(parameter.Kind) { Carried = true };
@@ -1232,7 +1573,7 @@ public static class CSharpExport
 
             if (!value.Shape.IsSelection)
             {
-                return (value, value);
+                return (value, Typed(value, parameter));
             }
 
             // A selection given to a function, or put where anything goes (a list's item, what a branch works on), keeps
@@ -1254,10 +1595,53 @@ public static class CSharpExport
             });
         }
 
+        /// <summary>
+        /// A value the exporter couldn't type (an object: an item of a mixed list, a function's result written further
+        /// down), given where a parameter takes one kind, cast to that kind's C# type; where it takes a solid or a sketch, to
+        /// what both are (<c>ModelShape</c>). So the code is typed where it compiles, and a value of another kind is a cast
+        /// that fails where it runs, never a member bound by its run's own type. Where the parameter takes anything, it stays
+        /// an object, which the operation's C# takes as one.
+        /// </summary>
+        private static (string Expression, Shape Shape) Typed((string Expression, Shape Shape) value, Parameter parameter)
+        {
+            if (value.Shape.Kind != ValueKind.Any || parameter.Kind == ValueKind.Any)
+            {
+                return value;
+            }
+
+            if (parameter.AlsoAccepts.Count == 0)
+            {
+                return ($"(({TypeOf(parameter.Kind)}){Wrapped(value.Expression)})", new Shape(parameter.Kind));
+            }
+
+            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh)
+                ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
+                : value;
+        }
+
+        /// <summary>
+        /// Why a value of a kind the exporter knows can't be given to a parameter, in the words of the graph's own check
+        /// (<see cref="Parameter.Check"/>): a kind it doesn't take, but for what the graph turns into what it takes (a group
+        /// into its shape, a face into a plane, an edge or a round face into an axis); null where it can be, or where the
+        /// kind isn't known before the code runs.
+        /// </summary>
+        private static string? Mismatched(Shape given, Parameter parameter)
+        {
+            var kind = given.Kind;
+            if (kind is ValueKind.Any or ValueKind.Error || parameter.Kind == ValueKind.Any || parameter.AcceptsErrors ||
+                kind == parameter.Kind || parameter.AlsoAccepts.Contains(kind) || kind == ValueKind.Group ||
+                parameter.Kind is ValueKind.Plane or ValueKind.Axis && given.IsSelection)
+            {
+                return null;
+            }
+
+            return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
+        }
+
         /// <summary>A value used as a shape: a group as its shape (Flow.ShapeOf), as in the graph.</summary>
         private static (string Expression, Shape Shape) Shaped((string Expression, Shape Shape) value, string where) =>
             value.Shape.Kind == ValueKind.Group
-                ? value.Shape.Made ?? throw new ExportException($"{where}: it selects of a group with nothing in it that makes a shape.")
+                ? value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, $"{where}: it selects of a group with nothing in it that makes a shape.")
                 : value;
 
         /// <summary>An expression that a member can be taken of: a name or a member as it is, anything else in brackets.</summary>
@@ -1276,15 +1660,15 @@ public static class CSharpExport
                 case LoopVariable v:
                     return context.Loops.TryGetValue(v.Loop, out var pass)
                         ? ($"(double){pass}", new Shape(ValueKind.Number))
-                        : throw new ExportException($"{where}: takes a loop's variable outside its loop.");
+                        : throw new ExportException("swarf.not-in-loop", $"{where}: takes a loop's variable outside its loop.");
                 case Input i:
                     return context.Inputs?.TryGetValue(i.Name, out var input) == true
                         ? input
-                        : throw new ExportException($"{where}: takes the input \"{i.Name}\" outside a function that has it.");
+                        : throw new ExportException("swarf.not-in-function", $"{where}: takes the input \"{i.Name}\" outside a function that has it.");
                 case SketchFrame { IsAxis: true } axis:
-                    throw new ExportException($"{where}: takes {axis.Words}, which only an axis of an operation that takes a sketch can.");
+                    throw new ExportException("swarf.sketch-axis", $"{where}: takes {axis.Words}, which only an axis of an operation that takes a sketch can.");
                 case SketchFrame:
-                    throw new ExportException($"{where}: takes a sketch's origin, which only its constraints hold things to.");
+                    throw new ExportException("swarf.sketch-origin", $"{where}: takes a sketch's origin, which only its constraints hold things to.");
                 case PathReference p:
                 {
                     // A path by place through a list that leaves out an item off with nothing (D2, "Suppress"): the list
@@ -1302,20 +1686,24 @@ public static class CSharpExport
                     // Refused here, saying so, rather than written to fail.
                     if (shape.Kind == ValueKind.Sketch && p.Steps.Count > 0)
                     {
-                        throw new ExportException($"{where}: it takes one of a sketch's named values ({string.Concat(p.Steps.Select(st => st.ToString()))}), which the C# export doesn't write yet.");
+                        throw new ExportException(ExportException.Unwritten, $"{where}: it takes one of a sketch's named values ({string.Concat(p.Steps.Select(st => st.ToString()))}), which the C# export doesn't write yet.");
                     }
 
                     foreach (var step in p.Steps)
                     {
-                        // Each step an indexer; cast to the C# type where the exporter knows it, else dynamic.
-                        var (key, next) = step switch
+                        // Each step an indexer, typed truly, never bound only where the code runs (dynamic): a step by name
+                        // is into a group, by place into a list, as the graph's steps are, so a container the exporter
+                        // can't type (an item of a mixed list, a function's result) is cast to the one its step takes; the
+                        // item is cast to its C# type where the exporter knows it, else is an object, which what takes it
+                        // casts to what it takes (Given).
+                        var (key, next, into) = step switch
                         {
-                            NameStep name => (StringLiteral(name.Name), shape.Named?.GetValueOrDefault(name.Name) ?? Shape.Unknown),
-                            IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown),
-                            _ => throw new ExportException($"{where}: a path step of an unknown kind."),
+                            NameStep name => (StringLiteral(name.Name), shape.Named?.GetValueOrDefault(name.Name) ?? Shape.Unknown, ValueKind.Group),
+                            IndexStep item => (item.Position.ToString(CultureInfo.InvariantCulture), shape.Item ?? Shape.Unknown, ValueKind.List),
+                            _ => throw new ExportException(ExportException.Unwritten, $"{where}: a path step of an unknown kind."),
                         };
-                        var container = shape.Kind is ValueKind.Group or ValueKind.List ? expression : $"((dynamic){expression})";
-                        expression = $"(({TypeOf(next)}){container}[{key}])";
+                        var container = shape.Kind == into ? expression : $"(({TypeOf(into)}){expression})";
+                        expression = next.Kind == ValueKind.Any && !next.IsSelection ? $"{container}[{key}]" : $"(({TypeOf(next)}){container}[{key}])";
                         shape = next;
                     }
 
@@ -1324,7 +1712,7 @@ public static class CSharpExport
 
                 case Call c:
                 {
-                    var op = _registry.Find(c.Operation) ?? throw new ExportException($"{where}: there is no operation \"{c.Operation}\".");
+                    var op = _registry.Find(c.Operation) ?? throw new ExportException("swarf.unknown-operation", $"{where}: there is no operation \"{c.Operation}\".");
                     var expression = Expression(op, c.Arguments, context, nodes, index, where, out var makes);
                     return (expression, new Shape(makes));
                 }
@@ -1337,7 +1725,7 @@ public static class CSharpExport
                     var of = Shaped(Value(selector.Of, false, context, nodes, index, where), where);
                     if (selector.Steps is not { } steps)
                     {
-                        throw new ExportException($"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
+                        throw new ExportException("swarf.missing-argument", $"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
                     }
 
                     // What a node made is Kerf's record of it, asked of the Part the code makes (Select.Last): exported
@@ -1347,7 +1735,7 @@ public static class CSharpExport
                     {
                         if (!Literals.Same(made.Node, selector.Of))
                         {
-                            throw new ExportException($"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
+                            throw new ExportException("swarf.made-by-elsewhere", $"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
                                                       $"what a node made through the steps after it, in the graph or in C#.");
                         }
 
@@ -1355,7 +1743,7 @@ public static class CSharpExport
                             (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) || Operation(node) is not { } op ||
                              Flow.HasBlocks(op) && op.Id != Flow.Sketch || op.Id is "op.move" or "op.rotate"))
                         {
-                            throw new ExportException($"{where}: it selects what {node.Name ?? "a node"} made, which makes nothing of its own that Kerf records " +
+                            throw new ExportException("swarf.made-by-unrecorded", $"{where}: it selects what {node.Name ?? "a node"} made, which makes nothing of its own that Kerf records " +
                                                       "(it moves what it is given, or its result is made by the nodes inside it).");
                         }
 
@@ -1364,7 +1752,7 @@ public static class CSharpExport
                         if (SwarfSteps.Reached(made.Node, id => _graph.Find(id)?.Node) is { Operation: "op.cut" or "op.join" or "op.intersect" } boolean &&
                             boolean.Arguments.GetValueOrDefault("tool") is NodeReference tool && _graph.Find(tool.Node)?.Node.Operation == Flow.List)
                         {
-                            throw new ExportException($"{where}: it selects what {boolean.Name ?? "a node"} made, whose tool is a list, taken one item at a time, " +
+                            throw new ExportException("swarf.made-by-unrecorded", $"{where}: it selects what {boolean.Name ?? "a node"} made, whose tool is a list, taken one item at a time, " +
                                                       "and Kerf's record is of the last item's alone.");
                         }
                     }
@@ -1406,9 +1794,9 @@ public static class CSharpExport
 
                 case Missing m:
                     // What it used was deleted (D2): there is nothing to write, and a default would be a guess.
-                    throw new ExportException($"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {m.Was}).");
+                    throw new ExportException("swarf.missing-input", $"{where}: {m.Deleted} {m.Gone}, and nothing was given in its place (it was {m.Was}).");
                 default:
-                    throw new ExportException($"{where}: an argument of an unknown kind.");
+                    throw new ExportException(ExportException.Unwritten, $"{where}: an argument of an unknown kind.");
             }
         }
 
@@ -1417,7 +1805,7 @@ public static class CSharpExport
             if (_graph.Find(id) is null)
             {
                 // A file may hold one (C13): said as what it is, not as a node in the wrong place.
-                throw new ExportException($"{where}: refers to a node that isn't in the graph.");
+                throw new ExportException("swarf.missing-node", $"{where}: refers to a node that isn't in the graph.");
             }
 
             if (context.Owners.TryGetValue(id, out var owner))
@@ -1425,21 +1813,21 @@ public static class CSharpExport
                 // A node this one is inside: a loop's running variable, or an if's or a switch's From.
                 return owner.Expression is { } works
                     ? (works, owner.Shape)
-                    : throw new ExportException($"{where}: refers to the node it is inside, which gives it nothing to work on: an if or a switch with no From, or a group or a list.");
+                    : throw new ExportException("swarf.own-block", $"{where}: refers to the node it is inside, which gives it nothing to work on: an if or a switch with no From, or a group or a list.");
             }
 
             for (var i = 0; i < nodes.Count; i++)
             {
                 if (nodes[i].Id == id)
                 {
-                    return i < index ? (raw ? _ids[id] : Use(id), ShapeOf(id)) : throw new ExportException($"{where}: refers to a node that isn't above it.");
+                    return i < index ? (raw ? _ids[id] : Use(id), ShapeOf(id)) : throw new ExportException("swarf.node-below", $"{where}: refers to a node that isn't above it.");
                 }
             }
 
             // A node above an enclosing block: already written, and visible in C# as in the graph (C7).
             return _shapes.ContainsKey(id)
                 ? (raw ? _ids[id] : Use(id), ShapeOf(id))
-                : throw new ExportException($"{where}: refers to a node that isn't above it.");
+                : throw new ExportException("swarf.node-below", $"{where}: refers to a node that isn't above it.");
         }
     }
 
@@ -1447,7 +1835,7 @@ public static class CSharpExport
     private static string Default(FunctionInput input, string function) =>
         input.Default is Literal l ? Literal(l, function)
         : input.DefaultValue is { } value and not ErrorValue ? Literal(value, function)
-        : throw new ExportException($"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Message}" : ".")}");
+        : throw new ExportException(ExportException.Unwritten, $"{function}: the default of the input \"{input.Name}\" can't be worked out{(input.DefaultValue is ErrorValue e ? $": {e.Message}" : ".")}");
 
     // A literal argument: a number always in millimetres or degrees, as Kerf takes it (D8 of docs/format-4.md), with what
     // the maker typed in a comment where that was another unit, so the C# can be read against the graph: 25.4 /* 1 in */.
@@ -1469,7 +1857,7 @@ public static class CSharpExport
         AxisValue { Key: { } axis } => $"Axis.{axis}",
         // A file brought in (D19): its content, read where the program runs or written in.
         FileValue file => BuiltIn.FileCode(file),
-        _ => throw new ExportException($"{where}: a {value.Kind} can't be written as a literal."),
+        _ => throw new ExportException(ExportException.Unwritten, $"{where}: a {value.Kind} can't be written as a literal."),
     };
 
     // A value's C# type: a selection carried with its shape is the tuple of the two (D4).
@@ -1494,7 +1882,8 @@ public static class CSharpExport
         ValueKind.Axis => "Axis",
         ValueKind.File => "byte[]",
         ValueKind.Mesh => "Face",
-        _ => "dynamic",
+        // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
+        _ => "object",
     };
 
     /// <summary>

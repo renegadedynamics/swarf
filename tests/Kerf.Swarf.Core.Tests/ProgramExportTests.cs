@@ -24,7 +24,8 @@ public sealed class ProgramExportTests
     public static TheoryData<string> Graphs => new()
     {
         "an if", "a switch", "a loop of holes", "a list cut all at once", "while", "until", "a function", "a parameter", "is error",
-        "groups and lists", "names repeated in groups", "groups used as solids",
+        "groups and lists", "names repeated in groups", "groups used as solids", "a list given to a function, taken by place",
+        "a group given to a function, taken by name",
     };
 
     private static Graph Build(string name)
@@ -149,6 +150,29 @@ public sealed class ProgramExportTests
                 var lid = Node("value.group").Named("lid").WithBlocks(Block.Of("nodes", Box(20, 20, 10),
                     Node("op.move", ("shape", Up), ("by", Vector(0, 0, 10))), Node("value.number", ("value", Mm(2))).Named("wall")));
                 return Linked(base1, lid, Node("op.join", ("target", Up), ("tool", Ref(base1))));
+            }
+
+            case "a list given to a function, taken by place":
+            case "a group given to a function, taken by name":
+            {
+                // The review's case: a list given whole to a function whose body takes input[1] (and a solid from it), with
+                // nothing off; and a group's member likewise. Its C# must be typed, never bound only where it runs.
+                var listed = name.StartsWith("a list", StringComparison.Ordinal);
+                var sizes = listed
+                    ? Node("value.list").Named("sizes").WithBlocks(Block.Of("items", Node("value.number", ("value", Mm(10))), Node("value.number", ("value", Mm(25)))))
+                    : Node("value.group").Named("sizes").WithBlocks(Block.Of("nodes", Node("value.number", ("value", Mm(10))).Named("small"),
+                        Node("value.number", ("value", Mm(25))).Named("large")));
+                var parts = Node("value.list").Named("parts").WithBlocks(Block.Of("items", Box(10, 10, 10), Box(20, 5, 5)));
+                var length = Node("part.box", ("length", listed ? Path(new Input("sizes"), 1) : Path(new Input("sizes"), "large")), ("width", Mm(10)), ("height", Mm(10)));
+                var moved = Node("op.move", ("shape", Path(new Input("parts"), 1)), ("by", Vector(0, 0, 5)));
+                var turned = Node("op.rotate", ("shape", Path(new Input("parts"), 0)), ("angle", Deg(30)));
+                var joined = Node("op.join", ("target", Ref(length)), ("tool", Ref(moved)));
+                var both = Node("op.join", ("target", Up), ("tool", Ref(turned)));
+                var function = new Function("fn.bar", "Bar",
+                    SchematiqList.Create(new FunctionInput("sizes", listed ? ValueKind.List : ValueKind.Group), new FunctionInput("parts", ValueKind.List)),
+                    Body(length, moved, turned, joined, both));
+                var call = Kerf.Swarf.Core.Graphs.Node.Create("fn.bar", 1, ("sizes", Ref(sizes)), ("parts", Ref(parts)));
+                return Linked(sizes, parts, call) with { Functions = SchematiqList.Create(function) };
             }
 
             default:

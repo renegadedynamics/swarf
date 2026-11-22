@@ -663,7 +663,7 @@ public static class SwarfSteps
                 var measured = shapes.Select(s => (Shape: s, Distance: s.AsShape().DistanceTo(point))).OrderBy(x => x.Distance).ToList();
                 if (n < measured.Count && measured[n].Distance - measured[n - 1].Distance <= 1e-6)
                 {
-                    throw new ArgumentException($"Two are as near the point as each other, {measured[n].Distance} mm from it.");
+                    throw new Refused("swarf.bad-selector", $"Two are as near the point as each other, {measured[n].Distance} mm from it.");
                 }
 
                 return new ShapeList<T>(measured.Take(n).Select(x => x.Shape));
@@ -676,8 +676,8 @@ public static class SwarfSteps
             /// <summary>A node's result, checked as the graph checks it before asking what it made: Kerf keeps a record of
             /// it, and the record isn't merely that of the shape the node was given.</summary>
             private static T Maker<T>(T made, ModelShape? given, string name) where T : ModelShape =>
-                made.History is null ? throw new InvalidOperationException($"Swarf can't say what {name} made: Kerf keeps no record of what that operation makes.")
-                : given is not null && ReferenceEquals(made.History, given.History) ? throw new InvalidOperationException($"Swarf can't say what {name} made: it gives back the shape it was given, so it made nothing of its own.")
+                made.History is null ? throw new Refused("swarf.made-by-unrecorded", $"Swarf can't say what {name} made: Kerf keeps no record of what that operation makes.")
+                : given is not null && ReferenceEquals(made.History, given.History) ? throw new Refused("swarf.made-by-unrecorded", $"Swarf can't say what {name} made: it gives back the shape it was given, so it made nothing of its own.")
                 : made;
 
             /// <summary>The edges an operation made, by Kerf's record: what it brought in or created; everything, where what it
@@ -694,13 +694,13 @@ public static class SwarfSteps
                 var before = record.TraceOf(record.Before);
                 if (result.Count > 0 && !ReferenceEquals(result, all) && !result.Any(s => !before.IsUntouched(s.AsShape()) && !before.IsModified(s.AsShape())))
                 {
-                    throw new InvalidOperationException("It made none of its own: what it touched was all there before it, and it changed nothing.");
+                    throw new Refused("swarf.made-by-nothing", "It made none of its own: what it touched was all there before it, and it changed nothing.");
                 }
 
                 return result.Count > 0 ? result
                     : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast == 0
-                        ? throw new InvalidOperationException("Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")
-                        : throw new InvalidOperationException("It made none: everything of its result was there before it.");
+                        ? throw new Refused("swarf.made-by-unrecorded", "Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")
+                        : throw new Refused("swarf.made-by-nothing", "It made none: everything of its result was there before it.");
             }
 
         """;

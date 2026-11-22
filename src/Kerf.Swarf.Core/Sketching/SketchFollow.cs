@@ -3,6 +3,7 @@
 // follow the model edges by the very same code, not two copies that could drift apart. It uses only Kerf and System, with
 // names written in full where the exported file has no using for them.
 using Kerf.Geometry;
+using Kerf.Modeling;
 using Kerf.Sketching;
 
 namespace Kerf.Swarf.Core.Sketching;
@@ -113,6 +114,52 @@ public static class SketchFollow
 
         var backwards = System.Math.Abs(a.X - b.X) <= ConstrainedSketch.Tolerance ? a.Y > b.Y : a.X > b.X;
         return backwards ? (b, a, unclear, false) : (a, b, unclear, false);
+    }
+
+    /// <summary>
+    /// A model edge as it is seen on the sketch's plane (the edge in the sketch's own coordinates), judged alike by Swarf
+    /// and by the exported code: what Kerf projects it to, a line, a circle or an arc; or why it can't be a model edge, as
+    /// the app's error says it: an edge seen end-on (a point), a circle seen edge-on (a line that is no circle) or at an
+    /// angle (an ellipse), or a curve Kerf can't project, with Kerf's own words as the detail.
+    /// </summary>
+    public static (SketchEntity? Seen, Trouble? Refused) Seen(Kerf.Topology.Edge edge)
+    {
+        SketchEntity entity;
+        try
+        {
+            entity = System.Linq.Enumerable.Single(new ConstrainedSketch(Plane.XY).Project("model-edge", edge).Entities);
+        }
+        catch (System.ArgumentException e)
+        {
+            return (null, new Trouble("swarf.model-edge-unprojectable", "This edge is a curve Kerf can't project into a sketch: only straight edges, circles and arcs can be model edges.", [], e.Message));
+        }
+
+        var straight = Straight(edge);
+        var curve = straight ? "straight edge" : "curved edge";
+        return entity switch
+        {
+            SketchPoint => (null, new Trouble("swarf.model-edge-end-on", $"This {curve} runs straight towards the sketch's plane, so on the plane it is only a point, and as a model " +
+                                                                         "edge it would be no line at all.", [])),
+            SketchLine when !straight => (null, new Trouble("swarf.model-edge-ellipse", "This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the " +
+                                                                                         "circle: as a model edge it would mislead.", [])),
+            SketchEllipse or SketchEllipseArc => (null, new Trouble("swarf.model-edge-ellipse", "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't " +
+                                                                                                 "be an ellipse yet: following one as the model changes isn't built.", [])),
+            SketchLine or SketchCircle or SketchArc => (entity, null),
+            _ => (null, new Trouble("swarf.model-edge-unprojectable", $"This edge projects to a {entity.GetType().Name}, which a model edge can't be yet.", [])),
+        };
+    }
+
+    // Whether an edge is straight; one whose kind Kerf can't say isn't.
+    private static bool Straight(Kerf.Topology.Edge edge)
+    {
+        try
+        {
+            return edge.GeomType == GeomType.Line;
+        }
+        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -1155,7 +1202,8 @@ public static class SketchFollow
         var followed = Follow(sketch, was);
         var said = followed.Stopped is { } stopped ? [stopped, .. followed.Troubles] : followed.Troubles;
         return said.Length == 0 ? followed.Solved.Value
-            : throw new System.InvalidOperationException(string.Join(" ", System.Linq.Enumerable.Select(said, f => $"{f.Words} ({f.Code}).")));
+            // The first's code is the refusal's; any more are said after it, each with its own.
+            : throw new Refused(said[0].Code, string.Join(" ", System.Linq.Enumerable.Select(said, (f, n) => n == 0 ? $"{f.Words}." : $"{f.Words} ({f.Code}).")));
     }
 
     // ----- A model edge's path, from where it was to where it is
@@ -2051,17 +2099,7 @@ public static class SketchFollow
 
     /// <summary>The members between the markers, as the exported code's nested class <c>SketchFollow</c> (C9): this very file,
     /// embedded in Swarf, so the code that runs there is the code that runs here.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(SketchFollow).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Sketching.SketchFollow.cs")
-                           ?? throw new InvalidOperationException("Swarf's own SketchFollow.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.</summary>\n" +
-               "    private static class SketchFollow\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow",
+            "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
 }

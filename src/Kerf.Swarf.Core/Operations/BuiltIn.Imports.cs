@@ -226,7 +226,7 @@ public static partial class BuiltIn
         // Only a file Swarf has read by its rule (C28) is named in the code: one it hasn't read is never written there.
         if (file.Read is not { Bytes: not null } || file.Path is not { } path)
         {
-            throw new Export.ExportException($"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so the code can't name it. Read it, or keep it in the document, and export again.");
+            throw new Export.ExportException(Export.ExportException.Unwritten, $"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so the code can't name it. Read it, or keep it in the document, and export again.");
         }
 
         return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {path.Replace("*/", "* /", StringComparison.Ordinal)} */)";
@@ -259,11 +259,11 @@ public static partial class BuiltIn
     {
         if (file?.Content is not { } bytes)
         {
-            throw new Export.ExportException($"The drawing {file?.Name} can't be exported: its file couldn't be read, so its curves aren't known.");
+            throw new Export.ExportException(Export.ExportException.Unwritten, $"The drawing {file?.Name} can't be exported: its file couldn't be read, so its curves aren't known.");
         }
 
         var (drawing, problem) = Drawn(file, bytes, unit, CancellationToken.None);
-        return problem is not null ? throw new Export.ExportException($"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
+        return problem is not null ? throw new Export.ExportException(problem.Code, $"The drawing {file.Name} can't be exported: {problem.Message}") : DrawingSketch.CSharp(drawing!, facesFrom);
     }
 
     /// <summary>The C# helpers an import's export calls, written only where it calls one.</summary>

@@ -488,12 +488,12 @@ public static class Planes
             {
                 if (faces.Count != 1)
                 {
-                    throw new ArgumentException($"A plane is one flat face; {faces.Count} faces were given.");
+                    throw new Refused("swarf.not-a-plane", $"A plane is one flat face; {faces.Count} faces were given.");
                 }
 
                 if (faces[0].IsPlanar is null)
                 {
-                    throw new ArgumentException("A plane is a flat face, and this face isn't flat.");
+                    throw new Refused("swarf.not-a-plane", "A plane is a flat face, and this face isn't flat.");
                 }
 
                 var n = faces[0].NormalAt();
@@ -528,13 +528,13 @@ public static class Planes
             private static Axis EdgeAxis(ShapeList<Edge> edges) =>
                 edges.Count == 1 && edges[0].GeomType == GeomType.Line
                     ? Pointed(new Axis(edges[0]))
-                    : throw new ArgumentException("An axis is one straight edge.");
+                    : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
             /// <summary>One cylinder's or cone's axis, pointed by Swarf's rule.</summary>
             private static Axis FaceAxis(ShapeList<Face> faces) =>
                 faces.Count == 1 && faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
                     ? Pointed(axis)
-                    : throw new ArgumentException("An axis is one cylinder's or cone's face.");
+                    : throw new Refused("swarf.not-an-axis", "An axis is one cylinder's or cone's face.");
 
             /// <summary>An axis from geometry pointed one stated way, not the way its history built it: up (+Z); for a
             /// level one, towards +X; else +Y. A positive angle turns anticlockwise seen from its tip.</summary>
@@ -600,7 +600,7 @@ public static class Planes
                 var along = Math.Abs(n.X * tool.ZDir.X + n.Y * tool.ZDir.Y + n.Z * tool.ZDir.Z);
                 return Math.Abs(along - 1) < 1e-9 && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6
                     ? target
-                    : throw new ArgumentException("The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");
+                    : throw new Refused("swarf.no-sketch-plane", "The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");
             }
 
         """;

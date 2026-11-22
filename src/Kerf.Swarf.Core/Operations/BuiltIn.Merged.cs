@@ -238,7 +238,7 @@ public static partial class BuiltIn
     /// </summary>
     private static Value Combine(string id, string display, Value target, Value given)
     {
-        const string hint = "Is the tool the right node, in the right place?";
+        var hint = Booleans.Hint("tool");
         var listed = given is ListValue;
         var tools = given is ListValue list ? list.Items : [given];
         var kind = target is SketchValue ? "sketch" : "solid";
@@ -282,17 +282,14 @@ public static partial class BuiltIn
                 return step;
             }
 
-            if (listed && Missed(id, part, tool, next.Part) is { } missed)
+            if (listed && Booleans.Missed(id, part, tool, next.Part, n, hint) is var (missed, error))
             {
-                if (missed.Error)
+                if (error)
                 {
-                    return new ErrorValue(EmptyIntersection, $"Item {n} of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.")
-                    {
-                        Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
-                    };
+                    return Failed(missed);
                 }
 
-                warnings.Add(new Notice(missed.Code, $"Item {n} of the tool (numbered from 0) {missed.Said}.") { Try = hint });
+                warnings.Add(Said(missed));
             }
 
             most = Math.Max(most, tool.Solids().Count);
@@ -320,42 +317,11 @@ public static partial class BuiltIn
         _ => a.Common(b),
     };
 
-    // What an item of a list of tools did that a maker wouldn't mean, by the codes the whole uses (Checked): a cut that
-    // removed nothing, a join that added nothing or touched nothing, an intersection that kept all of what was left (each
-    // a warning), or an intersection that left nothing (the error, naming the item).
-    private static (string Code, string Said, bool Error)? Missed(string id, Part before, Part tool, Part after)
-    {
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-        return id switch
-        {
-            "op.cut" when Same(after.Volume, before.Volume) => (CutMissed, "cut nothing: it doesn't touch what is left of the target", false),
-            "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
-                (JoinApart, $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
-            "op.join" when Same(after.Volume, before.Volume) && after.Solids().Count == before.Solids().Count =>
-                (JoinNothing, "adds nothing: it lies wholly inside the target and what is joined to it before it", false),
-            "op.intersect" when after.Solids().Count == 0 || Same(after.Volume, 0) => (EmptyIntersection, "", true),
-            "op.intersect" when Same(after.Volume, before.Volume) =>
-                (IntersectNothing, "changes nothing: it holds all of what is left of the target", false),
-            _ => null,
-        };
-    }
-
     /// <summary>A Boolean whose tool is an empty list: usually a loop that ran no passes or a list that made nothing.
     /// Joined or cut, the target comes back as it was, with a warning. Intersected, the target would come back whole too,
     /// as nothing limits it, which is never what an intersection is for: an error, never the target passed through.</summary>
-    private static Value EmptyList(string id, Value target)
-    {
-        const string why = "The tool is an empty list";
-        const string fill = "A loop that ran no passes, or a list whose items made nothing, gives an empty list: check its count, or what it holds.";
-        return id switch
-        {
-            // Its code is the error of an intersection with nothing to keep, as swarf.intersect-nothing is the warning of
-            // an intersection that changes nothing (the soak's review of the family, 21 November 2026).
-            "op.intersect" => new ErrorValue(EmptyIntersection, $"{why}: there is nothing to intersect the target with.") { Try = fill },
-            "op.cut" => target with { Warnings = [new Notice(CutNothing, $"{why}: nothing was cut.") { Try = fill }] },
-            _ => target with { Warnings = [new Notice(JoinNothing, $"{why}: nothing was joined.") { Try = fill }] },
-        };
-    }
+    private static Value EmptyList(string id, Value target) =>
+        Booleans.EmptyList(id) is var (said, error) && error ? Failed(said) : target with { Warnings = [Said(said)] };
 
     private static Value CombineSketches(string id, string display, Sketch target, IReadOnlyList<Sketch> tools, bool listed, string hint)
     {
@@ -364,7 +330,6 @@ public static partial class BuiltIn
             return inTarget;
         }
 
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         var sketch = target;
         var warnings = new List<Notice>();
         for (var n = 0; n < tools.Count; n++)
@@ -380,31 +345,22 @@ public static partial class BuiltIn
                 return step;
             }
 
-            if (listed && id == "op.intersect" && (next.Sketch.Faces().Count == 0 || Same(next.Sketch.Area, 0)))
-            {
-                return new ErrorValue(EmptyIntersection, $"Item {n} of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.")
-                {
-                    Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
-                };
-            }
-
             // By area, as the whole is below: the same codes and words as an item of solids.
-            if (listed && Same(next.Sketch.Area, sketch.Area))
+            if (listed && SketchBooleans.Missed(id, sketch, next.Sketch, n, hint) is var (missed, error))
             {
-                var said = id switch
+                if (error)
                 {
-                    "op.cut" => (CutMissed, "cut nothing: it doesn't touch what is left of the target"),
-                    "op.join" => (JoinNothing, "adds nothing: it lies wholly inside the target and what is joined to it before it"),
-                    _ => (IntersectNothing, "changes nothing: it holds all of what is left of the target"),
-                };
-                warnings.Add(new Notice(said.Item1, $"Item {n} of the tool (numbered from 0) {said.Item2}.") { Try = hint });
+                    return Failed(missed);
+                }
+
+                warnings.Add(Said(missed));
             }
 
             sketch = next.Sketch;
         }
 
         // Nothing left is an error, as for solids (D13).
-        if (sketch.Faces().Count == 0 || Same(sketch.Area, 0))
+        if (SketchBooleans.IsEmpty(sketch))
         {
             return Empty(id, "tool", "target", hint);
         }
@@ -414,22 +370,29 @@ public static partial class BuiltIn
             return new SketchValue(sketch) { Warnings = warnings, Unrecorded = OneAtATime(display, tools.Count) };
         }
 
-        Notice? nothing = !Same(sketch.Area, target.Area) ? null : id switch
-        {
-            "op.cut" => new Notice(CutNothing, "The tool doesn't touch the target: nothing was cut."),
-            "op.join" => new Notice(JoinNothing, "The tool lies wholly inside the target: joining it adds nothing."),
-            _ => new Notice(IntersectNothing, "The tool holds the whole target: intersecting them keeps all of the target, so nothing changes."),
-        };
-        return nothing is null
+        return SketchBooleans.Warning(id, target, sketch, hint) is not { } nothing
             ? new SketchValue(sketch) { Unrecorded = OneAtATime(display, tools.Count) }
-            : new SketchValue(sketch) { Warnings = [nothing with { Try = hint }], Unrecorded = OneAtATime(display, tools.Count) };
+            : new SketchValue(sketch) { Warnings = [Said(nothing)], Unrecorded = OneAtATime(display, tools.Count) };
     }
 
     /// <summary>The Boolean as C#: Kerf's own call on the target, the same for a solid and a sketch; a list of tools folded
     /// into it one at a time, as the graph does.</summary>
-    private static string BooleanCSharp(ExportInputs e, string method) => e.Kind("tool") == ValueKind.List
-        ? $"{e["tool"]}.Cast<{(e.Kind("target") == ValueKind.Sketch ? "Sketch" : "Part")}>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)"
-        : $"{e["target"]}.{method}({e["tool"]}).Value";
+    private static string BooleanCSharp(ExportInputs e, string method)
+    {
+        // Solids and sketches are checked apart, so a program carries only the half it uses; a target the code can't type
+        // before it runs is taken by what it is.
+        var verb = method switch { "Add" => "Join", "Subtract" => "Cut", _ => "Intersect" };
+        return e.Kind("target") switch
+        {
+            // One solid by another carries only that; a list of tools, the list's checks (Booleans.CutEach).
+            ValueKind.Part when e.Kind("tool") == ValueKind.Part => $"Booleans.{verb}({e["target"]}, {e["tool"]})",
+            ValueKind.Part when e.Kind("tool") == ValueKind.List => $"Booleans.{verb}Each({e["target"]}, {e["tool"]})",
+            // A solid's tool the code can't type: taken by what it is, the result a solid as the target is.
+            ValueKind.Part => $"(Part)Booleans.{verb}Any({e["target"]}, {e["tool"]})",
+            ValueKind.Sketch => $"SketchBooleans.{verb}({e["target"]}, {e["tool"]})",
+            _ => $"Booleans.{verb}Any({e["target"]}, {e["tool"]})",
+        };
+    }
 
     // ----- Extrude: a sketch, or faces picked on a solid (BuiltIn.Extents.cs: how far it goes, and its taper)
 

@@ -324,7 +324,13 @@ public static class SketchDerived
     {
         if (solving.Refused is { } refused)
         {
-            throw new System.InvalidOperationException(refused.Words + ".");
+            throw new Refused(refused.Code, refused.Words + ".");
+        }
+
+        // What the app says beside the sketch (a pattern of one), kept for the code's caller as the app shows it.
+        foreach (var said in solving.Said)
+        {
+            Warned.Add(said.Code, said.Words + ".");
         }
 
         return solving.Result.Value;
@@ -636,8 +642,7 @@ public static class SketchDerived
         return (null, problem with { Words = problem.Words + advice });
     }
 
-    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d,
-        bool endRule = true)
+    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d)
     {
         var id = offset.Id;
         if (sources.Any(s => s.Shape.Kind is not ("line" or "arc" or "circle")))
@@ -742,7 +747,11 @@ public static class SketchDerived
                 return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, {(live.Count == 0 ? "nothing is left of it" : "its whole loop shrinks to nothing")}", [id]));
             }
 
-            if (endRule && !closed && (live[0].Source != 0 || live[^1].Source != pieces.Count - 1))
+            var endGone = !closed && (live[0].Source != 0 || live[^1].Source != pieces.Count - 1);
+            // <not-exported>
+            endGone &= !s_withoutTheEndRule;
+            // </not-exported>
+            if (endGone)
             {
                 var end = live[0].Source != 0 ? pieces[0].Id : pieces[^1].Id;
                 return (null, new Trouble(Collapses, $"{id} collapses at {end}, an end of its chain: offset {N(d)} mm, nothing is left of {end}, " +
@@ -828,6 +837,7 @@ public static class SketchDerived
             return new Trouble(Near, $"{id} hasn't one piece for each curve of its chain left: Swarf won't give an offset it can't account for", [id]);
         }
 
+        var near = new Nearby(chain, d);
         for (var j = 0; j < live.Count; j++)
         {
             var (item, piece) = (live[j], made[j]);
@@ -843,7 +853,9 @@ public static class SketchDerived
                                              $"not {N(d)} mm: Swarf won't give an offset that isn't at its distance", [id]);
                 }
 
-                var (nearest, by) = chain.Select(c => (Distance(c, q), c.Id)).MinBy(x => x.Item1);
+                // Only the pieces whose box, grown by the distance, holds the point can be nearer than the distance; of
+                // those, the nearest, the first in the chain's order where two are as near, as over the whole chain.
+                var (nearest, by) = near.Of(q).Select(c => (Distance(chain[c], q), chain[c].Id)).DefaultIfEmpty((double.PositiveInfinity, "")).MinBy(x => x.Item1);
                 if (nearest < d - within)
                 {
                     return new Trouble(Near, $"{id} would pass {N(nearest)} mm from {by}, at ({N(q.X)}, {N(q.Y)}), nearer than its distance of {N(d)} mm: " +
@@ -853,6 +865,75 @@ public static class SketchDerived
         }
 
         return null;
+    }
+
+    // The pieces of a chain that may lie within a distance of a point: each piece's box, grown by the distance, kept in the
+    // cells of a grid it covers, so a point asks only the pieces near it (near linear in the chain, where asking every
+    // piece at every point was quadratic: a 500-piece profile's offset took 136 ms at every step of a drag).
+    private sealed class Nearby
+    {
+        private readonly System.Collections.Generic.Dictionary<(long, long), System.Collections.Generic.List<int>> _cells = [];
+        private readonly double _size;
+        private readonly (double X0, double Y0, double X1, double Y1)[] _boxes;
+
+        public Nearby(System.Collections.Generic.List<Piece> chain, double d)
+        {
+            _boxes = new (double, double, double, double)[chain.Count];
+            var total = 0.0;
+            for (var i = 0; i < chain.Count; i++)
+            {
+                var p = chain[i];
+                var (x0, y0, x1, y1) = p.Arc
+                    ? (p.C.X - p.R, p.C.Y - p.R, p.C.X + p.R, p.C.Y + p.R)
+                    : (System.Math.Min(p.A.X, p.B.X), System.Math.Min(p.A.Y, p.B.Y), System.Math.Max(p.A.X, p.B.X), System.Math.Max(p.A.Y, p.B.Y));
+                _boxes[i] = (x0 - d, y0 - d, x1 + d, y1 + d);
+                total += System.Math.Max(x1 - x0, y1 - y0) + 2 * d;
+            }
+
+            // A cell about a piece's grown box across, so each piece is in a few cells and each cell holds a few pieces.
+            _size = System.Math.Max(total / System.Math.Max(1, chain.Count), 1e-9);
+            for (var i = 0; i < _boxes.Length; i++)
+            {
+                var (x0, y0, x1, y1) = _boxes[i];
+                var (cx0, cy0, cx1, cy1) = (Cell(x0), Cell(y0), Cell(x1), Cell(y1));
+                // A piece far larger than the rest (a long side, a big arc) would fill many cells: it is asked of every point.
+                if ((cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 64)
+                {
+                    _large.Add(i);
+                    continue;
+                }
+
+                for (var cx = cx0; cx <= cx1; cx++)
+                {
+                    for (var cy = cy0; cy <= cy1; cy++)
+                    {
+                        if (!_cells.TryGetValue((cx, cy), out var list))
+                        {
+                            _cells[(cx, cy)] = list = [];
+                        }
+
+                        list.Add(i);
+                    }
+                }
+            }
+        }
+
+        private readonly System.Collections.Generic.List<int> _large = [];
+
+        private long Cell(double x) => (long)System.Math.Floor(x / _size);
+
+        /// <summary>The pieces whose grown box holds the point, in the chain's order.</summary>
+        public System.Collections.Generic.IEnumerable<int> Of(Point2D q)
+        {
+            var found = new System.Collections.Generic.List<int>(_large);
+            if (_cells.TryGetValue((Cell(q.X), Cell(q.Y)), out var list))
+            {
+                found.AddRange(list);
+            }
+
+            found.Sort();
+            return found.Where(i => _boxes[i].X0 <= q.X && q.X <= _boxes[i].X1 && _boxes[i].Y0 <= q.Y && q.Y <= _boxes[i].Y1);
+        }
     }
 
     // The point a fraction of the way along a piece, the way it goes.
@@ -1145,9 +1226,21 @@ public static class SketchDerived
     /// test can show that the measuring of every offset refuses on its own what that rule refuses: for tests only.</summary>
     internal static (Shape[]? Made, Trouble? Refused) OffsetWithoutTheEndRule(Offset offset, IEnumerable<(string Id, Shape Shape)> sources)
     {
-        var (made, refused) = Offsetting(offset, [.. sources.Select(s => new Copied(s.Id, s.Shape))], offset.Distance, endRule: false);
-        return (made?.ToArray(), refused);
+        s_withoutTheEndRule = true;
+        try
+        {
+            var (made, refused) = Offsetting(offset, [.. sources.Select(s => new Copied(s.Id, s.Shape))], offset.Distance);
+            return (made?.ToArray(), refused);
+        }
+        finally
+        {
+            s_withoutTheEndRule = false;
+        }
     }
+
+    // Set only by the test's own hook above, on its thread, for the one call: never in the exported text.
+    [System.ThreadStatic]
+    private static bool s_withoutTheEndRule;
 
     // ----- Following a drag (the app's own: exported code doesn't drag)
 
@@ -1295,17 +1388,7 @@ public static class SketchDerived
 
     /// <summary>The members between the markers, as the exported code's nested class <c>SketchDerived</c> (C9): this very file,
     /// embedded in Swarf, so the code that runs there is the code that runs here.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(SketchDerived).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Sketching.SketchDerived.cs")
-                           ?? throw new InvalidOperationException("Swarf's own SketchDerived.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.</summary>\n" +
-               "    private static class SketchDerived\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Sketching.SketchDerived.cs", "SketchDerived",
+            "A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.");
 }

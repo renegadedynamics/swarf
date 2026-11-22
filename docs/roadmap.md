@@ -439,7 +439,16 @@ rest of the phase. Phase 4 but for the packages, which wait to be tried on real 
   switches the keyboard layout where more than one is installed, which a Ctrl+Shift drag may meet (pressed and let go
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
-- Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
+- Exported C# doesn't check that a selection still matches what was remembered (C9 records it; its header says so).
+- Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
+  to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
+  axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`;
+  a mirror onto itself keeps `swarf.join-nothing` where the app says `swarf.mirror-same`; the export refuses a made-by
+  step whose selector is of a step off, which the graph follows; and the app's checks C9 lists as not in the code, by
+  harm: silent and wrong (pinned) a solid with no volume, a Number given another kind, a split keeping nothing, a sketch
+  turned about an axis it crosses, the Hole's sizes, a sketch's points or open curves in a Boolean. A program that
+  combines a list of solids carries about 200 lines of the Booleans' checks; one Boolean of single solids about 95. The helpers written as text beside their app code (Holes,
+  Planes, Swarf's steps, a model edge's) throw the app's codes in shorter words.
 - Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
   the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL
   is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
@@ -618,13 +627,8 @@ Beside it, in the lanes it leaves free:
   the view shows, and delete, suppress, duplicate, copy, cut, paste and move on them all in one step. *Not built:*
   wrapping the selection in a group ("Group these"; there is no command to wrap nodes in a group yet), editing a value
   the selected nodes share all at once, and showing every selected node's result in the view.
-  *Known fault, older than suppress and easier to reach with it, for a lane of its own:* an Intersect the graph
-  calls empty (`swarf.empty-intersection`: every tool off, an empty list, or nothing overlapping) is a Part in the
-  exported C#, the whole target or what Kerf leaves, never a refusal; the export needs a helper that refuses with
-  the graph's code and words (D2's "Suppress").
-  *Known faults of the C# export, for a later lane* (found by the export sweep, 22 November 2026): a list given whole
-  to a function whose body takes `input[1]` throws a `RuntimeBinderException` where the code runs, with nothing off;
-  with a step off, `problems/hole-kind-not-an-option` and `hole-kind-not-a-choice` export code that doesn't compile.
+  *The C# export's known faults of 22 November 2026 are mended* (an empty intersection, a list taken by place in a
+  function, the hole-kind problems): C9's note of that date.
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points. *In (22 November 2026, conventions.md C28, proposed; D19 as built,
   draft 23):* Import… in the palette, or a file dropped on the window; STEP's solids as bodies named from the file, its

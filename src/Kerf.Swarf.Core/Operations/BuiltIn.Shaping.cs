@@ -66,7 +66,7 @@ public static partial class BuiltIn
         {
             if (i.Number("angle") == 0)
             {
-                return new ErrorValue("swarf.zero-angle", "The angle can't be zero: nothing would be drafted.");
+                return new ErrorValue("swarf.zero-angle", Checks.NoAngle);
             }
 
             try
@@ -77,15 +77,12 @@ public static partial class BuiltIn
             catch (ArgumentException e)
             {
                 // A sphere's or a spline's face, which Kerf 0.8.0 refuses with an exception
-                // and no code: said in Swarf's words, Kerf's kept as the detail (D17).
-                return new ErrorValue("swarf.draft", "Those faces can't be drafted.")
-                {
-                    Try = "Draft only flat faces and the sides of cylinders and cones.",
-                    Detail = e.Message,
-                };
+                // and no code: said in Swarf's words, Kerf's kept as the detail (D17). The exported code says the same.
+                return new ErrorValue("swarf.draft", Checks.Undraftable) { Try = Checks.UndraftableTry, Detail = e.Message };
             }
         },
-        Export = e => $"Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value",
+        // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle, or faces Kerf can't draft, refused alike.
+        Export = e => $"Checks.Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]})",
     };
 
     /// <summary>
@@ -139,7 +136,7 @@ public static partial class BuiltIn
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }}).Value");
+            return Combined(e, "thickening", $"Thicken({faces}, {amount}, new ThickenOptions {{ Both = {(direction == EachSide ? "true" : "false")} }}).Value");
         },
     };
 

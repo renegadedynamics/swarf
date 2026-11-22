@@ -543,7 +543,7 @@ public sealed class SelectorTests
         Assert.Contains("ShapeList<Face> top = rounded.Faces().GroupBy(Axis.Z).Last();", code);
         Assert.Contains("Part hollow = Offset(rounded, -1.0, new OffsetOptions { Openings = [.. top] }).Value;", code);
         Assert.Contains("ShapeList<Face> sides = hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList();", code);
-        Assert.Contains("Part drafted = Draft(hollow, sides, Plane.XY, 2.0).Value;", code);
+        Assert.Contains("Part drafted = Checks.Draft(hollow, sides, Plane.XY, 2.0);", code);
         Assert.Contains("Part eased = Chamfer(drafted, drafted.Edges().GroupBy(Axis.Z).First(), 0.5).Value;", code);
         Assert.DoesNotContain("Items", code, StringComparison.Ordinal); // nothing needed carrying
     }
@@ -654,7 +654,7 @@ public sealed class SelectorTests
     {
         var code = CSharpExport.Export(Carrying("into a function"));
         Assert.Contains("public static Part Round((ModelShape Of, ShapeList<Edge> Items) edges, double radius)", code);
-        Assert.Contains("Fillet((Part)edges.Of, edges.Items, radius).Value", code);
+        Assert.Contains("Fillet((Part)edges.Of, edges.Items, Checks.Number(radius, \"Radius\", moreThan: 0, unit: \" mm\")).Value", code);
         Assert.Contains("Round(((ModelShape)plate, plate.Edges().GroupBy(Axis.Z).Last()), 2.0)", code);
 
         var returned = CSharpExport.Export(Carrying("out of a function"));
