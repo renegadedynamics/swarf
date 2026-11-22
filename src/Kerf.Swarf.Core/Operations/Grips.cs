@@ -53,6 +53,13 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
     /// <summary>What the handle is called where it isn't the parameter's name alone: "By along X".</summary>
     public string? Called { get; init; }
 
+    /// <summary>
+    /// Named positions the handle snaps to beside its round figures (a placement's "centred", "edges in line"): a drag
+    /// that comes within a snap step of one takes it, and the view says its name at the handle. Values are the
+    /// parameter's, millimetres or degrees. Empty for most handles.
+    /// </summary>
+    public IReadOnlyList<GripSnap> Snaps { get; init; } = [];
+
     /// <summary>The point the value puts an arrow's tip at, or a turn's knob.</summary>
     public Point3D At(double value)
     {
@@ -66,6 +73,10 @@ public sealed record Grip(GripKind Kind, Point3D From, Vector3D Way)
         return GripsOf.Plus(From, GripsOf.Times(Way, value / Per));
     }
 }
+
+/// <summary>A named position a handle snaps to (<see cref="Grip.Snaps"/>): the parameter's value there, and what it is
+/// called at the handle when snapped ("centred").</summary>
+public sealed record GripSnap(double Value, string Name);
 
 /// <summary>A node's inputs as the view knows them, for working out where its handles are: each by its parameter's name,
 /// as the evaluator gave it to the operation (a selector's selection, a reference's result, a value written in, a
@@ -304,5 +315,42 @@ public static class GripsOf
 
         var at = points[0].Center();
         return [new Grip(GripKind.Along, at, Times(V(frame.ZDir), -1))];
+    });
+
+    /// <summary>
+    /// A Place against's adjustments (<see cref="Placing"/>): its Turn, a ring about the other face's normal (the axis)
+    /// where the face's centre lands, nought along that face's own X, snapping where edges line up; its Slides, arrows
+    /// along that face's X and Y, snapping to centred and to edges in line; its Gap, an arrow along the normal, snapping
+    /// to touching; its Along, an arrow along the axis, snapping to centred and to ends in line. Worked out from the
+    /// faces and the other adjustments as given, so each handle stands where the part is.
+    /// </summary>
+    public static IReadOnlyList<Grip> Placement(GripInputs i, string which) => Safely(() =>
+    {
+        if (i["face"] is not FacesValue { Faces.Count: 1 } face || i["against"] is not FacesValue { Faces.Count: 1 } against || i["how"] is not ChoiceValue { Choice: var how })
+        {
+            return [];
+        }
+
+        double Number(string name) => i[name] is NumberValue n ? n.Number : 0;
+        var flip = i["flip"] is BooleanValue { Boolean: true };
+        var landing = Placing.Land(face.Faces, against.Faces, how, Number("turn"), Number("slide-x"), Number("slide-y"), Number("along"), Number("gap"), flip);
+        var at = landing.At;
+        static IReadOnlyList<GripSnap> Named(IEnumerable<(double Value, string Name)> named) => [.. named.Select(n => new GripSnap(n.Value, n.Name))];
+        Grip Arrow(Vector3D way, double value, IReadOnlyList<GripSnap> snaps) => new(GripKind.Along, Plus(at, Times(way, -value)), way) { Snaps = snaps };
+        var turnSnaps = landing.Square.Select(a => new GripSnap(a, how == "axes" ? "square" : "edges in line")).ToList();
+        if (!landing.Square.Contains(0))
+        {
+            turnSnaps.Add(new GripSnap(0, "as it sits"));
+        }
+
+        return which switch
+        {
+            "turn" => [new Grip(GripKind.Turn, at, landing.Normal) { Zero = landing.X, Radius = Math.Max(landing.Size / 2, 1), Snaps = turnSnaps }],
+            "slide-x" when how != "axes" => [Arrow(landing.X, Number("slide-x"), Named(landing.AlongX)) with { Called = "along the face's X" }],
+            "slide-y" when how != "axes" => [Arrow(landing.Y, Number("slide-y"), Named(landing.AlongY)) with { Called = "along the face's Y" }],
+            "gap" when how != "axes" => [Arrow(landing.Normal, Number("gap"), [new GripSnap(0, "touching")])],
+            "along" when how == "axes" => [Arrow(landing.Normal, Number("along"), Named(landing.Ends))],
+            _ => [],
+        };
     });
 }

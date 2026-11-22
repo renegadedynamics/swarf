@@ -977,6 +977,13 @@ public sealed class Evaluator
                 bare[p] = operation.Parameters[p].PassesWarnings ? values[p] : Bare(values[p]);
             }
 
+            // A selection whose shape may not be made from another's (Place against's Against, apart from its Face): only the
+            // graph knows what a shape was made from, which the cached result doesn't hold, so it is refused here, naming both.
+            if (Apart(operation, arguments) is { } cycle)
+            {
+                return (cycle, false);
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
 
@@ -1790,6 +1797,73 @@ public sealed class Evaluator
 
         // Where a node is among the nodes of the block being run; null where it is in another (places compare only within
         // one block).
+        // The refusal of a selection made from the shape another must be apart from (Parameter.Apart), or null: the node the
+        // one is of is walked back through everything it uses, and through the blocks of what holds others (a list, a group).
+        private ErrorValue? Apart(Operation operation, IReadOnlyDictionary<string, Argument> arguments)
+        {
+            foreach (var p in operation.Parameters)
+            {
+                if (p.Apart is not { } other || arguments.GetValueOrDefault(p.Name) is not Selector { Of: NodeReference target } ||
+                    arguments.GetValueOrDefault(other) is not Selector { Of: NodeReference placed } || target.Node == placed.Node)
+                {
+                    continue;
+                }
+
+                var seen = new HashSet<NodeId>();
+                var next = new Stack<NodeId>([target.Node]);
+                NodeId? through = null;
+                while (next.TryPop(out var id))
+                {
+                    if (!seen.Add(id) || graph.Find(id)?.Node is not { } node)
+                    {
+                        continue;
+                    }
+
+                    if (id == placed.Node)
+                    {
+                        var (them, it) = (Named(target.Node), Named(placed.Node));
+                        var via = through is { } t && t != target.Node ? $", through {Named(t)}" : "";
+                        return new ErrorValue(BuiltIn.PlaceCycle,
+                            $"{operation.Parameter(other)?.DisplayName ?? other} is of {it}, and {operation.Parameter(p.Name)?.DisplayName ?? p.Name} of {them}, " +
+                            $"which is made from {it}{via}: each would be placed against the other.")
+                        {
+                            Input = p.Name,
+                            Try = $"Place {it} against a part that isn't made from it: pick the face it goes against on the part as it was before {it} was used.",
+                        };
+                    }
+
+                    if (node.Operation == operation.Id && through is null)
+                    {
+                        through = id;
+                    }
+
+                    foreach (var used in Uses(node.Arguments.Values))
+                    {
+                        next.Push(used);
+                    }
+
+                    foreach (var inner in node.Blocks.SelectMany(b => b.Nodes))
+                    {
+                        next.Push(inner.Id);
+                    }
+                }
+            }
+
+            return null;
+
+            string Named(NodeId id) => graph.Find(id)?.Node.Name ?? id.Value;
+
+            static IEnumerable<NodeId> Uses(IEnumerable<Argument> given) => given.SelectMany(argument => argument switch
+            {
+                NodeReference r => [r.Node],
+                PathReference p => Uses([p.Root]),
+                Call c => Uses(c.Arguments.Values),
+                Selector s => Uses(s.Arguments),
+                ArgumentList l => Uses(l.Items),
+                _ => [],
+            });
+        }
+
         private static int? Position(Scope scope, NodeId id)
         {
             for (var n = 0; n < scope.Nodes.Count; n++)

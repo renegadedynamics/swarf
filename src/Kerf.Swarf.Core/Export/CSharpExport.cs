@@ -193,6 +193,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // Place against's rules: Swarf's own code, as Swarf runs it.
+        if (Calls("Placing."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Placing.cs", "Placing", "Swarf's rules for placing a part against another by a face of each (C9).");
+        }
+
         // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
         // The sketches' use some of the solids' checks, and the solids' take an untyped target by what it is, a sketch's
         // too: so whether the sketches' are wanted is asked of the solids' as they would be written, and they are written
@@ -273,7 +279,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
