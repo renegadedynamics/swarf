@@ -7,6 +7,7 @@ using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
 using ExportSettings = Kerf.Swarf.Core.Values.ExportSettings;
+using PrintSettings = Kerf.Swarf.Core.Values.PrintSettings;
 
 namespace Kerf.Swarf.App;
 
@@ -255,6 +256,7 @@ public sealed partial class MainView
                 Description: "For a laser cutter or another CAD program: the selected sketch, or the one flat face picked, in millimetres; lines, arcs, circles, ellipses and splines as entities, construction left out."),
             .. ExportSettingCommands(),
             .. SlicerCommands(),
+            .. PrintCommands(),
             new("Example: a bracket", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync())),
             .. HeadCommands,
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.SketchedLink(), "Sketched link example"))),
@@ -685,6 +687,32 @@ public sealed partial class MainView
         new("How large an export would be", "File", Icons.Search, () => Ui.Observe(SayExportSizeAsync()),
             Description: "Meshes the model at the document's tolerance and says its triangles and the size of the STL and the 3MF, writing nothing."),
     ];
+
+    /// <summary>
+    /// Will it print (the roadmap's "Print checks"): the checks themselves, opened under the view; which way up the part
+    /// prints put back as drawn; and whether exports turn it so. The face to print on is chosen on the face, with Put on
+    /// the bed (PickActions), where it can be pointed at.
+    /// </summary>
+    private PaletteItem[] PrintCommands()
+    {
+        var print = Store.State.Graph.Settings.Print;
+        string? AsDrawn() => print.IsAsDrawn ? "It prints as drawn already, its Z up. To print it on another face, pick the face and choose Put on the bed." : null;
+        return
+        [
+            new("Print checks: will it print?", "Check", Icons.Search, () => Ui.Observe(Model.Print.OpenAndRunAsync()),
+                Description: "Whether the part fits your printer's bed, what faces down steeply enough to droop or need supports (past 45° from vertical, or a flat ceiling too long to bridge), " +
+                             "and what is thinner than your nozzle can lay (two of its lines), drawn on the model and listed. Advice from the geometry, not faults in the model."),
+            new("Print as drawn, Z up", "Check", Icons.ArrowUp, () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Down = PrintSettings.AsDrawn.Down })),
+                Description: "Puts the model's own −Z back on the bed: the print checks and exports take the part as it is drawn.") { Unavailable = AsDrawn() },
+            new(print.TurnExports ? "Export as drawn, not turned for printing" : "Turn exports for printing", "Check", Icons.SlidersHorizontal,
+                () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { TurnExports = !s.Graph.Settings.Print.TurnExports })),
+                Description: "Whether STL, 3MF and STEP exports turn the part the way up it prints (a setting of the document, undone as any edit). " +
+                             "On, the slicer gets it the right way up; off, as drawn, and the checks still use the way up you chose.")
+            {
+                Unavailable = print.IsAsDrawn ? "It prints as drawn, so there's nothing to turn: Put on the bed, on a flat face, chooses another way up." : null,
+            },
+        ];
+    }
 
     private void SetTolerance(ExportSettings choice)
     {

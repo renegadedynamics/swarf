@@ -66,6 +66,12 @@ public sealed record PrintReport(NodeId Node, string What, PrintSettings Orienta
     /// <summary>What was left out of the overhangs by rule (small holes lying flat, the faces on the bed), said.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
 
+    /// <summary>Where the bed is under the part: the middle of its footprint, in the model's coordinates.</summary>
+    public Vector3 BedCentre { get; init; }
+
+    /// <summary>How far apart the walls were measured, in millimetres.</summary>
+    public double Spacing { get; init; }
+
     /// <summary>The part's size the way up it prints, in millimetres.</summary>
     public Vector3 Size { get; init; }
 
@@ -260,7 +266,7 @@ public static class PrintChecks
             leftOut.Add($"{(found.OnBed.Count == 1 ? "1 face rests" : $"{found.OnBed.Count} faces rest")} on the bed.");
         }
 
-        return report with { Findings = findings, Unchecked = missed, LeftOut = leftOut, Size = size };
+        return report with { Findings = findings, Unchecked = missed, LeftOut = leftOut, Size = size, BedCentre = found.BedCentre, Spacing = found.Spacing };
     }
 
     /// <summary>

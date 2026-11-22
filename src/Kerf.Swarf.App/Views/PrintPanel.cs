@@ -1,0 +1,423 @@
+using System.Globalization;
+using System.Numerics;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Scene;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Kerf.Swarf.Viewer;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// Will it print (the roadmap's "Print checks"): under the view, as the problems list is, one place for the three
+/// questions that decide whether a first print works. Does it fit the bed; are there overhangs that will droop or need
+/// supports; are there walls too thin to print. Each finding is said in words and drawn on the model (overhangs in the
+/// warning's colour, thin walls in another, bridges quietly, never the error's red: these are advice about printing, not
+/// faults in the model), and choosing one frames it. With the figures it was checked against and where they come from,
+/// which way up it prints, and what the checks don't cover. Run on demand, off the UI thread, with Cancel; an edit marks
+/// the result out of date and takes its tints off the model, as they may no longer be true.
+/// </summary>
+public sealed class PrintPanel : UserControl
+{
+    private readonly AppStore _store;
+    private readonly ModelView _model;
+    private readonly Func<IPreferences?> _preferences;
+    private readonly TextBlock _summary = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
+    private readonly StackPanel _body = new() { Spacing = Tokens.SpaceXs, Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
+    private readonly Button _check, _cancel;
+    private CancellationTokenSource? _running;
+    private string? _progress;
+    private int? _chosen;
+
+    public PrintPanel(AppStore store, ModelView model, Func<IPreferences?> preferences)
+    {
+        _store = store;
+        _model = model;
+        _preferences = preferences;
+        IsVisible = false;
+        Name = "PrintChecks";
+        _summary.Name = "PrintChecksSummary";
+        var title = Ui.Text("Print checks", Tokens.TextBody, weight: FontWeight.SemiBold);
+        _check = Ui.IconButton(Icons.Search, "Check again", () => Ui.Observe(RunAsync()), "PrintCheckAgain", help: "runs the print checks on the model as it is now");
+        _cancel = Ui.IconButton(Icons.X, "Cancel the print checks", () => _running?.Cancel(), "PrintCheckCancel");
+        _cancel.IsVisible = false;
+        var close = Ui.IconButton(Icons.X, "Close the print checks", Close, "ClosePrintChecks");
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _check, _cancel, close } };
+        var header = new DockPanel { Margin = new Thickness(Tokens.SpaceM, 2, Tokens.SpaceXs, 2) };
+        DockPanel.SetDock(buttons, Dock.Right);
+        header.Children.Add(buttons);
+        header.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { title, _summary } });
+        var scroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        var dock = new DockPanel();
+        DockPanel.SetDock(header, Dock.Top);
+        dock.Children.Add(header);
+        dock.Children.Add(scroll);
+        Content = new Border { Child = dock, Height = 240, BorderThickness = new Thickness(0, 1, 0, 0) }
+            .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
+        this.Pane("Print checks");
+
+        store.Changed += (before, after) =>
+        {
+            if (Report is not { } r)
+            {
+                return;
+            }
+
+            // An edit, or a body hidden or shown (what is checked is what is shown), may make the findings untrue: said,
+            // and taken off the model. Once out of date, a report stays so until the checks run again.
+            if (!Stale && (!ReferenceEquals(r.Graph, after.Graph) || !Equals(before.View.HiddenBodies, after.View.HiddenBodies)))
+            {
+                Stale = true;
+                Show();
+            }
+            else if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected)
+            {
+                ShowTints(); // the view's items may be made again
+            }
+        };
+    }
+
+    /// <summary>The last report, or null before the checks have run.</summary>
+    public PrintReport? Report { get; private set; }
+
+    /// <summary>Whether <see cref="Report"/> is of the model as it was before an edit, so may no longer be true.</summary>
+    public bool Stale { get; private set; }
+
+    /// <summary>Whether the checks are running now.</summary>
+    public bool Running => _running is not null;
+
+    /// <summary>Why the last run gave no report, said: cancelled, nothing to check, the part couldn't be meshed.</summary>
+    public string? Said { get; private set; }
+
+    /// <summary>Raised when a run ends with what is to be heard: "Print checks: 1 overhang and 1 thin wall".</summary>
+    public event Action<string>? Heard;
+
+    /// <summary>Opens the panel and runs the checks on the model as it is now.</summary>
+    public Task OpenAndRunAsync()
+    {
+        IsVisible = true;
+        return RunAsync();
+    }
+
+    private void Close()
+    {
+        _running?.Cancel();
+        IsVisible = false;
+        ShowTints();
+    }
+
+    /// <summary>
+    /// Runs the checks on the state once its results are in, off the UI thread, with progress in the summary and Cancel
+    /// beside it. The store is never held: the maker goes on editing, and the result is of the model as it was asked, said
+    /// out of date once it has changed. A cancelled run says "not finished", never that nothing was found.
+    /// </summary>
+    public async Task RunAsync()
+    {
+        _running?.Cancel();
+        using var cancel = new CancellationTokenSource();
+        _running = cancel;
+        Said = null;
+        _progress = "Checking…";
+        Show();
+        try
+        {
+            await _store.Idle;
+            var s = _store.State;
+            var printer = Printer.Load(_preferences());
+            var progress = new Progress<double>(p =>
+            {
+                if (ReferenceEquals(_running, cancel))
+                {
+                    _progress = $"Checking… {Math.Round(100 * p).ToString(CultureInfo.InvariantCulture)}%";
+                    _summary.Text = _progress;
+                }
+            });
+            var report = await Task.Run(() => PrintChecks.Run(s, printer, progress: progress, cancellationToken: cancel.Token), cancel.Token);
+            if (!ReferenceEquals(_running, cancel))
+            {
+                return;
+            }
+
+            (Report, Stale, _chosen) = (report, !ReferenceEquals(report.Graph, _store.State.Graph), null);
+            Heard?.Invoke($"Print checks: {report.Counted}.");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            if (ReferenceEquals(_running, cancel))
+            {
+                Said = "The print checks were cancelled: not finished, so nothing is known of what they didn't reach.";
+                Report = null;
+                Heard?.Invoke(Said);
+            }
+        }
+        catch (ShapeExportException e)
+        {
+            (Said, Report) = ($"{e.Said} ({e.Code})", null);
+            Heard?.Invoke(Said);
+        }
+        catch (PrintCheckException e)
+        {
+            (Said, Report) = ($"{e.Message} ({e.Code})", null);
+            Heard?.Invoke(Said);
+        }
+        finally
+        {
+            if (ReferenceEquals(_running, cancel))
+            {
+                (_running, _progress) = (null, null);
+            }
+
+            Show();
+        }
+    }
+
+    // The panel's words and the model's tints, from the report as it stands.
+    private void Show()
+    {
+        _cancel.IsVisible = Running;
+        _check.IsVisible = !Running;
+        _body.Children.Clear();
+        var report = Report;
+        _summary.Text = _progress ?? (report is null ? Said is null ? "" : "Not finished" : Stale ? $"{report.Counted}: out of date" : report.Counted);
+        if (Said is { } said)
+        {
+            _body.Children.Add(Wrapped(said, Tokens.Warning));
+        }
+
+        if (report is null)
+        {
+            if (Said is null && !Running)
+            {
+                _body.Children.Add(Wrapped("Whether the part fits your printer's bed, what will droop or need supports, and what is too thin to print. Check again to run them.", Tokens.Muted));
+            }
+
+            ShowTints();
+            return;
+        }
+
+        if (Stale)
+        {
+            _body.Children.Add(Wrapped("Out of date: the model has changed since these were found, so they aren't drawn on it. Check again for the model as it is now.", Tokens.Warning).Named("PrintChecksStale"));
+        }
+
+        // What was checked, which way up, and against what: each figure with where it comes from.
+        var turned = report.Orientation.IsAsDrawn ? "as drawn, its Z up, resting on its lowest point" : report.Orientation.Said;
+        _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {turned}, {PrintChecks.Mm(report.Size.X)} × {PrintChecks.Mm(report.Size.Y)} × {PrintChecks.Mm(report.Size.Z)} mm on the bed.", Tokens.Text));
+        _body.Children.Add(Wrapped($"Against {report.Printer.Describe()}. {(report.Printer.Chosen ? "Your printer's figures, kept on this machine." : "Swarf's figures: choose your printer with Bed on the view's bar, and change the figures below.")}", Tokens.Muted));
+        if (report.Printer.Problem is { } problem)
+        {
+            _body.Children.Add(Wrapped(problem, Tokens.Warning));
+        }
+
+        _body.Children.Add(WayUp());
+        _body.Children.Add(Figures(report.Printer));
+        _body.Children.Add(Legend());
+
+        var list = new StackPanel { Spacing = 2, Name = "PrintFindings" }.ListOf("The print checks' findings");
+        for (var i = 0; i < report.Findings.Count; i++)
+        {
+            list.Children.Add(Finding(report.Findings[i], i));
+        }
+
+        if (report.Findings.Count == 0)
+        {
+            list.Children.Add(Wrapped("Nothing to look at: it fits the bed, nothing faces down past the limit, and no wall is thinner than it.", Tokens.Text));
+        }
+
+        _body.Children.Add(list);
+        foreach (var line in report.LeftOut)
+        {
+            _body.Children.Add(Wrapped($"Left out: {line}", Tokens.Muted));
+        }
+
+        foreach (var line in report.Unchecked)
+        {
+            _body.Children.Add(Wrapped(line, Tokens.Warning));
+        }
+
+        _body.Children.Add(Wrapped(PrintChecks.NotCovered + " Swarf isn't a slicer: this is advice from the geometry.", Tokens.Muted));
+        ShowTints();
+    }
+
+    // Which way up it prints: the way back to as drawn, and whether exports turn it.
+    private Control WayUp()
+    {
+        var print = _store.State.Graph.Settings.Print;
+        var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 2 };
+        row.Children.Add(Ui.Text(print.IsAsDrawn ? "To print it on another face: pick the face, then Put on the bed." : $"Prints {print.Said}.", Tokens.TextSmall, Tokens.Muted));
+        if (!print.IsAsDrawn)
+        {
+            var asDrawn = Ui.Button("Print as drawn", () => _store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Down = PrintSettings.AsDrawn.Down })));
+            asDrawn.Name = "PrintAsDrawn";
+            row.Children.Add(asDrawn);
+            var turn = new CheckBox { Content = "Turn exports for printing", IsChecked = print.TurnExports, Name = "PrintTurnExports" };
+            turn.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { TurnExports = turn.IsChecked == true }));
+            row.Children.Add(turn);
+        }
+
+        return row;
+    }
+
+    // The printer's figures for the checks, each typed and kept in the preferences.
+    private Control Figures(Printer printer)
+    {
+        var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 2 };
+        void Figure(string what, string label, double value, string unit, Func<PrintLimits, double, PrintLimits> set)
+        {
+            var text = Ui.Label(label);
+            var box = new TextBox { Text = NumberValue.Format(value), Width = 64, Name = $"PrintFigure{char.ToUpperInvariant(what[0])}{what[1..]}" };
+            Ui.Labelled(text, box);
+            Ui.OnCommit(box, () =>
+            {
+                var typed = (box.Text ?? "").Trim().TrimEnd('°').Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim();
+                if (!double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || PrintLimits.Problem(what, v) is { } why)
+                {
+                    Ui.Refuse(box, double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? PrintLimits.Problem(what, given) : $"the {what} is a number");
+                    return;
+                }
+
+                // As it was: nothing to keep or check again (a box losing its focus as the panel is built again commits).
+                if (v == value)
+                {
+                    return;
+                }
+
+                if (_preferences() is { } prefs)
+                {
+                    (printer with { Limits = set(printer.Limits, v) }).SaveLimits(prefs);
+                }
+
+                Ui.Observe(RunAsync());
+            });
+            row.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { text, box, Ui.Label(unit) } });
+        }
+
+        Figure("nozzle", "Nozzle", printer.Limits.Nozzle, "mm", (l, v) => l with { Nozzle = v });
+        Figure("wall", "Thinnest wall", printer.Limits.WallLimit, "mm", (l, v) => l with { Wall = v });
+        Figure("overhang", "Overhangs to", printer.Limits.Overhang, "° from vertical", (l, v) => l with { Overhang = v });
+        Figure("bridge", "Bridges to", printer.Limits.Bridge, "mm", (l, v) => l with { Bridge = v });
+        return row;
+    }
+
+    // What each colour on the model is: words beside each swatch, so colour is never all that says it (C16).
+    private Control Legend()
+    {
+        var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceM, Name = "PrintLegend" };
+        foreach (var (token, words) in new[] { (Tokens.Warning, "overhang: likely to need supports"), (Tokens.Uses, "thin wall"), (Tokens.Joined, "bridge that prints"), (Tokens.Muted, "the bed") })
+        {
+            var swatch = new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center }.Token(Border.BackgroundProperty, token).Decorative();
+            row.Children.Add(new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 4, Children = { swatch, Ui.Text(words, Tokens.TextSmall, Tokens.Muted) } });
+        }
+
+        return row;
+    }
+
+    // One finding: its words, a button that chooses it (frames it on the model, drawn stronger).
+    private Control Finding(PrintFinding finding, int index)
+    {
+        var words = finding.Body is { } body ? $"{finding.Message} On {body}." : finding.Message;
+        var text = new TextBlock { Text = words, TextWrapping = TextWrapping.Wrap, FontSize = Tokens.TextSmall };
+        text.Token(TextBlock.ForegroundProperty, finding.Note ? Tokens.Muted : Tokens.Text);
+        var icon = Icons.Create(finding.Note ? Icons.CircleHelp : Icons.CircleAlert, 14, finding.Note ? Tokens.Muted : Tokens.Warning).Decorative();
+        icon.VerticalAlignment = VerticalAlignment.Top;
+        var content = new DockPanel();
+        DockPanel.SetDock(icon, Dock.Left);
+        icon.Margin = new Thickness(0, 1, Tokens.SpaceS, 0);
+        content.Children.Add(icon);
+        content.Children.Add(text);
+        var button = new Button
+        {
+            Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(6, 3), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Classes = { "flat" }, Name = $"PrintFinding{index}",
+        }.Named($"{(finding.Note ? "Note" : "Warning")}: {words}");
+        if (_chosen == index)
+        {
+            button.Token(Button.BackgroundProperty, Tokens.Selected);
+        }
+
+        button.Click += (_, _) => Choose(index);
+        return button;
+    }
+
+    /// <summary>Chooses a finding: drawn stronger on the model, and the view framed on it where it has a place.</summary>
+    public void Choose(int index)
+    {
+        if (Report is not { } report || index < 0 || index >= report.Findings.Count)
+        {
+            return;
+        }
+
+        _chosen = index;
+        Show();
+        if (!Stale && report.Findings[index].Region is { } region && region.Box is { IsEmpty: false } box)
+        {
+            var grow = Vector3.Max(box.Size * 0.5f, new Vector3(2));
+            _model.Session.Fit(new Bounds(box.Min - grow, box.Max + grow));
+        }
+    }
+
+    // The findings drawn on the model, and the bed's plane under it, while the panel is open and its report true.
+    private void ShowTints()
+    {
+        if (!IsVisible || Report is not { } report || Stale)
+        {
+            _model.Session.Tints = [];
+            return;
+        }
+
+        var variant = ActualThemeVariant;
+        var scene = _model.Session.Scene;
+        var tints = new List<Tint>();
+        var down = new Vector3((float)report.Orientation.Down.X, (float)report.Orientation.Down.Y, (float)report.Orientation.Down.Z);
+        var sinLimit = MathF.Sin((float)(report.Printer.Limits.Overhang * Math.PI / 180));
+        for (var i = 0; i < report.Findings.Count; i++)
+        {
+            var f = report.Findings[i];
+            if (f.Region is not { } region || f.Item is not { } id || scene.Find(id) is not { } item)
+            {
+                continue;
+            }
+
+            var colour = Tokens.ViewerColour(region.Kind switch
+            {
+                PrintRegionKind.ThinWall => Tokens.Uses,
+                PrintRegionKind.Bridge => Tokens.Joined,
+                _ => Tokens.Warning,
+            }, variant);
+            var triangles = new List<float>();
+            foreach (var face in region.Faces)
+            {
+                triangles.AddRange(region.Kind switch
+                {
+                    PrintRegionKind.ThinWall => Tints.Near(item, face, region.Points.GetValueOrDefault(face) ?? [], (float)Math.Max(report.Spacing, 0.05)),
+                    PrintRegionKind.Overhang when !region.WholeFaces => Tints.Sloped(item, face, down, sinLimit),
+                    _ => Tints.Face(item, face),
+                });
+            }
+
+            tints.Add(new Tint(id, [.. triangles], colour) { Alpha = _chosen == i ? 0.8f : 0.5f });
+        }
+
+        // The bed, a plane under the part the way up it prints: as big as the printer's bed, centred under the part.
+        var (right, back) = PrintGeometry.BedAxes(down);
+        var bed = report.Printer.Bed;
+        tints.Add(new Tint(null, Tints.Rectangle(report.BedCentre + down * 0.01f, right, back, bed.Width, bed.Depth, -down), Tokens.ViewerColour(Tokens.Muted, variant))
+        {
+            Alpha = 0.18f,
+        });
+        _model.Session.Tints = tints;
+    }
+
+    private static TextBlock Wrapped(string text, string colour)
+    {
+        var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = Tokens.TextSmall };
+        return block.Token(TextBlock.ForegroundProperty, colour);
+    }
+
+    private static string Lower(string what) => what.StartsWith("The ", StringComparison.Ordinal) ? "the " + what[4..].TrimEnd(',') : what.TrimEnd(',');
+}

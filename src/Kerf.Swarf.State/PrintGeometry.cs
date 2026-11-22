@@ -91,6 +91,9 @@ public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
     /// <summary>How many round holes lying flat, up to <see cref="PrintLimits.SmallHole"/>, were left out of the overhangs.</summary>
     public int SmallHoles { get; init; }
 
+    /// <summary>Where the bed is: the middle of the part's footprint on it, in the model's coordinates.</summary>
+    public Vector3 BedCentre { get; init; }
+
     /// <summary>The part's size turned for printing: across the bed's X, Y and up.</summary>
     public Vector3 Size { get; init; }
 
@@ -295,7 +298,10 @@ public static class PrintGeometry
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, Size = max - min };
+        // The middle of the part's footprint on the bed, back in the model's coordinates (right, back and up are square).
+        var footprint = (min + max) / 2;
+        var bedCentre = right * footprint.X + back * footprint.Y - d * min.Z;
+        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, Size = max - min, BedCentre = bedCentre };
         return walls ? Walls(meshes, limits, found, progress, cancellationToken) : found;
     }
 

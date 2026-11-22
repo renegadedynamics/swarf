@@ -46,6 +46,8 @@ internal sealed class Announcements
         };
         model.Measures.Changed += Later;
         model.Session.Failed += failure => _announcer.Say(failure, urgent: true);
+        // The print checks' findings, once, as a count: what the colours on the model show, heard in words.
+        model.Print.Heard += said => _announcer.Say(said);
     }
 
     // After every handler of the change has run, so the view's measures are of the state as it is now.
