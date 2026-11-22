@@ -76,7 +76,7 @@ public sealed class MeasurePanel : UserControl
                         _copied.Text = why;
                         _copied.IsVisible = true;
                     }
-                });
+                }).Named("Pin", Ui.Keys("M")); // the key, shown in brackets, is its accelerator key, not its name
                 ToolTip.SetTip(keep, of.Picks.Count == 0
                     ? "Keep this size in the sidebar while you pick things; it's measured again when the model changes"
                     : "Keep this measurement in the view while you pick other things; it's measured again when the model changes");
@@ -101,13 +101,13 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(PinRow(pin));
             }
 
-            var clear = SmallButton($"Clear them ({Ui.Keys("Shift+M")})", "Measure.clear", _measures.Clear);
+            var clear = SmallButton($"Clear them ({Ui.Keys("Shift+M")})", "Measure.clear", _measures.Clear).Named("Clear the pinned measurements", Ui.Keys("Shift+M"));
             _panel.Children.Add(clear);
         }
     }
 
     /// <summary>A reading: its label, its figures as buttons that copy, and its note.</summary>
-    private Control Row(Reading reading, string name)
+    private Control Row(Reading reading, string name, string? of = null)
     {
         var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, Name = name };
         var label = Ui.Text(reading.Label, Tokens.TextSmall, Tokens.Muted);
@@ -126,7 +126,11 @@ public sealed class MeasurePanel : UserControl
                 row.Children.Add(Ui.Text(prefix, Tokens.TextSmall, Tokens.Muted));
             }
 
-            row.Children.Add(FigureButton(figure, $"{name}.{i}"));
+            // Called by the figure, then what it is (the reading's label, its prefix, which of several), and whose, for a pin:
+            // the figures of one view are told apart by ear as by eye.
+            var which = string.Join(", ", new[] { reading.Label, Said(figure.Prefix), reading.Figures.Count > 1 && figure.Prefix is null ? $"{i + 1} of {reading.Figures.Count}" : null, of }
+                .Where(w => !string.IsNullOrEmpty(w)));
+            row.Children.Add(FigureButton(figure, $"{name}.{i}").Named($"{figure.Text}: {which}"));
         }
 
         if (reading.Note is { } note)
@@ -136,6 +140,16 @@ public sealed class MeasurePanel : UserControl
 
         return row;
     }
+
+    // A figure's prefix as words, for assistive technology: a size's L, W and H, and an axis's letter, say what they are.
+    private static string? Said(string? prefix) => prefix?.Trim() switch
+    {
+        "L" => "length, along X",
+        "W" => "width, along Y",
+        "H" => "height, along Z",
+        "X" or "Y" or "Z" => $"along {prefix.Trim()}",
+        var other => other,
+    };
 
     /// <summary>A figure as a flat button showing it; a click copies it, with its unit, as the app's other copies do.</summary>
     private Button FigureButton(Figure figure, string name)
@@ -176,7 +190,7 @@ public sealed class MeasurePanel : UserControl
         var m = pin.Measured;
         if (pin.State == PinState.Current && m.Readings.Count > 0)
         {
-            body.Children.Add(Row(m.Readings[0], $"Measure.pin.{pin.Number}"));
+            body.Children.Add(Row(m.Readings[0], $"Measure.pin.{pin.Number}", $"pinned measurement {pin.Number}"));
         }
         else
         {

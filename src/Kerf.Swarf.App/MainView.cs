@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -71,16 +72,16 @@ public sealed partial class MainView : UserControl
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
-        _undo = Ui.IconButton(Icons.Undo2, $"Undo ({Ui.Keys("Ctrl+Z")})", () => store.Dispatch(Commands.Undo), "Undo");
-        _redo = Ui.IconButton(Icons.Redo2, $"Redo ({Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z")})", () => store.Dispatch(Commands.Redo), "Redo");
+        _undo = Ui.IconButton(Icons.Undo2, "Undo", () => store.Dispatch(Commands.Undo), "Undo", keys: Ui.Keys("Ctrl+Z"));
+        _redo = Ui.IconButton(Icons.Redo2, "Redo", () => store.Dispatch(Commands.Redo), "Redo", keys: Ui.Keys("Ctrl+Y", mac: "Cmd+Shift+Z"));
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Children =
             {
-                Ui.IconButton(Icons.FilePlus, $"New ({Ui.Keys("Ctrl+N")})", () => Ui.Observe(NewAsync())),
-                Ui.IconButton(Icons.FolderOpen, $"Open ({Ui.Keys("Ctrl+O")})", () => Ui.Observe(OpenAsync())),
-                Ui.IconButton(Icons.Save, $"Save ({Ui.Keys("Ctrl+S")})", () => Ui.Observe(SaveAsync(false))),
+                Ui.IconButton(Icons.FilePlus, "New", () => Ui.Observe(NewAsync()), keys: Ui.Keys("Ctrl+N")),
+                Ui.IconButton(Icons.FolderOpen, "Open", () => Ui.Observe(OpenAsync()), keys: Ui.Keys("Ctrl+O")),
+                Ui.IconButton(Icons.Save, "Save", () => Ui.Observe(SaveAsync(false)), keys: Ui.Keys("Ctrl+S")),
                 _undo, _redo,
             },
         };
@@ -99,6 +100,8 @@ public sealed partial class MainView : UserControl
             IsVisible = false, Padding = new Thickness(Tokens.SpaceM, Tokens.SpaceS), Margin = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS),
             CornerRadius = new CornerRadius(Tokens.RadiusM), BorderThickness = new Thickness(1), Name = "Banner",
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border).Banner(); // the node's keys do nothing in it (Ui.Kinds)
+        // The focus come into the banner, by any way, for the question shown: its one Tab to the answers is spent (C26).
+        _banner.AddHandler(GotFocusEvent, (_, _) => _armed = false, handledEventsToo: true);
 
         // What the last edit changed besides its own node (D2 of docs/format-4.md): its own place, so it never takes
         // the place of an error or a question, nor they its.
@@ -130,7 +133,8 @@ public sealed partial class MainView : UserControl
         // drop down over the graph.
         var panels = _panels = new Grid { RowDefinitions = new RowDefinitions("3*,Auto,2*") };
         panels.Children.Add(_graph);
-        var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+        var split = new GridSplitter { Height = 5, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent }
+            .Named("The divider between the graph and the inspector");
         split.DragCompleted += (_, _) => RememberPanels();
         GivesBackTheFocus(split);
         Grid.SetRow(split, 1);
@@ -153,12 +157,16 @@ public sealed partial class MainView : UserControl
         }
 
         sidebar.Children.Add(panels);
-        var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }
+        // The panes, named, so a screen reader's list of landmarks moves from one to the next (C26).
+        inspector.Pane("The inspector", AutomationLandmarkType.Region);
+        Model.Pane("The view's pane", AutomationLandmarkType.Main);
+        var sidebarBorder = new Border { Child = sidebar, BorderThickness = new Thickness(0, 0, 1, 0), Name = "Sidebar" }.Pane("The sidebar", AutomationLandmarkType.Navigation)
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
         var layout = _layout = new Grid { ColumnDefinitions = new ColumnDefinitions("480,Auto,*,Auto") };
         layout.Children.Add(sidebarBorder);
-        var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent };
+        var sideSplit = new GridSplitter { Width = 4, ResizeDirection = GridResizeDirection.Columns, Background = Brushes.Transparent }
+            .Named("The divider between the sidebar and the view");
         sideSplit.DragCompleted += (_, _) => RememberPanels();
         GivesBackTheFocus(sideSplit);
         Grid.SetColumn(sideSplit, 1);
@@ -171,6 +179,9 @@ public sealed partial class MainView : UserControl
             layout.Children.Add(Chat);
         }
 
+        // The one place what a maker must hear is said from (C26): of no size, so the layout is as it was.
+        layout.Children.Add(Announcer);
+        _ = new Announcements(Announcer, store, Model);
         Content = layout;
         this.Token(BackgroundProperty, Tokens.Background);
 
@@ -270,6 +281,9 @@ public sealed partial class MainView : UserControl
             Chat.IsVisible = !Chat.IsVisible;
         }
     }
+    /// <summary>What the window says to assistive technology without the focus moving (C26).</summary>
+    public Announcer Announcer { get; } = new() { Name = "Announcer" };
+
     public IDocumentFiles Files { get; }
     public ModelView Model { get; }
 
@@ -281,6 +295,9 @@ public sealed partial class MainView : UserControl
         _title.Text = (s.Dirty ? "• " : "") + (s.FileName ?? "Untitled");
         _undo.IsEnabled = s.CanUndo;
         _redo.IsEnabled = s.CanRedo;
+        // A button that can't be pressed says why (C26).
+        Avalonia.Automation.AutomationProperties.SetHelpText(_undo, s.CanUndo ? null : "Nothing to undo");
+        Avalonia.Automation.AutomationProperties.SetHelpText(_redo, s.CanRedo ? null : "Nothing to redo");
         if (TopLevel.GetTopLevel(this) is Window window)
         {
             window.Title = s.Title;
@@ -558,7 +575,7 @@ public sealed partial class MainView : UserControl
         }
 
         BannerMessage? shown = null;
-        var close = Ui.IconButton(Icons.X, "Close", () => Dealt(shown));
+        var close = Ui.IconButton(Icons.X, "Close about Swarf", () => Dealt(shown));
         DockPanel.SetDock(close, Dock.Right);
         // A passing notice: asked for, and asked for again whenever the maker likes.
         shown = Say(new BannerMessage(text.Text ?? "About Swarf", new DockPanel

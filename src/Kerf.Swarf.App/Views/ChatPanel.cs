@@ -68,7 +68,7 @@ public sealed class ChatPanel : UserControl
         _model = new ComboBox
         {
             ItemsSource = ChatModel.All.Select(m => m.Label).ToList(), SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch, Name = "ChatModel",
-        };
+        }.Named("Claude's model");
         _model.SelectionChanged += (_, _) =>
         {
             if (_conversation is not null && _model.SelectedIndex >= 0)
@@ -87,7 +87,7 @@ public sealed class ChatPanel : UserControl
         {
             Content = Icons.Create(Icons.Globe, 16, Tokens.Text), IsChecked = true, Name = "ChatWeb", Padding = new Thickness(6), Margin = new Thickness(0, 0, Tokens.SpaceXs, 0),
             Background = Brushes.Transparent, CornerRadius = new CornerRadius(Tokens.RadiusS),
-        };
+        }.Named("Search the web"); // shown only as a globe: whether it may is its toggle's state, and its tooltip says more
         ToolTip.SetTip(_web, WebTip(true));
         _web.IsCheckedChanged += (_, _) =>
         {
@@ -120,7 +120,7 @@ public sealed class ChatPanel : UserControl
         _input = new TextBox
         {
             PlaceholderText = "Ask Claude to design or change something…", TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 60, MaxHeight = 160, Name = "ChatInput",
-        };
+        }.Named("Your message to Claude");
         // Enter sends; Shift+Enter starts a new line.
         _input.AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -135,7 +135,7 @@ public sealed class ChatPanel : UserControl
         _stop = Ui.Button("Stop", () => _running?.Cancel());
         _stop.Name = "ChatStop";
         _stop.IsVisible = false;
-        var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture or a PDF: a photo of the object, a drawing, a datasheet", () => Ui.Observe(PickAttachments()), "ChatAttach");
+        var attach = Ui.IconButton(Icons.Paperclip, "Attach a picture or a PDF", () => Ui.Observe(PickAttachments()), "ChatAttach", help: "a photo of the object, a drawing, a datasheet");
         var buttons = new DockPanel { Children = { attach, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, HorizontalAlignment = HorizontalAlignment.Right, Children = { _stop, _send } } } };
         DockPanel.SetDock(attach, Dock.Left);
         _attachProblem.TextWrapping = TextWrapping.Wrap;
@@ -206,6 +206,8 @@ public sealed class ChatPanel : UserControl
         {
             case ChatEvent.Said said:
                 Add(Wrapped(Plain(said.Text), Tokens.Text), "Said");
+                // Heard as it arrives, wherever the focus is: by its first sentence, which says what the reply is (C26).
+                Announcer.Say(this, $"Claude: {FirstSentence(Plain(said.Text))}");
                 break;
             case ChatEvent.UsedTool used:
                 AddTool(used);
@@ -224,11 +226,21 @@ public sealed class ChatPanel : UserControl
                 break;
             case ChatEvent.Declined declined:
                 Add(Wrapped(declined.Text, Tokens.Warning), "Declined");
+                Announcer.Say(this, declined.Text);
                 break;
             case ChatEvent.Failed failed:
                 Add(Wrapped(failed.Text, Tokens.Error), "Failed");
+                Announcer.Say(this, failed.Text, urgent: true);
                 break;
         }
+    }
+
+    // A reply's first sentence, to be heard as it comes; the whole is in the panel to read on.
+    private static string FirstSentence(string text)
+    {
+        var line = text.Trim().Split('\n', 2)[0];
+        var end = line.IndexOf(". ", StringComparison.Ordinal);
+        return end > 0 ? line[..(end + 1)] : line;
     }
 
     /// <summary>Shows the maker's message (the showcase shows its recorded ones this way).</summary>
@@ -303,7 +315,7 @@ public sealed class ChatPanel : UserControl
         });
         _setup.Children.Add(Wrapped("Claude can design and change the open graph with you: its nodes appear as it adds them, each one undoable, marked until you accept them.", Tokens.Text));
         _setup.Children.Add(Wrapped("It uses your own Anthropic API key, and each message is paid for by use (the panel shows the cost as it goes). Make a key at console.anthropic.com.", Tokens.Muted, Tokens.TextSmall));
-        var box = new TextBox { PasswordChar = '•', PlaceholderText = "sk-ant-…", Name = "ApiKey" };
+        var box = new TextBox { PasswordChar = '•', PlaceholderText = "sk-ant-…", Name = "ApiKey" }.Named("Your Anthropic API key");
         var problem = Wrapped("", Tokens.Error, Tokens.TextSmall);
         problem.IsVisible = false;
         var save = Ui.Button("Keep it and start", () =>

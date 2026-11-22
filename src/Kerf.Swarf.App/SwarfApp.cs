@@ -17,6 +17,7 @@ public sealed class SwarfApp : Application
         Tokens.Install(this, fluent);
         Styles.Add(fluent);
         Styles.Add(Tokens.Styles());
+        Styles.Add(Ui.NameStyles());
     }
 
     public override void OnFrameworkInitializationCompleted()

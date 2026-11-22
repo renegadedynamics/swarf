@@ -28,7 +28,7 @@ public sealed class Palette : UserControl
     private readonly Func<IPreferences?> _preferences;
     private readonly TextBox _search;
     private readonly TextBlock _note;
-    private readonly StackPanel _list = new();
+    private readonly StackPanel _list = new StackPanel().ListOf("The palette's results");
     private readonly Border _results;
     private readonly TextBlock _description;
     private readonly Border _descriptionBox;
@@ -56,7 +56,8 @@ public sealed class Palette : UserControl
             PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
-        };
+        }.Named("Add a node or run a command", Ui.Keys("Ctrl+K"), // the placeholder's words, which a maker sees there
+            "Type a few letters; Up and Down move through the results, Enter runs the one highlighted, Esc closes");
         _search.TextChanged += (_, _) => Filter();
         _search.GotFocus += (_, _) => Open();
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -262,11 +263,21 @@ public sealed class Palette : UserControl
             grid.Children.Add(shortcut);
         }
 
-        var border = new Border { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent };
-        border.PointerEntered += (_, _) =>
+        // A list's item to assistive technology: the highlighted result is its list's selection.
+        var border = new ListRow { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent, Invoke = () => Run(item) }
+            .Named(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
+        Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
+        Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, _shown.Count);
+        // Selecting it through assistive technology highlights it, as the arrows do; invoking it runs it.
+        border.Choose = () =>
         {
             _index = index;
             Highlight();
+        };
+        border.PointerEntered += (_, _) =>
+        {
+            _index = index;
+            Highlight(announce: false); // the pointer's hover is never heard
         };
         border.PointerPressed += (_, e) =>
         {
@@ -276,14 +287,27 @@ public sealed class Palette : UserControl
         return border;
     }
 
-    private void Highlight()
+    /// <summary>A result in words, for assistive technology: its title, what it is, and why it was found, as the row
+    /// shows them; its shortcut is its accelerator key.</summary>
+    private static string Words(PaletteFound found) =>
+        string.Join(", ", new[] { found.Item.Title, found.Item.Detail, found.Hint }.Where(w => !string.IsNullOrWhiteSpace(w)));
+
+    private void Highlight(bool announce = true)
     {
+        // The focus stays in the search box as the arrows move through the results, so the result they come to is said
+        // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
         var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
+        if (announce && _results.IsVisible)
+        {
+            Announcer.Say(this, _shown.Count == 0 ? _note.Text ?? "Nothing matches"
+                : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}");
+        }
         _description.Text = description ?? "";
         _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)
         {
-            var b = (Border)_list.Children[i];
+            var b = (ListRow)_list.Children[i];
+            b.Selected(i == _index);
             if (i == _index)
             {
                 b.Token(Border.BackgroundProperty, Tokens.Hover);

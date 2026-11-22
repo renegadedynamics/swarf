@@ -152,7 +152,7 @@ public sealed partial class GraphPanel
     }
 
     /// <summary>Where a row is drawn: its place, moved by any slide still running.</summary>
-    private static double Top(Control view) => view.Bounds.Y + ((view.RenderTransform as TranslateTransform)?.Y ?? 0);
+    private static double Top(Control view) => Y(view) + ((view.RenderTransform as TranslateTransform)?.Y ?? 0);
 
     private static void Slide(Control view, double from)
     {
@@ -234,7 +234,7 @@ public sealed partial class GraphPanel
             var s = _store.State;
             _push = new Push
             {
-                Node = press.Node, Start = s, Preview = s, HeadingFrom = press.Start.Y, Grab = press.Start.Y - view.Bounds.Y, Related = Relations.Of(s.Graph, press.Node),
+                Node = press.Node, Start = s, Preview = s, HeadingFrom = press.Start.Y, Grab = press.Start.Y - Y(view), Related = Relations.Of(s.Graph, press.Node),
                 Held = Moves.Run(s.Graph, press.Node),
             };
             e.Pointer.Capture(_nodes);
@@ -329,7 +329,7 @@ public sealed partial class GraphPanel
             (p.Into, p.Up, p.Down) = (into, Next(p, -1, into, p.Mode), Next(p, 1, into, p.Mode));
         }
 
-        var shift = p.Pointer.Y - p.Grab - view.Bounds.Y + p.Bias;
+        var shift = p.Pointer.Y - p.Grab - Y(view) + p.Bias;
         var c = shift < 0 ? p.Up : p.Down;
         var far = Math.Abs(shift) > Threshold(c);
 
@@ -409,7 +409,7 @@ public sealed partial class GraphPanel
             return;
         }
 
-        var shift = p.Pointer.Y - p.Grab - view.Bounds.Y + p.Bias;
+        var shift = p.Pointer.Y - p.Grab - Y(view) + p.Bias;
         var half = Threshold(shift < 0 ? p.Up : p.Down) / 2;
         var shown = Math.Abs(shift) <= half ? shift : Math.Sign(shift) * (half + half * Math.Tanh((Math.Abs(shift) - half) / half));
         foreach (var carried in _carried)

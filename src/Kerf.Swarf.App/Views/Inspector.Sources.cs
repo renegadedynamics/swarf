@@ -167,7 +167,7 @@ public sealed partial class Inspector
             {
                 ItemsSource = sources, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch,
                 PlaceholderText = $"Choose {Describe(p.Kind)}…", Name = $"Source.{p.Name}",
-            };
+            }.Part("taken from");
             combo.SelectionChanged += (_, _) =>
             {
                 if (combo.SelectedItem is Source chosen && chosen != current)
@@ -258,13 +258,13 @@ public sealed partial class Inspector
                 break;
             }
             case null when p.Optional:
-                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
                 break;
             case null when !p.HasDefault:
-                panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
+                panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error).Note());
                 break;
             case null:
-                panel.Children.Add(Ui.Text($"Not given: its default, {(p.DefaultFrame is { } frame ? frame.Words : S.Graph.Settings.Show(p.Default!))}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text($"Not given: its default, {(p.DefaultFrame is { } frame ? frame.Words : S.Graph.Settings.Show(p.Default!))}, is used.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
                 break;
         }
 
