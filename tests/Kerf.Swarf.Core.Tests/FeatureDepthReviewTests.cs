@@ -593,6 +593,58 @@ public sealed class FeatureDepthReviewTests
     }
 
     [Fact]
+    public async Task A_refusal_names_what_happens_where_it_happens_not_the_far_ends_state()
+    {
+        // A 20 × 6 rectangle rounded 1 mm leaning in 20°: its rounds vanish 2.75 mm along, long before it closes (8.24).
+        var rounded = Sketch(Core.Sketching.Starters.RoundedRectangle(20, 6, 1));
+        foreach (var distance in new[] { 5.0, 10.0 })
+        {
+            var refused = ErrorOf(await Last(rounded, Distance(rounded, distance, 20)));
+            Assert.True(refused.Message.Contains("a rounded corner of the profile shrinks to nothing near (", StringComparison.Ordinal) &&
+                        refused.Message.Contains(" 2.75 mm along", StringComparison.Ordinal), refused.Message);
+        }
+
+        // A disc of radius 10 with eight bumps of radius 2 on its rim, leaning in 45°: an edge between bumps shrinks to
+        // nothing 1 mm along, long before anything narrows to nothing; over 3 mm it says that, not the far end's state.
+        var parts = new List<Node> { Disc(10) };
+        var joined = parts[0];
+        for (var k = 0; k < 8; k++)
+        {
+            var bump = Disc(2);
+            var placed = Moved(bump, 10 * Math.Cos(k * Math.PI / 4), 10 * Math.Sin(k * Math.PI / 4), 0);
+            joined = Node("op.join", ("target", Ref(joined)), ("tool", Ref(placed)));
+            parts.AddRange([bump, placed, joined]);
+        }
+
+        var bumpy = ErrorOf(await Last([.. parts, Distance(joined, 3, 45)]));
+        Assert.True(bumpy.Message.Contains("an edge of the profile shrinks to nothing", StringComparison.Ordinal) &&
+                    bumpy.Message.Contains(" 1 mm along", StringComparison.Ordinal), bumpy.Message);
+
+        // A dumbbell: two 10 mm squares joined by a bar 2 wide. Leaning in 45°, the bar's neck closes 1 mm along: said so
+        // at exactly 1 mm as past it.
+        var (a, b, bar) = (Rect(10, 10), Rect(10, 10), Rect(8, 2));
+        var (left, right) = (Moved(a, -7, 0, 0), Moved(b, 7, 0, 0));
+        var halves = Node("op.join", ("target", Ref(left)), ("tool", Ref(right)));
+        var bell = Node("op.join", ("target", Ref(halves)), ("tool", Ref(bar)));
+        foreach (var distance in new[] { 1.0, 1.5 })
+        {
+            var refused = ErrorOf(await Last(a, b, bar, left, right, halves, bell, Distance(bell, distance, 45)));
+            Assert.True(refused.Message.Contains("a neck in the profile closes", StringComparison.Ordinal) &&
+                        refused.Message.Contains(" 1 mm along", StringComparison.Ordinal), refused.Message);
+        }
+    }
+
+    [Fact]
+    public async Task Kerfs_wrong_volume_with_the_shape_kept_is_said_as_its_fault_with_another_figure_to_try()
+    {
+        var half = HalfDisc();
+        var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
+        Assert.Contains("Kerf built this taper wrongly at this length", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Try another Distance or taper", refused.Try, StringComparison.Ordinal);
+        Assert.IsType<PartValue>(await Last([.. half, Distance(half[^1], 8, -60)]));
+    }
+
+    [Fact]
     public void What_a_test_counts_is_not_written_into_the_exported_code()
     {
         var square = Rect(10, 10);

@@ -415,6 +415,9 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **A second example, before the shape changes at all:** a "peanut", two discs of radius 3 with centres 5 apart, joined,
   leaning in 45°: its neck closes 1.66 mm along, but Kerf can't build the taper already at 1.5 mm (it throws), so Swarf
   can only say Kerf couldn't build it, with no figure to give.
+- **A third, with no change of shape at all:** the upper half of a disc of radius 10, leaning out 60° over 5.5 mm, keeps
+  its shape, and Kerf returns a valid solid of 2752.842 mm³ where its sides carried straight on hold 2781.635; over 8 mm
+  it is right (5845.589). Swarf refuses it by the volume, saying it is Kerf's fault at that length.
 
 ## Done
 

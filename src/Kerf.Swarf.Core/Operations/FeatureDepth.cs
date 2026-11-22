@@ -840,6 +840,16 @@ public static class FeatureDepth
         if (outline != what)
         {
             // The outline keeps its shape, or can't be offset: only the built solid judged, and there is nothing to search.
+            // Where Kerf built a solid of the wrong volume with the shape kept, that is Kerf's fault at this length, not a
+            // taper too large: another figure, even a larger one, may work (docs/kerf-requests.md, 32).
+            if (what.StartsWith("the tapered solid Kerf built", System.StringComparison.Ordinal))
+            {
+                return new Refused("swarf.taper-closes",
+                    $"A taper of {F(taper)}° {over} can't be made: {what}. Kerf built this taper wrongly at this length, though the profile keeps its " +
+                    "shape: a fault of Kerf's, recorded for it, not a taper too large.",
+                    "Try another Distance or taper: a different one, longer or shorter, steeper or shallower, may build rightly; Swarf checks each.");
+            }
+
             return new Refused("swarf.taper-closes", $"A taper of {F(taper)}° {over} can't be made: {(what == NotBuilt ? "Kerf couldn't build the tapered sides" : what)}.",
                 "Make the taper smaller or the extrusion shorter; Swarf can't say by how much here.");
         }
@@ -866,6 +876,13 @@ public static class FeatureDepth
             var mid = (fits + fails) / 2;
             (fits, fails) = Outline(faces, mid, taper, start, quick: true) is null ? (mid, fails) : (fits, mid);
         }
+
+        // What happens is what happens where the search found it, just past the limit, not the far end's state: a profile
+        // whose rounds vanish first and which closes later says the rounds.
+        // A hair past it, clear of the touching itself (where Kerf's offset is degenerate), well before anything later.
+        var past = fails + System.Math.Max(1e-4, fails * 1e-3);
+        outline = Outline(faces, past, taper, start) is { } there && there != CantOffset ? there
+            : Outline(faces, fails, taper, start) is { } atLimit && atLimit != CantOffset ? atLimit : outline;
 
         // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
         var place = "";
