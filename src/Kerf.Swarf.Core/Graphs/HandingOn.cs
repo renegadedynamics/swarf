@@ -301,7 +301,7 @@ public static class HandingOn
         // The root of a use of what is off that is lost; null where nothing off is used, or what is used is handed on.
         // Where a shape is wanted of the reference (a solid's or a sketch's input), a group whose every shape is off with
         // nothing has none to give, and is lost as they are, off with the first one's root.
-        NodeId? Lost(Argument argument, bool whole, bool shape = false)
+        NodeId? Lost(Argument argument, bool whole, bool wantsShape = false)
         {
             switch (argument)
             {
@@ -311,7 +311,7 @@ public static class HandingOn
                         return seed;
                     }
 
-                    if (shape && whole && shapeless.TryGetValue(r.Node, out var gone))
+                    if (wantsShape && whole && shapeless.TryGetValue(r.Node, out var gone))
                     {
                         return gone;
                     }
@@ -380,7 +380,7 @@ public static class HandingOn
                 return new Off(root, false);
             }
 
-            return Lost(@base.Reference, whole: true, shape: true) is { } before ? new Off(before, false) : new Off(root, true);
+            return Lost(@base.Reference, whole: true, wantsShape: true) is { } before ? new Off(before, false) : new Off(root, true);
         }
 
         // The first use a node makes, in its parameters' order (only those it uses), that is lost; and for a sketch, its
@@ -399,7 +399,7 @@ public static class HandingOn
             foreach (var name in order)
             {
                 var wants = operation?.Parameter(name) is { } p && p.Kind is not (ValueKind.Group or ValueKind.Any) && !p.AlsoAccepts.Contains(ValueKind.Group);
-                if (node.Arguments.TryGetValue(name, out var argument) && Lost(argument, whole: true, shape: wants) is { } root)
+                if (node.Arguments.TryGetValue(name, out var argument) && Lost(argument, whole: true, wantsShape: wants) is { } root)
                 {
                     return root;
                 }

@@ -304,7 +304,7 @@ public sealed class Evaluator
 
             // An input it uses was off in a way a delete wouldn't hand on: it is off with that input's root, and hands on
             // its own base by the same rule, so what is off follows the chain down and no error is made of it.
-            if (result.Value is OffValue { Passed: null } lost && !node.Suppressed)
+            if (result.Value is OffValue { Passed: null } lost && !node.Suppressed && !Offs.ContainsKey(node.Id))
             {
                 result = (await PassOn(node, scope, index, lost.Root).ConfigureAwait(false), false);
             }
