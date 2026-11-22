@@ -344,7 +344,7 @@ plain-text file) and the front door is rebuilt on them.
 
 ### Where it stands
 
-*As of 22 November 2026. This section is kept up to date as pull requests merge: it is the one place that says what
+*As of 22 November 2026 (after the follow-ups to the phase 3 reviews). This section is kept up to date as pull requests merge: it is the one place that says what
 is done, what is under way and what is still to do. The phases below say what each item is.*
 
 **Done** (pull request numbers are Swarf's unless they say Kerf):
@@ -372,6 +372,7 @@ checks on every platform come before anything else is built on it.
 | Phase 1, format 4 | The view goes straight to picking when a node is added with nothing chosen (V1), each pick's rule found with the pick, so the node always holds what the bar shows | `view/straight-to-picking` |
 | Phase 1, format 4, and phase 2 | Model edges (F11b, file draft 13): a sketch held to edges of the model, following them step by step as the model changes, and saying when it can't, the C# export the same at any values; the model ghosted behind the sketch in sketch mode | `format-4/references-to-edges` |
 | Keeping the work sound | Three quiet faults made loud: a pattern that adds nothing warns; a new Revolve turns about its sketch plane's own vertical, and a sketch across the axis is said; a Hole's advice uses the words on screen and a way that works | `fix/small-loud-fixes` |
+| Keeping the work sound | This section, and C5, brought up to date for the work merged here; the requests for Kerf gathered and each checked against Kerf's `main` | `docs/where-it-stands-offline` |
 | Keeping the work sound | A soak of every model Swarf ships before the format is frozen: each number a maker would change, changed one at a time, and what every node then says sorted (`SoakTests`, off unless `SWARF_SOAK=1`) | `test/soak-before-freeze` |
 | Phase 1, format 4 | Quiet faults around sketches made loud: every id in a sketch means one thing, whichever tool gives it; curves that cross where they aren't joined warn, and a sketch with no face where one looks meant says why; a new Sweep after a closed sketch takes it as its profile; a missing input says the next step; a Hole's size errors in the inspector's words | `fix/sketch-loud-fixes` |
 | Keeping the work sound | A test that failed once under load, and one like it, made deterministic (the cause not found); the sketch warnings' words | `fix/a-test-that-failed-once` |
@@ -380,28 +381,34 @@ checks on every platform come before anything else is built on it.
 | Phase 1, format 4 | A sketch's own axes (F9b, file draft 14): `{"sketch": "y"}` and `{"sketch": "x"}`, the Revolve's default, following the sketch onto any plane, its plane carried wherever that is exact | `format-4/a-sketchs-own-axes` |
 | Phase 1, format 4 | The made-by step (F14, file draft 15): of a selector's own shape, the edges or faces a node made, by Kerf's record, offered first by the rule finder, and an error with a code wherever it can't answer | `format-4/made-by` |
 | Phase 2 | The rest of the model ghosted behind the selected node (Model, G), and a colour and an eye for each body | `view/the-model-behind-the-selected-node` |
-| Phase 3, begun early | Suppress (F15, file draft 21): a step switched off without being deleted and back on as it was, by a delete's own rule; what that would leave with nothing off with it, never an error; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it | `format-4/suppress-a-node` |
 | Keeping the work sound | A rename rewrites every path that names the node, in the same undo step, and says what it can't follow | `fix/a-rename-rewrites-paths` |
 | Phase 2 | A key is the focused control's first, by one rule and one table; deleting in sketch mode asks as any delete does; a waiting question is kept true | `fix/keys-go-where-the-focus-is` |
 | Keeping the work sound | An edit's cost on a large graph grows with the graph, not its cube: a rename at 1,600 nodes in milliseconds, where it took seconds | `fix/an-edits-cost-on-large-graphs` |
+| Keeping the work sound | This section again; two stale statements put right; Kerf requests 28 to 30; the proposed conventions that describe merged work settled, those for the owner left proposed | `docs/where-it-stands-offline-2` |
 | Keeping the work sound | A sketch's solve is served from the cache, so an edit no longer works out everything after a sketch (at 1,222 nodes, 404 operations and 64 s became 2 and under a second), with warnings in every key; one count of depth, by the writer's walk, for the edit check, fills and saves, so no document saves that won't open | `fix/a-sketch-is-not-worked-out-twice` |
 | Phase 2 | A double-click on a sketch's lines, or its row, enters sketch mode on it; what used a removed entity is left missing, saying it was deleted; a sketch's problem names every dimension left without its value | `view/into-a-sketch-and-small-faults` |
 | Phase 2 | Every control has a true name for assistive technology, from one source, in the glossary's words, and a test keeps it so; what is heard is said once, from one place; the graph is a real list whose rows are kept from build to build; a question moves no focus, and only the first Tab after it goes to its answers (C26, proposed) | `fix/names-for-assistive-technology` |
 | Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
 | Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
-| Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
+| Phase 2 | Ellipses and splines in a sketch (file drafts 17 and 20): drawn with their own tools (the spline steered by its control points), held, saved, made into faces and exported; Revolve, Sweep, Offset, Loft, round corners and the sketch Booleans on them; a tool's helpers go with their curve; a taper of them checked by its volume, lofted sides too | `sketch/ellipses-and-splines` |
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
+| Keeping the work sound | The taper's guard never silent (`swarf.taper-unchecked` where it can't check) and its refusals true; what a message's words decided is decided by typed values; a closed spline crossing itself at its own join is said; Kerf request 35 | `fix/taper-words-and-chosen-by-words` |
+| Phase 3, begun early | Suppress (F15, file draft 21): a step switched off without being deleted and back on as it was, by a delete's own rule; what that would leave with nothing off with it, never an error; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it | `format-4/suppress-a-node` |
+| Phase 2 | Patterns and offsets within a sketch (file draft 22): nodes of their own, their copies worked out at each solve and real geometry for all that follows; a copy held to what moves its own original refused, one way, honestly; an offset that keeps its distance from the whole chain or is refused | `sketch/pattern-and-offset` |
 | Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
+| Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
+| Keeping the work sound | Exported C# refuses and warns where the app does, by the app's own codes, checked by one sweep of every kept file's exported code against its graph; typed throughout, no `dynamic`; a maker's program carries only what it uses, every helper in a nested class (C9, proposed) | `fix/the-exported-code-refuses-where-the-app-does` |
 | Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
 | Phase 3 | Reaching things from where you are (C15, C17, C26, proposed): a menu where a maker points (a node's row, several, a pick, a vertex, empty space, sketch mode, a problem, a body), every entry the palette's own command or a pick's own action, with its key and why not; Sketch here and Hole here, the hole snapped to a centre on the face and held there by rule, or fixed where clicked; every command's key changeable on the keys page, clashes asked about, five proposed (Shift+S, E, F, H, V); navigation presets, the wheel's choices and a pinch | `view/reaching-things-from-where-you-are` |
+| Keeping the work sound | Follow-ups after the phase 3 reviews: what an edit leaves unused found in one sweep of each block (linear on branchy graphs); a path pattern's doubt about its start reaching a hundredth of the path; a taper of straight sides Kerf can't offset checked by Swarf's own offset; import's words for crossing outlines, and the most shapes united brought to about 2.5 s; an export's outcome shown at once, never behind a message waiting; a sketch whose curves cross written as its curves as drawn; this section | `fix/follow-ups-after-the-phase-3-reviews` |
 | Phase 3 | Threads and insert pockets (file draft 25): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
 
-**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
-(16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
+**Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 24
+(patterns and mirrors about anything's).
 
 - **F13, closing the window:** the draft counter goes, the kept files are fixed, the promise is written down. Not to
   be done while GitHub is unavailable: the freeze fixes the kept files, which must first pass on every platform.
-- Before it, the owner's answers to the questions that would change the file (below, for the owner).
+- Before it, the owner's answers to the questions that would change the file (below, for the owner: "Format").
 
 **Waiting for a Kerf release** (Swarf builds on Kerf 0.9.0; Kerf's `main` has Kerf #93 to #97 beyond it):
 
@@ -412,14 +419,14 @@ checks on every platform come before anything else is built on it.
 - A limit said as a number ("at most 10 mm"), and Kerf's warnings shown by their codes (Kerf #93, request 14), where
   today Swarf shows Kerf's words.
 
-**Still to do beyond format 4:** phase 2's loose ends: pattern and offset within a sketch came on 22 November 2026
-(file draft 22), as nodes of their own whose copies are worked out at each solve, but their sizes aren't yet shown as
-dimensions in the view, and copies don't take part in the solve (Kerf request 36); ellipses and splines came the same
-day (draft 17, then 20), but a spline through the points clicked waits for Kerf request 33, and nothing draws an
-elliptical arc yet. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
-and so are the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through
-and tapered; a Chamfer's two lengths; Scale; patterns and mirrors about anything and along a path) and export and the
-slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
+**Still to do beyond format 4:** phase 2's loose ends: a sketch's patterns' and offsets' sizes aren't yet shown as
+dimensions in the view, and copies don't take part in the solve (Kerf request 36); a spline through the points clicked
+waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: handles and placement; a hole and a thread
+as one step each (under way); print checks; of reaching things, Hole here at several points and the menu drawn
+over the view in the browser; and of feature depth,
+wrapping several selected nodes in a group, editing a value they share at once, and showing every selected node's
+result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
+reference image. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -454,9 +461,7 @@ slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which
   turned about an axis it crosses, the Hole's sizes, a sketch's points or open curves in a Boolean. A program that
   combines a list of solids carries about 200 lines of the Booleans' checks; one Boolean of single solids about 95. The helpers written as text beside their app code (Holes,
   Planes, Swarf's steps, a model edge's) throw the app's codes in shorter words.
-- Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
-  the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL
-  is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
+- Export (C27): a mesh's 3MF or STL is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
   paths and starting are tested only against the stand-in launcher, and nothing of it has run on Windows or Linux.
   A slicer folder owned by another user is refused by the owner-only step, which no test reaches (it needs a second
   user).
@@ -471,10 +476,17 @@ slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which
   aren't named.
 - Tapers: Kerf 0.9.0 can't taper sides that are free-form curves, so many of a font's letters can't be tapered (request
   31); past where the outline changes shape (a side shrinking to nothing, a gap closing) Kerf builds a solid that
-  crosses itself and calls it valid, so Swarf refuses a taper past there (request 32). Where an arc meets a corner and
-  the volume guard can't settle its own error, the taper is accepted with the warning `swarf.taper-unchecked`.
+  crosses itself and calls it valid, so Swarf refuses a taper past there (request 32). A profile of straight sides Kerf
+  can't offset (the letters X and x) is offset by Swarf itself and checked; `swarf.taper-unchecked` is left where
+  neither offset can be made, and where an arc meets a corner and the volume guard can't settle its own error.
 - Sketches: what a crossing does to faces is said, not prevented (a profile that turns inside out as it follows its
-  model edges warns, and its faces are still Kerf's regions).
+  model edges warns, and its faces are still Kerf's regions). A sketch keeps every region its crossing curves make,
+  where a file's reader keeps what a cutter reads (even-odd): exported and read back, the curves and most faces are the
+  same, but a region inside none of the curves (the middle of a ring of overlapping circles) is a face only in the
+  sketch.
+- Import: filled shapes touching or overlapping whose uniting is estimated, from their pieces, to take more than about
+  two and a half seconds are refused, saying so (2,000 circles in one piece among them; a QR code of 77 × 77 modules
+  comes in); outlines with no fill crossing one another more than 3,000 times are refused, saying so.
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
   Kerf 0.9.0; request 22), so what is held to its ends may be at the other end with nothing said; between 135° and
   225° its ends are named the other way round. Free geometry tied equally near to two edges is carried by their mean.
@@ -490,7 +502,8 @@ slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which
   is said as a thin shoulder, with thickness advice that doesn't fit; so is a counterbore breaking into a tube's bore;
   on a rod narrower than the head, the advice names moving the hole first (C22).
 - Patterns and Booleans: a pattern joined to its own solid whose copies are apart from each other gives several solids
-  and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say nothing; a
+  and says nothing; a row's or a ring's copies that overlap are joined into one lump and say nothing (the owner's
+  question, below); pins that no longer go through a plate made thicker cut blind holes from below, and say nothing; a
   pattern's check that its copies land on the solid costs about a fifth more where they truly do, on a heavy part.
 - Selectors: a made-by selection works only on the node its selector is of (another is `swarf.made-by-elsewhere`), and
   what Kerf counts as "made" can surprise (D5's table: a boss flush with a plate's corner "makes" the plate's side
@@ -504,6 +517,12 @@ slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which
   eight others. On a graph holding an id twice (which no file can), every edit and move is refused as a fault in Swarf;
   the assistants' addresses (`Addresses.Find`) then still find one of the two by name, and may say something misleading
   about it before the refusal.
+- SVG and DXF of a sketch (C27): crossing ellipses, and a spline cut by a line, are still written as the pieces Kerf
+  split them into, and two crossing ellipses don't come back (5 faces of 190.45 mm² in the sketch; none from DXF, one
+  of 129.33 from SVG).
+- Pattern along a path: 1 mm inside a loop's corner, on its diagonal, the start warning names a 2 mm swing, while 0.2
+  mm inside says nothing (the reach rule against two nearly equal places close round the corner).
+- Tapers: the advised figure is conservative (for X at 20°, 18.63° advised where 18.65° fits).
 - Tests: the drags in `MoveTests` and `RunMoveTests` press at points worked out from the layout, as the inspector's
   checkbox test did until the safety net's work mended it (`Pointing.On` is the remedy); one guide picture, the sketch
   tools' extend, has not been looked at. A test that failed once under load
@@ -512,45 +531,126 @@ slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which
 - Once GitHub has acted on the owner's request, the commits removed from history on 20 November 2026 will no longer be
   served through old pull requests.
 
-**For the owner to decide or do:**
+**For the owner to decide or do.** Everything still *proposed* that he hasn't ruled on, one line each, grouped;
+[conventions.md](conventions.md) has each in full.
 
-- Whether Ctrl+Shift (Cmd+Shift on a Mac) is right for moving one node as it is, without its run (C7 and C15,
-  proposed since #186). On Windows, Ctrl+Shift switches the keyboard layout where more than one is installed, which a
-  Ctrl+Shift drag may meet; the arrows and the palette don't.
-- What Kerf should do with a tangent join: refuse it, or give mitres and say so (Kerf's decision 1960).
-- **Before the freeze, the questions that would change the file:** whether a selector in a loop should remember every
-  pass, or its first, so that changing a count never leaves it unchecked (D6's open point, C14); and whether the
-  made-by step as built, of the selector's own node only, is what should be frozen (D5, C14: its form leaves room to
-  follow a maker further with no change to the file).
+*Keys and clicks* (C15, and C7 for moving; C26 for questions):
+
+- Ctrl+Shift (Cmd+Shift) with an arrow, or held while dragging, moves one node as it is, without its run; on Windows
+  Ctrl+Shift alone switches the keyboard layout where more than one is installed (the arrows and the palette don't meet it).
+- Ctrl+E (Cmd+E) suppresses the selected node, or switches it back on: one toggle, with several selected too.
+- A menu where the maker points, on a right-click, the Menu key or Shift+F10; on a Mac, Ctrl+click opens it, where it
+  used to add a node to the selection or take it out (Cmd+click still does).
+- Shift+S Sketch, Shift+E Extrude, Shift+F Fillet, Shift+H Hole and Shift+V Move; the operations' keys do nothing in
+  sketch mode, saying so once.
+- Every command's key changeable, kept on the machine, a clash asked about; five navigation presets (the wheel reversed,
+  zooming to the middle, a scroll that pans among them).
+- Selecting several: Ctrl+click (Cmd+click) adds a node or takes it out, Shift+click selects from the anchor, Shift+Up
+  and Shift+Down extend by one, Ctrl+A (Cmd+A) selects the level.
+- In sketch mode, Shift+C for Ellipse and Shift+L for Spline (every letter of their names is taken); Enter finishes a
+  spline being drawn, as a double-click or a click on its last point again does.
+- Shift+I suggested for Pattern in a line (not built: today it has no key).
+- What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
+- A question moves no focus, and only the first Tab after one goes to its answers.
+- An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.
+
+*Decisions reversed or open:*
+
+- A hidden body is left out of an export, said, with a button to export it too (C27, reversing C17's "exported").
 - Whether export should take, as the view's ghost does, the last node that gives a part where a graph ends in a sketch
-  or a number, and whether a helper solid left at the end should count as the model (C17, proposed).
-- **C27, what an export writes** (proposed): what is shown is what is exported (a hidden body left out, said, with a
-  button to put it in; C17 said it was exported); a new document's tolerance 0.01 mm; a body named by its node's name
-  in a 3MF; Open in slicer's file written over each time in Swarf's temporary folder.
-- The exception made to his settled decision 2 in [sketch-nodes.md](sketch-nodes.md): a path sketch that crosses itself
-  or looks meant to close now warns (C20, proposed).
-- The proposed warnings and rules he hasn't seen: in [conventions.md](conventions.md), C7 and C15 (Ctrl+Shift), C14
-  (made-by's limit and meaning; a loop's pass not run), C16 (the logo), C17 (the model's end; the drawing order of
-  every frame), C20 (decision 2's exception), C22 (a fixed axis off the sketch's plane, `swarf.axis-off-plane`; the
-  least shoulder of 1 mm under a screw's head; the Hole's Ends renamed its Extent, keeping its keys `through` and
-  `to-depth`, before the freeze).
-- **C26, names for assistive technology** (proposed): every control named from one source; the graph a list whose rows
-  are kept between builds; a question moves no focus, and only the first Tab after one goes to its answers, after
-  which Tab moves in the ordinary order. Nothing of it has been heard on a real screen reader yet (VoiceOver, Narrator
-  or Orca): only through Avalonia's peers, headlessly.
-- **C22 and D13, feature depth's taper rules** (proposed): a taper goes only as far as the outline keeps its shape, and
-  is checked again by the built solid's volume, a guard that knows its own error; where it can't settle it, the taper
-  is accepted with the new warning `swarf.taper-unchecked`, never refused in untrue words. Two of Kerf's limits are
-  behind the rules: a taper of free-form sides (request 31, a font's letters) and a taper past where the outline
-  changes shape (request 32).
+  or a number, and whether a helper solid left at the end counts as the model (C17, D20); the model's end, and the
+  surroundings drawn after the model in every frame, are C17's proposals beside it.
+- Whether a Pattern in a line or round a circle should warn when its copies overlap, as along a path they do (one
+  argument, `overlaps:`, in `Patterned`): today four 10 mm cubes 5 mm apart become one 2,500 mm³ lump, nothing said.
+- A selector in a loop: remember every pass, or its first, so changing a count never leaves it unchecked (D6's open
+  point, C14; it changes the file).
+- The made-by step as built, of the selector's own node only, as what is frozen (D5, C14; its form leaves room to follow
+  a maker further), with what Kerf counts as "made" (D5's table).
+- The exception to his settled decision 2 in [sketch-nodes.md](sketch-nodes.md): a path sketch that crosses itself or
+  looks meant to close warns (C20).
+- The least shoulder of 1 mm under a screw's head (`swarf.hole-shoulder`), and a fixed axis off a sketch's plane warning
+  (`swarf.axis-off-plane`) (C22's notes).
+- What an export writes besides (C27): a new document's tolerance 0.01 mm, a body named by its node's name in a 3MF,
+  Open in slicer's file written over each time in Swarf's temporary folder.
+- The logo (C16).
+- What Kerf should do with a tangent join: refuse it, or give mitres and say so (Kerf's decision 1960).
+
+*Rules proposed as built, for him to confirm:*
+
+- C7: Suppress, by a delete's own rule, and off as a third outcome beside a result and an error (C12); a graph holding
+  one id twice refused, never edited; a delete reaching a sketch's geometry by a path's name.
+- C9: exported code refuses and warns where the app does, by the app's codes; a maker's program carries only what it
+  uses; the sweep tells apart what measures the same.
+- C11: an option most nodes never change tucked under More options.
+- C12: a sketch's solve cached as an operation is; a key holds everything the work reads, warnings included; a warning
+  on the node that owns it; a fault in a solve is a fault.
+- C13: two limits on nesting (32 blocks deep, the file's JSON 256 levels), one count of it.
+- C14: a loop's earlier pass isn't compared with the one remembered.
+- C15: several nodes selected at once, siblings only, one of them the primary the view shows.
+- C20: ellipses and splines as built (the spline steered by its control points); a tool's helpers go with their curve;
+  a sketch's patterns and offsets as nodes, one way, honestly.
+- C21: `sketch_remove` leaves what used what it removes missing, as a delete does.
+- C22's notes: feature depth (Up to a face, Through, Taper, the Chamfer's kinds, Scale); the taper's rules (the shape
+  kept, the volume guard, a profile of straight sides offset by Swarf, `swarf.taper-unchecked`); the Hole's Ends renamed
+  its Extent, keeping its keys; patterns and mirrors about anything and along a path; a path pattern's doubt about its
+  start reaching a hundredth of the path.
+- C23: the store raises any failure of the evaluator through `Faulted`.
+- C26: names for assistive technology from one source; a suppressed row said in its words; the graph a list of several
+  choices.
+- C27: what an export writes; a sketch written as its curves as drawn.
+- C28: what an import reads and gives, and its bounds (uniting bounded by its estimated cost, about 2.5 s).
+
+*Limits that wait for Kerf* ([kerf-requests.md](kerf-requests.md), each to be passed on):
+
+- 15: a release of Kerf #93 to #97; until then no limit said as a number, Kerf's warnings by their words, and a hole
+  drilled both ways (said).
+- 16: an export deflection in millimetres; until then a small feature on a large part is meshed far finer than asked.
+- 17: partly and wholly redundant told apart as data; sketch mode counts freedoms before and after instead.
+- 18: Perpendicular from exactly parallel lines, and a conflict's message with a name missing; both meet the maker as is.
+- 19: a sketch's free motions; "N free" shows an arrow per free coordinate, not per direction.
+- 20: whether two edges meet smoothly; Swarf judges it itself for the chain step.
+- 21: a chamfer and fillet recipe whose volume can't be confirmed; still wants its example found again.
+- 22: which end of an edge is which; a model edge turned a half turn can't be told from one that hasn't.
+- 23: how loosely an ambiguous sketch is placed, as a number; following leaves what is loose out of its trust.
+- 24: how close a sketch's nearest other answer is; two answers within 0.01 mm can't be told apart.
+- 25: a side for a distance that leaves zero; a point given a distance from 0 may land on either side, unsaid.
+- 26: following fixed geometry step by step in Kerf; Swarf's own `SketchFollow` does it meanwhile.
+- 27: what an operation made, followed through later ones; made-by answers only of the maker's own result.
+- 28: the fewest constraints that can't hold together, by id; impossible sizes give two findings by how they were drawn.
+- 29: where a profile's curves cross; Swarf finds them itself (`Crossings`).
+- 30: which solid became which; a body that only moved is taken for another (a hidden one shown again).
+- 31: a taper of free-form sides; many letters can't be tapered, and where Kerf's loft is inexact the taper is refused:
+  at a corner a free-form side meets, and in some smooth free-form profiles too (a stretched closed spline, a blob, D).
+- 32: a taper past where the outline changes shape; Swarf refuses it, and where Kerf can't build it says only that.
+- 33: a point held on a spline at a parameter; the Spline tool is steered by control points, not through clicked points.
+- 34: revolving a free-form side touching the axis; refused in Swarf's words, a hair off the axis advised.
+- 35: the regions of many overlapping curves quickly; a sketch of 100 overlapping ellipses takes about 0.6 s a solve.
+- 36: a copy held as an image of another in the solve; a sketch's copies are fixed while it solves, and a dimension on
+  one can't drive the spacing.
+- 37: readers for SVG, DXF and 3MF; Swarf reads SVG and DXF itself, and no 3MF.
+- 38: Booleans and measuring with a mesh; a large STL can't be cut, and Mesh to solid stops at 20,000 triangles.
+- 39: a binary STL of 10,800 triangles reads as none; Swarf hands Kerf such a file again as text.
+- 40: a STEP written "in inches" holds millimetres labelled as inches; Swarf exports in millimetres.
+- 41: a wire and a face of many edges in near-linear time, and stoppable; an outline past 6,000 lines is refused.
+- 42: frames along a wire at given lengths; Pattern along a path carries its own frames and finds corners itself.
+
+*Format:* the file is at draft 24. Before the freeze (F13, not while GitHub is unavailable), his answers to D6's open
+point and the made-by step (above), the two that would change the file; then the draft counter goes and the kept files
+are fixed.
+
+*Not yet tried:* a real screen reader (VoiceOver, Narrator, Orca), the menus on one included; Windows and Linux
+(nothing merged here since 20 November has been built there); the browser heads in a real browser, their menus
+included; a real slicer (Open in slicer only against a stand-in launcher); real touchpads and touch screens (a pinch
+is tested only by raising its events headlessly); an Intel Mac and a Linux desktop for the new packages.
+
+*Besides:*
+
 - `CLAUDE.md` still says "Don't change Kerf from here", which C5 now contradicts by his decision of 19 November.
-- Publishing the Kerf release that carries Kerf #93 to #97, which Swarf needs before it can say a limit as a number,
-  show Kerf's warnings by their codes or drill a hole one way (Kerf #96 and #97 break the API: an offset's mode and
-  self-intersection flag are gone, and a hole tool must be given a depth); passing on the requests for Kerf in
-  [kerf-requests.md](kerf-requests.md), requests 15 to 32 (14 is answered on Kerf's `main`, waiting for the release).
+- Publishing the Kerf release that carries Kerf #93 to #97 (request 15; Kerf #96 and #97 break the API: an offset's
+  mode and self-intersection flag are gone, and a hole tool must be given a depth).
 - GitHub: when it is back, the branches merged here going up in order, each built and tested on every platform.
-- The certificates, the installers and the tags; an Intel Mac and a Linux desktop to try the new packages on, and the
-  Intel package started once under Rosetta before the first tag that carries it.
+- The certificates, the installers and the tags, and the Intel package started once under Rosetta before the first tag
+  that carries it.
 
 ### Phase 0. Groundwork
 
@@ -660,10 +760,9 @@ Beside it, in the lanes it leaves free:
   outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
   reads told apart; every call into Kerf that can't be stopped bounded first (C28). *Reviewed again:* a closed path
   drawn twice is one, said; faces never overlap (checked behind every import, said if they do); ordinary files (text
-  made paths, a QR code, a chain of circles) united only where they truly meet. *Known fault, the export's and the
-  sketch's to reconcile:* a sketch whose pattern's copies overlap is 7 faces summing 2,827.43 mm² in the sketch, but
-  exported as SVG or DXF and imported back it reads as their union, 2,752.04 mm²: the sketch stacks what the file paints
-  once.
+  made paths, a QR code, a chain of circles) united only where they truly meet. *Fixed (22 November 2026):* a sketch
+  whose curves cross (a pattern's copies overlapping) is written as its curves as drawn, each copy whole, and reads
+  back as the same curves and faces (conventions.md, "An outline").
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
   SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
   distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document

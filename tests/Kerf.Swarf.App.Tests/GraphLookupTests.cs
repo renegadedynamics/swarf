@@ -265,6 +265,33 @@ public sealed class GraphLookupTests
         }
     }
 
+    [Fact]
+    public void Leaving_nodes_unused_after_several_are_copied_or_moved_says_the_same_as_the_walk()
+    {
+        // Half a level duplicated, pasted, moved up and deleted, on each shape: each later step working on an earlier node,
+        // where what is said nothing uses is found by a sweep of each block. And the branches shape again at a size whose
+        // chains run past the 256 links a chain is followed for (Chains.ChainOf), so the sweep stops where the walk does.
+        foreach (var (shape, size) in EditCostTests.Shapes.Select(shape => (shape, 60)).Append((EditCostTests.Shapes.Single(s => s.Name == "branches"), 700)))
+        {
+            var graph = shape.Make(size);
+            var s = Commands.Select(Commands.Opened(graph, "shape.swarf"), EditCostTests.Middle(graph).Id);
+            var level = Selecting.All(s).SelectedInOrder;
+            var half = level.Skip(level.Count / 4).Take(Math.Max(1, level.Count / 2)).ToList();
+            var middle = Selecting.Nodes(s, half);
+            foreach (var after in new[]
+            {
+                Commands.Duplicate(middle, Registry.Default, half).Graph,
+                Commands.Paste(middle, Registry.Default, Clip.Of(graph, half)!).State.Graph,
+                Moves.Step(middle, half[^1], -1, MoveMode.Carry, half).State.Graph,
+                Commands.Delete(middle, half, Registry.Default).Graph,
+            })
+            {
+                SameLeft(graph, after);
+                SameLeft(after, graph);
+            }
+        }
+    }
+
     // ----- The guard: an edit's work, counted
 
     // The work one command does, by count, of every kind Work counts: done once first, so that what it asks of is among

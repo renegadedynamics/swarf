@@ -151,7 +151,7 @@ internal static partial class ExportSweep
     /// <summary>The same, and the codes of the warnings each program kept as it ran (its <c>Warned.Said</c>, C9); each
     /// Build given the arguments named (<paramref name="arguments"/>, by program), the rest its defaults.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs, List<IReadOnlyList<string>>? warned, IReadOnlyList<IReadOnlyDictionary<string, object?>>? arguments = null,
-                                      List<string>? strays = null)
+                                      List<string>? strays = null, List<IReadOnlyList<string>>? words = null)
     {
         var trees = programs.Select((code, i) => Marked(CSharpSyntaxTree.ParseText(
             code.Replace("public static class Model", $"namespace Sweep{i}\n{{\npublic static class Model", StringComparison.Ordinal) + "\n}\n",
@@ -200,6 +200,7 @@ internal static partial class ExportSweep
             {
                 built.Add(new InvalidProgramException(fault));
                 warned?.Add([]);
+                words?.Add([]);
                 continue;
             }
 
@@ -231,6 +232,8 @@ internal static partial class ExportSweep
             // What it kept as it ran, read before the next Build begins afresh.
             var said = assembly.GetType($"Sweep{i}.Model+Warned")?.GetProperty("Said")?.GetValue(null) as System.Collections.IEnumerable;
             warned?.Add([.. (said?.Cast<object>() ?? []).Select(w => (string)w.GetType().GetProperty("Code")!.GetValue(w)!)]);
+            // And their words, where asked for: "code: words".
+            words?.Add([.. (said?.Cast<object>() ?? []).Select(w => $"{w.GetType().GetProperty("Code")!.GetValue(w)}: {w.GetType().GetProperty("Said")!.GetValue(w)}")]);
         }
 
         return built;

@@ -2693,8 +2693,9 @@ rebases; anything not named there waits.
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then F5;
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and
-changes no file. *As of 21 November 2026* every row is done but F13, and the file is at draft 15 (F14's); draft 16
-since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale); draft 19 since the Hole's Ends became its Extent (D13's note). F11b, F12, V1,
+changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
+mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
+rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the
