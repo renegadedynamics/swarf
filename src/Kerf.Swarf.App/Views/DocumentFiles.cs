@@ -100,6 +100,14 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
             return null;
         }
 
+        // On a disk, written whole beside it and moved into place, so a slicer watching it never reads half a file
+        // (Core.Export.WholeFiles); elsewhere (a browser's file), as the platform writes it.
+        if (!OperatingSystem.IsBrowser() && file.TryGetLocalPath() is { } local)
+        {
+            await Core.Export.WholeFiles.WriteAsync(local, data);
+            return file.Name;
+        }
+
         await Write(file, data);
         return file.Name;
     }

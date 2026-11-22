@@ -386,6 +386,7 @@ checks on every platform come before anything else is built on it.
 | Phase 2 | Every control has a true name for assistive technology, from one source, in the glossary's words, and a test keeps it so; what is heard is said once, from one place; the graph is a real list whose rows are kept from build to build; a question moves no focus, and only the first Tab after it goes to its answers (C26, proposed) | `fix/names-for-assistive-technology` |
 | Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
 | Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
+| Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
 (16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
@@ -408,7 +409,7 @@ offset, which want a node of their own to stay live (ellipses and splines, new k
 November 2026, draft 17, now 20; a spline through the points clicked waits for Kerf request 33, and nothing draws an
 elliptical arc yet). (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
 and so are the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through
-and tapered; a Chamfer's two lengths; Scale): patterns and mirrors about anything and along a path, suppress, and the
+and tapered; a Chamfer's two lengths; Scale) and export and the slicer: patterns and mirrors about anything and along a path, suppress, and the
 rest of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
@@ -435,6 +436,12 @@ rest of the phase. Phase 4 but for the packages, which wait to be tried on real 
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
+- Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
+  the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL
+  is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
+  paths and starting are tested only against the stand-in launcher, and nothing of it has run on Windows or Linux.
+  A slicer folder owned by another user is refused by the owner-only step, which no test reaches (it needs a second
+  user).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Assistive technology (C26; every control is named now, and a test keeps it so): nobody has heard Swarf on a real
   screen reader (VoiceOver, Narrator, Orca), only through Avalonia's peers headlessly, so whether the announcements and
@@ -499,6 +506,9 @@ rest of the phase. Phase 4 but for the packages, which wait to be tried on real 
   follow a maker further with no change to the file).
 - Whether export should take, as the view's ghost does, the last node that gives a part where a graph ends in a sketch
   or a number, and whether a helper solid left at the end should count as the model (C17, proposed).
+- **C27, what an export writes** (proposed): what is shown is what is exported (a hidden body left out, said, with a
+  button to put it in; C17 said it was exported); a new document's tolerance 0.01 mm; a body named by its node's name
+  in a 3MF; Open in slicer's file written over each time in Swarf's temporary folder.
 - The exception made to his settled decision 2 in [sketch-nodes.md](sketch-nodes.md): a path sketch that crosses itself
   or looks meant to close now warns (C20, proposed).
 - The proposed warnings and rules he hasn't seen: in [conventions.md](conventions.md), C7 and C15 (Ctrl+Shift), C14
@@ -599,7 +609,13 @@ Beside it, in the lanes it leaves free:
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
-  SVG and DXF from a sketch or a face.
+  SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
+  distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document
+  with a coarse 0.05 mm offered, and every mesh checked closed, facing out and within it; each body its own named 3MF
+  object, a hidden one left out and said; Open in slicer on the desktop (PrusaSlicer, OrcaSlicer, Bambu Studio, Cura,
+  or the system's program); SVG and DXF of a sketch or a flat face, lines, arcs and circles as themselves; the app, the
+  command line and the assistants' new `export` tool writing the same bytes. *Not yet:* colour by body in 3MF (soon
+  after 1.0); a choice of layers for construction in DXF (it is left out).
 - **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch.

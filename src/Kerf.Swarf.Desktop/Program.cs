@@ -137,6 +137,17 @@ internal static class Program
             view.AttachedToVisualTree += Start;
         }
 
+        // Open in slicer: the slicers installed where their installers put them, the maker's choice kept in the preferences.
+        var desktop = Slicers.Current;
+        // The maker's own folder for it, never the shared temporary one; with none of the usual places set, the
+        // application data folder this user has.
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var (root, slicerFolder) = Slicers.Folder(desktop, Environment.GetEnvironmentVariable)
+                                   ?? (Path.Combine(local, "Swarf"), Path.Combine(local, "Swarf", "slicer"));
+        view.Slicer = new SlicerService(desktop, Slicers.Find(desktop, p => File.Exists(p) || Directory.Exists(p),
+                                                              d => Directory.Exists(d) ? Directory.EnumerateFileSystemEntries(d) : [], Environment.GetEnvironmentVariable),
+                                        new ProcessLauncher(), preferences, root, slicerFolder);
+
         // Assistants: an MCP server on a pipe only this user can open, working on the graph open here.
         var workspace = new StoreWorkspace(view.Store, action => Dispatcher.UIThread.Invoke(action), () => view.Preferences);
         var host = new AssistHost(() => workspace, dataFolder: folder);

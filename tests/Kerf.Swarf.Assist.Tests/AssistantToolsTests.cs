@@ -502,7 +502,7 @@ public sealed class AssistantToolsTests
     public async Task The_settings_and_the_table_tools_say_what_the_document_holds_and_change_it()
     {
         var (w, tools) = Empty();
-        Assert.Contains("a tolerance of 0.02 mm", tools.Settings());
+        Assert.Contains("a tolerance of 0.01 mm", tools.Settings());
         Assert.Contains("a tolerance of 0.05 mm", tools.Settings(tolerance: "0.05 mm"));
         Assert.Equal(0.05, w.State.Graph.Settings.Export.Millimetres);
         Assert.Throws<AssistException>(() => tools.Settings(angle: "120°"));
