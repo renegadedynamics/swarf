@@ -240,6 +240,56 @@ public sealed class SketchPatternTests
     }
 
     [Fact]
+    public async Task A_fillet_on_the_edge_extruded_from_copy_3_keeps_its_pick_as_the_count_grows_and_warns_when_the_copy_goes()
+    {
+        // A plate 100 × 40 × 5 centred on the origin, holes of radius 3 cut from x = −40, 20 apart: copy 3's is at x = 20,
+        // its hole's top rim picked by a rule of the top edges' groups along X (the group whose edges are all copy 3's rim,
+        // found at a count of 5), filleted 0.5.
+        Graph At(int count, int group)
+        {
+            var box = Box(100, 40, 5);
+            var sketch = Sketch($"circle hole (-40, 0) 3\nfix hole\npattern-line row of hole count {count} spacing 20 mm");
+            var plate = Node("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(5)), ("extent", Choice("symmetric")), ("result", Choice("cut")), ("target", Ref(box)));
+            var fillet = Node("op.fillet", ("edges", Select(Operations.BuiltIn.SelectEdges, Ref(plate), $".GroupBy(Axis.Z).Last().GroupBy(Axis.X)[{group}]")), ("radius", Mm(0.5)));
+            return Linked(box, sketch, plate, fillet);
+        }
+
+        // Made at a count of 5, what it picked remembered as the app remembers a pick; then only the pattern's count changed,
+        // as a maker changes it.
+        Graph? first = null;
+        PartValue? drilled = null;
+        for (var g = 0; g < 12 && first is null; g++)
+        {
+            var trying = At(5, g);
+            drilled = Assert.IsType<PartValue>((await Run(trying))[trying.Nodes[2].Id]);
+            var trial = (Selector)trying.Nodes[3].Arguments["edges"];
+            if (Operations.BuiltIn.Select(drilled.Part, trial.Selects, trial.Steps!) is EdgesValue { Edges.Count: > 0 } rim &&
+                rim.Edges.All(e => Math.Abs(e.Center().X - 20) < 3.01 && Math.Abs(e.Center().Y) < 3.01))
+            {
+                first = trying;
+            }
+        }
+
+        Assert.NotNull(first);
+        var picking = (Selector)first.Nodes[3].Arguments["edges"];
+        var expect = Expected(drilled!.Part, picking.Selects, picking.Steps!);
+        Assert.NotNull(expect);
+        var made = first.Replace(first.Nodes[3].WithArgument("edges", picking with { Expect = expect }));
+        var sketch = made.Nodes[1];
+        var row = SketchNodes.NodesOf(sketch).First(SketchNodes.IsDerived);
+        Graph With(int count) => made.Replace(SketchNodes.With(sketch, row.Id, r => r.WithArgument("count", Plain(count))));
+
+        var six = With(6);
+        var grown = (await Run(six))[six.Nodes[^1].Id];
+        Assert.True(grown is PartValue, (grown as ErrorValue)?.Message);
+        Assert.DoesNotContain(grown.Warnings, w => w.Code == Operations.BuiltIn.SelectionChanged);
+        // Count 3: copies 1 and 2 only, and what is nearest that point is another edge, or none: said, never quiet.
+        var three = With(3);
+        var shrunk = (await Run(three))[three.Nodes[^1].Id];
+        Assert.True(shrunk is ErrorValue || shrunk.Warnings.Any(w => w.Code == Operations.BuiltIn.SelectionChanged), shrunk.Summary);
+    }
+
+    [Fact]
     public void The_text_form_reads_back_to_the_same_nodes()
     {
         var text = Plate + "\npattern-line row of hole count 5 spacing 20 mm whole angle 30°\npattern-circle ring of hole count 6 about hole.center\n" +
