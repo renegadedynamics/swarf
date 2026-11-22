@@ -1,0 +1,82 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 25,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "threads": {
+      "M3": {
+        "major": {
+          "number": 3,
+          "unit": "mm"
+        },
+        "pitch": {
+          "number": 0.5,
+          "unit": "mm"
+        },
+        "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "tw4pcinv9v",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "nsg85esqyz",
+      "operation": "op.thread",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "tw4pcinv9v"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "thread": {
+          "choice": "M3"
+        },
+        "allowance": {
+          "number": 0.2,
+          "unit": "mm"
+        },
+        "extent": {
+          "choice": "whole"
+        }
+      }
+    }
+  ]
+}

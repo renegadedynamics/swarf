@@ -1,0 +1,98 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 25,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "inserts": {
+      "M3": {
+        "diameter": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "depth": {
+          "number": 6.7,
+          "unit": "mm"
+        },
+        "wall": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "source": "a standard M3 × 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "q8kx5k3tjm",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "6sp9mdbsij",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "q8kx5k3tjm"
+        },
+        "kind": {
+          "choice": "insert"
+        },
+        "insert": {
+          "choice": "M3"
+        },
+        "extent": {
+          "choice": "to-depth"
+        },
+        "depth": {
+          "number": 6.7,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

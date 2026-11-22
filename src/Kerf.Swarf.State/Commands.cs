@@ -231,8 +231,8 @@ public static partial class Commands
             // while it is Equal lengths) is left out too: written in, it would be a number in the file that does nothing.
             // Its default is given when the choice comes to use it. (A Hole writes its screw's figures as it always has; a
             // thread's or an insert's, which its Kind reveals, only when it is of that kind.)
-            if (p.OnlyWhen is not null && (op.Id != "op.hole" || p.OnlyWhen.Choice != "size") &&
-                !op.Uses(p, arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal)))
+            var given = arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal);
+            if (p.OnlyWhen is not null && (op.Id != "op.hole" ? !op.Uses(p, given) : KindDecides(op, p) is { } decided && !op.Uses(decided, given)))
             {
                 continue;
             }
@@ -309,6 +309,21 @@ public static partial class Commands
 
         // To a hundredth of a millimetre: a figure a maker reads at a glance, and well inside any part's middle.
         return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
+    }
+
+    // Of a Hole's parameter, the one its Kind reveals that it depends on (itself, or the choice it hangs from: a thread's
+    // Pitch hangs from its Thread), or null for one the Kind doesn't decide (a screw's figures from its Size, the Depth).
+    private static Parameter? KindDecides(Operation op, Parameter p)
+    {
+        for (var at = p; at?.OnlyWhen is { } when; at = op.Parameter(when.Choice))
+        {
+            if (when.Choice == "kind")
+            {
+                return at;
+            }
+        }
+
+        return null;
     }
 
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
