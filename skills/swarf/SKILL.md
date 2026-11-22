@@ -266,7 +266,9 @@ radius left = 8 mm                            # or a value written here
   name it can see (`pitch`, `inputs.pitch`), or a sum in brackets, `(pitch * 2)`. The copies are worked out from what they
   copy whenever the sketch is solved, so they follow it and the count stays a value: copy 2 of `hole` is `row[2]/hole`
   (its centre `row[2]/hole.center`), an offset's curve `wall/bottom`; hold to them and dimension from them as to any
-  geometry, but a copy can't drive what it copies. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
+  geometry, one way only: hold other geometry to a copy, never a copy to what moves its own original (a hole dimensioned
+  to its own copy, its last copy dimensioned to the plate's far edge while the first is dimensioned from the near one):
+  that is refused, `swarf.copy-held-to-its-source`; hold the original itself, or change the spacing or count. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
   a pattern (a grid); a model edge can't be copied. A constraint held to a copy the count no longer makes is an error
   (`swarf.copy-gone`); an offset that collapses or crosses itself is refused with the largest distance that works.
 - **Model edges:** so a hole dimensioned from a plate's edge stays that far from it when the plate grows. A model edge

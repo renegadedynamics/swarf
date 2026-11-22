@@ -386,9 +386,14 @@ the inspector, type a sum, or take them from a Number or a table, and the copies
 from what they copy every time the sketch is solved, so they follow it when you edit or drag it, and a press on a copy
 drags its original. They're real geometry: they cut the plate, make faces to extrude, cross what they cross (which is
 said), and can be held to and dimensioned from (copy 2 of `hole` is `row[2]/hole`), but a copy can't drive what it
-copies. A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4 is an
-error that says which copies there are; an offset that would collapse or cross itself is refused, saying how far would
-work.
+copies. **That is a limit for now:** a copy follows its original one way, so you can hold other geometry to a copy, but
+not hold a copy to anything that moves its own original. You can't yet place a row by dimensioning its last copy from the
+plate's far edge while its first hole is dimensioned from the near one, nor make a hole symmetric or tangent to its own
+copy: that's refused, saying so and what to do instead (hold the original itself, change the spacing or count, or draw
+that one by hand). A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4
+is an error that says which copies there are. An offset inside past a corner smaller than its distance (a small chamfer,
+a fillet) drops that corner, its neighbours meeting, as a wall thicker than a box's corner radius should; one that would
+collapse altogether or cross itself is refused, saying how far would work.
 
 ### What sketch mode hasn't got
 

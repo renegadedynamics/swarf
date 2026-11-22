@@ -1055,14 +1055,23 @@ public static class Commands
             return $"\"{name.Trim()}\" can't be a name here: it's the name another of the sketch's points, lines, circles or arcs goes by in its drawing ({taken}).";
         }
 
-        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
+        // A / or a closing bracket names a pattern's copy or an offset's curve in a sketch (row[2]/hole, C20), so no name has one.
+        return name.Contains('.') || name.Contains('[') || name.Contains(']') || name.Contains('/')
+            ? $"\"{name.Trim()}\" can't be a name: a dot, a / or a bracket reaches into a group, a list or a sketch's pattern (row[2]/hole)."
+            : null;
     }
 
     public static AppState Rename(AppState s, NodeId id, string? name)
     {
-        if (s.Graph.Find(id) is not { } place || CheckName(s.Graph, id, name) is not null)
+        if (s.Graph.Find(id) is not { } place)
         {
             return s;
+        }
+
+        // A name that can't be is refused saying why, never quietly left as it was.
+        if (CheckName(s.Graph, id, name) is { } why)
+        {
+            return s with { Refusal = why };
         }
 
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();

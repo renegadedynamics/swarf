@@ -128,6 +128,47 @@ public sealed class SketchPatternToolsTests
     }
 
     [Fact]
+    public async Task A_copy_selected_can_be_patterned_and_deleting_it_says_how_to_have_fewer()
+    {
+        var store = await Sketching("circle hole (10, 10) 3\nradius hole = 3 mm\npattern-line row of hole count 3 spacing 10 mm");
+        store.Dispatch(s => SketchCommands.Tool(SketchCommands.Selecting(s, s.Sketching!, ["row[2]/hole"]), SketchTool.PatternLine));
+        Assert.Null(store.State.Sketching!.Said);
+        await Click(store, 30, 25);
+        Assert.Contains("pattern-line pattern1 of row[2]/hole count 3", Text(store.State), StringComparison.Ordinal);
+
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["row[1]/hole"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Kerf.Swarf.Core.Operations.Registry.Default));
+        Assert.Contains("can't be deleted on its own: it is made by row", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Deleting_what_a_pattern_copies_asks_first_and_the_text_form_keeps_the_pattern()
+    {
+        var store = await Sketching("circle hole (10, 10) 3\nradius hole = 3 mm\npattern-line row of hole count 3 spacing 10 mm");
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["hole"]));
+        var plan = SketchCommands.DeletionOf(store.State, Kerf.Swarf.Core.Operations.Registry.Default);
+        Assert.NotNull(plan);
+        Assert.True(plan.Asks, "deleting what a pattern copies is asked first");
+        store.Dispatch(s => SketchCommands.Delete(s, Kerf.Swarf.Core.Operations.Registry.Default));
+        await store.Settle();
+        Assert.Contains("pattern-line row of missing:", Text(store.State), StringComparison.Ordinal);
+        Assert.Equal(SketchDerived.Source, Assert.IsType<ErrorValue>(store.State.Results[store.State.Graph.Nodes[0].Id]).Code);
+    }
+
+    [Theory]
+    [InlineData("a/b")]
+    [InlineData("r[1]")]
+    public async Task A_name_that_would_read_as_a_copy_is_refused_at_the_rename_saying_why(string name)
+    {
+        var store = await Sketching(Hole);
+        var hole = SketchNodes.NodesOf(store.State.Graph.Nodes[0]).First(SketchNodes.IsGeometry);
+        var before = store.State.Graph;
+        store.Dispatch(s => Commands.Rename(s, hole.Id, name));
+        Assert.Same(before, store.State.Graph);
+        Assert.Contains("can't be a name", Commands.CheckName(store.State.Graph, hole.Id, name), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_press_on_a_copy_drags_its_original_and_the_copies_follow()
     {
         var store = await Sketching("circle hole (10, 10) 3\nradius hole = 3 mm\npattern-line row of hole count 3 spacing 10 mm");

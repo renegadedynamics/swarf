@@ -1852,6 +1852,10 @@ three more `geometry.…` operations, adding to the format and changing nothing 
   for `row[2]/hole.center`; to an offset's curve, `{"path": {"root": {"node": "wall"}, "steps": ["bottom"]}}`.
 - Nothing derived is stored: the snapshot (D12) writes only drawn geometry's positions, and the solve's cache key holds the
   pattern's node and the values its sizes take.
+- **Names** in a sketch may no longer hold `/`, `[` or `]` (they name copies), and no node anywhere `/` or `]` (a rename
+  is refused, saying why). A file from an earlier draft with a sketch entity named so (`p/1`, `a[1]`) opens with that
+  sketch in error, its message naming the rule and saying to rename it: a tightening before the freeze, as old files
+  needn't load.
 
 ## D12. One operation per idea
 

@@ -3292,29 +3292,51 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
 - **Derived, never stored**: Kerf.Sketching 0.9.0 has no constraint that holds an entity as a moved, turned or offset image
   of another (Kerf request 36), so `SketchDerived` (one file, written as it is into exported C#, as `SketchFollow` is)
   solves the sketch without its copies, works each copy and offset curve out from where that solve put what it copies, and
-  solves again with them as Kerf's reference geometry (fixed, counting no freedom, as a model edge is) and whatever is held
-  to them; where that second solve moves what is copied it works them out again, up to 12 rounds, else
-  `swarf.copies-not-settled`. So what is held to a copy (a line tangent to copy 3, a dimension from the offset) follows it
-  and stays true; "N free" counts no freedom for a copy; **a copy can't be dragged from its place: a press on it drags what
-  it stands for** (turned back for a pattern round a circle), and the copies, and what is held to them, follow every step
-  of a drag (`SketchDerived.Again`). The one-way rule is the limit: a dimension on a copy can't drive the spacing or move
-  the original. Nothing derived is written in the snapshot, so a count changed leaves nothing remembered of the old copies,
-  and **a count changed solves the rest of the sketch no more**: the first solve is of the sketch built without its copies,
-  kept by what it was given.
+  solves once more with them as Kerf's reference geometry (fixed, counting no freedom, as a model edge is) and whatever is
+  held to them. So what is held to a copy (a line tangent to copy 3, a point on the offset) follows it and stays true; **a
+  copy can't be dragged from its place: a press on it drags what it stands for** (turned back for a pattern round a
+  circle), and the copies, and what is held to them, follow every step of a drag (`SketchDerived.Again`). Nothing derived is
+  written in the snapshot, so a count changed leaves nothing remembered of the old copies, and **a count changed solves the
+  rest of the sketch no more**: the first solve is of the sketch built without its copies, kept by what it was given.
+  *Changed after the review* (22 November 2026, *proposed*): the rounds that solved again until the copies settled
+  (`swarf.copies-not-settled`) are gone: they settled only where the copies were already right, and where a copy was
+  held to what moves its own original they counted freedoms wrongly with nothing said.
+- **One way, honestly** (*proposed*, after the review, 22 November 2026): a constraint or dimension may hold a copy (or an
+  offset's curve) only to geometry that can't move what that copy follows. Checked before the second solve
+  (`SketchDerived.OneWay`): over the geometry still free after the first solve (what is fully placed, the origin and model
+  edges tie nothing), a hold to a copy of P is refused, `swarf.copy-held-to-its-source`, where it names one of P's sources
+  (or what steers P: a line it runs along, a point it turns about), where it ties the copy to nothing free of its own while
+  P's sources are free, or where what it ties is joined by the sketch's constraints to P's free sources, the copies of
+  other patterns standing for their own sources. The words say which constraint, which copy, that a copy follows its
+  original and Swarf can't yet solve the two together, and what to do (hold the original itself; change the spacing,
+  count, angle or distance; or draw that one by hand), never "conflicting". **The limit, plainly**: you can't yet place a
+  row by dimensioning its last copy to the plate's far edge while the first hole is dimensioned from the same plate, nor
+  hold a hole symmetric or tangent to its own copy; that is Kerf request 36, and the file needn't change when it comes.
+  With the rule, what the sketch says is free is exactly what is: tested by hand on a dozen sketches and by dragging every
+  entity of every kept sketch with a pattern or an offset, and the soak's, copies made again at each drag.
 - **A copy is real geometry downstream**: in the faces and paths where what it stands for is (`SketchInput.ProfileWith`),
   construction where that is, seen by the crossings' warning, drawn in the view in the style of what it stands for, picked,
   selected and measured; the C# export writes the same two-stage solve.
 - **Corners of an offset**: sharp by default (the sides carried on until they meet: a wall round a box keeps square
   corners), rounded on request (an arc of the distance about each corner the offset opens; corners it closes are cut where
   the curves meet, sharp or not). Lines, arcs and one circle offset exactly; an ellipse or a spline is refused (its offset
-  is no curve Kerf holds exactly).
+  is no curve Kerf holds exactly). *After the review:* a piece that shrinks to nothing (a chamfer, a fillet's arc smaller
+  than the distance) drops out and its neighbours meet, as a planar offset does: a 40 × 20 rectangle with a 0.71 mm
+  chamfer, 2 inside, is 36 × 16; a rounded rectangle offset inside past its corners' radius has sharp corners. The curves
+  left keep their names; one held to that dropped out is `swarf.copy-gone`, naming those left. Refused only where the
+  whole loop is gone, nothing is left inside it, or it crosses itself. An open chain runs from the free end of whichever
+  of its two end curves has the name that comes first, so its left and right don't depend on the order it is listed in.
 - **Loud**: a count not a whole number from 1 to 1000 (`swarf.whole-number`); a count of 1 warns (`swarf.pattern-one`);
-  copies landing on what they copy, a spacing or angle of 0 or a turn about its own centre (`swarf.pattern-same`); a source
+  copies landing on what they copy, every point within a thousandth of a millimetre (the precision a drawing is stored to),
+  a spacing or angle of 0 or a turn about its own centre (`swarf.pattern-same`); an angle beyond ±360° (`swarf.pattern-angle`); a
+  constraint holding a copy to what moves its own original (`swarf.copy-held-to-its-source`, above); a source
   missing, given twice, or a model edge (`swarf.pattern-source`); a line to run along or a point to turn about not found
   (`swarf.pattern-direction`); an offset of what isn't one chain of lines and arcs, a branch, a gap, the wrong side's word
   (`swarf.offset-chain`); an offset that collapses or crosses itself (`swarf.offset-collapses`, `swarf.offset-crosses`),
   saying the largest distance that would work, found by halving, to the thousandth below; a constraint held to a copy the
-  count no longer makes (`swarf.copy-gone`, saying which copies there are), never a retarget; a size that is worked out
+  count no longer makes (`swarf.copy-gone`, naming the pattern whose count leaves it out and which copies there are, in the
+  app and in exported code alike), never a retarget; a pattern whose source was deleted (asked first, as any delete others
+  depend on; the text form keeps it as `missing:hole`, which can't be read back as geometry); a size that is worked out
   from the sketch's own solve (`swarf.sketch-value`). Each is the node's error and the sketch's.
 - **The tools**: Pattern in a line, Pattern round a circle and Offset on sketch mode's bar after the editing tools and in
   the palette (other programs' words in `PaletteSynonyms`), with no key of their own (every letter of their names is taken;

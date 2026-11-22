@@ -167,7 +167,8 @@ public static class McpTools
         pattern-circle ID of A count N [about POINT] [angle θ] (360° all the way round, about the origin if no point);
         offset ID of A B C D distance D outside|inside|left|right [round]; each size one word (5, 10 mm, a name, or a sum in
         brackets); the copies follow what they copy and are named row[2]/hole (its centre row[2]/hole.center), an offset's
-        curves wall/bottom, to hold to and dimension from. Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
+        curves wall/bottom, to hold other geometry to (one way: never hold a copy to what moves its own original, which is
+        refused); an inward offset past a small corner drops it. Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
         lines as sketch.bottom.length); read from after the sketch, its points (sketch.bottom.end) are where they are in
         the model, its plane applied, and its sizes are the same on any plane. Add the node with its drawing given whole (arguments drawing = the lines; a new node
