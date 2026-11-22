@@ -1419,7 +1419,13 @@ public sealed partial class ModelView : UserControl
                        shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
         _shown = shown;
         _tool = tool;
-        if (shown is null && _store.State.Sketching is null)
+        _handleCommitted &= shown is null;
+        if (shown is null && _store.State.Sketching is null && _handleCommitted)
+        {
+            // A handle just let go (a Move added, worked out now): the scene as it was until the new one is in, so the view
+            // isn't emptied and fitted afresh, turning the camera away from where the maker was dragging.
+        }
+        else if (shown is null && _store.State.Sketching is null)
         {
             _item = null;
             Session.Scene = SceneModel.Empty;

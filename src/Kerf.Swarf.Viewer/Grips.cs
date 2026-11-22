@@ -57,6 +57,10 @@ public sealed partial class ViewerSession
     /// <summary>How long an arrow's head is on screen, in device-independent pixels.</summary>
     public const float GripHead = 36;
 
+    /// <summary>How far beyond its tip an arrow's head begins, in device-independent pixels: so the head never covers
+    /// the face or edge it measures, and a click there is still a pick of it.</summary>
+    public const float GripGap = 12;
+
     private IReadOnlyList<GripMark> _grips = [];
     private string? _gripDown, _gripHover;
     private bool _gripMoved;
@@ -142,7 +146,8 @@ public sealed partial class ViewerSession
     /// <summary>A handle's segments on screen as drawn, for hitting: an arrow's shaft and head, a ring's circle.</summary>
     private IEnumerable<(Vector2 A, Vector2 B)> GripSegments(GripMark grip)
     {
-        foreach (var (a, b) in GripLines(grip).Select(l => (l.From, l.To)))
+        // The dashed lines (an arrow's shaft, a ring's spoke) only show where nought is: never what is pressed.
+        foreach (var (a, b) in GripLines(grip).Where(l => l.Dash == 0).Select(l => (l.From, l.To)))
         {
             if (Camera.Project(a, Width, Height) is { } pa && Camera.Project(b, Width, Height) is { } pb)
             {
@@ -175,9 +180,10 @@ public sealed partial class ViewerSession
         if (grip.Shape == GripShape.Arrow)
         {
             var tip = grip.Tip;
-            var head = tip + grip.Way * (GripHead * per);
-            lines.Add(new Mark(grip.From, tip, c) { Width = 2, Dash = 4 });
-            lines.Add(new Mark(tip, head, c) { Width = heavy ? 5 : 3 });
+            var start = tip + grip.Way * (GripGap * per);
+            var head = tip + grip.Way * ((GripGap + GripHead) * per);
+            lines.Add(new Mark(grip.From, start, c) { Width = 2, Dash = 4 });
+            lines.Add(new Mark(start, head, c) { Width = heavy ? 5 : 3 });
             // Two barbs at the head's end, square to the way and to the line of sight, so the arrow reads which way it points.
             var across = Vector3.Cross(grip.Way, Camera.Forward);
             across = across.LengthSquared() < 1e-6f ? Vector3.Cross(grip.Way, Camera.Up) : Vector3.Normalize(across);
@@ -222,7 +228,7 @@ public sealed partial class ViewerSession
     {
         var per = WorldPerPixel(grip.Tip) * (float)Scale;
         return grip.Shape == GripShape.Arrow
-            ? grip.Tip + grip.Way * ((GripHead + 24) * per)
+            ? grip.Tip + grip.Way * ((GripGap + GripHead + 24) * per)
             : grip.Tip + Vector3.Normalize(grip.Tip - grip.From + grip.Zero * 1e-6f) * (40 * per);
     }
 

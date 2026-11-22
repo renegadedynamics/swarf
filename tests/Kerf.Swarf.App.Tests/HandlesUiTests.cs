@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
@@ -67,12 +68,12 @@ public sealed class HandlesUiTests
         return (extrusion, session);
     }
 
-    // On the arrow's head, 15 pixels above its tip (the head runs up the screen from the tip, along +Z).
+    // On the arrow's head, 20 pixels above its tip (the head runs up the screen from 12 to 48 pixels beyond the tip, along +Z).
     private static (double X, double Y) OnTheHead(ViewerSession session)
     {
         var grip = Assert.Single(session.Grips);
         var tip = session.Camera.Project(grip.Tip, session.Width, session.Height)!.Value;
-        return (tip.X, tip.Y - 15);
+        return (tip.X, tip.Y - 20);
     }
 
     private static Argument? Distance(MainView view, Node extrusion) => view.Store.State.Graph[extrusion.Id].Arguments.GetValueOrDefault("distance");
@@ -164,6 +165,99 @@ public sealed class HandlesUiTests
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.None, null);
         await Settle(view);
         Assert.Null(view.Model.ActiveHandle);
+        window.Close();
+    }
+    [AvaloniaFact]
+    public async Task A_figure_the_node_refuses_is_said_at_the_handle_the_last_good_shape_kept_and_letting_go_writes_it_as_typing_would()
+    {
+        var (window, view) = Open();
+        var (extrusion, session) = await Extrusion(view);
+        var (x, y) = OnTheHead(session);
+        session.PointerDown(x, y, PointerButton.Left);
+        // 80 pixels down is 10 mm down: a distance of 0, which an Extrude refuses.
+        session.PointerMove(x, y + 80);
+        await Settle(view);
+        Assert.True(Assert.Single(session.Grips).Refused);
+        Assert.Equal(10, session.Scene.Bounds.Max.Z, 3); // the last shape that worked
+        var status = view.Model.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "ViewStatus").Text;
+        Assert.Contains("Distance 0 mm is refused", status, StringComparison.Ordinal);
+        Assert.Contains("the last shape that worked, at 10 mm", status, StringComparison.Ordinal);
+
+        session.PointerUp(x, y + 80, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.Equal(Mm(0), Distance(view, extrusion));
+        Assert.IsType<ErrorValue>(view.Store.State.ResultOf(extrusion.Id)); // its error, as typing 0 gives
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task An_edit_to_the_document_while_a_handle_is_held_ends_the_drag_and_says_so()
+    {
+        var (window, view) = Open();
+        var (extrusion, session) = await Extrusion(view);
+        var (x, y) = OnTheHead(session);
+        session.PointerDown(x, y, PointerButton.Left);
+        session.PointerMove(x, y - 80);
+        await Settle(view);
+        Assert.True(view.Model.DraggingHandle);
+
+        // An assistant's edit, say: the drag ends, said, and letting go then writes nothing.
+        view.Store.Dispatch(s => Commands.Rename(s, extrusion.Id, "peg"));
+        await Settle(view);
+        Assert.False(view.Model.DraggingHandle);
+        Assert.Null(session.GripHeld);
+        session.PointerMove(x, y - 100);
+        session.PointerUp(x, y - 100, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.Equal(Mm(10), Distance(view, extrusion));
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Text?.Contains("The drag on Distance ended", StringComparison.Ordinal) == true);
+        window.Close();
+    }
+    [AvaloniaFact]
+    public async Task Move_in_the_view_adds_a_move_by_the_drag_and_the_next_drag_changes_that_move()
+    {
+        var (window, view) = Open();
+        var cube = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("cube");
+        await view.OpenExampleAsync(Graph.Of(cube), "Example");
+        view.Store.Dispatch(s => Commands.Select(s, cube.Id));
+        view.Store.Dispatch(s => Commands.View(s, v => v with { Orthographic = true }));
+        await Settle(view);
+        var session = view.Model.Session;
+        session.Resize(1000, 800, 1);
+        session.Camera.Pose = new CameraPose(new System.Numerics.Vector3(0, -200, 5), MathF.PI / 2, 0, 50);
+        Assert.Empty(session.Grips); // nothing over the cube's faces until asked for
+        view.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
+        await Settle(view);
+        Assert.Equal(3, session.Grips.Count);
+
+        // The X arrow, pressed 20 pixels right of its tip, dragged 80 pixels right: 80 × 100 / height = 10 mm along X.
+        async Task DragX(double pixels)
+        {
+            var x = session.Grips.Single(g => g.Way.X > 0.5f);
+            var tip = session.Camera.Project(x.Tip, session.Width, session.Height)!.Value;
+            session.PointerDown(tip.X + 20, tip.Y, PointerButton.Left);
+            session.PointerMove(tip.X + 20 + pixels, tip.Y);
+            await Settle(view);
+            session.PointerUp(tip.X + 20 + pixels, tip.Y, PointerButton.Left, Modifiers.None);
+            await Settle(view);
+        }
+
+        var steps = view.Store.State.History.Undo.Count;
+        await DragX(80);
+        Assert.Equal(new CameraPose(new System.Numerics.Vector3(0, -200, 5), MathF.PI / 2, 0, 50), session.Camera.Pose); // not turned away as it was added
+        var move = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        Assert.Equal(move.Id, view.Store.State.Selected);
+        Assert.Equal(new VectorValue(Math.Round(80.0 * 100 / session.Height), 0, 0), Core.Operations.Literals.Value(move.Arguments["by"]));
+        Assert.Equal(steps + 1, view.Store.State.History.Undo.Count);
+
+        // Again, on the Move selected: that Move changes; no second one.
+        var camera = session.Camera.Pose;
+        await DragX(40);
+        Assert.Equal(camera, session.Camera.Pose); // the view never turned away as the Move was added
+        var again = Assert.Single(view.Store.State.Graph.Nodes, n => n.Operation == "op.move");
+        Assert.Equal(move.Id, again.Id);
+        Assert.Equal(new VectorValue(Math.Round(120.0 * 100 / session.Height), 0, 0), Core.Operations.Literals.Value(again.Arguments["by"]));
+        Assert.Equal(steps + 2, view.Store.State.History.Undo.Count);
         window.Close();
     }
 }

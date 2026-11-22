@@ -2463,6 +2463,50 @@ written inline in an argument.
     rolls (vision.md); Windows' precision touchpads and the browsers send a pinch as Ctrl with the wheel, which zooms as
     the wheel always has. Two fingers scrolling arrive as the wheel on every platform, and zoom, unless the maker chose a
     scroll that pans. *Not tried on real devices* (none here): every gesture is tested by raising its event headlessly.
+- *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
+  selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
+  - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the
+    value is nought, which way it grows and how much per millimetre (`Grip`, three kinds: **along** a direction, an
+    arrow; **across** an edge into its face, an arrow whose tip is where the rounding or bevel begins, a fillet's radius
+    r reaching r / tan(θ/2) along a face where the faces meet at θ; a **turn** about an axis, a ring). Built: an Extrude's
+    Distance (along its profile's normal, into the material for a cut, the tip at half for Symmetric), a Fillet's
+    Radius, a Chamfer's Length, an Offset's Distance, a Move's By (three arrows, X, Y and Z, each writing its part), a
+    Rotate's, a Revolve's and a Pattern round a circle's Angle, a Pattern in a line's Spacing. The view keeps no list of
+    operations.
+  - **The press, the drag and the keys.** A left press within 8 pixels of a handle's drawn shape takes it (never the
+    camera, a pick or a box); anywhere else a left drag orbits as before, and the right button and every navigation
+    preset are untouched; the toolbar beside the picks, drawn over, keeps its buttons. A drag is read as the point on
+    the handle's line nearest the ray through the pointer (a ring: where the ray meets its plane), from where it was
+    pressed. **Snapped** in the unit its number is written in (else the document's) to the smallest of 1 or 5 times a
+    power of ten that is 6 pixels or more there (angles 0.1°, 0.5°, 1°, 5°, 15°, 45°, 90°); **Alt** held, not snapped,
+    as Alt draws exactly where clicked in sketch mode. The figure is a decimal written as typed, so what is written is
+    what the label shows. **Letting go** writes it, one edit and one undo step, as typing it would. A click on a
+    handle gives it the keys: **Up and Right** add a snap step, **Down and Left** take one away, **Shift** ten (each
+    press one edit); **Tab**, a figure, a minus or a decimal point opens a box at the handle, read as the inspector
+    reads a value (names, sums, units), **Enter** keeping it and **Esc** leaving it; the palette's **Change … in the
+    view** does the same from anywhere, so a maker who can't drag isn't shut out. Until a handle is taken no key does
+    anything else; a question's first Tab still wins (C26).
+  - **Esc's order gains two owners:** a handle being dragged comes first, before the banner (the pointer is held in the
+    view, and nothing was changed, so nothing is put back: the saved file is byte for byte as it was); a handle that
+    has the keys is let go just before the picks.
+  - **Refused mid-drag** (decided once, for every handle): the handle turns the error colour and its label and the
+    status line say the node's words, the last shape that worked staying shown and said to be so; letting go writes the
+    refused figure with its error, as typing it would, and undo takes it back.
+  - **Driven:** a parameter given by a plain Number is written there, and the hovered handle says so before the drag
+    ("Drag to change depth, which extrusion1's Distance takes"); one worked out (an expression, a Calculate, a
+    function's input) has no handle, and the view's description says what drives it.
+  - **Editing a Move against adding one:** a selected Move's arrows edit its By; a selected solid with no handle of its
+    own shows the same arrows once asked for (the palette's **Move in the view**; Esc or another node selected puts them
+    away: arrows always there at a part's middle took the clicks meant for its faces, which the existing click tests
+    caught), and they add a Move after it by how far it was dragged, one undo step, selected, so the next drag edits that
+    Move and never stacks another; the view keeps its camera through the add. The hovered handle says which ("Drag to add a Move after box1,
+    moving it along X"; "Drag to change moved1's By along X").
+  - **No holds at the store:** a drag is view state until it is let go. What it shows is worked out beside the state
+    (`AppStore.Preview`, the evaluator's cache shared), the dragged node's own result shown at once and the rest of the
+    model marked stale until it is worked out (C17); an edit to the document meanwhile (an assistant's, a reload, an
+    undo), another node selected, sketch mode or choosing ends the drag, said ("The drag on Distance ended: …").
+  - **Seen and heard** (C26): the view's description says what its handles change and what can't be, with why; the
+    typing box is named ("The value of extrusion1's Distance"); what letting go did is said once, never as it moves.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -3348,6 +3392,13 @@ node after the selected one, named after the file, one undo step. Every head imp
   desktop's viewer turns a Mac's `PointerTouchPadGestureMagnify` and a touch screen's `Pinch` into `Magnify`, and gives the
   wheel's sideways delta; the browser's sends the sideways steps as an event of their own before the wheel's, and Ctrl on
   a Mac as the menu's key. Today's bindings are `NavigationSettings.Default`.
+
+- *Proposed* (22 November 2026, `view/handles-and-placement`; C15's handles): **handles are a host command**
+  (`ViewerSession.Grips`, each a `GripMark`: an arrow or a ring, its value's words and whether it is refused or has the
+  keys), drawn over everything with the host's marks in the accent colour (the error colour where refused), a fixed size
+  on screen; hit by their own segments within `GripReach` (8 pixels); a drag said as millimetres along the handle's line
+  or degrees round its ring (`GripPressed`, `GripDragged`, `GripReleased`, `GripHovered`), counted on past a whole turn;
+  `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported.
 
 **C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
 point under the cursor and the stack of everything along the line of sight

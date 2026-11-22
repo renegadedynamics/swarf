@@ -394,6 +394,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
 | Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
 | Phase 3 | Reaching things from where you are (C15, C17, C26, proposed): a menu where a maker points (a node's row, several, a pick, a vertex, empty space, sketch mode, a problem, a body), every entry the palette's own command or a pick's own action, with its key and why not; Sketch here and Hole here, the hole snapped to a centre on the face and held there by rule, or fixed where clicked; every command's key changeable on the keys page, clashes asked about, five proposed (Shift+S, E, F, H, V); navigation presets, the wheel's choices and a pinch | `view/reaching-things-from-where-you-are` |
+| Phase 3 | Handles (C15, C17, proposed): a parameter declares where its handle is (`Parameter.Grips`), and the view draws an arrow along a length, across an edge or a ring about an axis for it, dragged with the model following (worked out beside the store, the cache shared), snapped by unit and zoom, one undo step when let go, Esc leaving the file as it was, Tab or a figure typing it at the handle, the arrows nudging it; an Extrude's Distance, a Fillet's Radius, a Chamfer's Length, an Offset's Distance, a Move's By, three angles and a line pattern's Spacing; a solid's arrows add a Move after it, and a Move's own edit it | `view/handles-and-placement` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
 (16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
@@ -615,6 +616,15 @@ Beside it, in the lanes it leaves free:
 
 - **Handles and placement,** on one pattern for every tool: a handle to move and turn, with Tab to type; drag an
   Extrude's distance and a Fillet's radius; "put this on that face"; align.
+  *Handles are in (22 November 2026, conventions.md C15 and C17, proposed):* declared by the parameter
+  (`Parameter.Grips`): an arrow along a length (an Extrude's Distance, a Pattern in a line's Spacing, a Move's By along
+  X, Y and Z), an arrow across an edge (a Fillet's Radius, a Chamfer's Length, an Offset's Distance), a ring about an
+  axis (a Rotate's, a Revolve's and a Pattern round a circle's Angle); dragged with the model following, snapped to round
+  figures by unit and zoom (Alt: not snapped), one undo step when let go, Esc leaving the file as it was; Tab or a figure
+  types it at the handle, the arrows nudge it; a solid with no Move gets one added after it by its arrows (Move in the view), and a
+  Move's own arrows edit it. *Not yet:* the triad's rings and plane squares for a solid with no Rotate, aligning it to the part,
+  a Box's sizes and a Hole's Depth by handle (declared, not turned on), a taper's angle; "put this on that face" and
+  align.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
   with clearance, never cosmetic; pockets for heat-set inserts.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and

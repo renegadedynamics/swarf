@@ -194,11 +194,12 @@ public sealed class HandlesTests
     }
 
     [Fact]
-    public async Task A_solid_with_no_move_is_moved_by_a_move_added_after_it_and_dragged_again_that_move_is_edited()
+    public async Task A_solid_with_no_move_asked_to_move_is_moved_by_a_move_added_after_it_and_dragged_again_that_move_is_edited()
     {
         var box = Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("cube");
         var s = await Worked(Graph.Of(box), box.Id);
-        var arrows = Handles.For(s, Registry);
+        Assert.Empty(Handles.For(s, Registry)); // not drawn until asked for: they'd take the clicks on its faces
+        var arrows = Handles.For(s, Registry, moving: true);
         Assert.Equal(["x", "y", "z"], arrows.Select(h => h.Grip.Part));
         Assert.All(arrows, h => Assert.Equal("op.move", h.Adds));
         Assert.Contains("Drag to add a Move after cube", arrows[0].Does(s.Graph), StringComparison.Ordinal);

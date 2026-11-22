@@ -128,6 +128,29 @@ can't know it again (it moves or changes shape), and it's shown again, which the
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.
 
+## Dragging a size in the view
+
+Select an Extrude and an arrow stands on its sketch, pointing the way it goes; drag the arrow and the solid follows.
+A Fillet's radius and a Chamfer's length have a short arrow across their first edge, an Offset's distance one across
+its outline, and a Rotate's, a Revolve's or a circular pattern's angle a ring round its axis, with a knob at the angle.
+A Move has three arrows, along X, Y and Z, each moving it along its own axis. Select a solid with no handle of its own
+(a box, a join) and choose **Move in the view** in the palette: its three arrows add a Move after it when you drag one; select that Move and drag again, and it's
+that Move that changes, never a second one. Hover a handle and its label says which before you drag.
+
+- **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
+  Hold **Alt** while dragging for no snap.
+- **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.
+- **Type it** instead: click a handle, then press **Tab** (or just type a figure), and a box opens at the handle; it
+  reads what the inspector reads, so `25`, `1 in` or `width / 2` all work; **Enter** keeps it. The palette's
+  **Change Distance in the view** (and the like for each handle) does the same without the mouse.
+- **Nudge it:** with a handle clicked, the arrow keys change it by one snap step, **Shift** by ten. **Esc** lets it go,
+  and the arrow keys are the graph's again.
+- **A figure the step can't take** (an extrusion of 0 mm, a fillet too big for its edge) turns the handle red, says
+  why under the view, and keeps showing the last shape that worked. Let go there and the figure is written with its
+  error, as typing it would be.
+- A value that comes from a **Number** node is changed there, so everything using it follows. A value worked out from
+  others (`width * 2`) has no handle: change it in the inspector.
+
 ## Measuring
 
 ![A plate with two holes picked: a line between their centres in the view labelled 25 mm, and in the sidebar "Centre to centre 25 mm" and "Nearest distance 19 mm".](../../../assets/generated/screens/measure-holes.png)

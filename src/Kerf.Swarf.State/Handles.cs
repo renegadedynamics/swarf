@@ -77,11 +77,16 @@ public static class Handles
 
     /// <summary>
     /// The selected node's handles: one or more for each parameter that declares them (<see cref="Parameter.Grips"/>) and
-    /// is used as the node is set, while its result is worked out and current; a Move's three arrows for a solid that is
-    /// no Move (which add one). None in sketch mode, while choosing, while a function's body is edited, or for a node that
+    /// is used as the node is set, while its result is worked out and current; and, asked for, a Move's three arrows for a
+    /// solid that is no Move (which add one). None in sketch mode, while choosing, while a function's body is edited, or for a node that
     /// is off or failed to find its inputs: a handle is drawn only where it is the truth about the node shown.
     /// </summary>
-    public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null)
+    /// <param name="s">The state.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="moving">Whether the maker asked to move a solid that is no Move in the view ("Move in the view"): only
+    /// then its arrows, which add a Move, are drawn, as arrows always there at a part's middle would take the clicks
+    /// meant for its faces.</param>
+    public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null, bool moving = false)
     {
         registry ??= Registry.Default;
         if (s.Sketching is not null || s.Choosing is not null || s.Editing is not null || s.Stale || s.Inspecting is not null ||
@@ -112,7 +117,7 @@ public static class Handles
 
         // A solid that isn't a Move or a Rotate, with no handle of its own to drag: the arrows to move it, which add a Move
         // after it (one undo step), so the next drag, on that Move selected, edits it rather than stacking another.
-        if (handles.Count == 0 && result is PartValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
+        if (moving && handles.Count == 0 && result is PartValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
             move.Parameter("by") is { } by && move.Parameter("shape") is { } shape && shape.Accepts(ValueKind.Part))
         {
             var unit = s.Graph.Settings.Length;

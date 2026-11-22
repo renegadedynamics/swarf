@@ -24,10 +24,13 @@ public sealed partial class ModelView
     // The selected node's handles as last worked out, and the one the keys act on (pressed, dragged or typed into).
     private IReadOnlyList<Handle> _handles = [];
     private string? _activeHandle;
+
+    // The node whose arrows to add a Move were asked for ("Move in the view"), until another is selected or Esc.
+    private NodeId? _moveOffered;
     private NodeId? _activeNode;
 
     /// <summary>Whether a handle is the keys' (pressed or dragged, and not let go).</summary>
-    public bool HasActiveHandle => _activeHandle is not null;
+    public bool HasActiveHandle => _activeHandle is not null || _moveOffered is not null;
 
     // A drag in progress: the handle, the state it began from, the figure it is at (in the handle's unit), and what the
     // view shows meanwhile (the state letting go would make, with the results worked out so far).
@@ -46,6 +49,9 @@ public sealed partial class ModelView
     }
 
     private HandleDrag? _handleDrag;
+
+    // A handle's value just written: until the node is shown again, the view keeps its scene rather than empty it.
+    private bool _handleCommitted;
     private Task _handlePreview = Task.CompletedTask;
 
     /// <summary>Finishes when what a drag shows has been worked out as far as it goes (for tests, as <see cref="Shown"/>).</summary>
@@ -77,7 +83,7 @@ public sealed partial class ModelView
             var value = h.Unit.Show((double)typed);
             if (drag.Refused is { } why)
             {
-                return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked{(drag.ShownTyped is { } good ? $", at {h.Unit.Show((double)good)}" : "")}; letting go writes {value} with its error, as typing it would";
+                return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked, at {(drag.ShownTyped is { } good ? h.Unit.Show((double)good) : h.Shown(h.Value))}; letting go writes {value} with its error, as typing it would";
             }
 
             return drag.Settled && drag.ShownTyped == typed ? $"{h.Name} {value}: let go to keep it, Esc to leave it as it was"
@@ -262,6 +268,7 @@ public sealed partial class ModelView
     private void CommitHandle(Handle handle, Argument value)
     {
         var before = _store.State.Edits;
+        _handleCommitted = true;
         _store.Dispatch(s => Handles.Commit(s, _store.Registry, handle, value));
         if (_store.State.Edits == before)
         {
@@ -304,15 +311,17 @@ public sealed partial class ModelView
         return true;
     }
 
-    /// <summary>Esc with a handle the keys' and nothing dragged: let it go. True if one was.</summary>
+    /// <summary>Esc with a handle the keys' (or the arrows to move a solid asked for) and nothing dragged: let it go, and
+    /// put the arrows away. True if there was one.</summary>
     public bool LetGoOfHandle()
     {
-        if (_activeHandle is null || _handleDrag is not null)
+        if (_activeHandle is null && _moveOffered is null || _handleDrag is not null)
         {
             return false;
         }
 
         _activeHandle = null;
+        _moveOffered = null;
         CloseHandleEntry(apply: false);
         ShowHandles();
         return true;
@@ -338,7 +347,12 @@ public sealed partial class ModelView
     {
         if (_handleDrag is null)
         {
-            _handles = Handles.For(_store.State, _store.Registry);
+            if (_moveOffered is { } offered && _store.State.Selected != offered)
+            {
+                _moveOffered = null; // asked for one node: another selected puts the arrows away
+            }
+
+            _handles = Handles.For(_store.State, _store.Registry, moving: _moveOffered is not null);
             // The keys' handle is kept while its node is selected, through the working out after a nudge (when the node
             // has no handles to show for a moment); another node selected, or the handle gone, lets it go.
             if (_activeHandle is { } active && (_store.State.Selected != _activeNode || !_store.State.Evaluating && _handles.All(h => h.Id != active)))
@@ -591,10 +605,28 @@ public sealed partial class ModelView
 
     /// <summary>The palette's commands for the selected node's handles: "Change Distance in the view", which opens the box
     /// at the handle, so a maker who can't drag reaches what a drag does (C26).</summary>
-    public IEnumerable<PaletteItem> HandleCommands() =>
-        _handles.Where(h => h.Unavailable is null && h.Adds is null).Select(h => new PaletteItem($"Change {h.Name} in the view", "View", Icons.Move, () =>
+    public IEnumerable<PaletteItem> HandleCommands()
+    {
+        foreach (var h in _handles.Where(h => h.Unavailable is null && h.Adds is null))
         {
-            FocusView();
-            TypeHandle(h.Id);
-        }, Description: $"Types {Tree.Label(_store.State.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step."));
+            yield return new PaletteItem($"Change {h.Name} in the view", "View", Icons.Move, () =>
+            {
+                FocusView();
+                TypeHandle(h.Id);
+            }, Description: $"Types {Handles.Called(_store.State.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step.");
+        }
+
+        // A solid with no handle of its own: its arrows, which add a Move after it, drawn only when asked for.
+        if (_store.State.Selected is { } selected && _moveOffered != selected && Handles.For(_store.State, _store.Registry, moving: true) is { Count: > 0 } arrows &&
+            arrows.All(a => a.Adds is not null))
+        {
+            yield return new PaletteItem("Move in the view", "View", Icons.Move, () =>
+            {
+                _moveOffered = selected;
+                FocusView();
+                ShowHandles();
+                Announcer.Say(this, Handles.Words(_store.State, _handles) ?? "");
+            }, Description: $"Arrows along X, Y and Z on {Handles.Called(_store.State.Graph, selected)}: dragging one adds a Move after it, which the next drag changes. Esc puts them away.");
+        }
+    }
 }
