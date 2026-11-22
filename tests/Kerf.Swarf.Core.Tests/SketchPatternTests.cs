@@ -360,8 +360,7 @@ public sealed class SketchPatternTests
     {
         var drawing = kind == "chamfer"
             ? string.Join('\n', "line bottom (0, 0) (39.29, 0)", "line cut (39.29, 0) (40, 0.71)", "line right (40, 0.71) (40, 20)", "line top (40, 20) (0, 20)",
-                "line left (0, 20) (0, 0)", "coincident bottom.end cut.start", "coincident cut.end right.start", "coincident right.end top.start",
-                "coincident top.end left.start", "coincident left.end bottom.start", "fix bottom", "fix cut", "fix right", "fix top", "fix left",
+                "line left (0, 20) (0, 0)", "fix bottom", "fix cut", "fix right", "fix top", "fix left",
                 FormattableString.Invariant($"offset wall of bottom cut right top left distance {d} mm inside"))
             : string.Join('\n', "line bottom (2, 0) (38, 0)", "arc br (38, 2) (38, 0) (40, 2)", "line right (40, 2) (40, 18)", "arc tr (38, 18) (40, 18) (38, 20)",
                 "line top (38, 20) (2, 20)", "arc tl (2, 18) (2, 20) (0, 18)", "line left (0, 18) (0, 2)", "arc bl (2, 2) (0, 2) (2, 0)",

@@ -540,8 +540,7 @@ public sealed class FileCompatibilityTests
             // A 40 × 20 profile with a 0.71 mm chamfer, offset 2 inside: the chamfer drops out, the inner loop 36 × 16 = 576 mm².
             var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',
                 "line bottom (0, 0) (39.29, 0)", "line cut (39.29, 0) (40, 0.71)", "line right (40, 0.71) (40, 20)", "line top (40, 20) (0, 20)", "line left (0, 20) (0, 0)",
-                "coincident bottom.end cut.start", "coincident cut.end right.start", "coincident right.end top.start", "coincident top.end left.start",
-                "coincident left.end bottom.start", "fix bottom", "fix cut", "fix right", "fix top", "fix left", "offset wall of bottom cut right top left distance 2 mm inside"));
+                "fix bottom", "fix cut", "fix right", "fix top", "fix left", "offset wall of bottom cut right top left distance 2 mm inside"));
             yield return ("sketch-with-an-offset-past-a-chamfer", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(5)))));
         }
 

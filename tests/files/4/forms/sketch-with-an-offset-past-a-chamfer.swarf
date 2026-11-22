@@ -123,136 +123,6 @@
             },
             {
               "id": "czwn2mm4k5",
-              "operation": "constraint.coincident",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "hygrjxaw9u"
-                    },
-                    "steps": [
-                      "end"
-                    ]
-                  }
-                },
-                "b": {
-                  "path": {
-                    "root": {
-                      "node": "fjhgcmr8hf"
-                    },
-                    "steps": [
-                      "start"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "xtwv3wayc9",
-              "operation": "constraint.coincident",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "fjhgcmr8hf"
-                    },
-                    "steps": [
-                      "end"
-                    ]
-                  }
-                },
-                "b": {
-                  "path": {
-                    "root": {
-                      "node": "auxcpn9jt7"
-                    },
-                    "steps": [
-                      "start"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "ewnvtq58nq",
-              "operation": "constraint.coincident",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "auxcpn9jt7"
-                    },
-                    "steps": [
-                      "end"
-                    ]
-                  }
-                },
-                "b": {
-                  "path": {
-                    "root": {
-                      "node": "j3vhwaky8c"
-                    },
-                    "steps": [
-                      "start"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "65jfep6fdj",
-              "operation": "constraint.coincident",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "j3vhwaky8c"
-                    },
-                    "steps": [
-                      "end"
-                    ]
-                  }
-                },
-                "b": {
-                  "path": {
-                    "root": {
-                      "node": "7avp2eckpw"
-                    },
-                    "steps": [
-                      "start"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "3mz3m8h8jt",
-              "operation": "constraint.coincident",
-              "arguments": {
-                "a": {
-                  "path": {
-                    "root": {
-                      "node": "7avp2eckpw"
-                    },
-                    "steps": [
-                      "end"
-                    ]
-                  }
-                },
-                "b": {
-                  "path": {
-                    "root": {
-                      "node": "hygrjxaw9u"
-                    },
-                    "steps": [
-                      "start"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "8yyvhqpteg",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
@@ -261,7 +131,7 @@
               }
             },
             {
-              "id": "t2ajsjyman",
+              "id": "xtwv3wayc9",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
@@ -270,7 +140,7 @@
               }
             },
             {
-              "id": "93geq3hfhf",
+              "id": "ewnvtq58nq",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
@@ -279,7 +149,7 @@
               }
             },
             {
-              "id": "zjpwc4hhcc",
+              "id": "65jfep6fdj",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
@@ -288,7 +158,7 @@
               }
             },
             {
-              "id": "jr5fkxynei",
+              "id": "3mz3m8h8jt",
               "operation": "constraint.fix",
               "arguments": {
                 "target": {
@@ -297,7 +167,7 @@
               }
             },
             {
-              "id": "f9558qqvi9",
+              "id": "8yyvhqpteg",
               "name": "wall",
               "operation": "geometry.offset",
               "arguments": {
@@ -334,7 +204,7 @@
       ]
     },
     {
-      "id": "t4ati7jiyy",
+      "id": "t2ajsjyman",
       "operation": "op.extrude",
       "arguments": {
         "profile": {

@@ -12,12 +12,7 @@
       20,
       0
     ],
-    "warnings": [
-      "sketching.redundant",
-      "sketching.redundant",
-      "sketching.redundant",
-      "sketching.redundant"
-    ]
+    "warnings": []
   },
   "2": {
     "kind": "part",
