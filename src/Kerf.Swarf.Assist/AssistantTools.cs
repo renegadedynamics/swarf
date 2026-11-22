@@ -578,7 +578,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Name(string node, string? name, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        Edit(s => Rename(s, id, name));
+        Edit(s => Rename(s, id, name), naming: id);
         return await Report("Named", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -773,6 +773,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             carried = outcome.Carried;
             return outcome.State;
         }, mustChange: $"Node {node} can't move {how} from where it is.");
+
+        string Called(NodeId c) => $"{Addresses.Of(Graph, c)}{(Graph.Find(c)?.Node.Name is { } n ? $" ({n})" : "")}";
+        if (several is { } moved)
+        {
+            // Several: how many, and which, then what came along with them, never one of them as if it were all.
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var along = carried.Where(c => !moved.Contains(c)).ToList();
+            return $"Moved {moved.Count} nodes {how.ToLowerInvariant()}, together, in one step: {string.Join(", ", moved.Select(Called))}.\n" +
+                   $"No input changed.{(along.Count > 0 ? $" Moved with them: {string.Join(", ", along.Select(Called))}." : "")}\n{Summary()}";
+        }
 
         // What moved with it, beside it: what it uses (up) or what uses it (down), and what passed the other way.
         var with = carried.Count > 0 ? carried : Moved(before, Graph, id);
@@ -1321,7 +1331,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // One command, one undo step: the nodes it changes are marked as the assistant's (C21). A mistake anywhere throws
     // before anything changes; so does a call that would leave a graph Swarf can't save (the review of F3b), with the
     // check's own words, so no call can leave a graph that saving would then refuse.
-    private void Edit(Func<AppState, AppState> command, string? mustChange = null, bool rows = false)
+    private void Edit(Func<AppState, AppState> command, string? mustChange = null, bool rows = false, NodeId? naming = null)
     {
         var changed = false;
         _notes.Clear();
@@ -1416,7 +1426,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // The commands inside a call each push an undo step; the call is one, back to the graph before it.
             return a with
             {
-                Graph = Marks.ByAssistant(s.Graph, a.Graph),
+                Graph = Marks.ByAssistant(s.Graph, a.Graph, naming is { } n ? [n] : null),
                 History = new History(Commands.Pushed(s.History.Undo, new Step(s.Graph, s.Told)), Schematiq.Collections.SchematiqList.Empty<Step>()),
             };
         });

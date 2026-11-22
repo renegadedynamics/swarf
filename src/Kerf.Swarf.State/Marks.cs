@@ -42,8 +42,19 @@ public static class Marks
     /// <summary>A maker's edit: the nodes it changed lose their marks.</summary>
     public static Graph Touched(Graph before, Graph after) => Set(after, Changed(before, after), byAssistant: false);
 
-    /// <summary>An assistant's edit: the nodes it changed are marked.</summary>
-    public static Graph ByAssistant(Graph before, Graph after) => Set(after, Changed(before, after), byAssistant: true);
+    /// <summary>
+    /// An assistant's edit: the nodes it changed are marked. A node only given a name on the way (D1: named so a row or an
+    /// account can name it, by the edit of another node, as a delete names what it hands on to) is not the assistant's
+    /// change, and isn't marked, unless the call named it on purpose (<paramref name="named"/>: the tools' <c>name</c>).
+    /// </summary>
+    public static Graph ByAssistant(Graph before, Graph after, IReadOnlyCollection<NodeId>? named = null)
+    {
+        var changed = Changed(before, after);
+        var old = All(before).ToDictionary(r => r.Id);
+        var mine = changed.Where(id => named?.Contains(id) == true || !(old.TryGetValue(id, out var was) && after.Find(id)?.Node is { } now &&
+                                                                        was.Name is null && now.Name is not null && SaysTheSame(was with { Name = now.Name }, now, before, after)));
+        return Set(after, mine, byAssistant: true);
+    }
 
     /// <summary>Every marked node, in the graph and its functions.</summary>
     public static IReadOnlyList<NodeId> Marked(Graph graph) => [.. All(graph).Where(r => r.ByAssistant).Select(r => r.Id)];
