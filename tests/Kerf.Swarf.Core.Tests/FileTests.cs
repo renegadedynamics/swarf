@@ -143,7 +143,7 @@ public sealed class FileTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(17)]
+    [InlineData(99)]
     public void Another_draft_is_refused_as_a_development_builds(int draft)
     {
         var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, {{FileSettings.Json}} "nodes": [] }""";

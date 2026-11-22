@@ -96,8 +96,10 @@ public static partial class SketchCommands
         if (PointAt(view, at, tolerance) is { } point)
         {
             var where = view.Solution.Position(point);
-            var meeting = Points(view).Where(p => Distance(p.At, where) <= ConstrainedSketch.Tolerance * 10 && p.Reference.Contains('.', StringComparison.Ordinal) &&
-                                                  !p.Reference.EndsWith(".center", StringComparison.Ordinal))
+            // What ends here: a curve's start or end (never a centre, an ellipse's axis's end, or a spline's control point
+            // between its ends, which nothing ends at).
+            var meeting = Points(view).Where(p => Distance(p.At, where) <= ConstrainedSketch.Tolerance * 10 &&
+                                                  (p.Reference.EndsWith(".start", StringComparison.Ordinal) || p.Reference.EndsWith(".end", StringComparison.Ordinal)))
                                       .Select(p => p.Reference.Split('.')[0]).Distinct(StringComparer.Ordinal)
                                       // A model edge (F11b) is the model's: never a side to round.
                                       .Where(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is not { IsReference: true }).ToList();
@@ -139,18 +141,10 @@ public static partial class SketchCommands
             2 => $"two {many}", 3 => $"three {many}", 4 => $"four {many}", 5 => $"five {many}", 6 => $"six {many}",
             _ => $"{n} {many}",
         };
-        var lines = ids.Count(id => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is SketchLine);
-        var arcs = ids.Count - lines;
-        var kinds = new List<string>();
-        if (lines > 0)
-        {
-            kinds.Add(Count(lines, "line", "lines"));
-        }
-
-        if (arcs > 0)
-        {
-            kinds.Add(Count(arcs, "arc", "arcs"));
-        }
+        // Each kind that ends here, lines first, then arcs, then splines (and any other kind with ends), counted.
+        string KindOf(string id) => view.Solution.Entities.FirstOrDefault(e => e.Id == id) is { } e ? Core.Sketching.SketchGeometry.Kind(e) : "line";
+        var kinds = ids.GroupBy(KindOf).OrderBy(g => g.Key switch { "line" => 0, "arc" => 1, "spline" => 2, _ => 3 }).ThenBy(g => g.Key, StringComparer.Ordinal)
+                       .Select(g => Count(g.Count(), g.Key, g.Key + "s")).ToList();
 
         var what = string.Join(" and ", kinds);
         return ids.Count == 1 ? $"only {what} ends here: {ids[0]}" : $"{what} end here: {And(ids)}";

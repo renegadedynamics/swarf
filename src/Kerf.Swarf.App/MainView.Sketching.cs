@@ -67,6 +67,8 @@ public sealed partial class MainView
         SketchTool.ThreePointArc => "Draw an arc from its start to its end, through a third point.",
         SketchTool.TangentArc => "Draw an arc carrying on smoothly from the end of a line or an arc.",
         SketchTool.Point => "Draw a point: where a hole goes.",
+        SketchTool.Ellipse => "Draw an ellipse from its centre, the end of one axis, then how far the other reaches, its axes construction lines.",
+        SketchTool.Spline => "Draw a smooth curve steered by the control points you click; Enter or a double-click finishes it, a click on the first point closes it.",
         SketchTool.Polygon => "Draw a regular polygon of any number of sides, from its centre, held regular by equal sides and a construction circle.",
         SketchTool.Slot => "Draw a slot from the centres of its ends.",
         SketchTool.RoundedRectangle => "Draw a rectangle with rounded corners.",

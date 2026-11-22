@@ -397,6 +397,16 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** `MakeText("A", 10)` (Liberation Sans): its one face, tapered 1° over 1 mm, throws; so do B, G, M, N, Q,
   R, S and W leaning in, and A, C, G, J, M, Q, S and W leaning out 0.1°. "Hi" tapers. Straight, the alphabet extrudes
   (382.8528 mm³).
+- **And where the loft succeeds, a free-form side trimmed at a corner is lofted inexactly: a valid solid of the wrong
+  volume** (found by the review of Swarf's ellipses and splines, 22 November 2026). Smallest example: a cubic B-spline
+  arch, control points (0, 0), (10, 20), (30, 20), (40, 0), closed by the line back to (0, 0), tapered 20° over 4 mm:
+  Kerf builds a valid 1421.579 mm³ where the outline drawn in with sharp corners, integrated along the length, holds
+  1422.513 (Simpson over 80 slices of an offset worked independently of Kerf). The error grows with the cube of the
+  length (−0.014 at 1 mm, −0.114 at 2 mm, −0.93 at 4 mm) and with the taper (−0.05 at 5° over 4 mm). Where no curve
+  meets a corner the loft is exact: an ellipse at 5°, 10° and 15°, a smooth closed spline, the letter O. Swarf now
+  checks every taper's volume wherever the outline can be offset and refuses such a one (`swarf.taper-closes`, saying
+  the loft is inexact and that rounding the corner removes the cause), so "D" tapered 1° over 1 mm, accepted before,
+  is refused.
 
 ### 32. A taper past where the outline changes shape is a solid that crosses itself, called valid (a bug)
 
@@ -418,6 +428,35 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **A third, with no change of shape at all:** the upper half of a disc of radius 10, leaning out 60° over 5.5 mm, keeps
   its shape, and Kerf returns a valid solid of 2752.842 mm³ where its sides carried straight on hold 2781.635; over 8 mm
   it is right (5845.589). Swarf refuses it by the volume, saying it is Kerf's fault at that length.
+
+### 34. Revolving a free-form side that touches the axis
+
+- **What:** `Operations.Revolve(sketch, axis, angle)` of a face whose edge touching the axis is an ellipse or a B-spline
+  (not crossing it), as it revolves a circle touching it.
+- **Why:** Kerf 0.9.0 fails, `construction.sweep-failed`, with no reason, where a circle touching the axis revolves (a
+  horn torus). Swarf refuses it in its own words (`swarf.axis-touched-by-curve`) and advises a hair off the axis, but a
+  maker drawing a lens or a nose cone to the axis would expect it to turn.
+- **Example:** an ellipse, centre (5, 0), major radius 5 along X, minor 3, revolved 360° about Y: fails. The same 0.01 mm
+  further from the axis revolves (2π · 5.01 · π · 15 = 1483.4 mm³), and a circle of radius 5 at (5, 0) revolves (2467.40).
+
+### 33. A point held on a spline at a given parameter
+
+- **What:** `On(id, point, spline, parameter)`: the point held on the spline at that value of its parameter, the two rows
+  C(t) − P with t a number given (and drivable, as a dimension's value is), not one more unknown; or, which comes to the
+  same, a spline through fit points. Today `On(point, spline)` gives the point a parameter of its own that the solve is
+  free to move (equations.md, "A point on a spline").
+- **Why:** makers expect a spline to pass through the points they click (every rival's default spline does), each point
+  staying where it was put on the curve. With a point that slides along the spline, the curve between the points is free
+  (a spline through four points has the freedoms of its control points, not of its four points) and a point's place on
+  it drifts in a drag; a fit worked out once in Swarf stops being one at the first drag. So Swarf's Spline tool draws a
+  spline steered by its control points (C20, 22 November 2026), which is honest but not what most makers expect. With the
+  parameter given, Swarf holds each clicked point at a knot (t = 0, 1, …, s), the spline's control points one more than
+  its points at each end, and the end legs as handles: a through-points spline held by ordinary constraints, its points
+  dimensioned and dragged like any other, its end tangents held by Tangent as now.
+- **Example:** a cubic of five control points (two spans: knots 0, 0, 0, 0, 1, 2, 2, 2, 2) with three points held at
+  t = 0, 1 and 2, and its first and last legs fixed: six freedoms of the points, none of the curve, so
+  `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
+  point's parameter) and the middle point can slide along the curve.
 
 ## Done
 

@@ -30,13 +30,9 @@ public static partial class SketchCommands
 
         var point = Points(view).Where(p => Distance(p.At, at) <= tolerance).OrderBy(p => Distance(p.At, at)).Select(p => p.Reference).FirstOrDefault();
         IReadOnlyList<string> points = point is not null ? [point]
-            : EntityAt(view, at, tolerance) is { } entity ? view.Solution.Entity(entity) switch
-            {
-                SketchLine => [$"{entity}.start", $"{entity}.end"],
-                SketchCircle => [$"{entity}.center"],
-                SketchArc => [$"{entity}.center", $"{entity}.start", $"{entity}.end"],
-                _ => [entity],
-            }
+            // An entity's points, every one, as Kerf names them: a spline's control points, an ellipse's centre and the end
+            // of its major axis (so it moves whole, its minor radius as it was).
+            : EntityAt(view, at, tolerance) is { } entity ? [.. SketchGeometry.Points(view.Solution.Entity(entity)).Select(p => p.Reference)]
             : [];
         return points.Count == 0
             ? null
@@ -211,14 +207,12 @@ public static partial class SketchCommands
         const double tolerance = 1e-6;
         static bool Near(Point2D a, Point2D b) => Math.Abs(a.X - b.X) <= tolerance && Math.Abs(a.Y - b.Y) <= tolerance;
         var was = before.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
-        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && (e, w) switch
-        {
-            (SketchPoint a, SketchPoint b) => Near(a.Position, b.Position),
-            (SketchLine a, SketchLine b) => Near(a.Start, b.Start) && Near(a.End, b.End),
-            (SketchCircle a, SketchCircle b) => Near(a.Center, b.Center) && Math.Abs(a.Radius - b.Radius) <= tolerance,
-            (SketchArc a, SketchArc b) => Near(a.Center, b.Center) && Near(a.Start, b.Start) && Near(a.End, b.End),
-            _ => false,
-        });
+        // Every point of each, as Kerf names them, and its size where it has one of its own.
+        static double? Size(SketchEntity e) => e switch { SketchCircle c => c.Radius, SketchEllipse el => el.MinorRadius, _ => null };
+        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && e.GetType() == w.GetType() &&
+                                       SketchGeometry.Points(e).Zip(SketchGeometry.Points(w)).All(p => Near(p.First.At, p.Second.At)) &&
+                                       SketchGeometry.Points(e).Count() == SketchGeometry.Points(w).Count() &&
+                                       (Size(e) is not { } r || Math.Abs(r - Size(w)!.Value) <= tolerance));
     }
 
     // ----- Placing a dimension's label by hand: dragged with the select tool, kept in the drawing as "label (dx, dy)".
@@ -307,8 +301,30 @@ public static partial class SketchCommands
                 strokes.AddRange(Outline(Shape(s, m, [.. c, at], snapping, tolerance).Lines));
                 break;
             case SketchTool.ThreePointArc when c.Count == 1:
+            case SketchTool.Ellipse when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
                 break;
+            case SketchTool.Ellipse when c.Count == 2 && EllipseOf(c[0].At, c[1].At, at.At) is not null:
+                strokes.AddRange(Outline(Shape(s, m, [.. c, at], snapping, tolerance).Lines));
+                break;
+            case SketchTool.Spline when c.Count > 0:
+            {
+                // The control polygon so far, out to the pointer, and the spline it steers once it has enough points; on the
+                // first point, the spline closed, as the click will close it.
+                var closing = c.Count >= FewestSplinePoints && Distance(c[0].At, pointer) <= tolerance;
+                List<SketchClick> points = closing ? [.. c, at with { Relation = ClosingClick }] : [.. c, at];
+                for (var i = 0; i + 1 < points.Count; i++)
+                {
+                    strokes.Add(new(V(points[i].At), V(closing && i + 2 == points.Count ? c[0].At : points[i + 1].At), SketchMark.Preview));
+                }
+
+                if (points.Count(p => p.Relation != ClosingClick) >= FewestSplinePoints)
+                {
+                    strokes.AddRange(Outline(Shape(s, m, points, snapping, tolerance).Lines.Where(l => l.StartsWith("spline ", StringComparison.Ordinal))));
+                }
+
+                break;
+            }
             case SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend:
                 strokes.AddRange(EditPreview(s, m, view, pointer, tolerance));
                 if (m.Tool == SketchTool.Extend && view is not null && ExtendStop(view, pointer, tolerance) is var (stop, words))

@@ -152,12 +152,16 @@ public static class McpTools
         profile of your own whose sizes and relations matter (a bracket's outline, a plate with tabs), give its drawing. Its geometry and constraints are nodes in its
         geometry and constraints blocks, written and read as its drawing: text, one item a line,
         in the sketch's own XY on its plane, bare numbers in millimetres (in a document not in millimetres, every length with its unit: (40 mm, 0 mm), 0.5 in). Entities: line ID (x, y) (x, y); circle ID (x, y) RADIUS; arc ID (centre) (start) (end),
-        counter-clockwise; point ID (x, y); add construction at the end for a helper that isn't part of the faces. An
-        entity's points are ID.start, ID.end, ID.center. Constraints: coincident A B; horizontal L or vertical L (or two
+        counter-clockwise; ellipse ID (centre) (major) MINOR, its major axis from its centre to major, MINOR its minor radius;
+        spline ID (x, y) (x, y) (x, y) …, a smooth curve steered by three or more control points from the first to the last
+        (it passes through only its ends: a cubic B-spline, a quadratic with three); point ID (x, y); add construction at
+        the end for a helper that isn't part of the faces. An entity's points are ID.start, ID.end, ID.center; an
+        ellipse's ID.center and ID.major; a spline's ID.start, ID.p1, …, ID.end. A spline is tangent at its ends only
+        (tangent s.start l.end). Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
         LINE; symmetric A B about L; fix POINT. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
         has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); nothing in a sketch may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
-        C, diameter C, angle L1 L2, arc-angle ARC, each = 40 mm, or = a number it can see (width, inputs.width), or driven
+        C, diameter C, angle L1 L2, arc-angle ARC, major-radius E, minor-radius E, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Name a dimension to make it one of the sketch's sizes: width: length L = 40 mm, or
         `sketch_dimension`; other dimensions use it by name, and nodes after the sketch reach it as sketch.width (and its
         lines as sketch.bottom.length); read from after the sketch, its points (sketch.bottom.end) are where they are in

@@ -194,7 +194,7 @@ public sealed class SketchIdsTests
     public void Lines_added_to_a_sketch_are_refused_a_name_it_has_already_whatever_its_case_or_kind()
     {
         var sketch = SketchNodes.Create("circle Circle1 (0, 0) 5\n");
-        Assert.Contains("already a point, line, circle or arc called Circle1", SketchNodes.Add(sketch, ["circle circle1 (9, 0) 2"]).Problem, StringComparison.Ordinal);
+        Assert.Contains("already a point, line, circle, arc, ellipse or spline called Circle1", SketchNodes.Add(sketch, ["circle circle1 (9, 0) 2"]).Problem, StringComparison.Ordinal);
 
         // A Number of the sketch is called width: a line can't be too, since `length bottom = width` would mean either.
         var number = Node.Create("value.number", 1, ("value", new Literal(new NumberValue(40, Dimension.Length)))).WithName("width");

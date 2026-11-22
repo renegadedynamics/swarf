@@ -201,13 +201,13 @@ public sealed class ConstrainedSketchTests
     }
 
     [Theory]
-    [InlineData("spline s (0, 0) (1, 1)", "Line 1: \"spline\" isn't part of a sketch.")]
+    [InlineData("hyperbola h (0, 0) (1, 1)", "Line 1: \"hyperbola\" isn't part of a sketch.")]
     [InlineData("line l (0, 0)", "Line 1: line takes 2 values after its id, as in: line bottom (0, 0) (40, 0).")]
     [InlineData("line l (0, 0) (40, x)", "Line 1: \"(40, x)\" isn't a point")]
     [InlineData("line l (0, 0) (40, 0)\nlength l = depth", "Line 2: there's no number called depth that the sketch can see")]
     [InlineData("line l (0, 0) (40, 0)\nangle l l = 40 mm", "Line 2: angle needs an angle, and 40 mm is a length.")]
-    [InlineData("line l (0, 0) (40, 0)\nhorizontal m", "Line 2: there's no point, line, circle or arc called m above it.")]
-    [InlineData("line l (0, 0) (40, 0) construction", "The sketch has no lines, circles or arcs that aren't construction")]
+    [InlineData("line l (0, 0) (40, 0)\nhorizontal m", "Line 2: there's no point, line, circle, arc, ellipse or spline called m above it.")]
+    [InlineData("line l (0, 0) (40, 0) construction", "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction")]
     public async Task A_drawing_that_cant_be_built_says_where_and_why(string drawing, string expected)
     {
         // Refused as it's read into nodes, or else when the nodes are worked out, the node at fault named.

@@ -317,7 +317,7 @@ public static class SketchFollow
         // What the last answer's solve reported free, by entity and coordinate (Free): it starts the next step where that
         // answer left it, not carried on by the prediction. Nothing before the first step, whose prediction is the drawing
         // itself.
-        var kept = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        var kept = new System.Collections.Generic.Dictionary<string, Left>(System.StringComparer.Ordinal);
         // The model edges (or other fixed references) each of the maker's entities is tied to, nearest first (Ties): what
         // carries what is free of it from one step to the next.
         var ties = Ties(sketch, paths);
@@ -654,7 +654,7 @@ public static class SketchFollow
     // its solve reports free, by entity and coordinate (left out of the judgement, and not predicted by the next step).
     private sealed record Step(double Next, System.Collections.Generic.Dictionary<string, Guess> Predicted, ConstrainedSketch Trial, Kerf.Result<SketchSolution> Solved,
         SketchSolution? Solution, bool Ok, System.Collections.Generic.List<string> Turned, System.Collections.Generic.List<string> KerfOnly, double Off, double Wrong,
-        System.Collections.Generic.List<string> Loose, System.Collections.Generic.Dictionary<string, int> Free, System.Collections.Generic.List<string> Crossing);
+        System.Collections.Generic.List<string> Loose, System.Collections.Generic.Dictionary<string, Left> Free, System.Collections.Generic.List<string> Crossing);
 
     // Each of the maker's entities' ties: the model edges that move (moving, by id) reached from it through the sketch's
     // constraints that hold something, at the fewest constraints away; through the maker's other geometry where none is
@@ -795,21 +795,30 @@ public static class SketchFollow
     // The floor of the smallest step, as a part of the way.
     private const double Floor = 1.0 / (1L << 44);
 
-    // The numbers of a Guess, one bit each, for saying which of an entity's are left out of the judgement and not predicted:
-    // P (a point's place, a line's or an arc's start), Q (a line's or an arc's end), C (a circle's or an arc's centre), R.
-    private const int Px = 1, Py = 2, Qx = 4, Qy = 8, Cx = 16, Cy = 32, Rr = 64, Every = 127;
+    // Which of an entity's numbers (a Guess's, by their places in it) are left out of the judgement and not predicted: those
+    // listed, or every one. Of any kind and any size, a spline's thirty points as a line's two (C20: no kind of geometry
+    // follows less strictly for having more numbers).
+    private sealed class Left : System.Collections.Generic.HashSet<int>
+    {
+        // Every number of the entity.
+        public bool All { get; init; }
+
+        public bool Has(int index) => All || Contains(index);
+
+        public static Left Every => new() { All = true };
+    }
 
     // Each coordinate of the maker's geometry a solve reports free (SketchSolution.FreeEntities: "p.x", "slot.start.y",
-    // "rim.center.x", "rim.radius", by the entity's id and its point's name, never by any words), by entity: what no
-    // constraint holds, so the solve leaves it wherever it is started. A prediction of it is only a prediction of the drift
-    // the steps before gave it, and carried on along the curve through five answers, whose weights sum to thousands at
-    // doubling steps, a hair of drift became a line flung a metre: so it is neither judged nor predicted, and starts each
-    // step where the last answer left it. Loose geometry (Loose) is held, though only loosely: it is left out of the
-    // judgement, which it can't meet, but still predicted, as the solve must carry it along with what holds it (the
-    // reviewer's slot, unpredicted, ended with a centre 10 mm the wrong side of the edge it is held to).
-    private static System.Collections.Generic.Dictionary<string, int> Free(ConstrainedSketch s, SketchSolution solution)
+    // "rim.center.x", "rim.radius", "oval.minor", "wave.p2.y", by the entity's id and its point's name, never by any words),
+    // by entity: what no constraint holds, so the solve leaves it wherever it is started. A prediction of it is only a
+    // prediction of the drift the steps before gave it, and carried on along the curve through five answers, whose weights
+    // sum to thousands at doubling steps, a hair of drift became a line flung a metre: so it is neither judged nor
+    // predicted, and starts each step where the last answer left it. Loose geometry (Loose) is held, though only loosely: it
+    // is left out of the judgement, which it can't meet, but still predicted, as the solve must carry it along with what
+    // holds it (the reviewer's slot, unpredicted, ended with a centre 10 mm the wrong side of the edge it is held to).
+    private static System.Collections.Generic.Dictionary<string, Left> Free(ConstrainedSketch s, SketchSolution solution)
     {
-        var unjudged = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        var unjudged = new System.Collections.Generic.Dictionary<string, Left>(System.StringComparer.Ordinal);
         foreach (var free in solution.FreeEntities)
         {
             if (Entity(s, free.Id) is not { IsReference: false } entity)
@@ -817,62 +826,78 @@ public static class SketchFollow
                 continue;
             }
 
-            var bits = unjudged.TryGetValue(free.Id, out var had) ? had : 0;
+            var left = unjudged.TryGetValue(free.Id, out var had) ? had : new Left();
             foreach (var coordinate in free.Coordinates)
             {
-                if (!coordinate.StartsWith(free.Id + ".", System.StringComparison.Ordinal))
+                if (coordinate.StartsWith(free.Id + ".", System.StringComparison.Ordinal) && Place(entity, coordinate[(free.Id.Length + 1)..]) is { } index)
                 {
-                    continue;
+                    left.Add(index);
                 }
-
-                bits |= Bit(entity, coordinate[(free.Id.Length + 1)..]);
             }
 
-            if (bits != 0)
+            if (left.Count > 0)
             {
-                unjudged[free.Id] = bits;
+                unjudged[free.Id] = left;
             }
         }
 
         return unjudged;
     }
 
-    // Which of a Guess's numbers a coordinate of an entity is, by Kerf's name for it below the entity: a point's "x" or "y"
-    // (its place is P, Q and C alike), a line's or an arc's "start.x" (P) and "end.x" (Q), a centre's "center.x" (C), a
-    // "radius" (R). Nothing for a name not known, which is then judged and predicted as before.
-    private static int Bit(SketchEntity entity, string name) => (entity, name) switch
+    // Which of a Guess's numbers a coordinate of an entity is, by Kerf's name for it below the entity: a point entity's "x"
+    // or "y"; another's point's, "start.x", "center.y", "p3.x", by where the point is among the entity's (Guess.Names); a
+    // circle's or an arc's "radius", an ellipse's "minor", after its points. Nothing for a name not known, which is then
+    // judged and predicted as before.
+    private static int? Place(SketchEntity entity, string name)
     {
-        (SketchPoint, "x") => Px | Qx | Cx,
-        (SketchPoint, "y") => Py | Qy | Cy,
-        (SketchLine or SketchArc, "start.x") => Px,
-        (SketchLine or SketchArc, "start.y") => Py,
-        (SketchLine or SketchArc, "end.x") => Qx,
-        (SketchLine or SketchArc, "end.y") => Qy,
-        (SketchCircle or SketchArc, "center.x") => Cx,
-        (SketchCircle or SketchArc, "center.y") => Cy,
-        (SketchCircle or SketchArc, "radius") => Rr,
-        _ => 0,
-    };
+        var names = Guess.Names(entity);
+        if (entity is SketchPoint)
+        {
+            return name == "x" ? 0 : name == "y" ? 1 : null;
+        }
+
+        if (name is "radius" or "minor")
+        {
+            return Guess.Of(entity).Sizes.Length > 0 ? 2 * names.Length : null;
+        }
+
+        var dot = name.LastIndexOf('.');
+        if (dot < 0 || name[(dot + 1)..] is not ("x" or "y") || System.Array.IndexOf(names, name[..dot]) is var at && at < 0)
+        {
+            return null;
+        }
+
+        return 2 * at + (name[(dot + 1)..] == "x" ? 0 : 1);
+    }
 
     // Loose geometry, every number of it, as such a set.
-    private static System.Collections.Generic.Dictionary<string, int> Whole(System.Collections.Generic.List<string> ids)
+    private static System.Collections.Generic.Dictionary<string, Left> Whole(System.Collections.Generic.List<string> ids)
     {
-        var whole = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        var whole = new System.Collections.Generic.Dictionary<string, Left>(System.StringComparer.Ordinal);
         foreach (var id in ids)
         {
-            whole[id] = Every;
+            whole[id] = Left.Every;
         }
 
         return whole;
     }
 
-    // Two such sets of what is left out, together.
-    private static System.Collections.Generic.Dictionary<string, int> Merged(System.Collections.Generic.Dictionary<string, int> a, System.Collections.Generic.Dictionary<string, int> b)
+    // Two such sets of what is left out, together: new sets, so neither given is changed.
+    private static System.Collections.Generic.Dictionary<string, Left> Merged(System.Collections.Generic.Dictionary<string, Left> a, System.Collections.Generic.Dictionary<string, Left> b)
     {
-        var merged = new System.Collections.Generic.Dictionary<string, int>(a, System.StringComparer.Ordinal);
-        foreach (var (id, bits) in b)
+        var merged = new System.Collections.Generic.Dictionary<string, Left>(a, System.StringComparer.Ordinal);
+        foreach (var (id, left) in b)
         {
-            merged[id] = (merged.TryGetValue(id, out var had) ? had : 0) | bits;
+            if (!merged.TryGetValue(id, out var had))
+            {
+                merged[id] = left;
+                continue;
+            }
+
+            var both = new Left { All = had.All || left.All };
+            both.UnionWith(had);
+            both.UnionWith(left);
+            merged[id] = both;
         }
 
         return merged;
@@ -1273,12 +1298,17 @@ public static class SketchFollow
             }
 
             var g = entity.IsReference || at is null ? Guess.Of(entity) : WholeFix(sketch, entity.Id) is { } anchor ? Guess.Of(anchor) : at[entity.Id];
+            // Its points in the order Guess.Names has them, then its sizes.
+            var (p, z) = (g.Points, g.Sizes);
             made = entity switch
             {
-                SketchPoint => made.Point(entity.Id, g.P),
-                SketchLine => made.Line(entity.Id, g.P, g.Q),
-                SketchCircle => made.Circle(entity.Id, g.C, g.R),
-                SketchArc => made.Arc(entity.Id, g.C, g.P, g.Q),
+                SketchPoint => made.Point(entity.Id, p[0]),
+                SketchLine => made.Line(entity.Id, p[0], p[1]),
+                SketchCircle => made.Circle(entity.Id, p[0], z[0]),
+                SketchArc => made.Arc(entity.Id, p[2], p[0], p[1]),
+                SketchEllipse => made.Ellipse(entity.Id, p[0], p[1], z[0]),
+                SketchEllipseArc => made.EllipseArc(entity.Id, p[2], p[3], z[0], p[0], p[1]),
+                SketchSpline s => made.Spline(entity.Id, p, s.Degree),
                 _ => throw new System.NotSupportedException($"A sketch with a {entity.GetType().Name} can't follow its model edges yet."),
             };
             if (entity.IsReference)
@@ -1315,6 +1345,8 @@ public static class SketchFollow
                 SketchConstraintKind.Diameter => v is { } dd ? made.Diameter(c.Id, r[0], dd) : made.Diameter(c.Id, r[0]),
                 SketchConstraintKind.Angle => v is { } a ? made.Angle(c.Id, r[0], r[1], a) : made.Angle(c.Id, r[0], r[1]),
                 SketchConstraintKind.Sweep => v is { } s ? made.Sweep(c.Id, r[0], s) : made.Sweep(c.Id, r[0]),
+                SketchConstraintKind.MajorRadius => v is { } ma ? made.MajorRadius(c.Id, r[0], ma) : made.MajorRadius(c.Id, r[0]),
+                SketchConstraintKind.MinorRadius => v is { } mi ? made.MinorRadius(c.Id, r[0], mi) : made.MinorRadius(c.Id, r[0]),
                 _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't follow its model edges yet."),
             };
         }
@@ -1336,35 +1368,68 @@ public static class SketchFollow
         return null;
     }
 
-    // Where one of the maker's entities is, or is predicted to be, as its numbers: a point's place, or a line's start and
-    // end, is P (and Q); a circle's centre and radius, C and R; an arc's centre C, start P and end Q.
-    private sealed record Guess(Point2D P, Point2D Q, Point2D C, double R)
+    // Where one of the maker's entities is, or is predicted to be, as its numbers, whatever its kind: its points, in the
+    // order of Names (a point's place; a line's start and end; a circle's centre; an arc's start, end and centre; an
+    // ellipse's centre and the end of its major axis, an elliptical arc's start, end, centre and that end; a spline's
+    // control points), then its sizes (a circle's radius, an ellipse's minor radius). Number k of a Guess is its point
+    // k / 2's x (k even) or y, and past its points, a size: so which of them are left out is said the same way for each.
+    private sealed record Guess(Point2D[] Points, double[] Sizes)
     {
         public static Guess Of(SketchEntity e) => e switch
         {
-            SketchPoint p => new(p.Position, p.Position, p.Position, 0),
-            SketchLine l => new(l.Start, l.End, l.Start, 0),
-            SketchCircle c => new(c.Center, c.Center, c.Center, c.Radius),
-            SketchArc a => new(a.Start, a.End, a.Center, a.Radius),
+            SketchPoint p => new([p.Position], []),
+            SketchLine l => new([l.Start, l.End], []),
+            SketchCircle c => new([c.Center], [c.Radius]),
+            SketchArc a => new([a.Start, a.End, a.Center], []),
+            SketchEllipse el => new([el.Center, el.Major], [el.MinorRadius]),
+            SketchEllipseArc ea => new([ea.Start, ea.End, ea.Center, ea.Major], [ea.MinorRadius]),
+            SketchSpline s => new([.. s.ControlPoints], []),
             _ => throw new System.NotSupportedException($"A sketch with a {e.GetType().Name} can't follow its model edges yet."),
         };
 
-        // How far an entity is from this: the furthest of its points; a circle's centre's distance and its radius's together.
-        // Over the numbers judged alone: those whose bits are in leftOut (free or loose) aren't measured.
-        public double From(SketchEntity e, int leftOut = 0) => e switch
+        // Kerf's names for an entity's points, in a Guess's order.
+        public static string[] Names(SketchEntity e) => e switch
         {
-            SketchPoint p => Apart(p.Position, P, leftOut, Px, Py),
-            SketchLine l => System.Math.Max(Apart(l.Start, P, leftOut, Px, Py), Apart(l.End, Q, leftOut, Qx, Qy)),
-            SketchCircle c => Apart(c.Center, C, leftOut, Cx, Cy) + ((leftOut & Rr) != 0 ? 0 : System.Math.Abs(c.Radius - R)),
-            SketchArc a => System.Math.Max(Apart(a.Center, C, leftOut, Cx, Cy), System.Math.Max(Apart(a.Start, P, leftOut, Px, Py), Apart(a.End, Q, leftOut, Qx, Qy))),
-            _ => 0.0,
+            SketchPoint => [""],
+            SketchLine => ["start", "end"],
+            SketchCircle => ["center"],
+            SketchArc => ["start", "end", "center"],
+            SketchEllipse => ["center", "major"],
+            SketchEllipseArc => ["start", "end", "center", "major"],
+            SketchSpline s => SplineNames(s.ControlPoints.Length),
+            _ => [],
         };
 
-        private static double Apart(Point2D a, Point2D b, int leftOut, int x, int y)
+        private static string[] SplineNames(int count)
         {
-            var dx = (leftOut & x) != 0 ? 0 : a.X - b.X;
-            var dy = (leftOut & y) != 0 ? 0 : a.Y - b.Y;
-            return System.Math.Sqrt(dx * dx + dy * dy);
+            var names = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                names[i] = i == 0 ? "start" : i == count - 1 ? "end" : "p" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return names;
+        }
+
+        // How far an entity is from this: the furthest of its points, and the change in its sizes added (a circle's centre's
+        // distance and its radius's together). Over the numbers judged alone: those left out (free or loose) aren't measured.
+        public double From(SketchEntity e, Left? leftOut = null)
+        {
+            var now = Of(e);
+            var most = 0.0;
+            for (var i = 0; i < Points.Length && i < now.Points.Length; i++)
+            {
+                var dx = leftOut?.Has(2 * i) == true ? 0 : now.Points[i].X - Points[i].X;
+                var dy = leftOut?.Has(2 * i + 1) == true ? 0 : now.Points[i].Y - Points[i].Y;
+                most = System.Math.Max(most, System.Math.Sqrt(dx * dx + dy * dy));
+            }
+
+            for (var j = 0; j < Sizes.Length && j < now.Sizes.Length; j++)
+            {
+                most += leftOut?.Has(2 * Points.Length + j) == true ? 0 : System.Math.Abs(now.Sizes[j] - Sizes[j]);
+            }
+
+            return most;
         }
     }
 
@@ -1391,8 +1456,20 @@ public static class SketchFollow
     // paths, as a rigid move, never anything drawn from past answers), or as it was where it is tied to none.
     private static System.Collections.Generic.Dictionary<string, Guess> Predicted(
         System.Collections.Generic.List<(double T, System.Collections.Generic.Dictionary<string, Guess> At)> history, double t,
-        System.Collections.Generic.Dictionary<string, int> kept, System.Func<string, Point2D, Point2D> carry)
+        System.Collections.Generic.Dictionary<string, Left> kept, System.Func<string, Point2D, Point2D> carry)
     {
+        // Every point of a guess carried by what it is tied to, its sizes as they were.
+        Guess Carried(string id, Guess g)
+        {
+            var points = new Point2D[g.Points.Length];
+            for (var i = 0; i < points.Length; i++)
+            {
+                points[i] = carry(id, g.Points[i]);
+            }
+
+            return new Guess(points, g.Sizes);
+        }
+
         var n = history.Count;
         if (n == 1)
         {
@@ -1401,7 +1478,7 @@ public static class SketchFollow
             var first = new System.Collections.Generic.Dictionary<string, Guess>(System.StringComparer.Ordinal);
             foreach (var (id, g) in history[0].At)
             {
-                first[id] = new Guess(carry(id, g.P), carry(id, g.Q), carry(id, g.C), g.R);
+                first[id] = Carried(id, g);
             }
 
             return first;
@@ -1435,12 +1512,25 @@ public static class SketchFollow
         var predicted = new System.Collections.Generic.Dictionary<string, Guess>(System.StringComparer.Ordinal);
         foreach (var (id, g) in history[n - 1].At)
         {
-            var k = kept.TryGetValue(id, out var bits) ? bits : 0;
-            var moved = k == 0 ? g : new Guess(carry(id, g.P), carry(id, g.Q), carry(id, g.C), g.R);
-            double Of(int bit, System.Func<Guess, double> number) => (k & bit) != 0 ? number(moved) : Mix(number, id);
-            var r = Of(Rr, e => e.R);
-            predicted[id] = new Guess(new Point2D(Of(Px, e => e.P.X), Of(Py, e => e.P.Y)), new Point2D(Of(Qx, e => e.Q.X), Of(Qy, e => e.Q.Y)),
-                new Point2D(Of(Cx, e => e.C.X), Of(Cy, e => e.C.Y)), r > 0 ? r : g.R);
+            var k = kept.TryGetValue(id, out var left) && (left.All || left.Count > 0) ? left : null;
+            var moved = k is null ? g : Carried(id, g);
+            double Of(int index, System.Func<Guess, double> number) => k?.Has(index) == true ? number(moved) : Mix(number, id);
+            var points = new Point2D[g.Points.Length];
+            for (var i = 0; i < points.Length; i++)
+            {
+                var at = i;
+                points[i] = new Point2D(Of(2 * at, e => e.Points[at].X), Of(2 * at + 1, e => e.Points[at].Y));
+            }
+
+            var sizes = new double[g.Sizes.Length];
+            for (var j = 0; j < sizes.Length; j++)
+            {
+                var at = j;
+                var r = Of(2 * points.Length + at, e => e.Sizes[at]);
+                sizes[j] = r > 0 ? r : g.Sizes[at];
+            }
+
+            predicted[id] = new Guess(points, sizes);
         }
 
         return predicted;
@@ -1448,14 +1538,14 @@ public static class SketchFollow
 
     // How far the furthest of the maker's entities lies from where it was predicted, but what is left out (free or loose).
     private static double Off(System.Collections.Generic.Dictionary<string, Guess> predicted, ConstrainedSketch solved,
-        System.Collections.Generic.Dictionary<string, int>? leftOut = null)
+        System.Collections.Generic.Dictionary<string, Left>? leftOut = null)
     {
         var most = 0.0;
         foreach (var e in solved.Entities)
         {
             if (!e.IsReference && predicted.TryGetValue(e.Id, out var g))
             {
-                most = System.Math.Max(most, g.From(e, leftOut is not null && leftOut.TryGetValue(e.Id, out var bits) ? bits : 0));
+                most = System.Math.Max(most, g.From(e, leftOut is not null && leftOut.TryGetValue(e.Id, out var left) ? left : null));
             }
         }
 
@@ -1465,12 +1555,12 @@ public static class SketchFollow
     // Which of the maker's geometry lay furthest from its prediction (more than half as far as the furthest), but what is
     // left out.
     private static string[] Furthest(System.Collections.Generic.Dictionary<string, Guess> predicted, ConstrainedSketch solved, double most,
-        System.Collections.Generic.Dictionary<string, int> leftOut)
+        System.Collections.Generic.Dictionary<string, Left> leftOut)
     {
         var far = new System.Collections.Generic.List<string>();
         foreach (var e in solved.Entities)
         {
-            if (!e.IsReference && predicted.TryGetValue(e.Id, out var g) && g.From(e, leftOut.TryGetValue(e.Id, out var bits) ? bits : 0) > most / 2)
+            if (!e.IsReference && predicted.TryGetValue(e.Id, out var g) && g.From(e, leftOut.TryGetValue(e.Id, out var left) ? left : null) > most / 2)
             {
                 far.Add(e.Id);
             }
@@ -1478,6 +1568,7 @@ public static class SketchFollow
 
         return [.. far];
     }
+
 
     // ----- Turning over, from one step to the next: the signs Kerf keeps for a flip (sketching.flipped), as its
     // diagnosis measures them, each by its constraint (or an arc by its own id). Kerf compares the answer with where the

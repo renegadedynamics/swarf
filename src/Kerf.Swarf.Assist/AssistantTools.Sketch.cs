@@ -82,6 +82,9 @@ public sealed partial class AssistantTools
             SketchCircle c => $"circle at {P(c.Center)}, radius {N(c.Radius)}",
             SketchArc a => $"arc about {P(a.Center)} from {P(a.Start)} to {P(a.End)}, radius {N(a.Radius)}, {N(a.SweepAngle)}°",
             SketchPoint p => $"point {P(p.Position)}",
+            SketchEllipse el => $"ellipse about {P(el.Center)}, its major axis to {P(el.Major)}, radii {N(el.MajorRadius)} and {N(el.MinorRadius)}",
+            SketchSpline s => $"spline of {s.ControlPoints.Length} control points from {P(s.Start)} to {P(s.End)}, through only its ends: " +
+                              string.Join(" ", s.ControlPoints.Select(P)),
             _ => e.Id,
         };
     }

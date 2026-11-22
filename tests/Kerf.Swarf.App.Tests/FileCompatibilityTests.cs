@@ -509,6 +509,35 @@ public sealed class FileCompatibilityTests
             yield return ("offset-a-sketch", Graph.Of(sketch, N("op.offset", ("shape", Ref(sketch)), ("distance", Mm(-2)))));
         }
 
+        {
+            // An ellipse held by its radii, level, about the origin, extruded: π · 20 · 5 · 10 mm³ (C20, 22 November 2026).
+            var sketch = Core.Sketching.SketchNodes.Create("""
+                ellipse oval (1, 2) (22, 3) 4
+                coincident oval.center origin
+                horizontal oval
+                major-radius oval = 20 mm
+                minor-radius oval = 5 mm
+                """);
+            yield return ("sketch-with-an-ellipse-extruded", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)))));
+        }
+
+        {
+            // A spline closed smoothly as the Spline tool closes it, each control point fixed, extruded.
+            var sketch = Core.Sketching.SketchNodes.Create("""
+                spline loop (10, 0) (10, 10) (-10, 10) (-10, -10) (10, -10) (10, 0)
+                line loop_closing (10, -10) (10, 10) construction
+                coincident loop_closing.start loop.p4
+                coincident loop_closing.end loop.p1
+                midpoint loop.start loop_closing
+                coincident loop.end loop.start
+                fix loop.p1
+                fix loop.p2
+                fix loop.p3
+                fix loop.p4
+                """);
+            yield return ("sketch-with-a-spline-extruded", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(5)))));
+        }
+
         foreach (var op in new[] { "op.join", "op.cut", "op.intersect" })
         {
             // A circle on the middle of the rectangle's right side, so each of the three has something to do.
@@ -1078,6 +1107,16 @@ public sealed class FileCompatibilityTests
         }
 
         yield return ("sketch-in-conflict", Graph.Of(Core.Sketching.SketchNodes.Create("line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\nline c (10, 10) (0, 0)\nangle a b = 80°\nperpendicular a b")));
+
+        // An ellipse whose major axis has no length (its end on its centre), which a file can hold: the sketch's error, in
+        // Swarf's words (C20, 22 November 2026).
+        yield return ("ellipse-without-an-axis", Graph.Of(Core.Sketching.SketchNodes.Create("ellipse oval (3, 4) (3, 4) 2")));
+
+        {
+            // A spline of two control points, which a file can hold and the text form can't write: its node's error.
+            var two = Node.Create("geometry.spline", 1, ("points", Core.Sketching.SketchNodes.Points([new VectorValue(0, 0, 0), new VectorValue(10, 5, 0)])));
+            yield return ("spline-of-two-points", Graph.Of(Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes, [two]))));
+        }
     }
 
     private static async Task Save(string folder, string name, Graph graph)

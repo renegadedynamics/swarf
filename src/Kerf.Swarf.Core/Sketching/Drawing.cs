@@ -25,14 +25,18 @@ namespace Kerf.Swarf.Core.Sketching;
 /// length right                 # no value: driven, it measures
 /// </code>
 /// Entities are <c>point ID (x, y)</c>, <c>line ID (x, y) (x, y)</c>, <c>circle ID (x, y) RADIUS</c> and
-/// <c>arc ID (centre) (start) (end)</c>, counter-clockwise. A line, circle or arc ending <c>construction</c> helps but
+/// <c>arc ID (centre) (start) (end)</c>, counter-clockwise, <c>ellipse ID (centre) (major) MINOR</c> (its major axis from
+/// its centre to <c>major</c>, its minor axis a quarter turn counter-clockwise from it, MINOR its minor radius) and
+/// <c>spline ID (x, y) (x, y) (x, y) …</c> (a curve steered by three or more control points, from the first to the last:
+/// a cubic B-spline, a quadratic with three). A line, circle, arc, ellipse or spline ending <c>construction</c> helps but
 /// isn't part of the sketch's faces. A point is part of the sketch as a point (where a hole goes) unless it ends
-/// <c>construction</c> too. An entity's points are <c>ID.start</c>, <c>ID.end</c> and <c>ID.center</c>, as
-/// Kerf names them. Constraints: <c>coincident A B</c>, <c>on POINT CURVE [within]</c>, <c>horizontal LINE</c> or
+/// <c>construction</c> too. An entity's points are <c>ID.start</c>, <c>ID.end</c> and <c>ID.center</c>, an ellipse's
+/// <c>ID.center</c> and <c>ID.major</c>, a spline's <c>ID.start</c>, <c>ID.p1</c>, …, <c>ID.end</c>, as Kerf names them. Constraints: <c>coincident A B</c>, <c>on POINT CURVE [within]</c>, <c>horizontal LINE</c> or
 /// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
 /// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
-/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>. A
+/// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>,
+/// <c>major-radius ELLIPSE</c>, <c>minor-radius ELLIPSE</c>. A
 /// dimension may say where its value's label goes, placed by hand in sketch mode: <c>label (dx, dy)</c> before any
 /// value, how far the label is from the middle of what it measures (a circle's centre), in millimetres; without it the
 /// label goes beside what it measures. A model edge (an edge of the model seen on the sketch's plane: D11 of
@@ -67,13 +71,20 @@ public sealed partial class Drawing
 
     public IReadOnlyList<Line> Lines { get; }
 
-    /// <summary>What a line can draw or refer to, each named by its id: a point, line, circle or arc, and a model edge (an
-    /// edge of the model, <see cref="ModelEdges"/>).</summary>
-    public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc", ModelEdges.Kind };
+    /// <summary>What a line can draw or refer to, each named by its id: a point, line, circle, arc, ellipse or spline, and a
+    /// model edge (an edge of the model, <see cref="ModelEdges"/>).</summary>
+    public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc", "ellipse", "spline", ModelEdges.Kind };
 
-    /// <summary>What the maker draws: a point, line, circle or arc, where it was drawn. A model edge is where the model
-    /// puts it, so it has no drawn position.</summary>
-    public static readonly IReadOnlySet<string> Drawn = new HashSet<string> { "point", "line", "circle", "arc" };
+    /// <summary>What the maker draws: a point, line, circle, arc, ellipse or spline, where it was drawn. A model edge is
+    /// where the model puts it, so it has no drawn position.</summary>
+    public static readonly IReadOnlySet<string> Drawn = new HashSet<string> { "point", "line", "circle", "arc", "ellipse", "spline" };
+
+    /// <summary>The curves the maker draws, which make the sketch's faces and paths unless they're construction.</summary>
+    public static readonly IReadOnlySet<string> Curves = new HashSet<string> { "line", "circle", "arc", "ellipse", "spline" };
+
+    /// <summary>The curves with two ends, which a path is made of: a line, an arc and a spline. A circle and an ellipse
+    /// close on themselves.</summary>
+    public static readonly IReadOnlySet<string> Open = new HashSet<string> { "line", "arc", "spline" };
 
     public static readonly IReadOnlySet<string> Relations = new HashSet<string>
     {
@@ -83,7 +94,7 @@ public sealed partial class Drawing
 
     public static readonly IReadOnlySet<string> Dimensions = new HashSet<string>
     {
-        "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "arc-angle",
+        "distance", "hdistance", "vdistance", "length", "radius", "diameter", "angle", "arc-angle", "major-radius", "minor-radius",
     };
 
     /// <summary>A 40 × 20 rectangle, fully constrained, its corner at the origin: what a new sketch held until a new sketch
@@ -190,7 +201,7 @@ public sealed partial class Drawing
                 ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Drawn)}, and {ModelEdges.Kind} (an edge of the model); constraints: {string.Join(", ", Relations)}; " +
                   $"dimensions: {string.Join(", ", Dimensions)}."
                 : value is not null && !Dimensions.Contains(kind) ? $"only a dimension takes a value, and {kind} isn't one."
-                : construction && kind is not ("point" or "line" or "circle" or "arc") ? "only a point, line, circle or arc can be construction."
+                : construction && !Drawn.Contains(kind) ? "only a point, line, circle, arc, ellipse or spline can be construction."
                 : Entities.Contains(kind) && words.Count == 0 ? $"a {kind} needs an id: {kind} ID …"
                 : null;
             if (problem is not null)
@@ -353,6 +364,8 @@ public sealed partial class Drawing
                 SketchLine e => $"line {id} {P(e.Start)} {P(e.End)}",
                 SketchCircle e => $"circle {id} {P(e.Center)} {N(e.Radius)}",
                 SketchArc e => $"arc {id} {P(e.Center)} {P(e.Start)} {P(e.End)}",
+                SketchEllipse e => $"ellipse {id} {P(e.Center)} {P(e.Major)} {N(e.MinorRadius)}",
+                SketchSpline e => $"spline {id} {string.Join(' ', e.ControlPoints.Select(P))}",
                 _ => null,
             };
             if (drawn is null)
@@ -408,12 +421,12 @@ public sealed partial class Drawing
     public IReadOnlyList<string> DimensionNames =>
         [.. Lines.Where(l => l.Value is { } v && Literal(v) is null).Select(l => l.Value!).Distinct(StringComparer.Ordinal)];
 
-    /// <summary>The lines, circles and arcs that aren't construction: what the sketch's faces are made of.</summary>
+    /// <summary>The lines, circles, arcs, ellipses and splines that aren't construction: what the sketch's faces are made of.</summary>
     public IReadOnlySet<string> Profile =>
-        Lines.Where(l => l.Kind is "line" or "circle" or "arc" && !l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        Lines.Where(l => Curves.Contains(l.Kind) && !l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// The lines and arcs that aren't construction and enclose nothing (docs/sketch-nodes.md, decision 2): left over once
+    /// The lines, arcs and splines that aren't construction and enclose nothing (docs/sketch-nodes.md, decision 2): left over once
     /// every curve with an end joined to nothing else is taken away, again and again, so what's left closes on itself.
     /// Ends are joined by a coincident constraint, by an on constraint (a line ending on a circle divides it), or by being
     /// drawn in the same place. Worked out from the drawing alone, so the C# export makes the same sketch. They stay in
@@ -421,10 +434,10 @@ public sealed partial class Drawing
     /// </summary>
     public IReadOnlySet<string> Loose =>
         LooseOf(
-            Lines.Where(l => l.Kind is "line" or "arc" && !l.Construction).Select(l =>
+            Lines.Where(l => Open.Contains(l.Kind) && !l.Construction).Select(l =>
             {
                 var points = l.Words.Where(w => w.StartsWith('(')).Select(Point).ToList();
-                return l.Kind == "line" ? (l.Words[0], points[0], points[1]) : (l.Words[0], points[1], points[2]);
+                return l.Kind == "arc" ? (l.Words[0], points[1], points[2]) : (l.Words[0], points[0], points[^1]);
             }),
             Lines.Where(l => l.Kind == "coincident" && l.Words.Count == 2).Select(l => (l.Words[0], l.Words[1])),
             Lines.Where(l => l.Kind == "on" && l.Words.Count >= 2).Select(l => l.Words[0]));
@@ -554,6 +567,11 @@ public sealed partial class Drawing
                 return $"Line {line.Number}: the radius {NumberValue.Format(r.Number)} has no unit";
             }
 
+            if (line.Kind == "ellipse" && line.Words.Count > 3 && Typed(line.Words[3]) is { Unit: null } minor)
+            {
+                return $"Line {line.Number}: the minor radius {NumberValue.Format(minor.Number)} has no unit";
+            }
+
             if (line.Value is { } v && !TakesAngle(line.Kind) && Typed(v) is { Unit: null } d)
             {
                 return $"Line {line.Number}: the value {NumberValue.Format(d.Number)} has no unit";
@@ -568,14 +586,23 @@ public sealed partial class Drawing
 
     private static bool TakesAngle(string kind) => kind is "angle" or "arc-angle";
 
+    /// <summary>The fewest control points a spline takes: three (a quadratic); four and more make a cubic.</summary>
+    public const int FewestSplinePoints = 3;
+
+    /// <summary>A spline's degree by how many control points it has: a cubic, as the rivals' are, but a quadratic with
+    /// three, the fewest a curve that isn't a line can have (Kerf needs one more than its degree). Not stored: the count
+    /// says it.</summary>
+    public static int SplineDegree(int points) => Math.Min(3, points - 1);
+
     private static int Arity(string kind) => kind switch
     {
         ModelEdges.Kind => 1,
         "point" => 2,
         "line" or "circle" => 3,
-        "arc" => 4,
+        "arc" or "ellipse" => 4,
+        "spline" => -2, // its id and three or more points, checked below
         "distance" or "hdistance" or "vdistance" or "angle" => 2,
-        "length" or "radius" or "diameter" or "arc-angle" => 1,
+        "length" or "radius" or "diameter" or "arc-angle" or "major-radius" or "minor-radius" => 1,
         _ => -1, // a constraint, checked as it's added
     };
 
@@ -586,6 +613,11 @@ public sealed partial class Drawing
     {
         var w = line.Words;
         var arity = Arity(line.Kind);
+        if (arity == -2 && w.Count < FewestSplinePoints + 1)
+        {
+            return (null, $"a spline takes its id and {FewestSplinePoints} or more control points, as in: {Example(line.Kind)}.");
+        }
+
         if (arity >= 0 && w.Count != arity)
         {
             return (null, $"{line.Kind} takes {arity - (Entities.Contains(line.Kind) ? 1 : 0)} {(Entities.Contains(line.Kind) ? "values after its id" : "references")}, " +
@@ -604,17 +636,23 @@ public sealed partial class Drawing
         }
 
         double? radius = null;
-        if (line.Kind == "circle")
+        if (line.Kind is "circle" or "ellipse")
         {
-            if (Literal(w[2]) is not { Dimension: Dimension.Length or Dimension.None, Number: > 0 } r)
+            var word = w[line.Kind == "circle" ? 2 : 3];
+            if (Literal(word) is not { Dimension: Dimension.Length or Dimension.None, Number: > 0 } r)
             {
-                return (null, $"\"{w[2]}\" isn't a radius: write it in millimetres, more than 0.");
+                return (null, $"\"{word}\" isn't {(line.Kind == "circle" ? "a radius" : "a minor radius")}: write it in millimetres, more than 0.");
             }
 
             radius = r.Number;
         }
 
-        var needed = line.Kind switch { "point" => 1, "line" => 2, "circle" => 1, "arc" => 3, ModelEdges.Kind => 0, _ => points.Count };
+        if (line.Kind == "spline" && w.Skip(1).FirstOrDefault(x => !x.StartsWith('(')) is { } stray)
+        {
+            return (null, $"\"{stray}\" isn't a point: a spline takes its control points, each written (x, y), in millimetres.");
+        }
+
+        var needed = line.Kind switch { "point" => 1, "line" => 2, "circle" => 1, "arc" => 3, "ellipse" => 2, ModelEdges.Kind => 0, _ => points.Count };
         return points.Count != needed ? (null, $"{line.Kind} needs {needed} point{(needed == 1 ? "" : "s")}, as in: {Example(line.Kind)}.") : (new Parsed(points, radius), null);
     }
 
@@ -626,6 +664,9 @@ public sealed partial class Drawing
         "line" => "line bottom (0, 0) (40, 0)",
         "circle" => "circle hole (20, 10) 4",
         "arc" => "arc end (40, 10) (40, 0) (40, 20)",
+        "ellipse" => "ellipse oval (20, 10) (35, 10) 8",
+        "spline" => "spline wave (0, 0) (10, 10) (20, -10) (30, 0)",
+        "major-radius" or "minor-radius" => $"{kind} oval = 15 mm",
         ModelEdges.Kind => "model-edge edge1",
         "distance" or "hdistance" or "vdistance" => $"{kind} a.end b.start = 10 mm",
         "angle" => "angle bottom side = 30°",
@@ -717,6 +758,9 @@ public sealed partial class Drawing
                     "point" => $".Point({Q(w[0])}, {P(w[1])})",
                     "line" => $".Line({Q(w[0])}, {P(w[1])}, {P(w[2])})",
                     "circle" => $".Circle({Q(w[0])}, {P(w[1])}, {N(Literal(w[2])!.Number)})",
+                    "ellipse" => $".Ellipse({Q(w[0])}, {P(w[1])}, {P(w[2])}, {N(Literal(w[3])!.Number)})",
+                    // Its degree by its count of control points, as the solve's (SketchInput) is.
+                    "spline" => $".Spline({Q(w[0])}, new[] {{ {string.Join(", ", w.Skip(1).Select(P))} }}, {SplineDegree(w.Count - 1)})",
                     _ => $".Arc({Q(w[0])}, {P(w[1])}, {P(w[2])}, {P(w[3])})",
                 };
             }
@@ -728,6 +772,9 @@ public sealed partial class Drawing
                 {
                     "hdistance" => "HorizontalDistance",
                     "vdistance" => "VerticalDistance",
+                    "arc-angle" => "Sweep",
+                    "major-radius" => "MajorRadius",
+                    "minor-radius" => "MinorRadius",
                     _ => char.ToUpperInvariant(line.Kind[0]) + line.Kind[1..],
                 };
                 var within = line.Kind == "on" && w.Count == 3 ? ", withinEnds: true" : "";

@@ -97,6 +97,7 @@ public static partial class SketchCommands
         var entities = new List<string>(axisLines);
         var held = new List<string>(axisHeld ?? []);
         var arcs = new List<(string Original, string Copy)>();
+        var ellipses = new List<(string Original, string Copy)>();
         var made = new List<string>();
         foreach (var id in copies)
         {
@@ -138,6 +139,33 @@ public static partial class SketchCommands
                     made.Add(copy);
                     break;
                 }
+
+                case SketchEllipse e:
+                {
+                    // Its centre and its major axis's end mirrored; its minor radius drawn as the original's, but free, as Kerf
+                    // has no Equal for ellipses (said below).
+                    var copy = Id("ellipse");
+                    entities.Add($"ellipse {copy} {P(Reflect(e.Center))} {P(Reflect(e.Major))} {N(e.MinorRadius)}{construction}");
+                    held.AddRange([$"symmetric {id}.center {copy}.center about {axis}", $"symmetric {id}.major {copy}.major about {axis}"]);
+                    ellipses.Add((id, copy));
+                    made.Add(copy);
+                    break;
+                }
+
+                case SketchSpline spline:
+                {
+                    // Each control point mirrored, in the same order: the copy runs the same way along its points.
+                    var copy = Id("spline");
+                    entities.Add($"spline {copy} {string.Join(' ', spline.ControlPoints.Select(q => P(Reflect(q))))}{construction}");
+                    for (var i = 0; i < spline.ControlPoints.Length; i++)
+                    {
+                        var name = Core.Sketching.SketchGeometry.ControlPoint(i, spline.ControlPoints.Length);
+                        held.Add($"symmetric {id}.{name} {copy}.{name} about {axis}");
+                    }
+
+                    made.Add(copy);
+                    break;
+                }
             }
         }
 
@@ -159,6 +187,12 @@ public static partial class SketchCommands
             {
                 said += $" {(arcs.Count == 1 ? $"The copy of {arcs[0].Original} is" : "The arcs' copies are")} held by the centre and one end only, and free to change " +
                         "how far round they go: Kerf can't hold the whole of an arc's mirror copy here without holding part of it twice. Hold that with a constraint if it matters.";
+            }
+
+            if (ellipses.Count > 0)
+            {
+                said += $" {(ellipses.Count == 1 ? $"The copy of {ellipses[0].Original}'s" : "The ellipses' copies'")} minor radius is drawn as the original's but " +
+                        "free to change: Kerf has no Equal for ellipses. Give both the same Minor radius dimension if it matters.";
             }
 
             var done = Commit(s, m, "Mirror", new Rewrite { Entities = entities, Constraints = lines }, said, [], after);

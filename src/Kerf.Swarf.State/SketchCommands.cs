@@ -313,12 +313,7 @@ public static partial class SketchCommands
             return new SketchClick(nearest.At, nearest.Reference);
         }
 
-        var middle = view.Solution.Entities.Where(e => Other(e.Id)).Select(e => e switch
-            {
-                SketchLine l => (e.Id, At: (Point2D?)new Point2D((l.Start.X + l.End.X) / 2, (l.Start.Y + l.End.Y) / 2)),
-                SketchArc a => (e.Id, At: Along(a, 0.5)),
-                _ => (e.Id, At: null),
-            })
+        var middle = view.Solution.Entities.Where(e => Other(e.Id)).Select(e => (e.Id, At: Core.Sketching.SketchGeometry.Middle(e)))
             .Where(x => x.At is { } p && Distance(p, at) <= tolerance).OrderBy(x => Distance(x.At!.Value, at)).FirstOrDefault();
         if (middle.At is { } mid)
         {
@@ -330,13 +325,18 @@ public static partial class SketchCommands
             return new SketchClick(new Point2D(0, 0), "origin") { Relation = "origin" };
         }
 
-        // Along a line, a circle or an arc: on it, at the nearest point of it, and never a construction helper's... it's
-        // as good a thing to lie on as any, so construction counts too.
-        var on = view.Solution.Entities.Where(e => Other(e.Id) && e is SketchLine or SketchCircle or SketchArc)
-                     .Select(e => (e.Id, At: Nearest(e, at))).Where(x => x.At is { } p && Distance(p, at) <= tolerance)
+        // Along a line, a circle, an arc, an ellipse or a spline: on it, at the nearest point of it, and never a construction
+        // helper's... it's as good a thing to lie on as any, so construction counts too. A box round each first, so a sketch
+        // of many curves isn't searched point by point for one far from the pointer.
+        var on = view.Solution.Entities.Where(e => Other(e.Id) && e is not SketchPoint && InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
+                     .Select(e => (e.Id, At: Core.Sketching.SketchGeometry.Nearest(e, at))).Where(x => x.At is { } p && Distance(p, at) <= tolerance)
                      .OrderBy(x => Distance(x.At!.Value, at)).FirstOrDefault();
         return on.At is { } point ? new SketchClick(point, on.Id) { Relation = "on" } : new SketchClick(at, null);
     }
+
+    // Whether a point is within the tolerance of a box.
+    private static bool InBox((Point2D Min, Point2D Max) box, Point2D p, double tolerance) =>
+        p.X >= box.Min.X - tolerance && p.X <= box.Max.X + tolerance && p.Y >= box.Min.Y - tolerance && p.Y <= box.Max.Y + tolerance;
 
     /// <summary>The point a click lands on for a tangent arc's start: only an existing point (the end it carries on from).</summary>
     private static SketchClick SnapPoint(SketchView? view, Point2D at, double tolerance)
@@ -346,65 +346,10 @@ public static partial class SketchCommands
         return nearest.Reference is null ? new SketchClick(at, null) : new SketchClick(nearest.At, nearest.Reference);
     }
 
-    // The point of a line (between its ends), a circle or an arc (between its ends) nearest a point; null if none is.
-    private static Point2D? Nearest(Kerf.Sketching.SketchEntity e, Point2D p)
-    {
-        switch (e)
-        {
-            case SketchLine l:
-            {
-                var (dx, dy) = (l.End.X - l.Start.X, l.End.Y - l.Start.Y);
-                var length = dx * dx + dy * dy;
-                if (length == 0)
-                {
-                    return null;
-                }
-
-                var t = ((p.X - l.Start.X) * dx + (p.Y - l.Start.Y) * dy) / length;
-                return t is > 0 and < 1 ? new Point2D(l.Start.X + t * dx, l.Start.Y + t * dy) : null;
-            }
-
-            case SketchCircle c when Distance(p, c.Center) > 0:
-                return new Point2D(c.Center.X + (p.X - c.Center.X) * c.Radius / Distance(p, c.Center), c.Center.Y + (p.Y - c.Center.Y) * c.Radius / Distance(p, c.Center));
-            case SketchArc a when Distance(p, a.Center) > 0 && OnArc(a, p):
-                return new Point2D(a.Center.X + (p.X - a.Center.X) * a.Radius / Distance(p, a.Center), a.Center.Y + (p.Y - a.Center.Y) * a.Radius / Distance(p, a.Center));
-            default:
-                return null;
-        }
-    }
-
-    private static Point2D Along(SketchArc a, double t)
-    {
-        var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-        var angle = start + a.SweepAngle * Math.PI / 180 * t;
-        return new Point2D(a.Center.X + a.Radius * Math.Cos(angle), a.Center.Y + a.Radius * Math.Sin(angle));
-    }
-
-    /// <summary>Every point of the solved sketch that can be joined, by its reference.</summary>
-    public static IEnumerable<(string Reference, Point2D At)> Points(SketchView view)
-    {
-        foreach (var e in view.Solution.Entities)
-        {
-            switch (e)
-            {
-                case SketchLine l:
-                    yield return ($"{l.Id}.start", l.Start);
-                    yield return ($"{l.Id}.end", l.End);
-                    break;
-                case SketchArc a:
-                    yield return ($"{a.Id}.start", a.Start);
-                    yield return ($"{a.Id}.end", a.End);
-                    yield return ($"{a.Id}.center", a.Center);
-                    break;
-                case SketchCircle c:
-                    yield return ($"{c.Id}.center", c.Center);
-                    break;
-                case SketchPoint p:
-                    yield return (p.Id, p.Position);
-                    break;
-            }
-        }
-    }
+    /// <summary>Every point of the solved sketch that can be joined, by its reference: each entity's, as Kerf names them
+    /// (<see cref="Core.Sketching.SketchGeometry.Points"/>): a spline's control points and an ellipse's centre and major axis's end among
+    /// them.</summary>
+    public static IEnumerable<(string Reference, Point2D At)> Points(SketchView view) => view.Solution.Entities.SelectMany(Core.Sketching.SketchGeometry.Points);
 
     /// <summary>The point nearest a point, within the tolerance (bottom.end, hole.center, point1), or null.</summary>
     public static string? PointAt(SketchView view, Point2D at, double tolerance) =>
@@ -413,36 +358,19 @@ public static partial class SketchCommands
 
     /// <summary>The entity under a point, within the tolerance: the nearest line, circle, arc or point.</summary>
     public static string? EntityAt(SketchView view, Point2D at, double tolerance) =>
-        view.Solution.Entities.Select(e => (e.Id, Distance: e switch
-            {
-                SketchLine l => ToSegment(at, l.Start, l.End),
-                SketchCircle c => Math.Abs(Distance(at, c.Center) - c.Radius),
-                SketchArc a => OnArc(a, at) ? Math.Abs(Distance(at, a.Center) - a.Radius) : Math.Min(Distance(at, a.Start), Distance(at, a.End)),
-                SketchPoint p => Distance(at, p.Position),
-                _ => double.MaxValue,
-            }))
+        view.Solution.Entities.Where(e => InBox(Core.Sketching.SketchGeometry.Box(e), at, tolerance))
+            .Select(e => (e.Id, Distance: Core.Sketching.SketchGeometry.DistanceTo(e, at)))
             .Where(x => x.Distance <= tolerance).OrderBy(x => x.Distance).Select(x => x.Id).FirstOrDefault();
 
     private static double Distance(Point2D a, Point2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
+    // How far a point is from a segment, its ends included.
     private static double ToSegment(Point2D p, Point2D a, Point2D b)
     {
         var (dx, dy) = (b.X - a.X, b.Y - a.Y);
         var length = dx * dx + dy * dy;
         var t = length == 0 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / length, 0, 1);
         return Distance(p, new Point2D(a.X + t * dx, a.Y + t * dy));
-    }
-
-    private static bool OnArc(SketchArc a, Point2D p)
-    {
-        var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-        var angle = Math.Atan2(p.Y - a.Center.Y, p.X - a.Center.X) - start;
-        while (angle < 0)
-        {
-            angle += 2 * Math.PI;
-        }
-
-        return angle * 180 / Math.PI <= a.SweepAngle;
     }
 
     // ----- Clicks
@@ -522,6 +450,31 @@ public static partial class SketchCommands
     // never "the same point twice", however small it is on screen: it was typed, so it's meant.
     private static AppState Place(AppState s, SketchMode m, SketchView? view, SketchClick click, double tolerance, bool snapping, bool typed = false)
     {
+        if (m.Tool == SketchTool.Spline)
+        {
+            return SplineClick(s, m, click, tolerance, snapping);
+        }
+
+        if (!typed && m.Tool == SketchTool.Ellipse && m.Clicks.Count is var had and > 0 &&
+            (had == 1 ? Distance(m.Clicks[0].At, click.At) <= tolerance : EllipseOf(m.Clicks[0].At, m.Clicks[1].At, click.At) is null))
+        {
+            return s; // the axis's end on the centre, or the other reach on the first axis's line: no ellipse, so the click waits
+        }
+
+        if (!typed && m is { Tool: SketchTool.Ellipse, Clicks.Count: 2 } && m.Held.Any(h => h.Kind == "major-radius@0") &&
+            EllipseOf(m.Clicks[0].At, m.Clicks[1].At, click.At) is { } swapped && swapped.Major != m.Clicks[1].At)
+        {
+            // Its major radius was typed, so the other axis can't reach further: said, and the click waits.
+            return s with
+            {
+                Sketching = m with
+                {
+                    Said = new SketchSaid($"The minor radius can't be more than the major radius typed, {s.Graph.Settings.ShowLength(Distance(m.Clicks[0].At, m.Clicks[1].At))}: " +
+                                          "click nearer the centre, or type the minor radius.", Problem: true),
+                },
+            };
+        }
+
         var clicks = m.Clicks.Append(click).ToList();
         var needed = Needed(m.Tool);
         if (!typed && m.Tool is SketchTool.Line or SketchTool.TangentArc && clicks.Count == 2 && Distance(clicks[0].At, clicks[1].At) <= tolerance)
@@ -658,6 +611,60 @@ public static partial class SketchCommands
                 if (c[2] is { Relation: null, Reference: { } through })
                 {
                     Infer($"on {through} {id}"); // through a point already there: held through it
+                }
+
+                return (lines, inferred, []);
+            }
+
+            case SketchTool.Ellipse:
+            {
+                // Its centre and its major axis's end joined where they snapped; its axes construction lines whose ends are
+                // its quadrant points. The click checked there's an ellipse.
+                var (centre, major, minor) = EllipseOf(c[0].At, c[1].At, c[2].At)!.Value;
+                var id = Id("ellipse");
+                lines.AddRange(EllipseLines(id, centre, major, minor, construction, naming.Named));
+                Join(c[0], $"{id}.center");
+                if (major == c[1].At)
+                {
+                    Join(c[1], $"{id}.major");
+                }
+
+                return (lines, inferred, []);
+            }
+
+            case SketchTool.Spline:
+            {
+                // Its control points where they were clicked, each joined where it snapped. Closed (its last click on its
+                // first), it runs from the middle of the leg back to the first point round to there again, held there by a
+                // construction line along that leg, so it closes smoothly rather than with a corner (Kerf's splines are
+                // open: a start joined to its end alone would close with one).
+                var closed = c[^1].Relation == ClosingClick;
+                var clicked = closed ? c.Take(c.Count - 1).ToList() : c;
+                var id = Id("spline");
+                if (!closed)
+                {
+                    lines.Add($"spline {id} {string.Join(' ', clicked.Select(k => P(k.At)))}{construction}");
+                    for (var i = 0; i < clicked.Count; i++)
+                    {
+                        Join(clicked[i], $"{id}.{Core.Sketching.SketchGeometry.ControlPoint(i, clicked.Count)}");
+                    }
+
+                    return (lines, inferred, []);
+                }
+
+                var (first, last) = (clicked[0].At, clicked[^1].At);
+                var middle = new Point2D((first.X + last.X) / 2, (first.Y + last.Y) / 2);
+                var count = clicked.Count + 2;
+                var leg = naming.Named($"{id}_closing");
+                lines.Add($"spline {id} {P(middle)} {string.Join(' ', clicked.Select(k => P(k.At)))} {P(middle)}{construction}");
+                lines.Add($"line {leg} {P(last)} {P(first)} construction");
+                lines.Add($"coincident {leg}.start {id}.{Core.Sketching.SketchGeometry.ControlPoint(count - 2, count)}");
+                lines.Add($"coincident {leg}.end {id}.p1");
+                lines.Add($"midpoint {id}.start {leg}");
+                lines.Add($"coincident {id}.end {id}.start");
+                for (var i = 0; i < clicked.Count; i++)
+                {
+                    Join(clicked[i], $"{id}.{Core.Sketching.SketchGeometry.ControlPoint(i + 1, count)}");
                 }
 
                 return (lines, inferred, []);

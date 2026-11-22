@@ -23,6 +23,9 @@ public static partial class SketchCommands
         (SketchTool.Circle, 1) => "Diameter",
         (SketchTool.Arc, 1) => "Radius",
         (SketchTool.ThreePointArc, 2) => "Radius",
+        // An ellipse's radii, as its dimensions name them: the major once it has its centre, then the minor.
+        (SketchTool.Ellipse, 1) => "Major radius",
+        (SketchTool.Ellipse, 2) => "Minor radius",
         // A polygon's number of sides, typed before its centre is placed; then its size, the diameter of its circle.
         (SketchTool.Polygon, 0) => "Sides",
         (SketchTool.Polygon, 1) => "Diameter",
@@ -188,6 +191,24 @@ public static partial class SketchCommands
             return (through, [("radius@0", read[0].Argument)], null);
         }
 
+        if (m is { Tool: SketchTool.Ellipse, Clicks.Count: 2 })
+        {
+            // How far its other axis reaches, square to the first, on the pointer's side; never further than the first, which
+            // is its major axis (one that reaches further would be the major, its name untrue).
+            var (centre, major) = (m.Clicks[0].At, m.Clicks[1].At);
+            var a = Distance(centre, major);
+            var b = read[0].Millimetres;
+            if (b > a)
+            {
+                return (null, [], $"Minor radius must be no more than the major radius, {s.Graph.Settings.ShowLength(a)}: {texts[0]} is more. " +
+                                  "Draw the longer axis first, or type a smaller one.");
+            }
+
+            var (ux, uy) = ((major.X - centre.X) / a, (major.Y - centre.Y) / a);
+            var side = (pointer.X - centre.X) * -uy + (pointer.Y - centre.Y) * ux < 0 ? -1 : 1;
+            return (new Point2D(centre.X - uy * b * side, centre.Y + ux * b * side), [("minor-radius@0", read[0].Argument)], null);
+        }
+
         var from = m.Clicks[0].At;
         var (dx, dy) = (pointer.X - from.X, pointer.Y - from.Y);
         var length = Math.Sqrt(dx * dx + dy * dy);
@@ -206,6 +227,9 @@ public static partial class SketchCommands
                 return (Along(read[0].Millimetres / 2), [("diameter@0", read[0].Argument)], null);
             case SketchTool.Arc:
                 return (Along(read[0].Millimetres), [("radius@0", read[0].Argument)], null);
+            case SketchTool.Ellipse:
+                // The end of its major axis, that far from its centre, towards the pointer; held by its major radius.
+                return (Along(read[0].Millimetres), [("major-radius@0", read[0].Argument)], null);
             case SketchTool.Polygon:
                 // Its circle's diameter: a corner (or, round the circle, a side's middle) that far from the centre, towards
                 // the pointer. Round it, the circle the sides touch is the second drawn.
@@ -291,15 +315,8 @@ public static partial class SketchCommands
     // How far across what's drawn reaches, the larger of its width and its height, in millimetres: none for nothing drawn.
     private static double Extent(SketchView? view)
     {
-        var points = view is null ? [] : Points(view).Select(p => p.At).ToList();
-        if (view is not null)
-        {
-            foreach (var c in view.Solution.Entities.OfType<Kerf.Sketching.SketchCircle>())
-            {
-                points.Add(new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius));
-                points.Add(new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius));
-            }
-        }
+        // The box round each entity, a circle's and an ellipse's round its curve.
+        var points = view is null ? [] : view.Solution.Entities.Select(SketchGeometry.Box).SelectMany(b => new[] { b.Min, b.Max }).ToList();
 
         return points.Count < 2 ? 0 : Math.Max(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y));
     }

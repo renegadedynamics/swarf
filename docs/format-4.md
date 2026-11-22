@@ -1819,6 +1819,25 @@ nothing more of the format than this.
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
 `Commands.SolidBehind`, the export, the sketches page and tutorials 2 and 3. **Conventions:** C20.
 
+*As built (ellipses and splines, 22 November 2026, draft 17, taken as draft 20 when merged after drafts 18 and 19; C20's "as built (ellipses and splines)"):* the second bullet's
+"further `geometry.…` operations" are made, adding to the format and changing nothing stored before:
+
+- **`geometry.ellipse`**: `center` and `major` points (`{"point": [x, y]}`, as every drawn point), `minor` a length
+  (`{"number": 4, "unit": "mm"}`), `construction` as any geometry's. **`geometry.spline`**: `points`, its control points
+  where they were drawn, written `{"points": [[x, y], [x, y], …]}`, three or more, in order; the one list a file holds
+  as a literal, and only there (`GraphCheck` refuses a list written in anywhere else, or one that isn't of points on the
+  sketch's plane; a spline of fewer than three points reads, and is its node's error, as a file can hold one). Its degree
+  isn't stored: it is its count's (a cubic, a quadratic with three).
+- **`dimension.major-radius`** and **`dimension.minor-radius`**, `ellipse` their one reference, with `value` and `label` as
+  every dimension's.
+- The snapshot (above) stores both as it stores a circle and an arc, each geometry's positions where the solve put them,
+  through the one writer; the solve's cache key is the sketch node whole, so a control point moved is another key (tested
+  against the evaluator that caches nothing). The C# export writes Kerf's own `Ellipse`, `Spline` (its degree written),
+  `MajorRadius` and `MinorRadius` calls (and, mended on the way, `arc-angle` as Kerf's `Sweep`, which it had written as
+  `Arc-angle`).
+- A model edge still can't be an ellipse (`swarf.model-edge-ellipse`, its words now saying a model edge, not a sketch,
+  can't be one yet): its stored place would need a form of its own (centre, major, minor) and following a path of its own.
+
 ## D12. One operation per idea
 
 **Today.** An operation has one fixed output kind (`Operation.cs:165`), so what works on solids and on sketches exists

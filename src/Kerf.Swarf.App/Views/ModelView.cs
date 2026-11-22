@@ -1552,6 +1552,8 @@ public sealed partial class ModelView : UserControl
             SketchMark.Warning => Tokens.ViewerColour(Tokens.Warning, ActualThemeVariant),
             SketchMark.Dimension => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.2f),
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
+            // Lighter than the curve it steers, as a guide; its fine dashes and its words in the legend tell it apart too.
+            SketchMark.ControlPolygon => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.4f),
             _ => c.CubeText,
         };
         _sketchLines = [.. Styled(view.Lines, Colour)];

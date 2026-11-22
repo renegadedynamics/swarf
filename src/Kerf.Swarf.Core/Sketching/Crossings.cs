@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// decision 2), so four lines crossing like a # make no face at all. Either may be what the maker meant, and either may not,
 /// so each is said, never shown quietly as right.
 /// <para>
-/// Only the sketch's profile counts: its lines, circles and arcs that aren't construction (a construction line crossing
+/// Only the sketch's profile counts: its lines, circles, arcs, ellipses and splines that aren't construction (a construction line crossing
 /// the outline is how a centreline is drawn). Curves that only touch don't count: a tangency, or an end lying on another
 /// curve (a T), leaves the faces as drawn. Worked out from the solve's positions, pair by pair with a box round each curve
 /// to pass over those that can't meet, so a sketch of a few hundred curves is checked in a millisecond or two.
@@ -36,14 +36,24 @@ public static class Crossings
     public sealed record Crossing(string A, string B, Point2D At);
 
     // A line from P to Q, or an arc about C of radius R from angle S counter-clockwise through Sweep (a circle: 2π), with
-    // the box round it.
+    // the box round it; or any other curve (an ellipse, a spline: General), from P to Q where it has ends, found where it
+    // meets and lies by its entity (SketchGeometry).
     private sealed record Curve(string Id, bool IsLine, Point2D P, Point2D Q, Point2D C, double R, double S, double Sweep,
         double MinX, double MinY, double MaxX, double MaxY)
     {
-        public bool Closed => !IsLine && Sweep >= 2 * Math.PI;
+        /// <summary>The entity it is, for what SketchGeometry finds of any curve.</summary>
+        public SketchEntity Source { get; init; } = null!;
+
+        /// <summary>Whether it is neither a line nor round (an ellipse, a spline): found where it meets and lies by its
+        /// entity alone.</summary>
+        public bool General { get; init; }
+
+        public bool Closed => General ? SketchGeometry.Ends(Source) is null : !IsLine && Sweep >= 2 * Math.PI;
     }
 
-    private static Curve? Of(string id, SketchEntity entity) => entity switch
+    private static Curve? Of(string id, SketchEntity entity) => Made(id, entity) is { } made ? made with { Source = entity } : null;
+
+    private static Curve? Made(string id, SketchEntity entity) => entity switch
     {
         SketchLine l => new Curve(id, true, l.Start, l.End, default, 0, 0, 0,
             Math.Min(l.Start.X, l.End.X), Math.Min(l.Start.Y, l.End.Y), Math.Max(l.Start.X, l.End.X), Math.Max(l.Start.Y, l.End.Y)),
@@ -53,14 +63,30 @@ public static class Crossings
         SketchArc a => new Curve(id, false, a.Start, a.End, a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X),
             Math.Clamp(a.SweepAngle * Math.PI / 180, 0, 2 * Math.PI),
             a.Center.X - a.Radius, a.Center.Y - a.Radius, a.Center.X + a.Radius, a.Center.Y + a.Radius),
+        // An ellipse or a spline: its ends where it has them (a closed one's are never used), its box round its curve.
+        SketchEllipse or SketchEllipseArc or SketchSpline => General(id, entity),
         _ => null,
     };
+
+    private static Curve General(string id, SketchEntity entity)
+    {
+        var (min, max) = SketchGeometry.Box(entity);
+        var ends = SketchGeometry.Ends(entity);
+        return new Curve(id, false, ends?.Start ?? min, ends?.End ?? min, default, 0, 0, 0, min.X, min.Y, max.X, max.Y) { General = true };
+    }
 
     /// <summary>Every place two of the profile's curves cross where neither ends, in the order the curves are given.</summary>
     public static IReadOnlyList<Crossing> Of(IEnumerable<string> profile, SketchSolution solution)
     {
         var curves = profile.Select(id => Of(id, solution.Entity(id))).OfType<Curve>().ToList();
         var found = new List<Crossing>();
+        // A spline that crosses itself (a figure of eight, one winding twice) is a crossing too: its faces are the areas
+        // between the crossings, as two curves' are, not the curve drawn.
+        foreach (var c in curves.Where(c => c.General))
+        {
+            found.AddRange(SketchGeometry.SelfCrossing(c.Source).Select(p => new Crossing(c.Id, c.Id, p)));
+        }
+
         for (var i = 0; i < curves.Count; i++)
         {
             for (var j = i + 1; j < curves.Count; j++)
@@ -82,6 +108,17 @@ public static class Crossings
     // lines on one line or arcs on one circle (overlapping, which Kerf takes as one curve).
     private static IEnumerable<Point2D> Meeting(Curve a, Curve b)
     {
+        if (a.General || b.General)
+        {
+            // An ellipse or a spline with anything: where their curves cross (SketchGeometry finds only crossings, never touches).
+            foreach (var p in SketchGeometry.Crossing(a.Source, b.Source))
+            {
+                yield return p;
+            }
+
+            yield break;
+        }
+
         if (a.IsLine && b.IsLine)
         {
             var (d, e) = ((a.Q.X - a.P.X, a.Q.Y - a.P.Y), (b.Q.X - b.P.X, b.Q.Y - b.P.Y));
@@ -143,6 +180,12 @@ public static class Crossings
         if (!c.Closed && (Distance(p, c.P) <= AtEnd || Distance(p, c.Q) <= AtEnd))
         {
             return false;
+        }
+
+        if (c.General)
+        {
+            // Away from its ends (above), and on it: SketchGeometry's crossings are within its ends already.
+            return SketchGeometry.DistanceTo(c.Source, p) <= AtEnd;
         }
 
         if (c.IsLine)
@@ -255,6 +298,11 @@ public static class Crossings
     // Whether a point lies on a curve's line or circle, to within what a solve leaves between joined points.
     private static bool On(Curve c, Point2D p)
     {
+        if (c.General)
+        {
+            return SketchGeometry.DistanceTo(c.Source, p) <= AtEnd;
+        }
+
         if (!c.IsLine)
         {
             return Math.Abs(Distance(p, c.C) - c.R) <= AtEnd;
@@ -268,7 +316,7 @@ public static class Crossings
     private const int Shown = 4;
 
     private static string Listed(IReadOnlyList<Crossing> crossings) =>
-        string.Join("; ", crossings.Take(Shown).Select(c => $"{c.A} crosses {c.B} at {At(c.At)}")) +
+        string.Join("; ", crossings.Take(Shown).Select(c => c.A == c.B ? $"{c.A} crosses itself at {At(c.At)}" : $"{c.A} crosses {c.B} at {At(c.At)}")) +
         (crossings.Count > Shown ? $"; and {crossings.Count - Shown} more" : "");
 
     private static IReadOnlyList<Place> Places(IEnumerable<string> ids) => [.. ids.Distinct(StringComparer.Ordinal).Select(Explain.Sketch)];
