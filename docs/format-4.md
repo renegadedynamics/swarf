@@ -1971,7 +1971,8 @@ along each axis (Kerf turns the geometry into splines). *Revised after the revie
 the profile's prism split by the chosen face, exactly, reaching any face in line, the first into the material and one in
 the middle alike; Through is judged by the material in line, not a box; a closing taper, or faces leaning out into
 each other, goes only as far as the outline keeps its shape (Kerf's draft is right only so far), checked again by the
-built solid's volume, every figure advised searched in the plane and confirmed by at most one build each, and a taper
+built solid's volume (a guard that knows its own error, and warns `swarf.taper-unchecked` rather than refuse where it
+can't settle it), every figure advised searched in the plane and confirmed by at most one build each, and a taper
 Kerf can't build (a font's curved letters) said as that;
 and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
