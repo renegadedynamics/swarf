@@ -266,6 +266,23 @@ public sealed class SuppressTests
     }
 
     [Fact]
+    public async Task A_call_of_a_function_whose_every_step_is_off_is_off_with_it_never_an_empty_block()
+    {
+        var spare = Off(Node("part.sphere", ("diameter", Mm(8))).Named("spare"));
+        var function = new Function("fn.spare", "Spare", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+            Schematiq.Collections.SchematiqList.Create(spare));
+        var plate = Box(30, 20, 10).Named("plate");
+        var call = Graphs.Node.Create("fn.spare", 1, ("shape", Ref(plate)));
+        var graph = Graph.Of(plate, call) with { Functions = Schematiq.Collections.SchematiqList.Create(function) };
+        var results = await Run(graph);
+        // Off with the step, handing on its first input, its base: as the rule says before anything runs.
+        Assert.Equal(new OffValue(spare.Id, results[plate.Id]), results[call.Id]);
+        Assert.Equal(new Off(spare.Id, true), HandingOn.Offs(graph, Registry.Default)[call.Id]);
+        var preview = await new Evaluator().Preview(graph, function, Token);
+        Assert.IsType<OffValue>(preview[spare.Id]);
+    }
+
+    [Fact]
     public async Task The_exported_code_leaves_an_off_step_out_says_so_and_builds_what_is_shown()
     {
         var plate = Box(30, 20, 10).Named("plate");

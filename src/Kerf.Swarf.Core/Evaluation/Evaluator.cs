@@ -259,6 +259,13 @@ public sealed class Evaluator
                 }
             }
 
+            // Every node off with nothing, and nothing to work on: off with the first's root, as what it holds is (D2,
+            // "Suppress"), never an empty block's error.
+            if (scope.Seed is null && scope.Nodes.Count > 0 && await scope.Tasks[0].ConfigureAwait(false) is OffValue first)
+            {
+                return new OffValue(first.Root, null);
+            }
+
             return scope.Seed is { } seed
                 ? await seed.ConfigureAwait(false)
                 : new ErrorValue("swarf.empty-block", "An empty block gives what its node works on, its From, and it has none.")
@@ -1618,8 +1625,30 @@ public sealed class Evaluator
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
-            var remembered = Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path));
+            var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
             return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
+        }
+
+        /// <summary>
+        /// A selection whose shape may come through a suppressed step (D2, "Suppress"), with what it says of remembering
+        /// told so: what it selects now is of the model without that step, so remembering it now would remember that, and
+        /// switching the step back on would then warn, or pick something else. Said where a maker would accept it.
+        /// </summary>
+        private Value Off(Value selection, NodeId node)
+        {
+            if (HandingOn.SuppressedAbove(graph, node) is not { } root ||
+                !selection.Warnings.Any(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered))
+            {
+                return selection;
+            }
+
+            var name = graph.Find(root)?.Node is { } r ? r.Name ?? $"a {HandingOn.OperationOf(graph, evaluator._registry, r.Operation)?.DisplayName ?? "node"} with no name" : "a step";
+            return selection with
+            {
+                Warnings = [.. selection.Warnings.Select(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered
+                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it selects of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
+                    : w)],
+            };
         }
 
         /// <summary>

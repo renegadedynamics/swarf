@@ -383,6 +383,13 @@ public static class CSharpExport
                 throw new ExportException($"The function \"{function.Name}\" has no nodes.");
             }
 
+            // Every step of it off with nothing to hand on (D2, "Suppress"): every call of it is off with it, written as what
+            // it hands on, so the method would never be called; it is left out, as its steps are, and said.
+            if (function.Body.All(n => _offs.TryGetValue(n.Id, out var off) && !off.Passes))
+            {
+                return $"    // The function {function.Name}: every step of it is off, so every call of it is off: left out.{Environment.NewLine}";
+            }
+
             Name(new Graph(function.Body).AllNodes());
             FindAttempts(function.Body);
             // A selection given to a function arrives with its shape (D4): the input is the tuple, and so is a selection
@@ -520,6 +527,46 @@ public static class CSharpExport
                                             "a Sketch's or a Text's, through Place, Move, Rotate, Offset, Round corners, Regions and a Join, Cut or Intersect of " +
                                             "two sketches, and through a group's or a list's own nodes, but not a function's input or result, a loop's pass or " +
                                             "a branch. Choose a fixed axis to export it.");
+
+        // Whether a path steps by place through a list one of whose items is left out (off with nothing to hand on).
+        private bool ThroughAList(PathReference path)
+        {
+            if (_absent.Count == 0 || path.Root is not NodeReference root)
+            {
+                return false;
+            }
+
+            var at = root.Node;
+            foreach (var step in path.Steps)
+            {
+                var owner = _graph.Find(at)?.Node;
+                var block = owner?.Operation switch
+                {
+                    Operations.Flow.Group => owner.Block("nodes")?.Nodes,
+                    Operations.Flow.List => owner.Block("items")?.Nodes,
+                    _ => null,
+                };
+                if (owner?.Operation == Operations.Flow.List && block is not null && step is IndexStep && block.Any(n => _absent.Contains(n.Id)))
+                {
+                    return true;
+                }
+
+                var next = (block, step) switch
+                {
+                    ({ } b, NameStep n) => b.FirstOrDefault(x => x.Name == n.Name),
+                    ({ } b, IndexStep i) when i.Position >= 0 && i.Position < b.Count => b[i.Position],
+                    _ => null,
+                };
+                if (next is null)
+                {
+                    return false;
+                }
+
+                at = next.Id;
+            }
+
+            return false;
+        }
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
@@ -1207,6 +1254,15 @@ public static class CSharpExport
                     throw new ExportException($"{where}: takes a sketch's origin, which only its constraints hold things to.");
                 case PathReference p:
                 {
+                    // A path by place through a list that leaves out an item off with nothing (D2, "Suppress"): the list
+                    // written is the list as a whole use takes it, without that item, so its places aren't the graph's.
+                    // The path reaches the node it reaches in the graph, by the rule the evaluator walks (HandingOn.Resolve),
+                    // and that node's own statement is written in place: so the item reached is the graph's.
+                    if (ThroughAList(p) && HandingOn.Resolve(_graph, p) is { Left.Count: 0 } reached && _shapes.ContainsKey(reached.Target))
+                    {
+                        return (Use(reached.Target), ShapeOf(reached.Target));
+                    }
+
                     var (expression, shape) = Value(p.Root, false, context, nodes, index, where);
                     // A sketch's named values (a dimension, a line's end) are the graph's from its solve, put on its plane
                     // (D11); Kerf's sketch has no such members, so code reaching into one would fail where it runs.

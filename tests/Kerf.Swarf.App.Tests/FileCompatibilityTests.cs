@@ -567,6 +567,54 @@ public sealed class FileCompatibilityTests
             var cut = N("op.cut", ("target", Ref(loop)), ("tool", Ref(placed))).WithName("hole");
             yield return ("in-a-loop", Graph.Of(plate, pin, loop.WithBlocks(Block.Of("body", placed, cut))), [cut.Id]);
         }
+
+        static Node Slab(double length) => N("part.box", ("length", Mm(length)), ("width", Mm(10)), ("height", Mm(10)));
+
+        {
+            // A list's first item suppressed: a path by place still reaches the item it reached, and a whole use of the
+            // list (its count) is given it without the item.
+            var (a, b, c) = (Slab(10).WithName("a"), Slab(20).WithName("b"), Slab(30).WithName("c"));
+            var parts = N(Flow.List).WithName("parts").WithBlocks(Block.Of("items", a, b, c));
+            var count = N("list.count", ("list", Ref(parts))).WithName("count");
+            var moved = N("op.move", ("shape", new PathReference(Ref(parts), Schematiq.Collections.SchematiqList.Create<PathStep>(new IndexStep(1)))),
+                ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 20)));
+            yield return ("a-list-item-by-place", Graph.Of(parts, count, moved), [a.Id]);
+        }
+
+        {
+            // A group's step suppressed: a path by name through the group to it is handed what it worked on; the group's
+            // shape is what its last shape hands on.
+            var body = Plate().WithName("body");
+            var round = N("op.fillet", ("edges", Top(body, Core.Selection.Selects.Edges)), ("radius", Mm(1))).WithName("round");
+            var group = N(Flow.Group).WithName("part").WithBlocks(Block.Of("nodes", body, round));
+            var named = N("op.move", ("shape", new PathReference(Ref(group), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep("round")))),
+                ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 50, 0))).WithName("named");
+            var whole = N("op.move", ("shape", Ref(group)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, -50, 0))).WithName("whole");
+            yield return ("a-group-member-by-name", Graph.Of(group, named, whole), [round.Id]);
+        }
+
+        {
+            // A loop over a list with an item off: it runs as many passes as the list has items left, cutting them all.
+            var plate = Plate();
+            var pin = Pin();
+            var items = new[] { -10.0, 0, 10 }.Select(x => N("op.move", ("shape", Ref(pin)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 0)))).ToArray();
+            var pins = N(Flow.List).WithName("pins").WithBlocks(Block.Of("items", items));
+            var count = N("list.count", ("list", Ref(pins))).WithName("count");
+            var loop = N(Flow.Repeat, ("count", Ref(count)), (Flow.From, Ref(plate))).WithName("passes");
+            var cut = N("op.cut", ("target", Ref(loop)), ("tool", Ref(pins))).WithName("drilled");
+            yield return ("a-loop-over-a-list", Graph.Of(plate, pin, pins, count, loop.WithBlocks(Block.Of("body", cut))), [items[0].Id]);
+        }
+
+        {
+            // A function whose every step is suppressed: a call of it is off with that step, and hands its first input on.
+            var spare = N("part.sphere", ("diameter", Mm(8))).WithName("spare");
+            var function = new Function("fn.spare", "Spare", Schematiq.Collections.SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)),
+                Schematiq.Collections.SchematiqList.Create(spare));
+            var plate = Plate();
+            var call = Node.Create("fn.spare", 1, ("shape", Ref(plate))).WithName("called");
+            var moved = N("op.move", ("shape", Ref(call)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 5)));
+            yield return ("a-functions-result", Graph.Of(plate, call, moved) with { Functions = Schematiq.Collections.SchematiqList.Create(function) }, [spare.Id]);
+        }
     }
 
     public static IEnumerable<(string Name, Graph Graph)> Forms()

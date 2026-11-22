@@ -145,15 +145,23 @@ public static class HandingOn
     /// run (what a selector is owed, a sketch's snapshot), since that would remember the model without the step, and
     /// switching the step back on would then warn falsely, or pass with another pick. Empty when nothing is suppressed.
     /// </summary>
-    public static IReadOnlySet<NodeId> Downstream(Graph graph) => DownstreamOf.GetValue(graph, static g => new Reached(Reach(g))).Nodes;
+    public static IReadOnlySet<NodeId> Downstream(Graph graph) => DownstreamOf.GetValue(graph, static g => Reached.Of(Reach(g))).Nodes;
+
+    /// <summary>The suppressed node a node's result may come through (<see cref="Downstream"/>), the first found up the
+    /// way; null where none is. What a message names, where what is remembered would be of the model without it.</summary>
+    public static NodeId? SuppressedAbove(Graph graph, NodeId id) =>
+        DownstreamOf.GetValue(graph, static g => Reached.Of(Reach(g))).Roots.TryGetValue(id, out var root) ? root : null;
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Reached> DownstreamOf = new();
 
-    private sealed record Reached(IReadOnlySet<NodeId> Nodes);
-
-    private static HashSet<NodeId> Reach(Graph graph)
+    private sealed record Reached(IReadOnlySet<NodeId> Nodes, IReadOnlyDictionary<NodeId, NodeId> Roots)
     {
-        var reached = Suppressed(graph).Select(n => n.Id).ToHashSet();
+        public static Reached Of(Dictionary<NodeId, NodeId> roots) => new(roots.Keys.ToHashSet(), roots);
+    }
+
+    private static Dictionary<NodeId, NodeId> Reach(Graph graph)
+    {
+        var reached = Suppressed(graph).ToDictionary(n => n.Id, n => n.Id);
         if (reached.Count == 0)
         {
             return reached;
@@ -206,9 +214,10 @@ public static class HandingOn
             changed = false;
             foreach (var (node, used) in uses)
             {
-                if (!reached.Contains(node) && used.Any(reached.Contains))
+                if (!reached.ContainsKey(node) && used.FirstOrDefault(reached.ContainsKey) is var through && reached.ContainsKey(through))
                 {
-                    changed = reached.Add(node);
+                    reached[node] = reached[through];
+                    changed = true;
                 }
             }
         }
@@ -278,6 +287,9 @@ public static class HandingOn
         {
             return off;
         }
+
+        // The functions whose every node is off with nothing, by id, with the root of the first.
+        var dead = new Dictionary<string, NodeId>(StringComparer.Ordinal);
 
         // What a reference to a block's owner from inside means (D3): what it works on, its From, lost where that is off
         // with nothing to hand on. By the owner.
@@ -365,6 +377,11 @@ public static class HandingOn
         // own nodes' uses, as the sketch is solved whole.
         NodeId? Uses(Node node)
         {
+            if (dead.TryGetValue(node.Operation, out var nothing))
+            {
+                return nothing; // a call of a function that gives nothing
+            }
+
             var operation = OperationOf(graph, registry, node.Operation);
             var order = operation is null
                 ? node.Arguments.Keys.Order(StringComparer.Ordinal).ToList()
@@ -420,12 +437,29 @@ public static class HandingOn
             }
         }
 
-        Walk(graph.Nodes, null);
-        foreach (var function in graph.Functions)
+        // The functions' bodies first, as a call is judged by its function's: a body every node of which is off with nothing
+        // to hand on gives nothing, so a call of it is off with that body's first root, and hands on its first input (its
+        // base) by the same rule. Again while that finds more, as one function may call another.
+        for (var pass = 0; pass <= graph.Functions.Count; pass++)
         {
-            Walk(function.Body, null);
+            var before = dead.Count;
+            foreach (var function in graph.Functions)
+            {
+                Walk(function.Body, null);
+                if (!dead.ContainsKey(function.Id) && function.Body.Count > 0 &&
+                    function.Body.All(n => off.TryGetValue(n.Id, out var o) && !o.Passes))
+                {
+                    dead[function.Id] = off[function.Body[0].Id].Root;
+                }
+            }
+
+            if (dead.Count == before)
+            {
+                break;
+            }
         }
 
+        Walk(graph.Nodes, null);
         return off;
     }
 
