@@ -44,7 +44,7 @@ public sealed class AboutAnythingUiTests
         var sheet = Guides.For(await Evaluated(Graph.Of(cube, mirror), mirror.Id), mirror.Id)!.Shape.Bounds();
         Assert.InRange((sheet.Min.Z + sheet.Max.Z) / 2, 12 - 1e-6, 12 + 1e-6);
         Assert.True(sheet.Max.Z - sheet.Min.Z < 0.1, "a sheet, thin");
-        Assert.True(sheet.Max.X - sheet.Min.X > 10, "across the result");
+        Assert.True(sheet.Max.X - sheet.Min.X > 10 - 1e-6, "across the result");
 
         // Six pins about Z through (30, 0): the rod's middle on x = 30, y = 0, upright.
         var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));

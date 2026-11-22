@@ -53,8 +53,10 @@ public static class Guides
     {
         var box = made.Shape.Bounds();
         var (lx, ly, lz) = (box.Max.X - box.Min.X, box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z);
-        var size = Math.Max(1, Math.Max(lx, Math.Max(ly, lz))) * 1.4;
-        var thin = size / 400;
+        // Within the result's box, so the guide never moves the view's framing or its bounds: a sheet as wide as the box
+        // is along the plane's own X and Y, a rod as long as the box is along the axis.
+        var thin = Math.Max(1, Math.Max(lx, Math.Max(ly, lz))) / 400;
+        double Across(Direction3D d) => Math.Max(thin, Math.Abs(lx * d.X) + Math.Abs(ly * d.Y) + Math.Abs(lz * d.Z));
         var centre = new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
         switch (node.Operation)
         {
@@ -70,7 +72,7 @@ public static class Guides
                 var along = (centre.X - plane.Origin.X) * n.X + (centre.Y - plane.Origin.Y) * n.Y + (centre.Z - plane.Origin.Z) * n.Z;
                 var at = new Point3D(centre.X - n.X * along, centre.Y - n.Y * along, centre.Z - n.Z * along);
                 var sheet = new Plane(at, new Vector3D(plane.XDir.X, plane.XDir.Y, plane.XDir.Z), new Vector3D(n.X, n.Y, n.Z));
-                return new Location(sheet) * (Part)new Box(size, size, thin);
+                return new Location(sheet) * (Part)new Box(Across(plane.XDir), Across(plane.YDir), thin);
             }
 
             case "op.pattern-circle" or "op.pattern-line":
@@ -87,7 +89,7 @@ public static class Guides
                 var through = node.Operation == "op.pattern-line" ? centre : axis.Position;
                 var t = (centre.X - through.X) * d.X + (centre.Y - through.Y) * d.Y + (centre.Z - through.Z) * d.Z;
                 var at = new Point3D(through.X + d.X * t, through.Y + d.Y * t, through.Z + d.Z * t);
-                return new Location(new Plane(at, zDir: new Vector3D(d.X, d.Y, d.Z))) * (Part)new Cylinder(thin, size);
+                return new Location(new Plane(at, zDir: new Vector3D(d.X, d.Y, d.Z))) * (Part)new Cylinder(thin, Across(d));
             }
 
             default:
