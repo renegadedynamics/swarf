@@ -264,4 +264,47 @@ public sealed class ImportOverlapTests
         Assert.Equal(0, counts.KerfCalls);
         Assert.InRange(counts.Comparisons, 1, DrawingSketch.MaxWork);
     }
+
+    [Fact]
+    public void A_grille_of_outlines_crossing_too_often_is_said_as_the_drawings_outlines_not_one_shape()
+    {
+        // 20 tall and 20 wide thin rectangles, drawn as outlines with no fill: 40 shapes, whose outlines cross one another
+        // far more often than Swarf cuts them apart at. It said "a shape whose curves cross 3,042 times".
+        var tall = Enumerable.Range(0, 20).Select(i => $"<rect x=\"{N(5 + (i * 4.5))}\" y=\"5\" width=\"1\" height=\"90\" fill=\"none\" stroke=\"black\"/>");
+        var wide = Enumerable.Range(0, 20).Select(j => $"<rect x=\"5\" y=\"{N(5 + (j * 4.5))}\" width=\"90\" height=\"1\" fill=\"none\" stroke=\"black\"/>");
+        var (value, counts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(tall.Concat(wide)))), Token));
+        var refused = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("swarf.import-drawing-too-tangled", refused.Code);
+        Assert.StartsWith("t's outlines cross one another ", refused.Message, StringComparison.Ordinal);
+        Assert.EndsWith($" times or more, more than the {DrawingSketch.MaxRegionCrossings:N0} Swarf cuts them apart at in good time to make their faces.",
+                        refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("a shape", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("Unite the outlines", refused.Try, StringComparison.Ordinal);
+        Assert.Equal(0, counts.KerfCalls);
+    }
+
+    // Chains of circles of radius 1, each overlapping its neighbours, one row a chain.
+    private static string Chains(params int[] lengths) =>
+        string.Concat(lengths.SelectMany((n, c) => Enumerable.Range(0, n).Select(i => $"<circle cx=\"{N(5 + (i * 1.8))}\" cy=\"{N(10 + (c * 10))}\" r=\"1\"/>")));
+
+    [Fact]
+    public void The_most_shapes_united_come_in_in_as_many_steps_as_shapes_and_one_more_is_refused_before_Kerf_is_called()
+    {
+        // The worst drawing accepted: one piece of the most shapes united in one, and another making up the drawing's most.
+        // Its work counted: each circle's wire and face, and a union for each but the first of each piece (about two and a
+        // half seconds; at the bounds before, 2,000 and 4,000, two chains of 2,000 took 7.5 s or more).
+        var (most, all) = (DrawingSketch.MaxUnited, DrawingSketch.MaxDrawingUnited);
+        var (value, counts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(Chains(most, all - most), size: 2_000)), Token));
+        var sketch = Assert.IsType<SketchValue>(value);
+        Assert.Equal(2, sketch.Sketch.Faces().Count);
+        Assert.Equal((3 * all) - 2, counts.KerfCalls);
+
+        // One more circle, in either piece: refused, saying so, before anything is handed to Kerf.
+        foreach (var lengths in new[] { new[] { most + 1, 1 }, [most, all - most + 1] })
+        {
+            var (more, refusedCounts) = Built(SvgReader.Read(Encoding.UTF8.GetBytes(Svg(Chains(lengths), size: 2_000)), Token));
+            Assert.Equal("swarf.import-drawing-too-many-overlapping", Assert.IsType<ErrorValue>(more).Code);
+            Assert.Equal(0, refusedCounts.KerfCalls);
+        }
+    }
 }

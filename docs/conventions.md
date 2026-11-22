@@ -2917,9 +2917,14 @@ node after the selected one, named after the file, one undo step. Every head imp
   Kerf, a drawing's outlines are put in a grid and their crossings counted as they are found, the counting itself
   bounded (40 million comparisons) and stopped when asked: at most 3,000 crossings in one shape's regions, 6,000 in all
   the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most
-  2,000 shapes united in one piece, 4,000 in the drawing (*changed by the third review*, which found the count of
+  1,000 shapes united in one piece, 1,200 in the drawing (*changed by the third review*, which found the count of
   shapes refusing ordinary files: the bound is on a piece's size and the work, and a piece is united in pairs, then
-  pairs of those, so each union stays small). Past any of them it is refused in words with the count
+  pairs of those, so each union stays small; *changed again*, 22 November 2026, *proposed*, from 2,000 and 4,000: a
+  union costs about two milliseconds a circle, so two chains of 2,000 overlapping circles took 7.5 s or more; now the
+  worst accepted, chains of 1,000 and 200, takes about 2.5 s, still above a QR code's 986 squares, though a larger QR
+  code of more than 1,000 touching squares is now refused, saying so). Outlines with no fill that cross one another
+  past the 3,000 are said as the drawing's outlines crossing that often, more than Swarf cuts apart, with what to do
+  (unite or fill them where they were made, or take What is filled), not as one shape's curves. Past any of them it is refused in words with the count
   (`swarf.import-drawing-too-tangled`), before anything is built, in milliseconds; a mesh's crossing check is bounded the
   same way (a fan of 20,000 triangles round one corner is checked in a fraction of a second, or said unchecked).
   Measured (Release, this machine), each refused or made in under a second, and each stopped within 10 ms of being

@@ -233,13 +233,15 @@ public static partial class DrawingSketch
     /// overlapping circles are refused on this before any comparison more is made.</summary>
     public const int MaxAllCrossings = 12_000;
 
-    /// <summary>The most faces united into one piece: united in pairs, then pairs of those (measured: 300 circles in a
-    /// chain 0.6 s, 476 squares of a grid touching 0.3 s, 200 discs all overlapping 1.4 s, though those are refused first on
-    /// their crossings).</summary>
-    public const int MaxUnited = 2_000;
+    /// <summary>The most faces united into one piece: united in pairs, then pairs of those, each about two milliseconds
+    /// for a circle (measured: a chain of 1,000 circles each overlapping its neighbours 2.0 s, of 2,000 4.7 s; 986 squares
+    /// of a QR code touching 0.9 to 1.4 s). Above a QR code's 986, below what would take longer than about two seconds.</summary>
+    public const int MaxUnited = 1_000;
 
-    /// <summary>The most faces united in the whole drawing, every piece's together.</summary>
-    public const int MaxDrawingUnited = 4_000;
+    /// <summary>The most faces united in the whole drawing, every piece's together: the worst drawing accepted about two and
+    /// a half seconds (a chain of 1,200 circles 2.6 s; two of 600 2.3 s), where at 4,000 two chains of 2,000 took 7.5 to
+    /// 14 s.</summary>
+    public const int MaxDrawingUnited = 1_200;
 
     /// <summary>The most comparisons Swarf's own finding of crossings, nesting and overlaps may make (pairs of segments,
     /// points against outlines, places in its grids): about a second, so a drawing whose curves are all tangled together is
@@ -644,7 +646,9 @@ public static partial class DrawingSketch
                             cutLoops.SelectMany(i => cutLoops.Where(j => j > i).Select(j => pairCounts.GetValueOrDefault((i, j)))).Sum();
             if (crossings > MaxRegionCrossings)
             {
-                return Fails(TooManyCrossings(name, crossings));
+                // Outlines with no fill, cut apart where they cross: said as the drawing's outlines, not one shape's
+                // curves (a grille of 40 thin rectangles crossing was "a shape whose curves cross 3,042 times").
+                return Fails(cutLoops.Count > 1 ? OutlinesCrossTooOften(name, crossings) : TooManyCrossings(name, crossings));
             }
 
             splitOutlines += cutLoops.Count(selfCrossing.Contains);
@@ -845,6 +849,14 @@ public static partial class DrawingSketch
             Invariant($"{name} has a shape whose curves cross {count:N0} times or more, more than the {MaxRegionCrossings:N0} Kerf finds the regions of in good time."))
         {
             Try = "Simplify the shape in the program that made it, or remove where it crosses itself, and import it again.",
+        };
+
+    private static ErrorValue OutlinesCrossTooOften(string name, int count) =>
+        new("swarf.import-drawing-too-tangled",
+            Invariant($"{name}'s outlines cross one another {count:N0} times or more, more than the {MaxRegionCrossings:N0} Swarf cuts them apart at in good time to make their faces."))
+        {
+            Try = "Unite the outlines in the program that made the file (Path, Union), or fill them there so Swarf unites them rather than cutting them " +
+                  "apart, and import it again; or import it with Faces from set to What is filled, so outlines with no fill come in as construction lines.",
         };
 
     private static ErrorValue TooManyForRegions(string name, int count) =>
