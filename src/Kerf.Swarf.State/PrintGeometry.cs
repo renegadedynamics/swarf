@@ -1,0 +1,1019 @@
+using System.Numerics;
+using Kerf.Meshing;
+using Kerf.Modeling;
+using Kerf.Swarf.Scene;
+using Kerf.Topology;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>A printer's figures for the print checks (the maker's, a preference: they belong to the printer and the
+/// filament, not to the part). Every one is a figure a maker can give; nothing here is the part's.</summary>
+/// <param name="Nozzle">The nozzle's diameter, in millimetres: 0.4 mm, the common one.</param>
+/// <param name="Wall">The thinnest wall that prints, in millimetres; null for two lines of the nozzle's width (0.8 mm for
+/// 0.4 mm), the common rule: a slicer lays a wall as whole lines, and one line alone is weak or left out.</param>
+/// <param name="Overhang">The steepest overhang that prints without supports, in degrees from vertical: 45°, the common
+/// rule (each layer then rests at least half on the one below).</param>
+/// <param name="Bridge">The longest flat ceiling, held at both sides, that prints across without supports, in
+/// millimetres: 10 mm, a cautious figure for most printers and filaments.</param>
+public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10)
+{
+    public static PrintLimits Default { get; } = new();
+
+    /// <summary>The thinnest wall that prints: the maker's figure, or two of the nozzle's lines.</summary>
+    public double WallLimit => Wall ?? 2 * Nozzle;
+
+    /// <summary>How far past the overhang limit, in degrees, a slope must be to be said: a chamfer or a fillet drawn at
+    /// exactly the limit is at it, not over it, and the mesh's normals agree with the surface's to far better than this.</summary>
+    public const double AngleTolerance = 0.5;
+
+    /// <summary>How far under the wall limit, in millimetres, a wall must be to be said: twice the check's mesh tolerance
+    /// (<see cref="PrintGeometry.MeshTolerance"/>), the most its two sides together can stand off the true surface.</summary>
+    public const double WallTolerance = 2 * PrintGeometry.MeshTolerance;
+
+    /// <summary>The widest round hole, in millimetres, whose axis lies flat and which is left out of the overhangs: a hole
+    /// up to Ø6 mm across prints lying down, its top a slight droop a screw or a pin doesn't notice (the common rule; a
+    /// teardrop is the cure above it).</summary>
+    public const double SmallHole = 6;
+
+    /// <summary>Why a figure can't be one, or null: a nozzle from 0.1 to 2 mm, a wall from 0.1 to 10 mm, an overhang from
+    /// 10° to 80°, a bridge from 0 to 100 mm. Anything else is no printer's.</summary>
+    public static string? Problem(string what, double value) => (what, value) switch
+    {
+        (_, var v) when !double.IsFinite(v) => $"the {what} must be a number",
+        ("nozzle", var v) => v is >= 0.1 and <= 2 ? null : $"the nozzle must be from 0.1 mm to 2 mm across; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("wall", var v) => v is >= 0.1 and <= 10 ? null : $"the thinnest wall must be from 0.1 mm to 10 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)}°",
+        ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from 0 mm to 100 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        _ => $"there is no print figure \"{what}\"",
+    };
+}
+
+/// <summary>What the print geometry found in one place on the model: the faces of one shape, numbered as the shape numbers
+/// them (and as the view's item does, C17), the area, the figure (an angle in degrees from vertical, a span or a thickness
+/// in millimetres) and where it is.</summary>
+public sealed record PrintRegion(PrintRegionKind Kind, int Body, IReadOnlyList<int> Faces, double Area, double Figure, Vector3 Centre, Bounds Box)
+{
+    /// <summary>For a thin wall, the points measured thin, on each face (by its number), so the view can tint just them;
+    /// for an overhang on a curved face, none: the view splits the face by the same rule.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<Vector3>> Points { get; init; } = new Dictionary<int, IReadOnlyList<Vector3>>();
+
+    /// <summary>Whether the region is a whole face, or faces, rather than the part of a curved face past the limit.</summary>
+    public bool WholeFaces { get; init; }
+
+    /// <summary>Which of the items checked it is on (<see cref="PrintItem"/>).</summary>
+    public int Item { get; init; }
+}
+
+public enum PrintRegionKind
+{
+    /// <summary>Downward faces steeper than the overhang limit, or a flat ceiling held on one side or none.</summary>
+    Overhang,
+
+    /// <summary>A flat ceiling held at both sides and no wider than the bridge limit: printed across, said quietly.</summary>
+    Bridge,
+
+    /// <summary>A flat ceiling held at both sides but wider than the bridge limit.</summary>
+    LongBridge,
+
+    /// <summary>Where the part is thinner than the wall limit.</summary>
+    ThinWall,
+}
+
+/// <summary>One shape to check, and which of its bodies (by number in its <see cref="BodyMap"/>): those shown.</summary>
+public sealed record PrintItem(ModelShape Shape, IReadOnlyCollection<int> Bodies);
+
+/// <summary>What the print geometry found of the shapes checked, and what it couldn't do, each counted.</summary>
+public sealed record PrintFound(IReadOnlyList<PrintRegion> Regions)
+{
+    /// <summary>The faces resting on the bed, by item and face: flat, facing down, at the lowest point.</summary>
+    public IReadOnlyList<(int Item, int Face)> OnBed { get; init; } = [];
+
+    /// <summary>How many round holes lying flat, up to <see cref="PrintLimits.SmallHole"/>, were left out of the overhangs.</summary>
+    public int SmallHoles { get; init; }
+
+    /// <summary>The part's size turned for printing: across the bed's X, Y and up.</summary>
+    public Vector3 Size { get; init; }
+
+    /// <summary>Whether a flat face rests on the bed; where none does, the part stands on an edge or a point.</summary>
+    public bool FlatBase => OnBed.Count > 0;
+
+    /// <summary>The bodies whose mesh isn't closed, so their walls couldn't be measured, by item and body.</summary>
+    public IReadOnlyList<(int Item, int Body)> NotClosed { get; init; } = [];
+
+    /// <summary>How many points were measured for thin walls, and how many of them couldn't be read (a ray leaving along a
+    /// face, or never leaving).</summary>
+    public (int Measured, int Unread) Samples { get; init; }
+
+    /// <summary>The spacing the walls were measured at, in millimetres: half the wall limit, or coarser where the part was
+    /// too large for <see cref="PrintGeometry.MaxSamples"/>.</summary>
+    public double Spacing { get; init; }
+
+    /// <summary>Whether the spacing had to be coarser than half the wall limit, so a thin feature narrower than it may be
+    /// missed.</summary>
+    public bool Coarse { get; init; }
+}
+
+/// <summary>
+/// The geometry of the print checks: overhangs against the bed and thin walls, of one shape's bodies as they will be
+/// printed. Everything is measured on a mesh Kerf makes for the purpose, at <see cref="MeshTolerance"/> from the true
+/// surface (Kerf 0.9.0 has no call for a wall's thickness or for the part of a face past a slope; this is built from its
+/// mesher, which gives each node's exact position and the surface's own normal there).
+/// </summary>
+/// <remarks>
+/// <para><b>Overhangs.</b> A point of the surface faces down past the limit where its outward normal n has n·d &gt;
+/// sin(limit), d being the way down; its angle from vertical is asin(n·d). A face is said only where it goes past the limit
+/// by more than <see cref="PrintLimits.AngleTolerance"/> somewhere, so a chamfer, a cone or a countersink at exactly the
+/// limit is not. A flat face is wholly past it or not. A curved face is split where the slope crosses the limit: the slope is taken at each
+/// node from the surface's own normal there, and each triangle is cut where the slope, linear between its corners, crosses
+/// the limit, so a sphere's underside is the cap below the limit curve, not the whole sphere (a ball of r = 10 mm: 2πr²(1 −
+/// cos 45°) = 184.03 mm², found within half a percent). Left out: the faces resting on the bed; the inside of a round hole
+/// lying flat up to <see cref="PrintLimits.SmallHole"/> across. A flat face facing straight down (within the tolerance)
+/// that rests on nothing is a ceiling: a <b>bridge</b> where it is held at both sides (the faces across its two furthest
+/// apart sides go down from it, to material below) and no wider across its narrowest than the bridge limit, else an
+/// overhang (held on one side, a ledge) or a long bridge.</para>
+/// <para><b>Thin walls.</b> The thickness at a point of the surface is how far a ray goes from it, inwards along the
+/// surface's normal there, before it leaves the solid: a ray method, not the largest ball that fits (truer, and far
+/// dearer). It reads true across two parallel sides, as most walls are. Where the sides lean towards each other it reads
+/// along the normal, a little more than the ball would (a 10° wedge 0.8% more, 30° 8%, 60° 50%), so a sharp wedge's tip
+/// is found thin a little later than it truly is; near an outside edge sharper than 90° it reads the tip's true thinness,
+/// which is thin. A ray that leaves along a face (within 15° of it) may only have grazed it, so it reads no more than the
+/// wall: at the limit or over it, that is enough to know the wall isn't thin; under it, it isn't read, and is counted, as is
+/// a ray that never leaves (cast again a thousandth of a millimetre aside first, as one through an edge between two
+/// triangles can slip between them in single precision). Points are
+/// measured on every triangle of the mesh, at least one each (its centroid) and otherwise on a grid of spacing h, half
+/// the wall limit: a thin place is either bounded by faces of its own, whose every triangle is measured, or a slope
+/// between two faces, which a grid of spacing h finds to within h. So nothing thinner than the limit falls between the
+/// points. A wall is said where it reads under the limit by more than <see cref="PrintLimits.WallTolerance"/>.</para>
+/// </remarks>
+public static class PrintGeometry
+{
+    /// <summary>How far the check's mesh may stand off the true surface, in millimetres: the export's own fine figure.</summary>
+    public const double MeshTolerance = 0.01;
+
+    /// <summary>The most points measured for thin walls on one shape: past it the spacing is made coarser, and said.</summary>
+    public const int MaxSamples = 4_000_000;
+
+    /// <summary>The most triangles the check's mesh may have: past it the shape is too large to check, said.</summary>
+    public const long MaxTriangles = 4_000_000;
+
+    // A ray starts this far inside the surface, so it never meets the triangle it starts on.
+    private const float Inset = 1e-3f;
+
+    /// <summary>How near the bed, in millimetres, a flat face facing down must be to rest on it.</summary>
+    public const float OnBed = 0.05f;
+
+    /// <summary>
+    /// Overhangs and thin walls of <paramref name="items"/>' bodies (each body by its number in its shape's
+    /// <see cref="BodyMap"/>), printed together as placed, with <paramref name="down"/> the unit direction that goes onto
+    /// the bed, in the shapes' coordinates. Throws <see cref="PrintCheckException"/> where a shape can't be meshed, and
+    /// stops at <paramref name="cancellationToken"/> between Kerf's meshes and each triangle's rays.
+    /// </summary>
+    public static PrintFound Check(IReadOnlyList<PrintItem> items, Vector3 down, PrintLimits limits, bool walls = true,
+                                   IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var d = Vector3.Normalize(down);
+        var meshes = new List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)>();
+        foreach (var item in items)
+        {
+            meshes.Add((CheckMesh.Of(item.Shape, cancellationToken), BodyMap.Of(item.Shape), item.Bodies.ToHashSet()));
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        // The bed is under the lowest point of every body checked (the most of p·d): they are printed together, as placed.
+        var bed = float.MinValue;
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
+        var (right, back) = BedAxes(d);
+        foreach (var (mesh, map, kept) in meshes)
+        {
+            for (var t = 0; t < mesh.TriangleCount; t++)
+            {
+                if (!kept.Contains(map.Of(ElementKind.Face, mesh.FaceOf[t])))
+                {
+                    continue;
+                }
+
+                for (var k = 0; k < 3; k++)
+                {
+                    var p = mesh.Point(mesh.Triangles[3 * t + k]);
+                    bed = MathF.Max(bed, Vector3.Dot(p, d));
+                    var turned = new Vector3(Vector3.Dot(p, right), Vector3.Dot(p, back), -Vector3.Dot(p, d));
+                    min = Vector3.Min(min, turned);
+                    max = Vector3.Max(max, turned);
+                }
+            }
+        }
+
+        if (bed == float.MinValue)
+        {
+            return new PrintFound([]);
+        }
+
+        var regions = new List<PrintRegion>();
+        var onBed = new List<(int, int)>();
+        var smallHoles = 0;
+        // A face is said where it goes past the limit by more than the tolerance; a curved one is then cut at the limit
+        // itself, so its area is the area past the limit (a cone or a chamfer at exactly the limit is never said).
+        var limit = Math.Sin((limits.Overhang + PrintLimits.AngleTolerance) * Math.PI / 180);
+        var exactly = (float)Math.Sin(limits.Overhang * Math.PI / 180);
+        var flat = Math.Cos(PrintLimits.AngleTolerance * Math.PI / 180);
+        for (var item = 0; item < meshes.Count; item++)
+        {
+            var (mesh, map, kept) = meshes[item];
+            var faces = items[item].Shape.Faces();
+            var overhanging = new List<(int Face, double Area, double Worst, Vector3 Centre, Bounds Box, bool Whole)>();
+            foreach (var (face, range) in mesh.Faces)
+            {
+                if (!kept.Contains(map.Of(ElementKind.Face, face)) || range.Count == 0)
+                {
+                    continue;
+                }
+
+                var f = faces[face];
+                if (f.IsPlanar is not null)
+                {
+                    var n = mesh.CornerNormal(range.First, 0);
+                    var s = Vector3.Dot(n, d);
+                    if (s < limit)
+                    {
+                        continue;
+                    }
+
+                    var (area, centre, box) = mesh.FaceArea(range);
+                    if (s >= flat)
+                    {
+                        // Facing straight down: on the bed, or a ceiling, a bridge where it is held at both sides.
+                        if (bed - mesh.Deepest(range, d) <= OnBed)
+                        {
+                            onBed.Add((item, face));
+                            continue;
+                        }
+
+                        var (held, span) = mesh.Held(range, d);
+                        if (held)
+                        {
+                            regions.Add(new PrintRegion(span <= limits.Bridge ? PrintRegionKind.Bridge : PrintRegionKind.LongBridge, map.Of(ElementKind.Face, face),
+                                                        [face], area, span, centre, box) { Item = item, WholeFaces = true });
+                            continue;
+                        }
+                    }
+
+                    overhanging.Add((face, area, Math.Asin(Math.Min(1, s)) * 180 / Math.PI, centre, box, true));
+                    continue;
+                }
+
+                // A round hole lying flat, small enough to print as it is.
+                if (f.GeomType == GeomType.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
+                    f.AxisOfRotation is { } axis &&
+                    Math.Abs(Vector3.Dot(new Vector3((float)axis.Direction.X, (float)axis.Direction.Y, (float)axis.Direction.Z), d)) < Math.Sin(Math.PI / 180))
+                {
+                    if (mesh.MaxSlope(range, d) >= limit)
+                    {
+                        smallHoles++;
+                    }
+
+                    continue;
+                }
+
+                var (past, worst, middle, within) = mesh.Past(range, d, exactly);
+                if (past > 0 && worst >= limit)
+                {
+                    overhanging.Add((face, past, Math.Asin(Math.Min(1, worst)) * 180 / Math.PI, middle, within, false));
+                }
+            }
+
+            // Faces past the limit that touch are one overhang: a fillet under a ledge and the ledge's underside, say.
+            foreach (var group in mesh.Touching([.. overhanging.Select(o => o.Face)]))
+            {
+                var parts = overhanging.Where(o => group.Contains(o.Face)).ToList();
+                var area = parts.Sum(p => p.Area);
+                var centre = parts.Aggregate(Vector3.Zero, (c, p) => c + p.Centre * (float)p.Area) / (float)Math.Max(area, 1e-12);
+                var box = parts.Aggregate(Bounds.Empty, (b, p) => b.Union(p.Box));
+                regions.Add(new PrintRegion(PrintRegionKind.Overhang, map.Of(ElementKind.Face, parts[0].Face), [.. parts.Select(p => p.Face).Order()], area,
+                                            parts.Max(p => p.Worst), centre, box) { Item = item, WholeFaces = parts.All(p => p.Whole) });
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        var found = new PrintFound(regions) { OnBed = onBed, SmallHoles = smallHoles, Size = max - min };
+        return walls ? Walls(meshes, limits, found, progress, cancellationToken) : found;
+    }
+
+    /// <summary>The bed's own X and Y for a way down: the model's X and Y as drawn; turned with the part otherwise, by the
+    /// least turn that takes <paramref name="down"/> to −Z (<see cref="Turning"/>).</summary>
+    public static (Vector3 Right, Vector3 Back) BedAxes(Vector3 down)
+    {
+        var turn = Turning(down);
+        var inverse = Quaternion.Inverse(turn);
+        return (Vector3.Transform(Vector3.UnitX, inverse), Vector3.Transform(Vector3.UnitY, inverse));
+    }
+
+    /// <summary>
+    /// The turn that puts a part the way up it prints: the least turn taking <paramref name="down"/> to −Z, so a part
+    /// turned onto its side keeps its other directions as near as they were; up (+Z down) is half a turn about X. The one
+    /// function the checks, the bed's fit and the export share, so they never disagree about which way up the part is.
+    /// </summary>
+    public static Quaternion Turning(Vector3 down)
+    {
+        var d = Vector3.Normalize(down);
+        var target = -Vector3.UnitZ;
+        var cos = Vector3.Dot(d, target);
+        if (cos > 1 - 1e-6f)
+        {
+            return Quaternion.Identity;
+        }
+
+        if (cos < -1 + 1e-6f)
+        {
+            return Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI);
+        }
+
+        var axis = Vector3.Normalize(Vector3.Cross(d, target));
+        return Quaternion.CreateFromAxisAngle(axis, MathF.Acos(Math.Clamp(cos, -1, 1)));
+    }
+
+    /// <summary>The same turn in double precision, as an axis through the origin and an angle in degrees, for Kerf to
+    /// turn the exact shape by; null where there is nothing to turn.</summary>
+    public static (Kerf.Geometry.Vector3D Axis, double Degrees)? TurningExactly((double X, double Y, double Z) down)
+    {
+        var (x, y, z) = down;
+        var length = Math.Sqrt(x * x + y * y + z * z);
+        (x, y, z) = (x / length, y / length, z / length);
+        var cos = -z; // d · (0, 0, −1)
+        if (cos > 1 - 1e-12)
+        {
+            return null;
+        }
+
+        if (cos < -1 + 1e-12)
+        {
+            return (new Kerf.Geometry.Vector3D(1, 0, 0), 180);
+        }
+
+        // d × (0, 0, −1) = (−y, x, 0).
+        var (ax, ay) = (-y, x);
+        var a = Math.Sqrt(ax * ax + ay * ay);
+        return (new Kerf.Geometry.Vector3D(ax / a, ay / a, 0), Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI);
+    }
+
+    // Thin walls: rays inwards from points on every triangle of each closed body, grouped into regions.
+    private static PrintFound Walls(List<(CheckMesh Mesh, BodyMap Map, HashSet<int> Kept)> meshes, PrintLimits limits, PrintFound found,
+                                    IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        var wall = limits.WallLimit;
+        var (area, triangleCount) = (0.0, 0);
+        foreach (var (mesh, map, kept) in meshes)
+        {
+            for (var t = 0; t < mesh.TriangleCount; t++)
+            {
+                if (kept.Contains(map.Of(ElementKind.Face, mesh.FaceOf[t])))
+                {
+                    area += mesh.TriangleArea(t);
+                    triangleCount++;
+                }
+            }
+        }
+
+        // Half the limit apart, or as fine as the ceiling allows: the grid alone, before each triangle's own point.
+        var spacing = wall / 2;
+        var coarse = false;
+        if (area / (spacing * spacing) + triangleCount > MaxSamples)
+        {
+            spacing = Math.Sqrt(area / Math.Max(1, MaxSamples - triangleCount));
+            coarse = true;
+        }
+
+        var h = (float)spacing;
+        var thin = new List<(Vector3 At, float Thickness, int Item, int Face, float Area, int Body)>();
+        var (measured, unread, reported) = (0, 0, 0);
+        var notClosed = new List<(int, int)>();
+        var total = Math.Max(1, (int)(area / (spacing * spacing)) + triangleCount);
+        for (var item = 0; item < meshes.Count; item++)
+        {
+            var (mesh, map, kept) = meshes[item];
+            foreach (var body in kept.Order())
+            {
+                var triangles = Enumerable.Range(0, mesh.TriangleCount).Where(t => map.Of(ElementKind.Face, mesh.FaceOf[t]) == body).ToArray();
+                if (triangles.Length == 0)
+                {
+                    continue;
+                }
+
+                if (mesh.OpenEdges(triangles) > 0)
+                {
+                    notClosed.Add((item, body));
+                    continue;
+                }
+
+                var indices = new uint[triangles.Length * 3];
+                for (var i = 0; i < triangles.Length; i++)
+                {
+                    for (var k = 0; k < 3; k++)
+                    {
+                        indices[3 * i + k] = (uint)mesh.Triangles[3 * triangles[i] + k];
+                    }
+                }
+
+                var tree = new TriangleTree(mesh.Positions, 3, indices);
+                foreach (var t in triangles)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var points = mesh.Samples(t, h);
+                    var share = (float)(mesh.TriangleArea(t) / Math.Max(1, points.Count));
+                    foreach (var (at, normal) in points)
+                    {
+                        measured++;
+                        var direction = -normal;
+                        if (!Cast(tree, at - normal * Inset, direction, out var hit, out var distance))
+                        {
+                            unread++;
+                            continue;
+                        }
+
+                        var (a, b, c) = tree.Corners(hit);
+                        var exit = Vector3.Cross(b - a, c - a);
+                        var length = exit.Length();
+                        var thickness = distance + Inset;
+                        // Leaving along a face (within 15° of it), or through one facing the wrong way: a ray that only
+                        // grazes may have gone on, so its reading is at most the wall's. At the limit or over it, the wall
+                        // is no thinner than that, which is all the check asks; under it, it is not a reading.
+                        if (length <= 0 || Vector3.Dot(exit / length, direction) < 0.2588f)
+                        {
+                            if (length <= 0 || Vector3.Dot(exit / length, direction) <= 0 || thickness < wall)
+                            {
+                                unread++;
+                            }
+
+                            continue;
+                        }
+
+                        if (thickness < wall - PrintLimits.WallTolerance)
+                        {
+                            thin.Add((at, thickness, item, mesh.FaceOf[t], share, body));
+                        }
+                    }
+
+                    if (measured >= reported + 4096)
+                    {
+                        reported = measured;
+                        progress?.Report(Math.Min(1, measured / (double)total));
+                    }
+                }
+            }
+        }
+
+        // Points measured thin that are near each other are one thin place: within one and a half spacings.
+        var regions = new List<PrintRegion>(found.Regions);
+        foreach (var group in Clusters([.. thin.Select(p => p.At)], [.. thin.Select(p => p.Item)], 1.5f * h))
+        {
+            var members = group.Select(i => thin[i]).ToList();
+            var regionArea = members.Sum(m => (double)m.Area);
+            var box = members.Aggregate(Bounds.Empty, (bx, m) => bx.Including(m.At));
+            var centre = members.Aggregate(Vector3.Zero, (c, m) => c + m.At) / members.Count;
+            var points = members.GroupBy(m => m.Face).ToDictionary(g => g.Key, g => (IReadOnlyList<Vector3>)[.. g.Select(m => m.At)]);
+            regions.Add(new PrintRegion(PrintRegionKind.ThinWall, members[0].Body, [.. points.Keys.Order()], regionArea, members.Min(m => m.Thickness), centre, box)
+            {
+                Item = members[0].Item, Points = points,
+            });
+        }
+
+        progress?.Report(1);
+        return found with { Regions = regions, NotClosed = notClosed, Samples = (measured, unread), Spacing = spacing, Coarse = coarse };
+    }
+
+    // A ray's nearest hit; where it passes exactly through an edge or a corner between two triangles, single precision can
+    // miss both, so it is cast again from a hair aside (a thousandth of a millimetre, far under anything measured).
+    private static bool Cast(TriangleTree tree, Vector3 origin, Vector3 direction, out int hit, out float distance)
+    {
+        if (tree.Nearest(new Ray(origin, direction), out hit, out distance))
+        {
+            return true;
+        }
+
+        var aside = Vector3.Normalize(MathF.Abs(direction.X) < 0.9f ? Vector3.Cross(direction, Vector3.UnitX) : Vector3.Cross(direction, Vector3.UnitY));
+        var other = Vector3.Cross(direction, aside);
+        foreach (var shift in new[] { aside, other, -aside - other })
+        {
+            if (tree.Nearest(new Ray(origin + shift * 1e-3f, direction), out hit, out distance))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Groups of points, each point within reach of another in its group: a grid of cells the reach across, and a union of
+    // each point with those in its own and the neighbouring cells.
+    private static List<List<int>> Clusters(List<Vector3> points, List<int> items, float reach)
+    {
+        var parent = Enumerable.Range(0, points.Count).ToArray();
+        int Root(int i)
+        {
+            while (parent[i] != i)
+            {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+
+            return i;
+        }
+
+        var cells = new Dictionary<(int, int, int), List<int>>();
+        (int, int, int) Cell(Vector3 p) => ((int)MathF.Floor(p.X / reach), (int)MathF.Floor(p.Y / reach), (int)MathF.Floor(p.Z / reach));
+        for (var i = 0; i < points.Count; i++)
+        {
+            var c = Cell(points[i]);
+            (cells.TryGetValue(c, out var list) ? list : cells[c] = []).Add(i);
+        }
+
+        var reach2 = reach * reach;
+        for (var i = 0; i < points.Count; i++)
+        {
+            var (cx, cy, cz) = Cell(points[i]);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    for (var dz = -1; dz <= 1; dz++)
+                    {
+                        if (!cells.TryGetValue((cx + dx, cy + dy, cz + dz), out var near))
+                        {
+                            continue;
+                        }
+
+                        foreach (var j in near)
+                        {
+                            if (j > i && items[i] == items[j] && Vector3.DistanceSquared(points[i], points[j]) <= reach2)
+                            {
+                                parent[Root(j)] = Root(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // In the order of each group's first point, which is the mesh's order: the same every time.
+        return [.. Enumerable.Range(0, points.Count).GroupBy(Root).Select(g => g.ToList())];
+    }
+}
+
+/// <summary>Why the print checks couldn't be run on a shape, in Swarf's words, with a code.</summary>
+public sealed class PrintCheckException(string message, string code) : Exception(message)
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>
+/// A shape's mesh for the print checks: Kerf's mesher at <see cref="PrintGeometry.MeshTolerance"/> and 15°, its points
+/// made one where faces share them (so faces that touch can be found, and a body's mesh checked closed), with the
+/// surface's own normal at every corner of every triangle, and each triangle's face.
+/// </summary>
+internal sealed class CheckMesh
+{
+    public float[] Positions { get; private init; } = [];
+    public int[] Triangles { get; private init; } = [];
+    public int[] FaceOf { get; private init; } = [];
+    private float[] _normals = []; // three a corner, nine a triangle
+
+    /// <summary>Each face's run of triangles, by the face's number.</summary>
+    public IReadOnlyList<(int Face, (int First, int Count) Range)> Faces { get; private init; } = [];
+
+    public int TriangleCount => Triangles.Length / 3;
+
+    public static CheckMesh Of(ModelShape shape, CancellationToken cancellationToken)
+    {
+        var options = new MeshOptions
+        {
+            LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false, Parallel = true,
+            MaxTriangles = PrintGeometry.MaxTriangles,
+        };
+        var meshed = shape.Shape.Mesh(options, null, cancellationToken);
+        if (!meshed.TryGetValue(out var mesh))
+        {
+            throw meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge)
+                ? new PrintCheckException($"The part is too large to check: its mesh for the checks would pass {PrintGeometry.MaxTriangles:N0} triangles.", "swarf.print-too-large")
+                : new PrintCheckException("Kerf couldn't mesh the part, so it couldn't be checked.", "swarf.print-not-meshed");
+        }
+
+        var index = new Dictionary<(float, float, float), int>();
+        var positions = new List<float>();
+        var triangles = new List<int>(mesh.TriangleCount * 3);
+        var normals = new List<float>(mesh.TriangleCount * 9);
+        var faceOf = new List<int>(mesh.TriangleCount);
+        var runs = new List<(int, (int, int))>();
+        for (var f = 0; f < mesh.Faces.Count; f++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var face = mesh.Faces[f];
+            var nodes = face.Positions.Span;
+            var own = face.Triangles.Span;
+            var faceNormals = face.Normals.Span;
+            var map = new int[face.NodeCount];
+            for (var n = 0; n < face.NodeCount; n++)
+            {
+                // +0.0f makes -0 and 0 one point, as the export's weld does.
+                var key = (nodes[3 * n] + 0.0f, nodes[3 * n + 1] + 0.0f, nodes[3 * n + 2] + 0.0f);
+                if (!index.TryGetValue(key, out var at))
+                {
+                    at = positions.Count / 3;
+                    index.Add(key, at);
+                    positions.Add(key.Item1);
+                    positions.Add(key.Item2);
+                    positions.Add(key.Item3);
+                }
+
+                map[n] = at;
+            }
+
+            var first = faceOf.Count;
+            for (var i = 0; i + 2 < own.Length; i += 3)
+            {
+                var (a, b, c) = (map[own[i]], map[own[i + 1]], map[own[i + 2]]);
+                if (a == b || b == c || a == c)
+                {
+                    continue;
+                }
+
+                triangles.AddRange([a, b, c]);
+                for (var k = 0; k < 3; k++)
+                {
+                    var node = own[i + k];
+                    normals.AddRange([faceNormals[3 * node], faceNormals[3 * node + 1], faceNormals[3 * node + 2]]);
+                }
+
+                faceOf.Add(f);
+            }
+
+            runs.Add((f, (first, faceOf.Count - first)));
+        }
+
+        return new CheckMesh { Positions = [.. positions], Triangles = [.. triangles], FaceOf = [.. faceOf], _normals = [.. normals], Faces = runs };
+    }
+
+    public Vector3 Point(int vertex) => new(Positions[3 * vertex], Positions[3 * vertex + 1], Positions[3 * vertex + 2]);
+
+    public Vector3 CornerNormal(int triangle, int corner) =>
+        new(_normals[9 * triangle + 3 * corner], _normals[9 * triangle + 3 * corner + 1], _normals[9 * triangle + 3 * corner + 2]);
+
+    public (Vector3 A, Vector3 B, Vector3 C) Corners(int t) => (Point(Triangles[3 * t]), Point(Triangles[3 * t + 1]), Point(Triangles[3 * t + 2]));
+
+    public double TriangleArea(int t)
+    {
+        var (a, b, c) = Corners(t);
+        return Vector3.Cross(b - a, c - a).Length() / 2;
+    }
+
+    /// <summary>A face's area, its centre (by area) and its bounds.</summary>
+    public (double Area, Vector3 Centre, Bounds Box) FaceArea((int First, int Count) range)
+    {
+        var (area, centre, box) = (0.0, Vector3.Zero, Bounds.Empty);
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            var (a, b, c) = Corners(t);
+            var ta = TriangleArea(t);
+            area += ta;
+            centre += (a + b + c) / 3 * (float)ta;
+            box = box.Including(a).Including(b).Including(c);
+        }
+
+        return (area, area > 0 ? centre / (float)area : centre, box);
+    }
+
+    /// <summary>How far down a face reaches: the most of p·d over its points, the way down being <paramref name="d"/>. The
+    /// bed is at the most of p·d over the whole part.</summary>
+    public float Deepest((int First, int Count) range, Vector3 d)
+    {
+        var most = float.MinValue;
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            var (a, b, c) = Corners(t);
+            most = MathF.Max(most, MathF.Max(Vector3.Dot(a, d), MathF.Max(Vector3.Dot(b, d), Vector3.Dot(c, d))));
+        }
+
+        return most;
+    }
+
+    /// <summary>The steepest a face's surface faces down anywhere, as n·d at its nodes.</summary>
+    public float MaxSlope((int First, int Count) range, Vector3 d)
+    {
+        var most = float.MinValue;
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                most = MathF.Max(most, Vector3.Dot(CornerNormal(t, k), d));
+            }
+        }
+
+        return most;
+    }
+
+    /// <summary>
+    /// The part of a curved face past the limit: each triangle cut where n·d, linear between its corners' surface normals,
+    /// crosses <paramref name="limit"/>; the area kept, the steepest n·d at a node within it, its centre and bounds.
+    /// </summary>
+    public (double Area, float Worst, Vector3 Centre, Bounds Box) Past((int First, int Count) range, Vector3 d, float limit)
+    {
+        var (area, worst, centre, box) = (0.0, float.MinValue, Vector3.Zero, Bounds.Empty);
+        Span<Vector3> kept = stackalloc Vector3[4];
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            var (a, b, c) = Corners(t);
+            var s = (Vector3.Dot(CornerNormal(t, 0), d) - limit, Vector3.Dot(CornerNormal(t, 1), d) - limit, Vector3.Dot(CornerNormal(t, 2), d) - limit);
+            var count = Clip(a, b, c, s.Item1, s.Item2, s.Item3, kept);
+            if (count < 3)
+            {
+                continue;
+            }
+
+            for (var i = 1; i + 1 < count; i++)
+            {
+                var piece = Vector3.Cross(kept[i] - kept[0], kept[i + 1] - kept[0]).Length() / 2;
+                area += piece;
+                centre += (kept[0] + kept[i] + kept[i + 1]) / 3 * piece;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                box = box.Including(kept[i]);
+            }
+
+            worst = MathF.Max(worst, MathF.Max(s.Item1, MathF.Max(s.Item2, s.Item3)) + limit);
+        }
+
+        return (area, worst, area > 0 ? centre / (float)area : centre, box);
+    }
+
+    /// <summary>The part of triangle abc where the linear function with values sa, sb, sc at its corners is above 0: up to
+    /// four corners, in order. Shared with the view, which cuts its own triangles by the same rule.</summary>
+    public static int Clip(Vector3 a, Vector3 b, Vector3 c, float sa, float sb, float sc, Span<Vector3> kept)
+    {
+        Span<Vector3> p = [a, b, c];
+        Span<float> s = [sa, sb, sc];
+        var n = 0;
+        for (var i = 0; i < 3; i++)
+        {
+            var j = (i + 1) % 3;
+            if (s[i] > 0)
+            {
+                kept[n++] = p[i];
+            }
+
+            if ((s[i] > 0) != (s[j] > 0))
+            {
+                var u = s[i] / (s[i] - s[j]);
+                kept[n++] = p[i] + (p[j] - p[i]) * u;
+            }
+        }
+
+        return n;
+    }
+
+    /// <summary>
+    /// Whether a flat ceiling is held at both sides, and its span. Held along an edge of its outline where the face across
+    /// that edge goes down from it, to material below. Across each of its outline's hull's widths (the directions square to
+    /// the hull's sides), it is held at both sides where held edges lie within a quarter of that width of each side; its
+    /// span is the narrowest such width, the way a bridge is printed across. Where no width is held at both sides it is
+    /// a ledge or a roof over nothing, and its span is its hull's least width.
+    /// </summary>
+    public (bool Held, double Span) Held((int First, int Count) range, Vector3 d)
+    {
+        // The face's own edges seen once are its outline; the triangle across each, in another face, is beside it.
+        var mine = new Dictionary<(int, int), int>();
+        for (var t = range.First; t < range.First + range.Count; t++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                mine[(Triangles[3 * t + k], Triangles[3 * t + (k + 1) % 3])] = t;
+            }
+        }
+
+        var outline = mine.Keys.Where(e => !mine.ContainsKey((e.Item2, e.Item1))).ToList();
+        if (outline.Count == 0)
+        {
+            return (false, 0);
+        }
+
+        // The plane's own axes, to measure across it.
+        var u = Vector3.Normalize(MathF.Abs(d.X) < 0.9f ? Vector3.Cross(d, Vector3.UnitX) : Vector3.Cross(d, Vector3.UnitY));
+        var v = Vector3.Cross(d, u);
+        Vector2 Flat(Vector3 p) => new(Vector3.Dot(p, u), Vector3.Dot(p, v));
+        var points = outline.SelectMany(e => new[] { Point(e.Item1), Point(e.Item2) }).Select(Flat).ToList();
+        var widths = Widths(points);
+        if (widths.Count == 0)
+        {
+            return (false, 0);
+        }
+
+        // The middles of the outline's edges held from below.
+        var beside = Beside();
+        var held = new List<Vector2>();
+        foreach (var e in outline)
+        {
+            if (!beside.TryGetValue((e.Item2, e.Item1), out var other))
+            {
+                continue;
+            }
+
+            var (a, b) = (Point(e.Item1), Point(e.Item2));
+            var (oa, ob, oc) = Corners(other);
+            // The neighbour goes down from the edge where its far corner is further along d (lower) than the edge.
+            var edgeHeight = Vector3.Dot((a + b) / 2, d);
+            var far = MathF.Max(Vector3.Dot(oa, d), MathF.Max(Vector3.Dot(ob, d), Vector3.Dot(oc, d)));
+            if (far > edgeHeight + 1e-4f)
+            {
+                held.Add(Flat((a + b) / 2));
+            }
+        }
+
+        foreach (var (width, across) in widths)
+        {
+            var along = points.Select(p => Vector2.Dot(p, across)).ToList();
+            var (low, high) = (along.Min(), along.Max());
+            if (held.Any(h => Vector2.Dot(h, across) - low <= width / 4) && held.Any(h => high - Vector2.Dot(h, across) <= width / 4))
+            {
+                return (true, width);
+            }
+        }
+
+        return (false, widths[0].Width);
+    }
+
+    // Each directed edge of every triangle, to the triangle that has it, so the one across an edge can be found.
+    private Dictionary<(int, int), int>? _edges;
+
+    private Dictionary<(int, int), int> Beside()
+    {
+        if (_edges is { } known)
+        {
+            return known;
+        }
+
+        var edges = new Dictionary<(int, int), int>(Triangles.Length);
+        for (var t = 0; t < TriangleCount; t++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                edges[(Triangles[3 * t + k], Triangles[3 * t + (k + 1) % 3])] = t;
+            }
+        }
+
+        return _edges = edges;
+    }
+
+    // The widths of points' convex hull across each of its sides' normals, narrowest first (rotating calipers).
+    private static List<(double Width, Vector2 Across)> Widths(List<Vector2> points)
+    {
+        var hull = Hull(points);
+        var widths = new List<(double Width, Vector2 Across)>();
+        if (hull.Count < 3)
+        {
+            return widths;
+        }
+
+        for (var i = 0; i < hull.Count; i++)
+        {
+            var edge = hull[(i + 1) % hull.Count] - hull[i];
+            if (edge.Length() < 1e-9f)
+            {
+                continue;
+            }
+
+            var normal = Vector2.Normalize(new Vector2(-edge.Y, edge.X));
+            var along = hull.Select(p => Vector2.Dot(p - hull[i], normal)).ToList();
+            widths.Add((along.Max() - along.Min(), normal));
+        }
+
+        return [.. widths.OrderBy(w => w.Width)];
+    }
+
+    private static List<Vector2> Hull(List<Vector2> points)
+    {
+        var sorted = points.Distinct().OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
+        if (sorted.Count < 3)
+        {
+            return sorted;
+        }
+
+        static float Cross(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+        var hull = new List<Vector2>();
+        foreach (var pass in new[] { sorted, Enumerable.Reverse(sorted).ToList() })
+        {
+            var start = hull.Count;
+            foreach (var p in pass)
+            {
+                while (hull.Count >= start + 2 && Cross(hull[^2], hull[^1], p) <= 0)
+                {
+                    hull.RemoveAt(hull.Count - 1);
+                }
+
+                hull.Add(p);
+            }
+
+            hull.RemoveAt(hull.Count - 1);
+        }
+
+        return hull;
+    }
+
+    /// <summary>The faces among these that touch (share a point), in groups, each group's faces in order.</summary>
+    public List<HashSet<int>> Touching(List<int> faces)
+    {
+        var groups = new List<HashSet<int>>();
+        var pointsOf = faces.ToDictionary(f => f, f =>
+        {
+            var range = Faces.First(x => x.Face == f).Range;
+            var set = new HashSet<int>();
+            for (var t = range.First; t < range.First + range.Count; t++)
+            {
+                set.Add(Triangles[3 * t]);
+                set.Add(Triangles[3 * t + 1]);
+                set.Add(Triangles[3 * t + 2]);
+            }
+
+            return set;
+        });
+        foreach (var f in faces)
+        {
+            var joined = groups.Where(g => g.Any(o => pointsOf[o].Overlaps(pointsOf[f]))).ToList();
+            var group = new HashSet<int> { f };
+            foreach (var g in joined)
+            {
+                group.UnionWith(g);
+                groups.Remove(g);
+            }
+
+            groups.Add(group);
+        }
+
+        return [.. groups.OrderBy(g => g.Min())];
+    }
+
+    /// <summary>How many edges of these triangles aren't between exactly two of them, running opposite ways.</summary>
+    public int OpenEdges(int[] triangles)
+    {
+        var directed = new Dictionary<(int, int), int>();
+        foreach (var t in triangles)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var edge = (Triangles[3 * t + k], Triangles[3 * t + (k + 1) % 3]);
+                directed[edge] = directed.GetValueOrDefault(edge) + 1;
+            }
+        }
+
+        return directed.Count(p => p.Value != 1 || directed.GetValueOrDefault((p.Key.Item2, p.Key.Item1)) != 1);
+    }
+
+    /// <summary>
+    /// Points on a triangle to measure from, each with the surface's normal there (its corners' normals, weighted by where
+    /// it is): a grid of spacing <paramref name="h"/> in the triangle's plane, and its centroid where the grid misses it.
+    /// </summary>
+    public List<(Vector3 At, Vector3 Normal)> Samples(int t, float h)
+    {
+        var (a, b, c) = Corners(t);
+        var (na, nb, nc) = (CornerNormal(t, 0), CornerNormal(t, 1), CornerNormal(t, 2));
+        var points = new List<(Vector3, Vector3)>();
+        var ab = b - a;
+        var length = ab.Length();
+        var plane = Vector3.Cross(ab, c - a);
+        if (length <= 0 || plane.Length() <= 0)
+        {
+            return points;
+        }
+
+        var u = ab / length;
+        var w = Vector3.Normalize(Vector3.Cross(Vector3.Normalize(plane), u));
+        var (bx, cx, cy) = (length, Vector3.Dot(c - a, u), Vector3.Dot(c - a, w));
+        var (minX, maxX) = (MathF.Min(0, cx), MathF.Max(bx, cx));
+        var (minY, maxY) = (MathF.Min(0, cy), MathF.Max(0, cy));
+        var det = bx * cy;
+        for (var y = minY + h / 2; y < maxY; y += h)
+        {
+            for (var x = minX + h / 2; x < maxX; x += h)
+            {
+                // Barycentric in the plane: p = a + β·(b − a) + γ·(c − a).
+                var gamma = y / cy;
+                var beta = (x - gamma * cx) / bx;
+                if (det == 0 || beta < 0 || gamma < 0 || beta + gamma > 1)
+                {
+                    continue;
+                }
+
+                var alpha = 1 - beta - gamma;
+                points.Add((a * alpha + b * beta + c * gamma, Normal(na * alpha + nb * beta + nc * gamma)));
+            }
+        }
+
+        if (points.Count == 0)
+        {
+            points.Add(((a + b + c) / 3, Normal((na + nb + nc) / 3)));
+        }
+
+        return points;
+    }
+
+    private static Vector3 Normal(Vector3 n) => n.LengthSquared() > 0 ? Vector3.Normalize(n) : n;
+}

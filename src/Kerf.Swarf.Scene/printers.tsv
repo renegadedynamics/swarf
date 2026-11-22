@@ -1,4 +1,4 @@
-# Common printers' beds, for the view's printer bed (Kerf.Swarf.Viewer.PrinterBed). One printer a row, tab-separated:
+# Common printers' beds, for the view's printer bed (Kerf.Swarf.Scene.PrinterBed). One printer a row, tab-separated:
 # key	name	width (X, mm)	depth (Y, mm)	build height (Z, mm)	origin (corner or centre)	source of the figures
 # The key is what a maker's preferences keep: never change or reuse one; rename the name freely. The origin is where
 # the printer's own coordinates start: the front-left corner for every printer here (a delta printer would be centre).

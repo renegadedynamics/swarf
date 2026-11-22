@@ -312,7 +312,7 @@ public static class DocScenes
         ["view-bed"] = async v =>
         {
             await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
-            Bed(v, "prusa-mk4", Viewer.BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
+            Bed(v, "prusa-mk4", BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
         },
     };
 
@@ -545,9 +545,9 @@ public static class DocScenes
     }
 
     /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
-    private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
+    private static void Bed(MainView view, string key, BedOrigin? origin = null)
     {
-        var printer = Viewer.PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
+        var printer = PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
         view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = printer with { Origin = origin ?? printer.Origin } };
     }
 
