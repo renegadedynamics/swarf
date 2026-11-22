@@ -295,8 +295,13 @@ public static class HandingOn
         // with nothing to hand on. By the owner.
         var seeds = new Dictionary<NodeId, NodeId?>();
 
+        // The groups whose every shape is off with nothing (by the group), with the root of their last shape's.
+        var shapeless = new Dictionary<NodeId, NodeId>();
+
         // The root of a use of what is off that is lost; null where nothing off is used, or what is used is handed on.
-        NodeId? Lost(Argument argument, bool whole)
+        // Where a shape is wanted of the reference (a solid's or a sketch's input), a group whose every shape is off with
+        // nothing has none to give, and is lost as they are, off with the first one's root.
+        NodeId? Lost(Argument argument, bool whole, bool shape = false)
         {
             switch (argument)
             {
@@ -304,6 +309,11 @@ public static class HandingOn
                     if (seeds.TryGetValue(r.Node, out var seed))
                     {
                         return seed;
+                    }
+
+                    if (shape && whole && shapeless.TryGetValue(r.Node, out var gone))
+                    {
+                        return gone;
                     }
 
                     return off.TryGetValue(r.Node, out var o) && !(whole && o.Passes) ? o.Root : null;
@@ -370,7 +380,7 @@ public static class HandingOn
                 return new Off(root, false);
             }
 
-            return Lost(@base.Reference, whole: true) is { } before ? new Off(before, false) : new Off(root, true);
+            return Lost(@base.Reference, whole: true, shape: true) is { } before ? new Off(before, false) : new Off(root, true);
         }
 
         // The first use a node makes, in its parameters' order (only those it uses), that is lost; and for a sketch, its
@@ -388,7 +398,8 @@ public static class HandingOn
                 : [.. operation.Parameters.Where(p => operation.Uses(p, node.Arguments)).Select(p => p.Name)];
             foreach (var name in order)
             {
-                if (node.Arguments.TryGetValue(name, out var argument) && Lost(argument, whole: true) is { } root)
+                var wants = operation?.Parameter(name) is { } p && p.Kind is not (ValueKind.Group or ValueKind.Any) && !p.AlsoAccepts.Contains(ValueKind.Group);
+                if (node.Arguments.TryGetValue(name, out var argument) && Lost(argument, whole: true, shape: wants) is { } root)
                 {
                     return root;
                 }
@@ -431,6 +442,13 @@ public static class HandingOn
                 if (!sketch || now is not null)
                 {
                     Walk(node.Blocks.SelectMany(b => b.Nodes), now?.Root);
+                }
+
+                // A group that has shapes, every one of them off with nothing to hand on, has no shape while they are off.
+                if (now is null && node.Operation == Flow.Group && Flow.ShapeOf(node, registry.Find) is { } made &&
+                    Flow.ShapeOf(node, registry.Find, id => off.TryGetValue(id, out var o) && !o.Passes) is null && off.TryGetValue(made.Id, out var first))
+                {
+                    shapeless[node.Id] = first.Root;
                 }
 
                 seeds.Remove(node.Id);

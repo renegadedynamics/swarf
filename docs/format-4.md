@@ -260,8 +260,15 @@ is the one rule for every flag the file holds).
   nothing to hand on is passed over, as a delete takes it away, and a block with every node so gives what an empty
   one does: its From; and where it has none, it is off with the first node's root, never an empty block's error. So
   a call of a function whose every step is off with nothing is **off with** that step (the rule says so before
-  anything runs), handing on its first input, its base. The model's end (`Shown.Model`: the problems list's
-  "Checked" line, `check`, a picture with no node, an export of the graph's result) is found by this one rule. A list leaves out an item off with nothing, and a path to an item still reaches the same item (no index
+  anything runs), handing on its first input, its base; and a solid's or a sketch's use of a group whose every shape
+  is off with nothing is off with the step whose shape it was.
+- **The graph's result** (`GraphResult`: an export of it, `check` and the tools' summary, the problems list's Checked
+  line, a picture with no node) is its last top-level node, as D20 has it, whatever that node is: a part, a sketch, a
+  selection, a failure. Suppress changes one thing: a last node off with nothing to hand on is stepped over, back to
+  the nearest node before it that isn't, and one that hands something on gives what it hands on. This differs from
+  the model the view ghosts (`Shown.End`, the last node that gives a part, C17): whether an export should take that
+  instead is the owner's question, still open (the roadmap, "For the owner"), and suppress doesn't settle it (the
+  review of 22 November 2026, where an earlier version of this branch had). A list leaves out an item off with nothing, and a path to an item still reaches the same item (no index
   is rewritten, as nothing moved).
 - **Where it can be.** Only a whole step of the model: a node of the graph, a group, a list, a branch, a loop's or a
   function's body, at the levels a delete hands on from (`HandingOn.CanSuppress`). A sketch's own geometry,
@@ -274,8 +281,7 @@ is the one rule for every flag the file holds).
   selects the next suppressed node. Selected, a node that is off shows the model as it is without it, saying so; the
   inspector still shows and edits its values, with the switch (Suppressed) and a line saying what it is. Every export
   (STL, 3MF, STEP, SVG, DXF; from the app's menu and banner, Open in slicer, the command line and the tools; C27's one
-  writer, `Exports`) exports the model shown, the model's end by the one rule (`Shown.Model`, which `Exports.NodeFor`
-  falls back on), and says first among its notes which nodes are suppressed (`swarf.suppressed`). A body handed on
+  writer, `Exports`) exports the graph's result (`GraphResult`, which `Exports.NodeFor` falls back on), and says first among its notes which nodes are suppressed (`swarf.suppressed`). A body handed on
   through a node that is off is named for the node that made it, never for the step switched off. An outline (SVG,
   DXF) of a sketch that is off hands on what it hands on where that is a sketch, and is refused, saying so, where it
   hands nothing on (a suppressed Sketch, or one off with something); `check` and the tools' summaries say it after the problems; the C#

@@ -143,7 +143,7 @@ public sealed class SuppressEditTests
         var spare = N("part.sphere", ("diameter", Mm(5))).WithName("spare") with { Suppressed = true };
         var graph = Graph.Of(plate, spare);
         var s = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
-        Assert.Equal(plate.Id, Shown.Model(s)!.Id);
+        Assert.Equal(plate.Id, GraphResult.Of(s)!.Id);
         Assert.Equal(plate.Id, Problems.Of(s).ResultNode);
         Assert.StartsWith("solid", Problems.Of(s).Result, StringComparison.Ordinal);
     }

@@ -155,7 +155,7 @@ public sealed class SuppressKeptFileTests
         {
             var off = graph.Replace(node with { Suppressed = !node.Suppressed });
             var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false);
-            var shown = Shown.Model(s) is { } model ? Core.Values.OffValue.Shown(s.ResultOf(model.Id)) : null;
+            var shown = GraphResult.Of(s) is { } model ? Core.Values.OffValue.Shown(s.ResultOf(model.Id)) : null;
             Core.Export.ShapeFile written;
             try
             {
@@ -164,12 +164,12 @@ public sealed class SuppressKeptFileTests
             catch (Core.Export.ShapeExportException)
             {
                 // Refused, saying why: right where the model shown is no solid, or every body of it is.
-                Assert.False(shown is PartValue { Part.IsEmpty: false } && Exports.NodeFor(s, Core.Export.ShapeFormat.Stl) == Shown.Model(s)?.Id && Shown.WholeOf(s, Shown.Model(s)!.Id) is null,
+                Assert.False(shown is PartValue { Part.IsEmpty: false } && Exports.NodeFor(s, Core.Export.ShapeFormat.Stl) == GraphResult.Of(s)?.Id && Shown.WholeOf(s, GraphResult.Of(s)!.Id) is null,
                     $"{file}, {Name(graph, node)} {(node.Suppressed ? "on" : "off")}: the STL export refused a model that is a solid.");
                 continue;
             }
 
-            if (shown is PartValue part && written.Node == Shown.Model(s)!.Id)
+            if (shown is PartValue part && written.Node == GraphResult.Of(s)!.Id)
             {
                 var volume = StlVolume(written.Data);
                 Assert.True(Math.Abs(volume - part.Part.Volume) <= 0.02 * Math.Max(1, part.Part.Volume),
@@ -197,6 +197,28 @@ public sealed class SuppressKeptFileTests
         }
 
         return Math.Abs(total);
+    }
+
+    [Theory]
+    [MemberData(nameof(Files))]
+    public async Task With_nothing_suppressed_the_graphs_result_is_its_last_node_as_it_always_was(string file)
+    {
+        // D20: the graph's result is its last top-level node, whatever it is (a sketch, a selection, a failure); suppress
+        // changes nothing of that where nothing is suppressed. Check's result, the export's node and a picture's agree.
+        var graph = Open(file);
+        if (HandingOn.Suppressed(graph).Count > 0)
+        {
+            return;
+        }
+
+        var s = Commands.WithResults(Commands.Opened(graph, file) with { Selected = null }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+        var last = graph.Nodes[^1].Id;
+        Assert.Equal(last, GraphResult.Of(s)!.Id);
+        Assert.Equal(last, Problems.Of(s).ResultNode);
+        foreach (var format in new[] { Core.Export.ShapeFormat.Stl, Core.Export.ShapeFormat.Step, Core.Export.ShapeFormat.Svg })
+        {
+            Assert.Equal(last, Exports.NodeFor(s, format));
+        }
     }
 
     // A graph with every selector forgetting what it remembers: each owed, as one an assistant's text gave a rule is.

@@ -447,7 +447,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
         // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
-        var last = Shown.Model(workspace.State); // the model's end, as the app names it
+        var last = GraphResult.Of(workspace.State); // the graph's result, as everything names it
         var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
         var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
         // What is suppressed is never a problem, and always said: a model with steps off isn't the whole of it.
@@ -1487,7 +1487,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException("There's nothing to draw: the graph has no nodes.");
         }
 
-        var id = node is null ? Shown.Model(s)!.Id : Addresses.Find(s.Graph, node); // the model's end, as the view shows it
+        var id = node is null ? GraphResult.Of(s)!.Id : Addresses.Find(s.Graph, node); // the graph's result
         var shown = Shown.For(s with { Selected = id, Editing = s.Graph.Find(id)?.Function?.Id, Inspecting = null })
                     ?? throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         if (shown.Node != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)

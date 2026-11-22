@@ -18,7 +18,7 @@ public static class Exports
     /// <summary>
     /// The node a format's export takes: the one given; else the selected node, where its result is one the format takes
     /// (release-0.1.0.md, B7), what a node that is off hands on counting as its own; else the model, by the one rule
-    /// (<see cref="Shown.Model"/>: the model's end, passing over what is off with nothing to hand on). Null for an empty graph.
+    /// (<see cref="GraphResult"/>: its last node, passing over what is off with nothing to hand on). Null for an empty graph.
     /// </summary>
     public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null)
     {
@@ -45,7 +45,7 @@ public static class Exports
             return off.Id;
         }
 
-        return Shown.Model(s)?.Id;
+        return GraphResult.Of(s)?.Id;
     }
 
     // The node whose body a node's result is: itself; or, for a node that is off handing a part on (D2, "Suppress"), the

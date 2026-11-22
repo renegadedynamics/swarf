@@ -423,15 +423,8 @@ public sealed class UiTests
 
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
-        // The model is its end, the last node that gives a part (Shown.Model, one rule for every export: the review of
-        // suppress): a sketch begun after it, selected, isn't what STL writes; the bracket is, and the banner names it.
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.StartsWith("Exported node 10's result as Model.stl", Find<TextBlock>(view, "BannerText").Text);
-
-        // Asked of the sketch itself, STL says why not.
-        var circle = view.Store.State.Graph.Nodes[^1].Id;
-        Assert.Contains("needs a solid", Assert.Throws<Core.Export.ShapeExportException>(() =>
-            Exports.Write(view.Store.State, Core.Export.ShapeFormat.Stl, circle, cancellationToken: TestContext.Current.CancellationToken)).Message);
+        Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
     }
 
     [AvaloniaFact]

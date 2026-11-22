@@ -123,6 +123,17 @@ public sealed class SuppressTests
     }
 
     [Fact]
+    public async Task A_move_of_a_group_whose_every_shape_is_off_is_off_with_the_step_not_an_error()
+    {
+        var body = Off(Box(10, 10, 10).Named("body"));
+        var round = Node("op.fillet", ("edges", TopOf("select.edges", Ref(body))), ("radius", Mm(1))).Named("round");
+        var group = Node("value.group").Named("part").WithBlocks(Block.Of("nodes", body, round));
+        var moved = Moved(group);
+        var results = await Run(Graph.Of(group, moved));
+        Assert.Equal(new OffValue(body.Id, null), results[moved.Id]);
+    }
+
+    [Fact]
     public async Task A_block_gives_its_last_node_that_is_on()
     {
         var plate = Box(30, 20, 10).Named("plate");

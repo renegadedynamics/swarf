@@ -614,6 +614,9 @@ Beside it, in the lanes it leaves free:
   calls empty (`swarf.empty-intersection`: every tool off, an empty list, or nothing overlapping) is a Part in the
   exported C#, the whole target or what Kerf leaves, never a refusal; the export needs a helper that refuses with
   the graph's code and words (D2's "Suppress").
+  *Known faults of the C# export, for a later lane* (found by the export sweep, 22 November 2026): a list given whole
+  to a function whose body takes `input[1]` throws a `RuntimeBinderException` where the code runs, with nothing off;
+  with a step off, `problems/hole-kind-not-an-option` and `hole-kind-not-a-choice` export code that doesn't compile.
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";

@@ -111,15 +111,6 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// </summary>
     public static Node? End(AppState s, IReadOnlyList<Node> nodes) => EndOf(s, nodes);
 
-    /// <summary>
-    /// The model, as every place that says "the graph's result" names it (the problems list, <c>check</c>, a picture with no
-    /// node, an export of the graph's result): the model's end among the graph's own nodes (<see cref="End"/>), which
-    /// passes over a node off with nothing to hand on (D2, "Suppress"); where no node gives a part, the last node that
-    /// isn't off with nothing, else the last. Null with no nodes.
-    /// </summary>
-    public static Node? Model(AppState s) =>
-        EndOf(s, s.Graph.Nodes) ?? s.Graph.Nodes.LastOrDefault(n => s.ResultOf(n.Id) is not OffValue { Passed: null }) ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null);
-
     private static Node? EndOf(AppState s, IReadOnlyList<Node> nodes)
     {
         for (var i = nodes.Count - 1; i >= 0; i--)

@@ -2752,7 +2752,9 @@ the choices are there for those who want them.
     a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
     *With suppress* (*proposed*, 22 November 2026): a node that is off and hands a part on counts as that part, so the
     model whose last Cut is suppressed is the plate, not the tool; one off with nothing is passed over, as a delete
-    takes it away. Export and `check` take the same last node. Selected, a node that is off shows what it hands on,
+    takes it away. Export and `check` don't follow this: they take the graph's result (`GraphResult`, D20's last
+    top-level node, stepping back only over one off with nothing), and the two differ, as before suppress; the
+    owner's question whether export should take the model's end stands. Selected, a node that is off shows what it hands on,
     the note saying "fillet1 is suppressed; showing the model without it."
   - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
     measured as before, and the end's result behind it, each shape an item whose id ends `/model`
