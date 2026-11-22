@@ -78,7 +78,7 @@ public static partial class BuiltIn
                                 "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts sides " +
                                 "that are lines and arcs, and lofts any other curve (an ellipse, a spline, a letter's curve) to an offset copy, which is " +
                                 "right where the curve runs smoothly on but slightly wrong where it meets another side at a corner: Swarf checks a taper's " +
-                                "volume wherever its outline can be offset, and refuses one built wrongly, saying so (round that corner, or taper less). Many of a font's letters are " +
+                                "volume wherever its profile can be offset, and refuses one built wrongly, saying so (round that corner, or taper less). Many of a font's letters are " +
                                 "drawn with free-form curves, which it can't taper, so text often can't be: the node says which faces.",
             },
             .. Combining("extrusion"),
