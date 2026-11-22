@@ -407,6 +407,13 @@ public sealed partial class MainView
             return;
         }
 
+        // While a question waits, Tab from outside the banner goes to its answers first (C26).
+        if (Answering(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         // The focused control's keys are its own (Ui.Keeps): a slider's arrows, a box's letters, a choice's Enter, and,
         // on any control of its own, the node's keys, which act on the node only where the focus is about it.
         if (Ui.Keeps(TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement(), e))

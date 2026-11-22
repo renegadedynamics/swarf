@@ -147,7 +147,7 @@ public sealed partial class Inspector : UserControl
         if (op is not null && OpenGuide is { } open)
         {
             // The operation's page in the user guide: everything about it, with a picture (F1 does the same).
-            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide (F1)", () => open(Guide.OperationPage(op)), "OperationHelp");
+            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide", () => open(Guide.OperationPage(op)), "OperationHelp", keys: "F1");
             help.VerticalAlignment = VerticalAlignment.Center;
             title.Children.Add(help);
         }
@@ -246,6 +246,7 @@ public sealed partial class Inspector : UserControl
                     choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, "kind", choice, _store.Registry)), "Edit.kind");
                 kind.HorizontalAlignment = HorizontalAlignment.Left;
                 kind.MinWidth = 96;
+                kind.Part(kindParameter.DisplayName.ToLowerInvariant());
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = Tokens.SpaceXs };
                 var value = ParameterEditor(node, p);
                 row.Children.Add(value);
@@ -359,7 +360,7 @@ public sealed partial class Inspector : UserControl
             panel.Children.Add(line);
         }
 
-        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" };
+        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" }.Named("A new case's value", help: "Enter, or Add, adds it");
         void Add()
         {
             var key = box.Text?.Trim() ?? "";
@@ -438,11 +439,10 @@ public sealed partial class Inspector : UserControl
         message.Name = $"Problem.{p.Name}";
         var comes = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         comes.Name = $"Comes.{p.Name}";
-        void Show(string? problem)
-        {
-            message.Text = problem ?? "";
-            message.IsVisible = problem is not null;
-        }
+        // What the box can't read is said under it, is its help while it shows, and is heard at once (C26).
+        About(message, box);
+        void Show(string? problem) => Say(message, problem);
+        comes.Note(); // what it comes to is the box's help too
 
         // What it comes to, when that isn't plain from the box: a name's value, a sum's.
         if (plain is null && current is not null and not Literal)
@@ -653,16 +653,18 @@ public sealed partial class Inspector : UserControl
                 Orientation = Orientation.Horizontal, Spacing = 2,
                 Children = { Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted), Ui.Label(NodeText.DetailLabel(countsGiven)) },
             };
-            var toggle = new Button
+            // A fold: whether Kerf's words are open is its expand state.
+            var toggle = new FoldButton
             {
                 Content = label, Padding = new Thickness(0, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Name = $"{name}.kerf",
-                Classes = { "flat" },
+                Classes = { "flat" }, IsExpanded = !s_kerfFolded,
             };
             ToolTip.SetTip(toggle, "Kerf's own words (the geometry library's): they can say more, such as the largest size that fits. Click to fold them away.");
             toggle.Click += (_, _) =>
             {
                 s_kerfFolded = !s_kerfFolded;
                 words.IsVisible = !s_kerfFolded;
+                toggle.IsExpanded = !s_kerfFolded;
                 label.Children[0] = Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted);
             };
             _properties.Children.Add(toggle);
@@ -679,7 +681,7 @@ public sealed partial class Inspector : UserControl
         }
 
         var copyButton = SmallButton(Icons.FileText, "Copy", () => Ui.Observe(CopyAsync(copy())), $"{name}.copy");
-        ToolTip.SetTip(copyButton, "Copy all of it, Kerf's words and the code too, for a bug report");
+        copyButton.TipBeyond("Copy all of it, Kerf's words and the code too, for a bug report", "Copy"); // help: what the name doesn't say
         buttons.Children.Add(copyButton);
         _properties.Children.Add(buttons);
     }

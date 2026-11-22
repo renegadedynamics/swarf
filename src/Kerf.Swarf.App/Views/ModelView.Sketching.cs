@@ -132,6 +132,8 @@ public sealed partial class ModelView
             BorderThickness = new Avalonia.Thickness(0), Opacity = 0, IsTabStop = false, AcceptsReturn = false, AcceptsTab = false,
             IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
+        // Until a dimension or a size is typed (which names it by what it's for, below): what it's for in general.
+        Avalonia.Automation.AutomationProperties.SetName(box, "A size typed in the view");
         box.TextChanged += (_, _) => EntryTyped();
         box.PropertyChanged += (_, e) =>
         {

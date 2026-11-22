@@ -429,7 +429,14 @@ machines.
   Which keys, the owner's question.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
-- Controls have no names for assistive technology, across the app.
+- Assistive technology (C26; every control is named now, and a test keeps it so): nobody has heard Swarf on a real
+  screen reader (VoiceOver, Narrator, Orca), only through Avalonia's peers headlessly, so whether the announcements and
+  the graph's selection are spoken is unknown; on Linux, Avalonia's bridge has no live regions, so announcements likely
+  aren't heard at all; the graph's rows can't take the platform's focus (Avalonia can't move it to a row that doesn't
+  hold the keyboard's); the model's own faces, edges and vertices can't be reached one by one, so picking, choosing in
+  the view and drawing a sketch need a pointer; the web app draws to a canvas and gives a screen reader nothing
+  (Avalonia 12.1.6's browser head has no accessibility tree); the VS Code viewer's controls (`Kerf.Swarf.Show.View`)
+  aren't named.
 - Sketches: what a crossing does to faces is said, not prevented (a profile that turns inside out as it follows its
   model edges warns, and its faces are still Kerf's regions).
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in

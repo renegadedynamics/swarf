@@ -22,7 +22,8 @@ internal static class Editors
     {
         // Under the name, before the editor: an editor can be tall (a selector's own fields), and help below it would
         // land far from the name it explains.
-        var field = new StackPanel { Spacing = 2, Children = { Ui.Label(label) } };
+        var name = Ui.Label(label);
+        var field = new StackPanel { Spacing = 2, Children = { name } };
         if (!string.IsNullOrEmpty(tip))
         {
             var help = Ui.Text(tip, Tokens.TextSmall, Tokens.Muted);
@@ -32,6 +33,8 @@ internal static class Editors
         }
 
         field.Children.Add(editor);
+        // Its controls are called by the name above them (names for assistive technology): the one source of their words.
+        Ui.Labelled(name, editor);
         return field;
     }
 
@@ -60,10 +63,35 @@ internal static class Editors
         return message;
     }
 
+    // The controls each problem line is about (About), so what it says is theirs too.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBlock, Control[]> AboutOf = new();
+
+    /// <summary>Ties a problem line to the controls it is about: while it shows, its words are their help, so coming back
+    /// to one says it again (C26).</summary>
+    internal static TextBlock About(TextBlock problem, params Control[] about)
+    {
+        AboutOf.AddOrUpdate(problem, about);
+        return problem;
+    }
+
+    /// <summary>Says a problem under a box, or takes it away (null): shown in red, the help of the controls it is about
+    /// (<see cref="About"/>), and announced at once, as a box that refused what was typed must be heard to have.</summary>
     internal static void Say(TextBlock problem, string? text)
     {
         problem.Text = text ?? "";
         problem.IsVisible = text is not null;
+        if (AboutOf.TryGetValue(problem, out var about))
+        {
+            foreach (var control in about)
+            {
+                Avalonia.Automation.AutomationProperties.SetHelpText(control, text);
+            }
+        }
+
+        if (text is not null)
+        {
+            Announcer.Say(problem, text, urgent: true);
+        }
     }
 
     /// <summary>
@@ -76,7 +104,7 @@ internal static class Editors
     {
         var shown = Expressions.Number(n);
         var box = new TextBox { Text = shown, Name = name, MinWidth = 80 };
-        var message = Problem($"Problem.{p.Name}");
+        var message = About(Problem($"Problem.{p.Name}"), box);
         Say(message, p.Check(n.Value));
         Ui.OnCommit(box, () =>
         {
@@ -120,7 +148,8 @@ internal static class Editors
         {
             Text = Shown(axis), Name = $"Edit.{name}.{axis}",
             InnerLeftContent = Ui.Text(axis, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
-        }).ToArray();
+        }.Part(axis)).ToArray();
+        About(message, boxes);
         var was = boxes.Select(b => b.Text ?? "").ToArray();
         for (var i = 0; i < boxes.Length; i++)
         {

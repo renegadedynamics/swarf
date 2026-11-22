@@ -242,7 +242,7 @@ public sealed class SketchModeUiTests
         var free = Find<Button>(view, "SketchFree");
         Assert.True(free.IsVisible);
         Assert.Contains(free.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "1 free");
-        Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", ToolTip.GetTip(free) as string);
+        Assert.StartsWith("Not fully constrained: 1 degree of freedom left.", Kerf.Swarf.Theme.Ui.TooltipWords(free)); // its words, as a block of text so they aren't its help as well (C26)
 
         var marks = view.Model.Session.Marks.Count;
         Click(free);

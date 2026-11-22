@@ -97,6 +97,10 @@ public sealed class ViewMeasures
     /// <summary>What's measured now: the picks', or the shape's overall size; null when there's nothing to measure.</summary>
     public Measurement? Current { get; private set; }
 
+    /// <summary>The state <see cref="Current"/> was worked out for: what is announced of it is only ever of the state
+    /// the maker is in (Announcements).</summary>
+    public AppState? State => _state;
+
     /// <summary>The node and picks <see cref="Current"/> measures (no picks: the overall size), and the shape it measured;
     /// null while it's being measured or when it isn't one node's shape.</summary>
     public (NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape)? CurrentOf { get; private set; }

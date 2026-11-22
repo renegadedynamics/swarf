@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -168,14 +170,20 @@ public sealed partial class ModelView : UserControl
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
         _status.Name = "ViewStatus";
+        // The view itself, which is drawn and holds nothing assistive technology can walk, is named and described by the
+        // status line's words. The line isn't live: it changes as the pointer moves, and what must be heard of it is said
+        // once, by the app's announcements (C26).
+        viewer.Named(ViewName);
+        AutomationProperties.SetIsControlElementOverride(viewer, true);
+        AutomationProperties.SetControlTypeOverride(viewer, AutomationControlType.Image);
         // The view's options, beside the status (C15: in the app state, not undone).
-        _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)");
+        _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)", "Selection filter");
         _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z", "Section box"],
-                          "A section plane or box, with its cut faces filled and hatched; drag its handles in the view");
+                          "A section plane or box, with its cut faces filled and hatched; drag its handles in the view", "Section");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
-        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
+        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective", keys: "5");
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
-        _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
+        _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted", "Tool: a Boolean's tool, ghosted in the view");
         MakeContextControls();
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
@@ -194,6 +202,7 @@ public sealed partial class ModelView : UserControl
             Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
             Children = { Ui.Text("Explode", Tokens.TextSmall, Tokens.Muted), _explode },
         };
+        AutomationProperties.SetLabeledBy(_explode, _exploding.Children[0]); // the slider is called by the word beside it
         _exploding.Children[0].VerticalAlignment = VerticalAlignment.Center;
         ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
@@ -203,13 +212,13 @@ public sealed partial class ModelView : UserControl
         _operands.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Operands = _operands.IsChecked == true }));
         // The grid, the origin and the printer's bed: on or off, and while the bed is shown, which printer's and where.
         _grid = Toggle("Grid", "Grid", "The ground grid on Z = 0, the print bed's plane: 1, 10 and 100 mm squares as you zoom");
-        _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled");
+        _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled", "Origin: the axes, drawn in the view");
         _bed = Toggle("Bed", "Bed", "Your printer's bed and build height, with a warning in the view when the model doesn't fit");
-        _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed");
-        _placed = Choice("BedPlaced", ["Corner at origin", "Centred"], "The bed's front-left corner at the origin, where most printers count from, or its centre there");
-        _bedWidth = SizeBox("BedWidth", "Width (X), mm");
-        _bedDepth = SizeBox("BedDepth", "Depth (Y), mm");
-        _bedHeight = SizeBox("BedHeight", "Build height (Z), mm");
+        _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed", "Printer");
+        _placed = Choice("BedPlaced", ["Corner at origin", "Centred"], "The bed's front-left corner at the origin, where most printers count from, or its centre there", "Where the bed is placed");
+        _bedWidth = SizeBox("BedWidth", "The bed's width, along X, in mm");
+        _bedDepth = SizeBox("BedDepth", "The bed's depth, along Y, in mm");
+        _bedHeight = SizeBox("BedHeight", "The build height, along Z, in mm");
         _bedSize = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center,
@@ -238,7 +247,7 @@ public sealed partial class ModelView : UserControl
             ItemsAlignment = WrapPanelItemsAlignment.End,
             Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _modelBehindView, _grid, _origin, _bed, _bedOptions },
         };
-        var barContent = new StatusBarPanel { Name = "ViewBar" };
+        var barContent = new StatusBarPanel { Name = "ViewBar" }.Pane("The view's bar", AutomationLandmarkType.Region);
         // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
         // in reach).
         Problems = new ProblemsPanel(store, FrameProblem);
@@ -260,17 +269,17 @@ public sealed partial class ModelView : UserControl
         var tools = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
         foreach (var (tool, label, _, _, key) in SketchTools)
         {
-            var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");
+            var button = Toggle($"Sketch{tool}", label, null, keys: key);
             button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
             _tools[tool] = button;
             tools.Children.Add(button);
         }
 
-        _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces");
+        _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces", "Construction: draw construction geometry");
         _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
         tools.Children.Add(_construction);
         // The model behind the sketch (F11b), ghosted, to see and to pick edges of: shown unless hidden here.
-        _modelBehind = Toggle("SketchModelBehind", "Model", "Show the model behind the sketch, ghosted: the solid it is drawn on and those its model edges are of");
+        _modelBehind = Toggle("SketchModelBehind", "Model", "Show the model behind the sketch, ghosted: the solid it is drawn on and those its model edges are of", "Model: the model behind the sketch");
         _modelBehind.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true })));
         tools.Children.Add(_modelBehind);
         var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
@@ -321,20 +330,22 @@ public sealed partial class ModelView : UserControl
         saidRow.Children.Add(_sketchHint);
         var sketchContent = new StackPanel { Children = { toolRow, saidRow } };
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
+            .Pane("Sketch mode's bar", AutomationLandmarkType.Region)
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
-        var dock = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Bottom);
-        DockPanel.SetDock(Problems, Dock.Bottom);
-        DockPanel.SetDock(_sketchBar, Dock.Top);
         // Choosing for a selector (Choose): its own bar, above the view as sketch mode's is, shown only while choosing.
-        Choosing = new ChoosingBar(store);
-        DockPanel.SetDock(Choosing, Dock.Top);
-        dock.Children.Add(bar);
-        dock.Children.Add(Problems);
-        dock.Children.Add(_sketchBar);
-        dock.Children.Add(Choosing);
-        dock.Children.Add(viewer);
+        Choosing = new ChoosingBar(store).Pane("Choosing's bar", AutomationLandmarkType.Region);
+        // Top to bottom as drawn, and in that order as children, so Tab and assistive technology's tree both go down the
+        // view as it is drawn: the bar of the mode the maker is in (sketch mode's, choosing's) first, then the view, the
+        // problems list, and the status line's bar with the view's standing options. (A dock put the bottom bar first,
+        // as it lays out its children in order, and the view last, as it fills.)
+        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto") };
+        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Problems), (4, bar) })
+        {
+            Grid.SetRow(child, row);
+            dock.Children.Add(child);
+        }
+
         Content = dock;
 
         // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
@@ -960,8 +971,7 @@ public sealed partial class ModelView : UserControl
     /// a length, edged in the error colour and not taken, rather than quietly read as something else.</summary>
     private TextBox SizeBox(string name, string tip)
     {
-        var box = new TextBox { Name = name, Width = 52, FontSize = Tokens.TextSmall, Padding = new Thickness(4, 2), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(box, tip);
+        var box = new TextBox { Name = name, Width = 52, FontSize = Tokens.TextSmall, Padding = new Thickness(4, 2), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }.Tip(tip);
         void Take()
         {
             if (_showingSurroundings)
@@ -972,8 +982,12 @@ public sealed partial class ModelView : UserControl
             if (Surroundings.Length(box.Text) is not { } length)
             {
                 box.Token(TextBox.BorderBrushProperty, Tokens.Error);
+                // The red edge in words, for a maker who can't see it: its help while it stands, and heard at once (C26).
+                Ui.Refuse(box, $"\"{box.Text}\" isn't a length, so the bed is as it was.");
                 return;
             }
+
+            Ui.Refuse(box, null);
 
             ChangeSurroundings(v => v with
             {
@@ -1049,17 +1063,35 @@ public sealed partial class ModelView : UserControl
 
     private static readonly ElementKinds[] Filters = [ElementKinds.All, ElementKinds.Faces, ElementKinds.Edges, ElementKinds.Vertices];
 
-    private static ComboBox Choice(string name, string[] items, string tip)
+    // A choice in the view's bar, with no label beside it (its face shows what is chosen): called <paramref name="said"/>
+    // for assistive technology, its value being the choice, and its tooltip its help.
+    private static ComboBox Choice(string name, string[] items, string tip, string said)
     {
         var combo = new ComboBox { ItemsSource = items, SelectedIndex = 0, Name = name, FontSize = Tokens.TextSmall, MinWidth = 0, Padding = new Thickness(8, 2) };
         ToolTip.SetTip(combo, tip);
-        return combo;
+        return combo.Named(said);
     }
 
-    private static ToggleButton Toggle(string name, string text, string tip)
+    // An option of the view's bar, called by its words (or <paramref name="said"/>, where two would read the same), its
+    // key, if it has one, given as its accelerator key, and its tooltip its help.
+    // A tooltip of none, where it would only say the words and the key ("Line (L)"): shown so, with no help.
+    private static ToggleButton Toggle(string name, string text, string? tip, string? said = null, string? keys = null)
     {
         var toggle = new ToggleButton { Content = text, Name = name, FontSize = Tokens.TextSmall, Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(Tokens.RadiusS) };
-        ToolTip.SetTip(toggle, tip);
+        if (tip is null && keys is not null)
+        {
+            toggle.Tip(text, keys);
+        }
+        else
+        {
+            toggle.Explained(tip, keys);
+        }
+
+        if (said is not null)
+        {
+            AutomationProperties.SetName(toggle, said);
+        }
+
         return toggle;
     }
 
@@ -1116,6 +1148,9 @@ public sealed partial class ModelView : UserControl
         var choosing = _store.State.Choosing;
         Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
         _filter.IsEnabled = choosing is null;
+        // Disabled, it says why (C26); enabled, its tooltip is its help.
+        AutomationProperties.SetHelpText(_filter, choosing is null ? "What hovering and picking find (the selection filter)"
+            : $"Off while choosing: only {Choose.Plural(choosing.Selects)} can be picked until choosing ends");
         // A second click on an edge picked takes it away: never half of a double-click that turns the view. Nor, picking
         // model edges in sketch mode, would a second click on the model turn the view away from the sketch: it is a pick,
         // which says the edge is a model edge already.
@@ -1407,6 +1442,40 @@ public sealed partial class ModelView : UserControl
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
         ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
+        if (mode.Said is { } said && frame is not null)
+        {
+            Announcer.Say(this, said.Text, urgent: said.Problem); // what sketch mode says, once; a refusal at once
+        }
+
+        DescribeView();
+    }
+
+    /// <summary>
+    /// The view described for assistive technology, from the words the bars show (one source, so the two agree): in
+    /// sketch mode, the tool, what sketch mode says and how free the sketch is; what is picked, by kind; then the status
+    /// line (what is shown, its size where nothing is picked, what is measured). The model's faces and edges themselves
+    /// can't be walked by a screen reader: the view is drawn (conventions, names for assistive technology).
+    /// </summary>
+    private void DescribeView()
+    {
+        var words = new List<string>();
+        if (_store.State.Sketching is { } mode)
+        {
+            var tool = SketchTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label).FirstOrDefault() ?? mode.Tool.ToString();
+            words.Add($"Sketch mode, {tool}: {_sketchHint.Text}");
+            if (!string.IsNullOrEmpty(_freeText.Text))
+            {
+                words.Add(_freeText.Text);
+            }
+        }
+
+        if (PickedWords(_store.State.Picked) is { } picked)
+        {
+            words.Add(picked);
+        }
+
+        words.Add(_status.Text ?? "");
+        AutomationProperties.SetHelpText(_viewer, string.Join(". ", words.Where(w => w.Length > 0)));
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
@@ -1553,7 +1622,7 @@ public sealed partial class ModelView : UserControl
             panel.Children.Insert(0, _freeIcon);
         }
 
-        ToolTip.SetTip(_free, freedom.Tip);
+        _free.TipBeyond(freedom.Tip, freedom.Label); // help: only what the tooltip says beyond the button's words
     }
 
     // The sketch's lines as marks, and the view and colour its arrows of what's free were drawn from: the arrows are drawn
@@ -1910,8 +1979,29 @@ public sealed partial class ModelView : UserControl
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
         ToolTip.SetTip(_status, details.Count == 0 ? null : string.Join(Environment.NewLine, details));
         _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
+        // The view described as the status line says it: what is shown, picked and measured. One source, so the two agree.
+        DescribeView();
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
                                                     : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+    }
+
+    /// <summary>What the view is called for assistive technology: it is drawn, so it is one thing to a screen reader,
+    /// described by what the status line says (<see cref="PickedWords"/>).</summary>
+    public const string ViewName = "The view";
+
+    /// <summary>What is picked in the view, in words, for assistive technology ("2 faces and 1 edge picked"), as the
+    /// status line has room only for the count; null with nothing picked.</summary>
+    public static string? PickedWords(IReadOnlySet<ElementRef> picked)
+    {
+        if (picked.Count == 0)
+        {
+            return null;
+        }
+
+        var kinds = picked.GroupBy(p => p.Kind).OrderBy(g => g.Key)
+            .Select(g => g.Count() == 1 ? $"1 {g.Key switch { ElementKind.Face => "face", ElementKind.Edge => "edge", _ => "vertex" }}"
+                : $"{g.Count()} {g.Key switch { ElementKind.Face => "faces", ElementKind.Edge => "edges", _ => "vertices" }}").ToList();
+        return (kinds.Count == 1 ? kinds[0] : $"{string.Join(", ", kinds[..^1])} and {kinds[^1]}") + " picked";
     }
 
     /// <summary>Looks at the whole model.</summary>

@@ -39,6 +39,7 @@ public static class Keys
                 P("Redo", keys: "Ctrl+Y or Ctrl+Shift+Z", mac: "Cmd+Shift+Z or Cmd+Y"),
                 P("Next problem", "Select the next problem's node and frame its places on the model."),
                 P("Previous problem", "Select the previous problem's node."),
+                H("Tab", "Move to the next control. The first **Tab** after a question appears in the banner goes to its answers; after that, **Tab** goes on as ever, the answers among the stops."),
             ],
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
             "place of Cmd on a Mac too."),
@@ -284,6 +285,7 @@ public static class Keys
     private static string[]? SectionsFor(string file) => Path.GetFileName(file) switch
     {
         "MainView.Commands.cs" => ["Anywhere in the window", "In the graph", "In the view", "Choosing edges or faces"],
+        "MainView.Messages.cs" => ["Anywhere in the window"],
         "MainView.cs" or "GraphPanel.Naming.cs" or "GraphPanel.Push.cs" => ["In the graph"],
         "Palette.cs" => ["In the palette"],
         "ProblemsPanel.cs" => ["In the problems list"],

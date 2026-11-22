@@ -14,8 +14,8 @@ the bottom to a 10 mm circle at the top: the shape of a duct adapter or a funnel
    `width` and `height` dimensions to 20 mm.
 2. Add a **Circle**, its `diameter` 10 mm, and name it `round`.
 3. Add a **List** (under Structure). A list holds its items as nodes in a block under it.
-4. Click the **+** button in the list's block ("Add a node to items") and add **Place**. Set its Sketch to `square`
-   and leave its Plane on XY.
+4. Click the **+** button in the list's block ("Add a node to node 3's items", the list being the third node) and add
+   **Place**. Set its Sketch to `square` and leave its Plane on XY.
 5. Add a second **Place** to the block the same way, with Sketch `round` and its Plane XY moved 15 mm along its normal
    (`XY + 15 mm`).
 6. Select the List node and add a **Loft**. It goes after the list, not inside it, and takes the list as its
