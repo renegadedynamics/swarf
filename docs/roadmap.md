@@ -514,6 +514,12 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   eight others. On a graph holding an id twice (which no file can), every edit and move is refused as a fault in Swarf;
   the assistants' addresses (`Addresses.Find`) then still find one of the two by name, and may say something misleading
   about it before the refusal.
+- SVG and DXF of a sketch (C27): crossing ellipses, and a spline cut by a line, are still written as the pieces Kerf
+  split them into, and two crossing ellipses don't come back (5 faces of 190.45 mm² in the sketch; none from DXF, one
+  of 129.33 from SVG).
+- Pattern along a path: 1 mm inside a loop's corner, on its diagonal, the start warning names a 2 mm swing, while 0.2
+  mm inside says nothing (the reach rule against two nearly equal places close round the corner).
+- Tapers: the advised figure is conservative (for X at 20°, 18.63° advised where 18.65° fits).
 - Tests: the drags in `MoveTests` and `RunMoveTests` press at points worked out from the layout, as the inspector's
   checkbox test did until the safety net's work mended it (`Pointing.On` is the remedy); one guide picture, the sketch
   tools' extend, has not been looked at. A test that failed once under load
@@ -532,7 +538,8 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - Ctrl+E (Cmd+E) suppresses the selected node, or switches it back on.
 - Selecting several: Ctrl+click (Cmd+click) adds a node or takes it out, Shift+click selects from the anchor, Shift+Up
   and Shift+Down extend by one, Ctrl+A (Cmd+A) selects the level.
-- In sketch mode, Shift+C for Ellipse and Shift+L for Spline (every letter of their names is taken).
+- In sketch mode, Shift+C for Ellipse and Shift+L for Spline (every letter of their names is taken); Enter finishes a
+  spline being drawn, as a double-click or a click on its last point again does.
 - Shift+I suggested for Pattern in a line (not built: today it has no key).
 - What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
 - A question moves no focus, and only the first Tab after one goes to its answers.
@@ -603,7 +610,8 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - 28: the fewest constraints that can't hold together, by id; impossible sizes give two findings by how they were drawn.
 - 29: where a profile's curves cross; Swarf finds them itself (`Crossings`).
 - 30: which solid became which; a body that only moved is taken for another (a hidden one shown again).
-- 31: a taper of free-form sides; many letters can't be tapered, and a free-form side at a corner is refused.
+- 31: a taper of free-form sides; many letters can't be tapered, and where Kerf's loft is inexact the taper is refused:
+  at a corner a free-form side meets, and in some smooth free-form profiles too (a stretched closed spline, a blob, D).
 - 32: a taper past where the outline changes shape; Swarf refuses it, and where Kerf can't build it says only that.
 - 33: a point held on a spline at a parameter; the Spline tool is steered by control points, not through clicked points.
 - 34: revolving a free-form side touching the axis; refused in Swarf's words, a hair off the axis advised.
