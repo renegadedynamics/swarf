@@ -70,8 +70,9 @@ public sealed class SuppressEditTests
         Assert.Contains("suppress the sketch", s.Refusal, StringComparison.Ordinal);
         Assert.False(s.Graph[made.Id].Suppressed);
         var off = Core.Sketching.SketchNodes.With(sketch, made.Id, n => n with { Suppressed = true });
-        var text = Core.Files.GraphFile.Write(Graph.Of(off));
-        Assert.Throws<Core.Files.GraphFileException>(() => Core.Files.GraphFile.Read(text));
+        // Neither written nor, so, read: the file's check (GraphCheck) is the writer's and the reader's alike.
+        var refused = Assert.Throws<Core.Files.GraphFileException>(() => Core.Files.GraphFile.Write(Graph.Of(off)));
+        Assert.Contains("only a step of the model can be suppressed", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
