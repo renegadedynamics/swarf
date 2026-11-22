@@ -8,7 +8,7 @@
     },
     "export": {
       "tolerance": {
-        "number": 0.02,
+        "number": 0.01,
         "unit": "mm"
       },
       "angle": {

@@ -1,6 +1,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Export;
 
@@ -10,36 +11,111 @@ public enum ShapeFormat
     /// <summary>A mesh, for 3D printing (binary STL).</summary>
     Stl,
 
-    /// <summary>A mesh with units, for 3D printing (3MF).</summary>
+    /// <summary>A mesh with units and named bodies, for 3D printing (3MF).</summary>
     ThreeMf,
 
     /// <summary>Exact geometry, for other CAD programs (STEP AP214).</summary>
     Step,
-}
 
-/// <summary>A file written: its bytes, what it holds, and any warnings Kerf gave (loud, not wrong).</summary>
-public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> Warnings);
+    /// <summary>A sketch's or a flat face's outline at true size, for laser and vinyl cutters (SVG).</summary>
+    Svg,
 
-/// <summary>Why a result couldn't be written.</summary>
-public sealed class ShapeExportException(string message) : Exception(message)
-{
-    /// <summary>Kerf's own words, where Kerf couldn't write the file: shown after the message, never in its place (D17).</summary>
-    public string? Detail { get; init; }
+    /// <summary>A sketch's or a flat face's outline, for laser cutters and other CAD programs (DXF 2013).</summary>
+    Dxf,
 }
 
 /// <summary>
-/// Writes a graph's result as STL, 3MF or STEP with Kerf's exporters, in millimetres. The result is the last top-level
-/// node's, as the C# export's method returns (C9), so the file and the code agree. A mesh is made to the document's own
-/// export settings (D18 of docs/format-4.md): no facet stands further off the true surface than its tolerance, and no
-/// two along a curve turn by more than its angle. So the same file exports the same mesh from the app, the command line
-/// and an assistant, whatever a later Swarf's defaults are. Kerf's warnings about the mesh are passed on.
+/// A file written: its bytes, what it holds, and what is so of it that a maker should know (loud, not wrong): bodies left
+/// out, curves approximated, a mesh that isn't closed, Kerf's warnings. Several sources add notes (the export itself, and
+/// anything that leaves a part of the model out), each with its own code.
+/// </summary>
+public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> Warnings)
+{
+    /// <summary>The triangles written, all bodies together; 0 for STEP, SVG and DXF.</summary>
+    public int Triangles { get; init; }
+
+    /// <summary>How many bodies were written (objects in a 3MF); 0 for SVG and DXF.</summary>
+    public int Bodies { get; init; }
+
+    /// <summary>The bodies written, by name (null for one with no name of its own), in order; none for SVG and DXF.</summary>
+    public IReadOnlyList<string?> BodyNames { get; init; } = [];
+}
+
+/// <summary>
+/// Why a result couldn't be written: Swarf's words, with a code (<c>swarf.…</c>), what to try where Swarf knows, and Kerf's
+/// own words where Kerf refused, shown after the message, never in its place (D17).
+/// </summary>
+public sealed class ShapeExportException(string message, string code) : Exception(message)
+{
+    /// <summary>The refusal's code: <c>swarf.export-not-a-solid</c>, say.</summary>
+    public string Code { get; } = code;
+
+    /// <summary>What to do about it, where Swarf knows.</summary>
+    public string? Try { get; init; }
+
+    /// <summary>Kerf's own words, where Kerf couldn't write the file.</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>The whole of it as one line for a message: the words, what to try, then Kerf's.</summary>
+    public string Said => Message + (Try is { } t ? $" {t}" : "") + (Detail is { } d ? $" Kerf: {d}" : "");
+}
+
+/// <summary>How far an export has got: the body being meshed, of how many, by name where it has one.</summary>
+public sealed record ExportProgress(int Body, int Of, string? Name);
+
+/// <summary>
+/// What an export writes: a node's result as a shape, and its bodies as they will be written (a body hidden in the view
+/// already left out of them, said in <see cref="Notes"/>). The app, the command line and the assistants' tool make one the
+/// same way (Exports in Kerf.Swarf.State), so they write the same bytes.
+/// </summary>
+/// <param name="Node">The node whose result it is.</param>
+/// <param name="What">How messages name it: "The graph's result, node 4 (lid),".</param>
+/// <param name="Shape">The whole shape: a solid of one or more bodies, a list's or a group's shapes together, or a sketch.</param>
+/// <param name="Bodies">The bodies to write, in order; for a sketch, none.</param>
+public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IReadOnlyList<ExportBody> Bodies)
+{
+    /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
+    public IReadOnlyList<Notice> Notes { get; init; } = [];
+
+    /// <summary>Whether bodies of the shape were left out, so STEP writes the bodies alone, not the whole shape.</summary>
+    public bool Partial { get; init; }
+}
+
+/// <summary>
+/// Writes a graph's result as STL, 3MF or STEP, in millimetres. The result is the last top-level node's, as the C#
+/// export's method returns (C9), so the file and the code agree, or a node chosen. A mesh is made to the document's own
+/// export settings (D18 of docs/format-4.md; <see cref="BodyMeshes"/>): no facet stands further off the true surface than
+/// its tolerance, a distance, and no two along a curve turn by more than its angle. So the same file exports the same
+/// mesh from the app, the command line and an assistant, whatever a later Swarf's defaults are.
 /// </summary>
 public static class ShapeExport
 {
+    /// <summary>
+    /// What STEP's header gives as the time it was written: fixed, so the same model writes the same file whenever it is
+    /// written (STEP demands a time; the file's own date on the disk says when it was made).
+    /// </summary>
+    public const string StepTimestamp = "2000-01-01T00:00:00";
+
+    /// <summary>
+    /// What every file Swarf writes says it is, so that writing over a file at a path given (the command line's, an
+    /// assistant's) can be limited to an earlier one of Swarf's own: a 3MF's <c>Application</c> metadata, an STL's
+    /// header, a comment in a STEP, an SVG and a DXF.
+    /// </summary>
+    public const string Mark = "Written by Swarf";
+
+    /// <summary>The mark as an SVG comment, after its XML declaration.</summary>
+    public const string SvgMark = "<!-- " + Mark + " -->";
+
+    /// <summary>The mark as a STEP comment, on the line after <c>ISO-10303-21;</c> (Part 21 allows a comment anywhere
+    /// space is allowed).</summary>
+    public const string StepMark = "/* " + Mark + " */";
+
     public static string Extension(ShapeFormat format) => format switch
     {
         ShapeFormat.Stl => "stl",
         ShapeFormat.ThreeMf => "3mf",
+        ShapeFormat.Svg => "svg",
+        ShapeFormat.Dxf => "dxf",
         _ => "step",
     };
 
@@ -47,8 +123,37 @@ public static class ShapeExport
     {
         ShapeFormat.Stl => "STL mesh",
         ShapeFormat.ThreeMf => "3MF mesh",
+        ShapeFormat.Svg => "SVG outline",
+        ShapeFormat.Dxf => "DXF outline",
         _ => "STEP model",
     };
+
+    /// <summary>Whether a format is a mesh, made to the document's tolerance.</summary>
+    public static bool IsMesh(ShapeFormat format) => format is ShapeFormat.Stl or ShapeFormat.ThreeMf;
+
+    /// <summary>Whether a format is a flat outline (SVG, DXF), of a sketch or a flat face (Outlines).</summary>
+    public static bool IsOutline(ShapeFormat format) => format is ShapeFormat.Svg or ShapeFormat.Dxf;
+
+    /// <summary>
+    /// What a body is called, in the view's list of bodies and in a 3MF alike: its node's name or place, and which body
+    /// of it where the node's result has several ("bracket, body 2 of 3").
+    /// </summary>
+    public static string BodyName(string label, int index, int of) => of == 1 ? label : $"{label}, body {index + 1} of {of}";
+
+    /// <summary>
+    /// A shape's bodies: a part's solids in Kerf's order (the view's order, C17), or the shape as one body where it isn't a
+    /// part of several. <paramref name="label"/> names them (null: no name, for a lone body with no name of its own).
+    /// </summary>
+    public static IReadOnlyList<ExportBody> BodiesOf(ModelShape shape, string? label)
+    {
+        if (shape is Part part && part.Solids() is { Count: > 1 } solids)
+        {
+            return [.. solids.Select((s, i) => new ExportBody(BodyName(label ?? "body", i, solids.Count), (Shape)s))];
+        }
+
+        Shape one = shape is Part lone && lone.Solids() is { Count: 1 } single ? single[0] : shape.Shape;
+        return [new ExportBody(label, one)];
+    }
 
     /// <summary>
     /// Writes a graph's result, given its nodes' results. Throws <see cref="ShapeExportException"/>, saying why, when
@@ -59,7 +164,7 @@ public static class ShapeExport
     {
         if (graph.Nodes.Count == 0)
         {
-            throw new ShapeExportException("The graph has no nodes, so there's nothing to export.");
+            throw new ShapeExportException("The graph has no nodes, so there's nothing to export.", "swarf.export-nothing");
         }
 
         // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
@@ -73,87 +178,167 @@ public static class ShapeExport
     /// </summary>
     public static ShapeFile Write(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId, CancellationToken cancellationToken = default)
     {
+        var (what, shape) = Of(graph, results, format, nodeId);
+        // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
+        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name) : [])
+                     {
+                         Notes = HandingOn.Said(graph) is { } off ? [off] : [],
+                     }, format, graph.Settings.Export, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
+    /// saying why, where there is none the format takes.
+    /// </summary>
+    public static (string What, ModelShape Shape) Of(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId)
+    {
         // A node in the graph's tree, a block's included; a function's body has no results of its own to write.
         if (graph.Find(nodeId) is not { Function: null } place)
         {
-            throw new ShapeExportException("That node isn't in the graph's nodes, so there's nothing to export.");
+            throw new ShapeExportException("That node isn't in the graph's nodes, so there's nothing to export.", "swarf.export-nothing");
         }
 
         var node = place.Node;
-        var index = graph.IndexOf(nodeId);
-        var name = node.Name is { } n ? $" ({n})" : "";
-        var what = index >= 0 && graph.Nodes.Skip(index + 1).All(n => results.GetValueOrDefault(n.Id) is OffValue { Passed: null }) ? $"The graph's result, node {index + 1}{name},"
-            : index >= 0 ? $"Node {index + 1}{name}"
-            : node.Name is { } inBlock ? $"The node {inBlock}" : "The selected node";
-        // A node that is off is exported as the model shows it: what it hands on, which is its base's.
+        var what = What(graph, nodeId, results);
+        // A node that is off is exported as the model shows it: what it hands on, which is its base's (D2, "Suppress").
         var value = results.GetValueOrDefault(node.Id) switch
         {
             OffValue { Passed: { } passed } => passed,
-            OffValue => throw new ShapeExportException($"{what} is suppressed, or off with a node that is, and hands nothing on: there's nothing to export. Switch it back on, or export another node."),
+            OffValue => throw new ShapeExportException($"{what} is suppressed, or off with a node that is, and hands nothing on: there's nothing to export. Switch it back on, or export another node.", "swarf.export-nothing"),
             var given => given,
         };
         ModelShape shape = value switch
         {
-            null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done."),
-            ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}"),
+            null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
+            ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
             PartValue p => p.Part,
             SketchValue s when format == ShapeFormat.Step => s.Sketch,
             var v => throw new ShapeExportException(
-                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
+                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
         };
+        return (what, shape);
+    }
 
-        var file = Write(shape, node.Id, what, format, graph.Settings.Export, cancellationToken);
-        return HandingOn.Said(graph) is { } off ? file with { Warnings = [off, .. file.Warnings] } : file;
+    /// <summary>How messages name a node: "The graph's result, node 4 (lid),", "Node 2 (base)", "The node holes". The graph's
+    /// result is its last node, passing over those off with nothing to hand on (D2, "Suppress"), where the results are given.</summary>
+    public static string What(Graph graph, NodeId nodeId, IReadOnlyDictionary<NodeId, Value>? results = null)
+    {
+        var node = graph.Find(nodeId)!.Node;
+        var index = graph.IndexOf(nodeId);
+        var name = node.Name is { } n ? $" ({n})" : "";
+        return index >= 0 && graph.Nodes.Skip(index + 1).All(n => results?.GetValueOrDefault(n.Id) is OffValue { Passed: null }) ? $"The graph's result, node {index + 1}{name},"
+            : index >= 0 ? $"Node {index + 1}{name}"
+            : node.Name is { } inBlock ? $"The node {inBlock}" : "The selected node";
     }
 
     /// <summary>
     /// Writes a shape a node stands for that isn't its own value: a list's or a group's shapes together, as the view
     /// shows them (C8, 0.2.0: export what's shown). <paramref name="what"/> names it in messages.
     /// </summary>
-    public static ShapeFile Write(ModelShape shape, NodeId node, string what, ShapeFormat format, ExportSettings settings, CancellationToken cancellationToken = default)
+    public static ShapeFile Write(ModelShape shape, NodeId node, string what, ShapeFormat format, ExportSettings settings, CancellationToken cancellationToken = default) =>
+        Write(new ExportTarget(node, what, shape, shape is Part ? BodiesOf(shape, null) : []), format, settings, cancellationToken: cancellationToken);
+
+    /// <summary>
+    /// Writes what an export takes (<see cref="ExportTarget"/>) as STL, 3MF or STEP. Each body is meshed in turn, said to
+    /// <paramref name="progress"/>, and the work stops at <paramref name="cancellationToken"/>; nothing is written unless
+    /// all of it is. The target's notes come first in the file's warnings, then the mesh's.
+    /// </summary>
+    public static ShapeFile Write(ExportTarget target, ShapeFormat format, ExportSettings settings, IProgress<ExportProgress>? progress = null,
+                                  CancellationToken cancellationToken = default)
     {
+        if (IsOutline(format))
+        {
+            throw new ShapeExportException($"{TypeName(format)} is written from a sketch or a flat face, not from a solid.", "swarf.export-not-a-sketch")
+            {
+                Try = "Select a sketch, or pick one flat face, and export again.",
+            };
+        }
+
+        var shape = target.Shape;
+        var what = target.What;
         if (format != ShapeFormat.Step && shape is not Part)
         {
-            throw new ShapeExportException($"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP takes sketches.");
+            throw new ShapeExportException(
+                shape is Curve ? $"{what} is curves only; {TypeName(format)} needs a solid."
+                               : $"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP takes sketches.",
+                "swarf.export-not-a-solid");
         }
 
         if (shape is Curve)
         {
-            throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.");
+            throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid or a sketch.", "swarf.export-not-a-solid");
         }
 
-        using var stream = new MemoryStream();
-        var (linear, angular) = Deflections(shape, settings);
-        var result = format switch
+        if (shape is Part && target.Bodies.Count == 0)
         {
-            ShapeFormat.Stl => Exporters3D.ExportStl(shape, stream, StlExportOptions.Default with { LinearDeflection = linear, AngularDeflection = angular },
-                                                     cancellationToken),
-            ShapeFormat.ThreeMf => Exporters3D.Export3mf(shape, stream, ThreeMfExportOptions.Default with { LinearDeflection = linear, AngularDeflection = angular },
-                                                         cancellationToken),
-            _ => Exporters3D.ExportStep(shape, stream, cancellationToken: cancellationToken),
-        };
-        if (result.IsFailure)
-        {
-            var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
-            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.") { Detail = error.Detail };
+            throw new ShapeExportException($"Every body of {Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
+            {
+                Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
+            };
         }
 
-        return new ShapeFile(stream.ToArray(), node, Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
+        var notes = new List<Notice>(target.Notes);
+        if (format == ShapeFormat.Step && (shape.IsEmpty || shape.Edges().Count == 0))
+        {
+            throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
+            {
+                Try = "Draw something in the sketch first, or export another node.",
+            };
+        }
+
+        if (format == ShapeFormat.Step)
+        {
+            using var stream = new MemoryStream();
+            var written = target.Partial ? new Part(target.Bodies.Select(b => b.Solid)) : shape;
+            var result = Exporters3D.ExportStep(written, stream, StepExportOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
+            if (result.IsFailure)
+            {
+                var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
+                throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
+            }
+
+            notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
+            return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
+        }
+
+        var meshes = new List<BodyMesh>(target.Bodies.Count);
+        for (var i = 0; i < target.Bodies.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var body = target.Bodies[i];
+            progress?.Report(new ExportProgress(i + 1, target.Bodies.Count, body.Name));
+            var called = body.Name ?? (target.Bodies.Count == 1 ? Lower(what).TrimEnd(',') : $"body {i + 1}");
+            meshes.Add(BodyMeshes.Mesh(body, called, settings, notes, cancellationToken: cancellationToken));
+        }
+
+        var triangles = meshes.Sum(m => (long)m.TriangleCount);
+        if (triangles > BodyMeshes.MaxTriangles)
+        {
+            throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)}, more than {BodyMeshes.MaxTriangles:N0}.",
+                                           "swarf.export-too-fine")
+            {
+                Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
+            };
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
+        return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
     }
 
-    /// <summary>
-    /// Kerf's deflections for a document's tolerance and angle. Kerf 0.9.0's exporters take a linear deflection relative to
-    /// the size of what is meshed, not a distance; so it is the tolerance over the shape's largest size, and as nothing in
-    /// the shape is larger than the shape, no facet stands further off the true surface than the tolerance. The cost is
-    /// that small features are meshed far finer than they need (a Ø3 hole's rim on a 1 m part to about 250 segments), so
-    /// a large part with small holes makes a file several times larger: a deflection Kerf took in millimetres would end
-    /// that (asked of Kerf with F12). The angle is in radians. A shape with no size has nothing to mesh; it is given the
-    /// tolerance itself.
-    /// </summary>
-    public static (double Linear, double Angular) Deflections(ModelShape shape, ExportSettings settings)
+    // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.
+    private static byte[] Marked(byte[] step)
     {
-        var box = shape.Shape.Bounds();
-        var size = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
-        return (size > 0 && double.IsFinite(size) ? settings.Millimetres / size : settings.Millimetres, settings.Degrees * Math.PI / 180);
+        var end = Array.IndexOf(step, (byte)'\n');
+        if (end < 0)
+        {
+            return step;
+        }
+
+        var newline = end > 0 && step[end - 1] == '\r' ? "\r\n" : "\n";
+        return [.. step.AsSpan(0, end + 1), .. System.Text.Encoding.ASCII.GetBytes(StepMark + newline), .. step.AsSpan(end + 1)];
     }
+
+    // "The graph's result, node 4," as it reads mid-sentence.
+    private static string Lower(string what) => what.Length > 0 && what.StartsWith("The ", StringComparison.Ordinal) ? "the " + what[4..] : what;
 }

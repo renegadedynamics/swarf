@@ -273,8 +273,12 @@ is the one rule for every flag the file holds).
   technology. The view's bar says "2 nodes suppressed, 3 off with them" beside the problems' count, and a press
   selects the next suppressed node. Selected, a node that is off shows the model as it is without it, saying so; the
   inspector still shows and edits its values, with the switch (Suppressed) and a line saying what it is. Every export
-  (STL, 3MF, STEP, from the app, the command line and the tools) exports the model shown and says, in its warnings,
-  which nodes are suppressed (`swarf.suppressed`); `check` and the tools' summaries say it after the problems; the C#
+  (STL, 3MF, STEP, SVG, DXF; from the app's menu and banner, Open in slicer, the command line and the tools; C27's one
+  writer, `Exports`) exports the model shown, the model's end by the one rule (`Shown.Model`, which `Exports.NodeFor`
+  falls back on), and says first among its notes which nodes are suppressed (`swarf.suppressed`). A body handed on
+  through a node that is off is named for the node that made it, never for the step switched off. An outline (SVG,
+  DXF) of a sketch that is off hands on what it hands on where that is a sketch, and is refused, saying so, where it
+  hands nothing on (a suppressed Sketch, or one off with something); `check` and the tools' summaries say it after the problems; the C#
   export leaves a node that is off out (one that hands something on is written as what it hands on, by its own
   name, `Part drilled = plate;`, so what uses it reads as before), says which in a comment at the top and one at each,
   and builds the model shown. A list it writes leaves out an item off with nothing, as a whole use takes the list; a
@@ -2367,6 +2371,13 @@ document, undoable, and never a side effect of exporting.
   Kerf for a deflection in millimetres is in F12's pull request, for the owner. The export settings are in the
   inspector when no node is selected, and in the tools' `settings`; there is no dialogue before an export, which
   writes the file at once, as before.
+  *Changed* (the roadmap's "Export and the slicer", 22 November 2026, conventions.md C27; no change to the file's
+  form, so no draft): **the tolerance is a distance now**, met as written. Kerf 0.9.0's mesher takes a deflection in
+  millimetres (only its exporters make it relative), so Swarf meshes each body with it at the tolerance and writes STL
+  and 3MF itself; the cost above, small features meshed far finer than they need, is gone, without waiting for Kerf.
+  **A new document starts at 0.01 mm** (still 15°): a document made before keeps the 0.02 mm it holds, since the
+  file says what its exports are made to. The kept files written again hold 0.01 mm where they are made new from the
+  examples.
 - **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
   Swarf's defaults.
 - **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:

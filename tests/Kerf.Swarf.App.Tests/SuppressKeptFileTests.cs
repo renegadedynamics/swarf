@@ -145,6 +145,60 @@ public sealed class SuppressKeptFileTests
         }
     }
 
+    [Theory]
+    [MemberData(nameof(Files))]
+    public async Task Each_step_off_the_STL_exported_holds_the_volume_of_the_model_shown(string file)
+    {
+        var graph = Open(file);
+        var evaluator = new Evaluator();
+        foreach (var node in graph.EveryNode().Where(n => HandingOn.CanSuppress(graph, n.Id)).ToList())
+        {
+            var off = graph.Replace(node with { Suppressed = !node.Suppressed });
+            var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false);
+            var shown = Shown.Model(s) is { } model ? Core.Values.OffValue.Shown(s.ResultOf(model.Id)) : null;
+            Core.Export.ShapeFile written;
+            try
+            {
+                written = Exports.Write(s, Core.Export.ShapeFormat.Stl, cancellationToken: Token);
+            }
+            catch (Core.Export.ShapeExportException)
+            {
+                // Refused, saying why: right where the model shown is no solid, or every body of it is.
+                Assert.False(shown is PartValue { Part.IsEmpty: false } && Exports.NodeFor(s, Core.Export.ShapeFormat.Stl) == Shown.Model(s)?.Id && Shown.WholeOf(s, Shown.Model(s)!.Id) is null,
+                    $"{file}, {Name(graph, node)} {(node.Suppressed ? "on" : "off")}: the STL export refused a model that is a solid.");
+                continue;
+            }
+
+            if (shown is PartValue part && written.Node == Shown.Model(s)!.Id)
+            {
+                var volume = StlVolume(written.Data);
+                Assert.True(Math.Abs(volume - part.Part.Volume) <= 0.02 * Math.Max(1, part.Part.Volume),
+                    $"{file}, {Name(graph, node)} {(node.Suppressed ? "on" : "off")}: the STL holds {volume} mm³, the model shown {part.Part.Volume}.");
+            }
+
+            if (HandingOn.Suppressed(off).Count > 0)
+            {
+                Assert.Contains(written.Warnings, w => w.Code == HandingOn.SuppressedCode);
+            }
+        }
+    }
+
+    // A binary STL's volume: each triangle's signed volume to the origin, summed.
+    private static double StlVolume(byte[] data)
+    {
+        var count = BitConverter.ToUInt32(data, 80);
+        var total = 0.0;
+        for (var t = 0; t < count; t++)
+        {
+            var at = 84 + (t * 50) + 12;
+            float F(int k) => BitConverter.ToSingle(data, at + (k * 4));
+            var (ax, ay, az, bx, by, bz, cx, cy, cz) = (F(0), F(1), F(2), F(3), F(4), F(5), F(6), F(7), F(8));
+            total += ((double)ax * ((by * cz) - (bz * cy)) - (double)ay * ((bx * cz) - (bz * cx)) + (double)az * ((bx * cy) - (by * cx))) / 6;
+        }
+
+        return Math.Abs(total);
+    }
+
     // A graph with every selector forgetting what it remembers: each owed, as one an assistant's text gave a rule is.
     private static Graph Owing(Graph graph) =>
         Selectors.All(graph).Aggregate(graph, (g, found) => found.Selector.Steps is null ? g

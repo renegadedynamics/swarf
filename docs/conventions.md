@@ -1373,7 +1373,7 @@ each older format version is kept, with tests.
   promise from 1.0, that every later Swarf opens them all, is written here when format 4 is released.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the document's settings and tables.** `settings` is
-required, and holds the length unit and **`export`**: a `tolerance` (a length, 0.02 mm from the start) and an `angle`
+required, and holds the length unit and **`export`**: a `tolerance` (a length, 0.02 mm from the start; 0.01 mm for a document made from 22 November 2026, C27) and an `angle`
 (15°), each a number with its unit, written out from the moment a document is made, so a later Swarf with other
 defaults exports the same mesh. **`tables`**, written only when the document has rows, holds the rows it uses by kind
 (`screws`), each row by its key with every column of its kind as a number with its unit (`clearance`, `tap`,
@@ -2557,6 +2557,117 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   giving back the focus, a tooltip that adds nothing to the name, a number box's parts, and Tab's and the tree's order in
   the plain view, sketch mode and choosing.
 
+**C27. What an export writes, and how it is said.** *Proposed* (22 November 2026, the roadmap's "Export and the
+slicer", for the owner): one rule for every way Swarf exports, so the simple case is one action that asks nothing and
+the choices are there for those who want them.
+
+- **One place decides what is exported** (`Exports` in `Kerf.Swarf.State`): the app, `swarf export` and the
+  assistants' `export` tool all call it, so for the same input they write the same bytes and say the same notes (a test
+  compares the three on the bracket in STL, 3MF and STEP). The input is the graph, and in the app the view: what is
+  selected, picked and hidden. The command line and the assistants export the graph alone, never what the maker has
+  selected or hidden, even on the graph open in Swarf.
+- **What is shown is what is exported.** A body hidden in the view (C17's eye off) is left out of a mesh or a STEP,
+  said with the file (`swarf.export-hidden-left-out`), with a button in the banner to export again with it. Hiding is
+  still the view's alone: no result and no file changes. (This changes C17, which said a hidden body was still
+  exported.) Reasoning: a maker hides a body to print the others, or to see inside; either way the file should be
+  what they are looking at, and a body left out is never left out unsaid. Every body hidden is refused,
+  `swarf.export-all-hidden`.
+- **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
+  stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Kerf
+  0.9.0's exporters take a deflection only relative to each edge's size, so Swarf meshes each body with Kerf's mesher at
+  the distance (`BodyMeshes`) and writes STL and 3MF itself (`MeshFiles`). **New documents start at 0.01 mm and 15°**
+  (documents made before keep what they hold): a hundredth of a millimetre is finer than any printer shows or slicer
+  keeps (a resin printer's pixel is 0.02 to 0.05 mm, an FDM line 0.4 mm wide; PrusaSlicer and Cura simplify to about
+  0.0125 and 0.025 mm), at about 1.3 to 1.4 times the triangles of 0.02 mm; the angle keeps a small hole round. The coarser
+  choice offered is 0.05 mm and 30°, about half the triangles. Measured: Kerf turns at most half the angle from one
+  facet to the next, so 15° gives 48 sides on every hole up to about Ø6 (Ø1, Ø2, Ø3 each 48; Ø20 100, from the
+  distance), and on a model of small holes the angle alone sets the count (a plate of 256 Ø2 holes: 50,188 triangles
+  at 0.01 mm and at 0.05 mm alike at 15°), so the coarse choice loosens the angle with the distance (30°: 25,612, each
+  hole 24 sides, a flat 0.013 mm deep on a Ø3 hole; a Ø100 cylinder 888 to 396). The floor is 0.001 mm
+  (`ExportSettings.Finest`): an edit to anything finer is refused, and an export of a document holding one (an earlier
+  draft could) is refused, `swarf.export-too-fine`, saying what to set, while the document itself opens and shows its
+  model (`ExportSettings.Unreadable` reads it; the inspector's tolerance says it wants changing, `Unmet`); as it takes minutes and millions of triangles
+  for nothing a printer shows (0.0001 mm took 172 s and a million triangles on a 20 mm ball). No estimate is made
+  before meshing: the floor and the ten-million limit bound it, and a long export can be cancelled. The view's mesh is its own (Kerf's default, cached per shape):
+  the export's setting never changes what is drawn, nor the other way about.
+- **Every mesh is checked before it is written:** inside out is refused (`swarf.mesh-inverted`); not closed is written
+  and said (`swarf.mesh-open`); further off than the tolerance, by Kerf's measure or by the enclosed volume against
+  the solid's (the difference can't pass the tolerance times the area if the tolerance is kept), is said
+  (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
+  and one finer than a single-precision number can hold at the model's distance from the origin is said
+  (`swarf.export-tolerance-unkept`).
+- **A body's name** in a 3MF is the name the view's list of bodies gives it (`ShapeExport.BodyName`): its node's name,
+  and "body 2 of 3" where the node's result has several. That is the honest name: it is what the maker named, and what
+  they see beside the body's eye. A list's items and a group's shapes each carry their own node's name. A body whose
+  node has no name is listed by its place ("node 4") and that is said (`swarf.export-body-unnamed`), saying to name the
+  node; a lone body with no name is left unnamed, for the slicer to name after the file. Made-by history isn't a name:
+  it says what a node made, not what the maker calls it.
+- **3MF**: an object and a build item for each body, in millimetres (`unit="millimeter"`), each point where the model has
+  it, so no build item carries a transform (the specification's identity). Read back in the tests by a reader of the
+  tests' own against the 3MF Core Specification's structure (content types, the root relationship, the model's
+  namespace, unique object ids, every build item an object, every index in range), each mesh closed and enclosing the
+  solid's volume less at most the tolerance times its area. **STL** is binary, every body in one list (STL has no
+  bodies), its header never beginning "solid", read back by the tests' reader and Kerf's. **STEP** is Kerf's, its time
+  stamp fixed (`ShapeExport.StepTimestamp`), so the same model writes the same file whenever it is written. No file
+  holds a time, a machine's name or a path, and every number is written with a point in any culture (a test writes
+  each in German and in French).
+- **An outline** (SVG, DXF) is of the selected sketch, in its own plane, or of the one flat face picked, in its plane as
+  seen from outside the part, with its holes; `--face N` on the command line and `face` for the assistants take a face
+  by number. A line, an arc or a circle is written as one, never as points; DXF (2013, by Kerf's writer, `$INSUNITS`
+  millimetres, layer `outline`) holds ellipses and splines exactly; SVG (millimetres, a view box that fits, hairline
+  strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
+  **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
+  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. A sketch's ellipses and
+  splines (draft 20) come through it: an ELLIPSE and a SPLINE in DXF, read back with the ellipse's area π·a·b; points
+  within the tolerance in SVG, said, with length and area within the tolerance of the sketch's own (the two kept forms).
+  Construction geometry, the helper lines the Ellipse and Spline tools add (`ID_major_axis`, `ID_minor_axis`,
+  `ID_closing`) among it, and a sketch's points are left out, each kind said once; a face that isn't flat is refused (`swarf.export-face-not-flat`).
+- **Open in slicer** (desktop only; absent from the browser's palette, where nothing can be started) exports a 3MF and
+  opens it in the maker's slicer: PrusaSlicer, OrcaSlicer, Bambu Studio or UltiMaker Cura, found where each installs on
+  macOS, Windows and Linux (Flatpak's too), or the system's program for 3MF. The maker's choice is a preference
+  (`slicer`), per machine, never in the model's file; with several found and none chosen, the first is used and that is
+  said. *Changed* (the review, 22 November 2026: a clean-up by age followed a planted link and deleted the maker's
+  files): **the folder is the maker's own, never a shared one** (`Slicers.Folder`): `~/Library/Caches/Swarf/slicer` on
+  a Mac, `%LOCALAPPDATA%\Swarf\slicer` on Windows, `$XDG_RUNTIME_DIR/swarf/slicer` on Linux where it is set, else
+  `$XDG_CACHE_HOME` or `~/.cache`, never the system's temporary folder (on Linux everyone's `/tmp`). Before anything is
+  written, that folder and the one Swarf made above it must each be a real folder, not a link or a reparse point, and on
+  a Mac and Linux are made owner-only, which only their owner can do, so one that is someone else's is refused
+  (`swarf.slicer-folder-not-own`), and nothing is written. **Nothing in it is ever deleted** (the smallest rule that
+  can't harm): one file a document, under its name (made safe: no separators, no Windows device names, no leading dot,
+  at most 80 characters), **written over** each time, so a slicer that has it open can load it again; a link left in
+  the folder is passed over, never written through; where a file can't be written over, the next free name is taken,
+  said. Every file Swarf exports, there or anywhere (the app's on a disk, the command line's and the assistants'), is
+  written to a temporary name beside it and moved into its place (`WholeFiles`). Where a name is passed over, the note
+  says why (a link there, a folder there, or the system refusing it), so it appears whole or not at all, and
+  a failed or cancelled export leaves what was there. All starting is through one launcher (`ILauncher`), faked in every
+  test: nothing real is ever started by a test. A slicer that can't be started is said in Swarf's words, with where the
+  file is (`swarf.slicer-not-started`). Cura's version folders are compared as versions (5.10 after 5.9); on Linux a
+  snap's command and an AppImage in `~/Applications` are found too.
+- **What the assistants' and the command line's export may write** (the review): the path must end with the format's
+  extension (`swarf.export-wrong-extension`), and a file already there is written over only if Swarf wrote it, by the
+  mark every file of Swarf's carries (`ShapeExport.Mark`, "Written by Swarf": a 3MF's `Application` metadata, a binary
+  STL's header, a comment at the start of a STEP, an SVG and a DXF), and only if it isn't read-only
+  (`swarf.export-would-overwrite`), as `new_graph` writes over nothing. So a slicer's own project 3MF, any file from
+  elsewhere, and an ASCII STL (which Swarf never writes) are never written over by them; the app's own dialog may, as
+  the maker chose the file there. The reply names every
+  body written, and, on the graph open in Swarf, says that the bodies the maker has hidden are written too. Every
+  refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
+  format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),
+  an empty sketch as STEP (`swarf.export-nothing`). A name of nothing but spaces is no name. No coordinate in a 3MF is
+  written with an exponent, and one within a millionth of a millimetre of nothing is written 0; the SVG writes none,
+  and the DXF's entities none (its header holds AutoCAD's own placeholder extents, `1E+20`, as AutoCAD writes them).
+- **Said, never quiet:** every refusal and every note has a code and words a maker can act on, in the banner, on the
+  command line (`WARNING … (code)`) and in the tool's reply alike; no exception's own text reaches the maker (a fault in
+  Swarf's code goes to the fault net). An export runs off the UI thread, says which body it is meshing, can be
+  cancelled, and is of the graph as it was when asked; the store is never held. The notes come from several sources in
+  order (the target's, then the mesh's or the outline's), so another source (a suppressed node, say) adds its own.
+- **What it costs** (measured on the owner's Mac, a report, not a check): the bracket, the heaviest kept example, as
+  3MF at 0.01 mm is 5,142 triangles, 56 KB, in about 110 ms; as Kerf's exporter wrote it at 0.02 mm (relative to the
+  part's size, so finer than asked on its small curves) it was 11,110 triangles, 179 KB, in about 360 ms. At 0.02 mm now
+  3,922 triangles; at 0.05 mm, 2,418. Every kept example's mesh passes its checks with no note.
+- **No new keys.** The palette holds the exports, the tolerance's two choices (**Export tolerance: fine, 0.01 mm** and
+  **coarse, 0.05 mm, for a large model**), **How large an export would be**, **Open in slicer** and **Slicer: use …**.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
@@ -2722,12 +2833,13 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
     most never have. The sidebar's panels already come and go without moving the view. (The status line's own
     sentence can still take one line or two as what it says changes, which it always could.) The VS Code viewer's
     list of a program's bodies is its own (`ShowView`), unchanged, as it shares none of this code.
-  - **Hiding is the view's alone** (`ViewOptions.HiddenBodies`; not undone, not saved in the file): no result, file or
-    export changes. **How long it lasts:** a body stays hidden while it goes on being drawn and can be known again
+  - **Hiding is the view's alone** (`ViewOptions.HiddenBodies`; not undone, not saved in the file): no result or file
+    changes (an export leaves the body out, said: C27). **How long it lasts:** a body stays hidden while it goes on being drawn and can be known again
     (above); otherwise it is shown again. Selecting a node that doesn't draw it lets go of it, and so does a result that
     fails and is mended (while it failed, nothing of it was drawn), or one that changes it beyond knowing (said). While a body is hidden, the list and the
-    status line say it is still part of the model: exported, measured in the selection's size and checked against
-    the bed. Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
+    status line say it is still part of the model: measured in the selection's size and checked against
+    the bed. *Changed* (C27, proposed, 22 November 2026): **a hidden body is left out of an export**, said with the
+    file, with a button to export again with it; it was exported before. Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
     **Show all** (A) shows every body again, and is offered only while something drawn now is hidden.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's

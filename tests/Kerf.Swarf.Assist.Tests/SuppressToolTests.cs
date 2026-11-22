@@ -52,4 +52,38 @@ public sealed class SuppressToolTests
         var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Suppress("1.nodes.1", true, Token));
         Assert.Contains("suppress the sketch", refused.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task The_tools_export_and_the_command_lines_say_what_is_suppressed()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-suppress-").FullName;
+        try
+        {
+            var w = new FileWorkspace(Graph.Empty);
+            var tools = new AssistantTools(w);
+            await tools.Add("Box", Args(("length", "40 mm"), ("width", "30 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+            await tools.Add("op.fillet", Args(("edges", "edges(above: .GroupBy(Axis.Z).Last())"), ("radius", "1 mm")), name: "round", cancellationToken: Token);
+            await tools.Suppress("round", true, Token);
+            foreach (var format in new[] { "stl", "3mf", "step" })
+            {
+                var said = await tools.Export(format, Path.Combine(folder, $"plate.{format}"), cancellationToken: Token);
+                Assert.Contains(HandingOn.SuppressedCode, said, StringComparison.Ordinal);
+            }
+
+            // The command line, on the file: a mesh and the C#.
+            var file = Path.Combine(folder, "plate.swarf");
+            await File.WriteAllTextAsync(file, Core.Files.GraphFile.Write(w.State.Graph), Token);
+            var stl = await Kerf.Swarf.Cli.Program.Run(["export", file, "stl", "--out", Path.Combine(folder, "cli.stl")], Path.Combine(folder, "data"));
+            Assert.Contains(HandingOn.SuppressedCode, stl, StringComparison.Ordinal);
+            var cs = await Kerf.Swarf.Cli.Program.Run(["export", file, "csharp", "--out", Path.Combine(folder, "Plate.cs")], Path.Combine(folder, "data"));
+            Assert.Contains(HandingOn.SuppressedCode, cs, StringComparison.Ordinal);
+            Assert.Contains("suppressed in Swarf", await File.ReadAllTextAsync(Path.Combine(folder, "Plate.cs"), Token), StringComparison.Ordinal);
+            var unknown = await Assert.ThrowsAnyAsync<Exception>(() => Kerf.Swarf.Cli.Program.Run(["suppress", file, "round", "maybe"], Path.Combine(folder, "data")));
+            Assert.Contains("Say on or off, not \"maybe\"", unknown.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

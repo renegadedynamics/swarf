@@ -93,7 +93,7 @@ internal static class GraphCheck
     {
         foreach (var (name, value) in new[] { ("tolerance", settings.Export.Tolerance), ("angle", settings.Export.Angle) })
         {
-            if (ExportSettings.Problem(name, value) is { } problem)
+            if (ExportSettings.Unreadable(name, value) is { } problem)
             {
                 throw new GraphFileException($"settings, export, \"{name}\": {problem}.");
             }

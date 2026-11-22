@@ -38,7 +38,7 @@ public static class Program
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
           swarf suppress FILE NODE on|off       on: the model is worked out without it, every value kept; off: back on
-          swarf settings FILE [tolerance=0.02mm] [angle=15deg]   the document's units and what its exports are made to
+          swarf settings FILE [tolerance=0.01mm] [angle=15deg]   the document's units and what its exports are made to
           swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
                                                 the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
           swarf case FILE NODE KEY              a case for a switch
@@ -55,7 +55,9 @@ public static class Program
 
         Seeing and exporting
           swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
-          swarf export FILE csharp|stl|3mf|step --out PATH
+          swarf export FILE csharp|stl|3mf|step|svg|dxf [--node NODE] [--face N] --out PATH
+                                                a mesh to the document's tolerance, each body of a 3MF named by its node;
+                                                svg and dxf: a sketch, or a flat face of the node's result by number
 
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
@@ -192,7 +194,7 @@ public static class Program
             "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a node"), Need(rest, 1, "what it measures, such as \"length bottom\""),
                                                               Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
-            "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
+            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, step, svg or dxf"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
@@ -224,30 +226,31 @@ public static class Program
         return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
     }
 
-    private static async Task<string> Export(FileWorkspace workspace, string format, Dictionary<string, string> options)
+    private static async Task<string> Export(AssistantTools tools, FileWorkspace workspace, string format, Dictionary<string, string> options)
     {
-        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH."));
-        await workspace.Settle().ConfigureAwait(false);
-        var s = workspace.State;
+        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH: where to write the file. Nothing was written. (swarf.export-no-out)"));
         if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
         {
+            await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, Suppressing.CSharp(s, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(s.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
+            await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
         }
 
-        var shape = format.ToLowerInvariant() switch
+        if (AssistantTools.Format(format) is null)
         {
-            "stl" => ShapeFormat.Stl,
-            "3mf" => ShapeFormat.ThreeMf,
-            "step" or "stp" => ShapeFormat.Step,
-            _ => throw new UsageException($"Export as csharp, stl, 3mf or step; not \"{format}\"."),
-        };
-        // The model's end, as the app shows and exports it (Shown.Model).
-        var file = Shown.Model(s) is { } model ? ShapeExport.Write(s.Graph, s.Results, shape, model.Id) : ShapeExport.Write(s.Graph, s.Results, shape);
-        await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
-        return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
-               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+            throw new UsageException($"Export as csharp, stl, 3mf, step, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
+        }
+
+        int? face = null;
+        if (options.GetValueOrDefault("face") is { } f)
+        {
+            face = int.TryParse(f, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                ? n : throw new UsageException($"--face takes a face's number, counted from 0 (0, 1, 2…), not \"{f}\". Nothing was written. (swarf.export-no-such-face)");
+        }
+
+        // The assistants' own export: the same rules, the same bytes, the same notes.
+        return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
     }
 
     private static string Need(List<string> args, int index, string what) =>

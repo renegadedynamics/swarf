@@ -185,7 +185,7 @@ public sealed class HoleAndChoiceUiTests
         Shot(window, "document-settings.png");
         view.Store.Dispatch(Commands.Undo);
         await Settle(view);
-        Assert.Equal(0.02, view.Store.State.Graph.Settings.Export.Millimetres);
+        Assert.Equal(0.01, view.Store.State.Graph.Settings.Export.Millimetres);
     }
 
     [AvaloniaFact]
