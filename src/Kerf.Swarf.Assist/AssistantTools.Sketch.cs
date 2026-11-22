@@ -48,7 +48,11 @@ public sealed partial class AssistantTools
                                 Graph.Find(edgeNode)?.Node.Arguments.GetValueOrDefault(Core.Sketching.ModelEdges.Of) is Selector edge
                     ? $" (a model edge, held where the model puts it: {Selectors.Written(Graph, edgeNode, edge)})"
                     : "";
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{modelEdge}{free}");
+                // A pattern's copy or an offset's curve (C20): worked out from what it copies, which is what to move or size.
+                var derived = e.Id.Contains('/', StringComparison.Ordinal)
+                    ? $" (made by {e.Id.Split('/')[0].Split('[')[0]}, from {e.Id[(e.Id.LastIndexOf('/') + 1)..]}: it follows that, and can be held to but not moved)"
+                    : "";
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{modelEdge}{derived}{free}");
             }
 
             text.AppendLine("Constraints and dimensions (id: line):");

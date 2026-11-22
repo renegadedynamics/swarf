@@ -1479,3 +1479,91 @@ results for 1 nodes
 sketch: error swarf.drawing "spline_#0: A spline needs 3 or more control points, and this has 2." try "" detail "" cause  where []
 - geometry.spline: error swarf.drawing "A spline needs 3 or more control points, and this has 2." try "" detail "" cause #0 where []
 results for 1 nodes
+== kept 4/forms/sketch-with-a-circle-pattern-extruded.swarf: sketch 1
+sketch: sketch 7 faces, 7 edges, area 2827.4333882308138, "sketch, 7 faces, 2827.4334 mm²" parts [hole={center=(20, 0, 0), radius=2 Length}, rim={center=(0, 0, 0), radius=30 Length}, ring=ListValue a list of 6]
+rim geometry.circle: {center=(0, 0, 0), radius=30 Length}
+- constraint.coincident: True
+- dimension.radius: 30 Length
+hole geometry.circle: {center=(20, 0, 0), radius=2 Length}
+- constraint.fix: True
+ring geometry.pattern-circle: ListValue a list of 6
+results for 6 nodes
+== kept 4/forms/sketch-with-a-line-pattern-extruded.swarf: sketch 1
+sketch: sketch 6 faces, 9 edges, area 1200, "sketch, 6 faces, 1200 mm²" parts [bottom={end=(60, 0, 0), length=60 Length, start=(0, 0, 0)}, hole={center=(10, 10, 0), radius=3 Length}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(60, 20, 0), length=20 Length, start=(60, 0, 0)}, row=ListValue a list of 5, top={end=(0, 20, 0), length=60 Length, start=(60, 20, 0)}] warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+bottom geometry.line: {end=(60, 0, 0), length=60 Length, start=(0, 0, 0)}
+right geometry.line: {end=(60, 20, 0), length=20 Length, start=(60, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=60 Length, start=(60, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+hole geometry.circle: {center=(10, 10, 0), radius=3 Length}
+- constraint.fix: True
+row geometry.pattern-line: ListValue a list of 5
+results for 14 nodes
+== kept 4/forms/sketch-with-an-offset-extruded.swarf: sketch 1
+sketch: sketch 2 faces, 8 edges, area 1056, "sketch, 2 faces, 1056 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}, wall={bottom={end=(42, -2, 0), length=44 Length, start=(-2, -2, 0)}, left={end=(-2, -2, 0), length=24 Length, start=(-2, 22, 0)}, right={end=(42, 22, 0), length=24 Length, start=(42, -2, 0)}, top={end=(-2, 22, 0), length=44 Length, start=(42, 22, 0)}}] warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+wall geometry.offset: {bottom={end=(42, -2, 0), length=44 Length, start=(-2, -2, 0)}, left={end=(-2, -2, 0), length=24 Length, start=(-2, 22, 0)}, right={end=(42, 22, 0), length=24 Length, start=(42, -2, 0)}, top={end=(-2, 22, 0), length=44 Length, start=(42, 22, 0)}}
+results for 12 nodes
+== kept 4/problems/offset-collapses.swarf: sketch 1
+sketch: error swarf.offset-collapses "wall: wall collapses: offset 12 mm, right shrinks to nothing between its neighbours: at most 9.999 mm would work." try "" detail "" cause  where []
+bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+left geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+wall geometry.offset: error swarf.offset-collapses "wall collapses: offset 12 mm, right shrinks to nothing between its neighbours: at most 9.999 mm would work." try "" detail "" cause #11 where []
+results for 12 nodes
+== kept 4/problems/offset-of-an-ellipse.swarf: sketch 1
+sketch: error swarf.offset-chain "wall: wall offsets lines, arcs and circles, and oval is an ellipse: an offset of it isn't a curve the sketch can hold exactly." try "" detail "" cause  where []
+oval geometry.ellipse: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+wall geometry.offset: error swarf.offset-chain "wall offsets lines, arcs and circles, and oval is an ellipse: an offset of it isn't a curve the sketch can hold exactly." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-copy-gone.swarf: sketch 1
+sketch: error swarf.copy-gone "The coincident constraint on p: coincident is held to row[3]/hole, a copy row doesn't make now: its count is 3, so its copies are 1 to 2. Give row a larger count, or hold coincident to a copy there is, or delete it." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+row geometry.pattern-line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+p geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+- constraint.coincident: error swarf.copy-gone "coincident is held to row[3]/hole, a copy row doesn't make now: its count is 3, so its copies are 1 to 2. Give row a larger count, or hold coincident to a copy there is, or delete it." try "" detail "" cause #4 where []
+results for 5 nodes
+== kept 4/problems/pattern-count-not-whole.swarf: sketch 1
+sketch: error swarf.whole-number "row: row's count must be a whole number from 1 to 1000, what it copies included; it is 2.5." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+row geometry.pattern-line: error swarf.whole-number "row's count must be a whole number from 1 to 1000, what it copies included; it is 2.5." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-on-itself.swarf: sketch 1
+sketch: error swarf.pattern-same "row: row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing that isn't 0." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+row geometry.pattern-line: error swarf.pattern-same "row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing that isn't 0." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-turned-about-its-own-centre.swarf: sketch 1
+sketch: error swarf.pattern-same "ring: ring's copy 1 lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: turn it about a point away from its middle, or give it an angle." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+ring geometry.pattern-circle: error swarf.pattern-same "ring's copy 1 lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: turn it about a point away from its middle, or give it an angle." try "" detail "" cause #2 where []
+results for 3 nodes

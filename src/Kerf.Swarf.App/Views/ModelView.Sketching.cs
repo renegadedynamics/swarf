@@ -443,7 +443,7 @@ public sealed partial class ModelView
     [
         (SketchTool.PatternLine, "Pattern in a line", "Copy what's selected in a line, the count kept as a value: click where the first copy goes"),
         (SketchTool.PatternCircle, "Pattern round a circle", "Copy what's selected round a point, all the way round, the count kept as a value: click the point"),
-        (SketchTool.Offset, "Offset", "Offset the chain selected to one side, held by its distance: click the side, as far out as it is to go"),
+        (SketchTool.Offset, "Offset", "The chain selected, moved out to one side and held there by its distance: click the side, as far out as it is to go"),
     ];
 
     // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to

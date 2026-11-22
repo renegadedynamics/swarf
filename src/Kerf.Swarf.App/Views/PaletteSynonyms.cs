@@ -57,7 +57,7 @@ public static class PaletteSynonyms
         // ----- Patterns
         ["op.mirror"] = ["flip", "reflect", "symmetry", "mirror image"],
         ["op.pattern-line"] = ["array", "linear array", "linear pattern", "rectangular pattern", "repeat", "copy", "duplicate", "grid", "row"],
-        ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar array", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
+        ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
 
         // ----- Curves
         ["curve.helix"] = ["spiral", "coil", "spring", "corkscrew"],
@@ -92,8 +92,8 @@ public static class PaletteSynonyms
         ["Sketch: Polygon"] = ["regular polygon", "inscribed polygon", "circumscribed polygon", "hexagon sketch"],
         ["Sketch: Fillet"] = ["sketch fillet", "2d fillet", "corner radius", "radius a corner"],
         ["Sketch: Mirror"] = ["sketch mirror", "mirror entities", "symmetric copy"],
-        ["Sketch: Pattern in a line"] = ["linear pattern", "linear sketch pattern", "rectangular pattern", "array", "linear array", "step and repeat", "sketch pattern"],
-        ["Sketch: Pattern round a circle"] = ["circular pattern", "circular sketch pattern", "polar array", "radial pattern", "bolt circle", "circular array"],
+        ["Sketch: Pattern in a line"] = ["linear pattern", "linear sketch pattern", "rectangular pattern", "step and repeat", "sketch pattern"],
+        ["Sketch: Pattern round a circle"] = ["circular pattern", "circular sketch pattern", "radial pattern", "bolt circle"],
         ["Sketch: Offset"] = ["offset entities", "sketch offset", "offset curve", "parallel copy", "inset", "outset", "wall"],
         ["Sketch: Trim"] = ["power trim", "trim curves", "cut back", "delete segment"],
         ["Sketch: Extend"] = ["extend line", "lengthen"],
