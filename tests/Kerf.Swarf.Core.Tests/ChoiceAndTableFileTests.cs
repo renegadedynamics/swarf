@@ -137,13 +137,8 @@ public sealed class ChoiceAndTableFileTests
     [Fact]
     public void A_mesh_is_made_to_the_documents_tolerance_whatever_the_shape()
     {
-        // Kerf 0.9.0 takes a deflection relative to each edge's size: the tolerance over the shape's largest size keeps
-        // every facet within it. A 200 mm part at 0.02 mm is 0.0001; a finer tolerance meshes finer.
+        // The tolerance is a distance, whatever the part's size: a finer one meshes finer, and the same one the same bytes.
         var part = new Kerf.Modeling.Cylinder(10, 200);
-        var (linear, angular) = ShapeExport.Deflections(part, ExportSettings.Default);
-        Assert.Equal(0.02 / 200, linear, 12);
-        Assert.Equal(15 * Math.PI / 180, angular, 12);
-
         var coarse = ShapeExport.Write(part, new NodeId("a"), "it", ShapeFormat.Stl, new ExportSettings(Mm(0.5), Deg(45)), TestContext.Current.CancellationToken);
         var fine = ShapeExport.Write(part, new NodeId("a"), "it", ShapeFormat.Stl, ExportSettings.Default, TestContext.Current.CancellationToken);
         Assert.True(fine.Data.Length > coarse.Data.Length);

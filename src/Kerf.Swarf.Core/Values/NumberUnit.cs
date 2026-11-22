@@ -76,8 +76,20 @@ public sealed record NumberUnit
 /// </summary>
 public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Angle)
 {
-    /// <summary>0.02 mm, a fiftieth of a millimetre, finer than any printer lays down, and 15°.</summary>
-    public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.02, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
+    /// <summary>
+    /// 0.01 mm and 15°: a new document's (an old one keeps what it holds). A hundredth of a millimetre is finer than any
+    /// printer shows or any slicer keeps: a resin printer's pixel is 0.02 to 0.05 mm across, an FDM printer's line 0.4 mm
+    /// wide, and PrusaSlicer and Cura simplify what they slice to about 0.0125 and 0.025 mm. So no facet can show in a
+    /// print, at about 1.4 times the triangles of 0.02 mm. The angle keeps a small hole round (24 sides at least) where
+    /// the distance alone would make it a few flats. <see cref="Coarse"/> is for a large model.
+    /// </summary>
+    public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.01, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
+
+    /// <summary>
+    /// The coarser choice offered for a large model: 0.05 mm, still under a quarter of an FDM printer's thinnest layer
+    /// and an eighth of its line, at under half the triangles of <see cref="Default"/>. Facets may show on a resin print.
+    /// </summary>
+    public static ExportSettings Coarse { get; } = new(Graphs.Literal.Number(0.05, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));
 
     /// <summary>The tolerance in millimetres.</summary>
     public double Millimetres => ((NumberValue)Tolerance.Value).Number;

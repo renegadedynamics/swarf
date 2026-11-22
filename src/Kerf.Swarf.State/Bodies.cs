@@ -96,7 +96,7 @@ public static class Bodies
 
             for (var i = 0; i < map.Count; i++)
             {
-                var name = map.Count == 1 ? label : $"{label}, body {i + 1} of {map.Count}";
+                var name = Core.Export.ShapeExport.BodyName(label, i, map.Count); // as a 3MF names it too
                 bodies.Add(new Body(item.Id, item.Node, i, map.Count, map.Solids[i], map.Prints[i], name, -1, hidden.Contains(i)));
             }
         }
