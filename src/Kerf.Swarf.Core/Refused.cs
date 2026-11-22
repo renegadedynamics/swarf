@@ -18,6 +18,20 @@ public sealed class Refused(string code, string said, string tryThis = "") : Sys
     /// <summary>The refusal, where a value of <typeparamref name="T"/> is wanted: thrown where the node fails, so the code
     /// goes no further, as the graph doesn't.</summary>
     public static T Throw<T>(string code, string said, string tryThis = "") => throw new Refused(code, said, tryThis);
+
+    /// <summary>What Kerf makes, or, where Kerf refuses it with an exception and no code of its own (an argument it can't
+    /// take: a sphere's face to draft), the node's refusal, in its words, Kerf's after them.</summary>
+    public static T Unless<T>(System.Func<T> kerf, string code, string said, string tryThis = "")
+    {
+        try
+        {
+            return kerf();
+        }
+        catch (System.ArgumentException e)
+        {
+            throw new Refused(code, said, tryThis + (tryThis.Length > 0 ? " " : "") + "Kerf: " + e.Message);
+        }
+    }
 }
 
 /// <summary>Something Swarf would warn of: its code and its words, as Swarf shows them. The code goes on, as Swarf does.</summary>

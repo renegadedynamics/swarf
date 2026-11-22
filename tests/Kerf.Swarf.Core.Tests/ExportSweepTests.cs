@@ -35,7 +35,6 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
 
         // Found by this sweep, 22 November 2026: the app's own check isn't in the code, which throws Kerf's or .NET's words, or
         // builds what the graph refuses.
-        ["problems/draft-a-sphere.swarf"] = "22 November 2026: the app's check of a draft isn't in the code",
         ["problems/ellipse-without-an-axis.swarf"] = "22 November 2026: the app's check of a drawing isn't in the code",
         ["problems/selector-by-radius.swarf"] = "22 November 2026: the app's check of a selector isn't in the code",
         ["problems/model-edge-gone-held-to-nothing.swarf"] = "22 November 2026: the code throws where the graph gives the sketch",

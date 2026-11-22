@@ -77,16 +77,16 @@ public static partial class BuiltIn
             catch (ArgumentException e)
             {
                 // A sphere's or a spline's face, which Kerf 0.8.0 refuses with an exception
-                // and no code: said in Swarf's words, Kerf's kept as the detail (D17).
-                return new ErrorValue("swarf.draft", "Those faces can't be drafted.")
-                {
-                    Try = "Draft only flat faces and the sides of cylinders and cones.",
-                    Detail = e.Message,
-                };
+                // and no code: said in Swarf's words, Kerf's kept as the detail (D17). The exported code says the same.
+                return new ErrorValue(Undraftable.Code, Undraftable.Said) { Try = Undraftable.Try, Detail = e.Message };
             }
         },
-        Export = e => $"Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value",
+        Export = e => $"Refused.Unless(() => Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value, " +
+                      $"{Results.String(Undraftable.Code)}, {Results.String(Undraftable.Said)}, {Results.String(Undraftable.Try!)})",
     };
+
+    // Faces Kerf can't draft, refused alike by the node and the exported code.
+    private static readonly Booleans.Finding Undraftable = new("swarf.draft", "Those faces can't be drafted.", "Draft only flat faces and the sides of cylinders and cones.");
 
     /// <summary>
     /// Faces made solid by giving them a thickness: a sketch made a plate, a solid's curved face made a skin. Kerf's

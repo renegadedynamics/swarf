@@ -543,7 +543,7 @@ public sealed class SelectorTests
         Assert.Contains("ShapeList<Face> top = rounded.Faces().GroupBy(Axis.Z).Last();", code);
         Assert.Contains("Part hollow = Offset(rounded, -1.0, new OffsetOptions { Openings = [.. top] }).Value;", code);
         Assert.Contains("ShapeList<Face> sides = hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList();", code);
-        Assert.Contains("Part drafted = Draft(hollow, sides, Plane.XY, 2.0).Value;", code);
+        Assert.Contains("Part drafted = Refused.Unless(() => Draft(hollow, sides, Plane.XY, 2.0).Value, \"swarf.draft\", ", code);
         Assert.Contains("Part eased = Chamfer(drafted, drafted.Edges().GroupBy(Axis.Z).First(), 0.5).Value;", code);
         Assert.DoesNotContain("Items", code, StringComparison.Ordinal); // nothing needed carrying
     }

@@ -142,7 +142,7 @@ public static class CSharpExport
         // Swarf's refusals and warnings (C9), wherever the code can refuse or warn: one type of refusal, with the app's code
         // and words, and the warnings kept for the caller to read, as the header says.
         var all = code.ToString();
-        if (all.Contains("Refused(", StringComparison.Ordinal) || all.Contains("Warnings.", StringComparison.Ordinal))
+        if (all.Contains("Refused", StringComparison.Ordinal) || all.Contains("Warnings.", StringComparison.Ordinal))
         {
             code.Append(Environment.NewLine).Append(ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4).Replace("\n", Environment.NewLine, StringComparison.Ordinal)).AppendLine();
         }
