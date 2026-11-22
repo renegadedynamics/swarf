@@ -59,7 +59,7 @@ public sealed class FileTests
         Assert.Contains("\"format\": \"swarf\"", json);
         Assert.Contains("\"version\": 4", json);
         Assert.Contains($"\"draft\": {GraphFile.Draft}", json);
-        Assert.Matches("\"settings\": \\{\\s*\"units\": \\{\\s*\"length\": \"mm\"\\s*\\},\\s*\"export\": \\{\\s*\"tolerance\": \\{\\s*\"number\": 0.02,\\s*\"unit\": \"mm\"\\s*\\},\\s*\"angle\": \\{\\s*\"number\": 15,\\s*\"unit\": \"deg\"\\s*\\}\\s*\\}\\s*\\}", json);
+        Assert.Matches("\"settings\": \\{\\s*\"units\": \\{\\s*\"length\": \"mm\"\\s*\\},\\s*\"export\": \\{\\s*\"tolerance\": \\{\\s*\"number\": 0.01,\\s*\"unit\": \"mm\"\\s*\\},\\s*\"angle\": \\{\\s*\"number\": 15,\\s*\"unit\": \"deg\"\\s*\\}\\s*\\}\\s*\\}", json);
         Assert.Contains("\"parameter\": {}", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);

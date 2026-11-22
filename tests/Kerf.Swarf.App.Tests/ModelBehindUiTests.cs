@@ -201,7 +201,7 @@ public sealed class ModelBehindUiTests
         Assert.True(note.IsVisible);
         Assert.Equal(ModelView.HiddenStillCounts, note.Text);
         var status = Find<TextBlock>(view, "ViewStatus").Text!;
-        Assert.Contains("still part of the model: exported, measured in its size and checked against the bed", status);
+        Assert.Contains("still part of the model: measured in its size and checked against the bed, left out of an export", status);
         Assert.Contains("1 pinned measurement hidden with its body", status);
         Assert.True(Find<Button>(view, "ShowAll").IsVisible);
 

@@ -80,7 +80,7 @@ public sealed record ExportSettings(Graphs.Literal Tolerance, Graphs.Literal Ang
     /// 0.01 mm and 15°: a new document's (an old one keeps what it holds). A hundredth of a millimetre is finer than any
     /// printer shows or any slicer keeps: a resin printer's pixel is 0.02 to 0.05 mm across, an FDM printer's line 0.4 mm
     /// wide, and PrusaSlicer and Cura simplify what they slice to about 0.0125 and 0.025 mm. So no facet can show in a
-    /// print, at about 1.4 times the triangles of 0.02 mm. The angle keeps a small hole round (24 sides at least) where
+    /// print, at about 1.3 to 1.4 times the triangles of 0.02 mm. The angle keeps a small hole round (24 sides at least) where
     /// the distance alone would make it a few flats. <see cref="Coarse"/> is for a large model.
     /// </summary>
     public static ExportSettings Default { get; } = new(Graphs.Literal.Number(0.01, NumberUnit.Millimetre), Graphs.Literal.Number(15, NumberUnit.Degree));

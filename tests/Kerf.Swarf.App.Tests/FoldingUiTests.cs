@@ -176,7 +176,7 @@ public sealed class GroupViewUiTests
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.NotNull(_files.Exported);
-        Assert.Equal("Exported node 1's result as Model.stl.", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text);
+        Assert.StartsWith("Exported node 1's result as Model.stl: 2 bodies, ", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text);
         window.Close();
     }
 }

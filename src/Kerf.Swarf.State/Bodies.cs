@@ -37,7 +37,7 @@ public sealed record BodyList(IReadOnlyList<Body> Bodies, IReadOnlyList<string> 
 
 /// <summary>
 /// The bodies the view draws solid and the maker can hide one by one (the roadmap's "Measure and context": a colour and
-/// an eye for each body). Hiding is the view's alone: no result, file, export or measurement changes; a hidden body
+/// an eye for each body). Hiding is the view's alone: no result, file or measurement changes, and an export leaves the body out, said (C27); a hidden body
 /// isn't drawn and can't be picked, and its picks are let go of when it is hidden.
 /// </summary>
 public static class Bodies

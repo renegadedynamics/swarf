@@ -201,7 +201,7 @@ public sealed partial class ModelView
         ReferenceEquals(a.FaceBody, b.FaceBody) && a.Colours.SequenceEqual(b.Colours) && a.Hidden.SetEquals(b.Hidden);
 
     /// <summary>What a hidden body still counts for, said wherever bodies are hidden.</summary>
-    public const string HiddenStillCounts = "Hidden only in the view: still part of the model, so exported, measured in its size and checked against the bed.";
+    public const string HiddenStillCounts = "Hidden only in the view: still part of the model, so measured in its size and checked against the bed, but left out of an export (said, with a button to put it in).";
 
     /// <summary>The list: an eye, a swatch of its colour and its name for each body, while there are several.</summary>
     private void ListBodies(BodyList list)
@@ -277,8 +277,8 @@ public sealed partial class ModelView
         var hidden = _bodies.Bodies.Count(b => b.Hidden);
         if (hidden > 0)
         {
-            parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view, still part of the model: exported, measured in its size and " +
-                      $"checked against the bed ({Ui.Keys("A")} shows all)");
+            parts.Add($"{hidden} bod{(hidden == 1 ? "y" : "ies")} hidden in the view, still part of the model: measured in its size and " +
+                      $"checked against the bed, left out of an export ({Ui.Keys("A")} shows all)");
         }
 
         var pinsHidden = Measures.Pinned.Count(p => p.Picks.Any(Session.Concealed));
