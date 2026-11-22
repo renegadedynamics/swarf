@@ -256,6 +256,24 @@ public sealed class SeveralSelectedTests
     }
 
     [Fact]
+    public void Copies_of_several_take_the_next_free_numbers_as_one_at_a_time_would()
+    {
+        // s1 to s9 but s7: s2's copy is the first free after it, s7; then s3's, s4's and s5's the next free, s10 to s12.
+        var nodes = new List<Node> { Box("s1") };
+        for (var i = 2; i <= 9; i++)
+        {
+            nodes.Add(Move(i == 7 ? "t7" : $"s{i}", nodes[^1].Id));
+        }
+
+        var s = Commands.Opened(Graph.Of([.. nodes]), "names.swarf");
+        var ids = nodes.Skip(1).Take(4).Select(n => n.Id).ToList();
+        var after = Commands.Duplicate(s, Registry, ids);
+        Assert.Equal(["s7", "s10", "s11", "s12"], after.SelectedInOrder.Select(i => after.Graph[i].Name));
+        var (pasted, _) = Commands.Paste(Selecting.Nodes(s, ids), Registry, Clip.Of(s.Graph, ids)!);
+        Assert.Equal(["s7", "s10", "s11", "s12"], pasted.SelectedInOrder.Select(i => pasted.Graph[i].Name));
+    }
+
+    [Fact]
     public void Several_copied_paste_into_another_document_together_after_the_last_selected()
     {
         var (s, _, a, b, _, _, _) = Chain();

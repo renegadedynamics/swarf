@@ -72,7 +72,7 @@ public sealed class GraphRowsOracleUiTests
             {
                 text.Append($"; shell: background {Colour(kept.Background)}, border {kept.BorderThickness} {Colour(kept.BorderBrush)}, corners {kept.CornerRadius}, " +
                             $"shadow {kept.BoxShadow}, opacity {kept.Opacity}, margin {kept.Margin}, padding {kept.Padding}, " +
-                            $"transform {kept.RenderTransform?.Value.ToString() ?? "none"}, visible {kept.IsVisible}, " +
+                            $"transform {kept.RenderTransform?.Value.ToString() ?? "none"}, visible {kept.IsVisible}, selected {kept.IsSelected}, " +
                             $"classes [{string.Join(" ", kept.Classes.Where(c => !c.StartsWith(':')))}]");
             }
 
@@ -160,6 +160,12 @@ public sealed class GraphRowsOracleUiTests
         Do("selecting the first node", s => Commands.Select(s, first));
         Do("selecting the last node", s => Commands.Select(s, last));
         Do("selecting the first again", s => Commands.Select(s, first));
+        // Several selected at once (C15, C26): every row's selected state true to it, kept rows as new ones.
+        Do("every top node selected", Selecting.All);
+        Do("the first taken out of them", s => Selecting.Toggle(s, first));
+        Do("the first added again", s => Selecting.Toggle(s, first));
+        Do("several, edited", s => Commands.Rename(s, first, "several"));
+        Do("back to one", Selecting.One);
         Do("a rename", s => Commands.Rename(s, first, "renamed"));
         if (numbered is not null)
         {

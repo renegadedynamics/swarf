@@ -785,7 +785,8 @@ public static partial class Commands
         var neighbour = after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var (copies, ids) = CopiesOf(clip.Nodes, name => taken.Contains(name) ? NextFree(name, taken) : name, taken);
+        var free = new FreeNames(taken);
+        var (copies, ids) = CopiesOf(clip.Nodes, name => taken.Contains(name) ? (clip.Nodes.Count > 1 ? free.Next(name) : NextFree(name, taken)) : name, taken);
         copies = [.. copies.Select(c => Calling(c, calls))];
         var copy = copies[^1];
         var graph = s.Graph;

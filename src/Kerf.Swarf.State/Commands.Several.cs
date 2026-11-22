@@ -82,13 +82,7 @@ public static partial class Commands
             return s with { Refusal = $"All {ids.Count} nodes are already {(on ? "suppressed" : "on")}." };
         }
 
-        var graph = s.Graph;
-        foreach (var id in change)
-        {
-            graph = graph.Replace(graph[id] with { Suppressed = on });
-        }
-
-        return Edit(s, graph);
+        return Edit(s, s.Graph.ReplaceAll([.. change.Select(id => s.Graph[id] with { Suppressed = on })]));
     }
 
     /// <summary>
@@ -120,7 +114,7 @@ public static partial class Commands
         var originals = place.Nodes.Where(n => set.Contains(n.Id)).ToList();
         var last = originals[^1].Id;
         var taken = s.Graph.NameNeighbours(last).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (copies, _) = CopiesOf(originals, name => NextFree(name, taken), taken);
+        var (copies, _) = CopiesOf(originals, new FreeNames(taken).Next, taken);
         var graph = s.Graph.InsertAllAfter(last, copies);
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
@@ -129,6 +123,47 @@ public static partial class Commands
 
         var (settled, told) = SettledCopies(graph, registry, copies);
         return Selected(Edit(s, Names.OnDemand(settled, registry), copies[^1].Id, told), copies);
+    }
+
+    /// <summary>
+    /// The next free number for each of many names (<see cref="NextFree"/>'s, exactly), without counting up from each
+    /// name's own number every time: where a document has plate1 to plate1600, a copy of each would count past them all,
+    /// the square of their number. A run of numbers found taken is jumped over the next time (a skip, shortened as it is
+    /// walked), so many copies named together cost what their names do.
+    /// </summary>
+    private sealed class FreeNames(HashSet<string> taken)
+    {
+        private readonly Dictionary<string, Dictionary<int, int>> _skips = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Next(string name)
+        {
+            var digits = name.Length;
+            while (digits > 0 && char.IsAsciiDigit(name[digits - 1]))
+            {
+                digits--;
+            }
+
+            var stem = digits == 0 ? name : name[..digits];
+            var n = digits < name.Length && digits > 0 && int.TryParse(name[digits..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number + 1 : 2;
+            var skips = _skips.TryGetValue(stem, out var s) ? s : _skips[stem] = [];
+            var walked = new List<int>();
+            while (taken.Contains($"{stem}{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}"))
+            {
+                walked.Add(n);
+                n = skips.TryGetValue(n, out var on) ? on : n + 1;
+            }
+
+            // Everything walked is taken, up to n, which is about to be: next time, straight past it.
+            foreach (var k in walked)
+            {
+                skips[k] = n + 1;
+            }
+
+            skips[n] = n + 1;
+            var free = $"{stem}{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            taken.Add(free);
+            return free;
+        }
     }
 
     /// <summary>Several nodes' copies, with their blocks, as <see cref="CopyOf"/> makes one's, made together: whatever

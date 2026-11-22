@@ -224,6 +224,9 @@ public sealed class EditCostTests
         // each pasted node can see is asked of every one of them.
         var copied = N(Flow.Group).WithName("pasted").WithBlocks(new Block("nodes", Chain(Tree.AllNodes(graph).Count).Nodes));
         var clip = new Clip(copied, Graph.Of(copied));
+        // Several selected (D2, "Several selected"): every node at the middle step's level.
+        var all = Selecting.All(s0);
+        var level = all.SelectedInOrder;
         return
         [
             ("set an argument", () => Commands.SetArgument(s0, target.Id, "by", Literals.Vector(1, 2, 3))),
@@ -233,6 +236,10 @@ public sealed class EditCostTests
             ("delete", () => Commands.DeleteNode(s0, target.Id, registry)),
             ("move", () => Moves.Step(s0, target.Id, -1, MoveMode.Carry)),
             ("paste a group of the graph's size", () => Commands.Paste(s0, registry, clip)),
+            ("several: select all", () => Selecting.All(s0)),
+            ("several: delete all selected", () => Commands.Delete(all, level, registry)),
+            ("several: suppress all selected", () => Commands.Suppress(all, level, true)),
+            ("several: move all selected (at the top already: refused)", () => Moves.Step(all, level[^1], -1, MoveMode.Carry, level)),
             ("undo", () => Commands.Undo(edited)),
             ("redo", () => Commands.Redo(undone)),
             ("select", () => Commands.Select(s0, other)),
@@ -263,9 +270,22 @@ public sealed class EditCostTests
         // And the graph before the edit, so each run measured below starts warm, as an edit's does.
         evaluator.Evaluate(graph).GetAwaiter().GetResult();
 
+        // Half the middle step's level duplicated, pasted and moved up, together: timed here, not counted by
+        // GraphLookupTests, as what an edit says nothing uses (Deleting.LeftUnused) follows each branch's chain further
+        // where one later step works on an earlier node (a copy, or the node a move passed), growing with the square of
+        // the nodes between on the branches shape (a fault of LeftUnused's, older than several selected, which one node's
+        // edit never reaches far; said in the roadmap).
+        var level = Selecting.All(s0).SelectedInOrder;
+        var half = level.Skip(level.Count / 4).Take(Math.Max(1, level.Count / 2)).ToList();
+        var middle = Selecting.Nodes(s0, half);
+        var several = Clip.Of(graph, half)!;
         return
         [
             .. Edits(graph, viewed),
+            ("several: duplicate half", () => Commands.Duplicate(middle, registry, half)),
+            ("several: paste half", () => Commands.Paste(middle, registry, several)),
+            ("several: move half up", () => Moves.Step(middle, half[^1], -1, MoveMode.Carry, half)),
+            ("several: delete half", () => Commands.Delete(middle, half, registry)),
             // Alternately the edited graph and the one before, each served from the cache but for what the edit changed.
             ("evaluate, warm, after the edit", () => evaluator.Evaluate((flip++ & 1) == 0 ? editedGraph : graph).GetAwaiter().GetResult()),
         ];

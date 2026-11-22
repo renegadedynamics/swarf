@@ -683,6 +683,28 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return graph;
     }
 
+    /// <summary>Replaces several nodes, each by one with the same id, wherever they are: those of one block in one edit of
+    /// that block, as <see cref="RemoveAll"/> takes them out, so changing a whole block's nodes (several suppressed at
+    /// once) costs what the block does, not its square.</summary>
+    public Graph ReplaceAll(IReadOnlyCollection<Node> nodes)
+    {
+        var left = nodes.ToDictionary(n => n.Id);
+        var graph = this;
+        while (left.Count > 0)
+        {
+            var first = left.Keys.First();
+            var at = graph.Find(first) ?? throw new KeyNotFoundException($"No node {first}.");
+            var here = at.Nodes.Where(n => left.ContainsKey(n.Id)).Select(n => n.Id).ToHashSet();
+            graph = graph.Edit(first, (list, _) => SchematiqList.Create(list.Select(n => here.Contains(n.Id) ? left[n.Id] : n).ToArray()))!;
+            foreach (var id in here)
+            {
+                left.Remove(id);
+            }
+        }
+
+        return graph;
+    }
+
     /// <summary>Moves a node up or down among the nodes of its own block.</summary>
     public Graph Move(NodeId id, int by) => Edit(id, (nodes, i) =>
     {
