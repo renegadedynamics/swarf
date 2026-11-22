@@ -1597,3 +1597,99 @@ hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed.
 row geometry.pattern-line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 - dimension.distance: error swarf.copy-held-to-its-source "distance1 holds row[1]/hole, and it names hole as well, which row[1]/hole follows: a copy follows its original, made by row, and Swarf can't yet solve the two together (copies are worked out once the rest is solved). Hold hole itself instead; or change row's spacing, count, angle or distance; or draw that one by hand." try "" detail "" cause #6 where []
 results for 7 nodes
+== kept 4/forms/mirror-about-a-sketchs-plane.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/pattern-along-a-closed-path-joined.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 1256.6370614359173, "sketch, 1 face, 1256.6371 mm²" parts [c={center=(0, 0, 0), radius=20 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=20 Length}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/forms/pattern-along-a-path-turned.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/forms/pattern-along-a-path.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-copies-cross.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-corner-turned.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 400, "sketch, 1 face, 400 mm²" parts [bottom={end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}, centre={at=(0, 0, 0)}, height=20 Length, left={end=(-10, -10, 0), length=20 Length, start=(-10, 10, 0)}, right={end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}, top={end=(-10, 10, 0), length=20 Length, start=(10, 10, 0)}, width=20 Length]
+bottom geometry.line: {end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}
+right geometry.line: {end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}
+top geometry.line: {end=(-10, 10, 0), length=20 Length, start=(10, 10, 0)}
+left geometry.line: {end=(-10, -10, 0), length=20 Length, start=(-10, 10, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+- constraint.symmetric: True
+width dimension.length: 20 Length
+height dimension.length: 20 Length
+results for 17 nodes
+== kept 4/problems/path-count-of-one.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-of-two-shapes.swarf: sketch 1
+sketch: sketch 2 faces, 2 edges, area 392.6990816987241, "sketch, 2 faces, 392.6991 mm²" parts [c={center=(0, 0, 0), radius=10 Length}, d={center=(30, 0, 0), radius=5 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=10 Length}
+- constraint.fix: True
+d geometry.circle: {center=(30, 0, 0), radius=5 Length}
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-too-short.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-wraps.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 314.1592653589793, "sketch, 1 face, 314.1593 mm²" parts [c={center=(0, 0, 0), radius=10 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=10 Length}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/problems/plane-of-a-sketch-on-no-one-plane.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 10 Length
+results for 3 nodes

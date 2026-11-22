@@ -86,6 +86,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -4379,6 +4380,8 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A cut that leaves nothing; a join of two empty shapes | `swarf.empty-cut`, `swarf.empty-join` | error |
   | A cut or intersection that leaves the target in more pieces | `swarf.cut-apart`, `swarf.intersect-apart` | warning |
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
+  | Copies along a path that cross their neighbours (22 November 2026) | `swarf.copies-overlap` | warning |
+  | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 
   *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
   solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
@@ -4612,6 +4615,85 @@ shape (an `extent` choice, and a length used only for some of its keys), so **Up
 later as a further key with its `face`, as the Extrude's is, changing no file: it would need the hole's tool cut from
 each point up to the chosen face, which Kerf 0.9.0's hole calls (a depth, or none for through) don't take, so the
 Extrude's split by a face, applied to each hole's tool.
+
+*Proposed* (feature/patterns-and-mirrors-about-anything, 22 November 2026; `docs/format-4.md`, D10's and D13's as
+built, draft 24): **patterns and mirrors about any plane or axis, and along a path.**
+
+- **One value per idea, used by every operation.** A plane is the `Plane` kind and an axis the `Axis` kind wherever an
+  operation takes one (Mirror's and Split's Plane, Revolve's, Rotate's and Pattern round a circle's Axis, Pattern in a
+  line's Direction), edited by the one plane-and-axis editor. **A direction is an axis, only its way counting**, so
+  there is no third kind: Pattern in a line's `direction` is an axis, X by default. Each holds a standard one by its key,
+  a picked face or edge (a selector, with its `expect`), a node or inline call that derives one, and, in an operation
+  that takes a sketch, the sketch's own axes. New: `plane.between` (two flat, parallel faces; the plane midway, facing
+  as the first does), `plane.of-sketch` (a sketch's own plane, as `SketchValue.Frame` carries it), `axis.along` (a
+  point and a direction), `axis.of-sketch` (a named sketch's vertical or horizontal, for any operation; Revolve's
+  `{"sketch": "y"}` still means its own sketch's), and **a flat face where an axis goes is its normal, through its
+  centre**, pointed by D10's rule (up, else +X, else +Y), so either face of a plate gives the same line the same way
+  (`axis.of-face`, "Axis of a face", takes either kind). A sketch's line is an axis as an edge of the sketch selected.
+- **Pattern in a line** takes a `direction` and a `spacing` (signed: negative runs the other way) in place of `step`,
+  which is refused naming them; and `spacing-is`, tucked under More options, **Between copies** (`between`, the
+  default) or **First to last** (`whole`), a sketch pattern's own words and meaning: First to last divides the spacing
+  by one less than the count. A row of five along X is still "add it, set Count 5".
+- **Pattern along a path** (`op.pattern-path`) is new: a `path` (a sketch's open curves, or the boundary of a sketch of
+  one closed shape; a curve such as a helix; edges picked on a solid joining end to end), `spacing-is` (**The whole
+  path**, `whole`, the default: the count spread evenly from the start to the end, and round a closed path evenly with
+  the last short of the first; **Between copies**, `between`, the count a `spacing` apart; **As many as fit**, `fit`, a
+  spacing apart, the count then how many the path holds), `turn` (**Turn with the path**, off), and C22's Result and
+  Target. **The solid itself is the first, where it is,** as in every pattern, and each copy is moved by where the path
+  has got to from its start, measured along its true length: a maker who draws the path from the solid sees the row
+  run along it, one who draws it elsewhere sees the same row beside the solid, and nothing is moved onto the path in
+  silence (Fusion's and Onshape's way; the preview is the result itself, every copy shown). **Kept orientation is the
+  default:** pegs and holes stand up off a plate whichever way the path runs, round features don't care, and turning
+  is the rarer intent. Turned, a copy turns as the path's rotation-minimising frame does (the one a sweep's profile
+  keeps), about its own place: worked out by the double reflection method in `AlongAPath`, exact on a path in one
+  plane, which the C# export writes in as it is (until Kerf can give such frames: docs/kerf-requests.md, 42). **A path with a corner runs no one way there, so turning with it is
+  refused** (`swarf.path-corner`, naming where), never a guessed half-way turn; kept orientation on it is fine.
+- *Revised after the review* (22 November 2026): **edges picked on a solid are a path** (they were always refused, a
+  fault no test had reached), and run by one rule, never the order they were picked in or the way Kerf's edges run: an
+  open run from its end nearest the solid copied; a sketch's open path from where its first curve was drawn from; a helix
+  from its foot. *Revised on the second review:* **a closed path, a sketch's or picked edges alike, starts at its point
+  nearest the solid copied** (its box's middle projected onto the path), so the start is continuous in where the solid
+  is (a corner start swung the copies 40 mm round a plate for a 0.02 mm move), the first copy is the solid where it
+  stands, and a pin on an edge has its copies on the edge; it runs anticlockwise seen from its normal pointed by D10's
+  rule (`AlongAPath.Started`). A near tie (within a micron: the solid at a loop's middle, or as near an open run's two
+  ends) warns, `swarf.path-start-unclear`, naming both places. **Run the other way** (`reverse`, tucked, off) runs a loop
+  clockwise and an open path from its other end. For an open path no continuous rule both covers the whole path, as The
+  whole path promises, and starts at the solid; so its start stays an end, and its tie is loud. Three or more ends at one point is a branch, refused naming it.
+  **As many as fit round a loop** leaves every gap, the last back to the first too, at least the spacing (the floor,
+  with a hair for an exact fit; it took the ceiling, and put a last copy a tenth of a millimetre from the first). **Copies
+  along a path that cross any other copy warn** (`swarf.copies-overlap`; the hairpin's copies across the bend, which no
+  neighbour check saw), found by sweeping the copies' boxes along X so only those that meet are Booleaned; where the
+  joined volume says some overlap and no pair is found, it is said without naming them. **A row's or a ring's overlapping
+  copies still say nothing**, as a settled line of C22's notes has it ("a new pattern after a new Box … a star of six,
+  and says nothing"); warning there too (the review's suggestion) would make that new Pattern round a circle warn, and is
+  the owner's to decide: built, it changed one kept result (`operations/op.pattern-circle`) and two existing tests, each
+  warning truly. *The question is open with the owner* (the directing session, 22 November 2026: four 10 mm cubes 5 mm apart
+  become one 2,500 mm³ lump, nothing said); the switch is one argument, `overlaps:`, in `Patterned`. The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
+  path's start.
+- **Loud:** a path too short for its count and spacing (`swarf.path-too-short`); a closed path the copies come round
+  onto their start or past it (`swarf.path-wraps`); what isn't one path (`swarf.pattern-path`); a spacing of 0 or
+  less, or more than 1000 that fit (`swarf.path-spacing`); copies along a path that cross their neighbours warn
+  (`swarf.copies-overlap`, naming which, numbered as the maker counts them: neighbours only, as every pair would cost
+  the count squared, and only once the joined volume says some do); two faces that aren't parallel
+  (`swarf.faces-not-parallel`, saying how far apart), not two flat faces (`swarf.not-a-plane`), an axis along (0, 0, 0)
+  (`swarf.no-direction`), a sketch with no plane of its own (`swarf.no-sketch-plane`). `swarf.pattern-one`,
+  `swarf.pattern-same` and the missed-the-target warnings are every pattern's, through the one place they are judged.
+  A face given for a plane or an axis that a change above removed is the selector's own failure, never a principal
+  plane instead.
+- **Through the copies,** selectors and made-by behave as the existing patterns' do, since the copies are made the same
+  way (moved copies joined by Kerf's Boolean): made-by names what the pattern brought in (the copies, and the solid
+  itself where it is joined to a target), a pattern of one records nothing. A pick is a rule: "the last copy's edge"
+  follows the last copy when the count changes, and D6 judges it the same selection (the row's end, in the row's
+  frame), while a rule naming the fifth copy fails, saying so, when there are four.
+- **Imports (D19):** a STEP's solid is mirrored and patterned as any solid is, and an imported drawing's sketch is a
+  path and has a plane (`plane.of-sketch`), as a drawn one does. **A mesh is refused** by Mirror and every pattern in
+  the words every operation taking a solid says ("Shape needs a solid, not a mesh."): they join, cut or intersect their
+  copies, which a mesh can't take part in (Kerf request 38); Mesh to solid makes one a solid, and Move and Rotate place
+  a mesh as it is.
+- **Picking:** a picked flat face offers **Mirror about it** (the picked solid mirrored about its face, joined) and two
+  picked faces **Plane between them**; a Pattern's or a Mirror's plane, axis, direction and path are picked as any is,
+  by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
+  which stays a one-step add.
 
 *Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 25): **a thread is
 real geometry, sized so the printed part works.**

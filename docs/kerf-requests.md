@@ -573,6 +573,25 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** 20,000 `Edge.MakeLine` round a circle of radius 50, in order; `Wire.Make` then `Face.Make` take 84 s.
 - *Raised 22 November 2026 (phase 3, Import review).*
 
+<<<<<<< HEAD
+### 42. Frames along a wire at given lengths, rotation-minimising, with its corners said
+
+- **What:** `IReadOnlyList<Location> FramesAt(this Wire path, IEnumerable<double> lengths, FrameMethod method)` where
+  each length is measured along the wire's true length from its start (as `PositionAt(s, PositionMode.Length)` is), and
+  `FrameMethod.RotationMinimising` gives the frame a sweep's profile keeps, stated to be exact on a wire in one plane (its
+  binormal constant) and within a stated tolerance otherwise; with `IReadOnlyList<(double Length, Point3D At, double
+  Angle)> Corners(this Wire path, double angleTolerance)`, where its tangent jumps, so a caller can refuse rather than
+  turn by half a corner.
+- **Why:** Swarf's Pattern along a path (22 November 2026) turns copies with the path by such frames. `LocationAt(…,
+  FrameMethod.Corrected)` measures a wire by its composite curve's parameter, not its length, and doesn't say what it
+  does at a corner, so Swarf carries its own frame along 512 samples by the double reflection method (`AlongAPath.Places`,
+  written into exported C# as it is), and finds corners itself from each edge's end tangents. With this, the pattern
+  would ask Kerf, and a sweep and a pattern along one path would turn alike by construction.
+- **Example:** a wire of a 20 mm line along X then a quarter arc of radius 10 turning left: `FramesAt([0, 20 + 5π], …)`
+  gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
+  none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
+>>>>>>> integration/offline
+
 ### 43. A point a hundredth of a millimetre into a cut thread's groove is said to be in the solid (a bug)
 
 - **What:** `IsInside` (`ClassifyPoint`) right to its tolerance on a solid whose faces are ruled B-spline surfaces after
@@ -608,7 +627,7 @@ here is older than it: check them before sending. Each is short; the branch or c
 - **Example:** Kerf's `Sweep` of the M10 truncated profile (Frenet) along `new Helix(1.5, 46, 5.1)`, then a 30 × 30 ×
   40 box less the swept ridge and a cylinder of radius 4.29.
 - *Raised 22 November 2026 (phase 3, threads).*
-
+=======
 ## Done
 
 ### 10. A 2D constraint solver

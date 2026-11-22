@@ -128,7 +128,7 @@ public sealed class ExportRefusalTests
     public async Task A_patterns_count_that_isnt_one_is_refused_never_rounded(double count, string refused)
     {
         // A count of 2.5 gave two copies in the code, in silence; the app refuses it.
-        var (graph, code) = await Both(Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("step", Vector(20, 0, 0)))]));
+        var (graph, code) = await Both(Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("spacing", Mm(20)))]));
         Assert.Equal(refused, graph.Code);
         SameRefusal(graph, code);
     }
@@ -139,7 +139,7 @@ public sealed class ExportRefusalTests
     public async Task A_patterns_warnings_are_kept_where_the_code_runs(double count, string warning)
     {
         // A step of 0 lands every copy on the solid; a count of 1 makes none: the app warns, and so does the code.
-        var graph = Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("step", Vector(0, 0, 0)))]);
+        var graph = Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("spacing", Mm(0)))]);
         var results = await new Evaluator().Evaluate(graph, Token);
         Assert.Contains(warning, ExportSweep.Warned(results));
         var kept = new List<IReadOnlyList<string>>();

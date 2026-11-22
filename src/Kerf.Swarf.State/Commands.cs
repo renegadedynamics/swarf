@@ -1871,6 +1871,31 @@ public static partial class Commands
         return Added(s, registry, s.Graph.InsertAfter(source, node), node, settle: true, stem: null);
     }
 
+    /// <summary>
+    /// A Mirror of the solid the picks were made on, about the flat face picked: added after that solid's node as any
+    /// new Mirror is (joined to the solid it mirrors), its Plane the face's selector, so half a part is made whole about
+    /// its own side in one step, and the mirror follows the face as the part changes.
+    /// </summary>
+    public static AppState MirrorAbout(AppState s, Registry registry, SelectorSteps steps, Expectation? expect, NodeId source)
+    {
+        if (s.Graph.Find(source) is null)
+        {
+            return s;
+        }
+
+        // Made as Add makes a Mirror below the solid (its shape, joined to it), then given the face, in one undo step.
+        var selected = Select(s, source);
+        if (Below(selected) is not { } place || OperationOf(selected.Graph, registry, "op.mirror") is not { } op)
+        {
+            return s;
+        }
+
+        expect = Choose.Remembers(s, source) ? expect : null; // as in AddForSelection (D6)
+        var face = Selectors.Make(Selects.Faces, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
+        var node = NewNode(selected, registry, op, Spot.AfterNode(place)).WithArgument("plane", face);
+        return Added(selected, registry, selected.Graph.InsertAfter(place.Node.Id, node), node, settle: true, stem: null);
+    }
+
     /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
     /// what it selects now (<paramref name="expect"/>), or, where the caller gives none, owed it and paid by the graph
     /// this makes, from that graph's own evaluation (D6). Nothing is worked out here.</summary>

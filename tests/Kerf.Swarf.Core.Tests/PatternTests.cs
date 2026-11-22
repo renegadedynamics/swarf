@@ -58,7 +58,7 @@ public sealed class PatternTests
     public async Task A_line_of_bosses_and_a_line_of_holes_cut_from_a_plate()
     {
         var boss = Box(4, 4, 4);
-        var bosses = PartOf(await Last(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        var bosses = PartOf(await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
             ("result", Choice("join")), ("target", Ref(boss)))));
         Assert.Equal(3 * 64, bosses.Volume, 6);
         Assert.Equal(22, bosses.Shape.Bounds().Max.X, 6);
@@ -66,7 +66,7 @@ public sealed class PatternTests
         // Three 2 mm holes at x = 0, 8 and 16, through a 40 × 10 × 2 plate from x = -20 to 20 (at 20, a hole would be half off it).
         var plate = Box(40, 10, 2);
         var hole = Node("part.cylinder", ("diameter", Mm(2)), ("height", Mm(10)), ("align", Choice("centre")));
-        var holes = PartOf(await Last(plate, hole, Node("op.pattern-line", ("shape", Up), ("step", Vector(8, 0, 0)), ("count", Plain(3)),
+        var holes = PartOf(await Last(plate, hole, Node("op.pattern-line", ("shape", Up), Dir(8, 0, 0), Spacing(8, 0, 0), ("count", Plain(3)),
             ("result", Choice("cut")), ("target", Ref(plate)))));
         Assert.Equal(40 * 10 * 2 - 3 * Math.PI * 2, holes.Volume, 6);
     }
@@ -138,7 +138,7 @@ public sealed class PatternTests
 
         // A step of nothing leaves every copy where the solid is.
         var box = Box(4, 4, 4);
-        var still = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 0, 0)), ("count", Plain(3)),
+        var still = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), Dir(0, 0, 0), Spacing(0, 0, 0), ("count", Plain(3)),
             ("result", Choice("new")))));
         Assert.Equal(BuiltIn.PatternSame, Assert.Single(still.Warnings).Code);
 
@@ -147,7 +147,7 @@ public sealed class PatternTests
         var quarters = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("axis", AxisOf("Z")),
             ("result", Choice("new")))));
         Assert.Equal(BuiltIn.PatternSame, Assert.Single(quarters.Warnings).Code);
-        var hair = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), ("step", Vector(1e-9, 0, 0)), ("count", Plain(3)),
+        var hair = Assert.IsType<PartValue>(await Last(box, Node("op.pattern-line", ("shape", Up), Dir(1e-9, 0, 0), Spacing(1e-9, 0, 0), ("count", Plain(3)),
             ("result", Choice("new")))));
         Assert.Equal(BuiltIn.PatternSame, Assert.Single(hair.Warnings).Code);
     }
@@ -179,7 +179,7 @@ public sealed class PatternTests
         var graphs = new[]
         {
             Linked([.. half, MirrorNode("join", half[1])]),
-            Linked(boss, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(boss)))),
+            Linked(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(boss)))),
             Linked(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)), ("result", Choice("new")))),
             Linked(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(6)), ("result", Choice("new")))),
         };
@@ -200,7 +200,7 @@ public sealed class PatternTests
         var plate = Box(length, 20, 4);
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
         var moved = Node("op.move", ("shape", Up), ("by", Vector(-30, 0, 0)));
-        return await Last(plate, pin, moved, Node("op.pattern-line", ("shape", Up), ("step", Vector(step, 0, 0)), ("count", Plain(count)),
+        return await Last(plate, pin, moved, Node("op.pattern-line", ("shape", Up), Dir(step, 0, 0), Spacing(step, 0, 0), ("count", Plain(count)),
             ("result", Choice("cut")), ("target", Ref(plate))));
     }
 
@@ -214,7 +214,7 @@ public sealed class PatternTests
         var warning = Assert.Single(five.Warnings);
         Assert.Equal(BuiltIn.CutMissed, warning.Code);
         Assert.Equal("1 of the pattern's 5 cuts nothing (counting the solid itself as number 1): the last, number 5, clear of the target.", warning.Message);
-        Assert.StartsWith("Check Count and Step against the target", warning.Try, StringComparison.Ordinal);
+        Assert.StartsWith("Check Count, Direction and Spacing against the target", warning.Try, StringComparison.Ordinal);
 
         // The step doubled; and the plate halved, which leaves the solid itself, at x = -30, off its end too.
         Assert.Equal("2 of the pattern's 4 cut nothing (counting the solid itself as number 1): the last 2, numbers 3 and 4, clear of the target.",
@@ -234,7 +234,7 @@ public sealed class PatternTests
         var long_ = Box(400, 10, 4);
         var tiny = Node("part.cylinder", ("diameter", Mm(0.5)), ("height", Mm(10)), ("align", Choice("centre")));
         var start = Node("op.move", ("shape", Up), ("by", Vector(-199.5, 0, 0)));
-        var many = await Last(long_, tiny, start, Node("op.pattern-line", ("shape", Up), ("step", Vector(2, 0, 0)), ("count", Plain(400)),
+        var many = await Last(long_, tiny, start, Node("op.pattern-line", ("shape", Up), Dir(2, 0, 0), Spacing(2, 0, 0), ("count", Plain(400)),
             ("result", Choice("cut")), ("target", Ref(long_))));
         Assert.Equal("200 of the pattern's 400 cut nothing (counting the solid itself as number 1): the last 200, numbers 201 to 400, clear of the target.",
             Assert.Single(many.Warnings).Message);
@@ -248,7 +248,7 @@ public sealed class PatternTests
         var plate = Box(40, 20, 4); // x ±20, y ±10, z ±2
         async Task<Notice> Said(Node shape, Node placed, (double X, double Y, double Z) step)
         {
-            var value = await Last(plate, shape, placed, Node("op.pattern-line", ("shape", Up), ("step", Vector(step.X, step.Y, step.Z)), ("count", Plain(2)),
+            var value = await Last(plate, shape, placed, Node("op.pattern-line", ("shape", Up), Dir(step.X, step.Y, step.Z), Spacing(step.X, step.Y, step.Z), ("count", Plain(2)),
                 ("result", Choice("cut")), ("target", Ref(plate))));
             return Assert.Single(value.Warnings);
         }
@@ -273,8 +273,8 @@ public sealed class PatternTests
         var plate = Box(70, 120, 5);
         var pin = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(20)), ("align", Choice("centre")));
         var corner = Node("op.move", ("shape", Up), ("by", Vector(-45, -45, 0)));
-        var row = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(10)), ("result", Choice("new")));
-        var grid = Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 10, 0)), ("count", Plain(10)), ("result", Choice("cut")), ("target", Ref(plate)));
+        var row = Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(10)), ("result", Choice("new")));
+        var grid = Node("op.pattern-line", ("shape", Up), Dir(0, 10, 0), Spacing(0, 10, 0), ("count", Plain(10)), ("result", Choice("cut")), ("target", Ref(plate)));
         var value = await Last(plate, pin, corner, row, grid);
         var warning = Assert.Single(value.Warnings);
         Assert.Equal(BuiltIn.CutMissed, warning.Code);
@@ -291,7 +291,7 @@ public sealed class PatternTests
         var plate = Box(20, 20, 4);
         var cube = Box(10, 10, 10);
         var first = Node("op.move", ("shape", Up), ("by", Vector(-5, 0, 0)));
-        var kept = await Last(plate, cube, first, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        var kept = await Last(plate, cube, first, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
             ("result", Choice("intersect")), ("target", Ref(plate))));
         var missed = Assert.Single(kept.Warnings);
         Assert.Equal(BuiltIn.IntersectMissed, missed.Code);
@@ -306,7 +306,7 @@ public sealed class PatternTests
         var plate = Box(40, 20, 4);
         var boss = Box(4, 4, 4);
         var on = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
-        var bosses = await Last(plate, boss, on, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(5)),
+        var bosses = await Last(plate, boss, on, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(5)),
             ("result", Choice("join")), ("target", Ref(plate))));
         var apart = Assert.Single(bosses.Warnings);
         Assert.Equal(BuiltIn.JoinApart, apart.Code);
@@ -316,7 +316,7 @@ public sealed class PatternTests
         // Sinking a Step of 2 into a 10 mm plate: the first sticks out, the other three lie wholly inside it.
         var thick = Box(40, 20, 10);
         var high = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 4)));
-        var sunk = await Last(thick, boss, high, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, -2)), ("count", Plain(4)),
+        var sunk = await Last(thick, boss, high, Node("op.pattern-line", ("shape", Up), Dir(10, 0, -2), Spacing(10, 0, -2), ("count", Plain(4)),
             ("result", Choice("join")), ("target", Ref(thick))));
         Assert.Equal(40 * 20 * 10 + 4 * 4 * 1, PartOf(sunk).Volume, 6);
         var inside = Assert.Single(sunk.Warnings);
@@ -325,13 +325,13 @@ public sealed class PatternTests
 
         // All inside: the whole says it, once.
         var deep = Node("op.move", ("shape", Up), ("by", Vector(-15, 0, 0)));
-        var buried = await Last(thick, boss, deep, Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        var buried = await Last(thick, boss, deep, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
             ("result", Choice("join")), ("target", Ref(thick))));
         Assert.Equal("The pattern lies wholly inside the target: joining it adds nothing.", Assert.Single(buried.Warnings).Message);
 
         // Touching is meeting, for a join: a boss standing on the plate's end face, outside it, is joined to it.
         var end = Node("op.move", ("shape", Up), ("by", Vector(22, 0, 0)));
-        Assert.Empty((await Last(plate, boss, end, Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 6, 0)), ("count", Plain(2)),
+        Assert.Empty((await Last(plate, boss, end, Node("op.pattern-line", ("shape", Up), Dir(0, 6, 0), Spacing(0, 6, 0), ("count", Plain(2)),
             ("result", Choice("join")), ("target", Ref(plate))))).Warnings);
     }
 
@@ -343,8 +343,8 @@ public sealed class PatternTests
         var plate = Box(120, 120, 5);
         var pin = Node("part.cylinder", ("diameter", Mm(3)), ("height", Mm(20)), ("align", Choice("centre")));
         var corner = Node("op.move", ("shape", Up), ("by", Vector(-45, -45, 0)));
-        var row = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(10)), ("result", Choice("new")));
-        var grid = Node("op.pattern-line", ("shape", Up), ("step", Vector(0, 10, 0)), ("count", Plain(10)), ("result", Choice("cut")), ("target", Ref(plate)));
+        var row = Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(10)), ("result", Choice("new")));
+        var grid = Node("op.pattern-line", ("shape", Up), Dir(0, 10, 0), Spacing(0, 10, 0), ("count", Plain(10)), ("result", Choice("cut")), ("target", Ref(plate)));
         var value = await Last(plate, pin, corner, row, grid);
         Assert.Equal(120 * 120 * 5 - 100 * Math.PI * 1.5 * 1.5 * 5, PartOf(value).Volume, 4);
         Assert.Empty(value.Warnings);
@@ -356,7 +356,7 @@ public sealed class PatternTests
         // A new pattern starts joined to the solid it copies; set to Cut, its target is still that solid, and the cut
         // leaves nothing. That was silent (an empty solid); it's the node's error, saying what to change.
         var cylinder = Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("align", Choice("centre")));
-        var pattern = Node("op.pattern-line", ("shape", Up), ("step", Vector(10, 0, 0)), ("count", Plain(3)),
+        var pattern = Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
                           ("result", Choice("cut")), ("target", Ref(cylinder)));
         var results = await new Evaluator().Evaluate(Linked(cylinder, pattern), TestContext.Current.CancellationToken);
         var error = Assert.IsType<ErrorValue>(results[pattern.Id]);

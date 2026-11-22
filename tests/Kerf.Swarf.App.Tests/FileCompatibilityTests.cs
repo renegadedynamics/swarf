@@ -868,6 +868,94 @@ public sealed class FileCompatibilityTests
                 "circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm");
             yield return ("sketch-with-a-circle-held-to-a-model-edge", Graph.Of(post, boss, ring, N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(2)))));
         }
+
+        // Patterns and mirrors about any plane or axis and along a path (22 November 2026): one of each new form.
+        static Literal Plain(double x) => new(new NumberValue(x, Dimension.None));
+        static Selector Faces(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+        static Node Pin(double x, double y, double z, out Node box)
+        {
+            box = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
+            return N("op.move", ("shape", Ref(box)), ("by", By(x, y, z)));
+        }
+
+        {
+            // A 10 mm half block mirrored about its own right face: a block 20 long.
+            var half = N("part.box", ("length", Mm(10)), ("width", Mm(20)), ("height", Mm(8)));
+            var moved = N("op.move", ("shape", Ref(half)), ("by", By(5, 0, 0)));
+            yield return ("mirror-about-a-face", Graph.Of(half, moved, N("op.mirror", ("shape", Ref(moved)), ("plane", Faces(moved, ".GroupBy(Axis.X).Last()")),
+                ("result", Choice("join")), ("target", Ref(moved)))));
+        }
+
+        {
+            // A boss on a plate mirrored under it, about the plane midway between the plate's top and bottom.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            var boss = Pin(0, 0, 6, out var box);
+            var between = N("plane.between", ("faces", Faces(plate, ".ParallelTo(Axis.Z)")));
+            yield return ("mirror-between-two-faces", Graph.Of(plate, box, boss, between,
+                N("op.mirror", ("shape", Ref(boss)), ("plane", Ref(between)), ("result", Choice("join")), ("target", Ref(plate)))));
+        }
+
+        {
+            // A block mirrored about a sketch's plane, the sketch moved 12 mm up.
+            var block = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+            var sketch = Rectangle();
+            var up = N("op.move", ("shape", Ref(sketch)), ("by", By(0, 0, 12)));
+            var plane = N("plane.of-sketch", ("sketch", Ref(up)));
+            yield return ("mirror-about-a-sketchs-plane", Graph.Of(block, sketch, up, plane, N("op.mirror", ("shape", Ref(block)), ("plane", Ref(plane)))));
+        }
+
+        {
+            // Four pins round a bore's axis, the bore at (15, 0) through a plate.
+            var plate = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(4)));
+            var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(10)), ("align", Choice("centre")));
+            var at = N("op.move", ("shape", Ref(bore)), ("by", By(15, 0, 0)));
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
+            var pin = Pin(25, 0, 4, out var box);
+            yield return ("pattern-round-a-bores-axis", Graph.Of(plate, bore, at, drilled, box, pin,
+                N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Faces(drilled, ".Where(GeomType.Cylinder)")),
+                    ("result", Choice("join")), ("target", Ref(drilled)))));
+        }
+
+        {
+            // A row up a face's normal, first to last 20 mm; and one along a slanted direction, an Axis along a direction.
+            var block = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+            yield return ("pattern-along-a-faces-normal-first-to-last", Graph.Of(block, N("op.pattern-line", ("shape", Ref(block)), ("count", Plain(3)),
+                ("direction", Faces(block, ".GroupBy(Axis.Z).Last()")), ("spacing", Mm(20)), ("spacing-is", Choice("whole")))));
+            var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
+            var along = N("axis.along", ("point", By(0, 0, 0)), ("direction", By(3, 4, 0)));
+            yield return ("pattern-along-an-axis-along-a-direction", Graph.Of(pin, along, N("op.pattern-line", ("shape", Ref(pin)), ("count", Plain(4)),
+                ("direction", Ref(along)), ("spacing", Mm(5)))));
+        }
+
+        {
+            // Pins along a line and a quarter arc, spread over the whole path, kept and turned; and a ring of them a spacing
+            // apart round a circle, joined to a disc; and as many as fit along a helix.
+            static Node Path() => Core.Sketching.SketchNodes.Create(string.Join('\n', "line a (0, 0) (20, 0)", "arc r (20, 10) (20, 0) (30, 10)", "fix a", "fix r"));
+            foreach (var turn in new[] { false, true })
+            {
+                var path = Path();
+                var bar = N("part.box", ("length", Mm(4)), ("width", Mm(2)), ("height", Mm(2)));
+                yield return (turn ? "pattern-along-a-path-turned" : "pattern-along-a-path", Graph.Of(path, bar, N("op.pattern-path", ("shape", Ref(bar)),
+                    ("path", Ref(path)), ("count", Plain(5)), ("turn", new Literal(new BooleanValue(turn))))));
+            }
+
+            var disc = N("part.cylinder", ("diameter", Mm(50)), ("height", Mm(4)));
+            var circle = Core.Sketching.SketchNodes.Create("circle c (0, 0) 20\nfix c");
+            var pin = Pin(20, 0, 4, out var box);
+            yield return ("pattern-along-a-closed-path-joined", Graph.Of(disc, circle, box, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(circle)),
+                ("spacing-is", Choice("between")), ("count", Plain(6)), ("spacing", Mm(15)), ("result", Choice("join")), ("target", Ref(disc)))));
+
+            // Along edges picked on a solid: the top loop of a plate, four pins from its point nearest the first, anticlockwise.
+            var edged = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(4)));
+            var peg = Pin(-10, -9, 4, out var block);
+            var loop = Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(edged));
+            yield return ("pattern-along-edges-of-a-solid", Graph.Of(edged, block, peg, N("op.pattern-path", ("shape", Ref(peg)), ("path", loop), ("count", Plain(4)))));
+
+            var helix = N("curve.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("diameter", Mm(16)));
+            var bead = Pin(8, 0, 0, out var cube);
+            yield return ("pattern-along-a-helix-as-many-as-fit", Graph.Of(helix, cube, bead, N("op.pattern-path", ("shape", Ref(bead)), ("path", Ref(helix)),
+                ("spacing-is", Choice("fit")), ("spacing", Mm(12)))));
+        }
     }
 
     /// <summary>A sketch (its node, with no block yet) holding model edges by these rules, then these lines of the text
@@ -1400,6 +1488,61 @@ public sealed class FileCompatibilityTests
             // A spline of two control points, which a file can hold and the text form can't write: its node's error.
             var two = Node.Create("geometry.spline", 1, ("points", Core.Sketching.SketchNodes.Points([new VectorValue(0, 0, 0), new VectorValue(10, 5, 0)])));
             yield return ("spline-of-two-points", Graph.Of(Node.Create(Flow.Sketch, 1).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes, [two]))));
+        }
+
+        // Patterns and mirrors about any plane or axis and along a path (22 November 2026): each refusal and warning.
+        {
+            static Literal Count(double n) => new(new NumberValue(n, Dimension.None));
+            static Literal Choice(string key) => new(new ChoiceValue(key));
+            static Selector Faces(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+            static Node Path() => Core.Sketching.SketchNodes.Create(string.Join('\n', "line a (0, 0) (20, 0)", "arc r (20, 10) (20, 0) (30, 10)", "fix a", "fix r"));
+            static Node Pin() => N("part.box", ("length", Mm(1)), ("width", Mm(1)), ("height", Mm(1)));
+
+            // A plane between a box's side and its front, a right angle apart; and between one face alone.
+            var box = Box();
+            yield return ("plane-between-faces-not-parallel", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".Numbered(0, 2)")))));
+            box = Box();
+            yield return ("plane-between-one-face", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".GroupBy(Axis.Z).Last()")))));
+
+            // An axis along no direction.
+            yield return ("axis-along-no-direction", Graph.Of(N("axis.along", ("point", By(0)), ("direction", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)))));
+
+            // A plane of a join of two sketches on different planes, which lies on no one plane.
+            var flat = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+            var upright = N("sketch.place", ("sketch", Ref(flat)), ("plane", new Literal(PlaneValue.Named("XZ")!)));
+            var both = N("op.join", ("target", Ref(flat)), ("tool", Ref(upright)));
+            yield return ("plane-of-a-sketch-on-no-one-plane", Graph.Of(flat, upright, both, N("plane.of-sketch", ("sketch", Ref(both)))));
+
+            // Along a path: a spacing the path is too short for, a closed path wrapped onto its start, turning at a
+            // corner, a sketch of two shapes, copies that cross, a count of one.
+            var path = Path();
+            var pin = Pin();
+            yield return ("path-too-short", Graph.Of(path, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("spacing-is", Choice("between")),
+                ("count", Count(4)), ("spacing", Mm(12)))));
+            var circle = Core.Sketching.SketchNodes.Create("circle c (0, 0) 10\nfix c");
+            pin = Pin();
+            yield return ("path-wraps", Graph.Of(circle, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(circle)), ("spacing-is", Choice("between")),
+                ("count", Count(11)), ("spacing", Mm(6.3)))));
+            var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            pin = Pin();
+            yield return ("path-corner-turned", Graph.Of(square, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(square)), ("count", Count(4)),
+                ("turn", new Literal(new BooleanValue(true))))));
+            var two = Core.Sketching.SketchNodes.Create("circle c (0, 0) 10\nfix c\ncircle d (30, 0) 5\nfix d");
+            pin = Pin();
+            yield return ("path-of-two-shapes", Graph.Of(two, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(two)), ("count", Count(3)))));
+            path = Path();
+            var bar = N("part.box", ("length", Mm(3)), ("width", Mm(1)), ("height", Mm(1)));
+            yield return ("path-copies-cross", Graph.Of(path, bar, N("op.pattern-path", ("shape", Ref(bar)), ("path", Ref(path)), ("spacing-is", Choice("between")),
+                ("count", Count(3)), ("spacing", Mm(1)))));
+            // Edges that branch: a plate's two top edges and the upright edge at the corner they share.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(4)));
+            pin = Pin();
+            var branching = Selectors.Make(Core.Selection.Selects.Edges,
+                Core.Selection.SelectorSteps.Parse(".Near(-20, -10, 4, 3)"), Ref(plate));
+            yield return ("path-of-edges-that-branch", Graph.Of(plate, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", branching), ("count", Count(3)))));
+            path = Path();
+            pin = Pin();
+            yield return ("path-count-of-one", Graph.Of(path, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Count(1)))));
         }
     }
 

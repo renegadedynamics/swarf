@@ -191,6 +191,41 @@ public sealed class ThreadedHoleTests
         Assert.DoesNotContain(quiet.Warnings, w => w.Code == BuiltIn.MirrorThread);
     }
 
+    // A boss Ø10 × 8 with an M4 thread tapped down its middle, moved out to x = 20.
+    private static (Node[] Nodes, Node Boss) TappedBoss()
+    {
+        var boss = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(8)));
+        var tapped = Node("op.hole", ("at", Vector(0, 0, 8)), ("target", Ref(boss)), ("kind", Choice("threaded")), ("thread", Choice("M4")),
+            ("extent", Choice("to-depth")), ("depth", Mm(6)));
+        var moved = Node("op.move", ("shape", Ref(tapped)), ("by", Vector(20, 0, 0)));
+        return ([boss, tapped, moved], moved);
+    }
+
+    [Fact]
+    public async Task A_ring_of_tapped_bosses_about_an_axis_keeps_each_thread()
+    {
+        // Turned about Z, each copy is the boss turned, its thread right-handed still (a turn is no mirror): four of it.
+        var (nodes, moved) = TappedBoss();
+        var one = PartOf(await Last(Tabled(Linked(nodes))));
+        var ring = Node("op.pattern-circle", ("shape", Ref(moved)), ("count", Plain(4)));
+        var result = Assert.IsType<PartValue>(await Last(Tabled(Linked([.. nodes, ring]))));
+        Assert.Equal(4 * one.Volume, result.Part.Volume, 3);
+        Assert.Equal(4, result.Part.Solids().Count);
+        Assert.DoesNotContain(result.Warnings, w => w.Code == BuiltIn.MirrorThread);
+    }
+
+    [Fact]
+    public async Task Tapped_bosses_along_a_path_keep_each_thread()
+    {
+        var (nodes, moved) = TappedBoss();
+        var one = PartOf(await Last(Tabled(Linked(nodes))));
+        var path = Sketch("line a (20, 0) (20, 60)\nfix a");
+        var along = Node("op.pattern-path", ("shape", Ref(moved)), ("path", Ref(path)), ("spacing-is", Choice("fit")), ("spacing", Mm(20)));
+        var result = Assert.IsType<PartValue>(await Last(Tabled(Linked([.. nodes, path, along]))));
+        Assert.Equal(result.Part.Solids().Count * one.Volume, result.Part.Volume, 3);
+        Assert.True(result.Part.Solids().Count >= 3);
+    }
+
     // ----- Pockets for heat-set inserts
 
     private static Graph Pocketed(double thick, string drawing, params (string, Argument)[] hole)

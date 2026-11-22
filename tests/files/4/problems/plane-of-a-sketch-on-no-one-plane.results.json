@@ -1,0 +1,53 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      0,
+      -5,
+      5,
+      0,
+      5
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 4,
+    "edges": 5,
+    "area": 157.07963267948963,
+    "bounds": [
+      -5,
+      -5,
+      -5,
+      5,
+      5,
+      5
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.no-sketch-plane",
+    "cause": "4",
+    "warnings": []
+  }
+}

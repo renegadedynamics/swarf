@@ -14,8 +14,8 @@ a **function**, a few nodes become one operation of your own. About twenty minut
 1. Start a new graph and add a **Box**, `90` × `24` × `6`, named `plate`.
 2. Add a **Cylinder**, **Diameter** `6`, **Height** `20`, its **Align** **Centre**, so it goes through the plate.
 3. Add a **Move**, **By** `-36`, `0`, `0`: the first hole's place, near the left end.
-4. Add a **Pattern in a line**: **Step** `18`, `0`, `0`, **Count** `5`. Set **Result** to **Cut** and **Target**
-   to `plate`.
+4. Add a **Pattern in a line**: **Count** `5`, **Spacing** `18`. Set **Result** to **Cut** and **Target** to
+   `plate`.
 
 Five holes, 18 mm apart, cut from the plate in one node. Check **Target**: it must be the plate, not the cylinder the
 pattern copies. [A row or a ring of holes](/swarf/how-to/a-row-or-a-ring-of-holes/) covers rings too.

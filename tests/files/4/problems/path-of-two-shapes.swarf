@@ -1,0 +1,119 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4xtygnjnin",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "y6xvj52c88",
+              "name": "c",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "zyry66et7w",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "y6xvj52c88"
+                }
+              }
+            },
+            {
+              "id": "rgrdqt86ai",
+              "name": "d",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    30,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "bc797k9uje",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "rgrdqt86ai"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bvmgipqq6r",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "uestbnr2pg",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "bvmgipqq6r"
+        },
+        "path": {
+          "node": "4xtygnjnin"
+        },
+        "count": {
+          "number": 3
+        }
+      }
+    }
+  ]
+}

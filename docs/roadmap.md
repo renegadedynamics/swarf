@@ -265,7 +265,9 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
    **Shell** beside them and in the picks panel.
 2. **Mirror and patterns.** *Done:* `op.mirror` (about YZ, XZ or XY, moved along its normal), `op.pattern-line`
    (a step and a count) and `op.pattern-circle` (a count, an axis, an angle: 360° all the way round), each with C22's
-   Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern.
+   Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern. *Since (22
+   November 2026, phase 3's feature depth):* a Mirror about any plane, a Pattern round any axis, a Pattern in a line
+   along any direction by a spacing (its step is gone), and `op.pattern-path`, copies along a path.
 3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or ruled,
    with C22's Result and Target. Fewer than two sections, a solid among them, or sections with different numbers of
    holes are errors, in Kerf's words where they're Kerf's.
@@ -390,6 +392,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
 | Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
+| Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
 (16 was feature depth's; 17 and 18 are taken by lanes still open, a sketch's ellipses and splines, and suppress).
@@ -413,8 +416,8 @@ dimensions in the view, and copies don't take part in the solve (Kerf request 36
 day (draft 17, then 20), but a spline through the points clicked waits for Kerf request 33, and nothing draws an
 elliptical arc yet. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
 and so are the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through
-and tapered; a Chamfer's two lengths; Scale) and export and the slicer: patterns and mirrors about anything and along a path, suppress, and the
-rest of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
+and tapered; a Chamfer's two lengths; Scale; patterns and mirrors about anything and along a path) and export and the
+slicer: suppress, and the rest of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
 
 **Known and not yet fixed:**
 
@@ -623,7 +626,13 @@ Beside it, in the lanes it leaves free:
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
   *In (21 November 2026):* Extrude up to a face and through, and its taper; a Chamfer of two
   lengths or a length and an angle, on a first face picked; Scale, the same in every direction (conventions.md, C22's
-  notes). *Still to come:* patterns and mirrors about anything and along a path. Not offered, as Kerf 0.9.0
+  notes). *In (22 November 2026, file draft 24):* patterns and mirrors about any plane or axis and along a path: a
+  Mirror about a face, midway between two parallel faces (`plane.between`) or about a sketch's plane
+  (`plane.of-sketch`); a Pattern round a circle about a bore's axis, an edge, a flat face's normal, a sketch's own axes
+  (`axis.of-sketch`) or a line through a point along a direction (`axis.along`); a Pattern in a line along any of
+  those, by a spacing between copies or first to last; and **Pattern along a path** (`op.pattern-path`), by count over
+  the whole path or a spacing apart, keeping orientation or turning with the path (conventions.md, C22's notes). Not
+  offered, as Kerf 0.9.0
   can't do them exactly: both ways with two distances, and scaling along each axis. A taper of text whose letters are
   free-form curves (A, B, G, M, N, Q, R, S, W leaning in) waits for Kerf (docs/kerf-requests.md, 31), and so does a taper
   past where the outline changes shape, a side shrinking to nothing or a gap closing (32).

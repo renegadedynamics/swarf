@@ -141,7 +141,7 @@ public sealed class SoakTests
         ("split-box-both", ["part.box | length=20 mm; width=20 mm; height=10 mm", "op.split | plane=XY + 7 mm; keep=Both"]),
         ("mirrored-half", ["part.box | length=10 mm; width=20 mm; height=8 mm", "op.move | by=(5, 0, 0)", "op.mirror | plane=YZ"]),
         ("plate-row-of-holes", ["part.box | length=80 mm; width=20 mm; height=4 mm | plate", "part.cylinder | diameter=4 mm; height=10 mm; align=Centre",
-                                "op.move | by=(-30, 0, 0)", "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"]),
+                                "op.move | by=(-30, 0, 0)", "op.pattern-line | direction=X; spacing=20 mm; count=4; result=Cut; target=@plate"]),
         ("disc-ring-of-holes", ["part.cylinder | diameter=60 mm; height=4 mm | disc", "part.cylinder | diameter=5 mm; height=10 mm; align=Centre",
                                 "op.move | by=(20, 0, 0)", "op.pattern-circle | count=6; result=Cut; target=@disc"]),
         ("plate-screw-holes", ["part.box | length=60 mm; width=30 mm; height=8 mm | plate", "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
@@ -380,6 +380,40 @@ public sealed class SoakTests
             var face = new Selector(Selects.Faces, Ref(bolt), SelectorSteps.Parse(".Where(GeomType.Cylinder).GroupBy(Axis.Z).Last()"), null);
             var thread = N("op.thread", ("face", face), ("thread", Choice("M8")), ("allowance", Mm(0.2)), ("extent", Choice("to-length")), ("length", Mm(12))).WithName("bolt");
             yield return new Model("own/printed-m8-bolt", "the soak's own", Rows(Graph.Of(head, shank, moved, bolt, thread), TableKind.Threads, "M8"));
+        }
+
+        // Patterns and mirrors about the model (22 November 2026): a mirror about a face that moves as the part is resized;
+        // a ring about a bore's axis that moves with the bore; pegs cut along a path, the count and spacing run through many
+        // values, some of which the path is too short for.
+        {
+            var half = N("part.box", ("length", Mm(20)), ("width", Mm(16)), ("height", Mm(6))).WithName("half");
+            var placed = N("op.move", ("shape", Ref(half)), ("by", Literals.Vector(10, 0, 0))).WithName("placed");
+            var side = new Selector(Selects.Faces, Ref(placed), SelectorSteps.Parse(".GroupBy(Axis.X).Last()"), null);
+            var whole = N("op.mirror", ("shape", Ref(placed)), ("plane", side), ("result", Choice("join")), ("target", Ref(placed))).WithName("whole");
+            yield return new Model("own/mirror-about-a-moving-face", "the soak's own", Graph.Of(half, placed, whole));
+        }
+
+        {
+            var plate = N("part.box", ("length", Mm(80)), ("width", Mm(60)), ("height", Mm(5))).WithName("plate");
+            var bore = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(20)), ("align", Choice("centre"))).WithName("bore");
+            var at = N("op.move", ("shape", Ref(bore)), ("by", Literals.Vector(10, 5, 0))).WithName("at");
+            var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(at))).WithName("drilled");
+            var pin = N("part.cylinder", ("diameter", Mm(3)), ("height", Mm(20)), ("align", Choice("centre"))).WithName("pin");
+            var out_ = N("op.move", ("shape", Ref(pin)), ("by", Literals.Vector(22, 5, 0))).WithName("out");
+            var axis = new Selector(Selects.Faces, Ref(drilled), SelectorSteps.Parse(".Where(GeomType.Cylinder)"), null);
+            var ring = N("op.pattern-circle", ("shape", Ref(out_)), ("count", new Literal(new NumberValue(6, Dimension.None))), ("axis", axis),
+                ("result", Choice("cut")), ("target", Ref(drilled))).WithName("ring");
+            yield return new Model("own/ring-about-a-moving-bore", "the soak's own", Graph.Of(plate, bore, at, drilled, pin, out_, ring));
+        }
+
+        {
+            var plate = N("part.box", ("length", Mm(80)), ("width", Mm(60)), ("height", Mm(4))).WithName("plate");
+            var path = SketchNodes.Create(string.Join('\n', "line a (-30, -20) (0, -20)", "arc r (0, 0) (0, -20) (20, 0)", "fix a", "fix r")).WithName("path");
+            var peg = N("part.cylinder", ("diameter", Mm(3)), ("height", Mm(20)), ("align", Choice("centre"))).WithName("peg");
+            var start = N("op.move", ("shape", Ref(peg)), ("by", Literals.Vector(-30, -20, 0))).WithName("start");
+            var row = N("op.pattern-path", ("shape", Ref(start)), ("path", Ref(path)), ("spacing-is", Choice("between")),
+                ("count", new Literal(new NumberValue(5, Dimension.None))), ("spacing", Mm(8)), ("result", Choice("cut")), ("target", Ref(plate))).WithName("row");
+            yield return new Model("own/pegs-along-a-path", "the soak's own", Graph.Of(plate, path, peg, start, row));
         }
     }
 

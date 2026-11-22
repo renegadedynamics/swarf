@@ -182,8 +182,9 @@ public sealed class MeasureUiTests
         var mark = Assert.Single(view.Model.Session.Measures);
         Assert.Equal("25 mm", mark.Label);
         Assert.Equal(25, System.Numerics.Vector3.Distance(mark.Lines[0].From, mark.Lines[0].To), 4);
-        // Not part of the scene: the model alone is in it, and its bounds are the model's.
-        Assert.Single(view.Model.Session.Scene.Items);
+        // Not part of the scene: the model alone is in it (beside the pattern's direction, drawn ghosted within the model's
+        // box while the pattern is selected), and its bounds are the model's.
+        Assert.Single(view.Model.Session.Scene.Items, i => !i.Id.EndsWith("/guide", StringComparison.Ordinal));
         Assert.Equal(60, view.Model.Session.Scene.Bounds.Max.X - view.Model.Session.Scene.Bounds.Min.X, 3);
     }
 
