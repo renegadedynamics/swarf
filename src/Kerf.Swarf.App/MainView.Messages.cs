@@ -24,7 +24,11 @@ public sealed partial class MainView
     /// comes next, as it always was, and a newer one takes the place of one still waiting. A question the maker's own
     /// action has just asked for (<paramref name="Now"/>: "Save the changes before closing?") doesn't wait: to the maker,
     /// a click that waits behind an error did nothing. It's shown at once, and what it displaces waits at the front, to
-    /// come back when the question is answered.
+    /// come back when the question is answered. So is the outcome of an action just taken that the maker must see while it
+    /// is news (<paramref name="Now"/> on a message: an export's Cancel while it runs, what it wrote and its warnings): shown
+    /// at once, what it displaces kept at the front; but never over a question, which keeps its place (the question the
+    /// maker is answering is never hidden, and Esc answers it as before), the outcome then waiting first behind it. One
+    /// banner at a time, so the keys are only ever the shown message's.
     /// </summary>
     private sealed record BannerMessage(string Text, Control Content, bool Waits, bool Question = false, bool Now = false)
     {
@@ -47,6 +51,10 @@ public sealed partial class MainView
         /// <summary>Whether it says a question was withdrawn (<see cref="SayWithdrawn"/>): shown when it happens, let go when
         /// the next thing is said or asked.</summary>
         public bool Withdrawal { get; init; }
+
+        /// <summary>The words of a message it takes the place of (an export's progress, body by body): shown where that one
+        /// is, what waits behind it kept as it was; or, where that one waits, it goes.</summary>
+        public string? Replacing { get; init; }
     }
 
     /// <summary>
@@ -159,6 +167,16 @@ public sealed partial class MainView
             }
         }
 
+        if (message.Replacing is { } old)
+        {
+            _bannerWaiting.RemoveAll(m => m.Text == old);
+            if (_banner.IsVisible && _bannerShown?.Text == old)
+            {
+                Put(message);
+                return message;
+            }
+        }
+
         var showing = _banner.IsVisible ? _bannerShown : null;
         if (showing is not { Waits: true })
         {
@@ -169,7 +187,8 @@ public sealed partial class MainView
         // Asked for by the maker just now: shown at once. The one it displaces isn't dealt with, so it goes back to
         // waiting, ahead of the rest, and is the next shown. A second such question (closing the window while a delete
         // question is showing) displaces the first in the same way: the newest click is answered, then the older one.
-        if (message.Now)
+        // The outcome of an action just taken does the same, but never over a question (see BannerMessage).
+        if (message.Now && (message.Question || !showing.Question))
         {
             _bannerWaiting.Insert(0, showing);
             Put(message);
@@ -352,8 +371,12 @@ public sealed partial class MainView
     /// <paramref name="waits"/> (one that reports a failure, or that something was taken away); other notices pass.</summary>
     /// <param name="dismissed">Run when the maker dismisses it.</param>
     /// <param name="action">A button under it that deals with it as it acts ("Put back On: p on l"), named for tests.</param>
+    /// <param name="now">The outcome of an action the maker has just taken (an export running with its Cancel, or what it
+    /// wrote and warned of): shown at once, even before a message that waits, which waits on behind it (see
+    /// <see cref="BannerMessage"/>).</param>
+    /// <param name="replacing">The words of a message this takes the place of, as an export's progress does.</param>
     public void ShowMessage(string message, bool error = true, bool warning = false, bool? waits = null, Action? dismissed = null,
-        (string Label, string Name, Action Run)? action = null)
+        (string Label, string Name, Action Run)? action = null, bool now = false, string? replacing = null)
     {
         // Loud, in proportion: an error in red, a warning (it worked, but look) in the warning colour.
         var text = Ui.Text(message, colour: error ? Tokens.Error : warning ? Tokens.Warning : Tokens.Text);
@@ -385,13 +408,14 @@ public sealed partial class MainView
                 body,
             },
         };
-        said = Say(new BannerMessage(message, content, waits ?? error)
+        said = Say(new BannerMessage(message, content, waits ?? error, Now: now)
         {
             Escape = () =>
             {
                 Dealt(said);
                 dismissed?.Invoke();
             },
+            Replacing = replacing,
         });
     }
 

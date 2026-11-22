@@ -2409,7 +2409,15 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
   questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
   update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
-  once dismissed.
+  once dismissed. *Added* (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **the outcome of an
+  action just taken is shown at once too**, where the maker must see it while it is news: an export's Cancel while it
+  runs (its progress, body by body, taking its own place), and what it wrote, with its warnings, or why it wasn't
+  written (shape and C# exports alike). What it displaces waits at the front, as for a question, and comes back when it
+  is dismissed. Never over a question, though, which keeps its place (the question being answered is never hidden, and
+  Esc answers one about the document Cancel from anywhere, as before), the outcome then the next shown. One banner at a
+  time, so its keys are only ever the shown message's (C15, C26), and nothing moves the focus. Before, behind an error
+  waiting to be dismissed, an export's Cancel, its message and its warnings about what had just been written to disk
+  all queued unseen.
 - **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*
   (packaging/linux-and-intel-mac, 20 November 2026; this wording settled by the session directing that work under the
   owner's terms of 19 November 2026, and reported to him). The exception is Windows' installer registering `.swarf`
