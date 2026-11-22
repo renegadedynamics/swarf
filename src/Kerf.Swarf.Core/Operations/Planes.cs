@@ -543,6 +543,7 @@ public static class Planes
             /// flat than upright, else Y the model's Z dropped onto it and X = Y × normal.</summary>
             private static Plane FaceFrame(ShapeList<Face> faces)
             {
+                Some(faces.Count, "faces");
                 if (faces.Count != 1)
                 {
                     throw new Refused("swarf.not-a-plane", $"A plane is one flat face; {faces.Count} faces were given.");
@@ -583,13 +584,13 @@ public static class Planes
 
             /// <summary>One straight edge's axis, pointed by Swarf's rule.</summary>
             private static Axis EdgeAxis(ShapeList<Edge> edges) =>
-                edges.Count == 1 && edges[0].GeomType == GeomType.Line
+                Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeomType == GeomType.Line
                     ? Pointed(new Axis(edges[0]))
                     : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
             /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointed by Swarf's rule.</summary>
             private static Axis FaceAxis(ShapeList<Face> faces) =>
-                faces.Count == 1 && faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
+                Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
                     ? Pointed(axis)
                     : faces.Count == 1 && faces[0].IsPlanar is not null
                     ? Pointed(new Axis(faces[0].Center(), faces[0].NormalAt()))
@@ -598,6 +599,7 @@ public static class Planes
             /// <summary>The plane midway between two parallel flat faces, facing as the first does (Swarf's frame rule).</summary>
             private static Plane PlaneBetween(ShapeList<Face> faces)
             {
+                Some(faces.Count, "faces");
                 if (faces.Count != 2 || faces[0].IsPlanar is null || faces[1].IsPlanar is null)
                 {
                     throw new Refused("swarf.not-a-plane", "A plane between faces is between two flat faces.");
@@ -621,8 +623,15 @@ public static class Planes
             /// <summary>Which way an axis points, as a vector of length one: a line pattern's direction.</summary>
             private static Vector3D DirectionOf(Axis axis) => new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
 
-            /// <summary>The line through a point along a direction.</summary>
-            private static Axis AxisAlong(Vector3D point, Vector3D direction) => new(new Point3D(point.X, point.Y, point.Z), direction);
+            /// <summary>A selection of none, refused as the graph's selector refuses it, before anything is made of it.</summary>
+            private static bool Some(int count, string what) =>
+                count > 0 ? true : throw new Refused("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.");
+
+            /// <summary>The line through a point along a direction, refused where the direction is none, as the node refuses it.</summary>
+            private static Axis AxisAlong(Vector3D point, Vector3D direction) =>
+                System.Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z) < 1e-9
+                    ? throw new Refused("swarf.no-direction", "The Direction is (0, 0, 0), which points no way.")
+                    : new(new Point3D(point.X, point.Y, point.Z), direction);
 
             /// <summary>An axis from geometry pointed one stated way, not the way its history built it: up (+Z); for a
             /// level one, towards +X; else +Y. A positive angle turns anticlockwise seen from its tip.</summary>
