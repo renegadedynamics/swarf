@@ -1,0 +1,115 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 22,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "2ih4encfnz",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "fiwpkkvvsd",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    10,
+                    10
+                  ]
+                },
+                "radius": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "gv35u59vgn",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "fiwpkkvvsd"
+                }
+              }
+            },
+            {
+              "id": "2zr4mw693u",
+              "name": "row",
+              "operation": "geometry.pattern-line",
+              "arguments": {
+                "geometry": {
+                  "list": [
+                    {
+                      "node": "fiwpkkvvsd"
+                    }
+                  ]
+                },
+                "count": {
+                  "number": 3
+                },
+                "spacing": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "a27sa3fxug",
+              "name": "p",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    40,
+                    10
+                  ]
+                }
+              }
+            },
+            {
+              "id": "wquzjg4g9t",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "node": "a27sa3fxug"
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "2zr4mw693u"
+                    },
+                    "steps": [
+                      3,
+                      "hole",
+                      "center"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

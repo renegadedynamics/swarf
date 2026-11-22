@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.offset-chain",
+    "cause": "1",
+    "warnings": []
+  }
+}

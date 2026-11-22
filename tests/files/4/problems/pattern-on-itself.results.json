@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.pattern-same",
+    "cause": "1",
+    "warnings": []
+  }
+}

@@ -106,10 +106,12 @@ public static partial class SketchCommands
                 var distance = m.Distance ?? Math.Max(0.01, Math.Round(chosen.Min(c => SketchGeometry.DistanceTo(view.Solution.Entity(c), at)), 2));
                 (string Line, SketchDerived.Rule Rule)? best = null;
                 var nearest = double.MaxValue;
+                // The side by a hair's offset to each (so a distance too large for one side is still that side, and refused,
+                // not quietly put on the other): the one the click is nearer, by which way it lies from the chain.
+                var probe = Math.Min(distance, 1e-3);
                 foreach (var side in new[] { "outside", "inside", "left", "right" })
                 {
-                    var rule = new SketchDerived.Offset(id, [.. chosen], distance, side, m.RoundCorners);
-                    var made = SketchDerived.Derive([rule], view.Solution);
+                    var made = SketchDerived.Derive([new SketchDerived.Offset(id, [.. chosen], probe, side)], view.Solution);
                     if (made.Refused is not null || made.Shapes.Length == 0)
                     {
                         continue;
@@ -118,7 +120,8 @@ public static partial class SketchCommands
                     var near = made.Shapes.Min(sh => Math.Abs(SketchGeometry.DistanceTo(Shape(sh), at)));
                     if (near < nearest)
                     {
-                        (nearest, best) = (near, ($"offset {id} of {of} distance {N(distance)} mm {side}{(m.RoundCorners ? " round" : "")}", rule));
+                        (nearest, best) = (near, ($"offset {id} of {of} distance {N(distance)} mm {side}{(m.RoundCorners ? " round" : "")}",
+                                                  new SketchDerived.Offset(id, [.. chosen], distance, side, m.RoundCorners)));
                     }
                 }
 

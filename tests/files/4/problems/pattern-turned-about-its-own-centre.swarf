@@ -1,0 +1,87 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 22,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "zcs5yhygm9",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "pgqqq8zb4p",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    10,
+                    10
+                  ]
+                },
+                "radius": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "w54hwmftuc",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "pgqqq8zb4p"
+                }
+              }
+            },
+            {
+              "id": "njsxjyb4va",
+              "name": "ring",
+              "operation": "geometry.pattern-circle",
+              "arguments": {
+                "geometry": {
+                  "list": [
+                    {
+                      "node": "pgqqq8zb4p"
+                    }
+                  ]
+                },
+                "count": {
+                  "number": 4
+                },
+                "center": {
+                  "path": {
+                    "root": {
+                      "node": "pgqqq8zb4p"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
