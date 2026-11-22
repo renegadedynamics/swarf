@@ -626,7 +626,11 @@ Beside it, in the lanes it leaves free:
   choice with its size said, and Mesh to solid for a sound one of up to 20,000 triangles; SVG and DXF as a sketch at
   true size, every curve its own kind, holes by the even-odd rule, what was left out said; a file kept in the document
   or beside it, a missing file the node's error and a changed one a warning until taken. *Not yet:* 3MF (Kerf reads
-  none, request 36); a mesh in a Boolean (request 37); a drawing made editable as sketch geometry; the reference image.
+  none, request 36); a mesh in a Boolean (request 37); a drawing made editable as sketch geometry; the reference image; a watch of files kept by path while the document is
+  open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
+  again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
+  outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
+  reads told apart; every call into Kerf that can't be stopped bounded first (C28).
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
   SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
   distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document

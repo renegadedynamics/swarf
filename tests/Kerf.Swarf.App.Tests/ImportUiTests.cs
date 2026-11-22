@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Values;
@@ -185,4 +186,37 @@ public sealed class ImportUiTests
             Directory.Delete(folder, recursive: true);
         }
     }
+    private static async Task<Value> Imported(string operation, string name, byte[] bytes)
+    {
+        var node = Core.Graphs.Node.Create(operation, 1, ("file", new Core.Graphs.Literal(ImportFiles.Embedded(name, bytes))));
+        return (await new Core.Evaluation.Evaluator { Caches = false }.Evaluate(Core.Graphs.Graph.Of(node), TestContext.Current.CancellationToken))[node.Id];
+    }
+
+    [AvaloniaFact]
+    public async Task An_imported_sketch_exported_as_SVG_and_DXF_reads_back_the_same_and_a_mesh_export_is_refused_in_the_exports_words()
+    {
+        var file = new Core.Graphs.Literal(ImportFiles.Embedded("plate.svg", Encoding.UTF8.GetBytes(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40mm\" height=\"20mm\" viewBox=\"0 0 40 20\"><path d=\"M0 0 H40 V20 H0 Z M5 5 V15 H15 V5 Z\"/></svg>")));
+        var node = Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportDrawingId, 1, ("file", file));
+        var graph = Core.Graphs.Graph.Of(node);
+        var results = await new Core.Evaluation.Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        var state = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+        var area = Assert.IsType<SketchValue>(results[node.Id]).Sketch.Area;
+        Assert.Equal(700, area, 6);
+        foreach (var format in new[] { Core.Export.ShapeFormat.Svg, Core.Export.ShapeFormat.Dxf })
+        {
+            var written = Exports.Write(state, format, cancellationToken: TestContext.Current.CancellationToken);
+            var back = Assert.IsType<SketchValue>(await Imported(Core.Operations.BuiltIn.ImportDrawingId, format == Core.Export.ShapeFormat.Svg ? "back.svg" : "back.dxf", written.Data));
+            Assert.Equal(area, back.Sketch.Area, 4);
+        }
+
+        var mesh = Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Core.Graphs.Literal(ImportFiles.Embedded("box.stl", Tetrahedron()))));
+        var meshGraph = Core.Graphs.Graph.Of(mesh);
+        var meshResults = await new Core.Evaluation.Evaluator().Evaluate(meshGraph, TestContext.Current.CancellationToken);
+        var meshState = Commands.WithResults(AppState.Empty with { Graph = meshGraph }, meshGraph, meshResults, evaluating: false);
+        var refused = Assert.Throws<Core.Export.ShapeExportException>(() => Exports.Write(meshState, Core.Export.ShapeFormat.Stl, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.StartsWith("swarf.export-", refused.Code, StringComparison.Ordinal);
+        Assert.Contains("mesh", refused.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
 }

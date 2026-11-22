@@ -46,7 +46,7 @@ public static class MeshImport
             start++;
         }
 
-        if (start > 0 && bytes.Span[start..].StartsWith("solid"u8) && Binary(bytes.Span) is null)
+        if (start > 0 && bytes.Span[start..].StartsWith("solid"u8) && Binary(bytes.Span[start..]) is null)
         {
             bytes = bytes[start..];
         }

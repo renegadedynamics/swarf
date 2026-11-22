@@ -111,6 +111,35 @@ public sealed class ImportCostTests
             }
         }
 
+        // The review's case: thirty nodes naming one 20 MB file, read once and shared, worked out once (the cache's key is
+        // the content's hash, so every node shares the one mesh).
+        {
+            var folder = Directory.CreateTempSubdirectory("swarf-cost-").FullName;
+            try
+            {
+                var stl = Grid(180);
+                await File.WriteAllBytesAsync(Path.Combine(folder, "big.stl"), stl, Token);
+                var nodes = Enumerable.Range(0, 30).Select(_ => Graphs.Node.Create(BuiltIn.ImportMeshId, 1,
+                    ("file", new Graphs.Literal(new FileValue("big.stl", "sha256:" + new string('0', 64), stl.Length) { Path = "big.stl" })))).ToArray();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                var before = GC.GetTotalMemory(forceFullCollection: true);
+                var clock = Stopwatch.StartNew();
+                var graph = ImportFiles.Load(Graphs.Graph.Of(nodes), folder, Token);
+                var evaluator = new Evaluation.Evaluator();
+                var results = await evaluator.Evaluate(graph, Token);
+                var after = GC.GetTotalMemory(forceFullCollection: true);
+                said.AppendLine(CultureInfo.InvariantCulture,
+                    $"30 nodes naming one {stl.Length / 1e6:0.0} MB STL: {clock.ElapsedMilliseconds} ms, {(after - before) / 1e6:0} MB held, {evaluator.Computations} computations, {results.Values.OfType<MeshValue>().Count()} meshes");
+                GC.KeepAlive(graph);
+                GC.KeepAlive(results);
+            }
+            finally
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+
         // A STEP of many filleted boxes in a row, by Kerf's writer.
         foreach (var count in new[] { 10, 200 })
         {

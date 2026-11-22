@@ -290,4 +290,85 @@ public sealed class ImportShapeTests
         Assert.Equal(4_000, squares.Sketch.Area, 6);
         Assert.InRange(clock.ElapsedMilliseconds, 0, 20_000);
     }
+
+    // ----- E. Suppress, and the exports
+
+    [Fact]
+    public async Task A_suppressed_import_hands_on_nothing_and_what_uses_it_is_off_with_it_and_its_file_isnt_read()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-off-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "a.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2mm\" height=\"2mm\" viewBox=\"0 0 2 2\"><rect width=\"2\" height=\"2\"/></svg>", Token);
+            var drawing = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Graphs.Literal(new FileValue("a.svg", "sha256:" + new string('0', 64), 1) { Path = "a.svg" })));
+            var extruded = Graphs.Node.Create("op.extrude", 1, ("profile", new Graphs.NodeReference(drawing.Id)), ("distance", S.Mm(2)));
+            var graph = Graphs.Graph.Of(drawing with { Suppressed = true }, extruded);
+            var loaded = ImportFiles.Load(graph, folder, Token);
+            Assert.Null(ImportFiles.Files(loaded).Single().File.Read); // off: not read
+            var results = await new Evaluation.Evaluator { Caches = false }.Evaluate(loaded, Token);
+            Assert.IsType<OffValue>(results[drawing.Id]);
+            Assert.IsType<OffValue>(results[extruded.Id]);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // ----- D. Each said or fixed
+
+    [Fact]
+    public async Task A_shape_hidden_by_a_class_isnt_imported_and_an_em_length_is_refused_by_kind()
+    {
+        var hidden = await SvgSketch("<style>.off { display: none } #gone { visibility: hidden }</style><rect width=\"5\" height=\"5\"/><rect class=\"a off\" x=\"20\" width=\"5\" height=\"5\"/><rect id=\"gone\" x=\"40\" width=\"5\" height=\"5\"/>");
+        Assert.Equal(25, hidden.Sketch.Area, 9);
+        Assert.Contains("2 hidden shapes", Assert.Single(hidden.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+        var em = await SvgSketch("<rect width=\"5\" height=\"5\"/><rect x=\"20\" width=\"2em\" height=\"5\"/>");
+        Assert.Equal(25, em.Sketch.Area, 9);
+        Assert.Contains("em, ex or percent", Assert.Single(em.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+        var unread = await SvgSketch("<style>g > rect { fill: none }</style><rect width=\"5\" height=\"5\"/>");
+        Assert.Contains(unread.Warnings, w => w.Code == "swarf.import-svg-styles-unread");
+    }
+
+    [Fact]
+    public async Task A_DXFs_shapes_of_no_size_paper_space_and_unknown_units_are_said_and_a_bad_number_is_refused_naming_its_line()
+    {
+        var odd = Assert.IsType<SketchValue>(await DxfValue(
+            "0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n0\r\n" +
+            "0\r\nELLIPSE\r\n10\r\n0\r\n20\r\n0\r\n11\r\n5\r\n21\r\n0\r\n40\r\n1.5\r\n" +
+            "0\r\nCIRCLE\r\n67\r\n1\r\n10\r\n0\r\n20\r\n0\r\n40\r\n3\r\n" +
+            "0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n1\r\n", units: 7));
+        var left = Assert.Single(odd.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message;
+        Assert.Contains("circles and arcs of no size", left, StringComparison.Ordinal);
+        Assert.Contains("ellipses of no size or with a ratio outside 0 to 1", left, StringComparison.Ordinal);
+        Assert.Contains("paper space", left, StringComparison.Ordinal);
+        // Kilometres: a circle of radius 1 km is a kilometre from nothing, too far to be a part, and refused as such.
+        Assert.IsType<ErrorValue>(await DxfValue("0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n2\r\n", units: 7));
+        var miles = Assert.IsType<ErrorValue>(await DxfValue("0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n1\r\n", units: 3));
+        Assert.Equal("swarf.import-drawing-not-finite", miles.Code);
+        var unknown = Assert.IsType<SketchValue>(await DxfValue("0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n1\r\n", units: 99));
+        Assert.Contains(unknown.Warnings, w => w.Code == "swarf.import-dxf-unit-unknown");
+        var comma = Assert.IsType<ErrorValue>(await DxfValue("0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n2,5\r\n"));
+        Assert.Equal("swarf.import-dxf-unreadable", comma.Code);
+        Assert.Contains("line ", comma.Message, StringComparison.Ordinal);
+        // Bare CR line endings, as an old Mac wrote them.
+        var cr = Encoding.ASCII.GetBytes(Dxf("0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n1\r\n").Replace("\r\n", "\r", StringComparison.Ordinal));
+        Assert.Equal(Math.PI, Assert.IsType<SketchValue>(await ImportTests.Imported(BuiltIn.ImportDrawingId, "cr.dxf", cr)).Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task An_STL_with_a_byte_order_mark_or_a_space_is_text_and_a_cut_short_or_infinite_one_is_said()
+    {
+        var box = ImportTests.BoxStl();
+        Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "bom.stl", [0xEF, 0xBB, 0xBF, .. box]));
+        Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "space.stl", [(byte)' ', (byte)'\n', .. box]));
+        var infinite = Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(box).Replace("vertex 10 0 0", "vertex 1e999 0 0", StringComparison.Ordinal));
+        Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "inf.stl", infinite));
+        var cut = ImportCostTests.Grid(31);
+        var truncated = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "cut.stl", cut[..^500]));
+        Assert.Equal("swarf.import-stl-truncated", truncated.Code);
+        var text = Encoding.ASCII.GetString(box);
+        var unfinished = Assert.IsType<MeshValue>(await ImportTests.Imported(BuiltIn.ImportMeshId, "unfinished.stl", Encoding.ASCII.GetBytes(text[..text.LastIndexOf("endsolid", StringComparison.Ordinal)])));
+        Assert.Contains(unfinished.Warnings, w => w.Code == "swarf.import-stl-truncated");
+    }
 }

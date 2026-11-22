@@ -533,6 +533,18 @@ here is older than it: check them before sending. Each is short; the branch or c
   a maker exporting in inches from Kerf would send a supplier a part 25.4 times too large.
 - *Raised 22 November 2026 (phase 3, Import).*
 
+### 40. A wire and a face of many edges in near-linear time, and a way to stop them
+
+- **What:** `Wire.Make(edges)` of edges already in order, end to end, in about linear time (today `BRepBuilderAPI_MakeWire`
+  given the list: 1,000 lines round a circle 0.2 s, 4,000 1 s, 10,000 12 s, 20,000 75 s); `Face.Make(wire)` of a polygon
+  in better than its present n^1.5 (4,000 lines 0.7 s, 10,000 2.6 s, 20,000 8.8 s); and either honouring the ambient
+  `Kerf.Cancellation` token while they run.
+- **Why:** a laser file's outline of many short lines is ordinary data. Swarf builds such a loop as `Wire.MakePolygon`
+  (linear: 20,000 points in 43 ms) and refuses an outline past 6,000 lines, or 3,000 pieces with curves among them, in
+  words (`swarf.import-drawing-outline-too-large`), because the calls can't be stopped once begun.
+- **Example:** 20,000 `Edge.MakeLine` round a circle of radius 50, in order; `Wire.Make` then `Face.Make` take 84 s.
+- *Raised 22 November 2026 (phase 3, Import review).*
+
 ## Done
 
 ### 10. A 2D constraint solver

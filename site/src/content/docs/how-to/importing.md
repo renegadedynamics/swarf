@@ -44,9 +44,15 @@ program first.
 
 ## SVG and DXF: a sketch
 
-A drawing comes in as a sketch on the XY plane (choose another **Plane** in the inspector), ready to **Extrude**: its
-closed paths are faces, a path inside another is a hole in it, and its open paths are open curves. Every curve keeps its
-kind: lines, arcs, circles, ellipses, Béziers and splines. Its size is the file's own: an SVG's width and height in
+A drawing comes in as a sketch on the XY plane (choose another **Plane** in the inspector), ready to **Extrude**. Every
+curve keeps its kind: lines, arcs, circles, ellipses, Béziers and splines. What becomes a face depends on how the file
+is drawn:
+
+- **Filled shapes** (an SVG logo): the face is what the file paints. Shapes that overlap are joined, and a shape with a
+  hole in it keeps the hole as the file's fill rule says.
+- **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
+  one inside that a face again, as a cutter reads them. Outlines that cross each other are each a face of their own,
+  and Swarf says so. Its size is the file's own: an SVG's width and height in
 their units (96 pixels to the inch where it gives none), a DXF's `$INSUNITS` (choose its **Unit** under More options if
 it says wrongly). Text, images, hatches and dimensions are left out and said; turn text into paths in the program that
 made the file to import it. A path whose ends almost meet is left open and the gap is said.
@@ -57,17 +63,25 @@ your own.
 ## Where the file is kept
 
 A file up to 2 MB is **kept in the document**, so the document travels alone. A larger one is **kept by its path**,
-beside the document (`parts/motor.step`), and read from there each time the document opens. The inspector shows which,
-with **Keep it in the document** for one kept by path. In the browser every file is kept in the document.
+beside the document (`parts/motor.step`), and read from there each time the document opens or reloads (not while it is
+open: reload to see a change). The inspector shows which, with **Keep it in the document** for one kept by path; to keep
+one in the document by path again, **Choose file…**. In the browser every file is kept in the document.
 
 - **A file that has gone** is the node's error, saying where Swarf looked. Put it back, or **Choose file…**.
 - **A file that has changed** since you brought it in is read as it is now, with a warning, until you press **Take the
   new file**.
+- **A file outside the document's folder** (`../library/motor.step`) isn't read when the document opens: its node says
+  where the document links to, and **Read it** reads it. Swarf remembers that on this computer for this document, so it
+  asks once; a document someone sends you asks again.
 
-Swarf reads only the file you chose, and nothing that file points to: a STEP that refers to other files, an SVG's linked
-images and entities are left out and said.
+Swarf reads only the file you chose, and, when a document opens, only the files in its own folder, or the ones outside
+it you chose: never a file on another computer (`\\server\share`), never one through a link that leads out of the
+folder or to a file of another kind, and nothing a file points to (a STEP that refers to other files, an SVG's linked
+images and entities are left out and said). A file Swarf can't read as its kind isn't imported, and nothing of it is
+kept.
 
 ## From Claude or the command line
 
 `swarf import part.swarf motor.step` imports the same way, as the assistants' `import` tool does; add `--embed yes` or
-`--embed no` to choose how the file is kept.
+`--embed no` to choose how the file is kept. When a command opens a document, its files outside its folder are read only
+with `--read-outside yes`.

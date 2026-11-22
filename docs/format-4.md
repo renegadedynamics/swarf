@@ -2434,7 +2434,8 @@ document, undoable, and never a side effect of exporting.
     reads `<svg`, not `\u003Csvg` (a `.swarf` file is never put in HTML, which is all the default escaping guards
     against). Not compressed: compression would make it neither readable nor diffable, and a document holding large
     files should hold them by path.
-  - **Sizes.** Kept in the document up to 32 MB (`ImportFiles.MaxEmbedded`), refused beyond (`swarf.import-too-large-to-embed`);
+  - **Sizes.** Kept in the document up to 32 MB (`ImportFiles.MaxEmbedded`), refused beyond (`swarf.import-too-large-to-embed`;
+    a document saying its file is larger is refused on reading too);
     a file over 2 MB kept there is said, as making the document that much larger. Where the maker hasn't chosen, a file
     is kept in the document up to 2 MB and by path beyond (`Importing.Brought`); the browser keeps every file in the
     document, and says so. Nothing read is larger than 256 MB (`ImportFiles.MaxBytes`).
@@ -2443,17 +2444,25 @@ document, undoable, and never a side effect of exporting.
     where they aren't, or the document hasn't been saved. A Save As into another folder writes each relative path again
     relative to the new folder. On another machine an absolute path is most likely missing: said, as any missing file is,
     with the advice to keep the file in the document so it travels.
-  - **Who reads it.** The evaluator never reads a disk (C12): the head that opens a document reads its files kept by path
-    (`ImportFiles.Load`, off the UI thread; the app on opening and reloading, the command line and `swarf mcp` on each
-    file) and keeps their content with the value, never in the file. A document read but not opened by a head says so on
-    the node (`swarf.import-file-not-read`). Only an ordinary, non-empty file of a kind Swarf imports, by its extension,
-    no larger than 256 MB, is ever read (`ImportFiles.ReadAt`), so a document naming some other file of the maker's never
-    has it read.
+  - **Who reads it, and what.** The evaluator never reads a disk (C12): the head that opens a document reads its files
+    kept by path (`ImportFiles.Load`, off the UI thread; the app on opening and reloading, the command line and `swarf
+    mcp` on each file) and keeps their content with the value, never in the file. A document read but not opened by a
+    head says so on the node (`swarf.import-file-not-read`). *Changed by the review* (C28 has it whole): opening reads
+    only files inside the document's folder, judged on the real path of the final target (links followed), each an
+    ordinary file whose own name is of its kind; a file outside is not read but offered (`swarf.import-file-outside`,
+    **Read it**, remembered on the machine for that document, never in it); a network or device path (`//host/…`,
+    `\\?\…`) is refused by its text; each distinct file is read once, a document's together at most 512 MB; a
+    suppressed node's file isn't read. A file that doesn't parse as its kind is never added or embedded.
   - **Embedded content is checked** against its size and hash as the file is read: one changed by hand, or cut short, is
     refused, saying so, never imported as something else.
-  - **The C# export** writes an embedded file's content into the program as base64 and reads one kept by path from that
-    path (relative paths from the folder the program runs in); a drawing is written as the Kerf calls that build its
-    curves, from the same plan the node builds from, so the program needs no reader of Swarf's.
+  - **The C# export** writes an embedded file's content into the program as base64, in lines of 100 characters, and
+    reads one kept by path from that path (relative paths from the folder the program runs in), marked in a comment as a
+    file of the machine it was exported on and said in the export's notes; a file that wasn't read is never named. A
+    drawing is written as the Kerf calls that build its faces (each a face of a loop and its holes, Kerf's regions of a
+    shape's curves and which are kept, or a union), from the same plan the node builds from, so the program needs no
+    reader of Swarf's.
+  - **Not watched:** a file kept by path is read when the document opens or reloads, not while it is open; and a file kept
+    in the document is put back by path only by choosing it again.
 
 ## D20. Considered, and left alone
 
