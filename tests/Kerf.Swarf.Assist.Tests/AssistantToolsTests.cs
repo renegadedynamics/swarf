@@ -354,12 +354,12 @@ public sealed class AssistantToolsTests
         // The file keeps the key (D15 of docs/format-4.md); an assistant may give either, and reads the name back.
         var (w, tools) = Empty();
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
-        await tools.Add("op.hole", Args(("ends", given), ("depth", "3 mm")), cancellationToken: Token);
+        await tools.Add("op.hole", Args(("extent", given), ("depth", "3 mm")), cancellationToken: Token);
         var hole = w.State.Graph.Nodes[^1];
-        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(hole.Arguments["ends"]).Value);
+        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(hole.Arguments["extent"]).Value);
 
         var described = await tools.Describe("2", Token);
-        Assert.Contains("ends = To a depth", described);
+        Assert.Contains("extent = To a depth", described);
         Assert.Contains("one of Through, To a depth", described);
         Assert.DoesNotContain("to-depth", described);
         Assert.Contains("\"choice\": \"to-depth\"", GraphFile.Write(w.State.Graph));

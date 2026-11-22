@@ -251,7 +251,7 @@ public sealed class EditSweepTests
         var points = Core.Sketching.SketchNodes.Create("point a (-5, 0)\npoint b (5, 0)\nfix a\nfix b").WithName("points");
         var top = Sel.Faces(Ref(first), ".GroupBy(Axis.Z).Last()");
         var placed = N("sketch.place", ("sketch", Ref(points)), ("plane", top)).WithName("placed");
-        var second = N("op.hole", ("at", Ref(placed)), ("target", Ref(first)), ("size", Choice("custom")), ("diameter", Mm(2)), ("ends", Choice("to-depth")),
+        var second = N("op.hole", ("at", Ref(placed)), ("target", Ref(first)), ("size", Choice("custom")), ("diameter", Mm(2)), ("extent", Choice("to-depth")),
                        ("depth", Mm(3))).WithName("second");
         var spots = N(Flow.List).WithName("spots").WithBlocks(Block.Of("items", N("value.vector", ("x", Mm(18)), ("z", Mm(8))),
                                                                        N("value.vector", ("x", Mm(24)), ("z", Mm(8)))));
