@@ -34,6 +34,10 @@ public sealed record Problem(NodeId Node, ProblemKind Kind, string Code, string 
     /// <summary>For a warning raised to travel, the node it was raised at (<see cref="Notice.RaisedAt"/>).</summary>
     public NodeId? From { get; init; }
 
+    /// <summary>A warning's words as first said, before any name of where it came from was put before them
+    /// (<see cref="Notice.Own"/>), so a carried warning is matched with the one raised by them, never by reading the message.</summary>
+    public string? Own { get; init; }
+
     /// <summary>A "not run" whose failure can't be found (a cause the graph no longer has): listed on its own rather than
     /// hidden, since something is wrong and nothing else says so.</summary>
     public bool Orphan { get; init; }
@@ -162,7 +166,7 @@ public static class Problems
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>
         value.Warnings.Select(w => new Problem(node, ProblemKind.Warning, w.Code, w.Message)
         {
-            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt,
+            Try = w.Try, Where = w.Where, Detail = w.Detail, Count = w.Count, From = w.RaisedAt, Own = w.Own ?? w.Message,
         });
 
     // A warning raised to travel (a model edge's changed selection: Notice.RaisedAt) is said once, where it was raised, with
@@ -171,7 +175,7 @@ public static class Problems
     private static IEnumerable<Problem> Travelled(AppState s, List<Problem> warnings)
     {
         bool Raised(Problem p) => p.From is { } from && from == p.Node;
-        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.Code == p.Code && p.Message.EndsWith(r.Message, StringComparison.Ordinal));
+        Problem? RootOf(Problem p) => warnings.FirstOrDefault(r => Raised(r) && r.From == p.From && r.Code == p.Code && p.Own == r.Own);
         var carried = warnings.Where(p => p.From is not null && !Raised(p) && RootOf(p) is not null).ToList();
         foreach (var p in warnings)
         {

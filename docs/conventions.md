@@ -4093,15 +4093,26 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   then is a refusal. Past that bound Swarf can't call Kerf's solid wrong: within the estimate's own error it is
   accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
   closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
-  arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
-  outline can't be offset there is nothing to integrate, so there the guard can't speak. *Changed* (ellipses and
+  arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral. *Changed*
+  (fix/taper-words-and-chosen-by-words, 22 November 2026; *proposed*): where the outline can't be offset there is
+  nothing to integrate, and the taper Kerf built is accepted with `swarf.taper-unchecked`, saying the profile can't be
+  offset so there is nothing to compare its volume with, where before it was accepted saying nothing (the letters X and
+  x of Liberation Sans, lines only, tapered 1° over 1 mm: Kerf drafts them, and its planar offset of them fails); the
+  same where a lofted profile can be offset at the far end but not part of the way along. *Changed* (ellipses and
   splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
-  past it): the loft of a free-form side is exact where the curve runs smoothly on (an ellipse, a smooth closed spline,
-  the letter O, each within a part in 10⁵ of Steiner's figure) and inexact where it meets another side at a corner (a
-  spline arch over its floor: Kerf's 1421.579 mm³ against 1422.513 at 20° over 4 mm; the letter D), which is refused,
-  saying the loft is inexact, that rounding the corner removes the cause and that a smaller taper or a shorter
-  Distance comes nearer (docs/kerf-requests.md, 31). Lines-and-arcs profiles are judged exactly as before. **Through** is built over the
+  past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
+  floor: Kerf's 1421.579 mm³ against 1422.513 at 20° over 4 mm; the letter C), which is refused, saying the loft is
+  inexact, that rounding the corner removes the cause and that a smaller taper or a shorter Distance comes nearer
+  (docs/kerf-requests.md, 31). Where the curve runs smoothly on it is often exact (an ellipse, the Spline tool's round
+  closed spline, the letter O, each within a part in 10⁵ of Steiner's figure), *corrected* (22 November 2026) **but not
+  always**: a stretched smooth closed spline (control points at (±20, ±5), 10° over 4 mm: Kerf's 928.877 mm³ against
+  928.893) and an eight-point blob, badly (Kerf's 82.707 mm³ where the outline drawn in holds about 1714: docs/kerf-requests.md, 31) are refused too, and, as no free-form side meets another at a corner, the refusal blames none:
+  it says Kerf's loft of the profile isn't exact here, and advises a smaller taper, a shorter Distance or a straight
+  extrusion. Which words is chosen by the profile (a corner with a free-form side beside it), never by the message. The
+  letter D's curves meet its upright with no corner Kerf's edges show, so it is refused in the second words. **The two
+  volumes a refusal or a warning compares** are given to a thousandth of a mm³, or to as many more places as tell them
+  apart (the letter C at 1°: 13.4752 against 13.4746, where both read 13.475 before). Lines-and-arcs profiles are judged exactly as before. **Through** is built over the
   material in line and up to 1 mm past it, the extra halved in the plane (up to 40 times, or none) as far as the
   profile keeps its shape, and its advised taper is confirmed at the very length it would be built. **The built solid** must also
   be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its
@@ -4114,8 +4125,9 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   Through, where no length is typed, the taper alone. Faces are named by which they are from the left, their area to a
   hundredth and where they are, and one sharing another's centre as the face inside it; no figure reads "-0". **Where
   Kerf can't build the taper at all,** however slight, it is `swarf.taper-not-built`, naming the faces it can't (counted
-  from the left, as text reads), and advising only a straight extrusion: Kerf 0.9.0 drafts sides that are lines and
-  arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
+  from the left, as text reads), and advising a straight extrusion or a profile of lines and arcs, which Kerf drafts
+  rather than lofts (*corrected*, 22 November 2026: it said Kerf drafts a sketch's ellipses and splines, which it
+  lofts): Kerf 0.9.0 drafts sides that are lines and arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
   W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is `swarf.taper-up-to-face`, as
   Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so the made-by step says it
   can't name what one made as a new solid.

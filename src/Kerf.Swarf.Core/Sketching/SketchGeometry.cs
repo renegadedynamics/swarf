@@ -458,7 +458,84 @@ public static class SketchGeometry
             }
         }
 
+        // A closed spline's join is no end, though crossings there are passed over above: where the curve passes through
+        // its own join and crosses it there (a figure of eight drawn through where it closes), it is said; where it only
+        // meets itself end to start, smoothly or at a corner, it isn't.
+        if (Distance(start, end) <= 1e-6 && ThroughJoin(c, points, step) is { } join && !found.Any(f => Distance(f, join) <= 1e-6))
+        {
+            found.Add(join);
+        }
+
         return found;
+    }
+
+    // Where a closed curve passes through its own join away from its ends and crosses there: its interior's tangent with the
+    // curve's start on one side of it and its finish on the other. Null where it doesn't pass through, or only touches
+    // (both on one side, or along it).
+    private static Point2D? ThroughJoin(Curve c, Point2D[] points, double step)
+    {
+        var join = points[0];
+        var n = points.Length - 1;
+        var h = 1e-7 * Math.Max(1, c.To - c.From);
+        (double X, double Y) D(double x) => ((c.At(x + h).X - c.At(x - h).X) / (2 * h), (c.At(x + h).Y - c.At(x - h).Y) / (2 * h));
+        // Leaving the join and coming back to it, one-sided, as the curve has nothing beyond its ends.
+        var leaving = ((c.At(c.From + h).X - join.X) / h, (c.At(c.From + h).Y - join.Y) / h);
+        var back = ((c.At(c.To - h).X - join.X) / h, (c.At(c.To - h).Y - join.Y) / h);
+        for (var i = 1; i + 1 < n; i++)
+        {
+            // A segment the join lies near (within the segment's own length, more than the curve strays from it), then the
+            // nearest point of the curve to the join, made exact on (C(t) − J)·C′(t) = 0.
+            var (p, q) = (points[i], points[i + 1]);
+            var (dx, dy) = (q.X - p.X, q.Y - p.Y);
+            var length = dx * dx + dy * dy;
+            if (length == 0)
+            {
+                continue;
+            }
+
+            var along = Math.Clamp(((join.X - p.X) * dx + (join.Y - p.Y) * dy) / length, 0, 1);
+            if (Distance(new Point2D(p.X + along * dx, p.Y + along * dy), join) > Math.Sqrt(length))
+            {
+                continue;
+            }
+
+            var t = c.From + (i + along) * step;
+            for (var k = 0; k < 30; k++)
+            {
+                // Gauss-Newton: near a pass through the join, C(t) − J is small, so C″'s part of the slope is too.
+                var (at, d) = (c.At(t), D(t));
+                var g = (at.X - join.X) * d.X + (at.Y - join.Y) * d.Y;
+                var slope = d.X * d.X + d.Y * d.Y;
+                if (slope == 0)
+                {
+                    break;
+                }
+
+                var dt = g / slope;
+                t -= dt;
+                if (Math.Abs(dt) <= 1e-14 * Math.Max(1, Math.Abs(t)))
+                {
+                    break;
+                }
+            }
+
+            // The join itself, at either end of the curve, isn't a pass through it.
+            if (t <= c.From + 1.5 * step || t >= c.To - 1.5 * step || Distance(c.At(t), join) > 1e-7)
+            {
+                continue;
+            }
+
+            var tangent = D(t);
+            var size = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
+            double Side((double X, double Y) v) => (tangent.X * v.Y - tangent.Y * v.X) / Math.Max(1e-300, size * Math.Sqrt(v.X * v.X + v.Y * v.Y));
+            var (one, other) = (Side(leaving), Side(back));
+            if (Math.Abs(one) > 1e-6 && Math.Abs(other) > 1e-6 && Math.Sign(one) != Math.Sign(other))
+            {
+                return join;
+            }
+        }
+
+        return null;
     }
 
     // The longest segment of a run of points.

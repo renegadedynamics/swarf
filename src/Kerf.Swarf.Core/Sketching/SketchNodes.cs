@@ -1167,7 +1167,7 @@ public static partial class SketchNodes
         IReadOnlyList<Notice> Raised(Node edge, IEnumerable<Notice> notices)
         {
             var own = notices.Select(w => w with { RaisedAt = w.RaisedAt ?? edge.Id }).ToList();
-            carried.AddRange(own.Select(w => w with { Message = $"{edge.Name ?? Unnamed(edge)}: {w.Message}" }));
+            carried.AddRange(own.Select(w => w.After(edge.Name ?? Unnamed(edge))));
             return own;
         }
 
