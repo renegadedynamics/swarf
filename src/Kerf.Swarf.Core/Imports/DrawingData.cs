@@ -233,15 +233,23 @@ public static partial class DrawingSketch
     /// overlapping circles are refused on this before any comparison more is made.</summary>
     public const int MaxAllCrossings = 12_000;
 
-    /// <summary>The most faces united into one piece: united in pairs, then pairs of those, each about two milliseconds
-    /// for a circle (measured: a chain of 1,000 circles each overlapping its neighbours 2.0 s, of 2,000 4.7 s; 986 squares
-    /// of a QR code touching 0.9 to 1.4 s). Above a QR code's 986, below what would take longer than about two seconds.</summary>
-    public const int MaxUnited = 1_000;
+    /// <summary>The most faces whose overlap the check behind every import measures in one cluster (it unites them).</summary>
+    public const int MaxUnited = 2_000;
 
-    /// <summary>The most faces united in the whole drawing, every piece's together: the worst drawing accepted about two and
-    /// a half seconds (a chain of 1,200 circles 2.6 s; two of 600 2.3 s), where at 4,000 two chains of 2,000 took 7.5 to
-    /// 14 s.</summary>
-    public const int MaxDrawingUnited = 1_200;
+    /// <summary>
+    /// What uniting a shape costs, by what it is made of, in microseconds a piece: the cost of uniting is the shapes'
+    /// pieces, not their count, and differs by kind. Measured (Release, warm, this machine, 22 November 2026), each shape in
+    /// a chain or a grid overlapping or touching its neighbours, 600 of them: a square of four lines along X and Y 0.45 to
+    /// 0.5 ms (its unions merge into long straight sides), a hexagon of six lines at a slant 2.9 ms, a circle (one curve)
+    /// 1.9 ms, a closed shape of two Béziers 4.4 ms, a rectangle with rounded corners (four lines along X and Y, four arcs)
+    /// 6.5 ms. Each weight is at or above what was measured, so the estimate is never short.
+    /// </summary>
+    public const long UnitingLineAlong = 120, UnitingLine = 500, UnitingConic = 1_900, UnitingCurve = 2_200;
+
+    /// <summary>The most a drawing's uniting may be estimated to cost (<see cref="UnitingLine"/> and the rest), every
+    /// piece's together, in microseconds: about two and a half seconds. A chain of 1,000 circles comes in (1.9 s estimated,
+    /// about 2 s); 2,000 don't; a QR code of 77 × 77 modules as separate squares does.</summary>
+    public const long MaxUnitingCost = 2_500_000;
 
     /// <summary>The most comparisons Swarf's own finding of crossings, nesting and overlaps may make (pairs of segments,
     /// points against outlines, places in its grids): about a second, so a drawing whose curves are all tangled together is
@@ -747,13 +755,21 @@ public static partial class DrawingSketch
             painted.Add(new RegionsOf(own));
         }
 
-        var united = UnitedWhereTheyMeet(painted, relations, work, out var largest, out var unitedAll);
-        if (largest > MaxUnited || unitedAll > MaxDrawingUnited)
+        // What uniting a recipe's shapes costs, estimated from their pieces before anything is handed to Kerf.
+        long Cost(Recipe recipe) => recipe switch
+        {
+            FaceOf f => new[] { f.Outer }.Concat(f.Holes).Sum(i => UnitingCost(loops[i].Pieces)),
+            RegionsOf r => r.Loops.Sum(i => UnitingCost(loops[i].Pieces)),
+            United u => u.Parts.Sum(Cost),
+            _ => 0,
+        };
+        var united = UnitedWhereTheyMeet(painted, relations, work, Cost, out var largest, out var largestCost, out var unitedAll, out var allCost);
+        if (largestCost > MaxUnitingCost || allCost > MaxUnitingCost)
         {
             return Fails(new ErrorValue("swarf.import-drawing-too-many-overlapping",
-                largest > MaxUnited
-                    ? Invariant($"{name} has {largest:N0} filled shapes that overlap or touch one another in one piece, more than the {MaxUnited:N0} Swarf unites in one in good time.")
-                    : Invariant($"{name} has {unitedAll:N0} filled shapes overlapping or touching others, more than the {MaxDrawingUnited:N0} Swarf unites in one drawing in good time."))
+                largestCost > MaxUnitingCost
+                    ? Invariant($"{name} has {largest:N0} filled shapes that overlap or touch one another in one piece, too many for Swarf to unite in good time.")
+                    : Invariant($"{name} has {unitedAll:N0} filled shapes overlapping or touching others, too many for Swarf to unite in one drawing in good time."))
             {
                 Try = "Unite the shapes in the program that made the file (Path, Union), and import it again.",
             });
@@ -866,6 +882,14 @@ public static partial class DrawingSketch
             Try = "Simplify the shape in the program that made it, or remove where it crosses itself, and import it again.",
         };
 
+    // What uniting a loop's pieces is estimated to cost, in microseconds (UnitingLine and the rest).
+    private static long UnitingCost(IReadOnlyList<Piece> pieces) => pieces.Sum(p => p switch
+    {
+        LinePiece l => Math.Abs(l.From.X - l.To.X) < 1e-9 || Math.Abs(l.From.Y - l.To.Y) < 1e-9 ? UnitingLineAlong : UnitingLine,
+        ConicPiece => UnitingConic,
+        _ => UnitingCurve,
+    });
+
     // A face's outer loops, by which it meets another, and the loops of its holes (and what is in them).
     private static (IReadOnlyList<int> Outers, IReadOnlyList<int> Holes) Parts(Recipe r) => r switch
     {
@@ -923,10 +947,12 @@ public static partial class DrawingSketch
 
     // The painted faces united where they overlap or touch, cluster by cluster: a face meets only those its paths stand
     // near, so separate letters, each with its own hole, are each their own face, and a grid of squares touching is the few
-    // pieces it paints. Out: the largest cluster, and how many faces are united in all.
-    private static List<Recipe> UnitedWhereTheyMeet(List<Recipe> painted, Relations relations, Work work, out int largest, out int unitedAll)
+    // pieces it paints. Out: the costliest cluster (how many faces, and its estimated cost), and how many faces are united
+    // in all, with their cost.
+    private static List<Recipe> UnitedWhereTheyMeet(List<Recipe> painted, Relations relations, Work work, Func<Recipe, long> cost, out int largest, out long largestCost,
+                                                    out int unitedAll, out long allCost)
     {
-        (largest, unitedAll) = (0, 0);
+        (largest, largestCost, unitedAll, allCost) = (0, 0, 0, 0);
         if (painted.Count < 2)
         {
             return painted;
@@ -956,8 +982,12 @@ public static partial class DrawingSketch
         foreach (var group in Enumerable.Range(0, painted.Count).GroupBy(groups.Find))
         {
             var parts = group.Select(i => painted[i]).ToList();
-            largest = Math.Max(largest, parts.Count);
-            unitedAll += parts.Count > 1 ? parts.Count : 0;
+            if (parts.Count > 1)
+            {
+                var spent = parts.Sum(cost);
+                (largest, largestCost) = spent > largestCost ? (parts.Count, spent) : (largest, largestCost);
+                (unitedAll, allCost) = (unitedAll + parts.Count, allCost + spent);
+            }
             result.Add(parts.Count == 1 ? parts[0] : new United(parts));
         }
 

@@ -481,9 +481,9 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
   where a file's reader keeps what a cutter reads (even-odd): exported and read back, the curves and most faces are the
   same, but a region inside none of the curves (the middle of a ring of overlapping circles) is a face only in the
   sketch.
-- Import: a drawing of more than 1,000 filled shapes touching or overlapping in one piece, or 1,200 in all, is refused,
-  saying so (a QR code of more than about 1,000 dark squares among them), as uniting them would take more than about
-  two and a half seconds; outlines with no fill crossing one another more than 3,000 times are refused, saying so.
+- Import: filled shapes touching or overlapping whose uniting is estimated, from their pieces, to take more than about
+  two and a half seconds are refused, saying so (2,000 circles in one piece among them; a QR code of 77 × 77 modules
+  comes in); outlines with no fill crossing one another more than 3,000 times are refused, saying so.
 - Model edges: a line edge turned about a half turn can't be told from one that hasn't turned (no second witness in
   Kerf 0.9.0; request 22), so what is held to its ends may be at the other end with nothing said; between 135° and
   225° its ends are named the other way round. Free geometry tied equally near to two edges is carried by their mean.
@@ -582,7 +582,7 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 - C26: names for assistive technology from one source; a suppressed row said in its words; the graph a list of several
   choices.
 - C27: what an export writes; a sketch written as its curves as drawn.
-- C28: what an import reads and gives, and its bounds (1,000 shapes united in one piece, 1,200 in a drawing).
+- C28: what an import reads and gives, and its bounds (uniting bounded by its estimated cost, about 2.5 s).
 
 *Limits that wait for Kerf* ([kerf-requests.md](kerf-requests.md), each to be passed on):
 

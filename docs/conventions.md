@@ -2936,12 +2936,17 @@ node after the selected one, named after the file, one undo step. Every head imp
   Kerf, a drawing's outlines are put in a grid and their crossings counted as they are found, the counting itself
   bounded (40 million comparisons) and stopped when asked: at most 3,000 crossings in one shape's regions, 6,000 in all
   the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most
-  1,000 shapes united in one piece, 1,200 in the drawing (*changed by the third review*, which found the count of
-  shapes refusing ordinary files: the bound is on a piece's size and the work, and a piece is united in pairs, then
-  pairs of those, so each union stays small; *changed again*, 22 November 2026, *proposed*, from 2,000 and 4,000: a
-  union costs about two milliseconds a circle, so two chains of 2,000 overlapping circles took 7.5 s or more; now the
-  worst accepted, chains of 1,000 and 200, takes about 2.5 s, still above a QR code's 986 squares, though a larger QR
-  code of more than 1,000 touching squares is now refused, saying so). Outlines with no fill that cross one another
+  shapes united only as far as their uniting is estimated to take about two and a half seconds (*changed by the third
+  review*, which found the count of shapes refusing ordinary files: the bound is on a piece's size and the work, and a
+  piece is united in pairs, then pairs of those, so each union stays small; *changed again*, 22 November 2026,
+  *proposed*: it was 2,000 shapes in one piece and 4,000 in the drawing, and two chains of 2,000 overlapping circles
+  took 7.5 s or more; **the bound is now the work, not the count**, each shape's cost estimated from its pieces, by
+  weights measured and fixed as constants (`DrawingSketch.UnitingLine` and the rest: a line along X or Y 0.12 ms, one at
+  a slant 0.5, a circle or arc 1.9, any other curve 2.2), every piece's together at most 2.5 s (`MaxUnitingCost`).
+  Measured, warm: QR codes as separate squares, version 1 0.3 s, version 10 (57 × 57) 1.5 s, version 15 (77 × 77) 1.7
+  s, all coming in; a chain of 1,000 circles 2.2 s and chains of 1,000 and 200 2.4 s, coming in; 2,000 circles in one
+  piece refused in a tenth of a second, with nothing handed to Kerf; the refusal says the count and that it is too
+  much to unite in good time). Outlines with no fill that cross one another
   past the 3,000 are said as the drawing's outlines crossing that often, more than Swarf cuts apart, with what to do
   (unite or fill them where they were made, or take What is filled), not as one shape's curves. Past any of them it is refused in words with the count
   (`swarf.import-drawing-too-tangled`), before anything is built, in milliseconds; a mesh's crossing check is bounded the
