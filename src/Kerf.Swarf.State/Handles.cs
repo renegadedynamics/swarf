@@ -1,0 +1,369 @@
+using Kerf.Geometry;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.State;
+
+/// <summary>
+/// One handle of the selected node, as the view draws it (the roadmap's phase 3: "handles and placement, on one pattern
+/// for every tool"): where it is (<see cref="Grip"/>, declared on the parameter), what it shows now, and what letting go
+/// of it writes, as typing would. Worked out from the state by <see cref="Handles.For"/>; never saved, never undone.
+/// </summary>
+public sealed record Handle
+{
+    /// <summary>The node selected, whose parameter it is (or, for <see cref="Adds"/>, whose shape it moves).</summary>
+    public required NodeId Node { get; init; }
+
+    /// <summary>The parameter it changes (a Move's By, for the arrows that add one).</summary>
+    public required Parameter Parameter { get; init; }
+
+    public required Grip Grip { get; init; }
+
+    /// <summary>The value now: millimetres or degrees.</summary>
+    public required double Value { get; init; }
+
+    /// <summary>What it is called, in the inspector's words: "Distance", "By along X".</summary>
+    public required string Name { get; init; }
+
+    /// <summary>The node letting go writes: the node itself, or a plain Number its parameter takes (that number is what
+    /// changes, and every other node that takes it follows, as typing a new value into the Number would do).</summary>
+    public required NodeId Writes { get; init; }
+
+    /// <summary>The parameter of <see cref="Writes"/> that is written.</summary>
+    public required string WritesParameter { get; init; }
+
+    /// <summary>The unit it is written and snapped in: the one its number is written in, else the document's.</summary>
+    public required NumberUnit Unit { get; init; }
+
+    /// <summary>Where it adds a node rather than editing one: the operation (a Move, for a solid that has none), put
+    /// after <see cref="Node"/> in the same undo step as its value.</summary>
+    public string? Adds { get; init; }
+
+    /// <summary>Why it can't be dragged, in words for the maker (its parameter is worked out from others); null where it
+    /// can. Such a handle is not drawn: the view says what drives it instead.</summary>
+    public string? Unavailable { get; init; }
+
+    /// <summary>Its name among the node's handles, which the view hears back from a drag.</summary>
+    public string Id => $"{Node.Value}/{Parameter.Name}{(Grip.Part is { } part ? "." + part : "")}";
+
+    /// <summary>Whether it measures an angle.</summary>
+    public bool Angle => Grip.Kind == GripKind.Turn;
+
+    /// <summary>The value as the maker reads it, in its unit: "12.5 mm", "30°".</summary>
+    public string Shown(double value) => Unit.Show(Handles.Exact(Unit.FromValue(value)));
+
+    /// <summary>What a drag of it will do, said before it is begun (C15: which node a drag edits, and when it adds one).</summary>
+    public string Does(Graph graph) => Adds is { } op
+        ? $"Drag to add a {Registry.Default.Find(op)?.DisplayName ?? op} after {Handles.Called(graph, Node)}, moving it {Grip.Called}"
+        : Writes != Node
+            ? $"Drag to change {Handles.Called(graph, Writes)}, which {Handles.Called(graph, Node)}'s {Parameter.DisplayName} takes"
+            : $"Drag to change {Handles.Called(graph, Node)}'s {Name}";
+}
+
+/// <summary>
+/// The handles of the selected node (<see cref="Handle"/>), the snap of a drag, and what letting go writes. Pure: the
+/// view asks, draws and drags, and only letting go (or a typed value) is an edit, one undo step through the commands
+/// typing uses (<see cref="Commands.SetArgument"/>), so the store is never held or asked to wait while a handle is held.
+/// </summary>
+public static class Handles
+{
+    /// <summary>The pixels a snap step is at least, on screen at the handle: so the value moves in round figures, never
+    /// finer than the pointer can place.</summary>
+    public const double StepPixels = 6;
+
+    /// <summary>A node as a handle's words name it: by its name, else as the graph's rows call it.</summary>
+    public static string Called(Graph graph, NodeId id) => graph.Find(id)?.Node.Name ?? Tree.Label(graph, id);
+
+    /// <summary>
+    /// The selected node's handles: one or more for each parameter that declares them (<see cref="Parameter.Grips"/>) and
+    /// is used as the node is set, while its result is worked out and current; and, asked for, a Move's three arrows for a
+    /// solid that is no Move (which add one). None in sketch mode, while choosing, while a function's body is edited, or for a node that
+    /// is off or failed to find its inputs: a handle is drawn only where it is the truth about the node shown.
+    /// </summary>
+    /// <param name="s">The state.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="moving">Whether the maker asked to move a solid that is no Move in the view ("Move in the view"): only
+    /// then its arrows, which add a Move, are drawn, as arrows always there at a part's middle would take the clicks
+    /// meant for its faces.</param>
+    public static IReadOnlyList<Handle> For(AppState s, Registry? registry = null, bool moving = false)
+    {
+        registry ??= Registry.Default;
+        if (s.Sketching is not null || s.Choosing is not null || s.Editing is not null || s.Stale || s.Inspecting is not null ||
+            s.Selection.Several || s.SelectedNode is not { } node || s.ResultOf(node.Id) is not { } result || result is OffValue ||
+            registry.Find(node.Operation) is not { } op || s.Graph.Find(node.Id) is not { } place || place.Owners is [.., (var owner, _)] && owner.Operation == Flow.Sketch)
+        {
+            return [];
+        }
+
+        var handles = new List<Handle>();
+        Value? Input(string name) => InputOf(s, registry, node, op, name);
+        var inputs = new GripInputs(Input);
+        foreach (var p in op.Parameters)
+        {
+            if (p.Grips is not { } grips || !op.Uses(p, node.Arguments))
+            {
+                continue;
+            }
+
+            foreach (var grip in grips(inputs))
+            {
+                if (HandleOf(s, registry, node, p, grip, Input(p.Name)) is { } handle)
+                {
+                    handles.Add(handle);
+                }
+            }
+        }
+
+        // A solid that isn't a Move or a Rotate, with no handle of its own to drag: the arrows to move it, which add a Move
+        // after it (one undo step), so the next drag, on that Move selected, edits it rather than stacking another.
+        if (moving && handles.Count == 0 && result is PartValue or MeshValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
+            move.Parameter("by") is { } by && move.Parameter("shape") is { } shape && shape.Accepts(ValueKind.Part))
+        {
+            var unit = s.Graph.Settings.Length;
+            foreach (var grip in GripsOf.MoveBy(new GripInputs(name => name == "shape" ? result : name == "by" ? new VectorValue(0, 0, 0) : null)))
+            {
+                handles.Add(new Handle
+                {
+                    Node = node.Id, Parameter = by, Grip = grip, Value = 0, Name = $"Move {grip.Called}", Writes = node.Id, WritesParameter = "by",
+                    Unit = unit, Adds = move.Id,
+                });
+            }
+        }
+
+        return handles;
+    }
+
+    // A handle for one grip: what it shows and what it writes, or why it can't be dragged.
+    private static Handle? HandleOf(AppState s, Registry registry, Node node, Parameter p, Grip grip, Value? now)
+    {
+        var argument = node.Arguments.GetValueOrDefault(p.Name) ?? p.DefaultArgument;
+        var name = grip.Called is { } called ? $"{p.DisplayName} {called}" : p.DisplayName;
+        double? value = (now, grip.Part) switch
+        {
+            (NumberValue n, null) => n.Number,
+            (VectorValue v, "x") => v.X,
+            (VectorValue v, "y") => v.Y,
+            (VectorValue v, "z") => v.Z,
+            _ => null,
+        };
+        if (value is not { } shown)
+        {
+            return null; // not known yet, or not a number: nothing to draw
+        }
+
+        var dimension = grip.Kind == GripKind.Turn ? Dimension.Angle : Dimension.Length;
+        var natural = dimension == Dimension.Angle ? NumberUnit.Degree : s.Graph.Settings.Length;
+        var handle = new Handle
+        {
+            Node = node.Id, Parameter = p, Grip = grip, Value = shown, Name = name, Writes = node.Id, WritesParameter = p.Name, Unit = natural,
+        };
+
+        // What is written: the number in the node, a part of a vector written in, or a plain Number the parameter takes.
+        var written = grip.Part is { } part ? (argument as Call) is { Operation: Literals.VectorOperation } vector ? vector.Arguments.GetValueOrDefault(part) : null : argument;
+        switch (written)
+        {
+            case Literal { Value: NumberValue } literal:
+                return handle with { Unit = literal.Written.Unit ?? natural };
+            case NodeReference r when grip.Part is null && (Tree.Meant(s.Graph, node.Id, r.Node) ?? r.Node) is var target &&
+                                      s.Graph.Find(target)?.Node is { Operation: "value.number" } number &&
+                                      number.Arguments.GetValueOrDefault("value") is Literal { Value: NumberValue } plain:
+                return handle with { Writes = target, WritesParameter = "value", Unit = plain.Written.Unit ?? natural };
+            default:
+                var source = argument is null ? "its default" : Expressions.Write(s.Graph, node.Id, argument);
+                return handle with
+                {
+                    Unavailable = $"{Called(s.Graph, node.Id)}'s {name} is worked out ({source}), so it has no handle: change it in the inspector, or what it is worked out from.",
+                };
+        }
+    }
+
+    /// <summary>One of a node's inputs as the evaluator gave it, for its handles: a value written in, a reference's result,
+    /// a selector's selection, an axis or a plane written in, one of its sketch's own axes; null where it isn't known.</summary>
+    private static Value? InputOf(AppState s, Registry registry, Node node, Operation op, string name)
+    {
+        var p = op.Parameter(name);
+        var argument = node.Arguments.GetValueOrDefault(name) ?? p?.DefaultArgument;
+        return argument switch
+        {
+            null => null,
+            Literal l => l.Value,
+            NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node.Id, r.Node) ?? r.Node),
+            Selector selector => Selectors.Selection(s, node.Id, selector),
+            SketchFrame { IsAxis: true } frame when p?.SketchAxesOf is { } of && InputOf(s, registry, node, op, of) is SketchValue { Frame: { } plane } =>
+                new AxisValue(Planes.OwnAxis(plane, frame.Part)),
+            _ when p?.Kind == ValueKind.Axis && Guides.AxisOf(s, node.Id, argument) is { } axis => new AxisValue(axis),
+            _ when p?.Kind == ValueKind.Plane && Guides.PlaneOf(s, node.Id, argument) is { } plane => new PlaneValue(plane),
+            Call c => Literals.Value(c, registry) ?? Expressions.Value(s, c),
+            _ => Expressions.Value(s, argument),
+        };
+    }
+
+    /// <summary>
+    /// The snap step at a handle, in its unit: the smallest of 1 or 5 times a power of ten (0.1, 0.5, 1, 5, 10 …) of the
+    /// handle's unit for a length, or of 0.1°, 0.5°, 1°, 5°, 15°, 45° and 90° for an angle, that is at least
+    /// <see cref="StepPixels"/> on screen, where one pixel there is <paramref name="perPixel"/> (millimetres, or for a turn
+    /// degrees, which the view works out from the ring's size on screen).
+    /// </summary>
+    public static decimal Step(Handle handle, double perPixel)
+    {
+        var least = StepPixels * Math.Max(perPixel, 1e-9) / (handle.Angle ? 1 : handle.Unit.Size);
+        if (handle.Angle)
+        {
+            foreach (var step in new[] { 0.1m, 0.5m, 1m, 5m, 15m, 45m, 90m })
+            {
+                if ((double)step >= least)
+                {
+                    return step;
+                }
+            }
+
+            return 90m;
+        }
+
+        var power = 0.0001m;
+        while (power < 1_000_000m)
+        {
+            if ((double)power >= least)
+            {
+                return power;
+            }
+
+            if ((double)(power * 5) >= least)
+            {
+                return power * 5;
+            }
+
+            power *= 10;
+        }
+
+        return power;
+    }
+
+    /// <summary>A value (millimetres or degrees) put to the nearest whole step, in the handle's unit, as a figure in that
+    /// unit: exactly the decimal shown, never a float beside it (2.5, not 2.4999999999999996).</summary>
+    public static decimal Snapped(Handle handle, double value, decimal step)
+    {
+        var typed = (decimal)handle.Unit.FromValue(value);
+        return Math.Round(typed / step, MidpointRounding.AwayFromZero) * step;
+    }
+
+    /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
+    /// is written is what the box shows.</summary>
+    public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), 6, MidpointRounding.AwayFromZero);
+
+    /// <summary>A figure as shown: every figure it has, nothing more.</summary>
+    public static double Exact(double x) => (double)Math.Round((decimal)x, 6, MidpointRounding.AwayFromZero);
+
+    /// <summary>A figure in the handle's unit as the number written: in that unit, as typing it would write it.</summary>
+    public static Literal Written(Handle handle, decimal typed) => Literal.Number((double)typed, handle.Unit);
+
+    /// <summary>The value, millimetres or degrees, of a figure in the handle's unit.</summary>
+    public static double ValueOf(Handle handle, decimal typed) => handle.Unit.ToValue((double)typed);
+
+    /// <summary>
+    /// What letting go of the handle (or typing its value) does, as one edit and one undo step: the number written into
+    /// its node, its vector's part, or the Number it takes; or, for the arrows of a solid with no Move, a Move added after
+    /// it by that much along the axis, selected. A handle whose node has gone, or that can't be dragged, changes nothing.
+    /// </summary>
+    public static AppState Commit(AppState s, Registry registry, Handle handle, Argument value)
+    {
+        if (handle.Unavailable is not null || s.Graph.Find(handle.Writes)?.Node is not { } node)
+        {
+            return s;
+        }
+
+        if (handle.Adds is { } adds)
+        {
+            return Commands.AddPlaced(s, registry, handle.Node, adds, handle.WritesParameter, Part(Literals.Vector(0, 0, 0, handle.Unit), handle.Grip.Part, value));
+        }
+
+        var now = node.Arguments.GetValueOrDefault(handle.WritesParameter) ?? registry.Find(node.Operation)?.Parameter(handle.WritesParameter)?.DefaultArgument;
+        var written = handle.Grip.Part is { } part && now is Call vector ? Part(vector, part, value) : value;
+        return Commands.SetArgument(s, handle.Writes, handle.WritesParameter, written, registry);
+    }
+
+    // A vector written in with one of its parts replaced.
+    private static Argument Part(Call vector, string? part, Argument value) =>
+        part is null ? value : vector with { Arguments = vector.Arguments.SetItem(part, value) };
+
+    /// <summary>The graph letting go there would make, worked out without making it: what a drag shows meanwhile.</summary>
+    public static AppState Previewed(AppState s, Registry registry, Handle handle, decimal typed) =>
+        Commit(s, registry, handle, Written(handle, typed));
+
+    /// <summary>
+    /// The value a drag puts the handle at, from how far along its line (or round its ring) the pointer is: the viewer
+    /// gives millimetres along <see cref="Grip.Way"/> from <see cref="Grip.From"/>, or degrees from
+    /// <see cref="Grip.Zero"/>, and the grip's ratio makes it the parameter's value.
+    /// </summary>
+    public static double ValueAt(Handle handle, double along) => handle.Angle ? along : along * handle.Grip.Per;
+
+    /// <summary>How far along its line (or round its ring) the handle's tip is at a value: what the viewer is given.</summary>
+    public static double AlongAt(Handle handle, double value) => handle.Angle ? value : value / handle.Grip.Per;
+
+    /// <summary>
+    /// Why the selected node can have no handle now, in words for the maker, as the palette's "Change … in the view" and
+    /// "Move in the view" say it (C15: a command's one shape); null where it can. The same tests <see cref="For"/> makes.
+    /// </summary>
+    public static string? Unavailable(AppState s)
+    {
+        if (s.Sketching is not null)
+        {
+            return "Finish the sketch first: handles are for a step of the model, and in sketch mode its own lines are dragged.";
+        }
+
+        if (s.Choosing is not null)
+        {
+            return "Finish choosing the edges or faces first (Enter keeps them, Esc leaves them).";
+        }
+
+        if (s.Editing is not null)
+        {
+            return "Handles aren't drawn while a function's body is edited: change its values in the inspector.";
+        }
+
+        if (s.Selection.Several)
+        {
+            return $"{s.Selection.Count} nodes are selected, and handles are one node's: select one.";
+        }
+
+        if (s.SelectedNode is not { } node)
+        {
+            return "Nothing is selected to change in the view: select a node first.";
+        }
+
+        return s.ResultOf(node.Id) is null || s.Stale ? $"{Called(s.Graph, node.Id)} is still being worked out: try again when it is."
+            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on (Ctrl+E) to change it in the view."
+            : null;
+    }
+
+    /// <summary>The view's words for the handles, for assistive technology and the status line: what can be changed here,
+    /// and what can't, with why.</summary>
+    public static string? Words(AppState s, IReadOnlyList<Handle> handles)
+    {
+        if (handles.Count == 0)
+        {
+            return null;
+        }
+
+        var can = handles.Where(h => h.Unavailable is null).ToList();
+        var words = new List<string>();
+        if (can.Count > 0)
+        {
+            var moving = can.Where(h => h.Adds is not null).ToList();
+            var own = can.Where(h => h.Adds is null).Select(h => $"{h.Name} ({h.Shown(h.Value)})").Distinct().ToList();
+            if (own.Count > 0)
+            {
+                words.Add($"Handles in the view change {string.Join(", ", own)}: drag one, or use the palette's \"Change … in the view\" to type it");
+            }
+
+            if (moving.Count > 0)
+            {
+                words.Add($"Arrows in the view move {Called(s.Graph, moving[0].Node)} along X, Y or Z, adding a Move after it");
+            }
+        }
+
+        words.AddRange(handles.Where(h => h.Unavailable is not null).Select(h => h.Unavailable!.TrimEnd('.')));
+        return string.Join(". ", words) + ".";
+    }
+}

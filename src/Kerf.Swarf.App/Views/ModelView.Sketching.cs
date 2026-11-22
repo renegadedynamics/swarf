@@ -574,6 +574,11 @@ public sealed partial class ModelView
         if (s.Sketching is not { Editing: { } edit } m ||
             _sketchNoteSources.FirstOrDefault(n => n.Dimension == edit.Dimension) is not { } note)
         {
+            if (s.Sketching is null && ShowHandleEntry())
+            {
+                return; // a handle's value being typed (ModelView.Handles)
+            }
+
             Session.Entry = null;
             return;
         }

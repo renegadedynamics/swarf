@@ -2463,6 +2463,67 @@ written inline in an argument.
     rolls (vision.md); Windows' precision touchpads and the browsers send a pinch as Ctrl with the wheel, which zooms as
     the wheel always has. Two fingers scrolling arrive as the wheel on every platform, and zoom, unless the maker chose a
     scroll that pans. *Not tried on real devices* (none here): every gesture is tested by raising its event headlessly.
+- *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
+  selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
+  - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the
+    value is nought, which way it grows and how much per millimetre (`Grip`, three kinds: **along** a direction, an
+    arrow; **across** an edge into its face, an arrow whose tip is where the rounding or bevel begins, a fillet's radius
+    r reaching r / tan(θ/2) along a face where the faces meet at θ; a **turn** about an axis, a ring). Built: an Extrude's
+    Distance (along its profile's normal, into the material for a cut, the tip at half for Symmetric), a Fillet's
+    Radius, a Chamfer's Length, an Offset's Distance, a Move's By (three arrows, X, Y and Z, each writing its part), a
+    Rotate's, a Revolve's and a Pattern round a circle's Angle, a Pattern in a line's Spacing. The view keeps no list of
+    operations.
+  - **Legible, or not there** (the review, 22 November 2026): a handle is drawn, hit and dragged only while it is
+    legible: an arrow at least 20° from the line of sight, a ring's plane at least 20° from edge on and its narrower
+    half-width at least 24 pixels. Otherwise it isn't drawn and takes no press: a press there is the model's, exactly as
+    with no handle; its value is still the arrow keys', the palette's **Change … in the view** and its box's. An arrow's
+    head starts 16 pixels beyond its tip **measured on screen** along the arrow as seen, and no press within 16 pixels of
+    an arrow's tip (or a ring's knob or centre) takes a handle, so a click on the face it stands on, or near it, is always
+    the face's. The 20° bounds what a pixel can do: at most 1 / sin 20° (2.9) times a pixel square on, while a snap step
+    is at least 6 pixels square on, so a pixel moves the value at most half a step and no drag writes a value the
+    pointer didn't visibly reach; a move while the handle has stopped being legible (the wheel turned while held), or a
+    ring's with the pointer within a quarter of its radius of its centre, moves nothing.
+  - **The press, the drag and the keys.** A left press within 8 pixels of a legible handle's drawn shape takes it (never
+    the camera, a pick or a box); anywhere else a left drag orbits as before, and the right button and every navigation
+    preset are untouched; the toolbar beside the picks, drawn over, keeps its buttons. A drag is read as the point on
+    the handle's line nearest the ray through the pointer (a ring: where the ray meets its plane), from where it was
+    pressed. **Snapped** in the unit its number is written in (else the document's) to the smallest of 1 or 5 times a
+    power of ten that is 6 pixels or more there (angles 0.1°, 0.5°, 1°, 5°, 15°, 45°, 90°); **Alt** held, not snapped,
+    as Alt draws exactly where clicked in sketch mode. The figure is a decimal written as typed, so what is written is
+    what the label shows. **Letting go** writes it, one edit and one undo step, as typing it would. A click on a
+    handle gives it the keys: **Up and Right** add a snap step, **Down and Left** take one away, **Shift** ten (each
+    press one edit); **Tab**, a figure, a minus or a decimal point opens a box at the handle, read as the inspector
+    reads a value (names, sums, units), **Enter** keeping it and **Esc** leaving it; the palette's **Change … in the
+    view** does the same from anywhere, so a maker who can't drag isn't shut out. Until a handle is taken no key does
+    anything else; a question's first Tab still wins (C26).
+  - **Esc's order gains two owners:** a handle being dragged comes first, before the banner (the pointer is held in the
+    view, and nothing was changed, so nothing is put back: the saved file is byte for byte as it was); a handle that
+    has the keys is let go just before the picks.
+  - **Refused mid-drag** (decided once, for every handle; as built): the handle turns the error colour and its label and
+    the status line say the node's words before it is let go, the last shape that worked staying shown and said to be
+    so; letting go writes the refused figure with its error, as typing it would, and it is one undo away.
+  - **The commands' one shape:** **Change … in the view** (one for each handle) and **Move in the view** are always in
+    the palette, unavailable with the reason where they can't be done (several selected, sketch mode, choosing, a
+    function's body, a step still being worked out or suppressed, a value worked out from others, a step with handles of
+    its own, a node that is neither a solid nor a mesh). A mesh's Move has its arrows, and Move in the view adds one.
+  - **A Fillet's or a Chamfer's arrow** lies on the larger of the two faces beside its first edge (a Chamfer's first
+    face, where it has one), and where they are the same size on the one facing more nearly up: a rule of the model, so
+    it doesn't move as the view turns.
+  - **Driven:** a parameter given by a plain Number is written there, and the hovered handle says so before the drag
+    ("Drag to change depth, which extrusion1's Distance takes"); one worked out (an expression, a Calculate, a
+    function's input) has no handle, and the view's description says what drives it.
+  - **Editing a Move against adding one:** a selected Move's arrows edit its By; a selected solid with no handle of its
+    own shows the same arrows once asked for (the palette's **Move in the view**; Esc or another node selected puts them
+    away: arrows always there at a part's middle took the clicks meant for its faces, which the existing click tests
+    caught), and they add a Move after it by how far it was dragged, one undo step, selected, so the next drag edits that
+    Move and never stacks another; the view keeps its camera through the add. The hovered handle says which ("Drag to add a Move after box1,
+    moving it along X"; "Drag to change moved1's By along X").
+  - **No holds at the store:** a drag is view state until it is let go. What it shows is worked out beside the state
+    (`AppStore.Preview`, the evaluator's cache shared), the dragged node's own result shown at once and the rest of the
+    model marked stale until it is worked out (C17); an edit to the document meanwhile (an assistant's, a reload, an
+    undo), another node selected, sketch mode or choosing ends the drag, said ("The drag on Distance ended: …").
+  - **Seen and heard** (C26): the view's description says what its handles change and what can't be, with why; the
+    typing box is named ("The value of extrusion1's Distance"); what letting go did is said once, never as it moves.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -3379,6 +3440,19 @@ node after the selected one, named after the file, one undo step. Every head imp
   desktop's viewer turns a Mac's `PointerTouchPadGestureMagnify` and a touch screen's `Pinch` into `Magnify`, and gives the
   wheel's sideways delta; the browser's sends the sideways steps as an event of their own before the wheel's, and Ctrl on
   a Mac as the menu's key. Today's bindings are `NavigationSettings.Default`.
+
+- *Proposed* (22 November 2026, `view/handles-and-placement`; C15's handles): **handles are a host command**
+  (`ViewerSession.Grips`, each a `GripMark`: an arrow or a ring, its value's words and whether it is refused or has the
+  keys), drawn over everything with the host's marks in the accent colour (the error colour where refused), a fixed size
+  on screen; hit by their own segments within `GripReach` (8 pixels); a drag said as millimetres along the handle's line
+  or degrees round its ring (`GripPressed`, `GripDragged`, `GripReleased`, `GripHovered`), counted on past a whole turn;
+  `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported. Only a legible handle is drawn or hit
+  (`GripLegible`: 20° from end on or edge on, a ring 24 pixels across its narrower half; C15's handles), and none within
+  `GripGap` (16 pixels on screen) of an arrow's tip or a ring's knob or centre.
+  **What a drag works out** (`AppStore.Preview`): with threads, the whole graph, the dragged step's own result shown at
+  once and the rest stale until it is in; with **one thread** (the browser's single-threaded build, `Evaluator.OneThread`,
+  where the whole would run on the page's thread at every figure) only the dragged step and what comes before it at the
+  graph's top, the rest left stale until the drag is let go, and the status line says so (`AppStore.PreviewsWhole`).
 
 **C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
 point under the cursor and the stack of everything along the line of sight
