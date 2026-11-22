@@ -46,6 +46,8 @@ public static partial class BuiltIn
             new Parameter("against", "Against", ValueKind.Faces)
             {
                 OfSolid = true, Apart = "face", Picking = "it goes against, on the other part",
+                WhenMissing = "Pick a face of the part to move, then Shift+click the face it goes against on the other part, and choose Put on that " +
+                              "face (or Make flush, or Align axes); or choose the face in the inspector.",
                 Documentation = "One face of another solid, which the face goes against. It can't be the placed part's own face, nor of a part " +
                                 "made from it.",
             },

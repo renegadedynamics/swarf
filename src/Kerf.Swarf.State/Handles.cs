@@ -248,6 +248,18 @@ public static class Handles
         return Math.Round(typed / step, MidpointRounding.AwayFromZero) * step;
     }
 
+    /// <summary>
+    /// The named position a drag at <paramref name="value"/> snaps to (<see cref="Grip.Snaps"/>: a placement's "centred",
+    /// "edges in line"), where it is within half a snap step of one, the nearest; null where none is near. A named position
+    /// wins over the round figures, so a centre that is no round figure is still found; it is written to what the box
+    /// shows (<see cref="Unsnapped"/>), so what is written is what the label says.
+    /// </summary>
+    public static GripSnap? Named(Handle handle, double value, decimal step)
+    {
+        var reach = handle.Unit.ToValue((double)step) / 2;
+        return handle.Grip.Snaps.Where(n => Math.Abs(n.Value - value) <= reach).OrderBy(n => Math.Abs(n.Value - value)).FirstOrDefault();
+    }
+
     /// <summary>A value in the handle's unit, not snapped: rounded only to what is shown (a millionth of a unit), so what
     /// is written is what the box shows.</summary>
     public static decimal Unsnapped(Handle handle, double value) => Math.Round((decimal)handle.Unit.FromValue(value), 6, MidpointRounding.AwayFromZero);

@@ -100,6 +100,16 @@ public static class PickActions
                 actions.Add(new("between", "Plane between them", "layers-2", () => Add("plane.between")));
             }
 
+            if (picks.Part is Part)
+            {
+                // Placing needs a face on another part too: offered, saying what to pick next (beside Put on the bed, which
+                // is one face and the way up it prints, never a move in the model).
+                actions.AddRange(Placements(picks.Numbers.Length == 1
+                    ? "Shift+click the face it goes against, on the other part: first a face of the part to move, then the face it goes on."
+                    : $"These faces are all on {Name(store.State, picks.Source)}: a part is placed against another part. Pick one face on the part " +
+                      "to move, then Shift+click one on the part it goes against."));
+            }
+
             if (picks.Part is not Sketch)
             {
                 // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
@@ -128,6 +138,54 @@ public static class PickActions
         actions.Add(new("similar", "Select similar", "search", () => PicksPanel.SelectSimilar(store, picks), Toolbar: "Similar"));
         actions.Add(Clear(store));
         return actions;
+    }
+
+    /// <summary>
+    /// What two faces on two parts offer (<see cref="PicksPanel.Pair"/>): the first part put on the second's face (On it),
+    /// level with it beside it (Flush with it), or with the two round faces' axes in line (Axes in line), each one Place
+    /// against, one edit and one undo step, selected so its handles show; each unavailable, saying why, where the faces
+    /// don't suit it. Named so a maker can tell them from Put on the bed, one face and the way up it prints.
+    /// </summary>
+    public static IReadOnlyList<PickAction> ForPair(AppStore store, PicksPanel.Pair pair)
+    {
+        var s = store.State;
+        var (placed, against) = (Name(s, pair.Placed.Source), Name(s, pair.Against.Source));
+        var why = s.Sketching is not null ? "In sketch mode only the sketch's own geometry is added: finish or leave the sketch first (Finish, or Esc until out)."
+            : Commands.PlacementSpot(s.Graph, pair.Placed.Source, pair.Against.Source) is null
+                ? $"{placed} and {against} are in blocks apart, so no step can see both: place them where one comes after the other."
+                : null;
+        static bool Flat(PicksPanel.Picks p) => p.OneFlatFace;
+        static bool Round(PicksPanel.Picks p) => p.Part is Part solid && p.Numbers is [var n] && n >= 0 && n < solid.Faces().Count &&
+                                                 solid.Faces()[n].GeomType is GeomType.Cylinder or GeomType.Cone;
+        string? NotFlat() => Flat(pair.Placed) && Flat(pair.Against) ? null
+            : $"The face on {(Flat(pair.Placed) ? against : placed)} is curved: this puts a flat face against a flat face. For a peg and a hole, Align axes.";
+        string? NotRound() => Round(pair.Placed) && Round(pair.Against) ? null
+            : $"The face on {(Round(pair.Placed) ? against : placed)} isn't round: Align axes puts two round faces' axes in line (a peg in a hole). For flat faces, Put on that face or Make flush.";
+        void Place(string how) => store.Dispatch(st => Commands.AddPlacement(st, store.Registry, Pick(store, pair.Placed), Pick(store, pair.Against), how));
+        return
+        [
+            new("place-on", "Put on that face", "layers", () => Place("on"), why ?? NotFlat(), Toolbar: "Put on"),
+            new("place-flush", "Make flush", "scan-line", () => Place("flush"), why ?? NotFlat()),
+            new("place-axes", "Align axes", "circle-dot", () => Place("axes"), why ?? NotRound(), Toolbar: "Align axes"),
+            Clear(store),
+        ];
+    }
+
+    // The three placements, offered where the picks can't make one yet, each saying what to pick.
+    private static IEnumerable<PickAction> Placements(string why) =>
+    [
+        new("place-on", "Put on that face", "layers", () => { }, why),
+        new("place-flush", "Make flush", "scan-line", () => { }, why),
+        new("place-axes", "Align axes", "circle-dot", () => { }, why),
+    ];
+
+    private static string Name(AppState s, NodeId id) => Tree.Label(s.Graph, id);
+
+    // One face of a pair as a placement holds it: the simplest rule for it, with what it selects now.
+    private static PlacedPick Pick(AppStore store, PicksPanel.Picks picks)
+    {
+        var (steps, selected) = PicksPanel.Simplest(store, picks);
+        return new PlacedPick(picks.Source, steps, selected);
     }
 
     /// <summary>Lets go of the picks.</summary>
