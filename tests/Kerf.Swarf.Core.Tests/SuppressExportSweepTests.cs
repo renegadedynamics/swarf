@@ -31,6 +31,9 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
         ["forms/intersect-a-list-of-tools.swarf, op.move off"] = "22 November 2026: an empty intersection gives an empty part",
         ["problems/hole-cuts-behind-its-start.swarf, part.box off"] = "22 November 2026: the hole's refusal thrown with no code",
         ["problems/hole-cuts-behind-its-start.swarf, op.cut off"] = "22 November 2026: the hole's refusal thrown with no code",
+        // Reached once the file's export with nothing off refused with the graph's code, and so was swept.
+        ["problems/made-by-a-step-before.swarf, op.fillet off"] =
+            "22 November 2026: the export refuses a made-by step whose selector is of a step off, which the graph follows through it",
     };
 
     [Fact]
@@ -63,11 +66,11 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
                 {
                     // Every node off with nothing is said, by the export and the graph alike; a refusal where the graph fails
                     // (a Move of a group whose every shape is off) is the same answer where its code is the graph's.
-                    var same = expected is ErrorValue failed ? failed.Code == ExportSweep.CodeOf(e)
-                        : expected is null && e.Message.Contains("every node here is off", StringComparison.Ordinal);
+                    var same = expected is ErrorValue failed ? failed.Code == e.Code
+                        : expected is null && e.Code == ExportException.Nothing;
                     if (!same)
                     {
-                        failures.Add(($"{file}, {label}", $"refused ({ExportSweep.CodeOf(e) ?? "no code"}), where the graph gives {expected?.Summary ?? "nothing"}: {e.Message}"));
+                        failures.Add(($"{file}, {label}", $"refused ({e.Code}), where the graph gives {expected?.Summary ?? "nothing"}: {e.Message}"));
                     }
                 }
             }

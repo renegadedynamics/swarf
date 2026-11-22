@@ -19,44 +19,17 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
     /// <summary>The files whose graph the C# export can't express, refused with a code of the export's own (C9's table).</summary>
-    public static readonly IReadOnlyDictionary<string, string> Unwritable = new Dictionary<string, string>(StringComparer.Ordinal);
+    public static readonly IReadOnlyDictionary<string, string> Unwritable = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // A loop with no From: its running result has nothing to start as in C#; the graph runs it, here giving no passes.
+        ["operations/flow.repeat.swarf"] = ExportException.Unwritten,
+        ["operations/flow.until.swarf"] = ExportException.Unwritten,
+        ["operations/flow.while.swarf"] = ExportException.Unwritten,
+    };
 
     /// <summary>Known faults of the export, by file, each with its date and what is wrong; mended ones are taken off.</summary>
     public static readonly IReadOnlyDictionary<string, string> KnownFaults = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // Found by this sweep, 22 November 2026: the export refuses where the graph fails, but with no code to say it is the
-        // graph's own failure.
-        ["operations/axis.of-edge.swarf"] = "22 November 2026: refused with no code",
-        ["operations/axis.of-face.swarf"] = "22 November 2026: refused with no code",
-        ["operations/flow.if.swarf"] = "22 November 2026: refused with no code",
-        ["operations/flow.repeat.swarf"] = "22 November 2026: refused with no code",
-        ["operations/flow.switch.swarf"] = "22 November 2026: refused with no code",
-        ["operations/flow.until.swarf"] = "22 November 2026: refused with no code",
-        ["operations/flow.while.swarf"] = "22 November 2026: refused with no code",
-        ["operations/list.count.swarf"] = "22 November 2026: refused with no code",
-        ["operations/list.push.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.cut.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.hole.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.intersect.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.join.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.loft.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.sweep.swarf"] = "22 November 2026: refused with no code",
-        ["operations/op.thicken.swarf"] = "22 November 2026: refused, where the graph gives the solid unchanged with nothing chosen",
-        ["operations/plane.of-face.swarf"] = "22 November 2026: refused with no code",
-        ["operations/select.edges.swarf"] = "22 November 2026: refused with no code",
-        ["operations/select.faces.swarf"] = "22 November 2026: refused with no code",
-        ["operations/sketch.regions.swarf"] = "22 November 2026: refused with no code",
-        ["operations/value.is-error.swarf"] = "22 November 2026: refused with no code",
-        ["problems/hole-size-with-no-row.swarf"] = "22 November 2026: refused with no code",
-        ["problems/input-missing.swarf"] = "22 November 2026: refused with no code",
-        ["problems/made-by-a-move.swarf"] = "22 November 2026: refused with no code",
-        ["problems/made-by-a-step-before.swarf"] = "22 November 2026: refused with no code",
-        ["problems/model-edge-shape-deleted.swarf"] = "22 November 2026: refused with no code",
-        ["problems/selector-shape-deleted.swarf"] = "22 November 2026: refused with no code",
-        ["problems/selector-with-no-rule.swarf"] = "22 November 2026: refused with no code",
-        ["problems/spline-of-two-points.swarf"] = "22 November 2026: refused with no code",
-        ["suppressed/a-number.swarf"] = "22 November 2026: refused with no code",
-
         // The roadmap's known faults (22 November 2026): an empty intersection is a part in the code; a choice that isn't
         // one, with a step off, doesn't compile.
         ["problems/empty-intersection.swarf"] = "22 November 2026: an empty intersection gives an empty part",
@@ -150,8 +123,9 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             }
             catch (ExportException e)
             {
-                var code = ExportSweep.CodeOf(e);
-                rows.Add(expected is ErrorValue failed && code is not null && failed.Code == code
+                // The graph's own failure, by its code; or nothing to export where the graph gives nothing (every node off).
+                var code = e.Code;
+                rows.Add(expected is ErrorValue failed && failed.Code == code || expected is null && code == ExportException.Nothing
                     ? new Row(file, Outcome.RefusedAsTheGraphFails, code)
                     : Unwritable.TryGetValue(file, out var listed) && code == listed
                         ? new Row(file, Outcome.Unwritable, code)
