@@ -2545,7 +2545,14 @@ the choices are there for those who want them.
   (documents made before keep what they hold): a hundredth of a millimetre is finer than any printer shows or slicer
   keeps (a resin printer's pixel is 0.02 to 0.05 mm, an FDM line 0.4 mm wide; PrusaSlicer and Cura simplify to about
   0.0125 and 0.025 mm), at about 1.3 to 1.4 times the triangles of 0.02 mm; the angle keeps a small hole round. The coarser
-  choice offered is 0.05 mm, under half the triangles. The view's mesh is its own (Kerf's default, cached per shape):
+  choice offered is 0.05 mm and 30°, about half the triangles. Measured: Kerf turns at most half the angle from one
+  facet to the next, so 15° gives 48 sides on every hole up to about Ø6 (Ø1, Ø2, Ø3 each 48; Ø20 100, from the
+  distance), and on a model of small holes the angle alone sets the count (a plate of 256 Ø2 holes: 50,188 triangles
+  at 0.01 mm and at 0.05 mm alike at 15°), so the coarse choice loosens the angle with the distance (30°: 25,612, each
+  hole 24 sides, a flat 0.013 mm deep on a Ø3 hole; a Ø100 cylinder 888 to 396). The floor is 0.001 mm
+  (`ExportSettings.Finest`): finer is refused, `swarf.export-too-fine`, as it takes minutes and millions of triangles
+  for nothing a printer shows (0.0001 mm took 172 s and a million triangles on a 20 mm ball). No estimate is made
+  before meshing: the floor and the ten-million limit bound it, and a long export can be cancelled. The view's mesh is its own (Kerf's default, cached per shape):
   the export's setting never changes what is drawn, nor the other way about.
 - **Every mesh is checked before it is written:** inside out is refused (`swarf.mesh-inverted`); not closed is written
   and said (`swarf.mesh-open`); further off than the tolerance, by Kerf's measure or by the enclosed volume against
@@ -2580,11 +2587,31 @@ the choices are there for those who want them.
   opens it in the maker's slicer: PrusaSlicer, OrcaSlicer, Bambu Studio or UltiMaker Cura, found where each installs on
   macOS, Windows and Linux (Flatpak's too), or the system's program for 3MF. The maker's choice is a preference
   (`slicer`), per machine, never in the model's file; with several found and none chosen, the first is used and that is
-  said. The file is written to `Swarf/slicer` in the system's temporary folder under the document's name, **over the
-  last one**, so a slicer that has it open can load it again; where it can't be overwritten, the next free name is
-  taken, said; files there older than a week are cleared. All starting is through one launcher (`ILauncher`), faked in
-  every test: nothing real is ever started by a test. A slicer that can't be started is said, with where the file is
-  (`swarf.slicer-not-started`).
+  said. *Changed* (the review, 22 November 2026: a clean-up by age followed a planted link and deleted the maker's
+  files): **the folder is the maker's own, never a shared one** (`Slicers.Folder`): `~/Library/Caches/Swarf/slicer` on
+  a Mac, `%LOCALAPPDATA%\Swarf\slicer` on Windows, `$XDG_RUNTIME_DIR/swarf/slicer` on Linux where it is set, else
+  `$XDG_CACHE_HOME` or `~/.cache`, never the system's temporary folder (on Linux everyone's `/tmp`). Before anything is
+  written, that folder and the one Swarf made above it must each be a real folder, not a link or a reparse point, and on
+  a Mac and Linux are made owner-only, which only their owner can do, so one that is someone else's is refused
+  (`swarf.slicer-folder-not-own`), and nothing is written. **Nothing in it is ever deleted** (the smallest rule that
+  can't harm): one file a document, under its name (made safe: no separators, no Windows device names, no leading dot,
+  at most 80 characters), **written over** each time, so a slicer that has it open can load it again; a link left in
+  the folder is passed over, never written through; where a file can't be written over, the next free name is taken,
+  said. Every file Swarf exports, there or anywhere (the app's on a disk, the command line's and the assistants'), is
+  written to a temporary name beside it and moved into its place (`WholeFiles`), so it appears whole or not at all, and
+  a failed or cancelled export leaves what was there. All starting is through one launcher (`ILauncher`), faked in every
+  test: nothing real is ever started by a test. A slicer that can't be started is said in Swarf's words, with where the
+  file is (`swarf.slicer-not-started`). Cura's version folders are compared as versions (5.10 after 5.9); on Linux a
+  snap's command and an AppImage in `~/Applications` are found too.
+- **What the assistants' and the command line's export may write** (the review): the path must end with the format's
+  extension (`swarf.export-wrong-extension`), and a file already there is written over only if it is a file of that
+  format, by how it begins (`swarf.export-would-overwrite`), as `new_graph` writes over nothing. The reply names every
+  body written, and, on the graph open in Swarf, says that the bodies the maker has hidden are written too. Every
+  refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
+  format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),
+  an empty sketch as STEP (`swarf.export-nothing`). A name of nothing but spaces is no name. No coordinate in a 3MF is
+  written with an exponent, and one within a millionth of a millimetre of nothing is written 0; the SVG writes none,
+  and the DXF's entities none (its header holds AutoCAD's own placeholder extents, `1E+20`, as AutoCAD writes them).
 - **Said, never quiet:** every refusal and every note has a code and words a maker can act on, in the banner, on the
   command line (`WARNING … (code)`) and in the tool's reply alike; no exception's own text reaches the maker (a fault in
   Swarf's code goes to the fault net). An export runs off the UI thread, says which body it is meshing, can be

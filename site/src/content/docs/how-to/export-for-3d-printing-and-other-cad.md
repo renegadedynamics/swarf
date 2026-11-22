@@ -43,10 +43,13 @@ with the program your computer opens 3MF files with. Several found, it uses the 
 **Slicer: use …** in the palette (or **Slicer: use the system's program for 3MF**). The choice is kept on this computer,
 not in the model's file.
 
-The file goes in Swarf's own folder in your system's temporary folder, named after your document. **Open in slicer**
-again writes over it, so a slicer that has it open can load it again (most notice, or offer to). Where it can't be
-written over (a slicer on Windows holding it), the next free name is taken, and the banner says so. Files there older
-than a week are cleared. In the browser, Swarf can't start a program: export as 3MF and open the download.
+The file goes in a folder of Swarf's that is yours alone: `~/Library/Caches/Swarf/slicer` on a Mac,
+`%LOCALAPPDATA%\Swarf\slicer` on Windows, `~/.cache/swarf/slicer` (or your session's own folder) on Linux, named after
+your document. **Open in slicer** again writes over it, so a slicer that has it open can load it again (most notice, or
+offer to); the file is written whole beside it and moved into place, so the slicer never reads half of one. Where it
+can't be written over (a slicer on Windows holding it), the next free name is taken, and the banner says so. Swarf
+never deletes anything there. If the folder isn't a real folder of yours (a link to somewhere else, say), nothing is
+written, and the banner says so. In the browser, Swarf can't start a program: export as 3MF and open the download.
 
 ### How fine the mesh is
 
@@ -57,10 +60,15 @@ may turn from one to the next along a curve. A new document starts at **0.01 mm 
 - **0.01 mm** is finer than any printer shows or any slicer keeps. A resin printer's pixel is 0.02 to 0.05 mm across,
   an FDM printer's line about 0.4 mm wide, and PrusaSlicer and Cura simplify what they slice to about 0.0125 and
   0.025 mm. So no facet can show in a print.
-- **15°** keeps a small hole round (24 sides at the least), where the distance alone would make a 2 mm pin a few flats.
+- **15°** keeps a small hole round, where the distance alone would make a 2 mm pin a few flats: a hole up to about
+  6 mm across is 48 sides (each facet turns half the angle from the last), and a larger one as many as the distance
+  needs (a 20 mm hole, 100).
 
-For a large model, run **Export tolerance: coarse, 0.05 mm, for a large model**: under half the triangles, still
-under a quarter of an FDM printer's thinnest layer, though facets may show on a resin print. **Export tolerance: fine,
+For a large model, run **Export tolerance: coarse, 0.05 mm, for a large model**: 0.05 mm and 30°, about half the
+triangles, still under a quarter of an FDM printer's thinnest layer, though facets may show on a resin print. The angle
+loosens with it because on a model of many small holes the angle alone sets how many triangles there are: a plate of
+256 holes 2 mm across is 50,188 triangles at 0.01 mm or 0.05 mm alike at 15°, and 25,612 at 30°, each hole 24 sides.
+Typing only a coarser tolerance in the inspector saves nothing on such a model; loosen the angle too. **Export tolerance: fine,
 0.01 mm** goes back. With no node selected, both figures are also under **This document** in the inspector to type any
 other. Changing either is an edit to the document, which Undo takes back, and every export of it, yours or an
 assistant's, is made to them. A document made before this kept 0.02 mm, and keeps it until you change it.
@@ -79,8 +87,8 @@ Every body's mesh is checked before it's written, and anything wrong is said wit
   small gap; look before printing. A solid touching itself along an edge gives this.
 - **Further off the surface than the tolerance**, by Kerf's own measure or by the volume the mesh encloses against the
   solid's: written, and said (`swarf.mesh-off-tolerance`).
-- **Too fine to hold**: a tolerance that would take more than ten million triangles is refused, saying to choose a
-  coarser one (`swarf.export-too-fine`); one finer than STL and 3MF's numbers can hold that far from the origin is said
+- **Too fine to hold**: a tolerance finer than 0.001 mm, or one that would take more than ten million triangles, is
+  refused, saying to choose a coarser one (`swarf.export-too-fine`); one finer than STL and 3MF's numbers can hold that far from the origin is said
   (`swarf.export-tolerance-unkept`).
 
 A long export can be cancelled: the banner says which body is being meshed, with **Cancel**. You can go on working
@@ -121,7 +129,9 @@ any other unit (`50.8 /* 2 in */`). The C# gives the same result as the graph, w
 `swarf export FILE 3mf --out PATH` (or `stl`, `step`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;
 `--node NODE` exports a node other than the graph's result, and `--face N` a flat face of it as SVG or DXF. An
 assistant's `export` tool takes the same choices. Both write the same file, byte for byte, as the app does with nothing
-hidden, and say the same notes. See [the command line](/swarf/reference/command-line/).
+hidden, and say the same notes and every body written by name. They export the whole graph: a body you've hidden in
+the view is in their file, and an assistant's reply says so. The path must end with the format's extension, and a file
+already there is written over only if it is an earlier file of that format. See [the command line](/swarf/reference/command-line/).
 
 ## If it goes wrong
 

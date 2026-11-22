@@ -435,6 +435,12 @@ of the phase. Phase 4 but for the packages, which wait to be tried on real machi
   with no key between); the palette's "Move the node alone" commands and Ctrl+Shift+arrows do the same without it.
   Which keys, the owner's question.
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it).
+- Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
+  the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL
+  is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
+  paths and starting are tested only against the stand-in launcher, and nothing of it has run on Windows or Linux.
+  A slicer folder owned by another user is refused by the owner-only step, which no test reaches (it needs a second
+  user).
 - A pick on a solid the node can't see directly (inside a group) seems to be ignored without a word (read, not run).
 - Assistive technology (C26; every control is named now, and a test keeps it so): nobody has heard Swarf on a real
   screen reader (VoiceOver, Narrator, Orca), only through Avalonia's peers headlessly, so whether the announcements and
