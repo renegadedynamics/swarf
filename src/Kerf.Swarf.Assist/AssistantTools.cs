@@ -545,7 +545,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // With its inputs as the assistant gave them, the node takes its base's place for everything below it (D2,
             // rule 3): last, so it is the base given that is followed, not the one a new node would have guessed.
             a = Commands.TakePlace(a, Registry, added.Value);
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
 
         // A node named along the way, so that a row can name it (C7), is said: the new node's own guesses (a Cut's
@@ -588,6 +588,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
+        if (Several(node) is { } ids)
+        {
+            // Several at once (D2, "Several selected"): one step, what each hands on worked out for them all.
+            var lines = string.Join(", ", ids.Select(i => Addresses.Of(Graph, i) + (Graph[i].Name is { } n ? $" ({n})" : "")));
+            Edit(s => Commands.Delete(s, ids, Registry), mustChange: $"Nothing was deleted: Swarf couldn't delete {node}.");
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            return $"Deleted {ids.Count} nodes, in one step: {lines}\n{Changed()}{Summary()}";
+        }
+
         var id = Addresses.Find(Graph, node);
         var said = Line(Graph[id]);
         Edit(s => Commands.DeleteNode(s, id, Registry));
@@ -600,6 +609,30 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Duplicate(string node, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
+        if (Several(node) is { } ids)
+        {
+            // Several at once: their copies together below the last, what they use of each other used among the copies.
+            IReadOnlyList<NodeId> copies = [];
+            Edit(s =>
+            {
+                var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, ids[0])?.Id }, Registry, ids);
+                if (ReferenceEquals(a.Graph, s.Graph))
+                {
+                    throw new AssistException(a.Refusal ?? $"Nothing was duplicated: Swarf couldn't copy {node}.");
+                }
+
+                copies = a.SelectedInOrder;
+                return a with { Editing = s.Editing, Selection = s.Selection };
+            });
+            var reports = new List<string>();
+            foreach (var made in copies)
+            {
+                reports.Add(await Report("Duplicated, as", made, cancellationToken).ConfigureAwait(false));
+            }
+
+            return $"Duplicated {ids.Count} nodes together, in one step; what they used of each other, their copies use of each other.\n{string.Join("\n", reports)}";
+        }
+
         var id = Addresses.Find(Graph, node);
         NodeId? copy = null;
         Edit(s =>
@@ -612,7 +645,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
 
             copy = a.Selected;
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
         return await Report("Duplicated, as", copy!.Value, cancellationToken).ConfigureAwait(false);
     }
@@ -704,17 +737,25 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
-        var id = Addresses.Find(Graph, node);
+        // Several named, side by side in one block: moved together, as they are (D2, "Several selected"), in one step.
+        var several = Several(node);
+        if (several is { } named && !Moves.SideBySide(Graph, named))
+        {
+            throw new AssistException($"Those {named.Count} nodes aren't side by side in one block, so they can't be moved as one: move them one at a time, or name nodes side by side.");
+        }
+
+        var id = several is { } all ? all[^1] : Addresses.Find(Graph, node);
+        IReadOnlyList<NodeId>? held = several;
         IReadOnlyList<NodeId> carried = [];
         var before = Graph;
         Edit(s =>
         {
             var outcome = how.ToLowerInvariant() switch
             {
-                "up" => Moves.Step(s, id, -1, MoveMode.Carry),
-                "down" => Moves.Step(s, id, 1, MoveMode.Carry),
-                "in" => Moves.In(s, id, MoveMode.Carry),
-                "out" => Moves.Out(s, id, MoveMode.Carry),
+                "up" => Moves.Step(s, id, -1, MoveMode.Carry, held),
+                "down" => Moves.Step(s, id, 1, MoveMode.Carry, held),
+                "in" => Moves.In(s, id, MoveMode.Carry, held),
+                "out" => Moves.Out(s, id, MoveMode.Carry, held),
                 _ => throw new AssistException($"Move up, down, in or out; not \"{how}\"."),
             };
             if (outcome.Refused is { } refused)
@@ -764,6 +805,20 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public async Task<string> Suppress(string node, bool on, CancellationToken cancellationToken = default)
     {
+        if (Several(node) is { } ids)
+        {
+            // Several at once, one step: refused whole, saying why, where any can't be; said where all are so already.
+            Edit(s => Commands.Suppress(s, ids, on));
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var reports = new List<string>();
+            foreach (var each in ids)
+            {
+                reports.Add(await Report(on ? "Suppressed:" : "Switched back on:", each, cancellationToken).ConfigureAwait(false));
+            }
+
+            return $"{(on ? "Suppressed" : "Switched back on")} {ids.Count} nodes, in one step.\n{string.Join("\n", reports)}";
+        }
+
         var id = Addresses.Find(Graph, node);
         if (HandingOn.WhyNot(Graph, id) is { } why)
         {
@@ -782,6 +837,43 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             ? with.Count == 0 ? "Suppressed:" : $"Suppressed, and {with.Count} node{(with.Count == 1 ? " is" : "s are")} off with it ({string.Join(", ", with.Select(n => Addresses.Of(Graph, n)))}):"
             : "Switched back on:";
         return await Report(said, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Several nodes named at once, by names or places separated by commas ("a, b, c"; "3, 4, 5"), in their block's order;
+    /// null where one node is named (a name with a comma in it is one node, where the graph has it). Siblings only, as the
+    /// app selects them: refused, saying why, where they aren't, or one is named twice.
+    /// </summary>
+    private IReadOnlyList<NodeId>? Several(string node)
+    {
+        if (!node.Contains(',', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            Addresses.Find(Graph, node);
+            return null; // a node of that very name
+        }
+        catch (AssistException)
+        {
+        }
+
+        var ids = node.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(n => Addresses.Find(Graph, n)).ToList();
+        if (ids.Distinct().Count() != ids.Count)
+        {
+            throw new AssistException("A node is named twice there: name each once.");
+        }
+
+        if (ids.Select(i => State.Selecting.LevelOf(Graph, i)).Distinct().Count() > 1)
+        {
+            throw new AssistException("Those nodes aren't in one block: several are deleted, duplicated, suppressed or moved together only as siblings, side by side in one block (or all at the top), as the app selects them.");
+        }
+
+        var place = Graph.Find(ids[0])!;
+        var set = ids.ToHashSet();
+        return ids.Count == 1 ? null : [.. place.Nodes.Select(n => n.Id).Where(set.Contains)];
     }
 
     /// <summary>Makes a top-level number or choice one of the graph's parameters (or not): exported as an argument of the C#.</summary>
@@ -979,7 +1071,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             id = a.Editing!;
             var f = a.Graph.Function(id)!;
             a = Commands.SetFunction(a, f with { Inputs = Schematiq.Collections.SchematiqList.Create(parsed.ToArray()) });
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
         return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Graph.Function(id)!)}. Add its nodes with into \"{id[Function.Prefix.Length..]}:\".";
     }
