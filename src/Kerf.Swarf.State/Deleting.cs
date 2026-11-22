@@ -145,7 +145,7 @@ public static class Deleting
                     return handedAny || lostAny ? (followed, handedAny, lostAny) : (argument, false, false);
                 }
 
-                case Call call when Literals.IsVector(call):
+                case Call call when HandingOn.HandsInto(call):
                 {
                     // A vector keeps its other numbers.
                     var inner = registry.Find(call.Operation);
@@ -215,7 +215,8 @@ public static class Deleting
         // The deleted node's base as a user writes it, where the user's input takes what the base gives.
         Argument? HandOn(Node user, Parameter? parameter)
         {
-            if (@base is null || (parameter is not null && parameter.Kind != ValueKind.Any && baseGives != ValueKind.Any && !parameter.Accepts(baseGives)))
+            // The one rule a delete and a suppress share (HandingOn): the base, to an input that takes what it gives.
+            if (@base is null || !HandingOn.Takes(parameter, baseGives))
             {
                 return null;
             }

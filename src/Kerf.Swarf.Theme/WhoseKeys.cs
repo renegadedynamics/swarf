@@ -161,7 +161,7 @@ public static partial class Ui
 
     /// <summary>
     /// The node's keys: those that act on the selected node or move which node is selected (in sketch mode, on what's
-    /// selected in the sketch). Delete and Backspace; cut, copy, paste and duplicate; F2 and Enter, which name it (or keep
+    /// selected in the sketch). Delete and Backspace; cut, copy, paste, duplicate and suppress; F2 and Enter, which name it (or keep
     /// a choice's rule, or open a dimension); and the arrows, with any keys held, which select, expand and move it. They
     /// act only where the focus is about the node, nowhere, or on a plain push button (<see cref="ControlKeys.NodeKeys"/>):
     /// on any control of its own they are that control's, used or not, so nothing is done to a node the maker isn't
@@ -170,7 +170,7 @@ public static partial class Ui
     public static bool IsNodeKey(Key key, KeyModifiers modifiers) => key switch
     {
         Key.Delete or Key.Back or Key.F2 or Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right => true,
-        Key.C or Key.X or Key.V or Key.D => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Shift) && !modifiers.HasFlag(KeyModifiers.Alt),
+        Key.C or Key.X or Key.V or Key.D or Key.E => Command(modifiers) && !modifiers.HasFlag(KeyModifiers.Shift) && !modifiers.HasFlag(KeyModifiers.Alt),
         _ => false,
     };
 

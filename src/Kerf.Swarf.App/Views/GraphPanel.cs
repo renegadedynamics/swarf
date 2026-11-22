@@ -535,6 +535,23 @@ public sealed partial class GraphPanel : UserControl
             name.Children.Add(mark);
         }
 
+        // Suppressed, or off with a node that is (D2, "Suppress"): plainly so, by a mark and the word, never by colour
+        // alone, and the row dimmed; a node off with another names the one that was suppressed, the root of it.
+        var off = Suppressing.State(s, node.Id);
+        if (off is not null)
+        {
+            var suppressed = node.Suppressed;
+            var mark = Icons.Create(suppressed ? Icons.ToggleLeft : Icons.SquareDashed, 12, Tokens.Muted);
+            var word = Ui.Text(off, Tokens.TextSmall, Tokens.Muted, suppressed ? FontWeight.SemiBold : FontWeight.Normal);
+            word.VerticalAlignment = VerticalAlignment.Center;
+            var tag = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { mark, word }, Name = $"{(suppressed ? "Suppressed" : "OffWith")}{path}" };
+            ToolTip.SetTip(tag, suppressed
+                ? $"Suppressed: the model is worked out without it, as if it were deleted, and every value it has is kept. Switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}."
+                : $"Off with {off["off with ".Length..]}: it needs what that suppressed node gave, so it is left out too, handing on what it worked on. It comes back when that node is switched back on.");
+            name.Children.Add(tag);
+            grid.Opacity = suppressed ? 0.5 : 0.7;
+        }
+
         if (useCount > 1)
         {
             var badge = Ui.Text($"×{useCount}", Tokens.TextSmall, Tokens.Muted);
@@ -715,7 +732,7 @@ public sealed partial class GraphPanel : UserControl
             return;
         }
 
-        int failed = 0, warned = 0, working = 0, assistant = 0;
+        int failed = 0, warned = 0, working = 0, assistant = 0, suppressed = 0;
         foreach (var id in hidden)
         {
             switch (s.ResultOf(id))
@@ -734,6 +751,11 @@ public sealed partial class GraphPanel : UserControl
             if (s.Graph.Find(id)?.Node.ByAssistant == true)
             {
                 assistant++;
+            }
+
+            if (s.Graph.Find(id)?.Node.Suppressed == true && HandingOn.CanSuppress(s.Graph, id))
+            {
+                suppressed++;
             }
         }
 
@@ -754,6 +776,7 @@ public sealed partial class GraphPanel : UserControl
         Add(Icons.CircleAlert, Tokens.Warning, warned, "warned", "WarnedInside");
         Add(Icons.LoaderCircle, Tokens.Muted, working, "still being worked out", "WorkingInside");
         Add(Icons.Sparkles, Tokens.Accent, assistant, "added or changed by an assistant", "AssistantInside");
+        Add(Icons.ToggleLeft, Tokens.Muted, suppressed, "suppressed", "SuppressedInside");
     }
 
     private void SetHovered(NodeId? id)
@@ -806,6 +829,11 @@ public sealed partial class GraphPanel : UserControl
             words.Add("added or changed by an assistant");
         }
 
+        if (Suppressing.State(s, node.Id) is { } off)
+        {
+            words.Add(off);
+        }
+
         if (s.Told is { } told && told.Marked.Contains(node.Id))
         {
             words.Add(told.Missing.Any(c => c.Node == node.Id) ? "the last edit left an input missing here" : "the last edit changed what this uses");
@@ -826,6 +854,12 @@ public sealed partial class GraphPanel : UserControl
         if (warnedInside > 0)
         {
             words.Add($"{warnedInside} node{(warnedInside == 1 ? "" : "s")} inside warned");
+        }
+
+        var suppressedInside = hidden.Count(id => s.Graph.Find(id)?.Node.Suppressed == true && HandingOn.CanSuppress(s.Graph, id));
+        if (suppressedInside > 0)
+        {
+            words.Add($"{suppressedInside} node{(suppressedInside == 1 ? "" : "s")} inside suppressed");
         }
 
         return string.Join(", ", words);

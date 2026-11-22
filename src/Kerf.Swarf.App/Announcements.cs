@@ -67,7 +67,13 @@ internal sealed class Announcements
             else if (s.ResultOf(node.Id) is { } result)
             {
                 var label = node.Name ?? Tree.Label(s.Graph, node.Id);
-                if (result is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") } error)
+                if (result is OffValue off)
+                {
+                    // Suppressed, or off with a node that is (D2, "Suppress"): said once, as what the edit did.
+                    _edited = false;
+                    _announcer.Say(Suppressing.Words(s.Graph, node.Id, off) + (off.Passed is null ? ": it hands nothing on." : ": the model is shown without it."));
+                }
+                else if (result is ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") } error)
                 {
                     _edited = false;
                     _announcer.Say($"{label} failed: {error.Message}", urgent: true);

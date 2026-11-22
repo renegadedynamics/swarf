@@ -216,6 +216,12 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
                 }
 
+                // Only a step of the model is suppressed (D2): a sketch's nodes are its drawing, which the solve takes whole.
+                if (node.Suppressed && inSketch)
+                {
+                    throw new GraphFileException($"{where}: only a step of the model can be suppressed, and this is part of a sketch's drawing.");
+                }
+
                 // A graph's parameter becomes an argument of the exported method (C8): a number, or a choice (D15), which a
                 // customiser offers as a list.
                 if (node.IsParameter && operation.Id is not ("value.number" or BuiltIn.ChoiceNode))

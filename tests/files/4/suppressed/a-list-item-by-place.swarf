@@ -1,0 +1,136 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 23,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4jcehfbbbg",
+      "name": "parts",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "dgufi873ta",
+              "name": "a",
+              "suppressed": true,
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "number": 10,
+                  "unit": "mm"
+                },
+                "width": {
+                  "number": 10,
+                  "unit": "mm"
+                },
+                "height": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "zdnbfth53q",
+              "name": "b",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "width": {
+                  "number": 10,
+                  "unit": "mm"
+                },
+                "height": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "7vrn97sr2d",
+              "name": "c",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "number": 30,
+                  "unit": "mm"
+                },
+                "width": {
+                  "number": 10,
+                  "unit": "mm"
+                },
+                "height": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hfhf3g4nsk",
+      "name": "count",
+      "operation": "list.count",
+      "arguments": {
+        "list": {
+          "node": "4jcehfbbbg"
+        }
+      }
+    },
+    {
+      "id": "hars3cmd7r",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "path": {
+            "root": {
+              "node": "4jcehfbbbg"
+            },
+            "steps": [
+              1
+            ]
+          }
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 20,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

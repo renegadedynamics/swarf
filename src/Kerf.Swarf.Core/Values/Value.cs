@@ -52,6 +52,9 @@ public enum ValueKind
     Edges,
     Faces,
     Error,
+
+    /// <summary>What a node gives that is off: suppressed, or off with a suppressed node (<see cref="OffValue"/>).</summary>
+    Off,
     List,
     Group,
 
@@ -357,6 +360,27 @@ public sealed record FacesValue(ShapeList<Face> Faces, ModelShape Of) : Selectio
     public override string Summary => NoRule ? "no faces chosen yet" : Faces.Count == 1 ? "1 face" : $"{Faces.Count} faces";
     public bool Equals(FacesValue? other) => other is not null && ReferenceEquals(Faces, other.Faces) && ReferenceEquals(Of, other.Of);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Faces);
+}
+
+/// <summary>
+/// What a node gives that is <b>off</b> (D2 of docs/format-4.md, "Suppress"): neither a result nor an error, the
+/// evaluator's third outcome. A node is off when it is suppressed, or when it uses one that is off in a way a delete
+/// wouldn't hand on (<see cref="Graphs.HandingOn"/>): it is then <b>off with</b> <see cref="Root"/>, the first
+/// suppressed node up its chain. Off, it doesn't run; it hands on <see cref="Passed"/>, what its base gave, to the
+/// uses a delete would hand it to, and where it has no base, nothing, and what needs it is off with it in turn. Never
+/// an error and never a failure: it is the maker's deliberate act, said on the node and counted, not listed as a
+/// problem.
+/// </summary>
+/// <param name="Root">The suppressed node this is off because of: the node itself, if it is suppressed.</param>
+/// <param name="Passed">What it hands on (its base's value, which may itself be an error), or null for nothing.</param>
+public sealed record OffValue(Graphs.NodeId Root, Value? Passed) : Value
+{
+    public override ValueKind Kind => ValueKind.Off;
+
+    public override string Summary => Passed is { } passed ? $"off, passing on {passed.Summary}" : "off";
+
+    /// <summary>What a value is as the model shows it: what an off node hands on (null for nothing), or the value itself.</summary>
+    public static Value? Shown(Value? value) => value is OffValue off ? off.Passed : value;
 }
 
 /// <summary>

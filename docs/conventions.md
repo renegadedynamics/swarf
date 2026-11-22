@@ -74,6 +74,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
+| (new) | **Suppress**: switch a step of the model off without deleting it (the node's `Suppressed`, `"suppressed": true` in the file; Suppressed in the inspector; "Suppress the node", "Unsuppress the node" in the palette; the tool `suppress`). A **suppressed** node is left out as a delete would leave it; a node **off with** one is left out because what it needs is (`OffValue`, its root the suppressed node); **off** says either. Not "disabled", "inactive", "hidden" (a body's eye hides only in the view) or "excluded" | C7, C12 (F15) |
 | (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | A Hole's **Ends** (`ends`) | the Hole's **Extent** (`extent`), as an Extrude's: how far a feature goes. Its options keep their keys, **Through** (`through`, the Extrude's own) and **To a depth** (`to-depth`, with its **Depth**, which isn't the Extrude's Distance: it is measured into the material and never negative) (fix/one-word-for-extent, draft 19, 22 November 2026, *proposed*) | C11, C22 |
 | (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
@@ -425,6 +426,14 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     copy that becomes one is said (`Chains.Decides`, `OwnerChange`). The graph's own last node isn't an owner's: it
     is deleted at once, as D2 has it. Adding to or deleting from a list writes the references to its other items
     again, so each still reaches the item it reached (`References.Rewrite`).
+  - **Suppress** (*proposed*, 22 November 2026, `format-4/suppress-a-node`; `Commands.Suppress`, the inspector's
+    Suppressed, Ctrl+E): a step of the model switched off without being deleted, every value kept, and switched back
+    on as it was. It is left out by the delete's own rule (`HandingOn`, which `Deleting.Plan` asks too): its base is
+    handed to every whole use; where a delete would leave an input missing, the node using it is **off with** it, and
+    hands on its own base by the same rule, so a deliberate act never fills the problems list with errors. Off is
+    worked out from the graph (`HandingOn.Offs`), never stored. Only a whole step can be: never a sketch's own
+    geometry, constraints or dimensions. An ordinary edit, one undo step, never held or refused for a state. The
+    detail is D2's "Suppress" in `docs/format-4.md`.
   - **Duplicate** (`Commands.Duplicate`, Ctrl+D): a copy directly below the original, which nothing takes. Every node
     in it has a new id; references into the original (plain and by path, a block's to its owner, a loop's variable,
     a sketch's constraints and dimensions, a selector's solid) point into the copy; references out are kept, with
@@ -1132,6 +1141,17 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
   raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
   once a run, not again for each loop pass the cache serves alike.
+- **Off is a third outcome** (*proposed*, 22 November 2026, with suppress: C7, D2 of `docs/format-4.md`): beside a
+  result and an error, a node may give `OffValue`, being suppressed or off with a suppressed node by the one rule
+  (`HandingOn.Offs`, read from the graph before anything runs). It isn't run and isn't an error; it hands on its base's
+  value, the very cached object, or nothing. An input given an off node takes what it hands on and checks it as it
+  checks anything; a block gives its last node's result, an off node's being what it hands on, and one off with
+  nothing passed over; a block every node of which is so, with no From, is off too, so a call of a function whose
+  every step is off is off with it (the review, 22 November 2026). Nothing about it goes into a cache key: a node that is off computes nothing, and one that isn't
+  is keyed by its inputs' values as ever, so suppressing a late step works nothing out and switching it back on is
+  served from the cache where its inputs are unchanged (`SuppressTests`, `SuppressKeptFileTests`, and the soak's
+  suppress steps against the uncached evaluator). What a run tells to be remembered is never paid through a step that
+  is off (`HandingOn.Downstream`): a selector's owed `expect` and a sketch's owed snapshot wait until it is on.
 - The evaluator counts what it works out (`Computations`) and what the cache serves (`CacheHits`); tests count, never
   time.
 - **The store's work on the UI thread passes the store's fault boundary** (*settled*, 21 November 2026, by the session
@@ -1938,6 +1958,11 @@ written inline in an argument.
     the same pair, so drag and keys share one idea (Shift is the node alone; Ctrl beside it, as it is), where Alt
     (Option) while dragging would mean "copy" in most drawing programs and a Ctrl-drag means copy in file managers.
     Shift alone while dragging still splices.
+- **Ctrl+E suppresses the selected node, or switches it back on** (*proposed*, 22 November 2026, with suppress, for
+  the owner to rule on; C7): Cmd+E on a Mac. A node key, as Ctrl+D is (`Ui.IsNodeKey`): a box being typed in keeps it,
+  and it acts where the focus is about the node. E for "enable"; free in the app on every platform, and in the
+  browsers a page may take it (as Ctrl+K already is). Ctrl+/ (a code editor's "comment out") was considered and left:
+  on many keyboards / needs Shift, so the chord isn't one key. Not in sketch mode, where the node is the sketch.
 - *Changed* (the review of pull request F5, 20 November 2026): **a fill is not an edit, and the state can tell.**
   Giving a selector what it was owed (C14) replaces graphs in the state without being a command's edit: the shown
   graph, the saved one and each history step holding that selector, together, so `Dirty` is as it was and undo and
@@ -2445,6 +2470,10 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   was read twice and the shortcut came back: tooltips are set as blocks of text (`Ui.Tooltip`), and the help is said on
   purpose, only what the tooltip says beyond the name (`Ui.Tip`, `Ui.Explained`). A control that can't be used says
   why, where the app knows, as its help ("Nothing to undo"; the Selection filter while choosing).
+  A node's being suppressed, or off with another, is not a state the platform has a word for, so it is in the row's
+  words ("suppressed", "off with sketch1"), as an assistant's mark is (*proposed*, 22 November 2026, with suppress);
+  the view's bar's count of them is a button named for what it does ("2 nodes suppressed: select the next suppressed
+  node"), and the change is announced once, with the edit's result (`Announcements`).
 - **What is said about a control is its help.** A refusal under a box ("\"abc mm\" can't be read: …", `Editors.Say` on
   a line tied by `Editors.About`; the bed's size boxes, `Ui.Refuse`) is the box's help for as long as it shows, and is
   announced at once. A field's notes ("Selects 1 edge.", "Needs a solid.", "Not given: its default … is used.", what a
@@ -2768,6 +2797,12 @@ and the assistants' `import` tool.
     puts them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
     exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch or
     a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
+    *With suppress* (*proposed*, 22 November 2026): a node that is off and hands a part on counts as that part, so the
+    model whose last Cut is suppressed is the plate, not the tool; one off with nothing is passed over, as a delete
+    takes it away. Export and `check` don't follow this: they take the graph's result (`GraphResult`, D20's last
+    top-level node, stepping back only over one off with nothing), and the two differ, as before suppress; the
+    owner's question whether export should take the model's end stands. Selected, a node that is off shows what it hands on,
+    the note saying "fillet1 is suppressed; showing the model without it."
   - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
     measured as before, and the end's result behind it, each shape an item whose id ends `/model`
     (`Shown.Context`, `Shown.ContextSuffix`), ghosted in a grey lighter than focus's, never picked, measured, boxed,

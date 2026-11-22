@@ -171,6 +171,36 @@ A node that something uses is **asked about first**, naming each node that uses 
 Tick **Don't ask again** if you'd rather not be asked: the same is then said after the delete instead. **Ask again
 before surprises** in the palette turns the question back on. Either way it's one undo step.
 
+## Suppressing a node
+
+To try a design without a step, to find which step breaks a model, or to keep a heavy model quick while you work
+elsewhere, **suppress** the step: tick **Suppressed** in the inspector, press **Ctrl+E** (**Cmd+E** on a Mac), or
+choose **Suppress the node** in the palette. Nothing is deleted: the node keeps every value it has, and you can still
+change them. Switch it back on the same way (**Unsuppress the node**) and the model is as it was.
+
+While it's suppressed, the model is worked out as if the node were deleted, by the same rule as a delete:
+
+- What used it is handed **what it worked on**: suppress a Fillet and the next step works on the solid before it was
+  rounded; suppress a Cut and the plate goes on without the hole.
+- What would be left with nothing (whatever uses a suppressed Box, Sketch or Number, or a value of it) isn't an
+  error: it is **off with** the suppressed node, and hands on what it worked on in turn. Suppress the sketch of a boss
+  joined to a plate, and the boss's Extrude is off with the sketch and the plate goes on as it was; an Extrude that
+  made a new solid of that sketch gives nothing, and what uses it is off with the sketch too.
+- A suppressed loop, if, group or sketch takes everything inside it with it. A sketch's own lines can't be suppressed
+  on their own: suppress the sketch, or delete the line.
+
+A suppressed node's row is dimmed, with a switch's mark and the word *suppressed*; a node off with one is dimmed less,
+with a dashed mark and the name of the node that was suppressed (*off with boss*). The view's bar says how many are
+off ("1 node suppressed, 2 off with it"): press it to select each suppressed node in turn. Selected, a node that is off
+shows the model without it. Nothing that is off is listed as a problem, but every export says which nodes were
+suppressed, and the C# export leaves them out with a comment saying so.
+
+What a selector remembers is never overwritten while a step above it is off, so switching the step back on doesn't
+change which edges a fillet rounds. If a selector warns that what it selects has changed while a step above is off,
+its advice names that step: **Remember this selection, of the model without pin** still remembers if you mean it,
+and switching the step back on then warns. Suppressing and switching back on are each one undo step, and cost nothing to work
+out: the model without the step is what the step was given.
+
 ## Duplicating a node
 
 **Ctrl+D** (**Cmd+D** on a Mac), or **Duplicate the node** in the palette, puts a copy directly below the node, with

@@ -17,7 +17,8 @@ public static class Exports
 {
     /// <summary>
     /// The node a format's export takes: the one given; else the selected node, where its result is one the format takes
-    /// (release-0.1.0.md, B7); else the graph's result, its last node. Null for an empty graph.
+    /// (release-0.1.0.md, B7), what a node that is off hands on counting as its own; else the model, by the one rule
+    /// (<see cref="GraphResult"/>: its last node, passing over what is off with nothing to hand on). Null for an empty graph.
     /// </summary>
     public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null)
     {
@@ -26,7 +27,7 @@ public static class Exports
             return given;
         }
 
-        if (s.SelectedNode is { } selected && s.ResultOf(selected.Id) switch
+        if (s.SelectedNode is { } selected && OffValue.Shown(s.ResultOf(selected.Id)) switch
             {
                 PartValue => !ShapeExport.IsOutline(format),
                 SketchValue => format is ShapeFormat.Step or ShapeFormat.Svg or ShapeFormat.Dxf,
@@ -37,8 +38,33 @@ public static class Exports
             return selected.Id;
         }
 
-        return s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : null;
+        // A sketch selected that is off with nothing to hand on is the one an outline is of: refused, saying so, never
+        // another node's outline in its place.
+        if (ShapeExport.IsOutline(format) && s.SelectedNode is { Operation: Flow.Sketch } off && s.ResultOf(off.Id) is OffValue { Passed: null })
+        {
+            return off.Id;
+        }
+
+        return GraphResult.Of(s)?.Id;
     }
+
+    // The node whose body a node's result is: itself; or, for a node that is off handing a part on (D2, "Suppress"), the
+    // node it hands on, and so on up, so a body is named for what made it, never for a step that is switched off.
+    private static NodeId Maker(AppState s, NodeId id)
+    {
+        for (var guard = 0; guard < 256 && s.ResultOf(id) is OffValue { Passed: not null } && s.Graph.Find(id)?.Node is { } off &&
+                            HandingOn.BaseOf(s.Graph, Core.Operations.Registry.Default, off) is { } @base &&
+                            HandingOn.Resolve(s.Graph, @base.Reference) is { Left.Count: 0 } reached; guard++)
+        {
+            id = reached.Target;
+        }
+
+        return id;
+    }
+
+    // What is suppressed, said first with every export (D2, "Suppress"): a model with steps off is never taken for the whole.
+    private static IReadOnlyList<Notice> Suppressed(AppState s) =>
+        HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off ? [off] : [];
 
     /// <summary>
     /// What a mesh or STEP export of a state writes (<see cref="ExportTarget"/>): the node's result, or a list's or a
@@ -73,12 +99,12 @@ public static class Exports
         else
         {
             (what, shape) = ShapeExport.Of(s.Graph, s.Results, format, id);
-            items = [new ShownItem(id.Value, id, shape)];
+            items = [new ShownItem(id.Value, Maker(s, id), shape)];
         }
 
         if (shape is not Part)
         {
-            return new ExportTarget(id, what, shape, []);
+            return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
         }
 
         // The bodies hidden in the view, by the solids themselves: the view's own list, for the same results.
@@ -111,7 +137,7 @@ public static class Exports
             }
         }
 
-        var notes = new List<Notice>();
+        var notes = new List<Notice>(Suppressed(s));
         if (left.Count > 0)
         {
             notes.Add(new Notice("swarf.export-hidden-left-out",
@@ -160,13 +186,22 @@ public static class Exports
         var settings = s.Graph.Settings.Export;
         if (face is null && node is null && PickedFace(s) is var (pickedNode, picked, label))
         {
-            return (Flat(picked, label, settings), pickedNode);
+            var flat = Flat(picked, label, settings);
+            return (flat with { Notes = [.. Suppressed(s), .. flat.Notes] }, pickedNode);
         }
 
         var id = node ?? NodeFor(s, ShapeFormat.Svg)
                  ?? throw new ShapeExportException("The graph has no nodes, so there's nothing to export.", "swarf.export-nothing");
-        var value = s.ResultOf(id);
         var name = Telling.Name(s.Graph, id);
+        // A sketch that is off (D2, "Suppress"): one handing a sketch on is exported as what the view shows, what it hands
+        // on; one with nothing to hand on (a suppressed Sketch, or one off with something) is refused, saying why.
+        if (s.ResultOf(id) is OffValue { Passed: null } nothing)
+        {
+            throw new ShapeExportException($"{Suppressing.Words(s.Graph, id, nothing)}, and hands nothing on, so it has no outline to export. Switch it back on, or export another.",
+                                           "swarf.export-nothing");
+        }
+
+        var value = OffValue.Shown(s.ResultOf(id));
         if (face is { } number)
         {
             var shape = Shown.ShapeOf(value) ?? throw NotOutline($"{name} gives no shape with faces");
@@ -176,7 +211,8 @@ public static class Exports
                 throw new ShapeExportException($"{name} has no face {number}: it has {faces.Count}, numbered from 0.", "swarf.export-nothing");
             }
 
-            return (Flat(faces[number], $"face {number} of {name}", settings), id);
+            var numbered = Flat(faces[number], $"face {number} of {name}", settings);
+            return (numbered with { Notes = [.. Suppressed(s), .. numbered.Notes] }, id);
         }
 
         if (value is not SketchValue sketch)
@@ -190,7 +226,7 @@ public static class Exports
         }
 
         var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, $"The sketch {name}", settings);
-        var notes = new List<Notice>(outline.Notes);
+        var notes = new List<Notice>([.. Suppressed(s), .. outline.Notes]);
         if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketchNode)
         {
             var construction = Core.Sketching.SketchNodes.NodesOf(sketchNode)

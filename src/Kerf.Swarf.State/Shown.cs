@@ -61,7 +61,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var label = Telling.Name(s.Graph, end.Id);
-        var value = s.Stale ? null : s.ResultOf(end.Id);
+        var value = s.Stale ? null : OffValue.Shown(s.ResultOf(end.Id)); // an end that is off: what it hands on
         string? note = value switch
         {
             null => $"the rest of the model ({label}) is being worked out",
@@ -111,13 +111,21 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// be told to be something else (<see cref="Chains.Gives"/>), so an earlier part is never shown as the model in the
     /// place of one being worked out. Null where no node gives a part.
     /// </summary>
-    public static Node? End(AppState s, IReadOnlyList<Node> nodes)
+    public static Node? End(AppState s, IReadOnlyList<Node> nodes) => EndOf(s, nodes);
+
+    private static Node? EndOf(AppState s, IReadOnlyList<Node> nodes)
     {
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
             var node = nodes[i];
             switch (s.Stale ? null : s.ResultOf(node.Id))
             {
+                // Off (D2, "Suppress"): one handing on a part is the model, as what it hands on; one handing on nothing is
+                // passed over, as a delete would take it away.
+                case OffValue { Passed: PartValue or ListValue or GroupValue or ErrorValue }:
+                    return node;
+                case OffValue:
+                    continue;
                 case PartValue:
                     return node;
                 case ListValue or GroupValue when WholeOf(s, node.Id) is { } whole && (whole.IsWhole ? whole.Items.Any(x => x.Shape is Part) : whole.Shape is Part):
@@ -252,6 +260,18 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var value = s.ResultOf(target.Id);
+        // A node that is off shows the model as it is without it: what it hands on, said to be that (D2, "Suppress").
+        if (value is OffValue off)
+        {
+            var why = Suppressing.Words(graph, target.Id, off);
+            if (ShapeOf(off.Passed) is { } passed)
+            {
+                return new Shown(target.Id, passed, [], [], $"{why}; showing the model without it.");
+            }
+
+            value = off; // nothing handed on: the nearest shape above, below, says why
+        }
+
         switch (value)
         {
             case PartValue or SketchValue or CurveValue:
@@ -281,6 +301,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             {
                 var why = value switch
                 {
+                    OffValue off2 => $"{Suppressing.Words(graph, target.Id, off2)}, and hands nothing on",
                     null => $"{label} is being worked out",
                     ErrorValue { IsNotRun: true } => $"{label} didn't run, as an input failed", // it didn't fail itself
                     ErrorValue => $"{label} failed",
@@ -581,6 +602,14 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// one with no shape in it.</summary>
     public static Shown? WholeOf(AppState s, NodeId id)
     {
+        // A node that is off handing on a list or a group (D2, "Suppress"): what its base shows, as what is exported.
+        if (s.ResultOf(id) is OffValue { Passed: ListValue or GroupValue } && s.Graph.Find(id)?.Node is { } off &&
+            HandingOn.BaseOf(s.Graph, Registry.Default, off) is { } @base && HandingOn.Resolve(s.Graph, @base.Reference) is { Left.Count: 0 } reached &&
+            reached.Target != id)
+        {
+            return WholeOf(s, reached.Target);
+        }
+
         if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or GroupValue) || s.ResultOf(id) is not { } value)
         {
             return null;
@@ -597,7 +626,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// its shape failed or has nothing to show (the group's node says why).</summary>
     private static IReadOnlyList<ShownItem>? LastShape(AppState s, Node group)
     {
-        if (Flow.ShapeOf(group, Registry.Default.Find) is not { } made)
+        // Passing over a node off with nothing to hand on, as the evaluator's group does (D2, "Suppress").
+        if (Flow.ShapeOf(group, Registry.Default.Find, id => s.ResultOf(id) is OffValue { Passed: null }) is not { } made)
         {
             return null;
         }
@@ -616,6 +646,10 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         {
             case PartValue or SketchValue or CurveValue:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(value)!));
+                break;
+            // Off (D2, "Suppress"): what it hands on, under its own name; with nothing to hand on, nothing.
+            case OffValue { Passed: PartValue or SketchValue or CurveValue } off:
+                items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(off.Passed)!));
                 break;
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
                 failed++;
