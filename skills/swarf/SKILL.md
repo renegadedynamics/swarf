@@ -235,15 +235,21 @@ distance left.center right.center = centres   # a number the sketch can see, cal
 radius left = 8 mm                            # or a value written here
 ```
 
-- **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`, `point ID (x, y)`, with
-  `construction` at the end for helpers. Points are `ID.start`, `ID.end`, `ID.center`. A `point` that isn't
+- **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`,
+  `ellipse ID (centre) (major) MINOR` (its major axis from its centre to `major`, `MINOR` its minor radius),
+  `spline ID (x, y) (x, y) (x, y) …` (a smooth curve steered by three or more control points, from the first to the
+  last: it passes through only its ends), `point ID (x, y)`, with `construction` at the end for helpers. Points are
+  `ID.start`, `ID.end`, `ID.center`; an ellipse's `ID.center` and `ID.major`; a spline's `ID.start`, `ID.p1`, …,
+  `ID.end`, each held like any point. An ellipse's major axis is a line for `horizontal`, `parallel`, `angle` and the
+  like; a spline is tangent at its ends only, by its end point (`tangent s.start l.end`). A `point` that isn't
   construction stays in the result as a point, where `op.hole` puts a hole; a sketch may be points alone.
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
   hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); nothing in a sketch may be called
   `origin` (nor renamed so).
-- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`, each
+- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`,
+  `major-radius`, `minor-radius` (an ellipse's), each
   `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
   no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
   `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`; nodes after the sketch reach it as

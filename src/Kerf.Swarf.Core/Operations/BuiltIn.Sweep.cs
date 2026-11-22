@@ -49,8 +49,8 @@ public static partial class BuiltIn
     private static Operation Sweep() => new()
     {
         Id = "op.sweep", DisplayName = "Sweep", Category = "Features", Icon = "route", NameStem = "sweep",
-        Documentation = "A sketch swept along a path into a solid: a pipe, a handle, a spring. The path is a sketch's open curves (lines " +
-                        "and arcs that enclose nothing), a helix, or edges picked on a solid, which must join end to end. The sketch, drawn on XY about the " +
+        Documentation = "A sketch swept along a path into a solid: a pipe, a handle, a spring. The path is a sketch's open curves (lines, arcs " +
+                        "and splines that enclose nothing), a helix, or edges picked on a solid, which must join end to end. The sketch, drawn on XY about the " +
                         "origin, is moved to the path's start and turned to face along it, unless it's left where it is.",
         Parameters =
         [
@@ -58,7 +58,7 @@ public static partial class BuiltIn
             {
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
                 Documentation = "What the sketch follows.",
-                WhenMissing = "Draw the path the profile follows in a sketch of its own above the Sweep, as lines and arcs that don't close into a shape " +
+                WhenMissing = "Draw the path the profile follows in a sketch of its own above the Sweep, as lines, arcs and splines that don't close into a shape " +
                               "(or add a Helix), then choose it as the Sweep's Path in the inspector.",
             },
             SketchInput("sketch", "Sketch") with
@@ -90,7 +90,7 @@ public static partial class BuiltIn
         {
             if (i["path"] is SketchValue { Sketch: var drawn } && Paths.LooseOf(drawn).Count == 0)
             {
-                return new ErrorValue("swarf.sweep-path", "The path sketch has no open curves to follow: draw the path as lines and arcs that enclose nothing.");
+                return new ErrorValue("swarf.sweep-path", "The path sketch has no open curves to follow: draw the path as lines, arcs and splines that enclose nothing.");
             }
 
             var wires = Wire.Combine(PathOf(i["path"]));

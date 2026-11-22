@@ -30,7 +30,7 @@ public static partial class BuiltIn
     ];
 
     /// <summary>
-    /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles and arcs held by constraints and dimensions, each a
+    /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles, arcs, ellipses and splines held by constraints and dimensions, each a
     /// node in its blocks, solved together by Kerf.Sketching, on its plane (D11 of docs/format-4.md): a standard plane, a
     /// plane node, or one flat face, by the face's frame (D10). The evaluator runs it (its numbers, then the solve:
     /// Sketching.SketchNodes, then the result put on the plane), so its own Evaluate is never called. It is a source: no
@@ -40,7 +40,7 @@ public static partial class BuiltIn
     private static Operation DrawnSketch() => new()
     {
         Id = Flow.Sketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
-        Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf, drawn on a " +
+        Documentation = "A sketch of lines, circles, arcs, ellipses and splines, held in place by constraints and dimensions and solved by Kerf, drawn on a " +
                         "plane: XY, XZ or YZ, moved along its normal if need be, a plane node, or a flat face picked in the view. Its " +
                         "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
                         "constraints are nodes too, drawn in the view. Every sketch has an origin, the point (0, 0) on its plane, which " +
