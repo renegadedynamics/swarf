@@ -82,6 +82,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -2728,6 +2729,181 @@ the choices are there for those who want them.
   3,922 triangles; at 0.05 mm, 2,418. Every kept example's mesh passes its checks with no note.
 - **No new keys.** The palette holds the exports, the tolerance's two choices (**Export tolerance: fine, 0.01 mm** and
   **coarse, 0.05 mm, for a large model**), **How large an export would be**, **Open in slicer** and **Slicer: use …**.
+
+**C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
+*changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing:
+**Import…** in the palette, or a file dropped on the window, brings a STEP, STL, SVG or DXF file in at true size, as one
+node after the selected one, named after the file, one undo step. Every head imports through one place (`Importing` in
+`Kerf.Swarf.State`): the app, `swarf import` and the assistants' `import` tool.
+
+- **What a document may read: one rule, in one place** (`ImportFiles.ReadAt` and `ImportFiles.Load`). *Changed by the
+  review* (a file named `secret.stl` that was a link to a key was read, and "Keep it in the document" then carried it
+  off in the next document sent; a `//host/share` path would have made a Windows machine connect to that host on
+  opening):
+  - **Opening a document reads, without asking, only files inside its own folder and its subfolders**, judged on the real
+    path of the final target (every link along it followed, `..` collapsed, case compared as the system compares it), and
+    only where that target is an ordinary, non-empty file whose own name has the importing kind's extension, at most
+    256 MB. A link that leaves the folder, a target of another kind, a folder, a device: not read, said.
+  - **A file outside the folder isn't read on opening.** Its node says "This document links to …, outside its folder;
+    Swarf hasn't read it" (`swarf.import-file-outside`, an error so nothing after it runs on nothing) with one action,
+    **Read it**, which is the maker choosing that file. The choice is remembered on this machine for this document and
+    that file, by both real paths, in the preferences (`import.chosen`), never in the document: a document moved or sent
+    elsewhere asks again. A file the maker picks through Import… or Choose file… is chosen by that act, and remembered for
+    the document when it is saved. A document never saved has no folder: nothing kept by path in it is read on opening (a
+    recovered one asks).
+  - **Never a network path or a device:** `\\host\…`, `//host/…`, `\\?\UNC\…`, `\\.\…`, `\\?\…` are refused on every
+    system by their text, before any call to the file system. A drive letter, mapped or not, is the maker's own.
+  - **The command line and the assistants** read a file to import only where the caller names it, by the same rule for
+    the target (ordinary, its own kind, no network path). Opening a document there follows the document rule; `swarf …
+    --read-outside yes` reads its files outside its folder, and the assistants have no such switch (their file access
+    is the paths the caller gives). *Changed by the second review:* `swarf import` of a file outside the document's
+    folder keeps it in the document where the caller hasn't said and it fits (32 MB), saying so, so a later command
+    has it; kept by path (`--embed no`, or too large), the reply says later commands read it only with
+    `--read-outside yes`.
+  - **A folder too wide to be a document's own** (*the second review*): a document saved in the home folder, a volume's
+    root, the system's temporary folder, or the Desktop, Documents or Downloads folder itself (not a folder inside them)
+    would have every file of an imported kind below it read without asking; there, every file kept by path is treated
+    as outside, and asked (`ImportFiles.IsWide`).
+  - **A link's target is judged by its text before any call on it**, at every link along the path: one to another
+    computer or a device is never followed (on Windows, merely looking would connect).
+  - **What this rule doesn't cover**, said rather than hidden. A **hard link** inside the folder to a file elsewhere is,
+    to the file system, that file: Swarf can't tell it from any other and reads it. A file **changed between the check
+    and the read** (swapped for a link after its real path is judged, before it is opened) is read as it then is: .NET
+    gives no cheap way to open a file and then ask the opened file's real path on every system, so the check and the
+    open are two steps. **A remembered choice binds places, not content**: Read it approves that one file, by its real
+    path and the document's, whatever it holds later (a change to it is said, as any change is). And **an assistant
+    may import any file of an imported kind its caller names**: the assistants' file access is the caller's.
+  - **Nothing unparsed is kept:** a file is parsed as its kind before its node is added (`Importing.Unreadable`); one
+    that doesn't parse isn't added, its bytes aren't kept, and no message quotes its content (Kerf's parser's words aren't
+    passed on for an unreadable file). "Keep it in the document" works only on a file whose node has a result.
+  - **The exported C#** never names a file that wasn't read, says in a comment at each path that it is a file of the
+    machine it was exported on, and says in the export's notes which files it reads (`swarf.export-reads-files`).
+  - **Each distinct file is read once**, however many nodes name it, and the bytes shared; the nodes' imports, of one
+    content, are worked out once (the cache's key is the content's hash). A document's files together may hold at most
+    512 MB (two of the largest files Swarf imports); a file past that isn't read, said. A suppressed node's file isn't
+    read. Measured: thirty nodes naming one 19.4 MB STL hold 38 MB (the file and its mesh), worked out once, in 0.13 s.
+- **The file** (D19 of format-4.md, as built): in the document up to 2 MB, by its path relative to the document beyond
+  (the maker can keep one kept by path in the document from the inspector; the browser keeps every file in the
+  document, said); a document saying its file is larger than 32 MB is refused on reading, and one whose text is longer than 32 MB
+  could hold is refused as its lines are read, before any is decoded. A missing file is the node's
+  error (`swarf.import-file-missing`), a changed one warns (`swarf.import-file-changed`) until **Take the new file**.
+  Files kept by path are read when the document is opened or reloaded, not watched while it is open (a change is seen
+  on the next open or reload), and a file kept in the document can't be put back by path but by choosing it again
+  (Choose file…).
+- **Bounded, and stoppable.** Every read is the node's evaluation, off the UI thread, cancelled with its run, checking
+  the token in every loop of Swarf's. What Kerf does that can't be stopped once begun is bounded first, so each call is
+  short: reading a STEP or an STL (Kerf's own limits), a loop's wire and face (at most 6,000 straight lines, built as
+  Kerf's polygon in linear time, or 3,000 pieces with curves among them), finding regions, uniting overlapping filled
+  shapes, and Mesh to solid (20,000 triangles). *Changed by the second review* (a filled star of 1,999 lines, few
+  pieces but two million crossings, ran for minutes; 400 overlapping circles, 22 s and 2.4 GB): **what is bounded is
+  the crossings, not the pieces**, and **the whole drawing's total**, not each shape's. Before anything is handed to
+  Kerf, a drawing's outlines are put in a grid and their crossings counted as they are found, the counting itself
+  bounded (40 million comparisons) and stopped when asked: at most 3,000 crossings in one shape's regions, 6,000 in all
+  the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most
+  2,000 shapes united in one piece, 4,000 in the drawing (*changed by the third review*, which found the count of
+  shapes refusing ordinary files: the bound is on a piece's size and the work, and a piece is united in pairs, then
+  pairs of those, so each union stays small). Past any of them it is refused in words with the count
+  (`swarf.import-drawing-too-tangled`), before anything is built, in milliseconds; a mesh's crossing check is bounded the
+  same way (a fan of 20,000 triangles round one corner is checked in a fraction of a second, or said unchecked).
+  Measured (Release, this machine), each refused or made in under a second, and each stopped within 10 ms of being
+  asked: a filled star of 1,999 lines, refused in 0.16 s (18 MB); 400 overlapping circles in one path, 0.05 s (10 MB);
+  50 stars of 399 lines, 0.8 s; 2,000 overlapping circles each its own shape, 0.08 s (58 MB); a DXF of 6,000 concentric
+  circles, 0.7 s; an STL fan of 20,000 triangles, checked in 0.18 s. *The third review's ordinary files*, each made:
+  500 letters each with its counter, 1.0 s; a QR code of 986 touching squares (as rectangles or as one path), 0.9 to
+  1.4 s, 104 pieces; a chain of 300 circles each overlapping its neighbours, 1.3 s, one face. These figures are a
+  report (`ImportCostTests`, off by default); the tests that hold the bounds count the comparisons made and the calls
+  into Kerf (`ImportCounts`, never written into exported C#), never the clock. An SVG nested more than 64 deep is refused by a first pass that streams the XML and builds nothing (150,000
+  deep: refused in milliseconds); a STEP's unit is read from its structure in one pass (comments and strings passed over),
+  so a file repeating LENGTH_UNIT costs no more than its length; a drawing's loops are nested by a grid, so 4,000 squares
+  nest in a fraction of a second.
+- **Someone else's data, besides:** STEP is read from its bytes, so Kerf refuses one referring to other files
+  (`swarf.import-step-references`); SVG's XML is read with its DTD ignored (never processed: no entity expanded, none
+  fetched, a document using one refused) and no resolver, an image's or a `use`'s link left out and said; no network
+  request is made. Counts are bounded with a refusal (`swarf.import-too-large`): ten million triangles (a binary STL's
+  claimed count checked against its length first, and a file shorter than it claims refused as cut short), 500,000 SVG
+  elements, 500,000 DXF entities, 200,000 curves a drawing; a NaN, an infinity or a point a kilometre away is refused.
+- **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
+  Kerf converts its unit, and Swarf reads the unit the file's representation context assigns (what Kerf applies) to say
+  which it was (`… in inches, converted to mm`), warning where there is none (`swarf.import-step-no-unit`). What isn't a
+  solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
+  said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
+- **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
+  solid", every time), placed (Move, Rotate), measured whole (a picked face of it is refused, as Kerf's area of a face of
+  triangles isn't the mesh's), its health reported in its summary and as warnings: closed or with holes
+  (`swarf.mesh-open`), edges of more than two triangles, triangles wound against their neighbours, inside out, of no area,
+  crossing each other (two triangles cross where each has corners strictly on both sides of the other's plane and the
+  two meet along a segment of some length, so crossings at whole-number coordinates, through edges and corners, are found,
+  and touching faces, a corner on a face or faces in one plane are not crossings; checked up to 200,000 triangles, said
+  beyond), separate pieces (a shell inside a shell is two). STL says no unit: millimetres, said with the size
+  (`swarf.mesh-unit-assumed`), and the inspector's **Unit** (mm, cm, m, in) changes it. Text with a byte-order mark or a
+  space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
+  normal, is read before Kerf is given it, and one that isn't finite (`1e999`, NaN) is refused naming its line or
+  triangle (`swarf.import-stl-not-finite`). Kerf 0.9.0 can't cut or join with a mesh, so
+  nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
+  not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
+- **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
+  curve the kind it is, exactly. *Changed by the review* (an SVG `<polygon>` lost its last corner; overlapping filled
+  shapes failed; the fill rule wasn't read): two meanings, as the file has them.
+  - **Which: Faces from** (*the second review*; a filled engraving with a cut line drawn round it came in as the two
+    stacked, twice its area). **Stroke only paints a line.** Where a file fills anything, its faces are what it fills,
+    and a shape with a stroke and no fill is a **construction line**: in the sketch, seen and snapped to, never a face,
+    said once with the count ("3 outlines with no fill came in as construction lines",
+    `swarf.import-drawing-construction`). Where a file fills nothing (a DXF, a laser's SVG), its outlines nest as below.
+    The import's **Faces from** (`faces`, under More options) chooses otherwise: **Automatic** (`automatic`, the rule
+    just said), **What is filled** (`filled`: fills only, every outline a line) or **Every closed path** (`paths`: every
+    closed outline a loop, filled or
+    not, nesting even-odd, those that cross said). A 20 mm filled square with a 20 mm cut line on it is 400 mm²; a 10 mm
+    filled square inside a 20 mm cut line is 100 mm², or 300 under Every closed path; a filled disc with a cut circle in it
+    has no hole, but under Every closed path does. **What paints nothing:** `display:none`, `visibility:hidden` and
+    `opacity:0` hide a shape (left out, counted); `fill-opacity:0` is a shape unfilled (its stroke a line, or with none,
+    left out), said with the count (`swarf.import-svg-fill-transparent`); a shape with neither fill nor stroke paints
+    nothing, left out.
+  - **What an SVG paints:** a shape with a fill (SVG's default) is the area it paints, by its own fill rule (nonzero
+    unless `fill-rule: evenodd`, from its attribute, its style, a class's or an id's rule in a style sheet, or a group's),
+    a path crossing itself or its subpaths crossing each other resolved by that rule (Kerf's regions of its curves, each
+    kept where the rule paints a point inside it), an open subpath closed for filling (said), and every painted shape
+    united with those it overlaps or touches, and only with those (*the third review*: a letter's counter, its own
+    subpath, is its hole by the fill rule, never a shape overlapping it; separate letters are separate faces; squares
+    that touch, a QR code's, are the few pieces they paint). A path of no signed area that crosses itself still paints: a bow tie
+    (`M0 0 L10 10 L10 0 L0 10 Z`) is its two triangles, 50 mm², under either rule. Two overlapping rectangles are their union; two squares drawn the same way
+    round paint 400 mm² under nonzero and 300 under evenodd; a circle filled inside another is a disc.
+  - **What a cutter reads:** a DXF, and an SVG shape with no fill (drawn as lines alone, as a laser file and Swarf's own
+    export are), is outlines: closed loops nest even-odd, a loop inside another a hole, one inside that a face again;
+    loops that cross each other, or run along each other, are cut where they cross, by Kerf's regions, each piece a face
+    of its own, said (`swarf.import-drawing-loops-cross`), and as a level of the nesting together (a hole of two
+    crossing squares in a plate is their union); a loop that crosses itself is split where it crosses, each part a face,
+    said. A hole that touches its outline or another hole is made by Kerf's regions too, kept even-odd. Two squares
+    side by side are two faces that touch.
+  - **A path drawn twice is one** (*the third review*: a DXF holding one square twice came in as two faces stacked,
+    800 mm², double the volume extruded; duplicated entities are common in exported DXF and laser files). Closed paths
+    that coincide, whatever their direction, their start or how they are cut into pieces (within 10⁻⁶ mm, every point of
+    each on the other), are one, the others dropped and said with the count (`swarf.import-drawing-duplicates`); a line
+    drawn twice likewise. Of one filled shape, its copies' turns are kept, so the fill rule paints as the file does (the
+    same way round twice paints once; once each way, nothing). A copy 10⁻³ mm off is two paths that cross: cut where
+    they cross, said.
+  - **The invariant behind every drawing: no face overlaps another.** Pairs of faces whose paths say they might
+    (boxes first, then how their paths stand) are measured once made, Kerf's union of each cluster against the sum of
+    their areas, and an overlap is said with its area (`swarf.import-drawing-faces-overlap`), never given quietly as
+    faces stacked. How paths stand is worked out by points of each tested against the other with that tolerance, so a
+    side running along another's or a corner on it is touching, never inside or crossing.
+  - True size: SVG's width and height over its view box (preserveAspectRatio's meet, slice and none), 96 pixels an inch
+    where it gives no size, every transform and nested group, the drawing's own coordinates scaled but never moved to
+    where they fall on the page; a shape measured in em, ex or percent isn't read, said, and a root width or height in
+    them is read as no size (96 pixels an inch), said (`swarf.import-svg-size-relative`); a style sheet's rules for #id,
+    .class and an element's name are read for display, visibility, opacity, fill, fill rule, fill opacity, stroke and
+    stroke width, as CSS orders them (*the second review*): the style attribute above every rule, an id's rule above a
+    class's above an element name's, of equal weight the later, and every rule above a presentation attribute; a rule
+    of any other selector is said not read. DXF: `$INSUNITS`, every unit in the DXF reference (an unknown one said by number); LINE, ELLIPSE and
+    SPLINE in world coordinates (their extrusion changes no point: an ELLIPSE's only which way it turns), ARC, CIRCLE and
+    the polylines in object coordinates, an extrusion of −Z mirroring them in X by the reference's arbitrary axis, a
+    tilted one, or a point off z = 0, left out as not in the drawing's plane; paper space left out, said; an unreadable
+    number (a decimal comma, a missing code) or a polyline's vertex without its X or its Y a refusal naming its line; any line ending, a bare CR too; LINEs and ARCs
+    that meet end to end joined into one path. Left out, by kind and count (`swarf.import-drawing-left-out`): text,
+    images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes, layers switched off or frozen, circles and
+    ellipses of no size, splines whose knots go back; strokes' widths over a tenth of a millimetre said. A path of an
+    outline whose ends nearly meet (within 0.05 mm) is left open, said with the gap.
+- **No new keys.** The palette's **Import… (STEP, STL, SVG, DXF)**, dropping a file on the window, and the inspector's
+  **Read it**, **Take the new file**, **Keep it in the document** and **Choose file…**.
 
 ## The viewer
 

@@ -26,6 +26,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         PartValue p => p.Part,
         SketchValue k => k.Sketch,
         CurveValue o => Joined.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
+        // A mesh is drawn as its triangles, a shape that is neither a solid nor a sketch (D19), and said to be a mesh.
+        MeshValue m => m.Shown,
         _ => null,
     };
 
@@ -274,6 +276,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         {
             case PartValue or SketchValue or CurveValue:
                 return new Shown(target.Id, ShapeOf(value)!, [], [], null);
+            case MeshValue mesh:
+                // Never shown as a solid (D19): the note says what it is, every time it is shown.
+                return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh, not a solid: {mesh.Health.Said}.");
             case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:

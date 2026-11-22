@@ -332,6 +332,14 @@ internal static class GraphCheck
 
         public void Argument(Argument argument, Parameter? parameter, string where, bool builtIn, bool inSketch, IReadOnlySet<string>? inputs)
         {
+            // A file (D19) is written in where an import takes one, and only there: no node gives one.
+            if (builtIn && parameter is not null && (parameter.Kind == ValueKind.File) != argument is Literal { Value: FileValue })
+            {
+                throw new GraphFileException(parameter.Kind == ValueKind.File
+                    ? $"{where}: {parameter.DisplayName} is a file, written in: {{\"file\": {{\"name\": …, \"hash\": …, \"size\": …, and \"path\", \"text\" or \"base64\"}}}}."
+                    : $"{where}: a file is written in only where an import takes one; {parameter.DisplayName} isn't a file.");
+            }
+
             switch (argument)
             {
                 case Literal { Value: var value }:
@@ -783,6 +791,8 @@ internal static class GraphCheck
             case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue or ListValue:
             // A standard plane or axis, by its key (D10); a worked-out one is a result.
             case PlaneValue { Key: not null } or AxisValue { Key: not null }:
+            // A file brought in (D19): written in, by path or with its content.
+            case FileValue:
                 break;
             default:
                 // Shapes, selections and errors are results, recalculated, never saved (C13).

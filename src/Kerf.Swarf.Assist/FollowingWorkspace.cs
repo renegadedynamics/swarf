@@ -23,6 +23,8 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
 
     public IPreferences? Makers => inner.Makers;
 
+    public string? Folder => inner.Folder;
+
     public event Action<string>? Noticed
     {
         add => inner.Noticed += value;

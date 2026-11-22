@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 22;
+    public const int Draft = 23;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -52,7 +52,14 @@ public static partial class GraphFile
     public const int MaxDepth = 256;
 
     // The writer's own limit is JSON's default: the walk refuses anything past MaxDepth before the writer would.
-    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    // Indented, and with each character as itself but those JSON must escape (quotes, backslashes, control characters), so
+    // an SVG kept in a document reads as SVG (<svg …>, not \u003Csvg …>) and a name with an apostrophe as it is typed. A
+    // .swarf file is never put inside HTML, which is all the default escaping guards against.
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        Indented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private static readonly JsonDocumentOptions ReaderOptions = new() { MaxDepth = MaxDepth };
 
@@ -784,9 +791,52 @@ public static partial class GraphFile
 
                 w.WriteEndArray();
                 break;
+            case FileValue file:
+                WriteFile(w, file);
+                break;
             default:
                 // Shapes, selections and errors are results, which are recalculated, never saved (C13).
                 throw new InvalidOperationException($"A {literal.Value.Kind} can't be written as a literal; only results hold them.");
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A file brought in (D19 of docs/format-4.md, as built): its name, hash and size, and where it is, or its content:
+    /// <code>{"file": {"name": "motor.step", "path": "parts/motor.step", "hash": "sha256:…", "size": 48213}}</code>
+    /// <code>{"file": {"name": "logo.svg", "hash": "sha256:…", "size": 812, "text": ["&lt;svg …&gt;\n", "…"]}}</code>
+    /// Text (UTF-8 with no control characters but tabs and line ends) is kept a line a string, each with its own line ending,
+    /// so the document stays readable and a change to the file diffs line by line; anything else as base64, 76 characters
+    /// a string. What was read from a path is never written: the path is what the document holds.
+    /// </summary>
+    private static void WriteFile(Sink w, FileValue file)
+    {
+        w.WriteStartObject("file");
+        w.WriteString("name", file.Name);
+        if (file.Path is { } path)
+        {
+            w.WriteString("path", path);
+        }
+
+        w.WriteString("hash", file.Hash);
+        w.WriteNumber("size", file.Size);
+        if (file.Embedded is { } bytes && !w.Counting)
+        {
+            // Only counting depth (every edit's check): the content is one level of strings, counted as the array alone.
+            var text = Imports.ImportFiles.IsText(bytes.Span);
+            w.WriteStartArray(text ? "text" : "base64");
+            foreach (var line in text ? Imports.ImportFiles.Lines(bytes.Span) : Imports.ImportFiles.Base64Lines(bytes.Span))
+            {
+                w.WriteStringValue(line);
+            }
+
+            w.WriteEndArray();
+        }
+        else if (file.Embedded is not null)
+        {
+            w.WriteStartArray("text");
+            w.WriteEndArray();
         }
 
         w.WriteEndObject();
@@ -1314,6 +1364,12 @@ public static partial class GraphFile
             return Literal.Number(Number(number, where), unit);
         }
 
+        if (e.TryGetProperty("file", out var file))
+        {
+            Fields(e, where, "file");
+            return new Literal(ReadFile(file, $"{where}, its file"));
+        }
+
         if (e.TryGetProperty("boolean", out _))
         {
             Fields(e, where, "boolean");
@@ -1674,6 +1730,106 @@ public static partial class GraphFile
             n++;
             yield return e.ValueKind == JsonValueKind.Object ? e : throw new GraphFileException($"{where}: {what} {n} in \"{name}\" must be an object.");
         }
+    }
+
+    /// <summary>
+    /// A file brought in (D19; <see cref="WriteFile"/>): by path, or with its content as text lines or base64 lines,
+    /// exactly one. Its content is checked against its size and hash, so a document whose content was edited by hand (or
+    /// cut short) is refused, saying so, never imported as something other than it says.
+    /// </summary>
+    private static FileValue ReadFile(JsonElement e, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: \"file\" must be an object: its name, hash and size, and its path or its content.");
+        }
+
+        Fields(e, where, "name", "path", "hash", "size", "text", "base64");
+        var name = String(e, "name", where);
+        if (name.Length == 0 || name.Contains('/') || name.Contains('\\'))
+        {
+            throw new GraphFileException($"{where}: a file's \"name\" is its own name, with no folder (\"motor.step\"), not \"{name}\".");
+        }
+
+        var hash = String(e, "hash", where);
+        if (!Imports.ImportFiles.IsHash(hash))
+        {
+            throw new GraphFileException($"{where}: \"hash\" is \"sha256:\" and 64 lower-case hexadecimal digits, not \"{hash}\".");
+        }
+
+        var size = Property(e, "size", where, JsonValueKind.Number).TryGetInt64(out var s) && s >= 0
+            ? s : throw new GraphFileException($"{where}: \"size\" is the file's size in bytes, a whole number.");
+        var forms = new[] { "path", "text", "base64" }.Where(f => e.TryGetProperty(f, out _)).ToList();
+        if (forms.Count != 1)
+        {
+            throw new GraphFileException($"{where}: a file is kept by its \"path\", or holds its content as \"text\" or \"base64\": exactly one of the three, not {(forms.Count == 0 ? "none" : string.Join(" and ", forms))}.");
+        }
+
+        if (forms[0] == "path")
+        {
+            var path = String(e, "path", where);
+            return path.Length == 0 || path.Contains('\0')
+                ? throw new GraphFileException($"{where}: \"path\" is where the file is, relative to the document or from the root.")
+                : new FileValue(name, hash, size) { Path = path };
+        }
+
+        // No larger than a document keeps (D19): a file holding more is refused, however it came to.
+        if (size > Imports.ImportFiles.MaxEmbedded)
+        {
+            throw new GraphFileException($"{where}: {name} is {FileValue.Bytes(size)}, larger than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+        }
+
+        // Its text's length, counted as it is read, refused past what its largest content could take before anything more is
+        // decoded: a document whose content is longer than it may be is refused whatever its size says.
+        var most = forms[0] == "text" ? Imports.ImportFiles.MaxEmbedded : (Imports.ImportFiles.MaxEmbedded * 4 / 3) + 4;
+        var lines = new List<string>();
+        long length = 0;
+        foreach (var l in Property(e, forms[0], where, JsonValueKind.Array).EnumerateArray())
+        {
+            if (l.ValueKind != JsonValueKind.String)
+            {
+                throw new GraphFileException($"{where}: \"{forms[0]}\" is a list of strings.");
+            }
+
+            var line = l.GetString()!;
+            length += line.Length;
+            if (length > most)
+            {
+                throw new GraphFileException($"{where}: {name} holds more than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+            }
+
+            lines.Add(line);
+        }
+
+        byte[] bytes;
+        if (forms[0] == "text")
+        {
+            bytes = new UTF8Encoding(false).GetBytes(string.Concat(lines));
+        }
+        else
+        {
+            try
+            {
+                bytes = Convert.FromBase64String(string.Concat(lines));
+            }
+            catch (FormatException)
+            {
+                throw new GraphFileException($"{where}: \"base64\" isn't base64.");
+            }
+        }
+
+        if (bytes.LongLength != size)
+        {
+            throw new GraphFileException($"{where}: the content of {name} is {bytes.LongLength} bytes, where the document says {size}: it has been changed by hand, or cut short. " +
+                                         "Import the file again.");
+        }
+
+        if (Imports.ImportFiles.Hash(bytes) != hash)
+        {
+            throw new GraphFileException($"{where}: the content of {name} is the size it says, but its hash isn't the one it says: it has been changed by hand. Import the file again.");
+        }
+
+        return new FileValue(name, hash, size) { Embedded = bytes };
     }
 
     private static NumberUnit ParseUnit(string unit, string where) =>

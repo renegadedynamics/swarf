@@ -1,0 +1,25 @@
+{
+  "1": {
+    "kind": "mesh",
+    "warnings": [
+      "swarf.mesh-unit-assumed"
+    ]
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 6000,
+    "area": 2200,
+    "bounds": [
+      0,
+      0,
+      0,
+      30,
+      20,
+      10
+    ],
+    "warnings": []
+  }
+}
