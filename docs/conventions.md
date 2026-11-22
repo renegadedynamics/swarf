@@ -4544,7 +4544,17 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   nothing to integrate, and the taper Kerf built is accepted with `swarf.taper-unchecked`, saying the profile can't be
   offset so there is nothing to compare its volume with, where before it was accepted saying nothing (the letters X and
   x of Liberation Sans, lines only, tapered 1° over 1 mm: Kerf drafts them, and its planar offset of them fails); the
-  same where a lofted profile can be offset at the far end but not part of the way along. *Changed* (ellipses and
+  same where a lofted profile can be offset at the far end but not part of the way along. *Changed again*
+  (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **a profile of straight sides is offset by
+  Swarf itself** where Kerf can't offset it even a hair (`FeatureDepth.Straight`): each corner's mitred point moves
+  straight, so each side's length is linear in how far the sides have moved (none may reach nothing) and the area is
+  A + P·d + K·d², K the sum of the tangent of half the turn at each corner (less than nothing where it turns away);
+  no two sides that share no corner may meet, tried at each quarter of the way. So the first rule and the second guard
+  both apply, and the advice too: the letters X and x tapered 0.5°, 1° or 3° over 1 mm are checked and accepted with
+  nothing to warn of (X at 1°: 12.773235261700963 mm³ by the formula, Kerf's 12.773235261700968), and the X at 30°
+  over 1 mm is refused as part of the profile closing 0.58 mm along, advising 18.63°, where it was refused as Kerf
+  couldn't build it with nothing to advise. `swarf.taper-unchecked` stays only where neither Kerf's offset nor this
+  can be made. *Changed* (ellipses and
   splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
   past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
