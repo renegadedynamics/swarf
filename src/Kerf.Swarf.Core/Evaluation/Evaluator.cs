@@ -243,9 +243,20 @@ public sealed class Evaluator
             }
 
             await Task.WhenAll(scope.Tasks).ConfigureAwait(false);
-            if (scope.Nodes.Count > 0)
+            // Its last node's result. One that is off gives what it hands on, so a loop whose last step is suppressed gives
+            // what it worked on; one off with nothing to hand on is passed over, as a delete takes it away, and a block
+            // with every node so gives what an empty one does.
+            for (var i = scope.Nodes.Count - 1; i >= 0; i--)
             {
-                return await scope.Tasks[^1].ConfigureAwait(false);
+                switch (await scope.Tasks[i].ConfigureAwait(false))
+                {
+                    case OffValue { Passed: null }:
+                        continue;
+                    case OffValue { Passed: { } passed }:
+                        return passed;
+                    case var value:
+                        return value;
+                }
             }
 
             return scope.Seed is { } seed
@@ -261,7 +272,15 @@ public sealed class Evaluator
             var node = scope.Nodes[index];
             var clock = Stopwatch.StartNew();
             (Value Value, bool FromCache) result;
-            if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
+            if (!InSketch(scope) && Offs.TryGetValue(node.Id, out var off))
+            {
+                // Off (D2, "Suppress"): suppressed, or off with a node that is, by the one rule (HandingOn.Offs). Not run,
+                // and what it holds is off with it. It hands on its base, the very value its base gave, so nothing above
+                // is worked out again; or, with nothing to hand on, nothing.
+                Mark(node.Blocks, new OffValue(off.Root, null));
+                result = (off.Passes ? await PassOn(node, scope, index, off.Root).ConfigureAwait(false) : new OffValue(off.Root, null), false);
+            }
+            else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
                 result = (await FunctionCall(node, scope, index).ConfigureAwait(false), false);
             }
@@ -274,6 +293,13 @@ public sealed class Evaluator
             else
             {
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
+            }
+
+            // An input it uses was off in a way a delete wouldn't hand on: it is off with that input's root, and hands on
+            // its own base by the same rule, so what is off follows the chain down and no error is made of it.
+            if (result.Value is OffValue { Passed: null } lost && !node.Suppressed)
+            {
+                result = (await PassOn(node, scope, index, lost.Root).ConfigureAwait(false), false);
             }
 
             // A loop's, an if's, a switch's or a call's result is made by the nodes inside it: marked so where it is made, so
@@ -311,6 +337,53 @@ public sealed class Evaluator
                 ? $"a call of the function {graph.Function(node.Operation)?.Name ?? node.Operation}"
                 : evaluator._registry.Find(node.Operation) is { } op && Flow.TakesFrom(op.Id) ? Article(op.DisplayName) : null;
 
+        // What is off in this graph (HandingOn.Offs), worked out once for the run.
+        private IReadOnlyDictionary<NodeId, Off> Offs => _offs ??= HandingOn.Offs(graph, evaluator._registry);
+
+        private IReadOnlyDictionary<NodeId, Off>? _offs;
+
+        // Whether a block is a sketch's drawing, whose nodes are never suppressed (HandingOn.CanSuppress): the solve takes
+        // them whole.
+        private static bool InSketch(Scope scope) => scope.Parent is { } parent && parent.Nodes[scope.ParentIndex].Operation == Flow.Sketch;
+
+        /// <summary>
+        /// What a node that is off hands on (HandingOn, the one rule a delete shares): its base's value, as that base
+        /// gave it, as off with <paramref name="root"/>; where the base is itself off with nothing to hand on, nothing,
+        /// off with the base's root (the first suppressed node up the chain); and where it has no base, nothing.
+        /// </summary>
+        private async Task<Value> PassOn(Node node, Scope scope, int index, NodeId root)
+        {
+            if (HandingOn.BaseOf(graph, evaluator._registry, node) is not { } @base)
+            {
+                return new OffValue(root, null);
+            }
+
+            var (pending, _) = Resolve(@base.Reference, @base.Parameter, scope, index, @base.Parameter.Name);
+            var given = await pending.ConfigureAwait(false);
+            return given is OffValue off
+                ? off.Passed is { } passed ? new OffValue(root, passed) : new OffValue(off.Root, null)
+                : new OffValue(root, given);
+        }
+
+        /// <summary>
+        /// A value as an input takes it (HandingOn): what a node that is off hands on, which the input then checks as it
+        /// checks anything it is given; off with nothing, it stays off, and so is what takes it (the rule has made that
+        /// node off already, so this is only ever met where it is so). A list is given its items as a delete would leave
+        /// it, each off item handing on what it hands on, or left out where it has nothing. Anything else as it is.
+        /// </summary>
+        private static Value Handed(Value value, Parameter? parameter) => value switch
+        {
+            OffValue { Passed: { } passed } => Handed(passed, parameter),
+            ListValue list when list.Items.Any(i => i is OffValue or ListValue) => Listed(list),
+            _ => value,
+        };
+
+        private static ListValue Listed(ListValue list)
+        {
+            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue).ToSchematiqList();
+            return items.SequenceEqual(list.Items) ? list : list with { Items = items };
+        }
+
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
         /// didn't run.</summary>
         private void Mark(IEnumerable<Block> blocks, Value value)
@@ -324,6 +397,9 @@ public sealed class Evaluator
         }
 
         // ----- Control flow (C8)
+
+        // What a block works on, as its nodes are given it: what an off From hands on, or off.
+        private static async Task<Value> HandedFrom(Task<Value> from, Parameter parameter) => Handed(await from.ConfigureAwait(false), parameter);
 
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
@@ -339,10 +415,16 @@ public sealed class Evaluator
                 failure = MissingInput(operation.Parameter(Flow.From)!, gone);
             }
 
-            if (failure is not null)
+            if (failure is OffValue)
             {
-                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", failure, node.Id));
+                Mark(node.Blocks, failure);
                 return failure;
+            }
+
+            if (failure is ErrorValue ownFailure)
+            {
+                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", ownFailure, node.Id));
+                return ownFailure;
             }
 
             if (scope.Depth >= MaxDepth)
@@ -358,7 +440,7 @@ public sealed class Evaluator
             // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
             // nodes outside directly.
             var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
-                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value
+                ? HandedFrom(Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value, operation.Parameter(Flow.From)!)
                 : null;
 
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
@@ -395,9 +477,10 @@ public sealed class Evaluator
                     // Its shape, its last node that makes one (Flow.ShapeOf): a failed one fails the group, as a failed
                     // named node does, so nothing using it quietly gets an earlier shape.
                     Value? shape = null;
-                    if (Flow.ShapeOf(node, evaluator._registry.Find) is { } made)
+                    // One off with nothing to hand on is passed over; one that hands something on gives that (D2, "Suppress").
+                    if (Flow.ShapeOf(node, evaluator._registry.Find, id => block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == id)].Result is OffValue { Passed: null }) is { } made)
                     {
-                        shape = await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false);
+                        shape = OffValue.Shown(await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false));
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
@@ -436,7 +519,7 @@ public sealed class Evaluator
                         var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter("value") ?? new Parameter("value", "Value", ValueKind.Number);
                         given[id] = problem is not null
                             ? new ErrorValue("swarf.sketch-value", $"It can't take its value: {problem}")
-                            : await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false);
+                            : Handed(await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false), parameter);
                     }
 
                     // Each model edge's edge (F11b): its selector worked out where it is written, as any selector is (so it is
@@ -454,7 +537,7 @@ public sealed class Evaluator
                         if (block.Nodes[at].Arguments.TryGetValue(parameter.Name, out var edge))
                         {
                             var (pending, source) = Resolve(edge, parameter, block, at, parameter.Name);
-                            selected = await pending.ConfigureAwait(false);
+                            selected = Handed(await pending.ConfigureAwait(false), parameter);
                             selected = selected is ErrorValue notSelected && source != "" ? ErrorValue.NotRun(source, notSelected) : selected;
                         }
                         else
@@ -467,8 +550,28 @@ public sealed class Evaluator
 
                         // A line's ends named by where they were when the sketch was last drawn, as its node stores it (D11).
                         var modelEdge = block.Nodes[at];
-                        edges[modelEdge.Id] = Sketching.ModelEdges.Project(selected, (PlaneValue)values[0], Sketching.ModelEdges.Projection.Stored(modelEdge),
+                        edges[modelEdge.Id] = selected is OffValue ? selected : Sketching.ModelEdges.Project(selected, (PlaneValue)values[0], Sketching.ModelEdges.Projection.Stored(modelEdge),
                             modelEdge.Name ?? Sketching.SketchNodes.Names(node).GetValueOrDefault(modelEdge.Id));
+                    }
+
+                    // A dimension's value or a model edge off with nothing to hand on: the sketch is off with it, as the
+                    // line a model edge's delete would leave it missing (D2), and its drawing with it.
+                    if (given.Values.Concat(edges.Values).OfType<OffValue>().FirstOrDefault() is { } offInside)
+                    {
+                        var off = new OffValue(offInside.Root, null);
+                        foreach (var (id, done) in waiting)
+                        {
+                            if (scope.Reported)
+                            {
+                                Results[id] = off;
+                                onResult?.Invoke(new NodeResult(id, off, false, TimeSpan.Zero));
+                            }
+
+                            done.SetResult(off);
+                        }
+
+                        await Task.WhenAll(block.Tasks).ConfigureAwait(false);
+                        return off;
                     }
 
                     var (solved, solvedFromCache) = await Solve(node, given, edges, values[0]).ConfigureAwait(false);
@@ -476,7 +579,9 @@ public sealed class Evaluator
                     // Told once: a snapshot served again from the cache, the last told for this sketch in this run (a loop's
                     // passes that all solve it alike), isn't told again. One another pass gave in between is, so the last
                     // told is still the last pass's.
-                    if (solved.Snapshot is { } snapshot && scope.Reported &&
+                    // Never one worked out through a step that is off: it would remember the model without that step, and
+                    // switching the step back on would find the sketch moved (D2, "Suppress").
+                    if (solved.Snapshot is { } snapshot && scope.Reported && !HandingOn.Downstream(graph).Contains(node.Id) &&
                         !(solvedFromCache && _told.TryGetValue(node.Id, out var last) && ReferenceEquals(last, snapshot)))
                     {
                         _told[node.Id] = snapshot;
@@ -772,7 +877,7 @@ public sealed class Evaluator
         // Evaluates an operation with its arguments, for a node or an inline call within the node at `index`. `within` is
         // the way to the call through the node's arguments (SelectorPlace), empty for the node itself.
         private async Task<(Value Value, bool FromCache)> Operation(string id, int version, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
-                                                                    string within = "")
+                                                                    string within = "", bool handing = true)
         {
             token.ThrowIfCancellationRequested();
             var operation = evaluator._registry.Find(id);
@@ -787,7 +892,7 @@ public sealed class Evaluator
                     $"{operation.DisplayName} is at version {version} here, but this Swarf has only version {operation.Version}, and nothing converts between them."), false);
             }
 
-            var (values, failure) = await Arguments(operation, arguments, scope, index, within).ConfigureAwait(false);
+            var (values, failure) = await Arguments(operation, arguments, scope, index, within, handing).ConfigureAwait(false);
             if (failure is not null)
             {
                 return (failure, false);
@@ -929,8 +1034,8 @@ public sealed class Evaluator
 
         /// <summary>Every argument's value, in the parameters' order, awaited together and checked; or the error that
         /// stops the operation running.</summary>
-        private async Task<(Value[] Values, ErrorValue? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
-                                                                            string within = "")
+        private async Task<(Value[] Values, Value? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
+                                                                       string within = "", bool handing = true)
         {
             foreach (var name in arguments.Keys)
             {
@@ -1011,6 +1116,23 @@ public sealed class Evaluator
             for (var p = 0; p < pending.Length; p++)
             {
                 values[p] = await pending[p].ConfigureAwait(false);
+            }
+
+            // An input that is off (D2, "Suppress"): handed what a delete would hand it; or, where a delete would leave it
+            // with nothing (and always in an expression, which is used whole), the node is off with it. Before anything
+            // else is said of its inputs: it doesn't run, so nothing it would have failed on is an error.
+            for (var p = 0; p < values.Length; p++)
+            {
+                if (values[p] is null)
+                {
+                    continue;
+                }
+
+                values[p] = handing ? Handed(values[p], operation.Parameters[p]) : values[p];
+                if (values[p] is OffValue off)
+                {
+                    return ([], new OffValue(off.Root, null));
+                }
             }
 
             for (var p = 0; p < own.Length; p++)
@@ -1259,6 +1381,14 @@ public sealed class Evaluator
                     return value;
                 }
 
+                // A path into a node that is off is lost, as a delete loses it (HandingOn): what it hands on is its base's
+                // shape, which hasn't the off node's own parts. Through a group to a node whole, the steps reach that
+                // node's own value, which is handed on where it is taken.
+                if (value is OffValue off)
+                {
+                    return new OffValue(off.Root, null);
+                }
+
                 switch (step, value)
                 {
                     case (NameStep p, GroupValue o):
@@ -1298,7 +1428,7 @@ public sealed class Evaluator
         }
 
         private async Task<Value> Inline(Call call, Scope scope, int index, string path) =>
-            (await Operation(call.Operation, call.Version, call.Arguments, scope, index, path).ConfigureAwait(false)).Value;
+            (await Operation(call.Operation, call.Version, call.Arguments, scope, index, path, HandingOn.HandsInto(call)).ConfigureAwait(false)).Value;
 
         /// <summary>
         /// What a selector gives (C14; D4 of docs/format-4.md): the edges or faces its rule selects of its shape, as a
@@ -1323,7 +1453,13 @@ public sealed class Evaluator
         private async Task<Value> WorkedOut(Selector selector, Scope scope, int index, string path)
         {
             var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index, path);
-            var shape = await pending.ConfigureAwait(false);
+            // Its shape off: handed what a delete would hand it, or off itself, and so is its node.
+            var shape = Handed(await pending.ConfigureAwait(false), SelectorShape);
+            if (shape is OffValue lost)
+            {
+                return new OffValue(lost.Root, null);
+            }
+
             if (shape is ErrorValue failed)
             {
                 return source == "" ? failed : ErrorValue.NotRun(source, failed);
@@ -1420,7 +1556,13 @@ public sealed class Evaluator
                 var values = new Dictionary<Argument, Value>(ReferenceEqualityComparer.Instance);
                 foreach (var (argument, (value, from, parameter)) in taken)
                 {
-                    var given = await value.ConfigureAwait(false);
+                    // A made-by step's maker off is lost, never handed on: its base didn't make what it made (D2's delete).
+                    var given = makers.ContainsKey(argument) ? await value.ConfigureAwait(false) : Handed(await value.ConfigureAwait(false), parameter);
+                    if (given is OffValue lostStep)
+                    {
+                        return new OffValue(lostStep.Root, null);
+                    }
+
                     if (given is ErrorValue notGiven)
                     {
                         return from == "" ? notGiven : ErrorValue.NotRun(from, notGiven);

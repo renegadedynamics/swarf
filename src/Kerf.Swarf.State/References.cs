@@ -14,44 +14,7 @@ public static class References
 {
     /// <summary>What a reference reaches: a node (through groups' named nodes and lists' items) and any steps left over
     /// (into a value no node stands behind). Null for an argument that isn't a reference.</summary>
-    public static (NodeId Target, IReadOnlyList<PathStep> Left)? Resolve(Graph graph, Argument argument)
-    {
-        (NodeId Root, IReadOnlyList<PathStep> Steps)? start = argument switch
-        {
-            NodeReference r => (r.Node, []),
-            PathReference { Root: NodeReference r } p => (r.Node, [.. p.Steps]),
-            _ => null,
-        };
-        if (start is not { } s)
-        {
-            return null;
-        }
-
-        var current = s.Root;
-        var k = 0;
-        for (; k < s.Steps.Count; k++)
-        {
-            if (graph.Find(current)?.Node is not { } node)
-            {
-                break;
-            }
-
-            Node? next = (node.Operation, s.Steps[k]) switch
-            {
-                (Flow.Group, NameStep p) => node.Block("nodes")?.Nodes.FirstOrDefault(n => n.Name == p.Name),
-                (Flow.List, IndexStep i) when node.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
-                _ => null,
-            };
-            if (next is null)
-            {
-                break;
-            }
-
-            current = next.Id;
-        }
-
-        return (current, [.. s.Steps.Skip(k)]);
-    }
+    public static (NodeId Target, IReadOnlyList<PathStep> Left)? Resolve(Graph graph, Argument argument) => HandingOn.Resolve(graph, argument);
 
     /// <summary>
     /// How a node writes a reference to a target from where it is: plainly if it can see the target, else as a path

@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 15;
+    public const int Draft = 18;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -386,6 +386,12 @@ public static partial class GraphFile
             if (node.ByAssistant)
             {
                 w.WriteBoolean("assistant", true);
+            }
+
+            // Left out when false, as "assistant" is: a file with nothing suppressed reads as it always did.
+            if (node.Suppressed)
+            {
+                w.WriteBoolean("suppressed", true);
             }
 
             w.WriteString("operation", node.Operation);
@@ -1085,7 +1091,7 @@ public static partial class GraphFile
         {
             n++;
             var here = prefix + Places.Node(OptionalString(r, "name", prefix + Places.Node(null, n)), n);
-            Fields(r, here, "id", "name", "parameter", "assistant", "operation", "version", "arguments", "blocks");
+            Fields(r, here, "id", "name", "parameter", "assistant", "suppressed", "operation", "version", "arguments", "blocks");
             var id = String(r, "id", here);
             var name = OptionalString(r, "name", here);
             var parameter = false;
@@ -1102,6 +1108,7 @@ public static partial class GraphFile
             }
 
             var byAssistant = r.TryGetProperty("assistant", out _) && Boolean(r, "assistant", here);
+            var suppressed = r.TryGetProperty("suppressed", out _) && Boolean(r, "suppressed", here);
             var operation = String(r, "operation", here);
             var version = r.TryGetProperty("version", out _) ? Int(r, "version", here) : 1;
             var arguments = Arguments(r, here);
@@ -1121,7 +1128,7 @@ public static partial class GraphFile
 
             nodes.Add(new Node(new NodeId(id), name, operation, version, arguments)
             {
-                Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant,
+                Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant, Suppressed = suppressed,
             });
         }
 

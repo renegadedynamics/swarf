@@ -98,15 +98,23 @@ public static class Chains
     /// What is above a place, nearest first, as D2's rule 1 walks it: the node there and the nodes above it in its
     /// block; then, from a group, a list or a sketch, whose nodes refer to the nodes outside directly, on outwards above
     /// the owner; from a branch or a loop's body, the owner, meaning what the block works on (D3), and no further; and
-    /// from a function's body, the function's first input.
+    /// from a function's body, the function's first input. A node off with nothing to hand on is stepped over.
     /// </summary>
     public static IEnumerable<Candidate> Above(Graph graph, Registry registry, Spot spot)
     {
         var (nodes, from, owners) = (spot.Nodes, spot.After, spot.Owners);
+        // A node off with nothing to hand on (D2, "Suppress") gives nothing, as a deleted one would: stepped over. One that
+        // hands its base on is a candidate as any is, so a new step continues the timeline through it.
+        var offs = HandingOn.Offs(graph, registry);
         while (true)
         {
             for (var i = Math.Min(from, nodes.Count - 1); i >= 0; i--)
             {
+                if (offs.TryGetValue(nodes[i].Id, out var off) && !off.Passes)
+                {
+                    continue;
+                }
+
                 yield return new Candidate(new NodeReference(nodes[i].Id), Gives(graph, registry, nodes[i]), nodes[i].Id);
             }
 
@@ -175,44 +183,14 @@ public static class Chains
     // ----- The base, and the chain of bases
 
     /// <summary>
-    /// The plain reference to a node's base (D1): the node, the block's owner or the function's input whose shape its
-    /// result carries on, with the base's parameter. For an operation whose base is a selection (a fillet's edges, a
-    /// shell's openings: D4), that is the shape the selection is of: its selector's <c>of</c>, the one reference there
-    /// is to it (<see cref="ShapeOf"/>). Null if the node has no base as it is set, or its base isn't a reference to a
-    /// whole result.
+    /// The plain reference to a node's base (D1), as a delete and a suppress hand it on: <see cref="HandingOn.BaseOf"/>,
+    /// the one rule both ask. Null if the node has no base as it is set, or its base isn't a reference to a whole result.
     /// </summary>
-    public static (Parameter Parameter, Argument Reference)? BaseOf(Graph graph, Registry registry, Node node)
-    {
-        if (Commands.OperationOf(graph, registry, node.Operation) is not { } operation || operation.Base(node.Arguments) is not { } parameter ||
-            !node.Arguments.TryGetValue(parameter.Name, out var argument))
-        {
-            return null;
-        }
+    public static (Parameter Parameter, Argument Reference)? BaseOf(Graph graph, Registry registry, Node node) => HandingOn.BaseOf(graph, registry, node);
 
-        var reference = Chain.IsSelection(parameter.Kind) ? ShapeOf(graph, argument) : Plain(graph, argument);
-        return reference is null ? null : (parameter, reference);
-    }
-
-    // A reference to a whole result: a node, a function's input, or a path that reaches a node through groups and lists.
-    private static Argument? Plain(Graph graph, Argument argument) => argument switch
-    {
-        NodeReference or Input => argument,
-        PathReference path when References.Resolve(graph, path) is { Left.Count: 0 } => argument,
-        _ => null,
-    };
-
-    /// <summary>
-    /// The shape a selection given for an input is of (D4), as the plain reference to it: a selector's own <c>of</c>;
-    /// or, where the input refers to an Edges or a Faces node, that node's selector's. Null where it can't be told from
-    /// the graph (a selection a function gives, or one whose shape was deleted).
-    /// </summary>
-    public static Argument? ShapeOf(Graph graph, Argument selection) => selection switch
-    {
-        Selector selector => Plain(graph, selector.Of),
-        NodeReference or PathReference when References.Resolve(graph, selection) is { Left.Count: 0 } reached &&
-                                            graph.Find(reached.Target)?.Node is { } node && Selectors.In(node, null) is { } named => Plain(graph, named.Of),
-        _ => null,
-    };
+    /// <summary>The shape a selection given for an input is of (D4), as the plain reference to it
+    /// (<see cref="HandingOn.ShapeOf"/>). Null where it can't be told from the graph.</summary>
+    public static Argument? ShapeOf(Graph graph, Argument selection) => HandingOn.ShapeOf(graph, selection);
 
     /// <summary>
     /// A node with its base set to a reference (D1): the base input itself, or, where the base is a selection, its

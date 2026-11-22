@@ -62,7 +62,9 @@ public static class ShapeExport
             throw new ShapeExportException("The graph has no nodes, so there's nothing to export.");
         }
 
-        return Write(graph, results, format, graph.Nodes[^1].Id, cancellationToken);
+        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
+        var last = graph.Nodes.LastOrDefault(n => results.GetValueOrDefault(n.Id) is not OffValue { Passed: null }) ?? graph.Nodes[^1];
+        return Write(graph, results, format, last.Id, cancellationToken);
     }
 
     /// <summary>
@@ -80,10 +82,17 @@ public static class ShapeExport
         var node = place.Node;
         var index = graph.IndexOf(nodeId);
         var name = node.Name is { } n ? $" ({n})" : "";
-        var what = index == graph.Nodes.Count - 1 ? $"The graph's result, node {index + 1}{name},"
+        var what = index >= 0 && graph.Nodes.Skip(index + 1).All(n => results.GetValueOrDefault(n.Id) is OffValue { Passed: null }) ? $"The graph's result, node {index + 1}{name},"
             : index >= 0 ? $"Node {index + 1}{name}"
             : node.Name is { } inBlock ? $"The node {inBlock}" : "The selected node";
-        ModelShape shape = results.GetValueOrDefault(node.Id) switch
+        // A node that is off is exported as the model shows it: what it hands on, which is its base's.
+        var value = results.GetValueOrDefault(node.Id) switch
+        {
+            OffValue { Passed: { } passed } => passed,
+            OffValue => throw new ShapeExportException($"{what} is suppressed, or off with a node that is, and hands nothing on: there's nothing to export. Switch it back on, or export another node."),
+            var given => given,
+        };
+        ModelShape shape = value switch
         {
             null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done."),
             ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}"),
@@ -93,7 +102,8 @@ public static class ShapeExport
                 $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}."),
         };
 
-        return Write(shape, node.Id, what, format, graph.Settings.Export, cancellationToken);
+        var file = Write(shape, node.Id, what, format, graph.Settings.Export, cancellationToken);
+        return HandingOn.Said(graph) is { } off ? file with { Warnings = [off, .. file.Warnings] } : file;
     }
 
     /// <summary>
