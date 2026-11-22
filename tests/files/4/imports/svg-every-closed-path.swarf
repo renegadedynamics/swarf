@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "6ys9c46hf7",
+      "id": "ktmw6d4pt4",
       "operation": "import.drawing",
       "arguments": {
         "file": {
@@ -33,7 +33,7 @@
           }
         },
         "faces": {
-          "choice": "outlines"
+          "choice": "paths"
         }
       }
     }

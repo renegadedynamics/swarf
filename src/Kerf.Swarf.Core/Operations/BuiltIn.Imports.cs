@@ -65,8 +65,8 @@ public static partial class BuiltIn
     private static Operation ImportDrawing() => new()
     {
         Id = ImportDrawingId, DisplayName = "Import drawing", Category = ImportCategory, Icon = "file-text", NameStem = "drawing",
-        Documentation = "An SVG or DXF file's curves as a sketch, at true size, on a plane: what an SVG fills is its faces, and an outline with no " +
-                        "fill a construction line beside them; a file that fills nothing (a DXF, a laser's SVG) has its closed outlines as faces, a " +
+        Documentation = "An SVG or DXF file's curves as a sketch, at true size, on a plane: what an SVG fills is its faces, and a shape with no " +
+                        "fill a construction line beside them; a file that fills nothing (a DXF, a laser's SVG) has its closed paths as faces, a " +
                         "path inside another a hole, as a laser cuts it. Open paths are open curves, each curve the kind it is (lines, arcs, " +
                         "ellipses, Béziers, splines). Extrude it like any sketch. It follows its file; text, images, hatches and the like are left " +
                         "out and said.",
@@ -84,12 +84,12 @@ public static partial class BuiltIn
                 Documentation = "The plane it is drawn on, as a Sketch's: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face.",
                 PassesWarnings = true,
             },
-            ChoiceOf("faces", "Faces from", [new(FacesAutomatic, "Automatic"), new(FacesFilled, "What is filled"), new(FacesOutlines, "Every outline")], FacesAutomatic) with
+            ChoiceOf("faces", "Faces from", [new(FacesAutomatic, "Automatic"), new(FacesFilled, "What is filled"), new(FacesOutlines, "Every closed path")], FacesAutomatic) with
             {
                 Tucked = true,
-                Documentation = "What its faces are made from. Automatic: what the file fills, where it fills anything (an outline with no fill is then a " +
-                                "construction line, as a cut line round an engraving is), else its outlines, nesting as a cutter reads them. What is " +
-                                "filled: only that. Every outline: every closed outline, filled or not, nesting even-odd.",
+                Documentation = "What its faces are made from. Automatic: what the file fills, where it fills anything (a shape with no fill is then a " +
+                                "construction line, as a cut line round an engraving is), else its closed paths, nesting as a cutter reads them. What " +
+                                "is filled: only that. Every closed path: each one, filled or not, nesting even-odd.",
             },
         ],
         Output = ValueKind.Sketch,
@@ -246,7 +246,7 @@ public static partial class BuiltIn
     /// reader of its own and builds the sketch the node gives.</summary>
     private const string FacesAutomatic = "automatic";
     private const string FacesFilled = "filled";
-    private const string FacesOutlines = "outlines";
+    private const string FacesOutlines = "paths";
 
     private static DrawingSketch.FacesFrom FacesFromKey(string key) => key switch
     {

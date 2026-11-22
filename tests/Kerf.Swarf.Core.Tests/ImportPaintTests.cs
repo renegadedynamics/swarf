@@ -41,8 +41,8 @@ public sealed class ImportPaintTests
         Assert.Contains("1 outline", Assert.Single(both.Warnings, w => w.Code == "swarf.import-drawing-construction").Message.Replace("An outline", "1 outline", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Equal(4 + 4, both.Sketch.Edges().Count); // the face's four, and the line's four, never a face
         Assert.Equal(400, (await Sketch(Filled20 + Stroked20, "filled")).Sketch.Area, 6);
-        // Every outline: both are loops, the same square twice, crossing as loops that overlap do, said.
-        var every = await Sketch(Filled20 + Stroked20, "outlines");
+        // Every closed path: both are loops, the same square twice, crossing as loops that overlap do, said.
+        var every = await Sketch(Filled20 + Stroked20, "paths");
         Assert.NotEmpty(every.Sketch.Faces());
     }
 
@@ -51,8 +51,8 @@ public sealed class ImportPaintTests
     {
         Assert.Equal(100, (await Sketch(Filled10 + Stroked20)).Sketch.Area, 6);
         Assert.Equal(100, (await Sketch(Filled10 + Stroked20, "filled")).Sketch.Area, 6);
-        // Every outline: the square inside the other nests as a hole, even-odd: 400 − 100.
-        Assert.Equal(300, (await Sketch(Filled10 + Stroked20, "outlines")).Sketch.Area, 6);
+        // Every closed path: the square inside the other nests as a hole, even-odd: 400 − 100.
+        Assert.Equal(300, (await Sketch(Filled10 + Stroked20, "paths")).Sketch.Area, 6);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class ImportPaintTests
     {
         const string disc = "<circle cx=\"50\" cy=\"50\" r=\"10\" fill=\"black\"/><circle cx=\"50\" cy=\"50\" r=\"5\" fill=\"none\" stroke=\"red\"/>";
         Assert.Equal(100 * Math.PI, (await Sketch(disc)).Sketch.Area, 6);
-        Assert.Equal(75 * Math.PI, (await Sketch(disc, "outlines")).Sketch.Area, 6);
+        Assert.Equal(75 * Math.PI, (await Sketch(disc, "paths")).Sketch.Area, 6);
     }
 
     [Fact]
@@ -160,7 +160,8 @@ public sealed class ImportPaintTests
         var dxf = "0\r\nSECTION\r\n2\r\nENTITIES\r\n" + s + "0\r\nENDSEC\r\n0\r\nEOF\r\n";
         var clock = Stopwatch.StartNew();
         var result = await ImportTests.Imported(BuiltIn.ImportDrawingId, "rings.dxf", Encoding.ASCII.GetBytes(dxf));
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 10_000);
+        // 0.7 s alone; the bound is wide for a machine running every test at once.
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 30_000);
         if (result is ErrorValue error)
         {
             Assert.Equal("swarf.import-drawing-too-tangled", error.Code);

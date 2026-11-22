@@ -2782,11 +2782,12 @@ node after the selected one, named after the file, one undo step. Every head imp
     and a shape with a stroke and no fill is a **construction line**: in the sketch, seen and snapped to, never a face,
     said once with the count ("3 outlines with no fill came in as construction lines",
     `swarf.import-drawing-construction`). Where a file fills nothing (a DXF, a laser's SVG), its outlines nest as below.
-    The import's **Faces from** (`faces`, under More options) chooses otherwise: **Automatic** (the rule just said),
-    **What is filled** (fills only, every outline a line) or **Every outline** (every closed outline a loop, filled or
+    The import's **Faces from** (`faces`, under More options) chooses otherwise: **Automatic** (`automatic`, the rule
+    just said), **What is filled** (`filled`: fills only, every outline a line) or **Every closed path** (`paths`: every
+    closed outline a loop, filled or
     not, nesting even-odd, those that cross said). A 20 mm filled square with a 20 mm cut line on it is 400 mm²; a 10 mm
-    filled square inside a 20 mm cut line is 100 mm², or 300 under Every outline; a filled disc with a cut circle in it
-    has no hole, but under Every outline does. **What paints nothing:** `display:none`, `visibility:hidden` and
+    filled square inside a 20 mm cut line is 100 mm², or 300 under Every closed path; a filled disc with a cut circle in it
+    has no hole, but under Every closed path does. **What paints nothing:** `display:none`, `visibility:hidden` and
     `opacity:0` hide a shape (left out, counted); `fill-opacity:0` is a shape unfilled (its stroke a line, or with none,
     left out), said with the count (`swarf.import-svg-fill-transparent`); a shape with neither fill nor stroke paints
     nothing, left out.

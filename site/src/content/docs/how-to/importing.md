@@ -56,7 +56,7 @@ is drawn:
   one inside that a face again, as a cutter reads them. Outlines that cross each other are each a face of their own,
   and Swarf says so.
 - **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
-  outline** takes every closed outline, filled or not, an outline inside another a hole.
+  closed path** takes every closed path, filled or not, one inside another a hole.
 
 A drawing too tangled for Swarf to work out its faces in good time (thousands of crossing lines or overlapping
 shapes) is refused at once, saying how tangled it is; simplify it in the program that made it.

@@ -253,7 +253,11 @@ public static class DrawingSketch
     }
 
     // Too much work to do in good time, said with what was too much: the drawing's refusal.
-    private sealed class TooMuch(string message) : Exception(message);
+    private sealed class TooMuch(string said) : Exception(said)
+    {
+        /// <summary>Swarf's own words for what was too much (never Kerf's).</summary>
+        public string Said { get; } = said;
+    }
 
     // A counter of comparisons, which refuses past MaxWork and checks the token as it goes.
     private sealed class Work(CancellationToken cancellationToken)
@@ -338,9 +342,9 @@ public static class DrawingSketch
         }
         catch (TooMuch e)
         {
-            return new Planned([], [], [], [], [], new ErrorValue("swarf.import-drawing-too-tangled", $"{name}: {e.Message}.")
+            return new Planned([], [], [], [], [], new ErrorValue("swarf.import-drawing-too-tangled", $"{name}: {e.Said}.")
             {
-                Try = "Simplify the drawing in the program that made it (unite overlapping shapes, remove where a shape crosses itself), or choose Faces from Every outline, and import it again.",
+                Try = "Simplify the drawing in the program that made it (unite overlapping shapes, remove where a shape crosses itself), or choose Faces from Every closed path, and import it again.",
             });
         }
     }
@@ -540,7 +544,7 @@ public static class DrawingSketch
                     ? Invariant($"{name} has {tooMany:N0} filled shapes overlapping one another, more than the {MaxUnited:N0} Swarf unites in good time.")
                     : Invariant($"{name} has {unitedAll:N0} filled shapes overlapping others, more than the {MaxDrawingUnited:N0} Swarf unites in one drawing in good time."))
             {
-                Try = "Unite the shapes in the program that made the file (Path, Union), or choose Faces from Every outline, and import it again.",
+                Try = "Unite the shapes in the program that made the file (Path, Union), or choose Faces from Every closed path, and import it again.",
             });
         }
 
@@ -550,7 +554,7 @@ public static class DrawingSketch
             warnings.Add(new Notice("swarf.import-drawing-construction",
                 Invariant($"{(construction.Count == 1 ? "An outline" : $"{construction.Count:N0} outlines")} of {name} with no fill came in as construction lines, as the file fills other shapes: the faces are what it fills."))
             {
-                Try = "To make faces of the outlines too, choose Faces from Every outline in the inspector.",
+                Try = "To make faces of them too, choose Faces from Every closed path in the inspector.",
             });
         }
 
