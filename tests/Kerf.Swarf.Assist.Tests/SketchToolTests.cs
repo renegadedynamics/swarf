@@ -192,6 +192,23 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task A_pattern_and_an_offset_are_added_by_their_lines_and_their_geometry_said_as_made_by_them()
+    {
+        // C20, 22 November 2026: four holes of radius 2 in a line, 10 apart, and a 20 × 10 rectangle offset 1 outside.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Sketch", Args(), name: "plate", cancellationToken: Token);
+        await tools.SketchAdd("plate", "circle hole (0, 0) 2\nfix hole\npattern-line row of hole count 4 spacing 10 mm", Token);
+        var said = await tools.Sketch("plate", Token);
+        Assert.Contains("row[3]/hole: circle at (30, 0), radius 2 (made by row, from hole", said);
+        Assert.Contains("pattern-line row of hole count 4 spacing 10 mm", said);
+        Assert.Equal(4 * Math.PI * 4, ((SketchValue)w.ResultOf(w.State.Graph.Nodes[0].Id)!).Sketch.Area, 6);
+        // Held to a copy, as to any geometry.
+        await tools.SketchAdd("plate", "point p (35, 5)\ncoincident p row[2]/hole.center", Token);
+        Assert.Contains("p: point (20, 0)", await tools.Sketch("plate", Token));
+    }
+
+    [Fact]
     public async Task An_ellipse_and_a_spline_are_added_by_their_lines_and_said_as_what_they_are()
     {
         // C20, 22 November 2026: an assistant draws both as the maker does, and the sketch's description says what each is,
@@ -318,5 +335,19 @@ public sealed class SketchToolTests : IDisposable
         var done = await Program.Run(["sketch-dimension", graph, "outline", "radius left", "radius", "8 mm"], Path.Combine(_folder, "data"));
         Assert.Contains("Sketch: Fully constrained.", done);
         Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", graph, "outline"], Path.Combine(_folder, "data")));
+    }
+
+    [Theory]
+    [InlineData("a/b")]
+    [InlineData("row[2]")]
+    public async Task An_assistant_naming_a_sketchs_line_as_a_copy_is_named_is_refused_with_the_words(string name)
+    {
+        // Commands.Rename alone changes nothing for such a name, without words; the name tool asks CheckName first, as the
+        // graph's name box does, and says why (C20): a / or a bracket is how a pattern's copy is named.
+        var (w, tools) = await Started();
+        var before = w.State.Graph;
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Name("outline.top", name, Token));
+        Assert.Contains("can't be a name: a dot, a / or a bracket", refused.Message, StringComparison.Ordinal);
+        Assert.Same(before, w.State.Graph);
     }
 }

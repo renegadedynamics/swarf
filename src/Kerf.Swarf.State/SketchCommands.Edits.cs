@@ -21,6 +21,7 @@ public static partial class SketchCommands
         SketchTool.Mirror => MirrorClick(s, m, view, at, tolerance),
         SketchTool.Trim => TrimClick(s, m, view, at, tolerance),
         SketchTool.Extend => ExtendClick(s, m, view, at, tolerance),
+        _ when Copies(m.Tool) => CopyingClick(s, m, view, at, tolerance),
         _ => s,
     };
 
@@ -31,6 +32,7 @@ public static partial class SketchCommands
             SketchTool.Fillet => FilletPreview(s, m, view, pointer),
             SketchTool.Trim => TrimPreview(view, pointer, tolerance),
             SketchTool.Extend => ExtendPreview(view, pointer, tolerance),
+            _ when Copies(m.Tool) => CopyingPreview(s, m, view, pointer, tolerance),
             _ => [],
         };
 

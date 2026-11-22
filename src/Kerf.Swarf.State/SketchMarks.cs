@@ -187,6 +187,10 @@ public sealed record SketchView(
         var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        // A pattern's copy or an offset's curve (C20) is drawn as what it stands for is: construction where that is, free
+        // where that is (it moves with it), never as a model edge though the solve holds it as one.
+        var from = SketchDerived.ShapesOf(solution).ToDictionary(d => d.Id, d => d.From, StringComparer.Ordinal);
+        construction.UnionWith(from.Where(d => construction.Contains(d.Value)).Select(d => d.Key));
         // The sketch's model edges (F11b), drawn as what they are: not the maker's own, never free.
         var referred = drawing.Lines.Where(l => l.Kind == ModelEdges.Kind).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
@@ -210,7 +214,7 @@ public sealed record SketchView(
             : warned.Contains(entity) ? SketchMark.Warning
             : referred.Contains(entity) ? SketchMark.ModelEdge
             : construction.Contains(entity) ? SketchMark.Construction
-            : free.ContainsKey(entity) ? SketchMark.Free
+            : free.ContainsKey(from.GetValueOrDefault(entity) ?? entity) ? SketchMark.Free
             : SketchMark.Fixed;
 
         foreach (var entity in solution.Entities)
@@ -319,7 +323,7 @@ public sealed record SketchView(
         var states = new List<SketchConstraintState>();
         foreach (var c in solution.Sketch.Constraints)
         {
-            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Entities.Contains(l.Kind) && Id(drawing, l) == c.Id);
+            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Named(l.Kind) && Id(drawing, l) == c.Id);
             // Selected (from the graph: a constraint is a node), else how it stands.
             var kind = selected.Contains(c.Id) ? SketchMark.Selected
                 : conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;

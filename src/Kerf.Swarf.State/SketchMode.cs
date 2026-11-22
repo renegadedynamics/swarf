@@ -45,6 +45,16 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// it was chosen), or the two lines of the corner Fillet rounds.</summary>
     public IReadOnlyList<string> Chosen { get; init; } = [];
 
+    /// <summary>How many a pattern makes, what it copies included (1 to 1000), typed or stepped in the bar; kept from one
+    /// pattern to the next.</summary>
+    public int Count { get; init; } = 3;
+
+    /// <summary>The offset's distance typed in the bar, in millimetres; none, it is how far the click is.</summary>
+    public double? Distance { get; init; }
+
+    /// <summary>Whether the Offset tool rounds the corners the offset opens, rather than meeting them sharp.</summary>
+    public bool RoundCorners { get; init; }
+
     /// <summary>What to do next, in words, for the view's hint.</summary>
     public string Hint => (Tool, Clicks.Count) switch
     {
@@ -87,6 +97,10 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.Trim, _) => "Click the piece of a line, arc or circle to take away, up to where it crosses others.",
         (SketchTool.Extend, _) => "Click near the end of a line or an arc to carry it on to what it meets.",
         (SketchTool.ModelEdge, _) => SketchCommands.ModelEdgeHint,
+        (SketchTool.PatternLine, _) => $"Click where the first copy goes: {Count} in all, that far apart, that way. Type a number, or press + or −, for another count.",
+        (SketchTool.PatternCircle, _) => $"Click the point to turn about (a point, an end, a centre or the origin): {Count} in all, all the way round. Type a number, or + or −, for another count.",
+        (SketchTool.Offset, _) => Distance is { } d ? $"Click the side to offset to: {d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm from the chain."
+                                                    : "Click the side to offset to, as far from the chain as the offset is to be; or type its distance in the bar.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }

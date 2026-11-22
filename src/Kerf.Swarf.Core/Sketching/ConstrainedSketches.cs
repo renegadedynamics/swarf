@@ -37,6 +37,13 @@ public static class ConstrainedSketches
             return new(Empty);
         }
 
+        // A pattern or an offset whose source was deleted says so first: that is why there may be nothing left to draw.
+        if (input.Items.FirstOrDefault(i => i.Lost is not null) is { } lost)
+        {
+            var refusal = new SketchInput.Refusal(lost.Node, lost.Lost!) { Code = SketchDerived.Source };
+            return new(new ErrorValue(SketchDerived.Source, lost.Lost!), Refused: refusal);
+        }
+
         if (input.Profile.Count == 0 && input.Points.Count == 0)
         {
             return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction, so it has no faces, and no points " +
@@ -49,6 +56,13 @@ public static class ConstrainedSketches
         if (sketch is null)
         {
             return new(new ErrorValue("swarf.drawing", refused!.Problem) { Detail = refused.Detail }, Refused: refused);
+        }
+
+        // A pattern or an offset that can't be made (C20), or what is held to a copy that isn't there: that node's error, and
+        // the sketch's, never the sketch shown without it as if it were right.
+        if (followed.DerivedRefused is { } wrong)
+        {
+            return new(new ErrorValue(wrong.Code ?? "swarf.drawing", wrong.Problem) { Warnings = [.. said] }, Refused: wrong);
         }
 
         var solved = solving!.Value;
@@ -83,17 +97,20 @@ public static class ConstrainedSketches
         // Its open curves (decision 2): a sketch of nothing else is a path, kept as its edges with no faces and nothing
         // said; beside faces, they're kept too, and Kerf's warning that they enclose nothing stands, as most often that's
         // a gap in an outline (said with Swarf's advice, Explain), unless Swarf's warning of crossing helpers already names them.
-        var profile = input.Profile;
-        var loose = input.Loose;
-        var edges = solution.Edges().Where(e => loose.Contains(e.Id)).Select(e => (Shape)e.Edge).ToList();
+        // A pattern's copies and an offset's curves (C20) are the sketch's like its own: in its faces where what they stand for
+        // is, open where it is, its points where it has points.
+        var profile = SketchInput.ProfileWith(input.Profile, followed.Derived);
+        var drawnLoose = input.Loose;
+        var loose = drawnLoose.Concat(followed.Derived.Where(d => drawnLoose.Contains(d.From) && profile.Contains(d.Id)).Select(d => d.Id)).ToHashSet(StringComparer.Ordinal);
+        var edges = solution.Edges(includeReferences: true).Where(e => loose.Contains(e.Id)).Select(e => (Shape)e.Edge).ToList();
         // Curves that cross where they aren't joined (C20, proposed 21 November 2026): said, with what it means for the faces.
-        var ordered = input.Items.Where(i => profile.Contains(i.Id)).Select(i => i.Id).ToList();
+        var ordered = input.Items.Where(i => profile.Contains(i.Id)).Select(i => i.Id).Concat(followed.Derived.Where(d => profile.Contains(d.Id)).Select(d => d.Id)).ToList();
         var crossings = Crossings.Of(ordered, solution);
         IEnumerable<Shape> faces = [];
         if (profile.Count > 0 && !profile.All(loose.Contains))
         {
             // The very curves given to Kerf, so a warning of its can be matched to the ones it names (each solve's edges are new).
-            var curves = solution.Edges().Where(e => profile.Contains(e.Id)).ToList();
+            var curves = solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id)).ToList();
             var regions = Faces(curves);
             if (!regions.TryGetValue(out var made))
             {
@@ -112,7 +129,7 @@ public static class ConstrainedSketches
             // said once, by Swarf, which says what to do: matched by its code and the curves it names, never by its words.
             warnings.AddRange(Notice.Of(regions.Diagnostics.Where(d => !(helpers.Count > 0 && d.Code.Value == EncloseNothing &&
                                                                           Named(d, curves) is { Count: > 0 } named && named.All(helpers.Contains)))));
-            if (input.Points.Count == 0 && edges.Count == 0)
+            if (SketchInput.PointsWith(input.Points, followed.Derived).Count == 0 && edges.Count == 0)
             {
                 return new(new SketchValue(made) { Warnings = warnings }, solution);
             }
@@ -141,7 +158,7 @@ public static class ConstrainedSketches
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
         // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
-        var points = input.Points.Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
+        var points = SketchInput.PointsWith(input.Points, followed.Derived).Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
         return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
     }
 
@@ -202,7 +219,7 @@ public static class ConstrainedSketches
     /// <summary>The faces a solution's curves enclose, of those in <paramref name="profile"/> (the curves that aren't
     /// construction).</summary>
     public static Result<Sketch> Faces(IReadOnlySet<string> profile, SketchSolution solution) =>
-        Faces([.. solution.Edges().Where(e => profile.Contains(e.Id))]);
+        Faces([.. solution.Edges(includeReferences: true).Where(e => profile.Contains(e.Id))]);
 
     private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
 
@@ -240,5 +257,5 @@ public static class ConstrainedSketches
     /// The faces a solution's curves enclose, construction left out: the node's result, and the faces sketch mode shows
     /// as a drag goes (the same call, so what's seen while dragging is what letting go will give).
     /// </summary>
-    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution) => Faces(drawing.Profile, solution);
+    public static Result<Sketch> Faces(Drawing drawing, SketchSolution solution) => Faces(SketchDerived.With(solution, drawing.Profile), solution);
 }

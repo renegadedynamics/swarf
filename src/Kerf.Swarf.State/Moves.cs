@@ -1330,7 +1330,7 @@ public static class Moves
                     }
 
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     foreach (var n in Named(Nested.In(a))) // a call's own arguments, a selector's shape
                     {
                         yield return n;
@@ -1350,7 +1350,7 @@ public static class Moves
                 case LoopVariable v:
                     yield return v.Loop;
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     foreach (var n in Variables(Nested.In(a)))
                     {
                         yield return n;

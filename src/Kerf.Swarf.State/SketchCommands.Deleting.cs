@@ -146,6 +146,20 @@ public static partial class SketchCommands
 
         if (DeletionOf(s, registry) is not { } plan)
         {
+            // A pattern's copy or an offset's curve (C20) is made by its node, never deleted on its own.
+            if (m.Selected.Select(x => x.Split('.')[0]).FirstOrDefault(x => x.Contains('/', StringComparison.Ordinal)) is { } copy)
+            {
+                var maker = copy.Split('/')[0].Split('[')[0];
+                return s with
+                {
+                    Sketching = m with
+                    {
+                        Said = new SketchSaid($"{copy} can't be deleted on its own: it is made by {maker}, from what {maker} copies. Change {maker}'s count (or its " +
+                                              $"distance) in the inspector for fewer, or select {maker} in the graph and delete it.", Problem: true),
+                    },
+                };
+            }
+
             return s with { Sketching = m with { Said = new SketchSaid("Nothing is selected in the sketch to delete: click a line, a point or a dimension first.", Problem: true) } };
         }
 

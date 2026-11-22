@@ -93,6 +93,12 @@ public static class CSharpExport
             code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
+        // A sketch's patterns and offsets (C20), only where the code has one: Swarf's own code, which works their geometry out.
+        if ((build + methods.ToString()).Contains("SketchDerived.", StringComparison.Ordinal))
+        {
+            code.Append(Sketching.SketchDerived.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        }
+
         // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor), only where the code calls one.
         if ((build + methods.ToString()).Contains("FeatureDepth.", StringComparison.Ordinal))
         {
@@ -761,9 +767,27 @@ public static class CSharpExport
                 }
 
                 var plans = Sketching.SketchNodes.Values(node);
+                var sized = Sketching.SketchNodes.Sizes(node);
                 var expressions = new Dictionary<string, string>(StringComparer.Ordinal);
                 string? Key(Node constraint, Argument argument)
                 {
+                    // A pattern's or an offset's size (C20): its expression, as the parameter takes it.
+                    if (sized.FirstOrDefault(z => z.Node == constraint.Id && ReferenceEquals(z.Argument, argument)) is { Parameter: { } size })
+                    {
+                        if (Sketching.SketchNodes.DependsOnSolve(node, argument))
+                        {
+                            throw new ExportException($"{where}: {constraint.Name ?? constraint.Operation}'s {size} is worked out from the sketch's own solve, which it sizes.");
+                        }
+
+                        var place = Enumerable.Range(0, inside.Count).First(k => inside[k].Id == constraint.Id);
+                        var made = Operations.Registry.Default.Find(constraint.Operation)!;
+                        var written = Argument(made, made.Parameter(size)!, new Dictionary<string, Argument> { [size] = argument },
+                            context with { Owners = ownerAsSeed }, inside, place, where).Expression;
+                        var named = argument is NodeReference ownRef && inside.FirstOrDefault(n => n.Id == ownRef.Node) is { Name: { } local } ? local : $"value{expressions.Count + 1}";
+                        expressions[named] = written;
+                        return named;
+                    }
+
                     if (!plans.TryGetValue(constraint.Id, out var plan))
                     {
                         return null;

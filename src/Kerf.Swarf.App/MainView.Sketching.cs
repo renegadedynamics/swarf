@@ -20,6 +20,13 @@ public sealed partial class MainView
                 Description: $"{ToolDescription(tool)} In sketch mode, press {keys}.");
         }
 
+        // Pattern and offset (C20): from the bar and here, with no key of their own.
+        foreach (var (tool, label, _) in ModelView.CopyingTools)
+        {
+            yield return new PaletteItem($"Sketch: {label}", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.Tool(s, tool)),
+                Description: $"{ToolDescription(tool)} Select what to copy first.");
+        }
+
         yield return new PaletteItem("Sketch: Mirror about the X axis", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.MirrorAboutAxis(s, horizontal: true)),
             Description: "Mirror what's selected in the sketch about the X axis, through the origin: a fixed construction line is drawn along it.");
         yield return new PaletteItem("Sketch: Mirror about the Y axis", "Sketch", Icons.PenLine, () => ChooseSketchTool(s => SketchCommands.MirrorAboutAxis(s, horizontal: false)),
@@ -75,6 +82,9 @@ public sealed partial class MainView
         SketchTool.Fillet => "Round a corner where two lines meet with an arc tangent to both, of a radius you type or drag.",
         SketchTool.Mirror => "Mirror what's selected about a line, the copies held symmetric to the originals.",
         SketchTool.Trim => "Take away the piece of a line, arc or circle you click, up to where it crosses others.",
+        SketchTool.PatternLine => "Copy what's selected in a line as a pattern whose count stays a value to change: the copies follow what they copy, and can be held to and dimensioned from.",
+        SketchTool.PatternCircle => "Copy what's selected round a point as a pattern whose count stays a value to change, all the way round: a ring of holes.",
+        SketchTool.Offset => "Offset a chain of lines and arcs (or a circle) to one side, held by its distance, which you can change later: a wall from a profile.",
         SketchTool.ModelEdge => "Make an edge of the model, shown behind the sketch, a model edge: held where the model puts it, for the sketch to be held to and dimensioned from, and followed when the model changes.",
         _ => "Carry a line or an arc on to the next thing it meets, joined there.",
     };

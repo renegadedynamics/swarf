@@ -709,7 +709,7 @@ public static partial class Commands
             NodeReference r when ids.TryGetValue(r.Node, out var now) => new NodeReference(now),
             LoopVariable v when ids.TryGetValue(v.Loop, out var now) => new LoopVariable(now),
             PathReference p => p with { Root = Mapped(p.Root) },
-            Call or Selector => Nested.With(argument, Mapped),
+            Call or Selector or ArgumentList => Nested.With(argument, Mapped),
             _ => argument,
         };
     }
@@ -900,7 +900,7 @@ public static partial class Commands
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
-                Call or Selector => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape and what its steps take
+                Call or Selector or ArgumentList => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape and what its steps take
                 _ => true,
             };
 
@@ -969,7 +969,7 @@ public static partial class Commands
         Argument AsNow(Argument argument) => argument switch
         {
             PathReference path => References.NamedAsNow(clip.From, graph, path),
-            Call or Selector => Nested.With(argument, AsNow),
+            Call or Selector or ArgumentList => Nested.With(argument, AsNow),
             _ => argument,
         };
 
@@ -1060,11 +1060,16 @@ public static partial class Commands
             return $"\"{name.Trim()}\" can't be a name here: it's the name another of the sketch's points, lines, circles or arcs goes by in its drawing ({taken}).";
         }
 
-        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
+        // A / or a closing bracket names a pattern's copy or an offset's curve in a sketch (row[2]/hole, C20), so no name has one.
+        return name.Contains('.') || name.Contains('[') || name.Contains(']') || name.Contains('/')
+            ? $"\"{name.Trim()}\" can't be a name: a dot, a / or a bracket reaches into a group, a list or a sketch's pattern (row[2]/hole)."
+            : null;
     }
 
     public static AppState Rename(AppState s, NodeId id, string? name)
     {
+        // A name that can't be changes nothing here: what asks for a rename (the graph's box, the assistants' tools) says why
+        // from CheckName, which gives the words for every rule, a / or a bracket included.
         if (s.Graph.Find(id) is not { } place || CheckName(s.Graph, id, name) is not null)
         {
             return s;
@@ -1486,7 +1491,7 @@ public static partial class Commands
         {
             Input i => !kept.Contains(i.Name),
             PathReference p => Uses(p.Root),
-            Call or Selector => Nested.In(a).Any(Uses),
+            Call or Selector or ArgumentList => Nested.In(a).Any(Uses),
             _ => false,
         };
 
@@ -1494,7 +1499,7 @@ public static partial class Commands
         {
             Input i => i.Name,
             PathReference p => Removed(p.Root),
-            Call or Selector => Nested.In(a).Where(Uses).Select(Removed).First(),
+            Call or Selector or ArgumentList => Nested.In(a).Where(Uses).Select(Removed).First(),
             _ => "",
         };
 
@@ -1558,7 +1563,7 @@ public static partial class Commands
         {
             Input i when renamed.TryGetValue(i.Name, out var name) => new Input(name),
             PathReference p => p with { Root = Renamed(p.Root) },
-            Call or Selector => Nested.With(a, Renamed),
+            Call or Selector or ArgumentList => Nested.With(a, Renamed),
             _ => a,
         };
 

@@ -57,7 +57,7 @@ public static class Names
                 case PathReference { Root: NodeReference root }:
                     yield return root.Node;
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     // A selector inside a selector's step (an "of" step's faces, D5) of the same shape is written as
                     // part of it ("outer edges of the top faces"): its shape is the outer one's, and needs no name more.
                     var inside = argument is Selector outer

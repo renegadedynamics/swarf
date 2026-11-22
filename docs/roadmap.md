@@ -406,10 +406,11 @@ checks on every platform come before anything else is built on it.
 - A limit said as a number ("at most 10 mm"), and Kerf's warnings shown by their codes (Kerf #93, request 14), where
   today Swarf shows Kerf's words.
 
-**Still to do beyond format 4:** the rest of phase 2: within a sketch, pattern and
-offset, which want a node of their own to stay live (ellipses and splines, new kinds of entity in the file, came on 22
-November 2026, draft 17, now 20; a spline through the points clicked waits for Kerf request 33, and nothing draws an
-elliptical arc yet). (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
+**Still to do beyond format 4:** phase 2's loose ends: pattern and offset within a sketch came on 22 November 2026
+(file draft 22), as nodes of their own whose copies are worked out at each solve, but their sizes aren't yet shown as
+dimensions in the view, and copies don't take part in the solve (Kerf request 36); ellipses and splines came the same
+day (draft 17, then 20), but a spline through the points clicked waits for Kerf request 33, and nothing draws an
+elliptical arc yet. (Phase 2's model ghosted behind the selected node, with a colour and an eye for each body, is done,
 and so are the keys going where the focus is.) Phase 3 but feature depth's first part (an Extrude up to a face, through
 and tapered; a Chamfer's two lengths; Scale) and export and the slicer: patterns and mirrors about anything and along a path, suppress, and the
 rest of the phase. Phase 4 but for the packages, which wait to be tried on real machines.
@@ -582,9 +583,11 @@ Beside it, in the lanes it leaves free:
   tangents, perpendiculars and the origin; every constraint reachable from the canvas; a click on "N free" that
   selects what is free; a legend for the sketch's colours. *Done, #179.*
 - **The sketch tools every rival has:** trim, extend, offset, corner fillet, mirror, pattern; an arc through three
-  points, a rectangle from its centre, a polygon of any number of sides; ellipses and splines. *Done but for offset,
-  pattern, #183; ellipses and splines on 22 November 2026 (merged only on this machine), the spline steered by its
-  control points, as Kerf.Sketching 0.9.0 has it: one through the points clicked waits for Kerf request 33.*
+  points, a rectangle from its centre, a polygon of any number of sides; ellipses and splines. *Done, #183; ellipses
+  and splines on 22 November 2026 (merged only on this machine), the spline steered by its control points, as
+  Kerf.Sketching 0.9.0 has it: one through the points clicked waits for Kerf request 33; pattern and offset the same day
+  (`sketch/pattern-and-offset`, draft 22), live: a count, spacing, angle and distance that stay values to change, the
+  copies worked out from what they copy at each solve and real geometry for all that follows.*
 - **Legible failure:** the failing edge or face drawn on the model; one list of problems with the root cause first;
   `check` in the app. *Done (phase 2, begun early, above).*
 - **Measure and context:** a measure tool, and the size of the bare selection on the status line; the rest of the
