@@ -226,7 +226,7 @@ copy: it's a branch until the maker uses it.
 
 **Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
 
-**Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 18; the roadmap's phase 3).
+**Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 21; the roadmap's phase 3).
 A maker switches one step of the model off without deleting it, sees the model without it, and switches it back on
 with everything as it was. The node keeps every value it has; in the file it carries `"suppressed": true`, left out
 when false, so a file with nothing suppressed reads as it always did.
@@ -2038,6 +2038,14 @@ can't settle it), every figure advised searched in the plane and confirmed by at
 Kerf can't build (a font's curved letters) said as that;
 and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
+*One word for how far a feature goes* (fix/one-word-for-extent, 22 November 2026, *proposed*; conventions.md, C22's
+notes; D14): the Hole's **Ends** (`ends`) is its **Extent** (`extent`), as the Extrude's is, its options keeping their
+keys, `through` (the Extrude's own Through) and `to-depth` (**To a depth**, with the Hole's Depth, measured into the
+material, which isn't the Extrude's signed Distance). `ends` is refused naming `extent`. The choice has the Extrude's
+shape, so `up-to-face` with a `face` could join it later, changing no file. The file is at draft 19; files of earlier
+drafts are refused, as every draft's are, and the kept files were written again, nothing in them changing but the
+draft and the key.
+
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.
 
 ## D14. One word per idea
@@ -2059,6 +2067,7 @@ says.
 | Sweep (an arc's dimension, `dimension.sweep`; an arc's `sweep`) | **Arc angle**, `dimension.arc-angle`; `angle` | Sweep is the feature |
 | Outline (the kind, the category, `outline.helix`) | **Curve**, `ValueKind.Curve`, `curve.helix` | Only Helix still makes one. C10 and Kerf already call it a curve. Not "path": a path is `bracket.holes[2]` (`PathReference`), and a sketch of open curves is described as "3 open curves", no longer "a path" |
 | Place on a plane, Place on a face | **Place** | D12 |
+| A Hole's Ends (`ends`) | the Hole's **Extent** (`extent`), its keys `through` and `to-depth` kept | How far a feature goes, as an Extrude's Extent; the typed length stays the Hole's Depth (D13's note, draft 19) |
 | Repeat's id `flow.for` | `flow.repeat` | Id matches name |
 | "The node above" (an input); `TakesAbove` | the node's name; `Lead` | D1 |
 | Selector (used for both) | **Selector**: the rule with its shape, as stored. **Selection**: the edges or faces it gives | D4 |
@@ -2466,12 +2475,12 @@ rebases; anything not named there waits.
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5). *As built:* draft 15, after F9b's 14; `Select.Last`; the rule finder offers it first; D5's "as built in F14" | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | merged locally, 21 November 2026 (`format-4/made-by`, draft 15) |
 | V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M | merged locally, 21 November 2026 (`view/straight-to-picking`) |
-| F15 | **Suppress** (the roadmap's phase 3): a node switched off without being deleted, `"suppressed": true`; what uses it handed what a delete would hand it, by one rule (`HandingOn`), and what that would leave with nothing off with it, worked out and never stored; off the evaluator's third outcome; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it. *As built:* draft 18, after the open lanes' 16 and 17 (D2's "Suppress") | D2 (suppress) | Core | `HandingOn.cs`, `Evaluator.cs` (`OffValue`), `GraphFile.cs`, `Suppressing.cs`, the C# export | F14 | the lanes of drafts 16 and 17, whose files it leaves alone | M | built locally, 22 November 2026 (`format-4/suppress-a-node`, draft 18) |
+| F15 | **Suppress** (the roadmap's phase 3): a node switched off without being deleted, `"suppressed": true`; what uses it handed what a delete would hand it, by one rule (`HandingOn`), and what that would leave with nothing off with it, worked out and never stored; off the evaluator's third outcome; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it. *As built:* draft 21, after integration's 19 and the sketch lane's 20 (D2's "Suppress") | D2 (suppress) | Core | `HandingOn.cs`, `Evaluator.cs` (`OffValue`), `GraphFile.cs`, `Suppressing.cs`, the C# export | F14 | the lanes of drafts 16 and 17, whose files it leaves alone | M | built locally, 22 November 2026 (`format-4/suppress-a-node`, draft 21) |
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then F5;
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and
 changes no file. *As of 21 November 2026* every row is done but F13, and the file is at draft 15 (F14's); draft 16
-since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale). F11b, F12, V1,
+since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale); draft 19 since the Hole's Ends became its Extent (D13's note). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

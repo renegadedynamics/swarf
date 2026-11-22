@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 18,
+  "draft": 21,
   "settings": {
     "units": {
       "length": "mm"
@@ -78,7 +78,7 @@
           "number": 3,
           "unit": "mm"
         },
-        "ends": {
+        "extent": {
           "choice": "to-depth"
         },
         "depth": {
