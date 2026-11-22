@@ -281,7 +281,15 @@ public sealed partial class Inspector : UserControl
                 Header = Ui.Text("More options", Tokens.TextSmall, Tokens.Muted), Content = tucked, Name = "MoreOptions",
                 HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _moreOpen.Contains(node.Id),
             };
+            // Its name for assistive technology (C26), which its header, part of it, is labelled by, so the two read as one.
             Avalonia.Automation.AutomationProperties.SetName(more, "More options");
+            more.TemplateApplied += (_, e) =>
+            {
+                if (e.NameScope.Find<Avalonia.Controls.Primitives.ToggleButton>("ExpanderHeader") is { } header)
+                {
+                    Avalonia.Automation.AutomationProperties.SetLabeledBy(header, more);
+                }
+            };
             // Kept open across rebuilds (an edit, a result arriving), as a maker who opened it is still using it.
             more.Expanded += (_, _) => _moreOpen.Add(node.Id);
             more.Collapsed += (_, _) => _moreOpen.Remove(node.Id);
