@@ -17,19 +17,32 @@ public static partial class BuiltIn
     /// A mirror's warning where a thread was cut upstream (proposed, 22 November 2026): a mirror turns a right-hand thread
     /// into a left-hand one, so the mirrored copy of a threaded hole takes no right-hand screw, and nothing about the solid
     /// says so. Said rather than mended: re-making the thread in the copy would make the mirror something other than a
-    /// mirror, and a left-hand copy may be meant. Found from the graph (<c>Evaluator</c>), as the solid can't tell.
+    /// mirror, and a left-hand copy may be meant. Known from the threads the mirrored solid carries
+    /// (<see cref="PartValue.Threads"/>), as the solid's faces can't tell: so a Kind chosen by a Choice node, a thread made in
+    /// a function or a loop, and a pattern of threaded parts are all seen, and a plain solid mirrored onto a threaded target
+    /// says nothing. <paramref name="threads"/> are the mirrored copies' threads, their hand as mirrored.
     /// </summary>
-    public static Notice MirroredThreads(IReadOnlyList<string> threads) =>
-        new(MirrorThread,
-            $"The mirror turns the hand of the thread{(threads.Count == 1 ? "" : "s")} cut by {Telling(threads)}: a right-hand thread mirrored is left-hand, so the " +
-            "mirrored copy takes no ordinary screw or nut.")
+    public static Notice MirroredThreads(string doing, IReadOnlyList<ThreadMark> threads)
+    {
+        var groups = threads.GroupBy(t => (t.Node, t.Size, t.LeftHanded)).Select(g =>
+            $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} {g.Key.Size} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {(g.Key.LeftHanded ? "left" : "right")}-hand").ToList();
+        var left = threads.Any(t => t.LeftHanded);
+        return new(MirrorThread,
+            $"The {doing.ToLowerInvariant()} turns the hand of what it mirrors: {Telling(groups)}." +
+            (left ? " A left-hand thread takes no ordinary screw or nut." : " Mirrored twice, they are right-hand again."))
         {
-            Try = "Mirror the part before its threads are cut, then cut them in the whole part with their own Hole or Thread; or, if a left-hand thread " +
-                  "is meant in the copy, keep it.",
+            Try = left
+                ? "Mirror the part before its threads are cut, then cut them in the whole part with their own Hole or Thread; or, if a left-hand thread " +
+                  "is meant in the copy, keep it."
+                : "Nothing need change if right-hand threads are meant.",
         };
+    }
+
+    // A thread's size as a mark names it: a row's key, or "custom" for one typed.
+    private static string ThreadName(string size) => size == "this size" ? "custom" : size;
 
     private static string Telling(IReadOnlyList<string> names) =>
-        names.Count == 1 ? names[0] : $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}";
+        names.Count == 1 ? names[0] : $"{string.Join("; ", names.Take(names.Count - 1))}; and {names[^1]}";
 
     private static ChoiceOption[] ThreadLengths => [new("whole", "Whole face"), new("to-length", "To a length")];
 
@@ -99,7 +112,11 @@ public static partial class BuiltIn
             {
                 var cut = Threads.Threaded(solid, i.Faces("face").Faces, size, major, pitch, i.Number("allowance"), length, i.Choice("hand") == "left",
                     ((BooleanValue)i["chamfer"]).Boolean, said);
-                var result = new PartValue(cut) { Warnings = [.. said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try })] };
+                var result = new PartValue(cut)
+                {
+                    Warnings = [.. said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try })],
+                    Threads = [new ThreadMark("", ThreadName(size), i.Choice("hand") == "left")],
+                };
                 return WithRowDoubts(result, i, "thread");
             }
             catch (Refused refused)

@@ -204,6 +204,12 @@ public sealed record AxisValue(Axis Axis) : Value
 /// A solid. Equality is by identity: two results are the same value only if they are the same Kerf object, which is
 /// what the evaluator's cache needs (C12); <see cref="Part"/> itself compares geometry.
 /// </summary>
+/// <summary>
+/// One thread a solid holds (<see cref="PartValue.Threads"/>): the node that cut it (filled in by the evaluator), its size as
+/// a maker reads it (M5, or "a thread 6 mm across"), its hand now, and which of the node's holes it is (0 for a Thread).
+/// </summary>
+public sealed record ThreadMark(string Node, string Size, bool LeftHanded, int Hole = 0);
+
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
@@ -239,6 +245,15 @@ public sealed record PartValue(Part Part) : Value
     /// made (F14) sees it wherever the value goes. Never part of what the value is.
     /// </summary>
     public (string Name, string Kind)? MadeInside { get; init; }
+
+    /// <summary>
+    /// The threads cut into this solid (proposed, 22 November 2026): a mark that travels with the value, as
+    /// <see cref="Unrecorded"/> does, since the solid is only faces by then and can't say it holds a thread, or which way it
+    /// turns. A threaded Hole and a Thread add theirs; every step carries its inputs' on (a move, a pattern, a join);
+    /// Mirror, and Scale by a negative factor, turn the hand of what they mirror, and say so. A solid from a file has none:
+    /// nothing is known, and nothing said. Never part of what the value is.
+    /// </summary>
+    public IReadOnlyList<ThreadMark> Threads { get; init; } = [];
 
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);

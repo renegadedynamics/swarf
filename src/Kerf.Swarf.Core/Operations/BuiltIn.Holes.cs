@@ -421,7 +421,11 @@ public static partial class BuiltIn
         }
 
         // With its lead-in, a threaded hole is two cuts (Threads.LeadIn says why), and Kerf's record is the second's alone.
-        var made = new PartValue(cut) { Unrecorded = leadIn ? "its lead-in chamfer is cut after the thread, and Kerf's record is of the chamfer's cut alone" : null };
+        var made = new PartValue(cut)
+        {
+            Unrecorded = leadIn ? "its lead-in chamfer is cut after the thread, and Kerf's record is of the chamfer's cut alone" : null,
+            Threads = [.. locations.Select((_, n) => new ThreadMark("", ThreadName(size), left, n + 1))],
+        };
         var result = Checked("op.cut", target, 1, made, "hole", "target",
             "Check that the points are on the target's faces, and, for a hole to a depth, its Depth.");
         if (result is not PartValue)

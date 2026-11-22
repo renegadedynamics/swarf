@@ -1,0 +1,117 @@
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The threads a solid holds travel with it (<see cref="PartValue.Threads"/>, proposed, 22 November 2026), so a Mirror, or
+/// a Scale by a negative factor, says it turns their hand however the thread was made: a Kind from a Choice node, a thread
+/// cut in a function or a loop, a pattern of threaded parts; and a plain solid mirrored onto a threaded target says nothing.
+/// </summary>
+public sealed class ThreadMarkTests
+{
+    private static Graph Tabled(Graph graph) => graph with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+
+    private static async Task<Value> Last(Graph graph)
+    {
+        var results = await new Evaluator().Evaluate(Tabled(graph), TestContext.Current.CancellationToken);
+        return results[graph.Nodes[^1].Id];
+    }
+
+    private static Node Tapped(Argument target, Argument? kind = null) =>
+        Node("op.hole", ("at", Vector(5, 0, 2.5)), ("target", target), ("kind", kind ?? Choice("threaded")), ("thread", Choice("M3"))).Named("tapped");
+
+    private static Node Mirrored(Node shape) => Node("op.mirror", ("shape", Ref(shape)), ("plane", PlaneOf("YZ", 20)));
+
+    private static Notice Said(Value v) => Assert.Single(Assert.IsType<PartValue>(v).Warnings, w => w.Code == BuiltIn.MirrorThread);
+
+    private static void Quiet(Value v) => Assert.DoesNotContain(Assert.IsType<PartValue>(v).Warnings, w => w.Code == BuiltIn.MirrorThread);
+
+    [Fact]
+    public async Task A_mirror_of_a_hole_threaded_by_a_choice_node_says_so()
+    {
+        // The reviewer's case: the Kind comes from a Choice node set to Threaded.
+        var finish = Node("value.choice", ("value", new Literal(new ChoiceValue("threaded") { Of = ["plain", "threaded"] }))).Named("finish");
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate), Ref(finish));
+        var said = Said(await Last(Linked(finish, plate, hole, Mirrored(hole))));
+        Assert.Contains("the M3 thread of tapped, now left-hand", said.Message);
+        Assert.Contains("no ordinary screw", said.Message);
+    }
+
+    [Fact]
+    public async Task A_thread_cut_in_a_function_is_seen_by_the_mirror()
+    {
+        var hole = Node("op.hole", ("at", Vector(5, 0, 2.5)), ("target", new Input("shape")), ("kind", Choice("threaded")), ("thread", Choice("M3")));
+        var tap = new Function("fn.tap", "Tap", SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Create(hole));
+        var plate = Box(20, 20, 5);
+        var call = Graphs.Node.Create("fn.tap", 1, ("shape", Ref(plate))).Named("tapping");
+        var graph = Linked(plate, call, Mirrored(call)) with { Functions = SchematiqList.Create(tap) };
+        Said(await Last(graph));
+    }
+
+    [Fact]
+    public async Task A_thread_cut_in_a_loop_is_seen_by_the_mirror()
+    {
+        var plate = Box(20, 20, 5);
+        var loop = Node("flow.repeat", ("count", Plain(1)), ("from", Ref(plate))).Named("passes");
+        loop = loop.WithBlocks(Block.Of("body", Tapped(Ref(loop))));
+        Said(await Last(Linked(plate, loop, Mirrored(loop))));
+    }
+
+    [Fact]
+    public async Task A_mirrored_pattern_of_tapped_bosses_counts_them()
+    {
+        var boss = Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(8)));
+        var tapped = Node("op.hole", ("at", Vector(0, 0, 8)), ("target", Ref(boss)), ("kind", Choice("threaded")), ("thread", Choice("M4")),
+            ("extent", Choice("to-depth")), ("depth", Mm(6))).Named("tapped");
+        var moved = Node("op.move", ("shape", Ref(tapped)), ("by", Vector(20, 0, 0)));
+        var ring = Node("op.pattern-circle", ("shape", Ref(moved)), ("count", Plain(3)));
+        var said = Said(await Last(Linked(boss, tapped, moved, ring, Node("op.mirror", ("shape", Ref(ring)), ("plane", PlaneOf("YZ", 40))))));
+        Assert.Contains("3 M4 threads of tapped, now left-hand", said.Message);
+    }
+
+    [Fact]
+    public async Task A_plain_box_mirrored_onto_a_threaded_target_says_nothing_of_threads()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var block = Node("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4)));
+        var mirrored = Node("op.mirror", ("shape", Ref(block)), ("plane", PlaneOf("YZ", 5)), ("result", Choice("join")), ("target", Ref(hole)));
+        var result = await Last(Linked(plate, hole, block, mirrored));
+        Quiet(result);
+        // The target's thread is carried on, still right-hand.
+        Assert.Equal([false], ((PartValue)result).Threads.Select(t => t.LeftHanded));
+    }
+
+    [Fact]
+    public async Task A_mirror_of_a_mirror_says_its_threads_are_right_hand_again()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var once = Mirrored(hole);
+        var twice = Node("op.mirror", ("shape", Ref(once)), ("plane", PlaneOf("YZ", 20)));
+        var said = Said(await Last(Linked(plate, hole, once, twice)));
+        Assert.Contains("now right-hand", said.Message);
+        Assert.Contains("right-hand again", said.Message);
+    }
+
+    [Fact]
+    public async Task A_scale_never_mirrors_a_thread_and_a_move_keeps_it()
+    {
+        // Scale refuses a negative factor, the other way a thread could be mirrored; a positive one keeps the hand, silent.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        Assert.Equal("swarf.scale-factor", Assert.IsType<ErrorValue>(await Last(Linked(plate, hole, Node("op.scale", ("shape", Ref(hole)), ("factor", Plain(-1)))))).Code);
+        Quiet(await Last(Linked(plate, hole, Node("op.scale", ("shape", Ref(hole)), ("factor", Plain(2))))));
+        // A move keeps the mark, and says nothing.
+        var moved = await Last(Linked(plate, hole, Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 10)))));
+        Quiet(moved);
+        Assert.Single(((PartValue)moved).Threads);
+    }
+}
