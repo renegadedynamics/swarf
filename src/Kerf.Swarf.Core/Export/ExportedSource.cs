@@ -57,6 +57,11 @@ public static class ExportedSource
         return string.Join('\n', kept).TrimEnd();
     }
 
+    /// <summary>Of helpers written as text (members of the exported class), only those <paramref name="uses"/> uses, and
+    /// those they use (<see cref="Used"/>).</summary>
+    public static string Only(string text, string uses) =>
+        string.Join('\n', Used([.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')], uses)).TrimEnd() + "\n";
+
     /// <summary>The marked lines of an embedded source as a nested class of the exported class, named
     /// <paramref name="name"/>, under its summary; only what <paramref name="uses"/> uses, where given.</summary>
     public static string Nested(string resource, string name, string summary, string? uses = null) =>

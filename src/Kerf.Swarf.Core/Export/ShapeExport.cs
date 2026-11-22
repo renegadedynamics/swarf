@@ -141,6 +141,19 @@ public static class ShapeExport
     public static string BodyName(string label, int index, int of) => of == 1 ? label : $"{label}, body {index + 1} of {of}";
 
     /// <summary>
+    /// What a body is called where the file it was imported from names it (an Import STEP node's, C17): its node's name and
+    /// the file's ("motor, rotor"), so the maker's name still leads; as <see cref="BodyName(string, int, int)"/> where it
+    /// doesn't.
+    /// </summary>
+    public static string BodyName(string label, int index, int of, string? named) =>
+        string.IsNullOrWhiteSpace(named) ? BodyName(label, index, of) : $"{label}, {named}";
+
+    /// <summary>The names a node's result gives its bodies from its file, where that result is this very shape (an Import
+    /// STEP node's own result); empty otherwise.</summary>
+    public static IReadOnlyList<string?> FileNames(Values.Value? result, ModelShape shape) =>
+        result is Values.PartValue { BodyNames.Count: > 0 } part && ReferenceEquals(part.Part, shape) ? part.BodyNames : [];
+
+    /// <summary>
     /// A shape's bodies: a part's solids in Kerf's order (the view's order, C17), or the shape as one body where it isn't a
     /// part of several. <paramref name="label"/> names them (null: no name, for a lone body with no name of its own).
     /// </summary>

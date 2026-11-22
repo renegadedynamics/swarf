@@ -102,7 +102,7 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     {
         var root = ExportSweep.Root();
         var counts = new Dictionary<string, (int Model, int All)>(StringComparer.Ordinal);
-        foreach (var file in new[] { "forms/box-centred.swarf", "forms/join-a-list-of-tools.swarf", "hole-plate.swarf", "bracket.swarf", "spacer.swarf" })
+        foreach (var file in new[] { "forms/box-centred.swarf", "forms/join-a-list-of-tools.swarf", "hole-plate.swarf", "bracket.swarf", "spacer.swarf", "imports/svg-slot-extruded.swarf" })
         {
             var code = CSharpExport.Export(GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token)));
             var lines = code.Split('\n');

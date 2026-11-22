@@ -481,7 +481,6 @@ here is older than it: check them before sending. Each is short; the branch or c
   faces), 385 ms for 50 (543), 680 ms for 100 (1123).
 - **Example:** ellipse *i* of 100 (i from 0), centre (3i, i mod 5), major axis's end (3i + 10, i mod 5), minor radius 4,
   each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
-
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
 - **What:** constraints that hold one entity as an exact image of another under a transform the sketch knows:
@@ -509,6 +508,70 @@ here is older than it: check them before sending. Each is short; the branch or c
   copy 2 held `on` a fixed line at x = 25: no freedom, x = 5 the one answer, where a fixed copy left one freedom and a
   redundancy. The everyday case: a row of holes placed by dimensioning its last copy from the plate's far edge while the
   first is dimensioned from the near one.
+
+### 37. Readers for SVG, DXF and 3MF
+
+- **What:** `Importers.ImportSvg(Stream, …)` and `Importers.ImportDxf(Stream, …)` giving a `Sketch` (or its curves) at
+  true size, each curve the kind it is, with what was left out in the `Result`'s diagnostics; and
+  `Importers.Import3mf(Stream, …)` giving its meshes and their names, as `ImportGltf` does. Kerf 0.9.0 writes all three
+  (`ExportSvg`, `ExportDxf`, `RW3mf`'s `TreeWriter`) and reads none (checked against the 0.9.0 sources: `RW3mf` has only
+  a writer, and there is no SVG or DXF reader anywhere).
+- **Why:** makers bring a logo as SVG, a laser file as DXF and a printable part as 3MF. Swarf has written its own small
+  readers for SVG and DXF (`Kerf.Swarf.Core.Imports`: `SvgReader`, `SvgPath`, `DxfReader`, with their tests, which could
+  move down as they are), and reads no 3MF yet. In Kerf they would sit beside the writers, with the same limits for
+  hostile data as `ImportLimits`.
+- **Example:** `Importers.ImportDxf(File.OpenRead("plate.dxf")).Value.Area` is 800 mm² for a 40 × 20 mm plate written in
+  inches with `$INSUNITS` 1; an SVG of a `<rect width="96" height="96"/>` with no size gives 25.4 × 25.4 mm.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 38. Booleans and measuring with a mesh
+
+- **What:** a way to cut, join or intersect a solid with a closed mesh (a face of triangles with no surface, as
+  `ImportStl` gives), or a fast, exact conversion of a closed mesh to a solid that merges coplanar triangles as it builds
+  (OCCT's `StlAPI_Reader` with sewing, or `BRepBuilderAPI_MakePolygon` faces sewn and unified), and `Area`, `Volume` and
+  `Bounds` that read a triangulation-only face's triangles.
+- **Why:** Swarf's Mesh to solid makes a face a triangle and sews them, which is slow past about 20,000 triangles, so a
+  printable STL from a model site (often 100,000 to a million triangles) stays a mesh that can be shown, placed and
+  measured by Swarf's own arithmetic, but never cut. A maker repairing a broken part wants to cut a hole in its STL.
+- **Example:** `ImportStl(box.stl).Value.Volume` is 6000 mm³ for a closed 10 × 20 × 30 mm box of 12 triangles;
+  `Cut(ImportStl(box.stl).Value, Cylinder(2, 100))` succeeds, or fails saying the mesh isn't closed.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 39. A binary STL of 10,800 triangles reads as none (a bug)
+
+- **What:** `Importers.ImportStl` fails with "The STL data holds no triangles, or is larger than the limits" for a sound
+  binary STL of 10,800 triangles (a 30 × 30 grid on each face of a cube: 84 + 50 × 10,800 = 540,084 bytes, an 80-byte
+  header of zeros or of text not beginning "solid"), and the same for 196,608 and 199,692, where 11,532, 202,800 and
+  1,009,200 triangles of the same kind read (in 0.05, 0.2 and 0.4 s). Found by Swarf's import cost test
+  (`ImportCostTests`); no pattern found in the counts.
+- **Why:** Swarf gives Kerf such a file again as text STL, every number written to read back as the same float
+  (`MeshImport.AsText`), which Kerf reads; that costs a text copy (about three times the file) and should go once Kerf
+  reads the binary. If the text is refused too, Swarf says the file looks sound and Kerf read nothing
+  (`swarf.import-stl-kerf-refused`).
+- **Example:** the grid above, written as binary STL, then `Importers.ImportStl(stream).IsSuccess` is false.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
+
+- **What:** `Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = Unit.Inch })` writes the
+  shape's coordinates unchanged (a 10 mm box's 10) with an inch unit declared, so the file is of a 10-inch box. Either
+  the coordinates should be converted (10 mm written as 0.3937 in), or the option's summary should say it only labels
+  them (build123d's `export_step(unit=…)` converts).
+- **Why:** found while testing that an inch STEP imports at its true size: Swarf reads such a file truly (as 254 mm), and
+  a maker exporting in inches from Kerf would send a supplier a part 25.4 times too large.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 41. A wire and a face of many edges in near-linear time, and a way to stop them
+
+- **What:** `Wire.Make(edges)` of edges already in order, end to end, in about linear time (today `BRepBuilderAPI_MakeWire`
+  given the list: 1,000 lines round a circle 0.2 s, 4,000 1 s, 10,000 12 s, 20,000 75 s); `Face.Make(wire)` of a polygon
+  in better than its present n^1.5 (4,000 lines 0.7 s, 10,000 2.6 s, 20,000 8.8 s); and either honouring the ambient
+  `Kerf.Cancellation` token while they run.
+- **Why:** a laser file's outline of many short lines is ordinary data. Swarf builds such a loop as `Wire.MakePolygon`
+  (linear: 20,000 points in 43 ms) and refuses an outline past 6,000 lines, or 3,000 pieces with curves among them, in
+  words (`swarf.import-drawing-outline-too-large`), because the calls can't be stopped once begun.
+- **Example:** 20,000 `Edge.MakeLine` round a circle of radius 50, in order; `Wire.Make` then `Face.Make` take 84 s.
+- *Raised 22 November 2026 (phase 3, Import review).*
 
 ## Done
 

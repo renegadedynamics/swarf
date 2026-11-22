@@ -130,7 +130,7 @@ public sealed partial class MainView
             {
                 var graph = ReadGraph(text);
                 _onDisk = text;
-                Store.Dispatch(s => Commands.Reloaded(s, graph));
+                Ui.Observe(ReloadedAsync(graph));
             }
             catch (GraphFileException e)
             {
@@ -161,6 +161,13 @@ public sealed partial class MainView
         }); // the file changed outside Swarf
     }
 
+    // A graph read again from its file, with its files kept by path read from beside it (D19), off the UI thread.
+    private async Task ReloadedAsync(Core.Graphs.Graph graph)
+    {
+        var loaded = await WithFilesAsync(graph, DocumentFolder);
+        Store.Dispatch(s => Commands.Reloaded(s, loaded));
+    }
+
     public async Task NewAsync()
     {
         if (await ConfirmDiscardAsync("start a new graph"))
@@ -182,7 +189,8 @@ public sealed partial class MainView
         {
             if (await Files.OpenAsync() is { } file)
             {
-                var graph = ReadGraph(file.Data);
+                // Its files kept by path read from beside it, off the UI thread (D19).
+                var graph = await WithFilesAsync(ReadGraph(file.Data), DocumentFolder);
                 Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
@@ -203,7 +211,7 @@ public sealed partial class MainView
         {
             if (await Files.OpenPathAsync(path) is { } file)
             {
-                var graph = ReadGraph(file.Data);
+                var graph = await WithFilesAsync(ReadGraph(file.Data), DocumentFolder);
                 Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
@@ -250,11 +258,34 @@ public sealed partial class MainView
         {
             var s = Store.State;
             var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
+            var folder = DocumentFolder;
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
+                // Saved into another folder: its files kept by a relative path are kept relative to the new one (D19), and
+                // the file written again with them, so it still finds them.
+                if (DocumentFolder is { } now && now != folder && Importing.Rebased(s.Graph, folder, now) is var rebased && !ReferenceEquals(rebased, s.Graph))
+                {
+                    Store.Dispatch(state => state.Edits == s.Edits ? state with { Graph = rebased } : state);
+                    s = Store.State;
+                    data = Encoding.UTF8.GetBytes(GraphFile.Write(rebased, Store.Registry));
+                    await Files.SaveAsync(data, name, ask: false);
+                }
+
                 // The graph saved is the one written, even if it was edited while the dialog was open. A selector filled
                 // meanwhile is no edit: the document is as saved, and the next save writes what it now remembers.
                 Store.Dispatch(now => now.Edits == s.Edits ? Commands.Saved(now, name) : now with { FileName = name });
+                // Files kept by path outside the folder it is now in were chosen by the maker in this session, or read under
+                // an earlier choice: remembered for it where it now is, so opening it again reads them (C28).
+                if (DocumentFolder is { } savedIn && Core.Imports.ImportFiles.RealPath(savedIn) is { } realSaved)
+                {
+                    foreach (var (_, _, file) in Core.Imports.ImportFiles.Files(Store.State.Graph))
+                    {
+                        if (file.Read is { Real: { } real, Bytes: not null } && !Core.Imports.ImportFiles.IsInside(real, realSaved))
+                        {
+                            Importing.Choose(Preferences, Files.CurrentPath, real);
+                        }
+                    }
+                }
                 Watch(data);
                 _autosave?.Saved(); // changed while the dialog was open: the copy follows the file
                 RememberRecent();
@@ -425,7 +456,9 @@ public sealed partial class MainView
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
                 var off = Suppressing.Said(s.Graph);
-                ShowMessage(off is null ? $"Exported as {name}." : $"Exported as {name}. {off}", error: false, warning: off is not null);
+                var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
+                var also = string.Join(" ", new[] { off, files }.OfType<string>());
+                ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0);
             }
         }
         catch (Exception e)

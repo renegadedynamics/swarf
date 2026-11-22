@@ -1,26 +1,102 @@
 ---
 title: Importing
-description: Swarf can't import STEP, STL or other CAD files; what you can open instead.
+description: Bring in a STEP file's solids, an STL mesh with a report of its health, or an SVG or DXF drawing as a sketch.
 sidebar:
   order: 13
 ---
 
-**Swarf can't import STEP or STL files**, nor 3MF, DXF, SVG or files from other CAD programs. No operation reads a
-file, and typing "import" in the palette says so. Every part in Swarf is made from its nodes.
+Makers rarely start from nothing: a motor's STEP from a supplier, a broken part's STL from a model site, a logo as SVG,
+a laser file as DXF. Swarf brings each in at its true size, with nothing asked.
 
-## What you can open
+## Import a file
 
-- **Swarf graphs** (`.swarf` files): **Open…** in the palette, or **Ctrl+O** (**Cmd+O** on a Mac), or **Open recent: …**
-  for one you've used lately. A graph is plain text, so you can keep it in Git, compare versions, and share it.
-- **The examples:** run **Example: a bracket**, or one of the other examples, in the palette for a graph to try.
+Run **Import… (STEP, STL, SVG, DXF)** in the palette and choose the file, or **drop the file on the window**. A new node
+appears after the selected one, named after the file, and the message bar says what it became and how it is kept. One
+undo takes it out again.
 
-## If you have a STEP or STL file
+| File | Becomes | Node |
+|---|---|---|
+| STEP (`.step`, `.stp`) | a solid, each of its solids a body | **Import STEP** |
+| STL (`.stl`) | a mesh, with a report of its health | **Import mesh** |
+| SVG (`.svg`), DXF (`.dxf`) | a sketch, to extrude | **Import drawing** |
 
-- **Model it again in Swarf.** For a simple part, measure the file in the program that made it, or in a slicer, and
-  build it from nodes. A model made of nodes can be changed later, which an imported mesh can't.
-- **Work on it in C#.** Kerf, the CAD kernel under Swarf, can read STEP and STL files in your own C# program, through
-  Kerf.Modeling on nuget.org. Swarf's [C# export](/swarf/how-to/export-for-3d-printing-and-other-cad/) gives you a
-  starting point that already uses Kerf.Modeling. The export only goes one way: Swarf can't read C# back into a graph.
+## STEP: solids like any other
 
-Exporting works: see [Export for 3D printing and other CAD](/swarf/how-to/export-for-3d-printing-and-other-cad/) for
-STL, 3MF, STEP and C#.
+An imported solid is used like a Box: moved, cut from, joined to, filleted, measured and exported. A file of several
+solids gives several bodies, listed with the names the file gives them. Its unit is the file's, converted to
+millimetres, and the node's result says which it was ("motor.step, in inches, converted to mm"); a file that doesn't say
+is read as millimetres, with a warning. What isn't a solid (surfaces, curves) is left out and said, and an assembly's
+parts come in where it places them, as bodies of one result.
+
+## STL: a mesh, not a solid
+
+An STL is triangles, and Swarf keeps it as a **mesh**: shown (the view's note says it is a mesh), moved and rotated to
+stand where you need it, measured, but never cut or joined, which Kerf can't do with a mesh. Its result is its health:
+how many triangles, its size, whether it is closed, its holes, triangles facing the wrong way or crossing each other,
+and its volume where it is closed.
+
+STL says no unit, so a mesh is read as millimetres and its size is shown: a part 25.4 times too small was made in
+inches. Choose **Inches** as its **Unit** in the inspector.
+
+To model on a mesh, add **Mesh to solid** after it: a sound mesh (closed, facing out, not crossing itself) of at most
+20,000 triangles becomes a solid of flat faces. Anything else is refused, saying what is wrong; repair it in a mesh
+program first.
+
+## SVG and DXF: a sketch
+
+A drawing comes in as a sketch on the XY plane (choose another **Plane** in the inspector), ready to **Extrude**. Every
+curve keeps its kind: lines, arcs, circles, ellipses, Béziers and splines. What becomes a face depends on how the file
+is drawn:
+
+- **Filled shapes** (an SVG logo): the face is what the file paints. Shapes that overlap are joined, and a shape with a
+  hole in it keeps the hole as the file's fill rule says. Where a file fills anything, a shape drawn as a line alone (a
+  cut line round an engraving) comes in as a **construction line**, seen and snapped to but never a face, and Swarf says
+  how many. Shapes hidden, or whose fill isn't drawn (an opacity of 0), paint nothing.
+- **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
+  one inside that a face again, as a cutter reads them. Outlines that cross each other are cut where they cross, each
+  piece a face, and Swarf says so.
+- **A shape drawn twice** (common in exported DXF and laser files) comes in once, and Swarf says how many copies it
+  dropped. No two faces of an imported drawing ever overlap; if one did, Swarf would say so, with how much.
+- **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
+  closed path** takes every closed path, filled or not, one inside another a hole.
+
+A drawing too tangled for Swarf to work out its faces in good time (thousands of crossing lines or overlapping
+shapes) is refused at once, saying how tangled it is; simplify it in the program that made it.
+
+Its size is the file's own: an SVG's width and height in
+their units (96 pixels to the inch where it gives none), a DXF's `$INSUNITS` (choose its **Unit** under More options if
+it says wrongly). Text, images, hatches and dimensions are left out and said; turn text into paths in the program that
+made the file to import it. A path whose ends almost meet is left open and the gap is said.
+
+The sketch follows its file. To change a shape, change the file and take the new one, or draw over it in a sketch of
+your own.
+
+## Where the file is kept
+
+A file up to 2 MB is **kept in the document**, so the document travels alone. A larger one is **kept by its path**,
+beside the document (`parts/motor.step`), and read from there each time the document opens or reloads (not while it is
+open: reload to see a change). The inspector shows which, with **Keep it in the document** for one kept by path; to keep
+one in the document by path again, **Choose file…**. In the browser every file is kept in the document.
+
+- **A file that has gone** is the node's error, saying where Swarf looked. Put it back, or **Choose file…**.
+- **A file that has changed** since you brought it in is read as it is now, with a warning, until you press **Take the
+  new file**.
+- **A file outside the document's folder** (`../library/motor.step`) isn't read when the document opens: its node says
+  where the document links to, and **Read it** reads it. Swarf remembers that on this computer for this document, so it
+  asks once; a document someone sends you asks again.
+
+Swarf reads only the file you chose, and, when a document opens, only the files in its own folder, or the ones outside
+it you chose: never a file on another computer (`\\server\share`), never one through a link that leads out of the
+folder or to a file of another kind, and nothing a file points to (a STEP that refers to other files, an SVG's linked
+images and entities are left out and said). A file Swarf can't read as its kind isn't imported, and nothing of it is
+kept.
+
+## From Claude or the command line
+
+`swarf import part.swarf motor.step` imports the same way, as the assistants' `import` tool does; add `--embed yes` or
+`--embed no` to choose how the file is kept. A file from outside the document's folder is kept in the document unless
+you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
+only with `--read-outside yes`.
+
+A document saved straight into your home folder, Desktop, Documents or Downloads asks before reading any file it keeps
+by path, as though the file were outside: keep a document and its files in a folder of their own.

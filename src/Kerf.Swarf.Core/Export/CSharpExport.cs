@@ -162,6 +162,12 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
+        // An import's helpers (D19): only those the code calls.
+        if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        {
+            Add(ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
+        }
+
         // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
         // The sketches' use some of the solids' checks, and the solids' take an untyped target by what it is, a sketch's
         // too: so whether the sketches' are wanted is asked of the solids' as they would be written, and they are written
@@ -1527,7 +1533,7 @@ public static class CSharpExport
                 return ($"(({TypeOf(parameter.Kind)}){Wrapped(value.Expression)})", new Shape(parameter.Kind));
             }
 
-            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k == ValueKind.Sketch)
+            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh)
                 ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
                 : value;
         }
@@ -1768,6 +1774,8 @@ public static class CSharpExport
         // A standard plane or axis as Kerf names it (D10): the same normals, XZ's −Y among them.
         PlaneValue { Key: { } plane } => $"Plane.{plane}",
         AxisValue { Key: { } axis } => $"Axis.{axis}",
+        // A file brought in (D19): its content, read where the program runs or written in.
+        FileValue file => BuiltIn.FileCode(file),
         _ => throw new ExportException(ExportException.Unwritten, $"{where}: a {value.Kind} can't be written as a literal."),
     };
 
@@ -1791,6 +1799,8 @@ public static class CSharpExport
         ValueKind.Group => "ImmutableDictionary<string, object>",
         ValueKind.Plane => "Plane",
         ValueKind.Axis => "Axis",
+        ValueKind.File => "byte[]",
+        ValueKind.Mesh => "Face",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

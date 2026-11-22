@@ -194,7 +194,9 @@ says so in the banner and writes nothing. Whatever is worth knowing about a file
 a curve written as points) is said in amber with the file's name, each with its code. To export one part of a graph,
 select it first.
 
-Swarf can't import STEP or STL files.
+A STEP, STL, SVG or DXF file is brought in by **Import…** or by dropping it on the window: see
+[importing](/swarf/how-to/importing/). A document that imports a file keeps it in itself (up to 2 MB) or by its path
+beside it, and reads it from there each time it opens.
 
 ## Assistants' marks
 

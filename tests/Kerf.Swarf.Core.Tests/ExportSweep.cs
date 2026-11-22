@@ -304,6 +304,8 @@ internal static partial class ExportSweep
     private static List<object> Measure(Value value) => value switch
     {
         PartValue p => Solid(p.Part),
+        // A mesh has no solid volume: its triangles' area and its box, as the code's face of triangles has them.
+        MeshValue m => Meshed(m.Shape),
         SketchValue k => Flat(k.Sketch),
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
@@ -329,6 +331,7 @@ internal static partial class ExportSweep
     {
         null => ["nothing"],
         Part p => Solid(p),
+        Face mesh => Meshed(mesh),
         Sketch k => Flat(k),
         double d => ["number", d],
         bool b => ["yes or no", b],
@@ -355,6 +358,8 @@ internal static partial class ExportSweep
         return ["solid", part.Volume, part.Solids().Count, part.Faces().Count, .. Box(box),
             .. solids.SelectMany(s => (IEnumerable<object>)[s.Volume, .. Point(s.Centre)]), .. Faces(part.Faces())];
     }
+
+    private static List<object> Meshed(Face mesh) => ["mesh", mesh.Area, .. Box(mesh.AsShape().Bounds())];
 
     private static List<object> Flat(Sketch sketch) =>
         ["sketch", sketch.Area, sketch.Faces().Count, .. Box(sketch.Shape.Bounds()), .. Faces(sketch.Faces())];

@@ -1,0 +1,17 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 8,
+    "area": 300,
+    "bounds": [
+      0,
+      -20,
+      0,
+      20,
+      0,
+      0
+    ],
+    "warnings": []
+  }
+}

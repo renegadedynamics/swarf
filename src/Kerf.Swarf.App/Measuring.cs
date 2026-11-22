@@ -248,6 +248,12 @@ public static class Measuring
     /// </summary>
     public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
     {
+        // A mesh's triangles are one face with no surface to Kerf, whose area isn't the mesh's (D19): said, never shown.
+        if (Core.Values.MeshValue.IsMesh(shape))
+        {
+            return Measurement.Cannot(Title(picks, of), $"{Capital(of)} is a mesh: its faces aren't measured one by one. Pick nothing to measure its size; its volume is in its result.");
+        }
+
         var shapes = new List<(Shape Shape, ElementRef Pick)>();
         foreach (var p in picks.OrderBy(p => p.Kind).ThenBy(p => p.Index))
         {

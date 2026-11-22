@@ -130,6 +130,8 @@ public static partial class ArgumentText
             ValueKind.Choice => new Given(new Literal(Choice(graph, t, p, from, library ?? TableLibrary.Swarf))),
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(TryNumber(graph, t, null) ?? new Literal(new TextValue(Unquote(t)))),
+            ValueKind.File => throw new AssistException(
+                $"{p.DisplayName} is a file, which can't be written as text: bring it in with the import tool (swarf import FILE SOURCE), which reads it and keeps it. (swarf.import-file-as-text)"),
             ValueKind.Edges or ValueKind.Faces => throw new AssistException(
                 $"{p.DisplayName} takes a selector, as {(p.Kind == ValueKind.Edges ? "edges" : "faces")}(@plate: .GroupBy(Axis.Z).Last()), or a selector node, as @edges1; not \"{t}\"."),
             _ => throw new AssistException(

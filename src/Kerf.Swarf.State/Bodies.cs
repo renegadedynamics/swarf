@@ -94,9 +94,11 @@ public static class Bodies
                 forget.Add(h);
             }
 
+            var named = item.Node is { } of ? Core.Export.ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
             for (var i = 0; i < map.Count; i++)
             {
-                var name = Core.Export.ShapeExport.BodyName(label, i, map.Count); // as a 3MF names it too
+                // As a 3MF names it too; with the name its file gives it, where it was imported (C17).
+                var name = Core.Export.ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 bodies.Add(new Body(item.Id, item.Node, i, map.Count, map.Solids[i], map.Prints[i], name, -1, hidden.Contains(i)));
             }
         }

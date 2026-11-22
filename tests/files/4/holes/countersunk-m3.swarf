@@ -1,7 +1,7 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 22,
+  "draft": 23,
   "settings": {
     "units": {
       "length": "mm"
@@ -44,7 +44,7 @@
           "number": 90,
           "unit": "deg"
         },
-        "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head\u0027s theoretical sharp diameter"
+        "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
       }
     }
   },

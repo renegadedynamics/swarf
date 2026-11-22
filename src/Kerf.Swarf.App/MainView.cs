@@ -60,6 +60,8 @@ public sealed partial class MainView : UserControl
         {
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow,
+            ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
+            ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
             DeleteSelected = () => Ui.Observe(DeleteAsync()), CopySelected = () => Copy(Store.State.SelectedInOrder),
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
@@ -70,6 +72,8 @@ public sealed partial class MainView : UserControl
         // The bar's Delete in sketch mode deletes as the key does, asking where something uses what goes.
         Model.SketchDelete = () => Ui.Observe(SketchDeleteAsync());
         Chat = Chats?.Invoke(this);
+        // A file dropped on the window: a graph opened, or a STEP, STL, SVG or DXF imported (D19).
+        TakeDrops();
 
         _title = Ui.Text("", Tokens.TextTitle, weight: FontWeight.SemiBold);
         _title.Name = "Title";
