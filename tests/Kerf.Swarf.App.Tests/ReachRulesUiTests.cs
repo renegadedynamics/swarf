@@ -274,7 +274,7 @@ public sealed class ReachRulesUiTests
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef> { new(moved.Id.Value, Scene.ElementKind.Face, 0), new(moved.Id.Value, Scene.ElementKind.Face, 1) }));
         await Settle(view);
         var hole = view.ViewMenuEntries(ViewMenuKind.Picks).Single(e => e.Title == "Hole here");
-        Assert.StartsWith("Hole here puts one hole on one flat face", hole.Unavailable, StringComparison.Ordinal);
+        Assert.StartsWith("One hole goes on one flat face", hole.Unavailable, StringComparison.Ordinal);
         window.Close();
     }
 

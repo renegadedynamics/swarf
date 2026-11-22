@@ -90,7 +90,7 @@ public static class PickActions
             {
                 // Faces picked, but not one flat one: Hole here is there, saying what to pick.
                 actions.Add(HoleNotHere(picks.Numbers.Length > 1
-                    ? "Hole here puts one hole on one flat face: pick just the face where it goes. For several holes, draw points in a sketch on the face and add a Hole after it."
+                    ? "One hole goes on one flat face: pick just the face where it goes. For several holes, draw points in a sketch on the face and add a Hole after it."
                     : "A hole goes into a flat face, and this one is curved: pick a flat face."));
             }
 
