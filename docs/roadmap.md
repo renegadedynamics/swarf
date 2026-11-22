@@ -386,6 +386,7 @@ checks on every platform come before anything else is built on it.
 | Phase 2 | Every control has a true name for assistive technology, from one source, in the glossary's words, and a test keeps it so; what is heard is said once, from one place; the graph is a real list whose rows are kept from build to build; a question moves no focus, and only the first Tab after it goes to its answers (C26, proposed) | `fix/names-for-assistive-technology` |
 | Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
 | Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
+| Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
@@ -607,7 +608,14 @@ Beside it, in the lanes it leaves free:
   free-form curves (A, B, G, M, N, Q, R, S, W leaning in) waits for Kerf (docs/kerf-requests.md, 31), and so does a taper
   past where the outline changes shape, a side shrinking to nothing or a gap closing (32).
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
-  sketches; a reference image scaled by two points.
+  sketches; a reference image scaled by two points. *In (22 November 2026, conventions.md C28, proposed; D19 as built,
+  draft 23):* Import… in the palette, or a file dropped on the window; STEP's solids as bodies named from the file, its
+  unit converted and said, what isn't a solid left out and said; STL as a mesh, a kind of value of its own, shown,
+  placed and measured, its health reported (holes, flipped and crossing triangles, inside out, its volume), its unit a
+  choice with its size said, and Mesh to solid for a sound one of up to 20,000 triangles; SVG and DXF as a sketch at
+  true size, every curve its own kind, holes by the even-odd rule, what was left out said; a file kept in the document
+  or beside it, a missing file the node's error and a changed one a warning until taken. *Not yet:* 3MF (Kerf reads
+  none, request 35); a mesh in a Boolean (request 36); a drawing made editable as sketch geometry; the reference image.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
   SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
   distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document

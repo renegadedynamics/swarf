@@ -458,6 +458,34 @@ here is older than it: check them before sending. Each is short; the branch or c
   `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
   point's parameter) and the middle point can slide along the curve.
 
+### 35. Readers for SVG, DXF and 3MF
+
+- **What:** `Importers.ImportSvg(Stream, …)` and `Importers.ImportDxf(Stream, …)` giving a `Sketch` (or its curves) at
+  true size, each curve the kind it is, with what was left out in the `Result`'s diagnostics; and
+  `Importers.Import3mf(Stream, …)` giving its meshes and their names, as `ImportGltf` does. Kerf 0.9.0 writes all three
+  (`ExportSvg`, `ExportDxf`, `RW3mf`'s `TreeWriter`) and reads none (checked against the 0.9.0 sources: `RW3mf` has only
+  a writer, and there is no SVG or DXF reader anywhere).
+- **Why:** makers bring a logo as SVG, a laser file as DXF and a printable part as 3MF. Swarf has written its own small
+  readers for SVG and DXF (`Kerf.Swarf.Core.Imports`: `SvgReader`, `SvgPath`, `DxfReader`, with their tests, which could
+  move down as they are), and reads no 3MF yet. In Kerf they would sit beside the writers, with the same limits for
+  hostile data as `ImportLimits`.
+- **Example:** `Importers.ImportDxf(File.OpenRead("plate.dxf")).Value.Area` is 800 mm² for a 40 × 20 mm plate written in
+  inches with `$INSUNITS` 1; an SVG of a `<rect width="96" height="96"/>` with no size gives 25.4 × 25.4 mm.
+- *Raised 22 November 2026 (phase 3, Import).*
+
+### 36. Booleans and measuring with a mesh
+
+- **What:** a way to cut, join or intersect a solid with a closed mesh (a face of triangles with no surface, as
+  `ImportStl` gives), or a fast, exact conversion of a closed mesh to a solid that merges coplanar triangles as it builds
+  (OCCT's `StlAPI_Reader` with sewing, or `BRepBuilderAPI_MakePolygon` faces sewn and unified), and `Area`, `Volume` and
+  `Bounds` that read a triangulation-only face's triangles.
+- **Why:** Swarf's Mesh to solid makes a face a triangle and sews them, which is slow past about 20,000 triangles, so a
+  printable STL from a model site (often 100,000 to a million triangles) stays a mesh that can be shown, placed and
+  measured by Swarf's own arithmetic, but never cut. A maker repairing a broken part wants to cut a hole in its STL.
+- **Example:** `ImportStl(box.stl).Value.Volume` is 6000 mm³ for a closed 10 × 20 × 30 mm box of 12 triangles;
+  `Cut(ImportStl(box.stl).Value, Cylinder(2, 100))` succeeds, or fails saying the mesh isn't closed.
+- *Raised 22 November 2026 (phase 3, Import).*
+
 ## Done
 
 ### 10. A 2D constraint solver

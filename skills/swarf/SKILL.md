@@ -186,6 +186,11 @@ drawings and all) beats a description; use the user's own pictures or drawings w
 proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing or datasheet, which from a
 description, and which you estimated.
 
+A file the maker has (a supplier's STEP, an STL, a logo's SVG, a laser DXF) comes in with **`swarf import FILE SOURCE`**
+(the `import` tool): STEP as solids, STL as a mesh (not a solid: read its health in the reply; `mesh.solid` makes a sound
+one a solid), SVG or DXF as a sketch at true size. Read every warning in the reply (a unit assumed, what was left out)
+and tell the maker; an STL's size shows whether it was made in inches.
+
 ## Keeping the graph tidy
 
 The graph's dependencies should be easy to follow, so don't scatter numbers and sums across the top level:

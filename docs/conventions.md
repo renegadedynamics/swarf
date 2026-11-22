@@ -80,6 +80,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -2638,6 +2639,51 @@ the choices are there for those who want them.
   3,922 triangles; at 0.05 mm, 2,418. Every kept example's mesh passes its checks with no note.
 - **No new keys.** The palette holds the exports, the tolerance's two choices (**Export tolerance: fine, 0.01 mm** and
   **coarse, 0.05 mm, for a large model**), **How large an export would be**, **Open in slicer** and **Slicer: use …**.
+
+**C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner):
+the mirror of C27. The simple case is one action that asks nothing: **Import…** in the palette, or a file dropped on the
+window, brings a STEP, STL, SVG or DXF file in at true size, as one node after the selected one, named after the file,
+one undo step. Every head imports through one place (`Importing` in `Kerf.Swarf.State`): the app, `swarf import`
+and the assistants' `import` tool.
+
+- **The file** (D19 of format-4.md, as built): in the document up to 2 MB, by its path relative to the document beyond
+  (the maker can keep one kept by path in the document from the inspector; the browser keeps every file in the
+  document, said). Read by the head that opens the document, never by the evaluator; parsed once per content, the
+  content's hash in the cache key; a missing file is the node's error (`swarf.import-file-missing`), a changed one warns
+  (`swarf.import-file-changed`) until **Take the new file**.
+- **Someone else's data.** Only the file named or chosen is read, and only an ordinary, non-empty file of a kind Swarf
+  imports, by its extension, at most 256 MB (`ImportFiles.ReadAt`); a document naming any other file never has it read.
+  Nothing in a file is followed: STEP is read from its bytes, so Kerf refuses one referring to other files
+  (`swarf.import-step-references`); SVG's XML is read with its DTD ignored (never processed: no entity expanded, none
+  fetched, a document using one refused) and no resolver, an image's or a `use`'s link left out and said; no network
+  request is made. Every count is bounded with a refusal (`swarf.import-too-large`): 256 MB, ten million triangles (a
+  binary STL's claimed count checked against its length first), 500,000 SVG elements nested at most 256 deep, 500,000
+  DXF entities, 200,000 curves a drawing; a NaN, an infinity or a point a kilometre away is refused. Reading runs off the
+  UI thread as the node's evaluation, cancelled with its run; the store is never held.
+- **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
+  Kerf converts its unit, and Swarf reads the file's own declaration to say which it was (`… in inches, converted to
+  mm`), warning where there is none (`swarf.import-step-no-unit`). What isn't a solid is left out, by kind and count
+  (`swarf.import-step-left-out`); an assembly is flattened into its placed solids, said (`swarf.import-step-flattened`);
+  a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error (`swarf.import-step-no-solid`).
+- **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
+  solid", every time), placed (Move, Rotate), measured by its box and volume, its health reported in its summary and
+  as warnings: closed or with holes (`swarf.mesh-open`), edges of more than two triangles, triangles wound against their
+  neighbours, inside out, of no area, crossing each other (checked up to 200,000 triangles, said beyond), separate
+  pieces. STL says no unit: millimetres, said with the size (`swarf.mesh-unit-assumed`), and the inspector's **Unit**
+  (mm, cm, m, in) changes it. Kerf 0.9.0 can't cut or join with a mesh (its faces have no surface), so nothing that wants
+  a solid takes one; **Mesh to solid** makes a solid of a sound mesh of at most 20,000 triangles, a flat face a triangle,
+  those in one plane merged, its volume checked against the mesh's, and refuses any other saying which fault.
+- **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry: a logo
+  of 2,000 Béziers is one node and one Kerf sketch. Closed paths are faces, a path inside another a hole (the even-odd
+  rule, as SVG fills and a laser cuts); open ones open curves; each curve the kind it is, exactly (lines, circular and
+  elliptical arcs, quadratic and cubic Béziers, B-splines, polylines' bulges). True size: SVG's width and height over
+  its view box (preserveAspectRatio's meet, slice and none), 96 pixels an inch where it gives no size, every transform
+  and nested group; DXF's `$INSUNITS`, millimetres said where it has none, and a **Unit** to choose for a DXF that says
+  wrongly. Y runs up: what Swarf's own SVG and DXF export wrote reads back where it was. Left out, by kind and count
+  (`swarf.import-drawing-left-out`): text, images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes,
+  layers switched off or frozen, curves out of the drawing's plane; strokes' widths over a tenth of a millimetre said.
+  A path whose ends nearly meet (within 0.05 mm) is left open, said with the gap (`swarf.import-drawing-nearly-closed`).
+- **No new keys.** The palette's **Import… (STEP, STL, SVG, DXF)** and dropping a file on the window.
 
 ## The viewer
 

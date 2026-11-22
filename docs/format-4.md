@@ -2335,6 +2335,40 @@ document, undoable, and never a side effect of exporting.
   since it was brought in, until the maker takes the new file (an ordinary edit that records the new hash). An older
   Swarf refuses a file holding one, as it refuses anything it doesn't know.
 
+  *As built (22 November 2026, `import/step-stl-svg-dxf`, draft 23), and what building changed.* The file is a literal
+  value of a new kind (`FileValue`, `ValueKind.File`), not a new kind of argument, so every walk of references,
+  renames, copies and moves already passes over it rightly: it names no node. Its two forms:
+  `{"file": {"name": "motor.step", "path": "parts/motor.step", "hash": "sha256:…", "size": 48213}}` and
+  `{"file": {"name": "logo.svg", "hash": "sha256:…", "size": 812, "text": ["<svg …>\r\n", "…"]}}` or `"base64": [ … ]`,
+  exactly one of `path`, `text` and `base64`. Changed from the form above:
+  - **`"data"` is `"text"` or `"base64"`, each a list of lines.** Text (UTF-8 with no control character but tabs and line
+    ends, and no byte-order mark: STEP, SVG, DXF, ASCII STL) is kept one string a line, each with its own line ending, so
+    the lines joined are the very bytes, the document stays readable, and a change to the file is a change to its lines
+    in a diff. Anything else is base64, 76 characters a line. The file is written with JSON's relaxed escaping, so an SVG
+    reads `<svg`, not `\u003Csvg` (a `.swarf` file is never put in HTML, which is all the default escaping guards
+    against). Not compressed: compression would make it neither readable nor diffable, and a document holding large
+    files should hold them by path.
+  - **Sizes.** Kept in the document up to 32 MB (`ImportFiles.MaxEmbedded`), refused beyond (`swarf.import-too-large-to-embed`);
+    a file over 2 MB kept there is said, as making the document that much larger. Where the maker hasn't chosen, a file
+    is kept in the document up to 2 MB and by path beyond (`Importing.Brought`); the browser keeps every file in the
+    document, and says so. Nothing read is larger than 256 MB (`ImportFiles.MaxBytes`).
+  - **The path.** Relative to the document's folder, with forward slashes, wherever the two are on one volume
+    (`parts/motor.step`, `../shared/motor.step`), so a folder moved whole keeps its files; absolute (forward slashes)
+    where they aren't, or the document hasn't been saved. A Save As into another folder writes each relative path again
+    relative to the new folder. On another machine an absolute path is most likely missing: said, as any missing file is,
+    with the advice to keep the file in the document so it travels.
+  - **Who reads it.** The evaluator never reads a disk (C12): the head that opens a document reads its files kept by path
+    (`ImportFiles.Load`, off the UI thread; the app on opening and reloading, the command line and `swarf mcp` on each
+    file) and keeps their content with the value, never in the file. A document read but not opened by a head says so on
+    the node (`swarf.import-file-not-read`). Only an ordinary, non-empty file of a kind Swarf imports, by its extension,
+    no larger than 256 MB, is ever read (`ImportFiles.ReadAt`), so a document naming some other file of the maker's never
+    has it read.
+  - **Embedded content is checked** against its size and hash as the file is read: one changed by hand, or cut short, is
+    refused, saying so, never imported as something else.
+  - **The C# export** writes an embedded file's content into the program as base64 and reads one kept by path from that
+    path (relative paths from the folder the program runs in); a drawing is written as the Kerf calls that build its
+    curves, from the same plan the node builds from, so the program needs no reader of Swarf's.
+
 ## D20. Considered, and left alone
 
 - **Graph and Node.** The gap report finds "Graph" an odd word for a list. The owner chose both words on 17 November
@@ -2437,6 +2471,7 @@ rebases; anything not named there waits.
 | F9b | **A Revolve's axis on a tilted plane**: a new Revolve's axis is its sketch plane's own vertical, but on a plane at a slant that vertical is no standard axis, and the file can't write it (`axis.through` takes X, Y or Z; the sketch's own axes, `{"sketch": "y"}`, have room in the file and aren't built), so there it stays Z and warns `swarf.axis-slant`. A form for it, or a decision to leave it so, before F13. *As built:* the form, `{"sketch": "y"}` and `{"sketch": "x"}`, the sketch's vertical and horizontal, worked out when the node runs; the Revolve's default; the add rule and `swarf.axis-slant` gone (D10's as built) | D10, D13 | Core | the axis's file form, `Planes.OwnVertical` | F9 | the soak | S | merged locally, 21 November 2026 (`format-4/a-sketchs-own-axes`, draft 14) |
 | F13 | **Close the window**: `draft` removed; `tests/files/4` fixed as the first kept set; the promise written into C13; the skill, assistants.md, the guide's reference and the changelog swept; the export run over every kept file | D16, D19 | Shell | docs, `skills/`, `site/`, `CHANGELOG.md` | F7, F11, F12 | | M | to do; not while GitHub is unavailable |
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
+| I1 | **Imports** (the roadmap's phase 3): the file argument as D19 has it, as built (`"text"` and `"base64"` lines, sizes, paths relative to the document); Import STEP, Import mesh (STL, a new kind of value, the mesh), Import drawing (SVG and DXF, Swarf's own readers), Mesh to solid | D19 | Core | `Imports/*.cs`, `BuiltIn.Imports.cs`, `GraphFile.cs` (the file), `Value.cs`, `FileValue.cs`, `MeshValue.cs` | | may land after F13: a new kind of argument is an addition | L | merged locally, 22 November 2026 (`import/step-stl-svg-dxf`, draft 23) |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5). *As built:* draft 15, after F9b's 14; `Select.Last`; the rule finder offers it first; D5's "as built in F14" | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | merged locally, 21 November 2026 (`format-4/made-by`, draft 15) |
 | V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M | merged locally, 21 November 2026 (`view/straight-to-picking`) |
 
