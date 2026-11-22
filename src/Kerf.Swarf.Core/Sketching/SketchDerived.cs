@@ -62,11 +62,12 @@ public static class SketchDerived
     /// <summary>The codes (D17): a count that isn't a whole number from 1 to 1000; a pattern of one, which copies nothing (a
     /// warning); copies that land on what they copy; what a rule copies that the sketch hasn't got, or can't copy (a model
     /// edge); a direction or a centre that can't be found; an offset of what isn't one chain of lines and arcs; an offset that
-    /// collapses or crosses itself; and copies that couldn't be settled.</summary>
+    /// collapses or crosses itself, or would come nearer the chain than its distance; a copy that isn't made now; and a hold
+    /// that ties a copy back to its source.</summary>
     public const string Whole = "swarf.whole-number", One = "swarf.pattern-one", Same = "swarf.pattern-same", Source = "swarf.pattern-source",
                         Direction = "swarf.pattern-direction", Angle = "swarf.pattern-angle", Chain = "swarf.offset-chain",
                         Collapses = "swarf.offset-collapses", Crosses = "swarf.offset-crosses", Gone = "swarf.copy-gone",
-                        HeldToItsSource = "swarf.copy-held-to-its-source";
+                        Near = "swarf.offset-too-near", HeldToItsSource = "swarf.copy-held-to-its-source";
 
     /// <summary>The most copies a pattern makes, the original included, as a solid's pattern takes.</summary>
     public const int Most = 1000;
@@ -597,6 +598,10 @@ public static class SketchDerived
     // or not, and the id it comes from.
     private sealed record Piece(string Id, bool Arc, Point2D A, Point2D B, Point2D C, double R, bool Ccw, string From);
 
+    // A piece of an offset as it is made: its name (the piece's, or two pieces' for the arc about their corner), what it was,
+    // its carrier, and which piece of the chain it offsets (−1 for a corner's arc).
+    private sealed record Item(string Name, Piece Was, Piece Carrier, int Source);
+
     private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources)
     {
         if (!double.IsFinite(offset.Distance) || offset.Distance <= 0)
@@ -605,7 +610,7 @@ public static class SketchDerived
         }
 
         var (made, problem) = Offsetting(offset, sources, offset.Distance);
-        if (problem is null || problem.Code is not (Collapses or Crosses))
+        if (problem is null || problem.Code is not (Collapses or Crosses or Near))
         {
             return (made, problem);
         }
@@ -631,7 +636,8 @@ public static class SketchDerived
         return (null, problem with { Words = problem.Words + advice });
     }
 
-    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d)
+    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d,
+        bool endRule = true)
     {
         var id = offset.Id;
         if (sources.Any(s => s.Shape.Kind is not ("line" or "arc" or "circle")))
@@ -695,58 +701,78 @@ public static class SketchDerived
             carriers[i] = r <= ConstrainedSketch.Tolerance ? null : p with { R = r, A = Toward(p.C, p.A, r), B = Toward(p.C, p.B, r) };
         }
 
+        // The offset's pieces in order: each piece's carrier and, rounding, an arc of the distance about each corner the offset
+        // opens, from one curve's end to the next one's start. From here a corner's arc is a piece like any other, kept against
+        // itself as it was made: so past a feature smaller than the distance it drops out or is cut as a curve's offset is.
+        var items = new System.Collections.Generic.List<Item>();
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            if (carriers[i] is not { } carrier)
+            {
+                continue;
+            }
+
+            items.Add(new Item(pieces[i].Id, pieces[i], carrier, i));
+            var k = (i + 1) % pieces.Count;
+            if (!offset.Round || !closed && i == pieces.Count - 1 || carriers[k] is not { } next || Apart(carrier.B, next.A) <= ConstrainedSketch.Tolerance)
+            {
+                continue;
+            }
+
+            var at = pieces[i].B;
+            var (ta, tb) = (Tangent(pieces[i], end: true), Tangent(pieces[k], end: false));
+            if (s * (ta.X * tb.Y - ta.Y * tb.X) < 0)
+            {
+                var ccw = (carrier.B.X - at.X) * (next.A.Y - at.Y) - (carrier.B.Y - at.Y) * (next.A.X - at.X) > 0;
+                var arc = new Piece($"{pieces[i].Id}_{pieces[k].Id}", true, carrier.B, next.A, at, d, ccw, pieces[i].From);
+                items.Add(new Item(arc.Id, arc, arc, -1));
+            }
+        }
+
         // A piece that shrinks to nothing drops out and its neighbours meet, as a planar offset does past a corner smaller than
-        // the distance (a chamfer, a fillet's arc); again until every piece left keeps its way. An open chain's ends stay.
-        var live = Enumerable.Range(0, pieces.Count).Where(i => carriers[i] is not null).ToList();
-        var made = new System.Collections.Generic.List<Shape>();
+        // the distance (a chamfer, a fillet's arc, a notch's side, a corner's arc); again until every piece left keeps its way.
+        // An open chain's end piece can't drop: what would bound its offset there is the chain's end point, not a curve, so
+        // that is refused as a collapse, with the most that works.
+        var live = items;
         System.Collections.Generic.List<Piece> trimmed;
-        System.Collections.Generic.List<(int After, Piece Arc)> corners;
         while (true)
         {
-            if (!closed && (carriers[0] is null || carriers[^1] is null) || live.Count == 0 || closed && live.Count < 2)
+            if (live.Count == 0 || closed && live.Count < 2)
             {
                 return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, {(live.Count == 0 ? "nothing is left of it" : "its whole loop shrinks to nothing")}", [id]));
             }
 
-            trimmed = [.. live.Select(i => carriers[i]!)];
-            corners = [];
+            if (endRule && !closed && (live[0].Source != 0 || live[^1].Source != pieces.Count - 1))
+            {
+                var end = live[0].Source != 0 ? pieces[0].Id : pieces[^1].Id;
+                return (null, new Trouble(Collapses, $"{id} collapses at {end}, an end of its chain: offset {N(d)} mm, nothing is left of {end}, " +
+                                                     "and an open chain's offset keeps both its ends", [id]));
+            }
+
+            trimmed = [.. live.Select(x => x.Carrier)];
             var joints = closed ? live.Count : live.Count - 1;
             for (var j = 0; j < joints; j++)
             {
-                var (i, k) = (live[j], live[(j + 1) % live.Count]);
-                var (a, b) = (trimmed[j], trimmed[(j + 1) % trimmed.Count]);
-                var neighbours = k == (i + 1) % pieces.Count;
-                if (neighbours && Apart(carriers[i]!.B, carriers[k]!.A) <= ConstrainedSketch.Tolerance)
+                var next = (j + 1) % live.Count;
+                var (a, b) = (live[j].Carrier, live[next].Carrier);
+                if (Apart(a.B, b.A) <= ConstrainedSketch.Tolerance)
                 {
-                    continue; // the chain runs on smoothly here, and so does its offset
+                    continue; // the chain runs on smoothly here, or a corner's arc takes it on, and so does its offset
                 }
 
-                if (neighbours && offset.Round)
+                if (Meeting(a, b, Mid(a.B, b.A)) is not { } meet)
                 {
-                    var at = pieces[i].B;
-                    var (ta, tb) = (Tangent(pieces[i], end: true), Tangent(pieces[k], end: false));
-                    if (s * (ta.X * tb.Y - ta.Y * tb.X) < 0)
-                    {
-                        // A corner the offset opens, rounded about the corner: an arc of the distance, from one curve's end to the next one's start.
-                        var ccw = (carriers[i]!.B.X - at.X) * (carriers[k]!.A.Y - at.Y) - (carriers[i]!.B.Y - at.Y) * (carriers[k]!.A.X - at.X) > 0;
-                        corners.Add((j, new Piece($"{id}/{pieces[i].Id}_{pieces[k].Id}", true, carriers[i]!.B, carriers[k]!.A, at, d, ccw, pieces[i].From)));
-                        continue;
-                    }
+                    return (null, new Trouble(Collapses, $"{id} collapses at the corner of {live[j].Name} and {live[next].Name}: offset {N(d)} mm, they no longer meet", [id]));
                 }
 
-                if (Meeting(carriers[i]!, carriers[k]!, Mid(carriers[i]!.B, carriers[k]!.A)) is not { } meet)
-                {
-                    return (null, new Trouble(Collapses, $"{id} collapses at the corner of {pieces[i].Id} and {pieces[k].Id}: offset {N(d)} mm, they no longer meet", [id]));
-                }
-
-                trimmed[j] = a with { B = meet };
-                trimmed[(j + 1) % trimmed.Count] = trimmed[(j + 1) % trimmed.Count] with { A = meet };
+                trimmed[j] = trimmed[j] with { B = meet };
+                trimmed[next] = trimmed[next] with { A = meet };
             }
 
             // Each piece must keep its way: a line still running as it did, with a length; an arc still going round as it did.
-            var dropped = live.Where((i, j) =>
+            var dropped = live.Where((x, j) =>
             {
-                var (was, now) = (pieces[i], trimmed[j]);
+                var (was, now) = (x.Was, trimmed[j]);
                 return !(was.Arc
                     ? Sweep(now) is var sweep && sweep > 1e-9 && System.Math.Abs(sweep - Sweep(was)) < System.Math.PI
                     : (now.B.X - now.A.X) * (was.B.X - was.A.X) + (now.B.Y - now.A.Y) * (was.B.Y - was.A.Y) > 0 && Apart(now.A, now.B) > ConstrainedSketch.Tolerance);
@@ -756,15 +782,10 @@ public static class SketchDerived
                 break;
             }
 
-            live.RemoveAll(dropped.Contains);
+            live = [.. live.Where(x => !dropped.Contains(x))];
         }
 
-        var all = new System.Collections.Generic.List<Piece>();
-        for (var j = 0; j < live.Count; j++)
-        {
-            all.Add(trimmed[j] with { Id = $"{id}/{pieces[live[j]].Id}" });
-            all.AddRange(corners.Where(c => c.After == j).Select(c => c.Arc));
-        }
+        var all = live.Select((x, j) => trimmed[j] with { Id = $"{id}/{x.Name}" }).ToList();
 
         // A closed loop left with nothing inside it (its sides met on one another) is gone too.
         if (closed && (Area(all) is var inside && (inside * Area(pieces) <= 0 || System.Math.Abs(inside) <= 1e-6)))
@@ -777,6 +798,12 @@ public static class SketchDerived
             return (null, new Trouble(Crosses, $"{id} crosses itself, where {crossing.A} meets {crossing.B}: offset {N(d)} mm, the chain's sides run into each other", [id]));
         }
 
+        if (Kept(id, live, all, pieces, d) is { } near)
+        {
+            return (null, near);
+        }
+
+        var made = new System.Collections.Generic.List<Shape>();
         foreach (var p in all)
         {
             made.Add(p.Arc
@@ -785,6 +812,82 @@ public static class SketchDerived
         }
 
         return (made, null);
+    }
+
+    // The offset measured against the chain it offsets, whatever made it, so that no way of making it can give one that's
+    // wrong: each piece of the chain left has its piece of the offset; each piece of the offset, sampled from end to end, lies
+    // at the distance from what it offsets (a curve's line or circle, a corner's point); and nothing of it comes nearer the
+    // chain, any of it, than the distance. An offset that fails is refused, never given.
+    private static Trouble? Kept(string id, System.Collections.Generic.List<Item> live, System.Collections.Generic.List<Piece> made,
+        System.Collections.Generic.List<Piece> chain, double d)
+    {
+        const int samples = 16;
+        var within = 1e-6 * System.Math.Max(1, d);
+        if (made.Count != live.Count || live.Where(x => x.Source >= 0).Select(x => x.Source).Distinct().Count() != live.Count(x => x.Source >= 0))
+        {
+            return new Trouble(Near, $"{id} hasn't one piece for each curve of its chain left: Swarf won't give an offset it can't account for", [id]);
+        }
+
+        for (var j = 0; j < live.Count; j++)
+        {
+            var (item, piece) = (live[j], made[j]);
+            for (var n = 0; n <= samples; n++)
+            {
+                var q = Along(piece, n / (double)samples);
+                var own = item.Source < 0 ? Apart(q, item.Was.C)
+                    : chain[item.Source] is { Arc: true } arc ? System.Math.Abs(Apart(q, arc.C) - arc.R)
+                    : FromLine(chain[item.Source], q);
+                if (System.Math.Abs(own - d) > within)
+                {
+                    return new Trouble(Near, $"{piece.Id} is {N(own)} mm from {(item.Source < 0 ? "its corner" : chain[item.Source].Id)} at ({N(q.X)}, {N(q.Y)}), " +
+                                             $"not {N(d)} mm: Swarf won't give an offset that isn't at its distance", [id]);
+                }
+
+                var (nearest, by) = chain.Select(c => (Distance(c, q), c.Id)).MinBy(x => x.Item1);
+                if (nearest < d - within)
+                {
+                    return new Trouble(Near, $"{id} would pass {N(nearest)} mm from {by}, at ({N(q.X)}, {N(q.Y)}), nearer than its distance of {N(d)} mm: " +
+                                             "Swarf won't give an offset that doesn't keep its distance from the whole chain", [id]);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // The point a fraction of the way along a piece, the way it goes.
+    private static Point2D Along(Piece p, double t)
+    {
+        if (!p.Arc)
+        {
+            return new Point2D(p.A.X + t * (p.B.X - p.A.X), p.A.Y + t * (p.B.Y - p.A.Y));
+        }
+
+        var angle = System.Math.Atan2(p.A.Y - p.C.Y, p.A.X - p.C.X) + (p.Ccw ? 1 : -1) * t * Sweep(p);
+        return new Point2D(p.C.X + p.R * System.Math.Cos(angle), p.C.Y + p.R * System.Math.Sin(angle));
+    }
+
+    // How far a point is from a line piece's whole line.
+    private static double FromLine(Piece p, Point2D q) =>
+        System.Math.Abs((p.B.X - p.A.X) * (q.Y - p.A.Y) - (p.B.Y - p.A.Y) * (q.X - p.A.X)) / Apart(p.A, p.B);
+
+    // How far a point is from a piece itself: its nearest point, within it.
+    private static double Distance(Piece p, Point2D q)
+    {
+        if (!p.Arc)
+        {
+            var (dx, dy) = (p.B.X - p.A.X, p.B.Y - p.A.Y);
+            var t = System.Math.Clamp(((q.X - p.A.X) * dx + (q.Y - p.A.Y) * dy) / (dx * dx + dy * dy), 0, 1);
+            return Apart(q, new Point2D(p.A.X + t * dx, p.A.Y + t * dy));
+        }
+
+        var fromCentre = Apart(q, p.C);
+        if (fromCentre > 1e-12 && On(p, Toward(p.C, q, p.R)))
+        {
+            return System.Math.Abs(fromCentre - p.R);
+        }
+
+        return System.Math.Min(Apart(q, p.A), Apart(q, p.B));
     }
 
     // The sources as one chain, gone along in order: from the first one listed (a closed chain, the way it runs), or from the
@@ -1037,6 +1140,14 @@ public static class SketchDerived
     private static string N(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     // </exported>
+
+    /// <summary>An offset worked out at its distance without the rule that an open chain's offset keeps both its ends, so a
+    /// test can show that the measuring of every offset refuses on its own what that rule refuses: for tests only.</summary>
+    internal static (Shape[]? Made, Trouble? Refused) OffsetWithoutTheEndRule(Offset offset, IEnumerable<(string Id, Shape Shape)> sources)
+    {
+        var (made, refused) = Offsetting(offset, [.. sources.Select(s => new Copied(s.Id, s.Shape))], offset.Distance, endRule: false);
+        return (made?.ToArray(), refused);
+    }
 
     // ----- Following a drag (the app's own: exported code doesn't drag)
 

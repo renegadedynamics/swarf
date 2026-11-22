@@ -3324,6 +3324,9 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   (`grid[1]/row[2]/hole`); an offset's curve `wall/bottom`, a rounded corner `wall/bottom_right`. In the file a constraint
   held to a copy is a path from the pattern by id, its steps the copy's number and what it copies by name, so a rename of
   what it copies rewrites it (`References.Renaming` walks into a pattern). No name in a sketch may hold `/` or a bracket.
+  `Commands.Rename` alone refuses such a name by changing nothing, without words; the graph's name box and the
+  assistants' rename tool ask `Commands.CheckName` first and refuse it with words, so neither a maker nor an assistant is
+  refused silently.
 - **Derived, never stored**: Kerf.Sketching 0.9.0 has no constraint that holds an entity as a moved, turned or offset image
   of another (Kerf request 36), so `SketchDerived` (one file, written as it is into exported C#, as `SketchFollow` is)
   solves the sketch without its copies, works each copy and offset curve out from where that solve put what it copies, and
@@ -3361,13 +3364,22 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
   left keep their names; one held to that dropped out is `swarf.copy-gone`, naming those left. Refused only where the
   whole loop is gone, nothing is left inside it, or it crosses itself. An open chain runs from the free end of whichever
   of its two end curves has the name that comes first, so its left and right don't depend on the order it is listed in.
+  *After the second review* (22 November 2026): **an open chain's end piece never drops out**: what would bound its offset
+  there is the chain's end point, not a curve, so an end piece left with nothing is `swarf.offset-collapses`, with the most
+  that works (a 1 mm piece turning up, 2 mm to its left, is refused, at most 0.999). Rounding, **a corner's arc is a piece
+  like any other**: past a feature smaller than the distance (a 1 × 0.5 notch, 2 inside) the notch's sides drop out and its
+  corners' arcs are cut where their neighbours meet them, as the sharp offset's lines are. And **every offset is measured
+  before it is given** (`SketchDerived.Kept`): each piece, sampled end to end, at the distance from what it offsets, each
+  curve left with its piece, and nothing nearer the whole chain than the distance; one that isn't is
+  `swarf.offset-too-near`, never given, so no way of making one can quietly come out wrong.
 - **Loud**: a count not a whole number from 1 to 1000 (`swarf.whole-number`); a count of 1 warns (`swarf.pattern-one`);
   copies landing on what they copy, every point within a thousandth of a millimetre (the precision a drawing is stored to),
   a spacing or angle of 0 or a turn about its own centre (`swarf.pattern-same`); an angle beyond ±360° (`swarf.pattern-angle`); a
   constraint holding a copy to what moves its own original (`swarf.copy-held-to-its-source`, above); a source
   missing, given twice, or a model edge (`swarf.pattern-source`); a line to run along or a point to turn about not found
   (`swarf.pattern-direction`); an offset of what isn't one chain of lines and arcs, a branch, a gap, the wrong side's word
-  (`swarf.offset-chain`); an offset that collapses or crosses itself (`swarf.offset-collapses`, `swarf.offset-crosses`),
+  (`swarf.offset-chain`); an offset that collapses, crosses itself or would come nearer the chain than its distance
+  (`swarf.offset-collapses`, `swarf.offset-crosses`, `swarf.offset-too-near`),
   saying the largest distance that would work, found by halving, to the thousandth below; a constraint held to a copy the
   count no longer makes (`swarf.copy-gone`, naming the pattern whose count leaves it out and which copies there are, in the
   app and in exported code alike), never a retarget; a pattern whose source was deleted (asked first, as any delete others

@@ -336,4 +336,18 @@ public sealed class SketchToolTests : IDisposable
         Assert.Contains("Sketch: Fully constrained.", done);
         Assert.Contains("State: Fully constrained.", await Program.Run(["sketch", graph, "outline"], Path.Combine(_folder, "data")));
     }
+
+    [Theory]
+    [InlineData("a/b")]
+    [InlineData("row[2]")]
+    public async Task An_assistant_naming_a_sketchs_line_as_a_copy_is_named_is_refused_with_the_words(string name)
+    {
+        // Commands.Rename alone changes nothing for such a name, without words; the name tool asks CheckName first, as the
+        // graph's name box does, and says why (C20): a / or a bracket is how a pattern's copy is named.
+        var (w, tools) = await Started();
+        var before = w.State.Graph;
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.Name("outline.top", name, Token));
+        Assert.Contains("can't be a name: a dot, a / or a bracket", refused.Message, StringComparison.Ordinal);
+        Assert.Same(before, w.State.Graph);
+    }
 }

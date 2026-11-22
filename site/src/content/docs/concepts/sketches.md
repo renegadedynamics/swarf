@@ -393,7 +393,11 @@ copy: that's refused, saying so and what to do instead (hold the original itself
 that one by hand). A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4
 is an error that says which copies there are. An offset inside past a corner smaller than its distance (a small chamfer,
 a fillet) drops that corner, its neighbours meeting, as a wall thicker than a box's corner radius should; one that would
-collapse altogether or cross itself is refused, saying how far would work.
+collapse altogether or cross itself is refused, saying how far would work. With round corners, a notch smaller than the
+distance is rounded past in the same way. An open chain's offset keeps both its ends: if one end piece would have
+nothing left, it's refused, saying how far would work. Every offset is measured against the whole chain before it's
+shown, and one that would come nearer than its distance anywhere is refused. A name with `/` or a bracket is refused,
+saying why, whether you type it in the name box or an assistant asks for it, because those name a pattern's copies.
 
 ### What sketch mode hasn't got
 
