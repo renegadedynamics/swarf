@@ -704,7 +704,7 @@ public sealed class FileCompatibilityTests
         {
             var plate = Plate();
             yield return ($"{kind}-custom", Graph.Of(plate, N("op.hole", ("at", At(10)), ("target", Ref(plate)), ("kind", Choice(kind)), ("size", Choice("custom")),
-                                                              ("diameter", Mm(5)), ("head", Mm(9)), ("bore", Mm(3)), ("ends", Choice("to-depth")), ("depth", Mm(6)))));
+                                                              ("diameter", Mm(5)), ("head", Mm(9)), ("bore", Mm(3)), ("extent", Choice("to-depth")), ("depth", Mm(6)))));
         }
 
         {

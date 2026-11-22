@@ -227,7 +227,8 @@ how to use it all.
   has the size already with other figures, its own stand, and the message after the paste names each figure that
   differs, with a button to keep the copied figures for the pasted holes.
 - **A Hole's inputs are At and Target:** where the holes go (a sketch's points, a point, or a list of points) and the
-  solid it drills. **Fit** gives a tapping hole, the drill for a thread, as well as a clearance hole.
+  solid it drills. **Fit** gives a tapping hole, the drill for a thread, as well as a clearance hole. How far it goes
+  is its **Extent**, as an Extrude's is (it was called Ends): **Through** or **To a depth**.
 - **A hole that cuts behind where it starts says so.** The Kerf Swarf is built on cuts a hole as far behind its start
   as in front: a through hole into the inside of one arm of a U goes through the other arm too, and a cross-hole beside
   a shoulder notches the shoulder. The Hole warns (`swarf.hole-cuts-behind`), saying how much it cut there; the next

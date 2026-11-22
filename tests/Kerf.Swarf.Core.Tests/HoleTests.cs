@@ -51,6 +51,21 @@ public sealed class HoleTests
     private static double Cylinder(double diameter, double length) => Math.PI * diameter * diameter / 4 * length;
 
     [Fact]
+    public void How_far_a_feature_goes_is_its_Extent_in_every_operation_and_each_option_has_one_name()
+    {
+        // One word per idea (D14): the Hole's choice of how far it goes was "Ends" beside the Extrude's "Extent". Any choice
+        // offering Through is that idea, so it is the Extent, and a key two operations offer is shown the same in both.
+        var extents = Registry.Default.All.SelectMany(o => o.Parameters.Select(p => (Operation: o.Id, Parameter: p)))
+                              .Where(x => x.Parameter.Choices?.Any(c => c.Key == "through") == true).ToList();
+        Assert.Equal(["op.extrude", "op.hole"], extents.Select(x => x.Operation).Order(StringComparer.Ordinal));
+        Assert.All(extents, x => Assert.Equal(("extent", "Extent"), (x.Parameter.Name, x.Parameter.DisplayName)));
+        var shown = extents.SelectMany(x => x.Parameter.Choices!).GroupBy(c => c.Key, StringComparer.Ordinal);
+        Assert.All(shown, g => Assert.Single(g.Select(c => c.Name).Distinct(StringComparer.Ordinal)));
+        Assert.Equal(["through", "to-depth"], Registry.Default["op.hole"].Parameters.Single(p => p.Name == "extent").Choices!.Select(c => c.Key));
+        Assert.Equal(new UsedWhen("extent", ["to-depth"]).Choice, Registry.Default["op.hole"].Parameters.Single(p => p.Name == "depth").OnlyWhen!.Choice);
+    }
+
+    [Fact]
     public async Task Plain_through_holes_for_M3_screws_are_ISO_273s_clearance()
     {
         // Two 3.4 mm holes through 5 mm: 2 × π × 1.7² × 5 = 90.79 mm³ taken from 4,000.
@@ -113,7 +128,7 @@ public sealed class HoleTests
     public async Task A_row_whose_figures_look_like_a_slip_drills_as_written_and_warns()
     {
         // 34 typed for 3.4 in the document's M3: drilled at 34 mm as the row says (it may be meant), and said, naming it.
-        var graph = Screwed(Linked(Drilled("point a (0, 0)\nfix a", ("ends", Choice("to-depth")), ("depth", Mm(1)))));
+        var graph = Screwed(Linked(Drilled("point a (0, 0)\nfix a", ("extent", Choice("to-depth")), ("depth", Mm(1)))));
         var slip = TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", Mm(34));
         var value = await Last(graph.WithRow(TableKind.Screws, slip));
         var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.RowFigures);
@@ -141,11 +156,11 @@ public sealed class HoleTests
     [Fact]
     public async Task Custom_sizes_and_a_depth_are_given_by_hand()
     {
-        var part = PartOf(await Last(Drilled(TwoPoints, ("size", Choice("custom")), ("diameter", Mm(6)), ("ends", Choice("to-depth")), ("depth", Mm(3)))));
+        var part = PartOf(await Last(Drilled(TwoPoints, ("size", Choice("custom")), ("diameter", Mm(6)), ("extent", Choice("to-depth")), ("depth", Mm(3)))));
         Assert.Equal(Plate - 2 * Cylinder(6, 3), part.Volume, 6);
 
         var bored = PartOf(await Last(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("custom")), ("diameter", Mm(3)),
-            ("head", Mm(7)), ("bore", Mm(2)), ("ends", Choice("to-depth")), ("depth", Mm(4)))));
+            ("head", Mm(7)), ("bore", Mm(2)), ("extent", Choice("to-depth")), ("depth", Mm(4)))));
         Assert.Equal(Plate - 2 * (Cylinder(3, 2) + Cylinder(7, 2)), bored.Volume, 6);
     }
 
@@ -155,7 +170,7 @@ public sealed class HoleTests
         // The plate from z = 0 to 5, and the points drawn on XY, on its bottom face: the blind holes go up into it.
         var plate = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 2.5)));
         var part = PartOf(await Last(Box(40, 20, 5), plate, Sketch(TwoPoints),
-            Node("op.hole", ("at", Up), ("target", Ref(plate)), ("size", Choice("M8")), ("ends", Choice("to-depth")), ("depth", Mm(3)))));
+            Node("op.hole", ("at", Up), ("target", Ref(plate)), ("size", Choice("M8")), ("extent", Choice("to-depth")), ("depth", Mm(3)))));
         Assert.Equal(Plate - 2 * Cylinder(9, 3), part.Volume, 6);
         var solid = Assert.Single(part.Solids());
         Assert.False(solid.IsInside(new Point3D(10, 0, 1)));
@@ -236,7 +251,7 @@ public sealed class HoleTests
         };
         var points = Sketch($"point a ({u}, {v})\nfix a").WithArgument("plane", plane);
         var part = PartOf(await Last(plate, points,
-            Node("op.hole", ("at", Up), ("target", Ref(plate)), ("size", Choice("custom")), ("diameter", Mm(1)), ("ends", Choice("to-depth")),
+            Node("op.hole", ("at", Up), ("target", Ref(plate)), ("size", Choice("custom")), ("diameter", Mm(1)), ("extent", Choice("to-depth")),
                  ("depth", Mm(3)))));
 
         // One hole 1 mm across and 3 deep, small enough to stay inside the 5 mm plate on any of its faces: π × 0.5² × 3 = 2.36 mm³.
@@ -268,16 +283,16 @@ public sealed class HoleTests
     [InlineData("countersunk", 4, 3, 2, "through", 10, "The Head diameter must be more than the Diameter: it is 3 mm, and the Diameter 4 mm.",
                 "Make the Head diameter (the countersink's diameter, at the surface) more than the Diameter, or choose Plain for Kind, for a hole with no countersink.")]
     [InlineData("counterbored", 3, 6, 2, "to-depth", 2, "The Depth must be more than the Counterbore depth: it is 2 mm, and the Counterbore depth 2 mm.",
-                "Make the Depth more than 2 mm, or choose Through for Ends.")]
+                "Make the Depth more than 2 mm, or choose Through for Extent.")]
     [InlineData("countersunk", 3, 6, 2, "to-depth", 2.5, "The Depth must be at least 3 mm, the depth of the countersink's cone to its tip, or the tip would " +
-                "poke out below the hole's floor: it is 2.5 mm.", "Make the Depth at least 3 mm, or choose Through for Ends.")]
+                "poke out below the hole's floor: it is 2.5 mm.", "Make the Depth at least 3 mm, or choose Through for Extent.")]
     public async Task Sizes_that_would_make_another_hole_are_refused_in_the_inspectors_words_saying_what_to_change(string kind, double diameter, double head,
         double bore, string ends, double depth, string expected, string advice)
     {
         // Every message under swarf.hole-size names the figures as the inspector labels them, with Custom: Diameter, Head
         // diameter, Counterbore depth, Depth; and the choices by their names: Plain, Through.
         var error = Assert.IsType<ErrorValue>(await Last(Drilled(TwoPoints, ("kind", Choice(kind)), ("size", Choice("custom")), ("diameter", Mm(diameter)),
-            ("head", Mm(head)), ("bore", Mm(bore)), ("ends", Choice(ends)), ("depth", Mm(depth)))));
+            ("head", Mm(head)), ("bore", Mm(bore)), ("extent", Choice(ends)), ("depth", Mm(depth)))));
         Assert.Equal("swarf.hole-size", error.Code);
         Assert.Equal(expected, error.Message);
         Assert.Equal(advice, error.Try);
@@ -296,7 +311,7 @@ public sealed class HoleTests
         // next figure the inspector shows (four places).
         (string, Argument)[] Sized(double d) =>
             [("kind", Choice(kind)), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(head)), ("bore", Mm(3.3333333)),
-             ("angle", Deg(angle)), ("ends", Choice("to-depth")), ("depth", Mm(d))];
+             ("angle", Deg(angle)), ("extent", Choice("to-depth")), ("depth", Mm(d))];
         var refused = Assert.IsType<ErrorValue>(await Last(Drilled("point a (0, 0)\nfix a", Sized(depth))));
         var match = System.Text.RegularExpressions.Regex.Match(refused.Try!, @"Make the Depth (at least|more than) ([0-9.]+) mm");
         Assert.True(match.Success, refused.Try);
@@ -341,7 +356,7 @@ public sealed class HoleTests
 
         // Blind, and custom, alike: a 3 mm counterbore in a 2.5 mm plate, the hole 2.8 mm deep.
         var blind = Assert.IsType<ErrorValue>(await Last(Thin(2.5, "counterbored", "custom", ("diameter", Mm(3)), ("head", Mm(6)), ("bore", Mm(3)),
-            ("ends", Choice("to-depth")), ("depth", Mm(3.5)))));
+            ("extent", Choice("to-depth")), ("depth", Mm(3.5)))));
         Assert.StartsWith("The counterbore is 3 mm deep, and reaches the far side", blind.Message);
     }
 
@@ -682,7 +697,7 @@ public sealed class HoleTests
     [Fact]
     public async Task A_hole_into_a_plate_with_nothing_behind_its_face_says_nothing_of_it()
     {
-        var value = await Last(Drilled(TwoPoints, ("ends", Choice("to-depth")), ("depth", Mm(3))));
+        var value = await Last(Drilled(TwoPoints, ("extent", Choice("to-depth")), ("depth", Mm(3))));
         Assert.DoesNotContain(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
     }
 
@@ -697,7 +712,7 @@ public sealed class HoleTests
         var gap = Node("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(2)));
         var raised = Node("op.move", ("shape", Ref(gap)), ("by", Vector(0, 0, 5)));
         var slot = Node("op.cut", ("target", Ref(block)), ("tool", Ref(raised)));
-        var hole = Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(slot)), ("ends", Choice("to-depth")), ("depth", Mm(3)));
+        var hole = Node("op.hole", ("at", Vector(0, 0, 5)), ("target", Ref(slot)), ("extent", Choice("to-depth")), ("depth", Mm(3)));
         var value = await Last(block, gap, raised, slot, hole);
         Assert.Equal(30 * 20 * 20 - 30 * 20 * 2 - Cylinder(3.4, 3) - Cylinder(3.4, 1), PartOf(value).Volume, 6);
         var warning = Assert.Single(value.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
@@ -736,7 +751,7 @@ public sealed class HoleTests
     {
         // Into a Ø20 shaft's side: the face falls away from the hole's tangent plane, so nothing is behind.
         var shaft = Cyl(20, 20);
-        var plain = await Last(shaft, Node("op.hole", ("at", Vector(10, 0, 10)), ("target", Ref(shaft)), ("ends", Choice("to-depth")), ("depth", Mm(3))));
+        var plain = await Last(shaft, Node("op.hole", ("at", Vector(10, 0, 10)), ("target", Ref(shaft)), ("extent", Choice("to-depth")), ("depth", Mm(3))));
         Assert.DoesNotContain(plain.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
 
         // From the inside of a Ø20 bore through a 40 × 40 × 20 block, 3 mm deep into the wall at (10, 0, 10): the bore's
@@ -747,7 +762,7 @@ public sealed class HoleTests
         var lowered = Node("op.move", ("shape", Ref(bore)), ("by", Vector(0, 0, -10)));
         var bored = Node("op.cut", ("target", Ref(block)), ("tool", Ref(lowered)));
         var into = await Last(block, bore, lowered, bored,
-            Node("op.hole", ("at", Vector(10, 0, 0)), ("target", Ref(bored)), ("ends", Choice("to-depth")), ("depth", Mm(3))));
+            Node("op.hole", ("at", Vector(10, 0, 0)), ("target", Ref(bored)), ("extent", Choice("to-depth")), ("depth", Mm(3))));
         Assert.IsType<PartValue>(into);
         Assert.DoesNotContain(into.Warnings, w => w.Code == BuiltIn.HoleCutsBehind);
     }
@@ -808,7 +823,7 @@ public sealed class HoleTests
             Screwed(Linked(Drilled(TwoPoints))),
             // M3, not M5, whose 5.4 mm counterbore goes right through this 5 mm plate, now an error (the soak, 21 November 2026).
             Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("counterbored")), ("size", Choice("M3"))))),
-            Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("M4")), ("ends", Choice("to-depth")), ("depth", Mm(4.5))))),
+            Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("M4")), ("extent", Choice("to-depth")), ("depth", Mm(4.5))))),
             Screwed(Linked(Drilled(TwoPoints, ("kind", Choice("countersunk")), ("size", Choice("custom")), ("diameter", Mm(3)), ("head", Mm(6)),
                 ("angle", Deg(82))))),
             Screwed(Linked(Drilled(TwoPoints, ("size", Choice("#8-32")), ("fit", Choice("tap"))))),

@@ -1819,7 +1819,7 @@ nothing more of the format than this.
 `Evaluator` (the sketch case), `SketchMode.cs` (the drawing plane is the sketch's), `Commands.NewNode`,
 `Commands.SolidBehind`, the export, the sketches page and tutorials 2 and 3. **Conventions:** C20.
 
-*As built (ellipses and splines, 22 November 2026, draft 17; C20's "as built (ellipses and splines)"):* the second bullet's
+*As built (ellipses and splines, 22 November 2026, draft 17, taken as draft 20 when merged after drafts 18 and 19; C20's "as built (ellipses and splines)"):* the second bullet's
 "further `geometry.…` operations" are made, adding to the format and changing nothing stored before:
 
 - **`geometry.ellipse`**: `center` and `major` points (`{"point": [x, y]}`, as every drawn point), `minor` a length
@@ -1995,6 +1995,14 @@ can't settle it), every figure advised searched in the plane and confirmed by at
 Kerf can't build (a font's curved letters) said as that;
 and what a node refuses, its exported C# throws with the same code (conventions.md, C22's notes).
 
+*One word for how far a feature goes* (fix/one-word-for-extent, 22 November 2026, *proposed*; conventions.md, C22's
+notes; D14): the Hole's **Ends** (`ends`) is its **Extent** (`extent`), as the Extrude's is, its options keeping their
+keys, `through` (the Extrude's own Through) and `to-depth` (**To a depth**, with the Hole's Depth, measured into the
+material, which isn't the Extrude's signed Distance). `ends` is refused naming `extent`. The choice has the Extrude's
+shape, so `up-to-face` with a `face` could join it later, changing no file. The file is at draft 19; files of earlier
+drafts are refused, as every draft's are, and the kept files were written again, nothing in them changing but the
+draft and the key.
+
 **Conventions:** C20 (shapes "drawn centred on the origin"), C22.
 
 ## D14. One word per idea
@@ -2016,6 +2024,7 @@ says.
 | Sweep (an arc's dimension, `dimension.sweep`; an arc's `sweep`) | **Arc angle**, `dimension.arc-angle`; `angle` | Sweep is the feature |
 | Outline (the kind, the category, `outline.helix`) | **Curve**, `ValueKind.Curve`, `curve.helix` | Only Helix still makes one. C10 and Kerf already call it a curve. Not "path": a path is `bracket.holes[2]` (`PathReference`), and a sketch of open curves is described as "3 open curves", no longer "a path" |
 | Place on a plane, Place on a face | **Place** | D12 |
+| A Hole's Ends (`ends`) | the Hole's **Extent** (`extent`), its keys `through` and `to-depth` kept | How far a feature goes, as an Extrude's Extent; the typed length stays the Hole's Depth (D13's note, draft 19) |
 | Repeat's id `flow.for` | `flow.repeat` | Id matches name |
 | "The node above" (an input); `TakesAbove` | the node's name; `Lead` | D1 |
 | Selector (used for both) | **Selector**: the rule with its shape, as stored. **Selection**: the edges or faces it gives | D4 |
@@ -2427,7 +2436,7 @@ rebases; anything not named there waits.
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then F5;
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and
 changes no file. *As of 21 November 2026* every row is done but F13, and the file is at draft 15 (F14's); draft 16
-since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale). F11b, F12, V1,
+since phase 3's feature depth (D13's as built: Extrude's Up to a face, Through and Taper, the Chamfer's Kind, Scale); draft 19 since the Hole's Ends became its Extent (D13's note). F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

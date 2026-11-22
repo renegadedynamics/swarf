@@ -332,7 +332,7 @@ radius left = 8 mm                            # or a value written here
   and `target=@plate`. A grid is a line pattern of a line pattern.
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
   list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
-  `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; ends `Through` or
+  `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; extent `Through` or
   `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a` …) whose own `plane` is
   the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies
   on, and a new Hole after it fills in its target from that face. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the

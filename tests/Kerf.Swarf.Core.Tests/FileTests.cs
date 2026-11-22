@@ -93,14 +93,14 @@ public sealed class FileTests
     public void A_choice_is_stored_by_its_key_and_read_back_by_it()
     {
         // The words shown can change; the key can't (D15). "To a depth" is written to-depth, and comes back as it went.
-        var hole = Node("op.hole", ("ends", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
+        var hole = Node("op.hole", ("extent", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
         var json = GraphFile.Write(Linked(hole));
         Assert.Contains("\"choice\": \"to-depth\"", json);
         Assert.Contains("\"choice\": \"countersunk\"", json);
         Assert.DoesNotContain("To a depth", json);
 
         var read = GraphFile.Read(json).Nodes[0];
-        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(read.Arguments["ends"]).Value);
+        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(read.Arguments["extent"]).Value);
         Assert.Equal(new ChoiceValue("countersunk"), Assert.IsType<Literal>(read.Arguments["kind"]).Value);
     }
 

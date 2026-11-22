@@ -22,7 +22,7 @@ the top. The holes go at the points of a sketch placed on the plate's top face.
    Plane input's list).
 5. Add a **Hole**. Its **At** is the node before it, and because the points sit on the plate's face, Swarf fills in its
    **Target** with `plate`.
-6. Set Kind to **Counterbored** and Size to **M5**. Ends stays **Through**.
+6. Set Kind to **Counterbored** and Size to **M5**. Extent stays **Through**.
 
 ![A 60 × 30 × 8 mm plate with four counterbored holes for M5 screws, the Hole node selected.](../../../assets/generated/screens/plate-screw-holes.png)
 
@@ -44,8 +44,9 @@ screw's head (8.5 mm across, 5 mm high).
   the countersink's angle yourself.
 - **Fit:** **Clearance** is the hole the screw passes through; **Tapping** is the drill for a thread to be cut in the
   hole, for a screw that goes into the part.
-- **Ends:** Through goes right through the solid. **To a depth** stops at the Depth, measured from the surface, the
-  counterbore or countersink included.
+- **Extent:** how far the hole goes, as an Extrude's Extent does. **Through** goes right through the solid, as an
+  Extrude's Through does. **To a depth** stops at the Depth, measured from the surface, the counterbore or countersink
+  included.
 
 ## Your own figures
 
@@ -106,7 +107,7 @@ alone. At also takes a point, `(0 mm, 0 mm, 8 mm)`, or a list of points, from a 
 - **"The sketch has no points to put holes at":** the At input is a sketch without points (a rectangle, say, or a
   sketch whose points are all construction).
 - **"The Depth must be more than the Counterbore depth"** (with a screw size, "… more than M5's Counterbore depth") or **"The Depth must be at least …, the depth of the
-  countersink's cone":** a blind hole too shallow for its head. Make the Depth more, or choose Through for Ends.
+  countersink's cone":** a blind hole too shallow for its head. Make the Depth more, or choose Through for Extent.
 - **"The Head diameter must be more than the Diameter":** with Custom, the counterbore's or countersink's diameter must
   be more than the hole's. With a screw size, the message names its row's figures ("M3's Counterbore must be more than
   its Clearance hole"): mend them under the Size, or choose another size.

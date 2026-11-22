@@ -74,7 +74,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **vertical** and **horizontal** (`{"sketch": "y"}`, `{"sketch": "x"}`; **The sketch's vertical** in the inspector, `sketch vertical` in the tools; `SketchFrame.Vertical`): the Y and X of its plane through its origin, the axes Vertical and Horizontal hold lines along. An axis given so follows the sketch; a **fixed** axis (X, Y, Z, an edge, an axis node) doesn't | C10, C13, C22 (F9b) |
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
-| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Ends' Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
+| A Hole's **Ends** (`ends`) | the Hole's **Extent** (`extent`), as an Extrude's: how far a feature goes. Its options keep their keys, **Through** (`through`, the Extrude's own) and **To a depth** (`to-depth`, with its **Depth**, which isn't the Extrude's Distance: it is measured into the material and never negative) (fix/one-word-for-extent, draft 19, 22 November 2026, *proposed*) | C11, C22 |
 | (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
@@ -3086,7 +3087,7 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
   entity, so new nodes and a new form in the file. *(Built: the next entry.)*
 
 *As built (ellipses and splines, the roadmap's phase 2, 22 November 2026; proposed, for the directing session to settle;
-the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", draft 17):*
+the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", draft 17, draft 20 once merged):*
 
 - **Two kinds of geometry and two dimensions:** `geometry.ellipse` (`ellipse ID (centre) (major) MINOR`: its centre,
   the end of its major axis, its minor radius, its minor axis a quarter turn counter-clockwise from its major, as Kerf
@@ -3967,6 +3968,24 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   Mirror. A factor along each axis isn't offered: Kerf 0.9.0 does it only by turning the geometry into splines, so a
   round hole would be round to no selector, and a thread no longer a thread. Kerf records nothing for a scale, so the
   made-by step says it can't name what one made.
+
+*Proposed* (fix/one-word-for-extent, 22 November 2026; `docs/format-4.md`, D13 and D14, draft 19): **how far a feature
+goes is its Extent, in every operation.** The Hole's choice of how far it goes was **Ends** (`ends`) beside the
+Extrude's **Extent** (`extent`), one idea under two words; it is now the Hole's **Extent** (`extent`), in the file, the
+inspector, its messages ("or choose Through for Extent"), the C# export, the assistants' texts and the guide, and
+`ends` given to a Hole is refused saying what it is now (`BuiltIn.RenamedParameter`). Its options keep their keys:
+**Through** (`through`), which is the Extrude's own Through, word and key; and **To a depth** (`to-depth`), with the
+Hole's **Depth**. A hole's typed length stays a Depth, not the Extrude's Distance: it is measured from the surface into
+the material, the head's counterbore or countersink included, and never negative, where the Distance is signed and goes
+from the profile either way; and "One way", the Extrude's name for its typed length, is said against Symmetric, which a
+hole has no counterpart of. So "To a depth" stands beside the Extrude's "Up to a face" as where the feature stops. A
+test holds that every choice offering Through is named Extent and that a key two operations offer is shown the same in
+both. No other operation says this idea: Revolve's Angle and a circular pattern's Angle (360° all the way round) say how
+far round, a number, and Thicken's Direction and Split's Keep say which side, not how far. The choice has the Extrude's
+shape (an `extent` choice, and a length used only for some of its keys), so **Up to a face** could be added to the Hole
+later as a further key with its `face`, as the Extrude's is, changing no file: it would need the hole's tool cut from
+each point up to the chosen face, which Kerf 0.9.0's hole calls (a depth, or none for through) don't take, so the
+Extrude's split by a face, applied to each hole's tool.
 
 ## Assistants
 
