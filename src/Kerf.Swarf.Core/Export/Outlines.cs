@@ -129,12 +129,27 @@ public static class Outlines
             throw new ShapeExportException($"{what} isn't flat: it doesn't all lie in one plane, so it can't be written at true size.", "swarf.export-not-flat");
         }
 
-        var segments = new List<Segment2D>();
-        var approximated = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var notExact = new List<string>();
+        var pieces = new List<(Segment2D Segment, Edge? Edge, string Kind, bool DxfExact)>();
         foreach (var edge in edges)
         {
             var (segment, kind, dxfExact) = Segment(edge, settings.Millimetres);
+            pieces.Add((segment, edge, kind, dxfExact));
+        }
+
+        // A sketch's curves, as drawn: where they cross (a pattern's copies overlapping), Kerf's regions have split each
+        // at every crossing, and the pieces of each are joined again (Whole). The local shape is made again only then.
+        var whole = Whole(pieces);
+        IShape written = local;
+        if (!ReferenceEquals(whole, pieces))
+        {
+            written = new Sketch(whole.Select(p => (Shape)p.Edge!));
+        }
+
+        var segments = new List<Segment2D>();
+        var approximated = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var notExact = new List<string>();
+        foreach (var (segment, _, kind, dxfExact) in whole)
+        {
             segments.Add(segment);
             if (segment is Points2D)
             {
@@ -158,7 +173,183 @@ public static class Outlines
             });
         }
 
-        return new Outline(Chained(segments), local, (box.Min.X, box.Min.Y), (box.Max.X, box.Max.Y)) { Notes = notes, NotExactInDxf = notExact };
+        return new Outline(Chained(segments), written, (box.Min.X, box.Min.Y), (box.Max.X, box.Max.Y)) { Notes = notes, NotExactInDxf = notExact };
+    }
+
+    /// <summary>
+    /// The pieces with each circle, arc or line that Kerf's regions split where curves cross joined again into the curve
+    /// as drawn: a sketch's faces are the regions of its curves, so where they cross (a pattern's copies overlapping, a
+    /// line drawn across a circle) each curve is split at every crossing, and the file would hold pieces a cutter follows
+    /// round the wrong way at a crossing, and a reader joins into loops that were never drawn. Joined only where more than
+    /// two ends meet (a crossing, or a curve ending on another), never where two drawn curves meet end to end; the pieces
+    /// of one curve are those on the same circle, or the same straight line, that meet there. Given back as they were
+    /// (the same list) where nothing is joined, so a sketch whose curves don't cross is written exactly as before.
+    /// Any other kind of curve (an ellipse's or a spline's pieces) is left as Kerf split it.
+    /// </summary>
+    private static List<(Segment2D Segment, Edge? Edge, string Kind, bool DxfExact)> Whole(List<(Segment2D Segment, Edge? Edge, string Kind, bool DxfExact)> pieces)
+    {
+        // How many ends meet at a point.
+        var ends = pieces.Where(p => p.Segment is not Circle2D).SelectMany(p => new[] { p.Segment.Start, p.Segment.End }).ToList();
+        int Meeting((double X, double Y) at) => ends.Count(e => Near(e, at));
+        bool Crossing((double X, double Y) at) => Meeting(at) > 2;
+        if (!ends.Any(Crossing))
+        {
+            return pieces;
+        }
+
+        var used = new bool[pieces.Count];
+        var result = new List<(Segment2D Segment, Edge? Edge, string Kind, bool DxfExact)>();
+        var joined = false;
+        // A piece lying on another, along all its length (the edge between the two faces a line drawn across a shape parts
+        // it into, where the line itself is too), is left out: a cutter would cut it twice. Of two the same, the later.
+        for (var k = 0; k < pieces.Count; k++)
+        {
+            for (var j = 0; j < pieces.Count && !used[k]; j++)
+            {
+                if (j != k && !used[j] && Covers(pieces[j].Segment, pieces[k].Segment) && (j < k || !Covers(pieces[k].Segment, pieces[j].Segment)))
+                {
+                    (used[k], joined) = (true, true);
+                }
+            }
+        }
+
+        for (var k = 0; k < pieces.Count; k++)
+        {
+            if (used[k])
+            {
+                continue;
+            }
+
+            // The pieces of the same curve as this one, each its own way round made the same way (an arc counter-clockwise,
+            // a line along the same direction).
+            List<int> same;
+            switch (pieces[k].Segment)
+            {
+                case Arc2D arc:
+                    same = [.. Enumerable.Range(k, pieces.Count - k).Where(j => !used[j] && pieces[j].Segment is Arc2D other &&
+                                                                         Near(other.Centre, arc.Centre) && Math.Abs(other.Radius - arc.Radius) < 1e-6)];
+                    break;
+                case Line2D line:
+                    same = [.. Enumerable.Range(k, pieces.Count - k).Where(j => !used[j] && pieces[j].Segment is Line2D other && OnOneLine(line, other))];
+                    break;
+                default:
+                    used[k] = true;
+                    result.Add(pieces[k]);
+                    continue;
+            }
+
+            var forward = same.Select(j => Forward(pieces[j].Segment, pieces[k].Segment)).ToList();
+            // Chains of them end to end, joined only through a crossing: each from a piece no other leads into there.
+            var left = Enumerable.Range(0, same.Count).ToHashSet();
+            int? Next(int i) => left.Order().Where(j => j != i && Near(forward[j].Start, forward[i].End) && Crossing(forward[i].End)).Select(j => (int?)j).FirstOrDefault();
+            while (left.Count > 0)
+            {
+                var first = left.Order().FirstOrDefault(i => !left.Any(j => j != i && Near(forward[j].End, forward[i].Start) && Crossing(forward[i].Start)), left.Min());
+                var chain = new List<int> { first };
+                left.Remove(first);
+                while (Next(chain[^1]) is { } next && next != first)
+                {
+                    chain.Add(next);
+                    left.Remove(next);
+                }
+
+                foreach (var i in chain)
+                {
+                    used[same[i]] = true;
+                }
+
+                if (chain.Count == 1)
+                {
+                    result.Add(pieces[same[chain[0]]]);
+                    continue;
+                }
+
+                joined = true;
+                result.Add(Joined([.. chain.Select(i => forward[i])]));
+            }
+        }
+
+        return joined ? result : pieces;
+    }
+
+    // Whether one piece lies on another along all its length: a line within a line, an arc within an arc of the same
+    // circle or on a whole one.
+    private static bool Covers(Segment2D outer, Segment2D inner)
+    {
+        switch (outer, inner)
+        {
+            case (Line2D o, Line2D i):
+            {
+                if (!OnOneLine(o, i))
+                {
+                    return false;
+                }
+
+                // Each end of the inner from the outer's start, as a share of its length: both within it, a hair either side.
+                var (dx, dy) = (o.To.X - o.From.X, o.To.Y - o.From.Y);
+                var squared = (dx * dx) + (dy * dy);
+                var slack = 1e-6 / Math.Sqrt(squared);
+                bool Within((double X, double Y) p) => (((p.X - o.From.X) * dx) + ((p.Y - o.From.Y) * dy)) / squared is var t && t > -slack && t < 1 + slack;
+                return Within(i.From) && Within(i.To);
+            }
+
+            case (Circle2D o, Arc2D i):
+                return Near(o.Centre, i.Centre) && Math.Abs(o.Radius - i.Radius) < 1e-6;
+            case (Circle2D o, Circle2D i):
+                return Near(o.Centre, i.Centre) && Math.Abs(o.Radius - i.Radius) < 1e-6;
+            case (Arc2D o, Arc2D i) when Near(o.Centre, i.Centre) && Math.Abs(o.Radius - i.Radius) < 1e-6:
+            {
+                // Both counter-clockwise: the inner starts within the outer's sweep and ends before the outer does.
+                var (a, b) = ((Arc2D)Forward(o, o), (Arc2D)Forward(i, i));
+                double Angle((double X, double Y) p) => Math.Atan2(p.Y - a.Centre.Y, p.X - a.Centre.X);
+                var gap = 1e-6 / a.Radius;
+                var from = (((Angle(b.From) - Angle(a.From)) % (2 * Math.PI)) + (2 * Math.PI)) % (2 * Math.PI);
+                from = from > (2 * Math.PI) - gap ? 0 : from;
+                return from + b.Sweep <= a.Sweep + gap;
+            }
+
+            default:
+                return false;
+        }
+    }
+
+    // Two lines on one straight line.
+    private static bool OnOneLine(Line2D a, Line2D b)
+    {
+        var (dx, dy) = (a.To.X - a.From.X, a.To.Y - a.From.Y);
+        var length = Math.Sqrt(dx * dx + dy * dy);
+        double Off((double X, double Y) p) => Math.Abs((p.X - a.From.X) * dy - (p.Y - a.From.Y) * dx) / length;
+        return length > 0 && Off(b.From) < 1e-6 && Off(b.To) < 1e-6;
+    }
+
+    // A piece the same way round as the first of its curve: an arc counter-clockwise, a line along the first's direction.
+    private static Segment2D Forward(Segment2D piece, Segment2D first) => piece switch
+    {
+        Arc2D a when a.Sweep < 0 => Reversed(a),
+        Line2D l when first is Line2D f && (l.To.X - l.From.X) * (f.To.X - f.From.X) + (l.To.Y - l.From.Y) * (f.To.Y - f.From.Y) < 0 => Reversed(l),
+        _ => piece,
+    };
+
+    // Pieces of one curve, end to end, as the one curve: a whole circle where the arcs come all the way round.
+    private static (Segment2D Segment, Edge? Edge, string Kind, bool DxfExact) Joined(IReadOnlyList<Segment2D> chain)
+    {
+        if (chain[0] is Line2D first)
+        {
+            var line = new Line2D(first.From, ((Line2D)chain[^1]).To);
+            return (line, Edge.MakeLine(new Point3D(line.From.X, line.From.Y, 0), new Point3D(line.To.X, line.To.Y, 0)), "line", true);
+        }
+
+        var arcs = chain.Cast<Arc2D>().ToList();
+        var (centre, radius) = (arcs[0].Centre, arcs[0].Radius);
+        var sweep = arcs.Sum(a => a.Sweep);
+        var plane = new Plane(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        if (sweep > 2 * Math.PI - 1e-9 && Near(arcs[0].From, arcs[^1].To))
+        {
+            return (new Circle2D(centre, radius), Edge.MakeCircle(radius, plane, 360.0, 360.0), "circle", true);
+        }
+
+        var from = Math.Atan2(arcs[0].From.Y - centre.Y, arcs[0].From.X - centre.X) * 180 / Math.PI;
+        return (new Arc2D(centre, radius, arcs[0].From, arcs[^1].To, sweep), Edge.MakeCircle(radius, plane, from, from + sweep * 180 / Math.PI), "arc", true);
     }
 
     /// <summary>

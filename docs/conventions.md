@@ -2804,7 +2804,18 @@ the choices are there for those who want them.
   millimetres, layer `outline`) holds ellipses and splines exactly; SVG (millimetres, a view box that fits, hairline
   strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
   **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
-  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. A sketch's ellipses and
+  doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. **A sketch is written as its
+  curves, as drawn, not as its faces** (*added* 22 November 2026, *proposed*): a sketch's faces are the regions of its
+  curves, so where they cross (a pattern's copies overlapping, said by `swarf.sketch-curves-cross`; a line drawn
+  across) Kerf splits each curve at every crossing; the pieces of one circle, arc or straight line that meet where more
+  than two ends meet are joined again into the curve (each copy whole), and a piece lying along another (the edge
+  between the two faces a line drawn across parts, where the line is too) is written once (`Outlines.Whole`). A sketch
+  whose curves don't cross is written exactly as before; an ellipse's or a spline's pieces are left as split. So a
+  cutter cuts what was drawn, and a round trip reads back the same curves: a rim and six overlapping holes is seven
+  circles in the file and, imported again, the same 25 faces of the same area (before, the pieces were joined into
+  loops never drawn, and six overlapping circles alone came back as nothing). A file's reader keeps the faces a cutter
+  reads (even-odd), where the sketch keeps every region, so where a region lies inside none of the curves (the middle
+  of a ring of overlapping circles) the two still differ, and the sketch's warning says its curves cross. A sketch's ellipses and
   splines (draft 20) come through it: an ELLIPSE and a SPLINE in DXF, read back with the ellipse's area π·a·b; points
   within the tolerance in SVG, said, with length and area within the tolerance of the sketch's own (the two kept forms).
   Construction geometry, the helper lines the Ellipse and Spline tools add (`ID_major_axis`, `ID_minor_axis`,
