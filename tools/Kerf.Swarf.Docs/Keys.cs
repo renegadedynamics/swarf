@@ -44,9 +44,14 @@ public static class Keys
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
             "place of Cmd on a Mac too."),
         new("In the graph",
-            "The selected node is the one these act on.",
+            "The selected node is the one these act on; with several selected, see [several nodes at once](#several-nodes-at-once).",
             [
                 H("Up or Down", "Select the node above or below."),
+                H("Shift+Up or Shift+Down", "Select the node above or below as well, from where the selection began: several nodes side by side in one block."),
+                H("Ctrl+click", "Add a node to those selected, or take it out of them. Nodes selected together are side by side in one block (or all at the top): a node in another block starts a new selection, of it alone, and that is said.", mac: "Cmd+click"),
+                H("Shift+click", "Select every node from the one clicked first to this one, in its block."),
+                H("Ctrl+A", "Select every node beside the selected one: every node in its block, or every top node. A box you're typing in keeps it for its own text.", mac: "Cmd+A"),
+                H("Esc", "With several selected, and nothing picked in the view: keep only the one the view shows."),
                 P("Expand the node", "Expand the selected node, showing its blocks."),
                 P("Collapse the node", "Collapse the selected node, or, if it's collapsed, select the node holding it."),
                 H("F2 or Enter", "Name the selected node, in its row. **Enter** keeps the name, **Esc** puts it back. Double-clicking the name does the same. **Enter** on a button you've clicked presses it instead. (Double-clicking the rest of a sketch's row draws in the sketch.)"),
@@ -69,6 +74,13 @@ public static class Keys
                 H("Ctrl", "While dragging a node, with **Shift**: take it alone out of its run as it is, nothing re-linked, rather than splice it or move the whole run.", mac: "Cmd"),
                 H("Esc", "While dragging a node: cancel the drag, as letting go on the Cancel strip at the left does."),
             ],
+            "### Several nodes at once\n\n" +
+            "With several nodes selected, the one last clicked is the one the view shows and the inspector edits (its row is " +
+            "outlined); **Delete**, **Ctrl+E**, **Ctrl+D**, **Ctrl+C**, **Ctrl+X** and the move keys act on them all, each in " +
+            "one step that one undo takes back; a paste, or a node added, goes below the last of them. **F2**, **Enter**, " +
+            "**Right** and **Left** act on the one the view shows; **Up** and **Down** select one node again. The move keys " +
+            "move them only while they're side by side (each with its run, or with **Ctrl+Shift** as they are); dragging any " +
+            "of them moves them all, gathering them first where they aren't. A splice takes one node: select it alone.\n\n" +
             "A Mac's **Delete** key is the one other keyboards call **Backspace**: on a Mac it deletes the node, as " +
             "**fn+Delete** does. On Windows and Linux **Backspace** doesn't delete a node, as in their own apps. In the " +
             "problems list they delete the selected node, as here, and in the view too.\n\n" +
@@ -254,7 +266,7 @@ public static class Keys
         var part = new StringBuilder("\n## Whose key it is\n\n");
         part.Append("A key goes first to what you've clicked (what has the focus), if that has a use for it; only a key it has " +
                     "no use for goes on to Swarf's shortcuts. The keys that act on the selected node or move the selection " +
-                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D** and **Ctrl+E**) " +
+                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D**, **Ctrl+E** and **Ctrl+A**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
                     "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
                     "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +
@@ -264,7 +276,7 @@ public static class Keys
                     "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
                     "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
                     "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
-                    "the picks. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
+                    "the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
                     "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
                     "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
                     "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +

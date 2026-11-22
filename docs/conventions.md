@@ -75,6 +75,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn | C12, C17 |
 | (new) | **Suppress**: switch a step of the model off without deleting it (the node's `Suppressed`, `"suppressed": true` in the file; Suppressed in the inspector; "Suppress the node", "Unsuppress the node" in the palette; the tool `suppress`). A **suppressed** node is left out as a delete would leave it; a node **off with** one is left out because what it needs is (`OffValue`, its root the suppressed node); **off** says either. Not "disabled", "inactive", "hidden" (a body's eye hides only in the view) or "excluded" | C7, C12 (F15) |
+| "The selected node", with several selected | **The selection** (`AppState.Selection`, a `NodeSelection`): the nodes **selected**, siblings in one block; its **primary** (`AppState.Selected`), the one the view shows and the inspector edits, the last clicked; its **anchor**, where Shift extends from. "Several selected" in words a maker reads, "3 nodes selected"; not "multi-select" there (*proposed*, 22 November 2026) | C15, C26 |
 | (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | A Hole's **Ends** (`ends`) | the Hole's **Extent** (`extent`), as an Extrude's: how far a feature goes. Its options keep their keys, **Through** (`through`, the Extrude's own) and **To a depth** (`to-depth`, with its **Depth**, which isn't the Extrude's Distance: it is measured into the material and never negative) (fix/one-word-for-extent, draft 19, 22 November 2026, *proposed*) | C11, C22 |
 | (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
@@ -1962,6 +1963,51 @@ written inline in an argument.
   and it acts where the focus is about the node. E for "enable"; free in the app on every platform, and in the
   browsers a page may take it (as Ctrl+K already is). Ctrl+/ (a code editor's "comment out") was considered and left:
   on many keyboards / needs Shift, so the chord isn't one key. Not in sketch mode, where the node is the sketch.
+- *Changed* (*proposed*, 22 November 2026, `graph/several-nodes-selected`; the roadmap's phase 3): **several nodes can
+  be selected at once.** The state holds a selection (`AppState.Selection`, a `NodeSelection`): a set of nodes, a
+  **primary** in it and an **anchor**, compared by what it holds, made only by `NodeSelection.Of` and changed only by
+  `Selecting` and the commands. `AppState.Selected` is the primary: reading it is "the selected node" as it always was,
+  and setting it selects that node **alone**, so no command that selects a node can leave others selected beside it.
+  Code that means every node selected says so (`AppState.SelectedInOrder`, their block's order). An edit, undo, redo, a
+  reload and an assistant's edit keep the selection by one rule (`Selecting.Kept`): what is gone is dropped, the primary
+  kept if it is there, else the last of the rest, else one node's old rule (the last node of what is edited); undo and
+  redo restore no selection of their own, as for one node. Not saved, not undone.
+  - **What may be selected together: siblings.** Nodes of one block, or all at the top, or all in one function's body,
+    as every command on several is defined on neighbours. A Ctrl+click or Shift+click in another block starts a new
+    selection there, of that node alone, and the app says so.
+  - **The primary** is the node last clicked (or last reached by Shift+arrows). The view shows its model, its picks and
+    its ghost exactly as for one node (C17); nothing else in the view changes with several, and the other nodes'
+    results aren't highlighted (left: it isn't cheap to do clearly). The inspector edits it, and says above its values
+    how many are selected and which, with buttons for what acts on them all; editing the values they have in common all
+    at once is not built.
+  - **The clicks and keys** (*proposed*, for the owner, as keys are): Ctrl+click (Cmd+click) adds a node or takes it out
+    (the only one selected stays); Shift+click selects from the anchor to the row; Shift+Up and Shift+Down extend by
+    one among the siblings; Ctrl+A (Cmd+A) selects the level (a node key, `Ui.IsNodeKey`, so a box being typed in keeps
+    it for its text, and a checkbox or a slider for nothing); Esc, once the picks are let go, keeps only the primary.
+    A Ctrl or Shift press waits for its release, so a drag begun with Shift or Ctrl+Shift held moves as it always did
+    (spliced, or as it is); a plain press on one of several waits too: let go, it selects that one alone; dragged, they
+    all move. None of these is a platform's or a text box's in the graph: a list's own Ctrl+click, Shift+click,
+    Shift+arrows and Ctrl+A mean these in Explorer, Finder, Outlook and every IDE's tree.
+  - **The commands, with several selected** (each one edit and one undo step; a command that can't do all of what it
+    was asked refuses, saying why, never does part):
+
+    | Command, key | With several selected |
+    |---|---|
+    | Delete the node (Delete; a Mac's Backspace), Cut the node (Ctrl+X) | **All**: one plan (`Deleting.Plan` of several), one question naming how many and what becomes of their users, D2's "Several selected" |
+    | Suppress / Unsuppress the node; Ctrl+E | **All**: the palette's entries as they say; the key suppresses all if any is on, else switches all back on; refused whole where any can't be (a sketch's own line) |
+    | Duplicate the node (Ctrl+D) | **All**: copies together below the last, references among them kept among the copies, the copies selected |
+    | Copy the node (Ctrl+C), Paste (Ctrl+V) | **All**: copied together; pasted together below the last selected (or at the end), the copies selected |
+    | A node added (the palette, Ctrl+K, Space, an operation's name, a starter sketch) | **Below the last selected**, as a paste goes |
+    | Move the node up / down / into the block above / out of its block (Alt+arrows; a drag) | **All**, each with its run, while side by side; a drag gathers them first where they aren't |
+    | Move the node alone … (Ctrl+Shift+arrows; Ctrl+Shift with a drag) | **All**, as they are (without their runs), while side by side; a drag gathers them |
+    | Splice the node … (Alt+Shift+arrows; Shift with a drag) | **Unavailable**: a splice takes one node out of its chain; refused, saying "select one" (Shift while dragging several is ignored, and the legend says why) |
+    | Name the node (F2, Enter, a double-click on the name) | **The primary** |
+    | Expand / collapse the node (Right, Left) | **The primary** (Left going up selects the node holding it, alone) |
+    | Up, Down | **The primary's** neighbour, selected alone |
+    | Draw the selected sketch in the view, a double-click on a sketch's row or a name | **The primary**; with several selected, a press on one of them waits for its release, so the first double-click selects that row alone and the next one acts |
+    | Open the guide (F1), Focus on the selected shape (Q), Pin the measurement (M), Show the problem on the model, Export as SVG or DXF (the selected sketch), Swap, Accept (the inspector's) | **The primary**, the node the view shows |
+    | Next / previous problem (F8), the problems list, a pick in the view's Go to | Select **one node**, as they always did |
+    | Undo, redo, save, open, the view's keys and options, Accept the assistant's changes, Expand / collapse every node, Ask again | Not about the selection: **as with one** |
 - *Changed* (the review of pull request F5, 20 November 2026): **a fill is not an edit, and the state can tell.**
   Giving a selector what it was owed (C14) replaces graphs in the state without being a command's edit: the shown
   graph, the saved one and each history step holding that selector, together, so `Dirty` is as it was and undo and
@@ -2487,6 +2533,13 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   waits on …") where the description doesn't already say it, whose block it is in ("in drilled's body"), and whether it
   is a parameter, an assistant's, changed by the last edit, used by several, and how many inside it failed or warned
   (`GraphPanel.RowWords`). The graph is "The graph", a list whose selection is the selected node's row (`ListPeer`).
+  *Changed* (*proposed*, 22 November 2026, with several nodes selected at once, C15): it is a list of **several
+  choices** (`CanSelectMultiple`), its selection every selected node's row, each row's selected state true to it, and a
+  row added to or taken out of it through assistive technology as Ctrl+click does (`ListRow.Add`, `Remove`). A change
+  to or among several is told as one change of the list's selection, the rows' own told quietly, and said once, in words
+  ("3 nodes selected: plate, boss, hole; showing hole."), never once a row; a Ctrl or Shift click in another block,
+  starting a new selection, says so. The oracle test runs with several selected too, comparing each kept row's selected
+  state.
   It tells the platform only of real changes (*changed* after the second review, 21 November 2026): the list's
   selection and the rows' own only when another node is selected (by its id, never because the graph was built again),
   and the selected row's words once, when its result is in, never "still being worked out" and never twice the same
