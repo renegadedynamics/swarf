@@ -37,6 +37,7 @@ public static class Program
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
+          swarf suppress FILE NODE on|off       on: the model is worked out without it, every value kept; off: back on
           swarf settings FILE [tolerance=0.02mm] [angle=15deg]   the document's units and what its exports are made to
           swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
                                                 the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
@@ -177,6 +178,7 @@ public static class Program
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
             "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "suppress" => await tools.Suppress(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
             "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
             "table" => tools.Table(rest.Count > 0 ? rest[0] : null,
                                    rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal))) : null,
@@ -222,8 +224,8 @@ public static class Program
         if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
         {
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, CSharpExport.Export(s.Graph, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}.";
+            await File.WriteAllTextAsync(output, Suppressing.CSharp(s, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(s.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
         }
 
         var shape = format.ToLowerInvariant() switch

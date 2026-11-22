@@ -16,8 +16,8 @@ wrong in words, and keeps the file one Swarf will open.
 
 1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `remember`). Each command prints the
-   node's result, **every other input it changed**, and the graph's errors and warnings.
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `suppress`, `remember`). Each
+   command prints the node's result, **every other input it changed**, and the graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
@@ -60,6 +60,13 @@ with no name by its place, `node 3`), so check each node works on what you meant
   if or a loop, past what it uses) is refused, saying why. To change what a node uses, `swarf set` it.
 - **`duplicate`** copies a node with its blocks, directly below it; references inside the copy point inside the copy,
   and nothing uses the copy until you `set` an input to it.
+- **`suppress FILE NODE on`** switches a step off without deleting it (`off` switches it back on, as it was). The
+  model is worked out as a `delete` would leave it, every value kept: what used it is handed what it worked on (a
+  suppressed Fillet's solid, a Cut's target), and what a delete would leave missing is **off with** it instead, never an
+  error: `show` marks each `[suppressed]` or `[off with boss]`, and its result `off, handing on a solid, …` or `off,
+  handing on nothing`. `check` says what is suppressed after the problems (`SUPPRESSED …`), and every export says so.
+  Use it to try a part without a step, or to find which step breaks a model; switch it back on before you finish,
+  unless the maker asked for it off. Only a whole step can be: never a sketch's own lines (suppress the sketch).
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
 - **A node can use only nodes before it** (in its block, or the blocks around it).
