@@ -167,6 +167,12 @@ public static partial class GraphFile
             json?.WriteStartArray(name);
         }
 
+        public void WriteStartArray()
+        {
+            Open();
+            json?.WriteStartArray();
+        }
+
         public void WriteEndObject()
         {
             Depth--;

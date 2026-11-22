@@ -44,7 +44,7 @@ public sealed class NewSweepTests
 
         var error = Assert.IsType<ErrorValue>(store.State.ResultOf(sweep.Id));
         Assert.Equal("Sweep needs Path.", error.Message);
-        Assert.Equal("Draw the path the profile follows in a sketch of its own above the Sweep, as lines and arcs that don't close into a shape " +
+        Assert.Equal("Draw the path the profile follows in a sketch of its own above the Sweep, as lines, arcs and splines that don't close into a shape " +
                      "(or add a Helix), then choose it as the Sweep's Path in the inspector.", error.Try);
     }
 

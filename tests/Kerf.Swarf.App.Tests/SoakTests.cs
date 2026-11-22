@@ -87,7 +87,7 @@ public sealed class SoakTests
         "chamfer-length-and-angle", "chamfer-two-lengths", "cut-a-list-of-tools", "cut-two-sketches", "extrude-faces", "extrude-tapered", "extrude-through", "extrude-up-to-a-face",
         "intersect-a-list-of-tools", "intersect-two-sketches",
         "join-a-list-of-tools", "join-two-sketches", "scale-a-sketch", "scale-a-solid", "sketch-on-a-face", "sketch-with-a-circle-held-to-a-model-edge",
-        "sketch-with-its-origin-moved", "sketch-with-model-edges", "text-on-a-face",
+        "sketch-with-its-origin-moved", "sketch-with-model-edges", "text-on-a-face", "sketch-with-an-ellipse-extruded", "sketch-with-a-spline-extruded",
     ];
 
     private static IEnumerable<(string Name, string Path)> KeptFiles(string root)
@@ -286,6 +286,39 @@ public sealed class SoakTests
             var raised = N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(body))).WithName("collar");
             yield return new Model("own/collar-held-to-a-boss-rim", "the soak's own", Graph.Of(plate, post, placed, body, ring, raised),
                 [new("ring", "r", "center", "rim", null, "plate")], Draw: true);
+        }
+
+        {
+            // An oval boss on a plate (C20, 22 November 2026): an ellipse held by its radii, its centre's distances from the
+            // sketch's origin and its axis's angle to a fixed construction line, raised 4 mm and joined.
+            var plate = N("part.box", ("length", Mm(80)), ("width", Mm(50)), ("height", Mm(6))).WithName("plate");
+            var top = new Selector(Selects.Faces, Ref(plate), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+            var oval = HeldSketch(top, [],
+                "ellipse e (5, 3) (20, 6) 7", "line guide (0, 0) (10, 0) construction", "fix guide",
+                "ex: hdistance origin e.center = 5 mm", "ey: vdistance origin e.center = 3 mm",
+                "ea: major-radius e = 15 mm", "eb: minor-radius e = 7 mm", "turn: angle guide e = 12°").WithName("oval");
+            var boss = N("op.extrude", ("profile", Ref(oval)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(plate))).WithName("boss");
+            yield return new Model("own/oval-boss", "the soak's own", Graph.Of(plate, oval, boss));
+        }
+
+        {
+            // A handle's profile: a spline over a floor line, each control point held by its distances from the sketch's
+            // origin, so every number moves a point; extruded 5 mm.
+            var handle = SketchNodes.Create("""
+                spline arch (0, 0) (10, 20) (30, 20) (40, 0)
+                line floor (40, 0) (0, 0)
+                coincident arch.end floor.start
+                coincident floor.end arch.start
+                coincident arch.start origin
+                horizontal floor
+                p1x: hdistance origin arch.p1 = 10 mm
+                p1y: vdistance origin arch.p1 = 20 mm
+                p2x: hdistance origin arch.p2 = 30 mm
+                p2y: vdistance origin arch.p2 = 20 mm
+                span: hdistance origin arch.end = 40 mm
+                """).WithName("handle");
+            var solid = N("op.extrude", ("profile", Ref(handle)), ("distance", Mm(5))).WithName("grip");
+            yield return new Model("own/spline-handle", "the soak's own", Graph.Of(handle, solid));
         }
     }
 

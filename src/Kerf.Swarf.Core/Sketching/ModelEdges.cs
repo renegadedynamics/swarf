@@ -224,8 +224,8 @@ public static class ModelEdges
     /// What a model edge's selection gives the sketch: its one edge projected onto the sketch's plane, as the node's result
     /// (the named values of a line, a circle or an arc, in the sketch's own coordinates), carrying the selector's warnings
     /// (a changed selection, a pick by number); or why it can't, in plain words, saying what would work. A selection of
-    /// more or fewer than one edge, an edge seen end-on (a point), a circle seen at an angle (an ellipse, which a sketch
-    /// can't hold yet) or edge-on (a line that is no circle), and a curve Kerf can't project are each refused: never a
+    /// more or fewer than one edge, an edge seen end-on (a point), a circle seen at an angle (an ellipse, which a model edge
+    /// can't be yet) or edge-on (a line that is no circle), and a curve Kerf can't project are each refused: never a
     /// sketch quietly held to something else. A line's ends are named by the way it ran, <paramref name="stored"/> (its
     /// node's place when the sketch was last drawn), by its direction then, else by the geometry's rule (<see cref="SketchFollow.Ends"/>).
     /// </summary>
@@ -298,11 +298,12 @@ public static class ModelEdges
                     Where = where,
                 };
             case SketchEllipse or SketchEllipseArc:
-                return new ErrorValue(Ellipse, "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a sketch can't hold an " +
-                                               "ellipse yet.")
+                return new ErrorValue(Ellipse, "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't " +
+                                               "be an ellipse yet: following one as the model changes isn't built.")
                 {
                     Try = "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to " +
-                          "it), or a straight edge.",
+                          "it), or a straight edge; or draw an ellipse of the sketch's own (Ellipse, Shift+C), held by its dimensions, which won't " +
+                          "follow the model.",
                     Where = where,
                 };
             case SketchLine l:
@@ -318,7 +319,7 @@ public static class ModelEdges
             case SketchArc a:
                 return Warned(new Projection("arc", [a.Center, a.Start, a.End], a.Radius), edges);
             default:
-                return new ErrorValue(Unprojectable, $"This edge projects to a {entity.GetType().Name}, which a sketch can't hold yet.")
+                return new ErrorValue(Unprojectable, $"This edge projects to a {entity.GetType().Name}, which a model edge can't be yet.")
                 {
                     Try = "Pick a straight edge, or a circle or an arc that lies parallel to the sketch's plane.",
                     Where = where,

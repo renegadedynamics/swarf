@@ -162,7 +162,10 @@ public static partial class SketchCommands
 
         var graph = Names.OnDemand(plan.After.Replace(edited), registry);
         var deleted = Commands.Edit(s, graph, m.Node, plan.Told.Any ? plan.Told : null);
-        return Selecting(deleted, deleted.Sketching ?? m, []);
+        var after = Selecting(deleted, deleted.Sketching ?? m, []);
+        // What a curve's helpers did with it (went with it, or stayed), or what a helper's going does to its curve, is said
+        // in the bar, as nothing else would say it of a delete nothing outside the sketch used.
+        return Touches(before, m, s) && after.Sketching is { } done ? after with { Sketching = done with { Said = new SketchSaid($"Deleted {plan.Name}.", false) } } : after;
     }
 
     /// <summary>
@@ -200,19 +203,87 @@ public static partial class SketchCommands
             }
         }
 
+        // A helper chosen by itself: what deleting it does to the curve it was made for.
+        for (var k = 0; k < chosen.Count; k++)
+        {
+            if (HelperOf(nodes.Values, nodes[chosen[k]]) is { } curve && !chosen.Contains(curve.Id))
+            {
+                var what = nodes[chosen[k]].Name!.EndsWith("_closing", StringComparison.Ordinal)
+                    ? $"{Of(curve.Id)}'s closing leg: without it {Of(curve.Id)} still closes, but with a corner where it began"
+                    : $"one of {Of(curve.Id)}'s axes: its two quadrant points go with it";
+                said[k] = $"{said[k]} ({what})";
+            }
+        }
+
+        // The helpers that go with a curve, and those that stay as something else holds them.
+        var (helpers, staying) = Helpers(nodes.Values, chosen.ToHashSet());
         var list = said.Count switch
         {
             1 => said[0],
             _ => $"{string.Join(", ", said.Take(said.Count - 1))} and {said[^1]}",
         };
-        var held = going.Where(g => !chosen.Contains(g)).ToList();
+        if (helpers.Count > 0)
+        {
+            list += $", with {(helpers.Count == 1 ? "its helper" : "its helpers")} {And(helpers.Select(Of).ToList())}";
+        }
+
+        var held = going.Where(g => !chosen.Contains(g) && !helpers.Contains(g)).ToList();
         var it = chosen.Count == 1 ? "it" : "them";
+        var stays = staying.Count == 0 ? ""
+            : $" ({And(staying.Select(Of).ToList())}, drawn as {(staying.Count == 1 ? "its helper, stays" : "its helpers, stay")}, as something else holds {(staying.Count == 1 ? "it" : "them")})";
         return held.Count switch
         {
             0 => list,
             1 => $"{list}, with {Of(held[0])}, which holds {it}",
             _ => $"{list}, with the {held.Count} constraints and dimensions on {it}",
-        };
+        } + stays;
+    }
+
+    /// <summary>
+    /// The rule for what a drawing tool made as a curve's helpers (C20, 22 November 2026): a construction line named for
+    /// the curve (<c>ID_major_axis</c>, <c>ID_minor_axis</c>, <c>ID_closing</c>, as the Ellipse and Spline tools name them)
+    /// is the curve's helper while every constraint and dimension on it names the curve too. Deleting the curve deletes such
+    /// a helper with it, in the same step; one that something else has come to hold (a dimension of an axis, a point joined
+    /// to its end) stays, and the delete says so. Null where a node is no helper.
+    /// </summary>
+    private static Node? HelperOf(IEnumerable<Node> sketch, Node node)
+    {
+        var nodes = sketch.ToList();
+        if (!SketchNodes.IsGeometry(node) || node.Name is not { } name ||
+            node.Arguments.GetValueOrDefault("construction") is not Literal { Value: Core.Values.BooleanValue { Boolean: true } })
+        {
+            return null;
+        }
+
+        return nodes.FirstOrDefault(c => SketchNodes.IsGeometry(c) && c.Id != node.Id && c.Name is { } curve &&
+                                         (name == $"{curve}_major_axis" || name == $"{curve}_minor_axis" || name == $"{curve}_closing"));
+    }
+
+    // Whether a delete in sketch mode concerns a curve's helpers: one selected, or a curve selected that has any.
+    private static bool Touches(Node sketch, SketchMode m, AppState s)
+    {
+        var nodes = SketchNodes.NodesOf(sketch).ToList();
+        var ids = SketchText.Ids(s.Graph, sketch);
+        var chosen = m.Selected.Select(id => ids.TryGetValue(id.Split('.')[0], out var node) ? node : (NodeId?)null).OfType<NodeId>().ToHashSet();
+        var (going, staying) = Helpers(nodes, chosen);
+        return going.Count > 0 || staying.Count > 0 || nodes.Any(n => chosen.Contains(n.Id) && HelperOf(nodes, n) is not null);
+    }
+
+    // Of the curves going, their helpers that go with them, and those that stay as something else holds them.
+    private static (List<NodeId> Going, List<NodeId> Staying) Helpers(IEnumerable<Node> sketch, IReadOnlySet<NodeId> curves)
+    {
+        var nodes = sketch.ToList();
+        static bool Names(Node constraint, NodeId id) => constraint.Arguments.Values.Any(a =>
+            a is NodeReference r && r.Node == id || a is PathReference { Root: NodeReference p } && p.Node == id);
+        var (going, staying) = (new List<NodeId>(), new List<NodeId>());
+        foreach (var helper in nodes.Where(n => !curves.Contains(n.Id) && HelperOf(nodes, n) is { } curve && curves.Contains(curve.Id)))
+        {
+            var curve = HelperOf(nodes, helper)!;
+            var on = nodes.Where(n => SketchNodes.IsConstraint(n) && Names(n, helper.Id)).ToList();
+            (on.All(c => Names(c, curve.Id)) ? going : staying).Add(helper.Id);
+        }
+
+        return (going, staying);
     }
 
     // What goes: the entities selected in the sketch (a point's entity whole), the constraints and dimensions on them, and
@@ -229,6 +300,13 @@ public static partial class SketchCommands
         var ids = SketchText.Ids(s.Graph, sketch);
         var going = m.Selected.Select(id => ids.TryGetValue(id.Split('.')[0], out var node) ? node : (NodeId?)null).OfType<NodeId>().ToHashSet();
         var geometry = nodes.Where(n => going.Contains(n.Id) && SketchNodes.IsGeometry(n)).Select(n => n.Id).ToHashSet();
+        // A curve's helpers held only to it go with it (HelperOf).
+        foreach (var helper in Helpers(nodes, geometry).Going)
+        {
+            going.Add(helper);
+            geometry.Add(helper);
+        }
+
         foreach (var n in nodes.Where(n => SketchNodes.IsConstraint(n) && n.Arguments.Values.Any(a =>
                      a is NodeReference r && geometry.Contains(r.Node) || a is PathReference { Root: NodeReference p } && geometry.Contains(p.Node))))
         {

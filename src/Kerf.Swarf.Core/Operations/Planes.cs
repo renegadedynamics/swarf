@@ -280,6 +280,9 @@ public static class Planes
     public static bool BothSides(Axis axis, SketchValue sketch) =>
         Across(axis, sketch) is var spans && spans.Any(x => x.Min < -Touching) && spans.Any(x => x.Max > Touching);
 
+    /// <summary>Whether a sketch touches an axis in its plane: a face reaching to it, within <see cref="Touching"/>.</summary>
+    public static bool Touches(Axis axis, SketchValue sketch) => Across(axis, sketch).Any(x => Math.Abs(x.Min) <= Touching || Math.Abs(x.Max) <= Touching);
+
     // How near the axis a face may come and still be taken as touching it, in millimetres.
     private const double Touching = 1e-5;
 

@@ -75,8 +75,10 @@ public static partial class BuiltIn
                 Documentation = "How far the sides lean as they go: a positive angle leans them in, so the solid narrows away from the profile (a " +
                                 "boss that comes out of a mould, a pocket narrower at the bottom); negative leans them out. Holes in the profile " +
                                 "lean the other way. 0° is straight. A taper goes only as far as the profile keeps its shape: where a side " +
-                                "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf tapers " +
-                                "sides that are lines and arcs; many of a font's letters are " +
+                                "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts sides " +
+                                "that are lines and arcs, and lofts any other curve (an ellipse, a spline, a letter's curve) to an offset copy, which is " +
+                                "right where the curve runs smoothly on but slightly wrong where it meets another side at a corner: Swarf checks a taper's " +
+                                "volume wherever its profile can be offset, and refuses one built wrongly, saying so (round that corner, or taper less). Many of a font's letters are " +
                                 "drawn with free-form curves, which it can't taper, so text often can't be: the node says which faces.",
             },
             .. Combining("extrusion"),

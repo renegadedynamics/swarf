@@ -29,15 +29,17 @@ public static partial class SketchNodes
 
     // ----- The operations
 
-    // How each kind's arguments read in the text form, in order: a reference (R), an optional one (R?), a point (P), an
-    // optional point after "at" (@P), a length (L), a word that's there or not (within), and a word always written
-    // between two references (about).
+    // How each kind's arguments read in the text form, in order: a reference (R), an optional one (R?), a point (P), three
+    // or more points, as many as there are (P+), an optional point after "at" (@P), a length (L), a word that's there or
+    // not (within), and a word always written between two references (about).
     private static readonly Dictionary<string, (string Name, string Slot)[]> Shapes = new(StringComparer.Ordinal)
     {
         ["point"] = [("at", "P")],
         ["line"] = [("start", "P"), ("end", "P")],
         ["circle"] = [("center", "P"), ("radius", "L")],
         ["arc"] = [("center", "P"), ("start", "P"), ("end", "P")],
+        ["ellipse"] = [("center", "P"), ("major", "P"), ("minor", "L")],
+        ["spline"] = [("points", "P+")],
         // An edge of the model (S: a selector of edges), which the text form doesn't write: it is the graph's.
         [ModelEdges.Kind] = [(ModelEdges.Of, "S")],
         ["coincident"] = [("a", "R"), ("b", "R")],
@@ -61,6 +63,8 @@ public static partial class SketchNodes
         ["diameter"] = [("curve", "R")],
         ["angle"] = [("a", "R"), ("b", "R")],
         ["arc-angle"] = [("arc", "R")],
+        ["major-radius"] = [("ellipse", "R")],
+        ["minor-radius"] = [("ellipse", "R")],
     };
 
     private static readonly Dictionary<string, (string Display, string Doc)> Kinds = new(StringComparer.Ordinal)
@@ -69,6 +73,12 @@ public static partial class SketchNodes
         ["line"] = ("Line", "A straight line from its start to its end."),
         ["circle"] = ("Circle", "A circle: its centre and radius."),
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
+        ["ellipse"] = ("Ellipse", "An ellipse: its centre, the end of its major axis (major), and its minor radius, its minor axis a quarter turn " +
+                                  "counter-clockwise from its major. Its points are center and major; its major and minor radii can be dimensioned."),
+        ["spline"] = ("Spline", "A smooth curve steered by its control points: it starts at the first and ends at the last, leaving and arriving " +
+                                "along the first and last legs between them, and is drawn towards the points between, which it doesn't pass " +
+                                "through. A cubic B-spline (a quadratic with three points). Its points are start, p1, p2, …, end, each held " +
+                                "and dimensioned like any point; an end's leg held tangent holds the direction it leaves or arrives in."),
         [ModelEdges.Kind] = ("Model edge", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
                                            "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
                                            "changes, and the sketch follows it there step by step, as it follows a drag, its values going with it; " +
@@ -82,7 +92,7 @@ public static partial class SketchNodes
                                            "selects an edge that has moved. When it is made, its start is its end with the smaller x on the sketch's " +
                                            "plane (the smaller y, where it stands upright)."),
         ["coincident"] = ("Coincident", "Two points in the same place: joins lines and arcs end to end."),
-        ["on"] = ("On", "A point on a line, circle or arc; within its ends if asked."),
+        ["on"] = ("On", "A point on a line, circle, arc, ellipse or spline; within a line's or an arc's ends if asked."),
         ["horizontal"] = ("Horizontal", "A line horizontal, or two points level."),
         ["vertical"] = ("Vertical", "A line vertical, or two points one above the other."),
         ["parallel"] = ("Parallel", "Two lines parallel."),
@@ -102,6 +112,8 @@ public static partial class SketchNodes
         ["diameter"] = ("Diameter", "A circle's or an arc's diameter."),
         ["angle"] = ("Angle", "The angle between two lines."),
         ["arc-angle"] = ("Arc angle", "How far round an arc goes."),
+        ["major-radius"] = ("Major radius", "An ellipse's major radius: from its centre to the end of its major axis."),
+        ["minor-radius"] = ("Minor radius", "An ellipse's minor radius: from its centre to its rim, square to its major axis."),
     };
 
     /// <summary>The kind a node's operation draws or constrains ("line", "coincident", "length"), or null.</summary>
@@ -121,7 +133,7 @@ public static partial class SketchNodes
     /// <summary>Whether a node of an operation may go in a sketch: its own nodes, and numbers worked out beside them.</summary>
     public static bool Allowed(string operation) => InSketchOnly(operation) || operation is "value.number";
 
-    /// <summary>Whether a node is geometry: a point, line, circle or arc.</summary>
+    /// <summary>Whether a node is geometry: a point, line, circle, arc, ellipse, spline or model edge.</summary>
     public static bool IsGeometry(Node node) => node.Operation.StartsWith(GeometryPrefix, StringComparison.Ordinal) && InSketchOnly(node.Operation);
 
     /// <summary>Whether a node is a constraint or a dimension.</summary>
@@ -155,7 +167,12 @@ public static partial class SketchNodes
                 "L" => new Parameter(name, Title(name), ValueKind.Number)
                 {
                     Dimension = Dimension.Length, Default = new NumberValue(10, Dimension.Length), Minimum = 0, MinimumExclusive = true,
-                    Documentation = "The radius it was drawn with, in millimetres. The solve may change it.",
+                    Documentation = $"The {(kind == "ellipse" ? "minor radius" : "radius")} it was drawn with, in millimetres. The solve may change it.",
+                },
+                "P+" => new Parameter(name, Title(name), ValueKind.List)
+                {
+                    Documentation = $"Its control points where they were drawn, {Drawing.FewestSplinePoints} or more, each (x, y) in millimetres, from " +
+                                    "its start to its end. The solve may move them.",
                 },
                 "within" => new Parameter(name, "Within its ends", ValueKind.Boolean)
                 {
@@ -168,7 +185,9 @@ public static partial class SketchNodes
                 },
                 _ => new Parameter(name, Title(name), ValueKind.Any)
                 {
-                    Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line." : "A point, line, circle or arc of the sketch, or a point of one (bottom.end).",
+                    Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line."
+                        : name == "ellipse" ? "An ellipse of the sketch."
+                        : "A point, line, circle, arc, ellipse or spline of the sketch, or a point of one (bottom.end).",
                 },
             });
         }
@@ -219,7 +238,8 @@ public static partial class SketchNodes
 
     private static string Title(string name) => name switch
     {
-        "a" => "First", "b" => "Second", "at" => "At", "center" => "Centre",
+        "a" => "First", "b" => "Second", "at" => "At", "center" => "Centre", "major" => "Major axis's end", "minor" => "Minor radius",
+        "points" => "Control points",
         _ => char.ToUpperInvariant(name[0]) + name[1..],
     };
 
@@ -311,6 +331,19 @@ public static partial class SketchNodes
 
                     points.Add(v);
                     break;
+                case "P+":
+                    if (given is not Literal { Value: ListValue list } || list.Items.Any(i => i is not VectorValue))
+                    {
+                        return (null, $"{Title(name)} must be a list of points, each written (x, y).");
+                    }
+
+                    if (list.Items.Count < Drawing.FewestSplinePoints)
+                    {
+                        return (null, $"A spline needs {Drawing.FewestSplinePoints} or more control points, and this has {list.Items.Count}.");
+                    }
+
+                    points.AddRange(list.Items.Cast<VectorValue>());
+                    break;
                 case "@P":
                     if (given is Literal { Value: VectorValue at })
                     {
@@ -340,8 +373,8 @@ public static partial class SketchNodes
                     if (Reference(given, names) is not { } written)
                     {
                         return (null, given is null
-                            ? $"{Kinds[kind].Display} needs {Title(name).ToLowerInvariant()}: a point, line, circle or arc of the sketch."
-                            : $"{Title(name)} must be a point, line, circle or arc of the sketch, or a point of one (bottom.end).");
+                            ? $"{Kinds[kind].Display} needs {Title(name).ToLowerInvariant()}: a point, line, circle, arc, ellipse or spline of the sketch."
+                            : $"{Title(name)} must be a point, line, circle, arc, ellipse or spline of the sketch, or a point of one (bottom.end).");
                     }
 
                     references.Add(written);
@@ -447,6 +480,10 @@ public static partial class SketchNodes
             {
                 case "P":
                     words.Add(P(item.Points[p++]));
+                    break;
+                case "P+":
+                    words.AddRange(item.Points.Skip(p).Select(P));
+                    p = item.Points.Count;
                     break;
                 case "@P":
                     if (item.At is { } at)
@@ -643,7 +680,7 @@ public static partial class SketchNodes
 
             if (!geometry.TryAdd(name, id))
             {
-                return (null, $"Two of the sketch's points, lines, circles or arcs are called {name}: rename one first.");
+                return (null, $"Two of the sketch's points, lines, circles, arcs, ellipses or splines are called {name}: rename one first.");
             }
         }
 
@@ -713,7 +750,7 @@ public static partial class SketchNodes
             // a Number of the sketch called the same, so what refers to it by name can only mean one thing.
             if (read.Geometry.Keys.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) is { } same)
             {
-                return (null, Where($"there's already a point, line, circle or arc called {same}."));
+                return (null, Where($"there's already a point, line, circle, arc, ellipse or spline called {same}."));
             }
 
             if (read.Earlier.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) is { Name: { } other })
@@ -740,6 +777,20 @@ public static partial class SketchNodes
 
                     arguments.Add((parameter, new Literal(new VectorValue(point.X, point.Y, 0))));
                     break;
+                case "P+":
+                {
+                    // Every point written, in order: a spline's control points (Drawing has checked there are enough).
+                    var list = new List<Value>();
+                    while (w < words.Count && Drawing.Point(words[w]) is { } each)
+                    {
+                        list.Add(new VectorValue(each.X, each.Y, 0));
+                        w++;
+                    }
+
+                    arguments.Add((parameter, new Literal(new ListValue(list.ToSchematiqList()))));
+                    break;
+                }
+
                 case "@P":
                     if (w < words.Count && words[w] == "at")
                     {
@@ -810,7 +861,7 @@ public static partial class SketchNodes
 
                     if (!read.Geometry.TryGetValue(entity, out var target))
                     {
-                        return (null, Where($"there's no point, line, circle or arc called {entity} above it."));
+                        return (null, Where($"there's no point, line, circle, arc, ellipse or spline called {entity} above it."));
                     }
 
                     arguments.Add((parameter, part is null
@@ -917,9 +968,15 @@ public static partial class SketchNodes
                 SketchLine e => n.WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
                 SketchCircle e => n.WithArgument("center", P(e.Center)).WithArgument("radius", new Literal(new NumberValue(Math.Round(e.Radius, 3), Dimension.Length))),
                 SketchArc e => n.WithArgument("center", P(e.Center)).WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
+                SketchEllipse e => n.WithArgument("center", P(e.Center)).WithArgument("major", P(e.Major))
+                                    .WithArgument("minor", new Literal(new NumberValue(Math.Round(e.MinorRadius, 3), Dimension.Length))),
+                SketchSpline e => n.WithArgument("points", Points(e.ControlPoints.Select(p => (Value)P(p).Value))),
                 _ => n,
             })]));
     }
+
+    /// <summary>A spline's control points as its node holds them: a list of points.</summary>
+    public static Literal Points(IEnumerable<Value> points) => new(new ListValue(points.ToSchematiqList()));
 
     // A model edge with where it is in a solution stored, in place of whatever it stored before; nothing, where the solution
     // hasn't got it.
@@ -1224,7 +1281,7 @@ public static partial class SketchNodes
 
             Value value = item.Kind switch
             {
-                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
+                _ when Drawing.Drawn.Contains(item.Kind) => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
                 _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
@@ -1444,6 +1501,11 @@ public static partial class SketchNodes
             SketchLine l => [("start", P(l.Start)), ("end", P(l.End)), ("length", L(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2))))],
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
             SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
+            // Its points by Kerf's names, its radii, and which way its major axis points (from the sketch's X, counter-clockwise).
+            SketchEllipse e => [("center", P(e.Center)), ("major", P(e.Major)), ("major_radius", L(e.MajorRadius)), ("minor_radius", L(e.MinorRadius)),
+                                ("angle", new NumberValue(Math.Atan2(e.Major.Y - e.Center.Y, e.Major.X - e.Center.X) * 180 / Math.PI, Dimension.Angle))],
+            // Each control point by Kerf's name for it: start, p1, …, end.
+            SketchSpline s => [.. s.ControlPoints.Select((q, i) => (SketchGeometry.ControlPoint(i, s.ControlPoints.Length), P(q)))],
             _ => [],
         };
         if (free is { Count: > 0 })

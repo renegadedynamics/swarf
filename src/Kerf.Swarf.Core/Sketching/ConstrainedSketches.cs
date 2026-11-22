@@ -39,7 +39,7 @@ public static class ConstrainedSketches
 
         if (input.Profile.Count == 0 && input.Points.Count == 0)
         {
-            return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points " +
+            return new(new ErrorValue("swarf.drawing", "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction, so it has no faces, and no points " +
                                                    "that aren't construction either."));
         }
 

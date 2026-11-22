@@ -379,6 +379,10 @@ public sealed partial class SketchSolveTests
     // at x = -10; and each failure by its code.)
     // (21 November 2026: Kerf's warning that curves enclose nothing, in a drawn sketch, is said in Swarf's words with what
     // to do; the three cases holding it were given those words by hand, nothing else changed.)
+    // (22 November 2026, ellipses and splines: four kept files added, each checked by hand: the ellipse of radii 20 and 5,
+    // area π · 100; the closed spline, area 260 as an independent integration of its B-spline gives (Kerf.Swarf.Core.Tests);
+    // an ellipse with no axis and a spline of two points, each by its words. The words of "nothing drawn" and of a model
+    // edge that is an ellipse were changed by hand, as sketches now hold ellipses and splines.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

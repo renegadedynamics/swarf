@@ -40,7 +40,8 @@ public sealed class SketchConstraintTests
 
     // Kerf's constraints, one by one from its equations.md, with every selection each takes that a drawing can have
     // (a circle and an arc told apart, as Kerf tells them apart): written out here, not read from the table it checks, so
-    // a pairing the toolbar leaves out fails. The ellipse's radii aren't here, as a drawing has no ellipses.
+    // a pairing the toolbar leaves out fails. An ellipse's major axis is a line wherever a direction is taken; a spline is
+    // tangent only at its ends, by its end point.
     private static readonly (SketchConstraintKind Kind, string Relation, string[] Selection)[] Equations =
     [
         (SketchConstraintKind.Coincident, "coincident", ["point", "point"]),
@@ -73,6 +74,25 @@ public sealed class SketchConstraintTests
         (SketchConstraintKind.Diameter, "diameter", ["circle"]), (SketchConstraintKind.Diameter, "diameter", ["arc"]),
         (SketchConstraintKind.Angle, "angle", ["line", "line"]),
         (SketchConstraintKind.Sweep, "arc-angle", ["arc"]),
+        (SketchConstraintKind.Horizontal, "horizontal", ["ellipse"]), (SketchConstraintKind.Vertical, "vertical", ["ellipse"]),
+        (SketchConstraintKind.Parallel, "parallel", ["line", "ellipse"]), (SketchConstraintKind.Parallel, "parallel", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Perpendicular, "perpendicular", ["line", "ellipse"]), (SketchConstraintKind.Perpendicular, "perpendicular", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Collinear, "collinear", ["line", "ellipse"]), (SketchConstraintKind.Collinear, "collinear", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Tangent, "tangent", ["line", "ellipse"]), (SketchConstraintKind.Tangent, "tangent", ["point", "point"]),
+        (SketchConstraintKind.Concentric, "concentric", ["ellipse", "circle"]), (SketchConstraintKind.Concentric, "concentric", ["ellipse", "arc"]),
+        (SketchConstraintKind.Concentric, "concentric", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.On, "on", ["point", "ellipse"]), (SketchConstraintKind.On, "on", ["point", "spline"]),
+        (SketchConstraintKind.Symmetric, "symmetric", ["point", "point", "ellipse"]),
+        (SketchConstraintKind.Fix, "fix", ["ellipse"]), (SketchConstraintKind.Fix, "fix", ["spline"]),
+        (SketchConstraintKind.MajorRadius, "major-radius", ["ellipse"]), (SketchConstraintKind.MinorRadius, "minor-radius", ["ellipse"]),
+        (SketchConstraintKind.Angle, "angle", ["line", "ellipse"]), (SketchConstraintKind.Angle, "angle", ["ellipse", "ellipse"]),
+    ];
+
+    // Offered, as Kerf takes them, but only where a point is held on both (its equations.md: no equation says where an
+    // ellipse touches a circle otherwise), so they can't be added from TwoOfEach alone: offered is what's checked.
+    private static readonly (string Relation, string[] Selection)[] OfferedOnly =
+    [
+        ("tangent", ["ellipse", "circle"]), ("tangent", ["ellipse", "arc"]), ("tangent", ["ellipse", "ellipse"]),
     ];
 
     // Two of each kind, nothing holding them, for the selections above. Lines a and b are parallel, so the gap between them
@@ -90,6 +110,11 @@ public sealed class SketchConstraintTests
         point q (30, 45)
         point r (50, 50)
         point s (111, 16)
+        ellipse el (170, 10) (180, 12) 4
+        ellipse em (200, 10) (208, 16) 3
+        spline sp (230, 0) (240, 10) (250, -10) (260, 3)
+        point u (245, 1)
+        point w (169, 14)
         """;
 
     public static TheoryData<string, string> Pairings()
@@ -118,15 +143,20 @@ public sealed class SketchConstraintTests
             return (kind, n) switch
             {
                 // Near what it goes on, so the solve moves little: on a line, p; on an arc, s, over its middle.
+                ("point", 1) when relation == "on" && selection.EndsWith("spline", StringComparison.Ordinal) => "u",
+                ("point", 1) when relation == "on" && selection.EndsWith("ellipse", StringComparison.Ordinal) => "w",
                 ("point", 1) => selection.Contains("arc", StringComparison.Ordinal) && !selection.Contains("line", StringComparison.Ordinal) ? "s" : "p",
                 ("point", 2) => "q", ("point", _) => "r",
                 ("line", 1) => "a", ("line", _) => relation == "distance" ? "b" : "h",
                 ("circle", 1) => "c", ("circle", _) => "e",
-                ("arc", 1) => "d", (_, _) => "g",
+                ("arc", 1) => "d", ("arc", _) => "g",
+                ("ellipse", 1) => "el", ("ellipse", _) => "em",
+                (_, _) => "sp",
             };
         }
 
-        var picks = selection.Split(' ').Select(Pick).ToList();
+        // A spline's end held along a line's: by their end points.
+        var picks = relation == "tangent" && selection == "point point" ? ["sp.start", "a.end"] : selection.Split(' ').Select(Pick).ToList();
         var r = Assert.Single(SketchCommands.Relations, x => x.Id == relation);
         foreach (var picked in picks.Count == 2 ? [picks, [picks[1], picks[0]]] : new[] { picks })
         {
@@ -151,16 +181,41 @@ public sealed class SketchConstraintTests
         Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
 
-    /// <summary>The list above covers every kind of constraint Kerf's solver has but the ellipse's, and the toolbar offers
-    /// nothing that isn't a word of a drawing: so a kind Kerf adds fails here until it's offered.</summary>
+    /// <summary>The list above covers every kind of constraint Kerf's solver has, and the toolbar offers nothing that isn't
+    /// a word of a drawing: so a kind Kerf adds fails here until it's offered.</summary>
     [Fact]
     public void Every_kind_of_constraint_the_solver_has_is_in_the_list_of_pairings()
     {
-        SketchConstraintKind[] ellipses = [SketchConstraintKind.MajorRadius, SketchConstraintKind.MinorRadius];
-        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(ellipses).Order(), Equations.Select(e => e.Kind).Distinct().Order());
+        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Order(), Equations.Select(e => e.Kind).Distinct().Order());
         Assert.Equal(SketchCommands.Relations.Select(r => r.Id).Order(), Equations.Select(e => e.Relation).Distinct().Order());
         Assert.All(SketchCommands.Relations, r =>
             Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id == "on-within" ? "on" : r.Id)), $"{r.Id} isn't a word of a drawing"));
+    }
+
+    /// <summary>An ellipse tangent to a circle, an arc or another ellipse is offered, though Kerf holds it only where a point
+    /// is held on both; without one, choosing it is refused in Kerf's words, never added to fail.</summary>
+    [Fact]
+    public async Task An_ellipse_tangent_to_a_curve_is_offered_and_refused_saying_why_without_a_point_on_both()
+    {
+        var store = await Sketching(TwoOfEach);
+        foreach (var (relation, selection) in OfferedOnly)
+        {
+            var picks = selection.Select(k => k switch { "ellipse" => "el", "circle" => "c", "arc" => "d", _ => k }).ToList();
+            if (selection is ["ellipse", "ellipse"])
+            {
+                picks = ["el", "em"];
+            }
+
+            store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, picks));
+            Assert.Contains(SketchCommands.Offers(store.State), o => o.Id == relation);
+        }
+
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["el", "c"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "tangent"));
+        await store.Settle();
+        Assert.True(store.State.Sketching!.Said is { Problem: true }, store.State.Sketching.Said?.Text);
+        Assert.Equal(before, Text(store.State));
     }
 
     /// <summary>On, within its ends, is written as the drawing says it, and the solver keeps the point between them.</summary>
@@ -200,7 +255,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "parallel")); // from the palette, which lists them all
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.Equal("Parallel needs two lines selected, and a line is selected. Click them with Select; Shift adds to the selection.", said.Text);
+        Assert.Equal("Parallel needs two lines or ellipses (their major axes) selected, and a line is selected. Click them with Select; Shift adds to the selection.", said.Text);
         Assert.Equal(before, Text(store.State));
 
         // With nothing selected too; and the next thing done takes it away.

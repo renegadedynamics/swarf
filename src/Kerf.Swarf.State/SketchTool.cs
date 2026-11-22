@@ -41,6 +41,14 @@ public enum SketchTool
     /// construction point at the centre.</summary>
     CentreRectangle,
 
+    /// <summary>The centre, the end of one axis (its radius and direction), then how far the other reaches: an ellipse, with
+    /// its two axes as construction lines, whose ends are its four quadrant points.</summary>
+    Ellipse,
+
+    /// <summary>Control points, click by click, a smooth curve steered by them from the first to the last; finished by
+    /// Enter, a double-click or a click on the last point again, and closed (smoothly) by a click on the first.</summary>
+    Spline,
+
     /// <summary>A corner where two lines meet (or the two lines), then a radius: an arc tangent to both, the lines
     /// shortened to meet it.</summary>
     Fillet,

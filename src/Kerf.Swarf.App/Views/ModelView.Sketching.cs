@@ -405,9 +405,14 @@ public sealed partial class ModelView
     [
         (SketchTool.Select, "Select", Key.S, false, "S"),
         (SketchTool.Line, "Line", Key.L, false, "L"),
+        // A curve drawn click by click, as a line chain is: Line's letter with Shift (every letter of "Spline" is taken).
+        (SketchTool.Spline, "Spline", Key.L, true, "Shift+L"),
         (SketchTool.Rectangle, "Rectangle", Key.R, false, "R"),
         (SketchTool.CentreRectangle, "Centre rectangle", Key.R, true, "Shift+R"),
         (SketchTool.Circle, "Circle", Key.C, false, "C"),
+        // A second way to draw a round shape: Circle's letter with Shift, as Centre rectangle is Rectangle's (every letter of
+        // "Ellipse" is taken: E Fillet, L Line, I Mirror, P Point, S Select).
+        (SketchTool.Ellipse, "Ellipse", Key.C, true, "Shift+C"),
         (SketchTool.Arc, "Arc", Key.A, false, "A"),
         (SketchTool.ThreePointArc, "Three-point arc", Key.A, true, "Shift+A"),
         (SketchTool.TangentArc, "Tangent arc", Key.T, false, "T"),
@@ -547,6 +552,8 @@ public sealed partial class ModelView
         // A model edge (F11b): long dashes over a weight between free and held, so it reads as the model's, not
         // the maker's line, and never as construction's finer, shorter dashes.
         SketchMark.ModelEdge => (2.5f, 14),
+        // A spline's control polygon: fine and finely dashed, as no line of the sketch is, so it reads as a guide to its points.
+        SketchMark.ControlPolygon => (1, 2.5f),
         _ => (2, 0),
     };
 
@@ -621,6 +628,7 @@ public sealed partial class ModelView
         (SketchMark.Conflict, "In conflict, or where the solve stopped"),
         (SketchMark.Warning, "Worth a look: redundant, or flipped"),
         (SketchMark.Selected, "Selected"),
+        (SketchMark.ControlPolygon, "A spline's control points, which steer it, joined"),
         (SketchMark.Dimension, "A dimension's lines, with its value"),
         (SketchMark.Preview, "What the next click makes"),
     ];
