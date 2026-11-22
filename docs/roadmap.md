@@ -446,8 +446,8 @@ rest of the phase. Phase 4 but for the packages, which wait to be tried on real 
   a mirror onto itself keeps `swarf.join-nothing` where the app says `swarf.mirror-same`; the export refuses a made-by
   step whose selector is of a step off, which the graph follows; and the app's checks C9 lists as not in the code, by
   harm: silent and wrong (pinned) a solid with no volume, a Number given another kind, a split keeping nothing, a sketch
-  turned about an axis it crosses, the Hole's sizes, a sketch's points in a Boolean. A program that combines a list of
-  solids carries about 240 lines of the Booleans' checks. The helpers written as text beside their app code (Holes,
+  turned about an axis it crosses, the Hole's sizes, a sketch's points or open curves in a Boolean. A program that
+  combines a list of solids carries about 200 lines of the Booleans' checks; one Boolean of single solids about 95. The helpers written as text beside their app code (Holes,
   Planes, Swarf's steps, a model edge's) throw the app's codes in shorter words.
 - Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
   the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL

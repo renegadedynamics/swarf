@@ -134,7 +134,7 @@ public static class CSharpExport
 
         if (writer.UsesHoles)
         {
-            Add(Holes.ExportedCode);
+            Add(ExportedSource.Only(Holes.ExportedCode, Uses()));
         }
 
         if (Calls("GroupPlace("))
@@ -194,13 +194,13 @@ public static class CSharpExport
         // Swarf's own selector steps (D5).
         if (Selection.SwarfSteps.Used(Uses()))
         {
-            Add(Selection.SwarfSteps.ExportedCode);
+            Add(ExportedSource.Only(Selection.SwarfSteps.ExportedCode, Uses()));
         }
 
         // The face's frame and the axes' helpers (D10).
         if (Calls("FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane("))
         {
-            Add(Planes.ExportedCode);
+            Add(ExportedSource.Only(Planes.ExportedCode, Uses()));
         }
 
         // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
