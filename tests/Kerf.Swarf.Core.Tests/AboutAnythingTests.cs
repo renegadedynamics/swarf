@@ -298,11 +298,11 @@ public sealed class AboutAnythingTests
         var fit = PartOf(await Last(path, pin, Node("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("spacing-is", Choice("fit")), ("spacing", Mm(10)))));
         Assert.Equal(4, fit.Solids().Count);
 
-        // 3 mm bars 1 mm apart along the line cross their neighbours.
+        // 3 mm bars 1 mm apart along the line cross their neighbours, and the first the third (−1.5 to 1.5 against 0.5 to 3.5).
         var bar = Box(3, 1, 1);
         var crossing = await Last(path, bar, Node("op.pattern-path", ("shape", Ref(bar)), ("path", Ref(path)), ("count", Plain(3)), ("spacing-is", Choice("between")),
             ("spacing", Mm(1))));
-        Assert.Contains(crossing.Warnings, w => w.Code == BuiltIn.CopiesOverlap && w.Message.Contains("numbers 1 and 2, 2 and 3", StringComparison.Ordinal));
+        Assert.Contains(crossing.Warnings, w => w.Code == BuiltIn.CopiesOverlap && w.Message.Contains("numbers 1 and 2, 1 and 3, 2 and 3", StringComparison.Ordinal));
     }
 
     [Fact]

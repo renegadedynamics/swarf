@@ -80,8 +80,10 @@ public static partial class BuiltIn
             Count(),
             AxisInput("direction", "Direction", "X") with
             {
-                Documentation = "Which way the copies run: X, Y or Z, an axis node, a straight edge, a flat face (its normal) or a round face (its " +
-                                "axis). Only its way counts; an axis from an edge or a face points up (+Z), or for a level one towards +X, or else +Y.",
+                Documentation = "Which way the copies run: X, Y or Z, an axis node, a straight edge (a sketch's line too), a flat face (its normal) " +
+                                "or a round face (its axis). Only its way counts; an axis from an edge or a face points up (+Z), or for a level one " +
+                                "towards +X, or else +Y, whichever way the edge or line was drawn, so a line drawn backwards runs the same way. The view's " +
+                                "arrow on the direction shows it; a negative Spacing runs the other way.",
             },
             SignedLength("spacing", "Spacing", 10) with
             {
@@ -143,8 +145,11 @@ public static partial class BuiltIn
             new Parameter("path", "Path", ValueKind.Curve)
             {
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
-                Documentation = "What the copies follow, from its start: a sketch's open curves, or the boundary of a sketch of one closed shape; a " +
-                                "helix; or edges picked on a solid, joining end to end. A sketch used here can be another node's profile too.",
+                Documentation = "What the copies follow, from its start: a sketch's open curves, from where its first curve was drawn from, or the " +
+                                "boundary of a sketch of one closed shape; a helix, from its foot; or edges picked on a solid, joining end to end, which " +
+                                "start at their end nearest the solid copied (a loop: at its corner nearest the solid, going anticlockwise seen from " +
+                                "above, else from +X, else +Y), whatever order they were picked in. The view's arrow on the path shows where it starts " +
+                                "and which way it goes. A sketch used here can be another node's profile too.",
                 WhenMissing = "Draw the path in a sketch (lines, arcs and splines, open or closed into one loop) above the pattern, then choose it as the " +
                               "pattern's Path in the inspector; or pick edges of a solid in the view.",
             },
@@ -186,33 +191,29 @@ public static partial class BuiltIn
                 var other => other,
             };
             var shape = i.Part("shape");
-            Wire path;
             IReadOnlyList<Location> places;
             try
             {
-                (path, places) = AlongAPath.Pattern(given, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
+                (_, places) = AlongAPath.Pattern(given, shape, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
                     ((BooleanValue)i["turn"]).Boolean);
             }
             catch (AlongAPath.Refused refused)
             {
-                return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try };
+                return new ErrorValue(refused.Code, refused.Said) { Input = "path", Try = refused.Try };
             }
 
             var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();
-            var result = Patterned(i, shape, places, copies,
+            return Patterned(i, shape, places, copies,
                 "Give a path that goes somewhere: the copies are moved by how far along it they are, so a path of no length leaves them where the solid is.",
                 "Check the Path, Count and Spacing against the target: the copies run from the solid itself, moved as far as the path goes, and each " +
                 "must meet the target to do anything to it.");
-            return result is PartValue && result.Warnings.All(w => w.Code != PatternSame) && Overlapping(shape, places, copies, AlongAPath.Closed(path)) is { } overlap
-                ? result with { Warnings = [.. result.Warnings, overlap] }
-                : result;
         },
         Export = e =>
         {
             var spread = (e.Literal("spacing-is") as ChoiceValue)?.Choice ?? "whole";
             var count = spread == "fit" ? "0" : $"(int){e["count"]}";
             var spacing = spread == "whole" ? "0.0" : e["spacing"];
-            var places = $"AlongAPath.Pattern({e["path"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}).Places";
+            var places = $"AlongAPath.Pattern({e["path"]}, {e["shape"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}).Places";
             return Combined(e, $"{e["shape"]}.Add({places}.Select(l => (Shape)(l * {e["shape"]}).Shape)).Value");
         },
     };
@@ -220,38 +221,58 @@ public static partial class BuiltIn
     /// <summary>The warning of copies along a path that cross each other.</summary>
     public const string CopiesOverlap = "swarf.copies-overlap";
 
-    // Copies along a path that cross each other (a path that bends tighter than the solid is wide, a spacing smaller than
-    // the solid): the joined copies' volume says whether any do, and only then are the neighbours along the path looked
-    // at, each by its box and then what it shares with the next, so a pattern whose copies stand apart pays one volume.
-    // Neighbours only: copies along a path cross the next ones first, and every pair would cost the count squared.
-    private static Notice? Overlapping(Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, bool closed)
+    // Copies that cross each other, in any pattern (the review: a hairpin path's copies crossing copies across the bend,
+    // and rows whose copies run into each other, were joined in silence): the joined copies' volume, which the pattern
+    // has worked out already, says whether any do; only then are the solids of every copy swept by their boxes along X,
+    // so only those whose boxes meet are Booleaned, never every pair. Each pair is named as the maker counts the copies.
+    // Two solids of the one copy that overlap (a list given as the shape) are the shape's own, not the pattern's, and
+    // say nothing here; where the volume says copies overlap and no pair can be found, that is still said.
+    private static Notice? Overlapping(Part shape, IReadOnlyList<Shape> copies, Part joined)
     {
-        if (copies.Count == 0 || !shape.Add(copies).TryGetValue(out var joined) || joined.Volume >= (copies.Count + 1) * shape.Volume * (1 - 1e-6))
+        if (copies.Count == 0 || joined.Volume >= (copies.Count + 1) * shape.Volume * (1 - 1e-6))
         {
             return null;
         }
 
-        var all = new List<Part> { shape };
-        all.AddRange(places.Select(p => p * shape));
-
-        var pairs = Enumerable.Range(0, all.Count - 1).Select(k => (k, k + 1)).ToList();
-        if (closed && all.Count > 2)
+        var items = shape.Solids().Select(s => (N: 0, S: (Shape)s)).Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Shape)s))))
+                         .Select(x => (x.N, x.S, B: x.S.Bounds())).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
+        var crossing = new SortedSet<(int, int)>();
+        var own = false;
+        for (var a = 0; a < items.Count; a++)
         {
-            pairs.Add((all.Count - 1, 0));
+            for (var b = a + 1; b < items.Count && items[b].B.Min.X <= items[a].B.Max.X - Holes.OnFace; b++)
+            {
+                var (p, q) = (items[a], items[b]);
+                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z) || !new Part(p.S).Common(q.S).TryGetValue(out var shared) ||
+                    shared.Volume <= 1e-6 * Math.Min(p.S.Volume, q.S.Volume))
+                {
+                    continue;
+                }
+
+                if (p.N == q.N)
+                {
+                    own = true;
+                }
+                else
+                {
+                    crossing.Add((Math.Min(p.N, q.N) + 1, Math.Max(p.N, q.N) + 1));
+                }
+            }
         }
 
-        var crossing = pairs.Where(p => !all[p.Item1].Shape.Bounds().Disjoint(all[p.Item2].Shape.Bounds(), Holes.OnFace) &&
-                                        all[p.Item1].Common(all[p.Item2].Shape).TryGetValue(out var shared) && shared.Volume > 1e-6 * shape.Volume)
-                            .Select(p => (First: p.Item1 + 1, Second: p.Item2 + 1)).ToList();
+        static bool Across(double a0, double a1, double b0, double b1) => Math.Min(a1, b1) - Math.Max(a0, b0) > Holes.OnFace;
+
+        const string advice = "Give a bigger spacing or a smaller count, or move the solid further from the axis or the path, so the copies stand apart; or leave " +
+                           "it, if copies running into each other is what you want.";
         if (crossing.Count == 0)
         {
-            return null;
+            return own ? null : new Notice(CopiesOverlap, "Some of the pattern's copies overlap each other, so they are joined where they meet.") { Try = advice };
         }
 
-        var said = string.Join(", ", crossing.Take(3).Select(p => $"{p.First} and {p.Second}")) + (crossing.Count > 3 ? $", and {crossing.Count - 3} more pairs" : "");
-        return new Notice(CopiesOverlap, $"Copies along the path cross each other: numbers {said} (counting the solid itself as number 1), so they are joined where they meet.")
+        var said = string.Join(", ", crossing.Take(3).Select(p => $"{p.Item1} and {p.Item2}")) + (crossing.Count > 3 ? $", and {crossing.Count - 3} more pairs" : "");
+        return new Notice(CopiesOverlap, $"The pattern's copies overlap each other: numbers {said} (counting the solid itself as number 1), so they are joined where they meet.")
         {
-            Try = "Give a bigger Spacing or a smaller Count, or a path that bends less tightly than the solid is wide.",
+            Try = advice,
         };
     }
 
@@ -365,7 +386,10 @@ public static partial class BuiltIn
             return result with { Warnings = [.. result.Warnings.Where(w => w.Code != JoinNothing), warning] };
         }
 
-        return Missed(i, shape, places, list, (PartValue)result, fit) is { Count: > 0 } missed ? result with { Warnings = [.. result.Warnings, .. missed] } : result;
+        // Copies that run into each other are joined where they meet, and said, in every pattern.
+        List<Notice> said = joined.TryGetValue(out var whole) && Overlapping(shape, list, whole) is { } overlap ? [overlap] : [];
+        said.AddRange(Missed(i, shape, places, list, (PartValue)result, fit));
+        return said.Count > 0 ? result with { Warnings = [.. result.Warnings, .. said] } : result;
     }
 
     /// <summary>

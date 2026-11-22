@@ -84,34 +84,61 @@ public static class Guides
                 }
 
                 // A rod along the axis, centred where the result's middle drops onto it; a direction is drawn through the
-                // result's middle, as only its way counts.
+                // result's middle, as only its way counts. An arrow at its head says which way: the way the copies run (a
+                // negative spacing turns it round), or the axis's tip, seen from which a positive angle turns anticlockwise.
                 var d = axis.Direction;
                 var through = node.Operation == "op.pattern-line" ? centre : axis.Position;
                 var t = (centre.X - through.X) * d.X + (centre.Y - through.Y) * d.Y + (centre.Z - through.Z) * d.Z;
                 var at = new Point3D(through.X + d.X * t, through.Y + d.Y * t, through.Z + d.Z * t);
-                return new Location(new Plane(at, zDir: new Vector3D(d.X, d.Y, d.Z))) * (Part)new Cylinder(thin, Across(d));
+                var way = new Vector3D(d.X, d.Y, d.Z);
+                if (node.Operation == "op.pattern-line" && Literals.Value(Given(node, "spacing") ?? new Literal(new NumberValue(1, Dimension.Length)), Registry.Default) is NumberValue { Number: < 0 })
+                {
+                    way = way * -1;
+                }
+
+                var length = Across(d);
+                var rod = new Location(new Plane(at, zDir: way)) * (Part)new Cylinder(thin, length);
+                return WithArrow(rod, new Point3D(at.X + way.X * length / 2, at.Y + way.Y * length / 2, at.Z + way.Z * length / 2), way, thin, head: true);
             }
 
             default:
             {
-                if (Value(s, node.Id, node.Arguments.GetValueOrDefault("path")) is not { } given)
+                if (Value(s, node.Id, node.Arguments.GetValueOrDefault("path")) is not { } given || Value(s, node.Id, Given(node, "shape")) is not PartValue { Part: var solid })
                 {
                     return null;
                 }
 
-                var path = AlongAPath.PathOf(given switch
+                var run = AlongAPath.PathOf(given switch
                 {
                     CurveValue c => c.Segments,
                     EdgesValue e => e.Edges,
                     SketchValue k => k.Sketch,
                     _ => given,
-                });
+                }, solid);
+                var path = run.Path;
                 var tube = path.LocationAt(0, frameMethod: FrameMethod.Corrected) * (Sketch)new Circle(thin);
+                // An arrow at the run's start, along the way the copies go: where a sketch's line was drawn from, or where a
+                // run of picked edges starts by its rule (AlongAPath.EdgeRun).
                 return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.Operations.SweepOptions { Transition = Transition.Round }).TryGetValue(out var swept)
-                    ? swept
+                    ? WithArrow(swept, run.PointAt(0), run.WayAt(0), thin, head: false)
                     : null;
             }
         }
+    }
+
+    /// <summary>The arrow's length, in widths of the guide's line: long enough to read, short beside the model.</summary>
+    private const double Arrow = 16;
+
+    // A line's guide with an arrow on it: a cone pointing along the way, its tip at the point (head) or its base there (a
+    // start), within the length of the line so the guide still fits the result's box.
+    private static Part WithArrow(Part line, Point3D at, Vector3D way, double thin, bool head)
+    {
+        var (h, r) = (Arrow * thin, 4 * thin);
+        var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
+        var middle = head ? -h / 2 : h / 2;
+        var centre = new Point3D(at.X + unit.X * middle, at.Y + unit.Y * middle, at.Z + unit.Z * middle);
+        var cone = new Location(new Plane(centre, zDir: unit)) * (Part)new Cone(r, 0, h);
+        return new Part([line.Shape, cone.Shape]);
     }
 
     // An input as the node has it, its default where it leaves it out (a Mirror's YZ, a pattern's Z or X).

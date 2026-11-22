@@ -22,8 +22,10 @@ the plate in the same node.
 You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**
 of the first pattern, with its Direction Y, before cutting: leave the first on Join, and cut with the second.
 
-The Direction can be any axis: pick a straight edge of the plate, or a face (its normal, so the row runs out from the
-face), and choose **Use for Pattern in a line's Direction**. A negative Spacing runs the other way. Under **More
+The Direction can be any axis: pick a straight edge of the plate, a sketch's line, or a face (its normal, so the row
+runs out from the face), and choose **Use for Pattern in a line's Direction**. An edge or a line points up, or along +X
+for a level one, or else +Y, whichever way it was drawn; the view draws the direction with an arrow while the pattern
+is selected, and a negative Spacing runs the other way. Under **More
 options**, **Spacing is** can be **First to last**: the Spacing is then the whole row's length, from the first hole to
 the last, as in a sketch's pattern.
 

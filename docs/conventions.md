@@ -4529,6 +4529,20 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   keeps), about its own place: worked out by the double reflection method in `AlongAPath`, exact on a path in one
   plane, which the C# export writes in as it is (until Kerf can give such frames: docs/kerf-requests.md, 42). **A path with a corner runs no one way there, so turning with it is
   refused** (`swarf.path-corner`, naming where), never a guessed half-way turn; kept orientation on it is fine.
+- *Revised after the review* (22 November 2026): **edges picked on a solid are a path** (they were always refused, a
+  fault no test had reached), and run by one rule, never the order they were picked in or the way Kerf's edges run: an
+  open run from its end nearest the solid copied, a loop from its corner nearest it, anticlockwise seen from its normal
+  pointed by D10's rule (`AlongAPath.EdgeRun`); ties to the lower X, then Y, then Z. A sketch's path runs from where its
+  first curve was drawn from; a helix from its foot. Three or more ends at one point is a branch, refused naming it.
+  **As many as fit round a loop** leaves every gap, the last back to the first too, at least the spacing (the floor,
+  with a hair for an exact fit; it took the ceiling, and put a last copy a tenth of a millimetre from the first). **Copies
+  that cross any other copy warn in every pattern** (`swarf.copies-overlap`), found by sweeping the copies' boxes along
+  X so only those that meet are Booleaned; where the joined volume says some overlap and no pair is found, it is said
+  without naming them. This changes a settled line of C22's notes ("a new pattern after a new Box … a star of six, and
+  says nothing"): Pattern round a circle's new node after a new Box now warns that its copies overlap, which is true
+  (six 10 mm boxes turned about their own middle); kept file `operations/op.pattern-circle` gains the warning, for the
+  owner to confirm. The view's guides carry an arrow: a row's way (a negative spacing turns it), an axis's tip, a
+  path's start.
 - **Loud:** a path too short for its count and spacing (`swarf.path-too-short`); a closed path the copies come round
   onto their start or past it (`swarf.path-wraps`); what isn't one path (`swarf.pattern-path`); a spacing of 0 or
   less, or more than 1000 that fit (`swarf.path-spacing`); copies along a path that cross their neighbours warn

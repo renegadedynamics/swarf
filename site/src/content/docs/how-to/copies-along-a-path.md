@@ -22,11 +22,25 @@ measured along the path's true length.
 You should see five pegs along the line and round the arc, a quarter of the path apart. Draw the path somewhere else and
 the row keeps its shape beside the peg: the copies are moved as the path goes, never onto it.
 
+## Where the path starts, and which way it runs
+
+The view shows it while the pattern is selected: the path is drawn as a thin blue tube with an arrow at its start,
+pointing the way the copies go.
+
+- **A sketch's path** starts where its first curve was drawn from and runs the way it was drawn. A line drawn from
+  (40, 0) to (0, 0) runs the copies towards the origin; draw it the other way to turn the row round.
+- **A helix** starts at its foot.
+- **Edges picked on a solid** have no drawn way, so they follow one rule, whatever order you picked them in: an open run
+  starts at its end nearest the solid you are copying; a closed loop (a plate's top edges, say) starts at its corner
+  nearest the solid and runs anticlockwise seen from above (for an upright loop, seen from +X, else from +Y). Edges that
+  don't join end to end, or three that meet at one corner, are refused, saying where.
+
 ## A set distance apart
 
 - **Between copies:** the copies are the **Spacing** apart along the path, as many as the Count. If the path is too
   short for them the node says so, with how much path they need.
-- **As many as fit:** the copies are the Spacing apart, as many as the path holds; the Count isn't used.
+- **As many as fit:** the copies are the Spacing apart, as many as the path holds; the Count isn't used. Round a closed
+  path every gap is at least the Spacing, the one from the last copy back to the first too.
 
 On a closed path (a circle, a rounded rectangle drawn as one closed shape), The whole path spreads the copies evenly
 round it, the last short of the first, so none lands on another. A Count and Spacing that bring the last copy round
@@ -56,7 +70,8 @@ path's Path**. And a sketch used as a path can be another node's profile at the 
   the path.
 - **"The path must join end to end into one; it makes 2 separate pieces":** the curves have a gap or a branch. Join
   them in the sketch.
-- **"Copies along the path cross each other":** the solid is wider than the spacing, or the path bends tighter than the
-  solid is wide. They are joined where they meet; give a bigger Spacing if that isn't meant.
+- **"The pattern's copies overlap each other":** the solid is wider than the spacing, or the path bends tighter than
+  the solid is wide (copies across a hairpin bend cross too). They are joined where they meet; give a bigger Spacing if
+  that isn't meant. A row or a ring whose copies run into each other says the same.
 
 See [Pattern along a path](/swarf/reference/operations/patterns/op-pattern-path/) in the reference.

@@ -93,6 +93,44 @@ public sealed class AboutAnythingUiTests
         Assert.Equal(s.Graph, Commands.Undo(made).Graph);
     }
 
+    [Fact]
+    public async Task Plane_between_two_picked_faces_is_one_step_and_undoes_whole()
+    {
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+        var s = await Evaluated(Graph.Of(plate), plate.Id);
+        var made = Commands.AddForSelection(s, Registry.Default, "plane.between", Selects.Faces, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null, plate.Id);
+        var between = made.Graph.Nodes[^1];
+        Assert.Equal("plane.between", between.Operation);
+        var results = await new Evaluator().Evaluate(made.Graph, TestContext.Current.CancellationToken);
+        Assert.InRange(Assert.IsType<PlaneValue>(results[between.Id]).Plane.Origin.Z, 3 - 1e-6, 3 + 1e-6);
+        Assert.Equal(s.Graph, Commands.Undo(made).Graph);
+    }
+
+    [Fact]
+    public async Task The_guides_arrow_shows_the_way_a_row_runs_and_where_a_path_starts()
+    {
+        // A row along X, 10 apart: the rod's arrow at its +X end; −10 apart, at its −X end. A path drawn from (40, 0) back
+        // to (0, 0): its arrow at (40, 0), where the copies start.
+        foreach (var (spacing, tipAtPlusX) in new[] { (10.0, true), (-10.0, false) })
+        {
+            var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
+            var row = N("op.pattern-line", ("shape", Ref(pin)), ("count", new Literal(new NumberValue(3, Dimension.None))), ("spacing", Mm(spacing)));
+            var guide = Guides.For(await Evaluated(Graph.Of(pin, row), row.Id), row.Id)!;
+            var solids = guide.Solids().OrderBy(x => x.Volume).ToList();
+            Assert.Equal(2, solids.Count);
+            var cone = solids[0].Bounds(); // the arrow is the smaller
+            var rod = solids[1].Bounds();
+            Assert.True(tipAtPlusX ? cone.Max.X > rod.Max.X - (rod.Max.X - rod.Min.X) / 4 : cone.Min.X < rod.Min.X + (rod.Max.X - rod.Min.X) / 4, "the arrow at the head");
+        }
+
+        var path = Core.Sketching.SketchNodes.Create("line a (40, 0) (0, 0)\nfix a");
+        var peg = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
+        var along = N("op.pattern-path", ("shape", Ref(peg)), ("path", Ref(path)), ("count", new Literal(new NumberValue(3, Dimension.None))));
+        var tube = Guides.For(await Evaluated(Graph.Of(path, peg, along), along.Id), along.Id)!;
+        var arrow = tube.Solids().OrderBy(x => x.Volume).First().Bounds();
+        Assert.True(arrow.Min.X > 35, "the arrow at the path's start, (40, 0)");
+    }
+
     private static (Window Window, MainView View) Open()
     {
         var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());

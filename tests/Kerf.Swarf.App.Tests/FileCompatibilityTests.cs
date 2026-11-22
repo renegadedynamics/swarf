@@ -945,6 +945,12 @@ public sealed class FileCompatibilityTests
             yield return ("pattern-along-a-closed-path-joined", Graph.Of(disc, circle, box, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(circle)),
                 ("spacing-is", Choice("between")), ("count", Plain(6)), ("spacing", Mm(15)), ("result", Choice("join")), ("target", Ref(disc)))));
 
+            // Along edges picked on a solid: the top loop of a plate, four pins from the corner nearest them, anticlockwise.
+            var edged = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(4)));
+            var peg = Pin(-18, -8, 4, out var block);
+            var loop = Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(edged));
+            yield return ("pattern-along-edges-of-a-solid", Graph.Of(edged, block, peg, N("op.pattern-path", ("shape", Ref(peg)), ("path", loop), ("count", Plain(4)))));
+
             var helix = N("curve.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("diameter", Mm(16)));
             var bead = Pin(8, 0, 0, out var cube);
             yield return ("pattern-along-a-helix-as-many-as-fit", Graph.Of(helix, cube, bead, N("op.pattern-path", ("shape", Ref(bead)), ("path", Ref(helix)),
@@ -1467,6 +1473,12 @@ public sealed class FileCompatibilityTests
             var bar = N("part.box", ("length", Mm(3)), ("width", Mm(1)), ("height", Mm(1)));
             yield return ("path-copies-cross", Graph.Of(path, bar, N("op.pattern-path", ("shape", Ref(bar)), ("path", Ref(path)), ("spacing-is", Choice("between")),
                 ("count", Count(3)), ("spacing", Mm(1)))));
+            // Edges that branch: a plate's two top edges and the upright edge at the corner they share.
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(4)));
+            pin = Pin();
+            var branching = Selectors.Make(Core.Selection.Selects.Edges,
+                Core.Selection.SelectorSteps.Parse(".Near(-20, -10, 4, 3)"), Ref(plate));
+            yield return ("path-of-edges-that-branch", Graph.Of(plate, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", branching), ("count", Count(3)))));
             path = Path();
             pin = Pin();
             yield return ("path-count-of-one", Graph.Of(path, pin, N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", Count(1)))));
