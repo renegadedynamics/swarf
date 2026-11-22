@@ -218,7 +218,7 @@ public static class Program
 
     private static async Task<string> Export(AssistantTools tools, FileWorkspace workspace, string format, Dictionary<string, string> options)
     {
-        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH."));
+        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH: where to write the file. Nothing was written. (swarf.export-no-out)"));
         if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
         {
             await workspace.Settle().ConfigureAwait(false);
@@ -229,14 +229,14 @@ public static class Program
 
         if (AssistantTools.Format(format) is null)
         {
-            throw new UsageException($"Export as csharp, stl, 3mf, step, svg or dxf; not \"{format}\".");
+            throw new UsageException($"Export as csharp, stl, 3mf, step, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
         }
 
         int? face = null;
         if (options.GetValueOrDefault("face") is { } f)
         {
             face = int.TryParse(f, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
-                ? n : throw new UsageException($"--face takes a face's number (0, 1, 2…), not \"{f}\".");
+                ? n : throw new UsageException($"--face takes a face's number, counted from 0 (0, 1, 2…), not \"{f}\". Nothing was written. (swarf.export-no-such-face)");
         }
 
         // The assistants' own export: the same rules, the same bytes, the same notes.

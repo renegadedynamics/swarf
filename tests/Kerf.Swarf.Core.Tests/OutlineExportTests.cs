@@ -147,6 +147,13 @@ public sealed class OutlineExportTests
         Assert.Equal(120 + 6 * Math.PI, dxf.Length, 6);
         Assert.Empty(notes);
         Assert.Empty(outline.Notes);
+        // No number of the outline in either file has an exponent, which some cutters' programs can't read. (The DXF's
+        // header holds AutoCAD's own placeholder extents, 1E+20, as AutoCAD writes them: every reader takes those.)
+        var exponent = new System.Text.RegularExpressions.Regex(@"\d[eE][+-]?\d");
+        var text = System.Text.Encoding.UTF8.GetString(data);
+        var entities = text[System.Text.RegularExpressions.Regex.Match(text, @"\n\s*2\r?\nENTITIES").Index..];
+        Assert.DoesNotMatch(exponent, entities[..entities.IndexOf("ENDSEC", StringComparison.Ordinal)]);
+        Assert.DoesNotMatch(exponent, System.Text.Encoding.UTF8.GetString(Outlines.Svg(outline)));
     }
 
     [Fact]

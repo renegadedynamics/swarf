@@ -181,13 +181,16 @@ public sealed class MeshExportTests
     }
 
     [Fact]
-    public void A_tolerance_that_would_take_too_many_triangles_is_refused_with_what_to_do()
+    public void A_tolerance_finer_than_a_thousandth_of_a_millimetre_is_refused_before_anything_is_meshed()
     {
-        var huge = new Part(new Sphere(500).Shape);
+        // 0.0001 mm took 172 s and a million triangles on a ball 20 mm across, for nothing a printer shows.
+        var ball = new Part(new Sphere(10).Shape);
         var refused = Assert.Throws<ShapeExportException>(() =>
-            ShapeExport.Write(huge, new("n"), "The ball", ShapeFormat.Stl, new ExportSettings(Mm(0.00001), Deg(15)), Token));
+            ShapeExport.Write(ball, new("n"), "The ball", ShapeFormat.Stl, new ExportSettings(Mm(0.0001), Deg(15)), Token));
         Assert.Equal("swarf.export-too-fine", refused.Code);
-        Assert.Contains("coarser", refused.Try);
+        Assert.Contains("0.001 mm or more", refused.Try);
+        Assert.Equal("the tolerance must be from 0.001 mm to 10 mm; it is 0.0001 mm", ExportSettings.Problem("tolerance", Mm(0.0001)));
+        Assert.Null(ExportSettings.Problem("tolerance", Mm(0.001)));
     }
 
     [Fact]
@@ -230,5 +233,66 @@ public sealed class MeshExportTests
     private sealed class Reports(List<ExportProgress> said) : IProgress<ExportProgress>
     {
         public void Report(ExportProgress value) => said.Add(value);
+    }
+
+    [Fact]
+    public void An_inside_out_mesh_is_refused_by_its_check()
+    {
+        // A hand-made tetrahedron turned inside out, checked against a solid of positive volume: a slicer would print
+        // its inside, so it is refused, never written.
+        float[] p = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+        int[] inverted = [0, 1, 2, 0, 3, 1, 1, 3, 2, 0, 2, 3];
+        var mesh = new BodyMesh("lid", p, inverted, BodyMeshes.OpenEdges(inverted), BodyMeshes.Volume(p, inverted));
+        var solid = new Box(1, 1, 1).Solids()[0];
+        var refused = Assert.Throws<ShapeExportException>(() => BodyMeshes.Check(mesh, solid, "lid", ExportSettings.Default, []));
+        Assert.Equal("swarf.mesh-inverted", refused.Code);
+    }
+
+    [Theory]
+    [InlineData(-5.999039E-32f, "0")]
+    [InlineData(4e-7f, "0")]
+    [InlineData(1.5e-5f, "0.000015")]
+    [InlineData(12.5f, "12.5")]
+    [InlineData(-3.25f, "-3.25")]
+    [InlineData(123456790f, "123456790")]
+    public void A_coordinate_is_never_written_with_an_exponent_and_a_rounding_error_is_0(float value, string written) =>
+        Assert.Equal(written, MeshFiles.Number(value));
+
+    [Fact]
+    public async Task No_kept_examples_3MF_holds_an_exponent()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "files", "4");
+        foreach (var name in new[] { "bracket", "hole-plate", "spacer", "sketched-link", "constrained-link" })
+        {
+            var graph = Files.GraphFile.Read(await File.ReadAllBytesAsync(Path.Combine(root, name + ".swarf"), Token));
+            var results = await new Evaluation.Evaluator().Evaluate(graph, Token);
+            var last = graph.Nodes.Last(n => results.GetValueOrDefault(n.Id) is PartValue);
+            var file = ShapeExport.Write(graph, results, ShapeFormat.ThreeMf, last.Id, Token);
+            using var zip = new ZipArchive(new MemoryStream(file.Data));
+            using var reader = new StreamReader(zip.GetEntry("3D/3dmodel.model")!.Open());
+            var xml = await reader.ReadToEndAsync(Token);
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(xml, "=\"-?[0-9.]+[eE]"), $"{name} holds an exponent");
+            Assert.Empty(file.Warnings); // every kept example's mesh passes its checks
+        }
+    }
+
+    [Fact]
+    public void A_whole_file_appears_whole_or_not_at_all()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-whole-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "part.3mf");
+            WholeFiles.Write(path, [1, 2, 3]);
+            WholeFiles.Write(path, [4]);
+            Assert.Equal([4], File.ReadAllBytes(path));
+            Assert.Equal(["part.3mf"], Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName)); // nothing half-written left
+            Assert.ThrowsAny<IOException>(() => WholeFiles.Write(Path.Combine(folder, "missing", "part.3mf"), [1]));
+            Assert.Equal(["part.3mf"], Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

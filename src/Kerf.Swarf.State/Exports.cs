@@ -88,8 +88,9 @@ public static class Exports
         var unnamed = new List<string>();
         foreach (var item in items.Where(i => i.Shape is Part))
         {
-            var own = item.Node is { } n ? s.Graph.Find(n)?.Node.Name : null;
-            var label = item.Node is { } m && s.Graph.Find(m) is not null ? Telling.Name(s.Graph, m) : item.Id;
+            // A name of nothing but spaces is no name: the body is called by its place, as an unnamed one is.
+            var own = item.Node is { } n && s.Graph.Find(n)?.Node.Name is { } given && !string.IsNullOrWhiteSpace(given) ? given : null;
+            var label = own ?? (item.Node is { } m && s.Graph.Find(m) is not null ? Tree.Label(s.Graph, m) : item.Id);
             var map = BodyMap.Of(item.Shape);
             for (var i = 0; i < map.Count; i++)
             {

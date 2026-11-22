@@ -51,6 +51,15 @@ public static class BodyMeshes
     public static BodyMesh Mesh(ExportBody body, string called, ExportSettings settings, List<Notice> notices, IProgress<double>? progress = null,
                                 CancellationToken cancellationToken = default)
     {
+        if (!(settings.Millimetres >= ExportSettings.Finest))
+        {
+            throw new ShapeExportException($"A tolerance of {Tolerance(settings)} is finer than Swarf meshes to (0.001 mm): it would take minutes and millions of triangles for nothing a printer can show.",
+                                           "swarf.export-too-fine")
+            {
+                Try = "Choose a tolerance of 0.001 mm or more in the document's settings; 0.01 mm is finer than any printer shows.",
+            };
+        }
+
         var options = new Kerf.Meshing.MeshOptions
         {
             LinearDeflection = settings.Millimetres,
@@ -192,7 +201,7 @@ public static class BodyMeshes
     /// further from the solid's than the tolerance allows (no facet more than the tolerance off the surface keeps the
     /// difference within the tolerance times the surface's area) is said too, as somewhere the tolerance wasn't kept.
     /// </summary>
-    private static void Check(BodyMesh mesh, Shape solid, string called, ExportSettings settings, List<Notice> notices)
+    internal static void Check(BodyMesh mesh, Shape solid, string called, ExportSettings settings, List<Notice> notices)
     {
         if (mesh.TriangleCount == 0)
         {

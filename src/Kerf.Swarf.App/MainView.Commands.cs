@@ -535,17 +535,18 @@ public sealed partial class MainView
     private PaletteItem[] ExportSettingCommands() =>
     [
         new("Export tolerance: fine, 0.01 mm", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Default),
-            Description: "Facets no more than a hundredth of a millimetre off the true surface: finer than any printer shows. New documents start here."),
+            Description: "Facets no more than a hundredth of a millimetre off the true surface, and 15° between them (a small hole 48 sides): finer than any printer shows. New documents start here."),
         new("Export tolerance: coarse, 0.05 mm, for a large model", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Coarse),
-            Description: "Under half the triangles of fine, still under a quarter of an FDM printer's layer; facets may show on a resin print."),
+            Description: "0.05 mm and 30° (a small hole 24 sides): about half the triangles of fine, still under a quarter of an FDM printer's layer; facets may show on a resin print."),
         new("How large an export would be", "File", Icons.Search, () => Ui.Observe(SayExportSizeAsync()),
             Description: "Meshes the model at the document's tolerance and says its triangles and the size of the STL and the 3MF, writing nothing."),
     ];
 
     private void SetTolerance(ExportSettings choice)
     {
-        Store.Dispatch(s => Commands.SetExport(s, s.Graph.Settings.Export with { Tolerance = choice.Tolerance }));
-        ShowMessage($"Exports of this document are made to a tolerance of {BodyMeshes.Tolerance(Store.State.Graph.Settings.Export)} now (undo with Ctrl+Z).", error: false);
+        Store.Dispatch(s => Commands.SetExport(s, choice));
+        var now = Store.State.Graph.Settings.Export;
+        ShowMessage($"Exports of this document are made to a tolerance of {BodyMeshes.Tolerance(now)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
     }
 
     /// <summary>What an export of the model would come to, worked out as an export is (off the UI thread, cancellable),

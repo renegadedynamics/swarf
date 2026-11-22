@@ -120,7 +120,7 @@ public static class MeshFiles
                     w.WriteStartElement("object");
                     w.WriteAttributeString("id", Number(i + 1));
                     w.WriteAttributeString("type", "model");
-                    if (body.Name is { } name)
+                    if (body.Name is { } name && !string.IsNullOrWhiteSpace(name))
                     {
                         w.WriteAttributeString("name", name);
                     }
@@ -171,8 +171,45 @@ public static class MeshFiles
         return output.ToArray();
     }
 
-    /// <summary>A number as a file holds it: the shortest that reads back to the same, with a point, in any culture.</summary>
-    public static string Number(float value) => (value + 0.0f).ToString("R", CultureInfo.InvariantCulture);
+    /// <summary>
+    /// The nearest to nothing a coordinate is written as itself: a millionth of a millimetre, a thousandth of the finest
+    /// tolerance Swarf takes. Nearer is a rounding error of the mesher's (−5.999039E-32 where a face lies on a plane) and
+    /// is written 0.
+    /// </summary>
+    public const float Nothing = 1e-6f;
+
+    /// <summary>A number as a file holds it: the shortest that reads back to the same, with a point, in any culture, never
+    /// with an exponent (some readers take none), and 0 where it is within <see cref="Nothing"/> of it.</summary>
+    public static string Number(float value)
+    {
+        if (MathF.Abs(value) < Nothing)
+        {
+            return "0";
+        }
+
+        var shortest = value.ToString("R", CultureInfo.InvariantCulture);
+        // Large or small enough for "R" to use an exponent: written out in full, to as many places as it has.
+        return shortest.Contains('E', StringComparison.Ordinal) ? Written(shortest) : shortest;
+    }
+
+    // The shortest digits with the exponent written out as the point moved: "1.5E-05" is "0.000015", "1.2345679E+08"
+    // "123456790" (the same digits, so the same number read back).
+    private static string Written(string exponential)
+    {
+        var at = exponential.IndexOf('E', StringComparison.Ordinal);
+        var mantissa = exponential[..at];
+        var exponent = int.Parse(exponential[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        var negative = mantissa.StartsWith('-');
+        var digits = mantissa.TrimStart('-');
+        var point = digits.IndexOf('.', StringComparison.Ordinal);
+        var whole = point < 0 ? digits.Length : point;
+        digits = digits.Replace(".", "", StringComparison.Ordinal);
+        var moved = whole + exponent;
+        var text = moved <= 0 ? "0." + new string('0', -moved) + digits
+            : moved >= digits.Length ? digits + new string('0', moved - digits.Length)
+            : digits[..moved] + "." + digits[moved..];
+        return (negative ? "-" : "") + text;
+    }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

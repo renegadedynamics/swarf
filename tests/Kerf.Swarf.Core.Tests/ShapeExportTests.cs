@@ -88,6 +88,12 @@ public sealed class ShapeExportTests
         Assert.Contains("needs a solid", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(sketch, sketchResults, ShapeFormat.Stl, token)).Message);
         Assert.NotEmpty(ShapeExport.Write(sketch, sketchResults, ShapeFormat.Step, token).Data); // STEP takes a sketch's faces
 
+        // An empty sketch is refused in Swarf's words, not Kerf's.
+        var (blank, blankResults) = await Evaluated(Sketch(""));
+        var nothing = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(blank, blankResults, ShapeFormat.Step, token));
+        Assert.Equal("swarf.export-nothing", nothing.Code);
+        Assert.Contains("is empty", nothing.Message);
+
         var (failed, failedResults) = await Evaluated(Box(10, 10, 10), Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(50))));
         Assert.Contains("failed", Assert.Throws<ShapeExportException>(() => ShapeExport.Write(failed, failedResults, ShapeFormat.Step, token)).Message);
 

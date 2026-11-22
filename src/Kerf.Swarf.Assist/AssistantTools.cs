@@ -1476,15 +1476,44 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// Writes a node's result (the graph's result if none is named) as STL, 3MF, STEP, SVG or DXF to a path, by the same
     /// rules as the app's export (<see cref="Exports"/>): the document's export settings, each body named, every note said
     /// with its code. Of the graph alone, never of the maker's view (what is selected, picked or hidden there), so the
-    /// command line and an assistant write the same bytes for the same file. <paramref name="face"/> is a face of the
-    /// node's result, by number, for SVG and DXF; without it they take a sketch.
+    /// command line and an assistant write the same bytes for the same file; the reply names every body written, and says
+    /// so where the maker has hidden some of them in Swarf's view. <paramref name="face"/> is a face of the node's result,
+    /// by number, for SVG and DXF; without it they take a sketch. The path must end with the format's extension, and a
+    /// file already there is written over only if it is a file of that format; the file appears whole or not at all.
     /// </summary>
     public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
     {
-        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\".");
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var full = Path.GetFullPath(path);
+        var extensions = kind == ShapeFormat.Step ? new[] { ".step", ".stp" } : [$".{ShapeExport.Extension(kind)}"];
+        if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new AssistException($"{full} doesn't end with {string.Join(" or ", extensions)}, so it isn't a {ShapeExport.TypeName(kind)}'s name; nothing was written. (swarf.export-wrong-extension)");
+        }
+
+        if (Directory.Exists(full) || (File.Exists(full) && !IsOfFormat(full, kind)))
+        {
+            throw new AssistException($"{full} is already there and isn't a {ShapeExport.TypeName(kind)}, so it wasn't written over; nothing was written. Choose another path. (swarf.export-would-overwrite)");
+        }
+
+        if (face is < 0)
+        {
+            throw new AssistException($"There is no face {face}: faces are numbered from 0. (swarf.export-no-such-face)");
+        }
+
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
-        var s = workspace.State with { Selected = null, Picked = new HashSet<Scene.ElementRef>(), View = new ViewOptions() };
-        var id = node is null ? (NodeId?)null : Addresses.Find(s.Graph, node);
+        var maker = workspace.State;
+        var s = maker with { Selected = null, Picked = new HashSet<Scene.ElementRef>(), View = new ViewOptions() };
+        NodeId? id;
+        try
+        {
+            id = node is null ? null : Addresses.Find(s.Graph, node);
+        }
+        catch (AssistException e)
+        {
+            throw new AssistException($"{e.Message} Nothing was written. (swarf.export-no-such-node)");
+        }
+
         ShapeFile file;
         try
         {
@@ -1495,20 +1524,51 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"{e.Message}{(e.Try is { } t ? $" {t}" : "")} ({e.Code}){(e.Detail is { } d ? $"\nKerf: {d}" : "")}");
         }
 
-        var full = Path.GetFullPath(path);
         try
         {
-            await File.WriteAllBytesAsync(full, file.Data, cancellationToken).ConfigureAwait(false);
+            await WholeFiles.WriteAsync(full, file.Data, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new AssistException($"{full} couldn't be written: the system refused it ({e.GetType().Name}). (swarf.export-not-written)");
+            throw new AssistException($"{full} couldn't be written: the system refused it. Nothing was written. (swarf.export-not-written)");
         }
 
+        var culture = CultureInfo.InvariantCulture;
         var size = ShapeExport.IsMesh(kind)
-            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} triangles, {file.Data.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
-            : $"{file.Data.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes";
-        return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size})." +
+            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", culture)} triangles, {file.Data.Length.ToString("N0", culture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
+            : $"{file.Data.Length.ToString("N0", culture)} bytes";
+        var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
+        // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out.
+        var hidden = Bodies.Of(maker, Shown.For(maker)).Bodies.Where(b => b.Hidden).Select(b => b.Name).ToList();
+        var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
+            : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
+        return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
                string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+    }
+
+    /// <summary>Whether a file already there is one of the format, by how such a file begins, so writing over it can
+    /// only replace an earlier export.</summary>
+    internal static bool IsOfFormat(string path, ShapeFormat format)
+    {
+        var head = new byte[512];
+        int read;
+        long length;
+        using (var stream = File.OpenRead(path))
+        {
+            length = stream.Length;
+            read = stream.Read(head, 0, head.Length);
+        }
+
+        var text = Encoding.ASCII.GetString(head, 0, read);
+        return format switch
+        {
+            // Binary STL: an 80-byte header, then a count whose triangles fill the rest exactly; or an ASCII one.
+            ShapeFormat.Stl => (read >= 84 && length == 84 + 50L * BitConverter.ToUInt32(head, 80)) || text.TrimStart().StartsWith("solid", StringComparison.Ordinal),
+            ShapeFormat.ThreeMf => read >= 4 && head[0] == (byte)'P' && head[1] == (byte)'K' && head[2] == 3 && head[3] == 4,
+            ShapeFormat.Step => text.TrimStart().StartsWith("ISO-10303-21;", StringComparison.Ordinal),
+            ShapeFormat.Svg => text.Contains("<svg", StringComparison.Ordinal),
+            ShapeFormat.Dxf => text.TrimStart().StartsWith('0') && text.Contains("SECTION", StringComparison.Ordinal),
+            _ => false,
+        };
     }
 }

@@ -36,6 +36,9 @@ public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> W
 
     /// <summary>How many bodies were written (objects in a 3MF); 0 for SVG and DXF.</summary>
     public int Bodies { get; init; }
+
+    /// <summary>The bodies written, by name (null for one with no name of its own), in order; none for SVG and DXF.</summary>
+    public IReadOnlyList<string?> BodyNames { get; init; } = [];
 }
 
 /// <summary>
@@ -248,6 +251,14 @@ public static class ShapeExport
         }
 
         var notes = new List<Notice>(target.Notes);
+        if (format == ShapeFormat.Step && (shape.IsEmpty || shape.Edges().Count == 0))
+        {
+            throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
+            {
+                Try = "Draw something in the sketch first, or export another node.",
+            };
+        }
+
         if (format == ShapeFormat.Step)
         {
             using var stream = new MemoryStream();
@@ -260,7 +271,7 @@ public static class ShapeExport
             }
 
             notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-            return new ShapeFile(stream.ToArray(), target.Node, notes) { Bodies = target.Bodies.Count };
+            return new ShapeFile(stream.ToArray(), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
         }
 
         var meshes = new List<BodyMesh>(target.Bodies.Count);
@@ -285,7 +296,7 @@ public static class ShapeExport
 
         cancellationToken.ThrowIfCancellationRequested();
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
-        return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count };
+        return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
     }
 
     // "The graph's result, node 4," as it reads mid-sentence.

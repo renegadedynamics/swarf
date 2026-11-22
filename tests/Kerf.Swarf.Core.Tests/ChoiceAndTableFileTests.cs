@@ -91,7 +91,7 @@ public sealed class ChoiceAndTableFileTests
         // Settings (D18).
         { File("", """ "settings": { "units": { "length": "mm" } }, """), "settings: \"export\" is missing." },
         { File("", """ "settings": { "units": { "length": "mm" }, "export": { "tolerance": { "number": 0, "unit": "mm" }, "angle": { "number": 15, "unit": "deg" } } }, """),
-          "settings, export, \"tolerance\": the tolerance must be more than 0 mm and at most 10 mm; it is 0 mm." },
+          "settings, export, \"tolerance\": the tolerance must be from 0.001 mm to 10 mm; it is 0 mm." },
         { File("", """ "settings": { "units": { "length": "mm" }, "export": { "tolerance": { "number": 0.02, "unit": "mm" }, "angle": { "number": 15 } } }, """),
           "settings, export, \"angle\": the angle is an angle, in degrees." },
     };
