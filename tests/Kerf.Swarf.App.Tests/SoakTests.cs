@@ -43,6 +43,9 @@ public sealed class SoakTests
     /// <summary>The most numbers changed in one model; beyond this, every k-th in the graph's order, as stated.</summary>
     private const int MostNumbers = 40;
 
+    // The most steps of one model suppressed in turn (D2, "Suppress"), sampled evenly beyond it.
+    private const int MostSuppressed = 25;
+
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
 
     private static readonly HashSet<string> SelectorCodes = new(StringComparer.Ordinal)
@@ -390,6 +393,7 @@ public sealed class SoakTests
             FacesValue f => $"faces n={f.Faces.Count}",
             ErrorValue e => $"error {e.Code}",
             ListValue l => $"list n={l.Items.Count}",
+            OffValue o => o.Passed is { } passed ? $"off, handing on {Summary(passed)}" : "off, handing on nothing",
             _ => value.Kind.ToString().ToLowerInvariant(),
         };
         return value.Warnings.Count == 0 ? s : s + " w=[" + string.Join(",", value.Warnings.Select(w => w.Code)) + "]";
@@ -423,6 +427,7 @@ public sealed class SoakTests
             GroupValue g => "group " + string.Join(" ", g.Named.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}=[{Exactly(kv.Value)}]")) +
                             (g.Shape is null ? "" : $" shape=[{Exactly(g.Shape)}]"),
             ListValue l => "list " + string.Join(" ", l.Items.Select(i => $"[{Exactly(i)}]")),
+            OffValue o => $"off with {o.Root} handing on [{Exactly(o.Passed)}]",
             _ => $"{value.Kind} {value.Summary}",
         };
         return value is null || value.Warnings.Count == 0 ? what
@@ -745,6 +750,8 @@ public sealed class SoakTests
         var counted = new Dictionary<string, int>(StringComparer.Ordinal);
         var disagreements = new List<string>();
         var compared = 0;
+        var suppressCompared = 0;
+        var suppressRows = new List<(string Model, string Step, int Off, string Errors, bool Back)>();
         void Count(string what, int by = 1) => counted[what] = counted.GetValueOrDefault(what) + by;
 
         var sources = await Models(root);
@@ -1039,6 +1046,53 @@ public sealed class SoakTests
                     rows.Add(new Row(model.Name, number.Label, number.Kind, from, value, label, cls, fresh, gone, flags, outcome, heldNow));
                 }
             }
+
+            // ----- Suppress and back (D2 of docs/format-4.md, "Suppress"), after the numbers, so their rows are as they
+            // were: each step the model can switch off, suppressed, against an evaluator that caches nothing; and back on,
+            // where every node must give what it gave as saved. Sampled evenly where a model has many.
+            var steps = graph.EveryNode().Where(n => !n.Suppressed && HandingOn.CanSuppress(graph, n.Id)).ToList();
+            if (steps.Count > MostSuppressed)
+            {
+                var k = (steps.Count + MostSuppressed - 1) / MostSuppressed;
+                steps = [.. steps.Where((_, i) => i % k == 0)];
+            }
+
+            foreach (var step in steps)
+            {
+                var label = $"{step.Name ?? step.Operation} off";
+                var off = graph.Replace(step with { Suppressed = true });
+                var offNow = await Evaluate(evaluator, off, abandoned);
+                slowest.Add((offNow.Milliseconds, $"{model.Name}, {label}"));
+                if (offNow.Fault is not null)
+                {
+                    findings.Add($"{model.Name}: {label}: {offNow.Fault}");
+                    continue;
+                }
+
+                var cold = await Evaluate(new Evaluator(scheduler: Evaluator.OneThread) { Caches = false }, off, abandoned);
+                suppressCompared++;
+                foreach (var node in off.AllNodes())
+                {
+                    var (w, c) = (Exactly(offNow.Values.GetValueOrDefault(node.Id)), Exactly(cold.Values.GetValueOrDefault(node.Id)));
+                    if (w != c)
+                    {
+                        disagreements.Add($"{model.Name}: {label}: {node.Name ?? node.Operation}: warm {w}; cold {c}");
+                    }
+                }
+
+                var offCount = offNow.Values.Values.Count(v => v is OffValue);
+                var newErrors = offNow.Codes.Keys.Where(k => k.Split('|')[1] == "error" && !before.Codes.ContainsKey(k)).Order(StringComparer.Ordinal).ToList();
+                var back = await Evaluate(evaluator, graph, abandoned);
+                var same = back.Fault is null && back.Nodes.Select(n => n.Summary).SequenceEqual(before.Nodes.Select(n => n.Summary)) &&
+                           back.Selections.Count == before.Selections.Count &&
+                           back.Selections.All(s => before.Selections.TryGetValue(s.Key, out var b) && b.Summary == s.Value.Summary);
+                if (!same)
+                {
+                    disagreements.Add($"{model.Name}: {label}, then back on: not as saved");
+                }
+
+                suppressRows.Add((model.Name, label, offCount, string.Join(" ", newErrors.Select(k => k.Split('|') is var p ? $"{p[2]}@{p[0]}" : k)), same));
+            }
         }
 
         // ----- Written out
@@ -1051,6 +1105,13 @@ public sealed class SoakTests
         }
 
         await File.WriteAllTextAsync(Path.Combine(output, "soak-results.csv"), table.ToString(), TestContext.Current.CancellationToken);
+        var suppressed = new StringBuilder("model,step,off,new errors,back on as saved\n");
+        foreach (var r in suppressRows)
+        {
+            suppressed.Append(string.Join(",", new[] { r.Model, r.Step, r.Off.ToString(Invariant), r.Errors, r.Back ? "yes" : "NO" }.Select(Csv))).Append('\n');
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(output, "soak-suppress.csv"), suppressed.ToString(), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(output, "soak-details.md"), details.ToString(), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(Path.Combine(output, "soak-baseline.md"), baseline.ToString(), TestContext.Current.CancellationToken);
 
@@ -1113,6 +1174,7 @@ public sealed class SoakTests
             report.Append(Invariant, $"- {d}\n");
         }
 
+        report.Append(Invariant, $"\n## Suppress and back\n\n{suppressRows.Count} steps suppressed, each compared with an evaluator that caches nothing ({suppressCompared} compared), and switched back on: {suppressRows.Count(r => !r.Back)} not as saved after; {suppressRows.Count(r => r.Errors.Length > 0)} with a new error (a node given what a step hands on, of a kind it doesn't take, says so: soak-suppress.csv names each).\n");
         report.Append("\n## Slowest evaluations\n\n");
         foreach (var (ms, what) in slowest.OrderByDescending(s => s.Ms).Take(10))
         {

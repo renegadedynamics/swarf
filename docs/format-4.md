@@ -23,7 +23,7 @@ modes, and a plain-text file.
 | # | Decision |
 |---|---|
 | D1 | Every input is stored as a reference by id. "The node above" is a default when a node is made and a way of showing a reference, never part of the structure. An operation names two inputs: its **lead** (filled from the node before) and its **base** (the shape its result carries on). |
-| D2 | Adding a step that carries a shape on takes its place for everything below, and says so; deleting a used node is asked first and hands its users on; a plain move never changes what any node uses; Shift splices. |
+| D2 | Adding a step that carries a shape on takes its place for everything below, and says so; deleting a used node is asked first and hands its users on; a plain move never changes what any node uses; Shift splices. A suppressed node is left out by the same rule as a delete, and what that would leave with nothing is off with it. |
 | D3 | If, Switch and the loops take an input, **From**: what an empty branch passes through and what a loop starts with. |
 | D4 | A selector is an argument of its own kind; the selection it gives knows the shape it came from. Fillet, Chamfer, Shell and Draft lose their separate Shape. |
 | D5 | Selector steps are Swarf's own set, stored as data. Four are Kerf's; four are new: of these faces, tangent chain, nearest a point, and made by a node. |
@@ -225,6 +225,68 @@ copy: it's a branch until the maker uses it.
 - A copied parameter is a parameter, under its new name. The assistant's marks aren't copied.
 
 **Paste** follows duplicate. A reference the pasted nodes can't see from where they land is removed and said.
+
+**Suppress** (*proposed*, as built 22 November 2026, `format-4/suppress-a-node`, file draft 18; the roadmap's phase 3).
+A maker switches one step of the model off without deleting it, sees the model without it, and switches it back on
+with everything as it was. The node keeps every value it has; in the file it carries `"suppressed": true`, left out
+when false, so a file with nothing suppressed reads as it always did.
+
+- **One rule, a delete's.** A suppressed node is, for everything that uses it, what a delete of it would leave:
+  its **base** is handed on (`HandingOn.BaseOf`, which `Deleting.Plan` asks too), to a use that takes it **whole**
+  (plainly, or by a path through groups and lists to it; a vector's numbers each so). A Fillet, Chamfer, Hole, Shell,
+  a Cut or Join into a target, a pattern joined to its solid, a Move: each passes what it worked on through, the very
+  value its base gave. Every other use is **lost**, as a delete loses it: a path into the node, a made-by step naming
+  it (its base didn't make what it made), an expression using it, and any use of a node with no base (a Box, a Sketch,
+  a Number, a selector node, an Extrude as a new solid).
+- **Off with it.** Where a delete would leave an input missing, the node using it isn't an error: it is **off with**
+  the suppressed node, by the same rule applied again. It hands on its own base, or nothing: an Extrude joined to a
+  plate whose sketch is suppressed hands the plate on; an Extrude as a new solid whose sketch is suppressed gives
+  nothing, and what uses that is off with the sketch in turn. What is inside a node that is off is off with it. A
+  node off with another names the **root**: the first suppressed node up the chain, not its neighbour. Being off is
+  worked out from the graph (`HandingOn.Offs`), never stored: switch the sketch back on and everything returns. The
+  evaluator, the graph's rows, the tools, the exports and `check` all read that one answer.
+- **Off is the evaluator's third outcome** (`OffValue`), beside a result and an error: never run, never an error,
+  never in the problems list as a failure, and costing nothing (what it hands on is its base's cached value, so
+  suppressing a late step of a heavy model works nothing out; switching it back on takes its result from the cache
+  where its inputs are unchanged).
+- **One difference from a delete, on purpose:** a delete takes away a use whose kind the graph says the base can't
+  give; a suppress hands it on, and the node using it says, as its own error, that it was given the wrong kind. So the
+  rule needs nothing worked out, and it is the same before the model has run and in a branch not taken.
+- **A block's result, and the model's end.** A block (a branch, a loop's body, a function, a group's shape) gives its
+  last node's result; where that node is off it gives what the node hands on, so a loop whose last step is suppressed
+  gives what it worked on, and the model whose last Cut is suppressed is the plate, not the tool. A node off with
+  nothing to hand on is passed over, as a delete takes it away, and a block with every node so gives what an empty
+  one does. A list leaves out an item off with nothing, and a path to an item still reaches the same item (no index
+  is rewritten, as nothing moved).
+- **Where it can be.** Only a whole step of the model: a node of the graph, a group, a list, a branch, a loop's or a
+  function's body, at the levels a delete hands on from (`HandingOn.CanSuppress`). A sketch's own geometry,
+  constraints and dimensions can't be, being its drawing, solved whole: the command refuses, saying "suppress the
+  sketch, or delete this from it", and the file refuses `"suppressed"` there. A loop, an if, a group, a list, a call
+  or a sketch can be, and everything inside it is off with it; a suppressed loop or if hands on its From.
+- **Never invisible.** A suppressed node's row is dimmed, with a switch's mark and the word *suppressed*; a node off
+  with one, dimmed less, with a dashed mark and *off with sketch1*; both said in the row's words for assistive
+  technology. The view's bar says "2 nodes suppressed, 3 off with them" beside the problems' count, and a press
+  selects the next suppressed node. Selected, a node that is off shows the model as it is without it, saying so; the
+  inspector still shows and edits its values, with the switch (Suppressed) and a line saying what it is. Every export
+  (STL, 3MF, STEP, from the app, the command line and the tools) exports the model shown and says, in its warnings,
+  which nodes are suppressed (`swarf.suppressed`); `check` and the tools' summaries say it after the problems; the C#
+  export leaves a node that is off out (one that hands something on is written as what it hands on, by its own
+  name, `Part drilled = plate;`, so what uses it reads as before), says which in a comment at the top and one at each,
+  and builds the model shown.
+- **What is remembered is never overwritten by the off state.** A selector downstream of a step that is off
+  (`HandingOn.Downstream`, generous on purpose) is never paid what it is owed, and a sketch there is never paid its
+  snapshot: they stay owed until the step is on again, so switching it back on neither warns falsely nor passes with
+  another pick. A selector already remembering keeps its `expect`: with a step above it off its shape differs, and it
+  warns `swarf.selection-changed` or fails by its own rules, which is true. Picking edges anew while a step above is
+  off is the maker's own act: what is picked is remembered, and switching the step back on then warns.
+- **The edits.** Suppress and switching back on are ordinary edits, one undo step each; nothing is held or refused
+  for them. A rename, a move, a duplicate, a copy and paste of a suppressed node keep it suppressed (a duplicate of
+  a suppressed node is suppressed); of a node off with one, it is off with it where the copy uses it. Deleting a
+  node others are off with is asked as any delete is. A node added after a suppressed one that hands something on
+  takes it as its lead by rule 1, as any node, so the timeline goes on through it and is handed what it hands on;
+  one off with nothing to hand on is stepped over, as a deleted one would be (`Chains.Above`). An assistant's suppress marks the node as the
+  assistant's, as any change of its does. A key, Ctrl+E (Cmd+E on a Mac), switches the selected node (C15,
+  *proposed*); the palette has "Suppress the node" and "Unsuppress the node"; the tools have `suppress`.
 
 **Move.**
 
@@ -2386,6 +2448,7 @@ rebases; anything not named there waits.
 | K1 | **In Kerf:** history recorded by extrude, revolve, thicken, shell, mirror and the primitives; `Select.New` on a shape with no record fails, not throws | D5 | Kerf | Kerf.Modeling | | anything | S–M | Kerf #88, in Kerf 0.9.0 |
 | F14 | **The made-by step**, of the selector's own shape. The node it names is an argument every traversal already reaches (rename, delete, duplicate, paste, moves); the one that must leave it alone, a step taking another's place (D2.3), does so for any step that says it names a maker (`SelectorStep.Maker`, in and tested since F5). *As built:* draft 15, after F9b's 14; `Select.Last`; the rule finder offers it first; D5's "as built in F14" | D5 | Viewer | `Selection/*.cs` | F7, K1 released | may land after F13: a new step is an addition, and its file form is fixed here | M | merged locally, 21 November 2026 (`format-4/made-by`, draft 15) |
 | V1 | **The view goes straight to picking** (D7's second bullet): a node added with a selector that has no rule puts the view in picking for that input, the operation's rules offered beside it with what each would select; nothing in the file changes | D7 | Viewer | `ModelView`, the picks panel, `Inspector.Selectors` | F7 | may land after F13: no change to the file | S–M | merged locally, 21 November 2026 (`view/straight-to-picking`) |
+| F15 | **Suppress** (the roadmap's phase 3): a node switched off without being deleted, `"suppressed": true`; what uses it handed what a delete would hand it, by one rule (`HandingOn`), and what that would leave with nothing off with it, worked out and never stored; off the evaluator's third outcome; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it. *As built:* draft 18, after the open lanes' 16 and 17 (D2's "Suppress") | D2 (suppress) | Core | `HandingOn.cs`, `Evaluator.cs` (`OffValue`), `GraphFile.cs`, `Suppressing.cs`, the C# export | F14 | the lanes of drafts 16 and 17, whose files it leaves alone | M | built locally, 22 November 2026 (`format-4/suppress-a-node`, draft 18) |
 
 The order in short: F0 with P0; F1; F2; then F3a with F6 and F8 beside it; then F3b with S1; then F4 with F9; then F5;
 then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13. F14 follows Kerf; V1 follows F7, and

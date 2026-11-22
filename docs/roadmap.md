@@ -378,6 +378,7 @@ checks on every platform come before anything else is built on it.
 | Phase 1, format 4 | A sketch's own axes (F9b, file draft 14): `{"sketch": "y"}` and `{"sketch": "x"}`, the Revolve's default, following the sketch onto any plane, its plane carried wherever that is exact | `format-4/a-sketchs-own-axes` |
 | Phase 1, format 4 | The made-by step (F14, file draft 15): of a selector's own shape, the edges or faces a node made, by Kerf's record, offered first by the rule finder, and an error with a code wherever it can't answer | `format-4/made-by` |
 | Phase 2 | The rest of the model ghosted behind the selected node (Model, G), and a colour and an eye for each body | `view/the-model-behind-the-selected-node` |
+| Phase 3, begun early | Suppress (F15, file draft 18): a step switched off without being deleted and back on as it was, by a delete's own rule; what that would leave with nothing off with it, never an error; said in the rows, the view's bar, every export, `check` and the tools; nothing remembered through it | `format-4/suppress-a-node` |
 | Keeping the work sound | A rename rewrites every path that names the node, in the same undo step, and says what it can't follow | `fix/a-rename-rewrites-paths` |
 | Phase 2 | A key is the focused control's first, by one rule and one table; deleting in sketch mode asks as any delete does; a waiting question is kept true | `fix/keys-go-where-the-focus-is` |
 | Keeping the work sound | An edit's cost on a large graph grows with the graph, not its cube: a rename at 1,600 nodes in milliseconds, where it took seconds | `fix/an-edits-cost-on-large-graphs` |
@@ -568,6 +569,9 @@ Beside it, in the lanes it leaves free:
   with clearance, never cosmetic; pockets for heat-set inserts.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
   along a path; two-distance chamfers; scale; suppress, duplicate, copy and paste, and several nodes selected at once.
+  *Suppress is built* (`format-4/suppress-a-node`, 22 November 2026; D2's "Suppress"), for one node at a time: the
+  rule and the command take one node, so several selected at once will suppress each by the same command in one undo
+  step. Duplicate, copy and paste were built with F3b and F4.
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
   sketches; a reference image scaled by two points.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
