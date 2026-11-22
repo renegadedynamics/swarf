@@ -383,6 +383,18 @@ public sealed class SketchPatternTests
     }
 
     [Fact]
+    public async Task A_pattern_held_to_a_model_edge_whose_shape_is_suppressed_is_off_with_it_not_an_error()
+    {
+        var box = Box(60, 40, 10) with { Suppressed = true };
+        var sketch = Node(Operations.Flow.Sketch).WithBlocks(Block.Of(SketchNodes.Nodes));
+        sketch = ModelEdges.Add(sketch, Select(Operations.BuiltIn.SelectEdges, Ref(box), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = SketchNodes.Add(sketch, ["circle hole (-20, 0) 2", "radius hole = 2 mm", "distance hole.center left = 10 mm", "fix hole.center",
+                                          "pattern-line row of hole count 3 spacing 8 mm"]).Sketch!;
+        var results = await Run(Linked(box, sketch));
+        Assert.Equal(new OffValue(box.Id, null), results[sketch.Id]);
+    }
+
+    [Fact]
     public async Task The_order_of_its_nodes_and_a_warm_or_cold_cache_give_the_same_answer()
     {
         // The same sketch, its constraints in two orders, each worked out by the caching evaluator twice and the one that

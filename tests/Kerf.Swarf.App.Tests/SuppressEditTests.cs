@@ -57,6 +57,23 @@ public sealed class SuppressEditTests
         Assert.False(s.Graph[line.Id].Suppressed);
     }
 
+    [Theory]
+    [InlineData("pattern-line row of bottom count 3 spacing 30 mm")]
+    [InlineData("pattern-circle row of bottom count 3")]
+    [InlineData("offset row of bottom right top left distance 1 mm outside")]
+    public void A_sketchs_pattern_or_offset_is_refused_as_its_own_nodes_are_and_a_file_with_one_off_is_refused(string line)
+    {
+        // C20's patterns and offsets are a sketch's own nodes: off only with the sketch (in the command and in the file).
+        var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 10).Replace("\r", "", StringComparison.Ordinal) + "\n" + line);
+        var made = Core.Sketching.SketchNodes.NodesOf(sketch).First(Core.Sketching.SketchNodes.IsDerived);
+        var s = Commands.Suppress(Of(sketch), made.Id, true);
+        Assert.Contains("suppress the sketch", s.Refusal, StringComparison.Ordinal);
+        Assert.False(s.Graph[made.Id].Suppressed);
+        var off = Core.Sketching.SketchNodes.With(sketch, made.Id, n => n with { Suppressed = true });
+        var text = Core.Files.GraphFile.Write(Graph.Of(off));
+        Assert.Throws<Core.Files.GraphFileException>(() => Core.Files.GraphFile.Read(text));
+    }
+
     [Fact]
     public void Deleting_a_node_others_are_off_with_is_asked_as_any_delete_is()
     {
