@@ -468,6 +468,20 @@ here is older than it: check them before sending. Each is short; the branch or c
   `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
   point's parameter) and the middle point can slide along the curve.
 
+### 35. Making the regions of many overlapping curves quickly
+
+- **What:** `Operations.MakeRegions(curves)` faster where many closed curves overlap, so a sketch of a hundred
+  overlapping ellipses makes its faces in tens of milliseconds, not hundreds.
+- **Why:** a sketch's value is its faces (C20), so Swarf asks for them on every evaluation of a sketch, and sketch mode
+  waits on that evaluation. Measured on the owner's Mac (Kerf 0.9.0, Release, warm, 22 November 2026): of the 600 ms
+  a sketch of 100 overlapping ellipses takes to evaluate, the solve is about 4 ms and Swarf's warning of curves that
+  cross about 8 ms; `MakeRegions` is 540 to 680 ms. Opening such a sketch does one evaluation (570 ms) and draws its
+  view in 6 ms, so nothing of Swarf's is done twice; cold, the first `MakeRegions` takes 0.8 to 2.1 s, which is most of
+  the 2 to 3 s a maker waits. It grows with the faces made, about half a millisecond each: 150 ms for 25 ellipses (253
+  faces), 385 ms for 50 (543), 680 ms for 100 (1123).
+- **Example:** ellipse *i* of 100 (i from 0), centre (3i, i mod 5), major axis's end (3i + 10, i mod 5), minor radius 4,
+  each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
+
 ## Done
 
 ### 10. A 2D constraint solver
