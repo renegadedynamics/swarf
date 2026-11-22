@@ -22,7 +22,7 @@ public static partial class BuiltIn
     ];
 
     /// <summary>The refusal of a placement of a part against itself.</summary>
-    public const string PlaceSamePart = "swarf.place-same-part";
+    public const string PlaceSamePart = Placing.SamePartCode;
 
     /// <summary>The refusal of a placement against a part made from the part placed (two parts each placed on the other).</summary>
     public const string PlaceCycle = "swarf.place-cycle";
@@ -100,7 +100,7 @@ public static partial class BuiltIn
             string Or(string name, bool used) => used ? e[name] : "0.0";
             var faces = how != "axes";
             var axes = how is null or "axes";
-            return $"Placing.Placed({e.Of("face")}, {e["face"]}, {e.Of("against")}, {e["against"]}, {e["how"]}, {e["turn"]}, " +
+            return $"Placing.Placed({e.Of("face")}, {e["face"]}, {e.Of("against")}, {e["against"]}, {(how is null ? e["how"] : Results.String(how))}, {e["turn"]}, " +
                    $"{Or("slide-x", faces)}, {Or("slide-y", faces)}, {Or("along", axes)}, {Or("gap", faces)}, {e["flip"]})";
         },
     };
@@ -117,13 +117,9 @@ public static partial class BuiltIn
             };
         }
 
-        if (ReferenceEquals(face.Of, against.Of) || (against.Faces.Count == 1 && shape.Faces().Any(f => f.IsSame(against.Faces[0]))))
+        if (Placing.SamePart(shape, target, against.Faces))
         {
-            return new ErrorValue(PlaceSamePart, "Both faces are of the same part: a part is placed against another part, never against itself.")
-            {
-                Input = "against",
-                Try = "Pick the face it goes against on the other part.",
-            };
+            return new ErrorValue(PlaceSamePart, Placing.SamePartSaid) { Input = "against", Try = Placing.SamePartTry };
         }
 
         double Number(string name) => i.All.FirstOrDefault(p => p.Key == name).Value is NumberValue n ? n.Number : 0;

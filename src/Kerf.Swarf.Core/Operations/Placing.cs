@@ -39,6 +39,11 @@ public static class Placing
     public static Part Placed(Part shape, ShapeList<Face> face, Part target, ShapeList<Face> against, string how, double turn,
                               double slideX, double slideY, double along, double gap, bool flip)
     {
+        if (SamePart(shape, target, against))
+        {
+            throw new Refused(SamePartCode, SamePartSaid, SamePartTry);
+        }
+
         var landing = Land(face, against, how, turn, slideX, slideY, along, gap, flip);
         var placed = (Part)(landing.Location * shape);
         if (Overlap(placed, target) is { } said)
@@ -53,6 +58,17 @@ public static class Placing
 
         return placed;
     }
+
+    /// <summary>Whether the face it goes against is of the part placed itself: a part is placed against another.</summary>
+    public static bool SamePart(Part shape, Part target, ShapeList<Face> against) =>
+        ReferenceEquals(shape, target) || (against.Count == 1 && shape.Faces().Any(f => f.IsSame(against[0])));
+
+    /// <summary>The refusal of a placement of a part against itself, its words and what to try.</summary>
+    public const string SamePartCode = "swarf.place-same-part";
+
+    public const string SamePartSaid = "Both faces are of the same part: a part is placed against another part, never against itself.";
+
+    public const string SamePartTry = "Pick the face it goes against on the other part.";
 
     /// <summary>The warning of a part placed so that it overlaps the other part.</summary>
     public const string Overlaps = "swarf.placed-overlaps";
@@ -119,8 +135,10 @@ public static class Placing
         return how == "axes" ? Axes(mine, theirs, turn, along, flip) : Faces(mine, theirs, how == "flush", turn, slideX, slideY, gap, flip);
     }
 
+    // One face; none is the selector's own failure, as the graph says it where the selector is worked out.
     private static Face One(ShapeList<Face> faces, string what) =>
         faces.Count == 1 ? faces[0]
+        : faces.Count == 0 ? throw new Refused("swarf.selects-nothing", "These faces are none: the selector selects nothing.")
         : throw new Refused("swarf.place-one-face", $"{what} is one face; it was given {faces.Count} faces.",
             "Pick one face on each part: first the one on the part to move, then the one it goes against.");
 
@@ -372,7 +390,7 @@ public static class Placing
     }
 
     /// <summary>A direction or a point, for the placement's sums.</summary>
-    private readonly record struct V(double X, double Y, double Z)
+    private sealed record V(double X, double Y, double Z)
     {
         public static V Of(Point3D p) => new(p.X, p.Y, p.Z);
 
@@ -402,7 +420,7 @@ public static class Placing
     }
 
     /// <summary>A turn, as where it takes the three standard directions.</summary>
-    private readonly record struct Turned(V Xi, V Yj, V Zk)
+    private sealed record Turned(V Xi, V Yj, V Zk)
     {
         public static Turned None => new(new V(1, 0, 0), new V(0, 1, 0), new V(0, 0, 1));
 

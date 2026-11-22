@@ -958,7 +958,11 @@ public static class CSharpExport
 
             if (Chain.IsSelection(@base.Kind))
             {
-                return arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } own ? (@base, own, false) : null;
+                // Another selection with no rule either (a Place against's Against) is a missing input to the node, which
+                // fails before it gives its shape unchanged: so the code is refused as the node fails, not written giving it.
+                var other = operation.Parameters.Any(p => p != @base && Chain.IsSelection(p.Kind) && !p.Optional && operation.Uses(p, arguments) &&
+                                                          arguments.GetValueOrDefault(p.Name) is Selector { Steps: null });
+                return !other && arguments.GetValueOrDefault(@base.Name) is Selector { Steps: null } own ? (@base, own, false) : null;
             }
 
             return Chain.IsShape(@base.Kind) && operation.Parameters.FirstOrDefault(p => p is { Lead: true, NothingChosen: not null } &&
@@ -1460,6 +1464,12 @@ public static class CSharpExport
                 {
                     frames[parameter.Name] = plane;
                 }
+            }
+
+            // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).
+            if (Graphs.Apart.Refusal(_graph, operation, arguments) is { } apart)
+            {
+                throw new ExportException(apart.Code, $"{where}: {apart.Message}");
             }
 
             return operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));

@@ -29,6 +29,8 @@ public sealed class ChainTests
         ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
+        // Place against: its face is its lead and its base, the solid placed, as a fillet's edges are.
+        [BuiltIn.PlaceAgainst] = ("face", "face", "-"),
         // Join, Cut, Intersect, of solids or sketches (D12): the tool leads, the target is carried on.
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
         // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
