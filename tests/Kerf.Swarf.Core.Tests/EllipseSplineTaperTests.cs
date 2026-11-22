@@ -357,15 +357,39 @@ public sealed class EllipseSplineTaperTests
         Assert.Equal("Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts rather than lofts.", refused.Try);
     }
 
-    [Fact]
-    public async Task A_taper_whose_profile_cant_be_offset_is_given_and_said_to_be_unchecked()
+    [Theory]
+    [InlineData("X", 0.5)]
+    [InlineData("X", 1.0)]
+    [InlineData("X", 3.0)]
+    [InlineData("x", 0.5)]
+    [InlineData("x", 1.0)]
+    [InlineData("x", 3.0)]
+    public async Task A_profile_of_lines_Kerf_cant_offset_is_checked_by_its_own_offset_and_accepted(string letter, double taper)
     {
-        // The letter X, lines only: Kerf drafts it, but its offset in the plane can't be made, so there is no volume to
-        // compare with. Given, warned, never quietly taken as right (it said nothing before).
+        // The letters X and x, lines only: Kerf drafts them, but can't offset them in the plane even a hair. A profile of
+        // straight sides is offset exactly without it (its corners' mitred points move straight), so whether it keeps its
+        // shape and the volume of its taper are known all the same: checked, and accepted with nothing to warn of. (They
+        // were given with a warning that they couldn't be checked.)
+        var x = Node("sketch.text", ("text", new Literal(new TextValue(letter))), ("size", Mm(10)));
+        var made = Assert.IsType<PartValue>(await Last(x, Tapered(x, 1, taper)));
+        Assert.Empty(made.Warnings);
+        if (letter == "X" && taper == 1)
+        {
+            // A + P·d + K·d² integrated over the length, worked by hand: 12.773235261700963 mm³.
+            Assert.Equal(12.773235261700963, made.Part.Volume, 9);
+        }
+    }
+
+    [Fact]
+    public async Task A_profile_of_lines_Kerf_cant_offset_that_closes_is_refused_with_how_far_it_goes()
+    {
+        // The X at 30° over 1 mm: its strokes narrow to nothing once each side has moved about a third of a millimetre,
+        // found by its own offset where Kerf's can't be made, and the figures that work advised (it was refused as Kerf
+        // couldn't build it, with nothing to advise).
         var x = Node("sketch.text", ("text", new Literal(new TextValue("X"))), ("size", Mm(10)));
-        var made = Assert.IsType<PartValue>(await Last(x, Tapered(x, 1, 1)));
-        var warning = Assert.Single(made.Warnings, w => w.Code == BuiltIn.TaperUnchecked);
-        Assert.StartsWith("Swarf couldn't check this taper's volume: the profile can't be offset in its plane, so there is nothing to compare Kerf's solid of ",
-                          warning.Message, StringComparison.Ordinal);
+        var refused = Assert.IsType<ErrorValue>(await Last(x, Tapered(x, 1, 30)));
+        Assert.Equal("swarf.taper-closes", refused.Code);
+        Assert.Equal("A taper of 30° over a Distance of 1 mm can't be made: part of the profile closes 0.58 mm along, where each side has moved 0.34 mm.", refused.Message);
+        Assert.Equal("Make the taper at most 18.63°, or the Distance at most 0.58 mm.", refused.Try);
     }
 }

@@ -519,18 +519,18 @@ public static class Deleting
         var (was, now) = (new Dependencies(before), new Dependencies(after));
         // What every step works on and every chain runs through, worked out once for each graph and shared by every node
         // asked about: asked node by node, an edit of a graph with many nodes nothing uses cost the cube of its size.
-        var (passingBefore, passingAfter) = (new Passing(before, registry), new Passing(after, registry));
+        // And every node asked about is asked at once, so each block's steps are gone through once, in order, for all of
+        // them (Passing.Over), not again for each.
+        var asked = Tree.AllNodes(after).Where(node => before.Find(node.Id) is not null && Unused(after, registry, now, node.Id)).Select(node => node.Id).ToList();
+        var (overBefore, overAfter) = (new Passing(before, registry).Over(asked), new Passing(after, registry).Over(asked));
         var (left, by) = (new List<NodeId>(), new List<NodeId>());
-        foreach (var node in Tree.AllNodes(after))
+        foreach (var id in asked)
         {
-            if (before.Find(node.Id) is not { } old || !Unused(after, registry, now, node.Id))
-            {
-                continue;
-            }
+            var old = before.Find(id)!;
 
             // A step that passes it over now, and didn't before the edit: that is the edit's doing.
-            var earlier = passingBefore.Over(node.Id).Select(passing => passing.Step).ToHashSet();
-            var passed = passingAfter.Over(node.Id).Where(passing => !earlier.Contains(passing.Step)).Select(passing => (NodeId?)passing.Step).FirstOrDefault();
+            var earlier = overBefore[id].Select(passing => passing.Step).ToHashSet();
+            var passed = overAfter[id].Where(passing => !earlier.Contains(passing.Step)).Select(passing => (NodeId?)passing.Step).FirstOrDefault();
             if (passed is { } step)
             {
                 by.Add(step);
@@ -539,9 +539,9 @@ public static class Deleting
             // What used it before, but for its block's owner taking it as the block's last node: that is being last,
             // not being used.
             var owner = old.Owners.Count > 0 && old.Index == old.Nodes.Count - 1 ? old.Owners[^1].Owner.Id : (NodeId?)null;
-            if (passed is not null || (!Unused(before, registry, was, node.Id) && was.UsedBy(node.Id).Any(user => user != owner)))
+            if (passed is not null || (!Unused(before, registry, was, id) && was.UsedBy(id).Any(user => user != owner)))
             {
-                left.Add(node.Id);
+                left.Add(id);
             }
         }
 
@@ -582,20 +582,234 @@ public static class Deleting
         // How many links each node's chain runs before it ends (Depth).
         private readonly Dictionary<NodeId, int> _depths = [];
 
-        /// <summary>The steps after a node, in its block, that pass it over, in order, as <see cref="PassingOver"/> gives them.</summary>
-        public IEnumerable<(NodeId Step, NodeId WorksOn)> Over(NodeId id)
+        private NodePlace? Find(NodeId id) => graph.Find(id);
+
+        // Whether a node's chain is regular all the way (Regular), by the node's id.
+        private readonly Dictionary<NodeId, bool> _regular = [];
+        // The groups each node is a shape of (by id: a node whose id is held once), as Shapes runs through them.
+        private Dictionary<NodeId, List<NodeId>>? _shapeOf;
+
+        /// <summary>
+        /// For each node asked about, the steps after it, in its block, that pass it over, in order, as
+        /// <see cref="PassingOver"/> gives them. Each block's steps are gone through once, in order, for every node of it
+        /// asked about (Sweep), so a block of many nodes costs about its size, not its size again for each node.
+        /// </summary>
+        public Dictionary<NodeId, IReadOnlyList<(NodeId Step, NodeId WorksOn)>> Over(IReadOnlyList<NodeId> ids)
         {
-            if (graph.Find(id) is not { } place)
+            var result = new Dictionary<NodeId, IReadOnlyList<(NodeId Step, NodeId WorksOn)>>();
+            var byBlock = new Dictionary<ISchematiqList<Node>, List<NodePlace>>(ReferenceEqualityComparer.Instance);
+            foreach (var id in ids)
             {
-                return [];
+                result[id] = [];
+                if (graph.Find(id) is { } place && place.Index + 1 < place.Nodes.Count)
+                {
+                    (byBlock.TryGetValue(place.Nodes, out var places) ? places : byBlock[place.Nodes] = []).Add(place);
+                }
             }
 
-            var block = Block(place.Nodes);
-            if (place.Index + 1 >= place.Nodes.Count || block.ByWorksOn.Count == 0)
+            foreach (var (nodes, places) in byBlock)
             {
-                return [];
+                var block = Block(nodes);
+                if (block.ByWorksOn.Count == 0)
+                {
+                    continue;
+                }
+
+                places.Sort((a, b) => a.Index.CompareTo(b.Index));
+                var sweep = new Sweep(this, nodes, block);
+                foreach (var place in places)
+                {
+                    var id = place.Node.Id;
+                    var found = Regular(id) ? sweep.At(place.Index, id) : Walked(id, place, block);
+                    // In the block's order, as a walk down the block finds them; each step works on one node, so none is twice.
+                    found.Sort();
+                    result[id] = [.. found.Select(p => (nodes[p].Id, WorksOn(nodes[p])!.Value))];
+                }
             }
 
+            return result;
+        }
+
+        /// <summary>
+        /// The steps of one block gone through in order, for the nodes of it asked about from the first down: which nodes
+        /// a step after the one asked about works on ("marked": a node itself, or a group by one of its shapes), and for
+        /// each node asked about its chain's marked links found by jumping over the rest, a jump once made kept (a link
+        /// once unmarked stays so, as the steps after only get fewer). So the links between, which no step after works
+        /// on, are passed once for the whole block, not once for every node whose chain runs through them.
+        /// </summary>
+        private sealed class Sweep
+        {
+            private readonly Passing _passing;
+            private readonly ISchematiqList<Node> _nodes;
+            private readonly Steps _steps;
+            // How many steps after the one asked about work on each node, or on a shape of it where it is a group.
+            private readonly Dictionary<NodeId, int> _marks = [];
+            // Where a run of unmarked links ends: the next marked link, or null where none is.
+            private readonly Dictionary<NodeId, NodeId?> _jumps = [];
+            // The last position whose step is no longer counted.
+            private int _at = -1;
+
+            public Sweep(Passing passing, ISchematiqList<Node> nodes, Steps steps)
+            {
+                (_passing, _nodes, _steps) = (passing, nodes, steps);
+                for (var p = 0; p < nodes.Count; p++)
+                {
+                    Count(p, +1);
+                }
+            }
+
+            private void Count(int position, int by)
+            {
+                if (_passing.WorksOn(_nodes[position]) is not { } on)
+                {
+                    return;
+                }
+
+                _marks[on] = _marks.GetValueOrDefault(on) + by;
+                foreach (var group in _passing.ShapeOf(on))
+                {
+                    _marks[group] = _marks.GetValueOrDefault(group) + by;
+                }
+            }
+
+            /// <summary>The positions of the steps after <paramref name="index"/> that pass the node there over, where its
+            /// chain is regular all the way (<see cref="Regular"/>); asked in the block's order.</summary>
+            public List<int> At(int index, NodeId id)
+            {
+                for (; _at < index; _at++)
+                {
+                    Count(_at + 1, -1);
+                }
+
+                var found = new List<int>();
+                var node = _passing.Find(id)!.Node;
+                // The node's own shapes are on its chain; the node itself isn't what passes it over.
+                foreach (var shape in _passing.Shapes(node))
+                {
+                    Add(shape.Id);
+                }
+
+                // Its chain as Chain follows it, at most 256 links in all (the node the first), as ChainOf does: each link
+                // one shallower (a regular chain), so a link's depth says how far along it is.
+                var deepest = _passing.Depth(id);
+                for (var link = Marked(_passing.Next(_passing.Last(node))); link is { } reached && deepest - _passing.Depth(reached) < 256;)
+                {
+                    Add(reached);
+                    if (_passing.Find(reached)?.Node is not { } at)
+                    {
+                        break;
+                    }
+
+                    foreach (var shape in _passing.Shapes(at))
+                    {
+                        Add(shape.Id);
+                    }
+
+                    link = Marked(_passing.Next(_passing.Last(at)));
+                }
+
+                return found;
+
+                // The steps after the node that work on this one.
+                void Add(NodeId on)
+                {
+                    if (_steps.ByWorksOn.TryGetValue(on, out var positions))
+                    {
+                        var from = positions.BinarySearch(index + 1);
+                        for (var k = from < 0 ? ~from : from; k < positions.Count; k++)
+                        {
+                            Work.Add(WorkKind.Followed);
+                            found.Add(positions[k]);
+                        }
+                    }
+                }
+            }
+
+            // The first marked link from this one on, the jumps made on the way kept.
+            private NodeId? Marked(NodeId? from)
+            {
+                var passed = new List<NodeId>();
+                var at = from;
+                while (at is { } here && _marks.GetValueOrDefault(here) <= 0)
+                {
+                    Work.Add(WorkKind.Followed);
+                    passed.Add(here);
+                    at = _jumps.TryGetValue(here, out var jump) ? jump
+                        : _passing.Find(here)?.Node is { } node ? _passing.Next(_passing.Last(node)) : null;
+                }
+
+                foreach (var here in passed)
+                {
+                    _jumps[here] = at;
+                }
+
+                return at;
+            }
+        }
+
+        // The groups whose shapes (Shapes) hold a node, by its id: worked out once for the graph.
+        private List<NodeId> ShapeOf(NodeId id)
+        {
+            if (_shapeOf is null)
+            {
+                _shapeOf = [];
+                foreach (var group in graph.EveryNode().Where(n => n.Operation == Flow.Group && ReferenceEquals(graph.Find(n.Id)?.Node, n)))
+                {
+                    foreach (var shape in Shapes(group))
+                    {
+                        (_shapeOf.TryGetValue(shape.Id, out var groups) ? groups : _shapeOf[shape.Id] = []).Add(group.Id);
+                    }
+                }
+            }
+
+            return _shapeOf.TryGetValue(id, out var of) ? of : [];
+        }
+
+        // Whether a node's chain is regular all the way, so a sweep may follow it (Sweep.At): every link's depth known,
+        // each one shallower than the last, and every group's shapes the nodes their ids stand for, each as deep as its
+        // group, so no node comes round again. Otherwise the chain is walked as Chain walks it.
+        private bool Regular(NodeId id)
+        {
+            var path = new List<NodeId>();
+            var at = (NodeId?)id;
+            var regular = true;
+            while (at is { } here && !_regular.TryGetValue(here, out regular))
+            {
+                path.Add(here);
+                var depth = Depth(here);
+                if (depth < 0)
+                {
+                    regular = false;
+                    break;
+                }
+
+                if (graph.Find(here)?.Node is not { } node)
+                {
+                    regular = true;
+                    break;
+                }
+
+                if (!Shapes(node).All(shape => ReferenceEquals(graph.Find(shape.Id)?.Node, shape) && Depth(shape.Id) == depth))
+                {
+                    regular = false;
+                    break;
+                }
+
+                at = Next(Last(node));
+                regular = true; // a chain that ends here is regular
+            }
+
+            foreach (var here in path)
+            {
+                _regular[here] = regular;
+            }
+
+            return _regular.GetValueOrDefault(id, regular);
+        }
+
+        // The steps after a node that pass it over, by Chain's walk: for a chain that isn't regular.
+        private List<int> Walked(NodeId id, NodePlace place, Steps block)
+        {
             var found = new List<int>();
             foreach (var on in Chain(id, block.Lowest[place.Index + 1]))
             {
@@ -611,9 +825,7 @@ public static class Deleting
                 }
             }
 
-            // In the block's order, as a walk down the block finds them; each step works on one node, so none is twice.
-            found.Sort();
-            return found.Select(p => (place.Nodes[p].Id, WorksOn(place.Nodes[p])!.Value));
+            return found;
         }
 
         // What the steps of one block work on: the positions of the steps that work on each node; and, from each position

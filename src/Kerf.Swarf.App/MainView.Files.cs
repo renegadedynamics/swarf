@@ -320,7 +320,7 @@ public sealed partial class MainView
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            ShowMessage("The file couldn't be written there: the system refused it. Choose another folder and export again. (swarf.export-not-written)");
+            ShowMessage("The file couldn't be written there: the system refused it. Choose another folder and export again. (swarf.export-not-written)", now: true);
             return;
         }
 
@@ -355,7 +355,7 @@ public sealed partial class MainView
         }
         catch (SlicerException e)
         {
-            ShowMessage($"{e.Message} ({e.Code})");
+            ShowMessage($"{e.Message} ({e.Code})", now: true);
         }
     }
 
@@ -365,7 +365,9 @@ public sealed partial class MainView
     /// <summary>
     /// Works out an export off the UI thread, from the state as it is once its results are in, with Cancel in the banner
     /// and each body said as it is meshed. The store is never held: the maker goes on editing, and the export is of the
-    /// graph as it was. Null where it was refused or cancelled, which is said.
+    /// graph as it was. Null where it was refused or cancelled, which is said. Its Cancel, and what it says, are shown at
+    /// once, never behind a message waiting to be dismissed (see BannerMessage): a warning about what was just written
+    /// mustn't wait behind something else.
     /// </summary>
     private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden)
     {
@@ -373,7 +375,7 @@ public sealed partial class MainView
         var s = Store.State;
         using var cancel = new CancellationTokenSource();
         var shown = $"Exporting as {ShapeExport.TypeName(format)}…";
-        ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel));
+        ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
         var done = false;
         var progress = new Progress<ExportProgress>(p =>
         {
@@ -383,9 +385,9 @@ public sealed partial class MainView
                 return;
             }
 
-            WithdrawMessage(shown);
+            var was = shown;
             shown = $"Exporting as {ShapeExport.TypeName(format)}: body {p.Body} of {p.Of}{(p.Name is { } n ? $" ({n})" : "")}…";
-            ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel));
+            ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true, replacing: was);
         });
         try
         {
@@ -394,12 +396,12 @@ public sealed partial class MainView
         }
         catch (ShapeExportException e)
         {
-            ShowMessage($"{e.Said} ({e.Code})");
+            ShowMessage($"{e.Said} ({e.Code})", now: true);
             return null;
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            ShowMessage("The export was cancelled; nothing was written.", error: false);
+            ShowMessage("The export was cancelled; nothing was written.", error: false, now: true);
             return null;
         }
         finally
@@ -422,7 +424,7 @@ public sealed partial class MainView
         var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
         var hidden = file.Warnings.Any(w => w.Code == "swarf.export-hidden-left-out");
         ShowMessage(message + said + beside, error: false, warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
-                    action: hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again) : null);
+                    action: hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again) : null, now: true);
     }
 
     /// <summary>An export's size as a maker reads it: "2 bodies, 24,812 triangles, 1.2 MB, to 0.01 mm". With a point and
@@ -458,12 +460,12 @@ public sealed partial class MainView
                 var off = Suppressing.Said(s.Graph);
                 var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
                 var also = string.Join(" ", new[] { off, files }.OfType<string>());
-                ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0);
+                ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0, now: true);
             }
         }
         catch (Exception e)
         {
-            ShowMessage($"The graph couldn't be exported as C#: {e.Message}");
+            ShowMessage($"The graph couldn't be exported as C#: {e.Message}", now: true);
         }
     }
 }
