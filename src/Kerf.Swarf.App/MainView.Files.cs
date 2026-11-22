@@ -279,8 +279,8 @@ public sealed partial class MainView
             // (C8, 0.2.0): its shapes together, or a group's last.
             var chosen = s.SelectedNode is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
             {
-                PartValue => true,
-                SketchValue => format == ShapeFormat.Step,
+                PartValue or OffValue { Passed: PartValue } => true, // what a node that is off shows: what it hands on
+                SketchValue or OffValue { Passed: SketchValue } => format == ShapeFormat.Step,
                 ListValue or GroupValue => State.Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             }
@@ -293,6 +293,12 @@ public sealed partial class MainView
                 whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format, s.Graph.Settings.Export)
                 : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
                 : ShapeExport.Write(s.Graph, s.Results, format));
+            // What is suppressed is said with every export, as the graph's own export says it (D2, "Suppress").
+            if (whole is not null && HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off)
+            {
+                file = file with { Warnings = [off, .. file.Warnings] };
+            }
+
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var extension = ShapeExport.Extension(format);
             if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
@@ -321,10 +327,12 @@ public sealed partial class MainView
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
-            var code = CSharpExport.Export(s.Graph, className, Store.Registry);
+            // The model as Swarf shows it: a suppressed step left out, and said, in the code and here (D2, "Suppress").
+            var code = Suppressing.CSharp(s, className, Store.Registry);
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
-                ShowMessage($"Exported as {name}.", error: false);
+                var off = Suppressing.Said(s.Graph);
+                ShowMessage(off is null ? $"Exported as {name}." : $"Exported as {name}. {off}", error: false, warning: off is not null);
             }
         }
         catch (Exception e)

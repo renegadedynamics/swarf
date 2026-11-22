@@ -1234,3 +1234,9 @@ top geometry.model-edge: error swarf.model-edge-not-one-edge "A model edge is on
 c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 - constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
 results for 3 nodes
+== kept 4/suppressed/a-sketch-and-what-is-off-with-it.swarf: boss
+sketch: sketch 1 faces, 1 edges, area 50.26548245743669, "sketch, 1 face, 50.2655 mm²" parts [circle={center=(0, 0, 0), radius=4 Length}, diameter=8 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=4 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 8 Length
+results for 3 nodes

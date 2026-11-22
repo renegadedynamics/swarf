@@ -135,6 +135,8 @@ public static class PaletteSynonyms
         // ----- Commands
         ["Undo"] = ["revert", "step back"],
         ["Delete the node"] = ["remove", "erase", "trash"],
+        ["Suppress the node"] = ["disable", "turn off", "switch off", "deactivate", "skip", "bypass", "comment out", "exclude"],
+        ["Unsuppress the node"] = ["enable", "turn on", "switch on", "activate", "restore", "include"],
         ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
         ["Open…"] = ["load", "open file"],
         ["Save"] = ["store", "write"],

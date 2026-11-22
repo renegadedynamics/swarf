@@ -55,7 +55,7 @@ public static class Marks
     // one that compares as a record. A path that only follows a rename elsewhere (feature.drilled written again as
     // feature.bored) says the same: the rename is of the node renamed, not of every node that reaches it by name.
     private static bool SaysTheSame(Node a, Node b, Graph before, Graph after) =>
-        a.Name == b.Name && a.Operation == b.Operation && a.Version == b.Version && a.IsParameter == b.IsParameter &&
+        a.Name == b.Name && a.Operation == b.Operation && a.Version == b.Version && a.IsParameter == b.IsParameter && a.Suppressed == b.Suppressed &&
         a.Blocks.Select(x => x.Name).SequenceEqual(b.Blocks.Select(x => x.Name)) &&
         a.Arguments.Count == b.Arguments.Count &&
         a.Arguments.All(kv => b.Arguments.TryGetValue(kv.Key, out var other) &&

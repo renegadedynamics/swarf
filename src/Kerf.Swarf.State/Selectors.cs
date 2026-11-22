@@ -328,8 +328,16 @@ public static class Selectors
     public static IReadOnlyList<(SelectorPlace Place, Owed Owed, Expectation Expect)> Payments(Graph graph, Func<SelectorPlace, Value?> selection)
     {
         var payments = new List<(SelectorPlace, Owed, Expectation)>();
+        // Never through a step that is off (D2, "Suppress"): it would remember the model without that step, and switching
+        // the step back on would then warn falsely, or pass with another pick. It stays owed until the step is on.
+        var through = HandingOn.Downstream(graph);
         foreach (var (place, selector) in All(graph))
         {
+            if (through.Contains(place.Node))
+            {
+                continue;
+            }
+
             // Never from a body previewed while its reference case can't be worked out (D6).
             if (selector.IsOwed && selection(place) is SelectionValue { NoRule: false, Now: { } now, Unreached: null })
             {

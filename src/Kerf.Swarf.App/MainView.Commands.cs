@@ -149,6 +149,11 @@ public sealed partial class MainView
             new("Duplicate the node", "Edit", Icons.Layers2, () => { if (selected is { } id) Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)); },
                 "Ctrl+D",
                 Description: "A copy directly below it, with its blocks. Nothing uses the copy until you give it to a node."),
+            // Suppress (D2 of docs/format-4.md): Ctrl+E switches the node selected either way; each entry here does what it says.
+            new("Suppress the node", "Edit", Icons.ToggleLeft, () => Suppress(true), Ui.Keys("Ctrl+E"),
+                Description: "Switches it off without deleting it: the model is worked out as if it were deleted, every value it has kept. What used it is handed what it worked on; what needs it and has nothing else is off with it."),
+            new("Unsuppress the node", "Edit", Icons.ToggleRight, () => Suppress(false), Ui.Keys("Ctrl+E"),
+                Description: "Switches it back on: the model is worked out with it again, as it was, and what was off with it comes back."),
             new("Move the node up", "Edit", Icons.ArrowUp, () => Ui.Observe(MoveAsync(-1, MoveMode.Run)), "Alt+Up",
                 Description: "With the whole run it is in, up past the nearest node they don't need, taking what they use along. What any node uses never changes."),
             new("Move the node down", "Edit", Icons.ArrowDown, () => Ui.Observe(MoveAsync(1, MoveMode.Run)), "Alt+Down",
@@ -469,6 +474,8 @@ public sealed partial class MainView
             (Key.Back, false, _, _) when BackspaceDeletesNode && selected is not null => () => Ui.Observe(DeleteAsync()),
             // Duplicate (D2 of docs/format-4.md): a copy directly below, which nothing uses yet.
             (Key.D, true, false, false) when selected is { } id && !sketching => () => Store.Dispatch(s => Commands.Duplicate(s, Store.Registry, id)),
+            // Suppress, or switch back on (D2, "Suppress"; C15, proposed): E for enable, a node key as Ctrl+D is.
+            (Key.E, true, false, false) when selected is not null && !sketching => ToggleSuppressed,
             // Moving (release-0.2.0.md; F4 of docs/format-4.md): Alt moves the whole run, carrying what must come too (owner,
             // 20 November 2026); Shift splices the node alone. Ctrl+Shift (Cmd+Shift) moves the node alone as it is, nothing
             // re-linked (the review of #186; C15, proposed): every arrow chord adding a key to Alt is some system's
@@ -518,6 +525,24 @@ public sealed partial class MainView
         {
             action();
             e.Handled = true;
+        }
+    }
+
+    /// <summary>Suppresses the selected node, or switches it back on (D2 of docs/format-4.md, "Suppress"): an ordinary
+    /// edit, one undo step. A sketch's own lines can't be, and that is said.</summary>
+    private void Suppress(bool on)
+    {
+        if (Store.State.Selected is { } id)
+        {
+            Store.Dispatch(s => Commands.Suppress(s, id, on));
+        }
+    }
+
+    private void ToggleSuppressed()
+    {
+        if (Store.State.SelectedNode is { } node)
+        {
+            Store.Dispatch(s => Commands.Suppress(s, node.Id, !node.Suppressed));
         }
     }
 

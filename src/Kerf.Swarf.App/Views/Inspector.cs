@@ -178,6 +178,26 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
+        // Suppressed (D2, "Suppress"): the switch for a whole step of the model, and what it is now, said beside it. Its
+        // values below are still shown and edited, so it comes back as it was, or as they were changed to.
+        if (HandingOn.CanSuppress(S.Graph, node.Id))
+        {
+            var suppressed = new CheckBox { IsChecked = node.Suppressed, Content = Ui.Text("Suppressed"), Name = "Edit.suppressed" };
+            ToolTip.SetTip(suppressed, $"The model is worked out without it, as if it were deleted, keeping every value it has. {Ui.Keys("Ctrl+E")}");
+            suppressed.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Suppress(s, node.Id, suppressed.IsChecked == true));
+            _parameters.Children.Add(suppressed);
+            if (S.ResultOf(node.Id) is OffValue off)
+            {
+                var said = Suppressing.Words(S.Graph, node.Id, off) + (off.Passed is null
+                    ? ": it hands nothing on, so what needs it is off with it."
+                    : ": what uses it is handed what it worked on, and the view shows the model without it.");
+                var note = Ui.Text(said, Tokens.TextSmall, Tokens.Muted);
+                note.TextWrapping = TextWrapping.Wrap;
+                note.Name = "OffNote";
+                _parameters.Children.Add(note);
+            }
+        }
+
         if (op.Id is "value.number" or BuiltIn.ChoiceNode && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
         {
             // Only a top-level number or choice can be a parameter: it becomes an argument of the exported method (C8, D15).

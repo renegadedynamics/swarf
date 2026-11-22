@@ -59,7 +59,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var label = Telling.Name(s.Graph, end.Id);
-        var value = s.Stale ? null : s.ResultOf(end.Id);
+        var value = s.Stale ? null : OffValue.Shown(s.ResultOf(end.Id)); // an end that is off: what it hands on
         string? note = value switch
         {
             null => $"the rest of the model ({label}) is being worked out",
@@ -116,6 +116,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             var node = nodes[i];
             switch (s.Stale ? null : s.ResultOf(node.Id))
             {
+                // Off (D2, "Suppress"): one handing on a part is the model, as what it hands on; one handing on nothing is
+                // passed over, as a delete would take it away.
+                case OffValue { Passed: PartValue or ListValue or GroupValue or ErrorValue }:
+                    return node;
+                case OffValue:
+                    continue;
                 case PartValue:
                     return node;
                 case ListValue or GroupValue when WholeOf(s, node.Id) is { } whole && (whole.IsWhole ? whole.Items.Any(x => x.Shape is Part) : whole.Shape is Part):
@@ -250,6 +256,18 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         }
 
         var value = s.ResultOf(target.Id);
+        // A node that is off shows the model as it is without it: what it hands on, said to be that (D2, "Suppress").
+        if (value is OffValue off)
+        {
+            var why = Suppressing.Words(graph, target.Id, off);
+            if (ShapeOf(off.Passed) is { } passed)
+            {
+                return new Shown(target.Id, passed, [], [], $"{why}; showing the model without it.");
+            }
+
+            value = off; // nothing handed on: the nearest shape above, below, says why
+        }
+
         switch (value)
         {
             case PartValue or SketchValue or CurveValue:
@@ -276,6 +294,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             {
                 var why = value switch
                 {
+                    OffValue off2 => $"{Suppressing.Words(graph, target.Id, off2)}, and hands nothing on",
                     null => $"{label} is being worked out",
                     ErrorValue { IsNotRun: true } => $"{label} didn't run, as an input failed", // it didn't fail itself
                     ErrorValue => $"{label} failed",

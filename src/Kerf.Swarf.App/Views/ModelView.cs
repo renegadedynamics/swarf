@@ -257,7 +257,14 @@ public sealed partial class ModelView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "ProblemsCount",
         };
         _count.Click += (_, _) => Problems.Toggle();
-        barContent.Children.Add(_count);
+        // Beside it, how many nodes are off (D2, "Suppress"): never a problem, always said; a press selects the next.
+        _off = new Button
+        {
+            Padding = new Thickness(6, 2), Margin = new Thickness(0, 0, Tokens.SpaceS, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "SuppressedCount", IsVisible = false,
+        };
+        _off.Click += (_, _) => store.Dispatch(NextSuppressed);
+        barContent.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { _count, _off } });
         barContent.Children.Add(_status);
         barContent.Children.Add(options);
         Problems.Changed += ShowCount;
@@ -670,6 +677,7 @@ public sealed partial class ModelView : UserControl
     public ProblemsPanel Problems { get; }
 
     private readonly Button _count;
+    private readonly Button _off;
 
     // The shape the item in the view was meshed from, so marks are only put on the shape they were numbered against.
     private ModelShape? _itemShape;
@@ -881,6 +889,31 @@ public sealed partial class ModelView : UserControl
             : label;
         ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
                                $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
+
+        _off.IsVisible = p.Off is not null;
+        if (p.Off is { } off)
+        {
+            var words = Ui.Text(off, Tokens.TextSmall, Tokens.Muted);
+            words.Name = "SuppressedCountText";
+            _off.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.ToggleLeft, 12, Tokens.Muted), words } };
+            _off.Named($"{off}: select the next suppressed node");
+            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector, or {Ui.Keys("Ctrl+E")}.");
+        }
+    }
+
+    /// <summary>The next suppressed node after the one selected, in the graph's order, selected and shown (C26: the press is
+    /// the way through them, for a maker who can't see the dimmed rows).</summary>
+    private static AppState NextSuppressed(AppState s)
+    {
+        var off = Suppressing.Suppressed(s.Graph).Where(id => s.Graph.Find(id) is { Function: null }).ToList();
+        if (off.Count == 0)
+        {
+            return s;
+        }
+
+        var at = s.Selected is { } selected ? off.IndexOf(selected) : -1;
+        var next = off[(at + 1) % off.Count];
+        return Commands.Reveal(Commands.Select(s, next));
     }
 
     // ----- What's drawn round the model
