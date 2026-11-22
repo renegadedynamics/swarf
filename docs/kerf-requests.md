@@ -590,6 +590,26 @@ here is older than it: check them before sending. Each is short; the branch or c
   gives frames whose Z is +X and then +Y, the second turned exactly 90° about +Z from the first; `Corners(1e-4)` gives
   none. The outline of a 20 mm square gives four corners, each 90°, at lengths 0, 20, 40 and 60 as the wire runs.
 
+### 43. A solid's wall thickness, and the part of a face past a slope
+
+- **What:** `Result<ThicknessMap> WallThickness(this Shape solid, double spacing, ThicknessMethod method, CancellationToken)`
+  giving, at points on every face no further apart than `spacing` (and at least one on each), the solid's thickness
+  there, by `ThicknessMethod.Ray` (inwards along the surface's normal to where it leaves) or `ThicknessMethod.Ball` (twice
+  the radius of the largest ball inside the solid touching there), each reading's face and point, and the readings it
+  couldn't make, said; bounded by a count of points, failing with a code past it. Beside it,
+  `IReadOnlyList<(Face Face, Shape Region, double Area, double Steepest)> FacingPast(this Shape solid, Vector3D down,
+  double angle)`: the parts of each face whose outward normal is more than `angle` from square to `down`, cut exactly
+  where it crosses (a sphere's cap is a spherical face bounded by its circle).
+- **Why:** Swarf's print checks (22 November 2026, conventions.md C29) need both, and Kerf 0.9.0 has neither: Swarf
+  meshes the part at 0.01 mm and casts its own rays against the mesh (`PrintGeometry`), so its thickness is the mesh's
+  to within 0.02 mm, and it cuts curved faces on the mesh by the normals Kerf gives at its nodes, so an overhang's area is
+  right to about half a percent. Kerf's exact surfaces would make both exact, the inscribed-ball measure (truer on
+  walls whose sides aren't parallel: a 60° wedge's ray reads 50% more than its ball) possible at a cost Swarf can't
+  reach on a mesh, and the region a real face the view could draw and an export could name.
+- **Example:** a box 30 × 30 × 0.5: every reading 0.5 by either method. A wedge 50 long rising from nothing to 5 mm: by
+  either, under 0.78 mm from x = 42.2 on (so shallow a wedge reads alike both ways; at 60° they part). A sphere of radius 10 with `down` = −Z and 45°: one region,
+  the cap of area 2π·10²(1 − cos 45°) = 184.03 mm², steepest 90°.
+
 ## Done
 
 ### 10. A 2D constraint solver

@@ -85,6 +85,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**, the way **down** onto the bed (`settings.print`); **Put on the bed** sets it from a flat face, **as drawn** is its own Z up. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -2897,7 +2898,10 @@ the choices are there for those who want them.
   still the view's alone: no result and no file changes. (This changes C17, which said a hidden body was still
   exported.) Reasoning: a maker hides a body to print the others, or to see inside; either way the file should be
   what they are looking at, and a body left out is never left out unsaid. Every body hidden is refused,
-  `swarf.export-all-hidden`.
+  `swarf.export-all-hidden`. *Changed* (22 November 2026, the print checks, C29, *proposed*): a document turned for
+  printing (`settings.print`) has its STL, 3MF and STEP turned the way up it prints, said
+  (`swarf.export-turned-for-print`), unless its Turn exports is off; and an export of a part the print checks find
+  something in says so once (`swarf.export-print-findings`).
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
   stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Kerf
   0.9.0's exporters take a deflection only relative to each edge's size, so Swarf meshes each body with Kerf's mesher at
@@ -3189,6 +3193,67 @@ node after the selected one, named after the file, one undo step. Every head imp
     outline whose ends nearly meet (within 0.05 mm) is left open, said with the gap.
 - **No new keys.** The palette's **Import… (STEP, STL, SVG, DXF)**, dropping a file on the window, and the inspector's
   **Read it**, **Take the new file**, **Keep it in the document** and **Choose file…**.
+
+**C29. What the print checks say, and which way up a part prints.** *Proposed* (22 November 2026, the roadmap's
+"Print checks", for the owner): three questions decide whether a first print works (does it fit the bed; what will
+droop or need supports; what is too thin), and a maker new to printing doesn't know to ask them. The simple case is one
+command on a finished part that asks nothing and shows the answers on it; the figures are there to change for those who
+want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision: no slicing, no CAM).
+
+- **Which way up is the part's, so the document's** (`settings.print`, draft 27, D18 of docs/format-4.md): a unit
+  direction in the model's coordinates that goes onto the bed (`down`), and whether exports turn the part so
+  (`turn-exports`, on by default). A direction, not a face: a face is a selection of the model as it was, and an edit
+  may make it another face or none, while the direction chosen stays chosen; where nothing flat rests on the bed after
+  an edit, the checks say so (`swarf.print-no-flat-base`). As drawn (−Z down, resting on the lowest point) until the
+  maker chooses, and a file then says nothing of it. **Put on the bed**, a pick's action on one flat face (declared in
+  `PickActions.For`, so the picks' panel, toolbar and menu offer it), sets it from the face's outward normal; **Print as
+  drawn, Z up** in the palette puts it back. One edit each, undone as any.
+- **One turn** (`PrintGeometry.Turning`, `TurningExactly` for Kerf): the least turn that takes `down` to −Z. The bed's
+  fit, the overhang check and every STL, 3MF and STEP export use it, so none disagrees. **An export turns the part**
+  (this changes C27's "what is shown is what is exported" only in which way up: the bodies, names and hidden ones are as
+  C27 says): about the origin, every slicer dropping a part onto its bed, said with the file
+  (`swarf.export-turned-for-print`) with the way back. As drawn, its bytes are what they were. Turned exports are the
+  same bytes from the app, the command line and the assistants, as C27 asks. Several bodies are turned and checked
+  together, as placed: one orientation for the part, the bed under the lowest point of all of them.
+- **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's result; a body hidden in
+  the view left out, said. An imported mesh (C28) is said and not checked (`swarf.print-mesh`), with Mesh to solid as
+  the way: Swarf checks what it measures from a true surface.
+- **Overhangs.** A point faces down past the limit where its outward normal n has n·d > sin(limit); its angle from
+  vertical is asin(n·d). A face is said only where it passes the limit by more than 0.5° (`PrintLimits.AngleTolerance`),
+  so a chamfer, cone or countersink at exactly the limit isn't; a curved face is cut where its slope, linear between
+  each triangle's corners' surface normals on a mesh of 0.01 mm, crosses the limit (a ball of r 10: the cap within
+  0.5% of 2πr²(1 − cos 45°) = 184.03 mm²). Faces that touch are one region. Left out: faces resting on the bed (flat,
+  facing down, within 0.05 mm of the lowest point), and round holes lying flat up to Ø6 mm (`PrintLimits.SmallHole`: a
+  small hole prints lying down; a thread's flanks in a bigger hole, or a vertical one, are said). A flat ceiling held at
+  both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
+  limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang.
+- **Thin walls, by rays** (`PrintGeometry`): the thickness at a point is how far a ray goes inwards along the surface's
+  normal before it leaves the solid; not the largest inscribed ball (truer and far dearer). True across parallel sides;
+  where the sides lean together it reads along the normal, a little more than the ball (a 10° wedge 0.8%, 30° 8%, 60°
+  50%); near an outside edge sharper than 90° it reads the tip's true thinness. A ray leaving along a face (within 15°)
+  reads at most the wall, enough where that is at the limit or over; under it, it isn't read, and is counted and said.
+  Points: every triangle of the mesh at least once and a grid of half the limit across it, so a thin place bounded by
+  faces of its own is measured on every triangle and a slope is found to within half the limit; nothing thinner than the
+  limit falls between the points. Said under the limit by more than 0.02 mm (the mesh's two sides' tolerance).
+  **Bounded**: at most 4,000,000 points (past it the spacing grows, said) and a mesh of 4,000,000 triangles (past it,
+  refused, said); cancelled between Kerf's mesh and each triangle's rays. Measured on the owner's Mac (a report, not a
+  check): the bracket 270 ms (74,000 points), a plate of 100 holes 540 ms (147,000), an open box of 2 mm walls 22 ms.
+- **The printer's figures are the maker's, a preference** (`State.Printer`, the one place that holds them, for the app,
+  the command line and the tools on a file alike, from the desktop's preferences): the bed and build height (as before),
+  the nozzle (0.4 mm), the thinnest wall (two nozzle lines, 0.8 mm, unless given), the overhang limit (45° from
+  vertical) and the longest bridge (10 mm). A printer's fit profile (after 1.0) is a named list of these.
+- **Said as advice, never as a fault.** Not in the problems list, never red: overhangs in the warning's colour, thin walls
+  in another, bridges quietly, the bed a plane under the part; words that say what they are and aren't ("steeper than
+  45°, so likely to need supports", "may not print with a 0.4 mm nozzle", never "will fail"); what the checks never cover
+  said in the panel and the tools (`PrintChecks.NotCovered`). Codes `swarf.print-…`.
+- **When it runs.** On demand (**Print checks: will it print?**, in the palette and the view's own menu), off the UI
+  thread, with progress and Cancel, the store never held; an edit, or a body hidden or shown, marks the result out of
+  date and takes it off the model (C17's rule for a result of another state); a cancelled run says "not finished", never
+  "nothing found". Heard once, as a count ("Print checks: 1 overhang"), C26. The command line's `print-check` and the
+  assistants' `print_check` say the same findings with the same figures (`PrintChecks.Text`); an export or Open in
+  slicer of a part with findings says so once (`swarf.export-print-findings`), a warning, never a refusal.
+- **No new keys.** The palette's **Print checks: will it print?**, **Print as drawn, Z up** and **Export as drawn, not
+  turned for printing** (or **Turn exports for printing**), and a flat face's **Put on the bed**.
 
 ## The viewer
 

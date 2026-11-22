@@ -1,0 +1,75 @@
+---
+title: Will it print?
+description: Check a part before you print it, which way up it prints, whether it fits your printer's bed, what will droop or need supports, and what is too thin to print.
+sidebar:
+  order: 15
+---
+
+Three questions decide whether a first print works, and they are easy not to ask: does the part fit the bed, are there
+overhangs that will droop or need supports, and are there walls too thin to print. **Print checks** answers all three
+from the geometry and shows the answers on the part. Swarf isn't a slicer: this is advice to look at before slicing,
+and the slicer still decides the supports, the infill and the walls it lays.
+
+## Steps
+
+1. Finish the part, or open the bracket to try it (**Example: a bracket** in the palette,
+   [**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac).
+2. Choose **Print checks: will it print?** from the palette, or right-click empty space in the view. The checks run
+   while you go on working, with **Cancel** beside them; a part of a few thousand faces takes under a second.
+3. Read the panel under the view. Each finding is listed with its figures, and drawn on the part: an overhang in the
+   warning's colour, a thin wall in another, a bridge that prints quietly. The bed is drawn as a plane under the part.
+   Click a finding to frame it in the view.
+4. Change the model, and the findings say **out of date** and leave the part: choose **Check again** (the magnifier)
+   for the model as it is now.
+
+For the bracket the answer is "nothing to look at": it fits the bed, its plate rests on it, and its boss and slot
+have no ceilings.
+
+## Which way up
+
+At first a part prints as drawn: its own Z up, resting on its lowest point. To print it on another face, pick that
+face (it must be flat) and choose **Put on the bed** from the picks' toolbar or the face's menu. The checks then measure
+against that face down, the bed's fit uses the part's size that way up, and STL, 3MF and STEP exports turn the part so,
+so the slicer gets it the right way up. The export says it turned it. **Export as drawn, not turned for printing** in
+the palette keeps the orientation for the checks but exports the part as drawn; **Print as drawn, Z up** puts it back.
+Which way up is saved in the document, and undone as any edit is.
+
+## What each finding means
+
+- **Too big for the bed:** the part is longer, wider or taller than your printer's bed and build height, the way up it
+  prints, by the figures said. A part that fits only turned a quarter turn is a quiet note: turn it in the slicer.
+- **Nothing flat rests on the bed:** the part stands on an edge or a point (a ball, a cylinder on its side). It may not
+  stick, or may tip over: put a flat face down, or add a brim or supports in the slicer.
+- **An overhang** steeper than 45° from vertical (your figure): each layer rests on less than half of the one below,
+  so it is likely to droop and to need supports. A curved face is split where its slope crosses the limit, so a ball
+  shows only the cap under it. A slope of exactly the limit (a 45° chamfer or countersink) isn't said.
+- **A flat ceiling held at both sides** no wider than 10 mm (your figure) is a **bridge**: printers lay a line across it,
+  and it usually prints. Wider, it is likely to sag. Held on one side only, it is a ledge: an overhang.
+- **A thin wall:** thinner than two lines of your nozzle (0.8 mm for a 0.4 mm nozzle), so it may not print, or be
+  weak. A thin place between a hole and the side of the part is a thin wall too.
+
+## Left out, and not checked
+
+- A round hole lying flat up to Ø6 mm isn't counted as an overhang: its top droops a little, and a screw or a pin
+  doesn't notice. A modelled thread in a bigger hole, or one standing upright, shows its flanks as overhangs.
+- The faces resting on the bed aren't overhangs.
+- Text or a rib standing proud isn't a thin wall by its height: only across it.
+- A body hidden in the view isn't checked, as it isn't exported. Several bodies are checked together, as placed.
+- An imported mesh isn't checked: **Mesh to solid** makes a sound one a solid first.
+- The checks don't cover warping, how well the first layer sticks, stringing, the fit between mating parts, or anything
+  the slicer decides.
+
+## Your printer's figures
+
+The panel says what the part was checked against and where the figures come from. Choose your printer's bed with
+**Bed** on the view's bar, and type the nozzle, the thinnest wall, the overhang limit and the longest bridge in the
+panel: they are kept on this machine, not in the document, so every part you check uses them, as do the command line
+and Claude.
+
+An export of a part with findings says so in its message, once: it's a warning, not a refusal, as supports in the
+slicer may be all a part needs.
+
+## From the command line and Claude
+
+`swarf print-check part.swarf` says the same findings with the same figures; `down=-Y` sets which way up first. Claude
+has the same check as its `print_check` tool.
