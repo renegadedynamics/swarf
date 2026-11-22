@@ -110,6 +110,31 @@ public sealed class GraphRowsOracleUiTests
         var (was, now) = (Drawn(fresh), Drawn(live));
         window.Close();
         Assert.True(was == now, $"After {step}, the live graph's rows differ from a new graph's:\nnew:\n{was}\nlive:\n{now}");
+        LookSelected(view, live, step);
+    }
+
+    // The rows as drawn against the selection itself, as a maker sees it, whatever the code that draws them: every
+    // selected row shaded as selected, no other row so; and, with several, the primary's row alone outlined in the accent.
+    // (Two graphs built by the same code agree with each other however a selected row is drawn: this holds them to the
+    // state.)
+    private static void LookSelected(MainView view, GraphPanel graph, string step)
+    {
+        var s = view.Store.State;
+        var selectedColour = Colour(graph.FindResource(graph.ActualThemeVariant, Kerf.Swarf.Theme.Tokens.Selected) as IBrush);
+        var accent = Colour(graph.FindResource(graph.ActualThemeVariant, Kerf.Swarf.Theme.Tokens.Accent) as IBrush);
+        foreach (var row in graph.GetVisualDescendants().OfType<Border>().Where(b => b.Name is { } n && n.StartsWith("Node", StringComparison.Ordinal) && b.IsEffectivelyVisible))
+        {
+            if (row.Parent is not Kerf.Swarf.Theme.ListRow { Key: NodeId id })
+            {
+                continue;
+            }
+
+            var selected = s.Selection.Contains(id);
+            Assert.True(selected == (Colour(row.Background) == selectedColour), $"After {step}, {row.Name} is {(selected ? "selected but not drawn so" : "drawn selected but isn't")}.");
+            var outlined = row.BorderThickness.Left > 0 && Colour(row.BorderBrush) == accent;
+            var primary = s.Selection.Several && s.Selected == id;
+            Assert.True(primary == outlined, $"After {step}, {row.Name} is {(primary ? "the primary of several but not outlined" : "outlined but isn't the primary of several")}.");
+        }
     }
 
     // Every row entered and left by the pointer, as a maker's pass over the graph: no handler may throw. Unless it moves
