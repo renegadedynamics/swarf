@@ -702,7 +702,7 @@ public sealed partial class MainView
             new("Print checks: will it print?", "Check", Icons.Search, () => Ui.Observe(Model.Print.OpenAndRunAsync()),
                 Description: "Whether the part fits your printer's bed, what faces down steeply enough to droop or need supports (past 45° from vertical, or a flat ceiling too long to bridge), " +
                              "and what is thinner than your nozzle can lay (two of its lines), drawn on the model and listed. Advice from the geometry, not faults in the model."),
-            new("Print as drawn, Z up", "Check", Icons.ArrowUp, () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Down = PrintSettings.AsDrawn.Down })),
+            new("Print as drawn, Z up", "Check", Icons.ArrowUp, () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Face = null })),
                 Description: "Puts the model's own −Z back on the bed: the print checks and exports take the part as it is drawn.") { Unavailable = AsDrawn() },
             new(print.TurnExports ? "Export as drawn, not turned for printing" : "Turn exports for printing", "Check", Icons.SlidersHorizontal,
                 () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { TurnExports = !s.Graph.Settings.Print.TurnExports })),

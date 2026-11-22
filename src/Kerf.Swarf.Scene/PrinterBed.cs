@@ -136,7 +136,7 @@ public sealed record PrinterBed(string Key, string Name, float Width, float Dept
 }
 
 /// <summary>
-/// Which way up a part prints, as a turn: the one function the print checks, the view's bed fit and every export share,
+/// Which way up a part prints, as a turn: the one function the print checks and every export share,
 /// so none of them disagrees about which way up the part is. Here, beside the bed, as the viewer and the checks both
 /// read it.
 /// </summary>
@@ -197,21 +197,5 @@ public static class PrintTurn
         var (ax, ay) = (-y, x);
         var a = Math.Sqrt(ax * ax + ay * ay);
         return (new Kerf.Geometry.Vector3D(ax / a, ay / a, 0), Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI);
-    }
-
-    /// <summary>A shape's size the way up it prints: its points measured along the bed's X and Y and up.</summary>
-    public static Vector3 Size(IEnumerable<Vector3> points, Vector3 down)
-    {
-        var d = Vector3.Normalize(down);
-        var (right, back) = BedAxes(d);
-        Vector3 min = new(float.MaxValue), max = new(float.MinValue);
-        foreach (var p in points)
-        {
-            var turned = new Vector3(Vector3.Dot(p, right), Vector3.Dot(p, back), -Vector3.Dot(p, d));
-            min = Vector3.Min(min, turned);
-            max = Vector3.Max(max, turned);
-        }
-
-        return min.X > max.X ? Vector3.Zero : max - min;
     }
 }

@@ -206,7 +206,7 @@ public sealed class PrintPanel : UserControl
         }
 
         // What was checked, which way up, and against what: each figure with where it comes from.
-        var turned = report.Orientation.IsAsDrawn ? "as drawn, its Z up, resting on its lowest point" : report.Orientation.Said;
+        var turned = report.Orientation.Turned ? report.Orientation.Said : "as drawn, its Z up, resting on its lowest point";
         _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {turned}, {PrintChecks.Mm(report.Size.X)} × {PrintChecks.Mm(report.Size.Y)} × {PrintChecks.Mm(report.Size.Z)} mm on the bed.", Tokens.Text));
         _body.Children.Add(Wrapped($"Against {report.Printer.Describe()}. {(report.Printer.Chosen ? "Your printer's figures, kept on this machine." : "Swarf's figures: choose your printer with Bed on the view's bar, and change the figures below.")}", Tokens.Muted));
         if (report.Printer.Problem is { } problem)
@@ -249,10 +249,22 @@ public sealed class PrintPanel : UserControl
     {
         var print = _store.State.Graph.Settings.Print;
         var row = new WrapPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 2 };
-        row.Children.Add(Ui.Text(print.IsAsDrawn ? "To print it on another face: pick the face, then Put on the bed." : $"Prints {print.Said}.", Tokens.TextSmall, Tokens.Muted));
+        var doubt = Report?.Orientation.Doubt;
+        row.Children.Add(Ui.Text(print.IsAsDrawn ? "To print it on another face: pick the face, then Put on the bed."
+                                 : doubt is null ? "Prints on the face chosen for the bed. To choose another: pick it, then Put on the bed."
+                                 : "The face chosen for the bed is in doubt: pick the face to print on and Put on the bed again, or keep the face found now.",
+                                 Tokens.TextSmall, doubt is null ? Tokens.Muted : Tokens.Warning));
         if (!print.IsAsDrawn)
         {
-            var asDrawn = Ui.Button("Print as drawn", () => _store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Down = PrintSettings.AsDrawn.Down })));
+            if (doubt is not null)
+            {
+                // The selectors' remedy (D6): keep what the rule finds now as the face, where it finds one.
+                var keep = Ui.Button("Keep the face found now", () => _store.Dispatch(PrintFace.Remember));
+                keep.Name = "PrintRememberFace";
+                row.Children.Add(keep);
+            }
+
+            var asDrawn = Ui.Button("Print as drawn", () => _store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { Face = null })));
             asDrawn.Name = "PrintAsDrawn";
             row.Children.Add(asDrawn);
             var turn = new CheckBox { Content = "Turn exports for printing", IsChecked = print.TurnExports, Name = "PrintTurnExports" };
@@ -373,7 +385,7 @@ public sealed class PrintPanel : UserControl
         var variant = ActualThemeVariant;
         var scene = _model.Session.Scene;
         var tints = new List<Tint>();
-        var down = new Vector3((float)report.Orientation.Down.X, (float)report.Orientation.Down.Y, (float)report.Orientation.Down.Z);
+        var down = report.Orientation.Down;
         var sinLimit = MathF.Sin((float)(report.Printer.Limits.Overhang * Math.PI / 180));
         for (var i = 0; i < report.Findings.Count; i++)
         {
@@ -386,6 +398,7 @@ public sealed class PrintPanel : UserControl
             var colour = Tokens.ViewerColour(region.Kind switch
             {
                 PrintRegionKind.ThinWall => Tokens.Uses,
+                PrintRegionKind.SharpEdge => Tokens.Muted,
                 PrintRegionKind.Bridge => Tokens.Joined,
                 _ => Tokens.Warning,
             }, variant);
@@ -394,7 +407,7 @@ public sealed class PrintPanel : UserControl
             {
                 triangles.AddRange(region.Kind switch
                 {
-                    PrintRegionKind.ThinWall => Tints.Near(item, face, region.Points.GetValueOrDefault(face) ?? [], (float)Math.Max(report.Spacing, 0.05)),
+                    PrintRegionKind.ThinWall or PrintRegionKind.SharpEdge => Tints.Near(item, face, region.Points.GetValueOrDefault(face) ?? [], (float)Math.Max(report.Spacing, 0.05)),
                     PrintRegionKind.Overhang when !region.WholeFaces => Tints.Sloped(item, face, down, sinLimit),
                     _ => Tints.Face(item, face),
                 });

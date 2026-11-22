@@ -575,11 +575,10 @@ public sealed partial class ModelView : UserControl
         Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
         store.Changed += (before, after) =>
         {
-            // The bed's fit is of the part the way up it prints (C29), as the print checks' is.
-            if (!ReferenceEquals(before.Graph.Settings.Print, after.Graph.Settings.Print))
+            // Turned for printing or back as drawn: which bed is drawn follows (C29: one bed at a time).
+            if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn)
             {
-                var (x, y, z) = after.Graph.Settings.Print.Down;
-                Session.Down = new System.Numerics.Vector3((float)x, (float)y, (float)z);
+                ShowSurroundings();
             }
 
             Update();
@@ -991,7 +990,9 @@ public sealed partial class ModelView : UserControl
         var v = _surroundings;
         Session.ShowGrid = v.Grid;
         Session.ShowOrigin = v.Origin;
-        Session.Bed = v.Bed ? v.Printer : null;
+        // One bed: on Z = 0 under the model as drawn; while the part is turned for printing, the bed it prints on is the one
+        // Print checks draws against the face chosen, so this one isn't drawn (two beds at once would say two things).
+        Session.Bed = v.Bed && _store.State.Graph.Settings.Print.IsAsDrawn ? v.Printer : null;
         _showingSurroundings = true;
         _grid.IsChecked = v.Grid;
         _origin.IsChecked = v.Origin;

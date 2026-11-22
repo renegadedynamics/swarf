@@ -50,10 +50,13 @@ public sealed record PrintFinding(PrintCheck Check, string Code, string Message)
 /// against the maker's printer. <see cref="Finished"/> is false where the work was stopped: then nothing it didn't reach is
 /// known, and it never says "nothing found".
 /// </summary>
-public sealed record PrintReport(NodeId Node, string What, PrintSettings Orientation, Printer Printer, IReadOnlyList<PrintFinding> Findings)
+public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientation, Printer Printer, IReadOnlyList<PrintFinding> Findings)
 {
     /// <summary>The graph checked, so a report of another graph (one edited since) is known to be out of date.</summary>
     public Graph? Graph { get; init; }
+
+    /// <summary>The bodies hidden in the view when checked (what is checked is what is shown).</summary>
+    public IReadOnlyList<HiddenBody> Hidden { get; init; } = [];
 
     /// <summary>The items checked, by their ids in the view, with the shape of each, so a report is shown only on the
     /// shapes it was made of.</summary>
@@ -66,7 +69,7 @@ public sealed record PrintReport(NodeId Node, string What, PrintSettings Orienta
     /// that couldn't be read, a spacing coarser than asked.</summary>
     public IReadOnlyList<string> Unchecked { get; init; } = [];
 
-    /// <summary>What was left out of the overhangs by rule (small holes lying flat, the faces on the bed), said.</summary>
+    /// <summary>What was left out of the overhangs by rule (small round holes, the faces on the bed), said.</summary>
     public IReadOnlyList<string> LeftOut { get; init; } = [];
 
     /// <summary>Where the bed is under the part: the middle of its footprint, in the model's coordinates.</summary>
@@ -139,9 +142,10 @@ public static class PrintChecks
                                           "Mesh to solid makes a sound mesh of up to 20,000 triangles one; or check it in the slicer.", "swarf.print-mesh");
         }
 
-        var (id, what, _, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
-        var orientation = s.Graph.Settings.Print;
-        var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items };
+        var (id, what, whole, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
+        var orientation = PrintFace.Of(s.Graph.Settings.Print, whole);
+        var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies };
         if (items.Any(i => i.Shape is not Part))
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.
@@ -188,8 +192,7 @@ public static class PrintChecks
             missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");
         }
 
-        var down = new Vector3((float)orientation.Down.X, (float)orientation.Down.Y, (float)orientation.Down.Z);
-        var found = PrintGeometry.Check(checkedItems, down, printer.Limits, walls: true, progress, cancellationToken);
+        var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken);
         return Report(report with { Unchecked = missed }, found, names, printer);
     }
 
@@ -199,6 +202,12 @@ public static class PrintChecks
         var limits = printer.Limits;
         var findings = new List<PrintFinding>();
         var size = found.Size;
+        if (report.Orientation.Doubt is { } doubt)
+        {
+            findings.Add(new PrintFinding(PrintCheck.Bed, "swarf.print-way-up-in-doubt",
+                                          $"Which way up is in doubt: {doubt} The checks below take the part as drawn, its Z up, and an export isn't turned."));
+        }
+
         var fit = printer.Bed.Check(new Bounds(Vector3.Zero, size));
         if (fit.Problem is { } tooBig)
         {
@@ -212,13 +221,13 @@ public static class PrintChecks
         if (!found.FlatBase && size.Z > 1e-4f)
         {
             findings.Add(new PrintFinding(PrintCheck.Bed, "swarf.print-no-flat-base",
-                                          $"Nothing flat rests on the bed {(report.Orientation.IsAsDrawn ? "as drawn" : "the way up it prints")}: it stands on an edge or a point, so it may not stick or may tip over. " +
+                                          $"Nothing flat rests on the bed {(report.Orientation.Turned ? "the way up it prints" : "as drawn")}: it stands on an edge or a point, so it may not stick or may tip over. " +
                                           "A flat face down (Put on the bed, on a face's menu), a brim, or supports in the slicer may help."));
         }
 
         string? BodyOf(PrintRegion r) => r.Item < names.Count && r.Body < names[r.Item].Count ? names[r.Item][r.Body] : null;
         string? ItemOf(PrintRegion r) => r.Item < report.Items.Count ? report.Items[r.Item].Id : null;
-        foreach (var r in found.Regions.Where(r => r.Kind != PrintRegionKind.ThinWall))
+        foreach (var r in found.Regions.Where(r => r.Kind is not (PrintRegionKind.ThinWall or PrintRegionKind.SharpEdge)))
         {
             var (code, message, note) = r.Kind switch
             {
@@ -235,9 +244,19 @@ public static class PrintChecks
         foreach (var r in found.Regions.Where(r => r.Kind == PrintRegionKind.ThinWall))
         {
             findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-thin-wall",
-                                          $"A wall {Mm(r.Figure)} mm thick, over about {Area(r.Area)} of its surface: thinner than {Mm(limits.WallLimit)} mm, so it may not print with a {Mm(limits.Nozzle)} mm nozzle.")
+                                          $"A wall {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): thinner than {Mm(limits.WallLimit)} mm, so it may not print with a {Mm(limits.Nozzle)} mm nozzle.")
             {
                 Item = ItemOf(r), Body = BodyOf(r), Region = r,
+            });
+        }
+
+        var edges = found.Regions.Where(r => r.Kind == PrintRegionKind.SharpEdge).ToList();
+        if (edges.Count > 0)
+        {
+            findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-sharp-edges",
+                                          $"{(edges.Count == 1 ? "An edge is" : $"{edges.Count} edges are")} sharper than a {Mm(limits.Nozzle)} mm nozzle's line (a knife edge, a rim or a tip): {(edges.Count == 1 ? "it prints" : "they print")} blunt, which is usually fine.")
+            {
+                Note = true, Item = ItemOf(edges[0]), Body = BodyOf(edges[0]), Region = edges[0],
             });
         }
 
@@ -261,7 +280,7 @@ public static class PrintChecks
         var leftOut = new List<string>();
         if (found.SmallHoles > 0)
         {
-            leftOut.Add($"{(found.SmallHoles == 1 ? "1 round hole" : $"{found.SmallHoles} round holes")} lying flat, up to Ø{Mm(PrintLimits.SmallHole)} mm, {(found.SmallHoles == 1 ? "isn't" : "aren't")} counted as overhangs: a small hole prints lying down, its top drooping a little.");
+            leftOut.Add($"{(found.SmallHoles == 1 ? "1 round hole" : $"{found.SmallHoles} round holes")} up to Ø{Mm(PrintLimits.SmallHole)} mm, lying flat or tilted, {(found.SmallHoles == 1 ? "isn't" : "aren't")} counted as overhangs: a small whole bore prints as it is, its roof drooping a little.");
         }
 
         if (found.OnBed.Count > 0)

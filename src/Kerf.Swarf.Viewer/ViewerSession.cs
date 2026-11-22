@@ -710,52 +710,8 @@ public sealed class ViewerSession
     public Bounds ModelBounds => _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id) && (_printed?.Contains(i.Id) ?? true))
                                        .Aggregate(Bounds.Empty, (b, i) => b.Union(i.Bounds));
 
-    /// <summary>Which way goes onto the bed, in the model's coordinates (a host command: the document's print orientation).
-    /// The bed's fit is of the model's size that way up, as the print checks' is (<see cref="PrintTurn"/>); the bed itself
-    /// is drawn on Z = 0, under the model as drawn.</summary>
-    public Vector3 Down
-    {
-        get => _down;
-        set
-        {
-            _down = value;
-            _fit = null;
-            Request();
-        }
-    }
-
-    private Vector3 _down = -Vector3.UnitZ;
-
-    /// <summary>Whether the model shown would print on the bed, by its size the way up it prints: none if there's no bed.</summary>
-    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= _bed.Check(TurnedBounds());
-
-    // The model's bounds as modelled, or, turned for printing, a box at the origin of its size that way up (the fit counts
-    // only the size).
-    private Bounds TurnedBounds()
-    {
-        if (Vector3.Distance(Vector3.Normalize(_down), -Vector3.UnitZ) < 1e-6f)
-        {
-            return ModelBounds;
-        }
-
-        var items = _scene.Items.Where(i => !_hidden.Contains(i.Id) && !_ghosts.ContainsKey(i.Id) && (_printed?.Contains(i.Id) ?? true));
-        var size = PrintTurn.Size(items.SelectMany(Positions), _down);
-        return size == Vector3.Zero ? Bounds.Empty : new Bounds(Vector3.Zero, size);
-    }
-
-    // An item's mesh's points and its edges' (a face's curve reaches beyond its corners), where its bounds come from.
-    private static IEnumerable<Vector3> Positions(SceneItem item)
-    {
-        for (var v = 0; v + 2 < item.Vertices.Length; v += SceneItem.VertexStride)
-        {
-            yield return new Vector3(item.Vertices[v], item.Vertices[v + 1], item.Vertices[v + 2]);
-        }
-
-        for (var p = 0; p + 2 < item.EdgePoints.Length; p += 3)
-        {
-            yield return new Vector3(item.EdgePoints[p], item.EdgePoints[p + 1], item.EdgePoints[p + 2]);
-        }
-    }
+    /// <summary>Whether the model shown would print on the bed, by its size: none if there's no bed.</summary>
+    public BedFit BedFit => _bed is null ? BedFit.Fits : _fit ??= _bed.Check(ModelBounds);
 
     /// <summary>The time a still press takes to open the list of everything under the cursor.</summary>
     public static readonly TimeSpan LongPress = TimeSpan.FromMilliseconds(500);

@@ -53,23 +53,6 @@ public static partial class Commands
             ? s
             : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Print = print } }, s.Selected) with { Selection = s.Selection };
 
-    /// <summary>
-    /// Puts the part on the bed by a flat face: the face's outward normal, in the model's coordinates, becomes the way down
-    /// (the face picked is the one that will lie on the bed). One edit, undone as any is; refused, saying why, for a face
-    /// that isn't flat.
-    /// </summary>
-    public static AppState PutOnBed(AppState s, Kerf.Topology.Face face)
-    {
-        if (face.IsPlanar is null)
-        {
-            return s with { Refusal = "Only a flat face can lie on the bed: pick a flat one." };
-        }
-
-        var n = face.NormalAt();
-        return PrintSettings.Unit(n.X, n.Y, n.Z) is { } down
-            ? SetPrint(s, s.Graph.Settings.Print with { Down = down })
-            : s with { Refusal = "That face has no direction Swarf can read, so the part can't be put on it." };
-    }
 
     /// <summary>
     /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary

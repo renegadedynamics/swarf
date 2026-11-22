@@ -26,9 +26,9 @@ public static class Program
           swarf ops [WORDS...]                 the operations there are, with their parameters
           swarf check FILE                     every error and warning (code, what to try, where, Kerf's
                                                words, what waits on it), and the graph's result
-          swarf print-check FILE [down=-Y|as-drawn] [turn-exports=yes|no]
+          swarf print-check FILE [face=N|as-drawn] [turn-exports=yes|no]
                                                will it print: the bed's fit, overhangs and thin walls, against your
-                                               printer's figures; down= first sets which way up it prints (an edit)
+                                               printer's figures; face= first puts that face of the result on the bed
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph
@@ -183,7 +183,7 @@ public static class Program
             "show" => await tools.Show().ConfigureAwait(false),
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
-            "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("down"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
+            "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("face"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),

@@ -47,28 +47,61 @@ public sealed class PrintCheckTests : IDisposable
         return graph;
     }
 
+    // The face of a state's result facing a way, of an area: its number among the result's faces.
+    private static int FaceOf(AppState s, System.Numerics.Vector3 facing, double area)
+    {
+        var part = PrintFace.Printed(s)!.Value.Shape;
+        return part.Faces().Select((f, i) => (f, i)).First(x => x.f.IsPlanar is not null && Math.Abs(x.f.Area - area) < 1e-6 &&
+                                                                   System.Numerics.Vector3.Distance(Normal(x.f), facing) < 1e-6f).i;
+    }
+
+    private static System.Numerics.Vector3 Normal(Face f) => f.NormalAt() is var n ? new((float)n.X, (float)n.Y, (float)n.Z) : default;
+
+    private async Task<AppState> Read(string path) => await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)));
+
+    // A plate 40 × 20 × 10 with a 5 mm bump at one corner of its top (so its sides can be told apart), joined.
+    private async Task<string> Bumped()
+    {
+        var graph = File("bumped.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=10 mm", "--name", "plate"], Data);
+        await Program.Run(["add", graph, "Box", "length=5 mm", "width=5 mm", "height=5 mm", "--name", "bump"], Data);
+        await Program.Run(["add", graph, "op.move", "shape=@bump", "by=(15 mm, 5 mm, 10 mm)", "--name", "placed"], Data);
+        await Program.Run(["add", graph, "op.join", "target=@plate", "tool=@placed", "--name", "part"], Data);
+        return graph;
+    }
+
+    private async Task PutOn(string graph, System.Numerics.Vector3 facing, double area)
+    {
+        var face = FaceOf(await Read(graph), facing, area);
+        await Program.Run(["print-check", graph, $"face={face}"], Data);
+    }
+
     [Fact]
-    public void Which_way_up_is_kept_in_the_document_and_as_drawn_says_nothing()
+    public async Task The_face_on_the_bed_is_kept_as_a_selector_and_reads_back_byte_for_byte()
     {
         var plain = GraphFile.Write(Examples.Bracket());
         Assert.DoesNotContain("\"print\"", plain);
         Assert.Equal(PrintSettings.AsDrawn, GraphFile.Read(plain).Settings.Print);
 
-        var turned = Examples.Bracket() with
-        {
-            Settings = Core.Values.Settings.Default with { Print = new PrintSettings { Down = (0, -1, 0), TurnExports = false } },
-        };
-        var text = GraphFile.Write(turned);
-        Assert.Contains("\"print\":{\"down\":[0,-1,0],\"turn-exports\":false}", text.Replace(" ", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal));
-        var back = GraphFile.Read(text).Settings.Print;
-        Assert.Equal((0.0, -1.0, 0.0), back.Down);
-        Assert.False(back.TurnExports);
+        var graph = await Bumped();
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
+        var text = await System.IO.File.ReadAllTextAsync(graph, Token);
+        Assert.Contains("\"print\"", text);
+        Assert.Contains("\"select\": \"faces\"", text[text.IndexOf("\"print\"", StringComparison.Ordinal)..]);
+        var read = GraphFile.Read(text);
+        Assert.NotNull(read.Settings.Print.Face);
+        Assert.Equal(text, GraphFile.Write(read)); // byte for byte
+        var s = await Read(graph);
+        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        Assert.True(wayUp.Turned);
+        Assert.Equal(-System.Numerics.Vector3.UnitY, wayUp.Down);
     }
 
     [Theory]
-    [InlineData("\"print\": {\"down\": [0, 0, 0], \"turn-exports\": true}", "a direction")]
-    [InlineData("\"print\": {\"down\": [0, -1, 0]}", "turn-exports")]
-    [InlineData("\"print\": {\"down\": [0, -1, 0], \"turn-exports\": true, \"nozzle\": 0.4}", "unknown field \"nozzle\"")]
+    [InlineData("\"print\": {\"turn-exports\": true}", "\"face\" is missing")]
+    [InlineData("\"print\": {\"face\": {\"select\": \"faces\", \"of\": {\"node\": \"x\"}, \"steps\": \"unset\", \"expect\": \"unset\"}}", "turn-exports")]
+    [InlineData("\"print\": {\"down\": [0, -1, 0], \"turn-exports\": true}", "unknown field \"down\"")]
     public void A_print_orientation_that_does_not_read_is_refused_saying_why(string print, string said)
     {
         var text = GraphFile.Write(Examples.Bracket());
@@ -79,43 +112,137 @@ public sealed class PrintCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task An_export_turns_the_part_the_way_up_it_prints_and_says_so()
+    public async Task An_export_turns_the_part_onto_its_face_rests_it_on_the_bed_and_says_so()
     {
-        var graph = File("box.swarf");
-        await Program.Run(["new", graph], Data);
-        await Program.Run(["add", graph, "Box", "length=20 mm", "width=10 mm", "height=5 mm"], Data);
-        var asDrawn = await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token)));
-        var drawn = Exports.Write(asDrawn, ShapeFormat.Stl, cancellationToken: Token);
+        var graph = await Bumped();
+        var drawn = Exports.Write(await Read(graph), ShapeFormat.Stl, cancellationToken: Token);
         Assert.DoesNotContain(drawn.Warnings, w => w.Code == "swarf.export-turned-for-print");
-        Assert.Equal(5, Height(drawn.Data), 3);
+        Assert.Equal((0, 15), Heights(drawn.Data), Within);
 
-        var said = await Program.Run(["print-check", graph, "down=-Y"], Data);
-        Assert.Contains("turned so the side facing −Y in the model is on the bed", said);
-        Assert.Contains("20 × 5 × 10 mm", said);
-        var turnedState = await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token)));
-        var turned = Exports.Write(turnedState, ShapeFormat.Stl, cancellationToken: Token);
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
+        var turned = Exports.Write(await Read(graph), ShapeFormat.Stl, cancellationToken: Token);
         Assert.Single(turned.Warnings, w => w.Code == "swarf.export-turned-for-print");
-        Assert.Equal(10, Height(turned.Data), 3);
+        Assert.True(turned.Turned);
+        // On its 400 mm² side: 20 tall, its lowest point on the bed.
+        Assert.Equal((0, 20), Heights(turned.Data), Within);
 
-        // Exports as drawn again, the orientation kept for the checks: the same bytes as before it was turned.
+        // Exports as drawn again, the face kept for the checks: the same bytes as before it was turned.
         await Program.Run(["print-check", graph, "turn-exports=no"], Data);
-        var kept = Exports.Write(await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token))), ShapeFormat.Stl, cancellationToken: Token);
-        Assert.Equal(drawn.Data, kept.Data);
+        Assert.Equal(drawn.Data, Exports.Write(await Read(graph), ShapeFormat.Stl, cancellationToken: Token).Data);
+        // And Export again as drawn, the banner's: the same.
+        await Program.Run(["print-check", graph, "turn-exports=yes"], Data);
+        Assert.Equal(drawn.Data, Exports.Write(await Read(graph), ShapeFormat.Stl, cancellationToken: Token, asDrawn: true).Data);
+    }
+
+    private static readonly IEqualityComparer<(double, double)> Within = EqualityComparer<(double, double)>.Create(
+        (a, b) => Math.Abs(a.Item1 - b.Item1) < 1e-3 && Math.Abs(a.Item2 - b.Item2) < 1e-3, _ => 0);
+
+    [Fact]
+    public async Task A_rotate_added_after_keeps_the_same_face_down_or_says_it_cant_never_another()
+    {
+        // The reviewer's case: on its −Y side, then a Rotate of 90° about Z at the end.
+        var graph = await Bumped();
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
+        await Program.Run(["add", graph, "op.rotate", "shape=@part", "axis=Z", "angle=90 deg", "--name", "turned"], Data);
+        var s = await Read(graph);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var wayUp = PrintFace.Of(s.Graph.Settings.Print, printed);
+        var file = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
+        if (wayUp.Turned)
+        {
+            // The same face, turned with the part: 400 mm², facing +X now, and it is what rests on the bed.
+            var face = printed.Faces()[wayUp.Face!.Value];
+            Assert.Equal(400, face.Area, 6);
+            Assert.Equal(System.Numerics.Vector3.UnitX, wayUp.Down);
+            Assert.Equal((0, 20), Heights(file.Data), Within);
+        }
+        else
+        {
+            // Said, and never turned onto another face: as drawn.
+            Assert.NotNull(wayUp.Doubt);
+            Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned");
+            Assert.Equal((0, 15), Heights(file.Data), Within);
+        }
+
+        Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-turned-for-print" && !wayUp.Turned);
+    }
+
+    [Fact]
+    public async Task A_face_resized_upstream_is_still_that_face_or_said()
+    {
+        var graph = await Bumped();
+        await PutOn(graph, -System.Numerics.Vector3.UnitY, 400);
+        await Program.Run(["set", graph, "plate", "length=50 mm"], Data);
+        var s = await Read(graph);
+        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        if (wayUp.Turned)
+        {
+            Assert.Equal(-System.Numerics.Vector3.UnitY, wayUp.Down);
+            Assert.Equal(500, PrintFace.Printed(s)!.Value.Shape.Faces()[wayUp.Face!.Value].Area, 6);
+        }
+        else
+        {
+            Assert.Contains("isn't the face it was", wayUp.Doubt);
+        }
+    }
+
+    [Fact]
+    public async Task A_face_taken_away_is_said_and_the_export_goes_out_as_drawn_saying_so()
+    {
+        // The bump's top on the bed; then the bump suppressed, so its face is gone.
+        var graph = await Bumped();
+        await PutOn(graph, System.Numerics.Vector3.UnitZ, 25);
+        await Program.Run(["suppress", graph, "placed", "on"], Data);
+        var s = await Read(graph);
+        var wayUp = PrintFace.Of(s.Graph.Settings.Print, PrintFace.Printed(s)!.Value.Shape);
+        Assert.True(wayUp.Doubt is not null, $"{string.Join(" ", s.Graph.Settings.Print.Face!.Steps!.Steps.Select(x => x.Text))} found {wayUp.Face}: {PrintFace.Printed(s)!.Value.Shape.Faces()[wayUp.Face ?? 0].Area}");
+        var file = Exports.Write(s, ShapeFormat.Stl, cancellationToken: Token);
+        var said = Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned");
+        Assert.Contains("written as drawn", said.Message);
+        Assert.False(file.Turned);
+        Assert.Equal((0, 10), Heights(file.Data), Within);
+        var checks = await Program.Run(["print-check", graph], Data);
+        Assert.Contains("(swarf.print-way-up-in-doubt)", checks);
+        // The remedy: keep what the rule finds now, one edit.
+        var kept = PrintFace.Remember(s);
+        Assert.True(kept.Refusal is not null || PrintFace.Of(kept.Graph.Settings.Print, PrintFace.Printed(kept)!.Value.Shape).Doubt is null);
+    }
+
+    [Fact]
+    public async Task A_pick_on_a_middle_node_is_the_same_face_of_the_result_or_refused_and_undo_puts_it_back()
+    {
+        var graph = await Bumped();
+        await Program.Run(["add", graph, "op.rotate", "shape=@part", "axis=Z", "angle=90 deg", "--name", "turned"], Data);
+        var s = await Read(graph);
+        // The joined part's −Y side, picked on the node before the Rotate: no face of the result is that face.
+        var middle = (PartValue)s.ResultOf(s.Graph.Nodes[3].Id)!;
+        var side = middle.Part.Faces().Select((f, i) => (f, i)).First(x => x.f.IsPlanar is not null && Math.Abs(x.f.Area - 400) < 1e-6 &&
+                                                                         System.Numerics.Vector3.Distance(Normal(x.f), -System.Numerics.Vector3.UnitY) < 1e-6f).i;
+        var refused = PrintFace.PutOnBed(s, middle.Part, side);
+        Assert.Contains("isn't on the finished part", refused.Refusal);
+        Assert.Same(s.Graph, refused.Graph);
+
+        // On the result itself: put, then undone as any edit.
+        var result = PrintFace.Printed(s)!.Value.Shape;
+        var put = PrintFace.PutOnBed(s, result, FaceOf(s, System.Numerics.Vector3.UnitX, 400));
+        Assert.Null(put.Refusal);
+        Assert.False(put.Graph.Settings.Print.IsAsDrawn);
+        Assert.True(Commands.Undo(put).Graph.Settings.Print.IsAsDrawn);
+        // A curved face can't lie on the bed.
+        var bracket = await Worked(Examples.Bracket());
+        var curved = PrintFace.Printed(bracket)!.Value.Shape.Faces().Select((f, i) => (f, i)).First(x => x.f.IsPlanar is null).i;
+        Assert.NotNull(PrintFace.PutOnBed(bracket, PrintFace.Printed(bracket)!.Value.Shape, curved).Refusal);
     }
 
     [Fact]
     public async Task A_turned_part_is_the_same_bytes_from_the_app_the_command_line_and_an_assistant()
     {
-        var path = File("turned.swarf");
-        var turned = Examples.Bracket() with
-        {
-            Settings = Core.Values.Settings.Default with { Print = new PrintSettings { Down = (0, -1, 0) } },
-        };
-        await System.IO.File.WriteAllTextAsync(path, GraphFile.Write(turned), Token);
-        var app = await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)));
+        var path = await Bumped();
+        await PutOn(path, -System.Numerics.Vector3.UnitY, 400);
+        var app = await Read(path);
         foreach (var format in new[] { "stl", "3mf", "step" })
         {
-            var expected = Exports.Write(app, AssistantTools.Format(format)!.Value, cancellationToken: Token, printer: Printer.Default);
+            var expected = Exports.Write(app, AssistantTools.Format(format)!.Value, cancellationToken: Token);
             Assert.Single(expected.Warnings, w => w.Code == "swarf.export-turned-for-print");
             var said = await Program.Run(["export", path, format, "--out", File($"cli.{format}")], Data);
             Assert.Contains("swarf.export-turned-for-print", said);
@@ -126,8 +253,8 @@ public sealed class PrintCheckTests : IDisposable
         }
     }
 
-    // A binary STL's height: its points' greatest z less their least.
-    private static double Height(byte[] stl)
+    // A binary STL's lowest and highest z.
+    private static (double, double) Heights(byte[] stl)
     {
         var count = BitConverter.ToInt32(stl, 80);
         var (low, high) = (double.MaxValue, double.MinValue);
@@ -140,7 +267,7 @@ public sealed class PrintCheckTests : IDisposable
             }
         }
 
-        return high - low;
+        return (low, high);
     }
 
     [Fact]
@@ -154,7 +281,7 @@ public sealed class PrintCheckTests : IDisposable
         Assert.Contains(PrintChecks.NotCovered, said);
         Assert.DoesNotContain("thin wall", said);
 
-        var workspace = new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token))) { };
+        var workspace = new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(graph, Token)));
         var replied = await new AssistantTools(workspace).PrintCheck(cancellationToken: Token);
         // The command line reads the desktop's preferences in its data folder (none here); the tool on this workspace has
         // none: both are checked against Swarf's figures, so both say the same.
@@ -162,18 +289,26 @@ public sealed class PrintCheckTests : IDisposable
     }
 
     [Fact]
-    public async Task An_export_of_a_part_with_findings_says_so_once_and_one_without_says_nothing()
+    public async Task An_export_never_runs_the_checks_it_notes_a_fresh_result_or_says_quietly_they_havent_run()
     {
-        var ledge = await Worked(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(await Ledge(), Token)));
-        var file = Exports.Write(ledge, ShapeFormat.ThreeMf, cancellationToken: Token, printer: Printer.Default);
+        var ledge = await Read(await Ledge());
+        // No result at hand: a quiet word, not a warning, on a mesh only.
+        var unchecked_ = Exports.Write(ledge, ShapeFormat.ThreeMf, cancellationToken: Token);
+        Assert.Equal([Exports.NotChecked], unchecked_.Remarks);
+        Assert.DoesNotContain(unchecked_.Warnings, w => w.Code.StartsWith("swarf.export-print", StringComparison.Ordinal));
+        Assert.Empty(Exports.Write(ledge, ShapeFormat.Step, cancellationToken: Token).Remarks);
+
+        // The panel's result for this very state: its findings, once.
+        var report = PrintChecks.Run(ledge, Printer.Default, cancellationToken: Token);
+        var file = Exports.Write(ledge, ShapeFormat.ThreeMf, cancellationToken: Token, checkedReport: report);
         var note = Assert.Single(file.Warnings, w => w.Code == "swarf.export-print-findings");
         Assert.Contains("found 1 overhang", note.Message);
-        // A warning, never a refusal, and the file the same as without the checks.
-        Assert.Equal(Exports.Write(ledge, ShapeFormat.ThreeMf, cancellationToken: Token).Data, file.Data);
+        Assert.Empty(file.Remarks);
+        Assert.Equal(unchecked_.Data, file.Data); // a warning, never a refusal, and the same file
 
-        var bracket = await Worked(Examples.Bracket());
-        Assert.DoesNotContain(Exports.Write(bracket, ShapeFormat.ThreeMf, cancellationToken: Token, printer: Printer.Default).Warnings,
-                              w => w.Code.StartsWith("swarf.export-print", StringComparison.Ordinal));
+        // A result of another state is no result: the quiet word again.
+        var edited = Commands.SetPrint(ledge, ledge.Graph.Settings.Print with { TurnExports = false });
+        Assert.Equal([Exports.NotChecked], Exports.Write(edited, ShapeFormat.Stl, cancellationToken: Token, checkedReport: report).Remarks);
     }
 
     [Fact]
@@ -198,7 +333,8 @@ public sealed class PrintCheckTests : IDisposable
         var said = await Program.Run(["print-check", graph], Data);
         Assert.Contains("Too big for the bed (Prusa MK4 or MK4S, 250 × 210 × 220 mm): 300 mm long (the bed is 250 mm)", said);
         // Stood on its end, it is too tall instead.
-        var stood = await Program.Run(["print-check", graph, "down=-X"], Data);
+        var end = FaceOf(await Read(graph), -System.Numerics.Vector3.UnitX, 200);
+        var stood = await Program.Run(["print-check", graph, $"face={end}"], Data);
         Assert.Contains("300 mm tall (it prints up to 220 mm)", stood);
     }
 
@@ -215,20 +351,6 @@ public sealed class PrintCheckTests : IDisposable
         var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["print-check", graph], Data));
         Assert.Contains("(swarf.print-mesh)", refused.Message);
         Assert.Contains("Mesh to solid", refused.Message);
-    }
-
-    [Fact]
-    public async Task Put_on_the_bed_takes_a_flat_faces_outward_normal_and_refuses_a_curved_one()
-    {
-        var s = await Worked(Examples.Bracket());
-        var part = (Kerf.Modeling.Part)((PartValue)s.ResultOf(GraphResult.Of(s)!.Id)!).Part;
-        var faces = part.Faces();
-        var side = faces.First(f => f.IsPlanar is not null && Math.Abs(f.NormalAt().Y + 1) < 1e-9);
-        var put = Commands.PutOnBed(s, side);
-        Assert.Equal((0.0, -1.0, 0.0), put.Graph.Settings.Print.Down);
-        Assert.NotSame(s.Graph, put.Graph); // an edit, undone as any is
-        var curved = faces.First(f => f.IsPlanar is null);
-        Assert.NotNull(Commands.PutOnBed(s, curved).Refusal);
     }
 
     /// <summary>Times of the checks on the kept bracket, a plate of 100 holes and a hollow part, for the report: written

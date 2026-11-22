@@ -81,7 +81,7 @@ public static class PickActions
                 // This face down on the printer's bed (the document's print orientation): the checks and exports follow.
                 if (picks.Part is Part onBed && picks.Numbers is [var bedFace])
                 {
-                    actions.Add(new("bed", "Put on the bed", "arrow-down", () => store.Dispatch(st => Commands.PutOnBed(st, onBed.Faces()[bedFace]))));
+                    actions.Add(new("bed", "Put on the bed", "arrow-down", () => store.Dispatch(st => PrintFace.PutOnBed(st, onBed, bedFace))));
                 }
 
                 // The solid mirrored about its own face, joined to it: half a part made whole about its flat side.

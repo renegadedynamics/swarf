@@ -126,19 +126,96 @@ public sealed class PrintPanelUiTests
         Assert.Null(put.Unavailable);
         put.Invoke(_ => { });
         await Settle(window, view);
-        Assert.Equal((-1.0, 0.0, 0.0), view.Store.State.Graph.Settings.Print.Down);
-        // The view's bed fit follows: it measures the part the way up it prints.
-        Assert.Equal(-System.Numerics.Vector3.UnitX, view.Model.Session.Down);
+        Assert.NotNull(view.Store.State.Graph.Settings.Print.Face); // the face, kept as a selector
+        // One bed: with the part turned, the view's own bed on Z = 0 isn't drawn; the print checks draw the one it prints on.
+        view.Model.Surroundings = view.Model.Surroundings with { Bed = true };
+        await Settle(window, view);
+        Assert.Null(view.Model.Session.Bed);
 
         // On its −X side the shelf stands up from the bed: no overhang now, the part 20 tall across and 30 up.
         await Run(window, view);
         var report = view.Model.Print.Report!;
         Assert.DoesNotContain(report.Warnings, w => w.Check == PrintCheck.Overhangs);
         Assert.Equal(30, report.Size.Z, 2);
-        // And back as drawn from the palette, one edit.
+        Assert.Equal(-System.Numerics.Vector3.UnitX, report.Orientation.Down);
+        // The bed's plane, drawn against the face chosen: facing up out of it, the turned bed's normal +X.
+        var bed = view.Model.Session.Tints.Single(t => t.Item is null);
+        Assert.Equal(1, bed.Triangles[3], 4);
+        // And back as drawn from the palette, one edit, and the view's bed comes back.
         var asDrawn = view.PaletteCommands().Single(c => c.Key == "Print as drawn, Z up");
         Assert.Null(asDrawn.Unavailable);
+        asDrawn.Run();
+        await Settle(window, view);
+        Assert.NotNull(view.Model.Session.Bed);
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task The_panel_says_the_same_findings_with_the_same_figures_as_the_command_line_and_the_tool()
+    {
+        foreach (var graph in new Func<MainView, Graph>[] { Ledge, _ => Examples.Bracket(), Thin })
+        {
+            var (window, view) = Open();
+            var g = graph(view);
+            view.Store.Dispatch(_ => Commands.Opened(g, "part.swarf"));
+            await Settle(window, view);
+            await Run(window, view);
+            var said = await new Kerf.Swarf.Assist.AssistantTools(new Kerf.Swarf.Assist.FileWorkspace(g)).PrintCheck(cancellationToken: TestContext.Current.CancellationToken);
+            var report = view.Model.Print.Report!;
+            foreach (var (finding, index) in report.Findings.Select((f, i) => (f, i)))
+            {
+                Assert.Contains($"{(finding.Note ? "NOTE" : "WARNING")} {finding.Message}", said);
+                Assert.Contains(finding.Message, AutomationProperties.GetName(FocusKeysUiTests.Find<Button>(view, $"PrintFinding{index}")));
+            }
+
+            Assert.Contains($"Found {report.Counted}.", said);
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_turned_export_offers_export_again_as_drawn_where_the_maker_is_and_says_the_checks_havent_run()
+    {
+        var files = new FakeFiles();
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), files);
+        view.UsePreferences(new MemoryPreferences());
+        var window = new Window { Width = 1280, Height = 860, Content = view };
+        window.Show();
+        view.Store.Dispatch(_ => Commands.Opened(Ledge(view), "ledge.swarf"));
+        await Settle(window, view);
+        var s = view.Store.State;
+        var part = PrintFace.Printed(s)!.Value.Shape;
+        var side = part.Faces().Select((f, i) => (f, i)).First(x => x.f.IsPlanar is not null && Math.Abs(x.f.NormalAt().X + 1) < 1e-9).i;
+        view.Store.Dispatch(st => PrintFace.PutOnBed(st, part, side));
+        await Settle(window, view);
+
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        await Settle(window, view);
+        var banner = FocusKeysUiTests.Find<TextBlock>(view, "BannerText").Text ?? "";
+        Assert.Contains("(swarf.export-turned-for-print)", banner);
+        Assert.Contains(Exports.NotChecked, banner); // no checks at hand: said quietly, never run
+        var turned = files.Exported!;
+        var again = FocusKeysUiTests.Find<Button>(view, "ExportAsDrawn");
+        again.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        for (var i = 0; i < 600 && ReferenceEquals(files.Exported, turned); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.NotEqual(turned, files.Exported);
+        Assert.DoesNotContain("(swarf.export-turned-for-print)", FocusKeysUiTests.Find<TextBlock>(view, "BannerText").Text ?? "");
+        window.Close();
+    }
+
+    // A plate 0.5 mm thick on a block: a thin wall.
+    private static Graph Thin(MainView view)
+    {
+        var block = Made(view, "part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
+        var fin = Made(view, "part.box", ("length", Mm(0.5)), ("width", Mm(10)), ("height", Mm(8))).WithName("fin");
+        var up = Made(view, "op.move", ("shape", new NodeReference(fin.Id)), ("by", Literals.Vector(0, 0, 10))).WithName("up");
+        var joined = Made(view, "op.join", ("target", new NodeReference(block.Id)), ("tool", new NodeReference(up.Id))).WithName("finned");
+        return Graph.Of(block, fin, up, joined);
     }
 
     [AvaloniaFact]

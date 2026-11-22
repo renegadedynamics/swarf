@@ -184,14 +184,12 @@ public static partial class GraphFile
         w.WriteEndObject();
         // Which way up the part prints (draft 27), only where the maker has turned it: as drawn is what a file without it
         // means, by the format, not by a default of this Swarf's, so a document never turned is written as before.
-        if (!graph.Settings.Print.IsAsDrawn)
+        if (graph.Settings.Print.Face is { } face)
         {
+            // The face on the bed, as any selector is written (D4 to D6): its rule and what it selected when chosen.
             w.WriteStartObject("print");
-            w.WriteStartArray("down");
-            w.WriteNumberValue(graph.Settings.Print.Down.X);
-            w.WriteNumberValue(graph.Settings.Print.Down.Y);
-            w.WriteNumberValue(graph.Settings.Print.Down.Z);
-            w.WriteEndArray();
+            w.WritePropertyName("face");
+            WriteSelector(w, face, registry);
             w.WriteBoolean("turn-exports", graph.Settings.Print.TurnExports);
             w.WriteEndObject();
         }
@@ -1069,16 +1067,19 @@ public static partial class GraphFile
                 throw new GraphFileException("settings, print: it must be an object.");
             }
 
-            Fields(given, "settings, print", "down", "turn-exports");
-            var down = Three(given, "down", "settings, print");
-            var unit = PrintSettings.Unit(down[0], down[1], down[2])
-                       ?? throw new GraphFileException("settings, print, \"down\": it must be a direction, three numbers not all 0.");
+            Fields(given, "settings, print", "face", "turn-exports");
+            var face = Selector(Property(given, "face", "settings, print", JsonValueKind.Object), "settings, print, the face on the bed");
+            if (face.Selects != Selection.Selects.Faces || face.Of is not NodeReference)
+            {
+                throw new GraphFileException("settings, print, the face on the bed: it is a selector of faces of a node.");
+            }
+
             if (!given.TryGetProperty("turn-exports", out var turn) || turn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             {
                 throw new GraphFileException("settings, print: \"turn-exports\" is missing, or isn't true or false.");
             }
 
-            print = new PrintSettings { Down = unit, TurnExports = turn.GetBoolean() };
+            print = new PrintSettings { Face = face, TurnExports = turn.GetBoolean() };
         }
 
         return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")), Print = print };

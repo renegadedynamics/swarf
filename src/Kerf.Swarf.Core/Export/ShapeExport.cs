@@ -39,6 +39,13 @@ public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> W
 
     /// <summary>The bodies written, by name (null for one with no name of its own), in order; none for SVG and DXF.</summary>
     public IReadOnlyList<string?> BodyNames { get; init; } = [];
+
+    /// <summary>What is said with the file that is neither a warning nor a refusal: a quiet word, such as that the print
+    /// checks haven't been run on what was exported.</summary>
+    public IReadOnlyList<string> Remarks { get; init; } = [];
+
+    /// <summary>Whether the bodies were turned the way up they print.</summary>
+    public bool Turned { get; init; }
 }
 
 /// <summary>
@@ -79,6 +86,10 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
 
     /// <summary>Whether bodies of the shape were left out, so STEP writes the bodies alone, not the whole shape.</summary>
     public bool Partial { get; init; }
+
+    /// <summary>Whether the bodies were turned the way up they print (the document's print orientation), so the app can
+    /// offer to export again as drawn.</summary>
+    public bool Turned { get; init; }
 }
 
 /// <summary>
@@ -311,7 +322,7 @@ public static class ShapeExport
             }
 
             notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-            return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
+            return new ShapeFile(Marked(stream.ToArray()), target.Node, notes) { Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
         }
 
         var meshes = new List<BodyMesh>(target.Bodies.Count);
@@ -336,7 +347,7 @@ public static class ShapeExport
 
         cancellationToken.ThrowIfCancellationRequested();
         var data = format == ShapeFormat.Stl ? MeshFiles.Stl(meshes) : MeshFiles.ThreeMf(meshes);
-        return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)] };
+        return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
     // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.

@@ -21,7 +21,7 @@ public static class McpTools
         "Will it print: whether what an export would write fits the maker's printer's bed, the overhangs steeper than their limit (45° from vertical to start) " +
         "and the flat ceilings too long to bridge, and the walls thinner than two of the nozzle's lines (0.8 mm for 0.4 mm), each with its code, figures and faces, " +
         "the way up the document says it prints (as drawn, Z up, to start). Advice from the geometry, not errors in the model: never fix the model for them " +
-        "unasked. Give down to set which way up it prints first (an edit the maker can undo); STL, 3MF and STEP exports then turn the part so unless turn_exports is no.";
+        "unasked. Give face (a face of the result by number) to put it on the bed first (an edit the maker can undo); STL, 3MF and STEP exports then turn the part so unless turn_exports is no.";
 
     public const string Instructions = """
         Swarf is a CAD app for makers. A design is a graph: nodes, each one operation (a box, a fillet, a cut, a sketch, a
@@ -241,10 +241,10 @@ public static class McpTools
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Check()));
         Add("print_check", PrintCheckWords,
-            ([Description("Which way goes onto the bed, to set first (an edit): an axis (-Y, +X, -Z), as-drawn, or three numbers; leave out to keep it.")] string? down = null,
+            ([Description("The face of the graph's result to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.")] string? face = null,
              [Description("yes or no: whether STL, 3MF and STEP exports turn the part the way up it prints; leave out to keep it.")] string? turn_exports = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
-                Run(live, dataFolder, file, t => t.PrintCheck(down, turn_exports)));
+                Run(live, dataFolder, file, t => t.PrintCheck(face, turn_exports)));
         Add("add", "Adds a node: an operation (an id such as part.box, a name such as Box, or a function's name) with arguments as text. After a node, into a block (6.body) or a function's body (hole:), or at the end. A parameter you leave out is filled in: the lead with the nearest node above that gives what it takes (a Number is stepped over, and so is a selector node, except by a node that takes a selection: a Fillet added after an Edges node takes that node as its edges); a Join, Cut or Intersect takes that as its tool, and as its target the nearest solid above the tool that the tool wasn't made from. A node that carries a shape on (a Fillet, a Move, a Cut, an Extrude that joins) takes that shape's place for every node below it in its block: the reply lists each input that now uses the new node, so set back any you meant to keep. It also says when nothing uses the new node, when it leaves an earlier step with nothing using it (a Fillet of an earlier solid passes over every step since: \"Nothing uses drilled now: rounded works on plate, the step before it\"), and when it changes what an if, a loop, a group, a list or a function gives.",
             ([Description("The operation: an id (part.box), a name (Box) or a function's name.")] string operation,
              [Description("Arguments by parameter name, as text, every length with its unit: {\"length\": \"40 mm\", \"edges\": \"edges(@plate: .GroupBy(Axis.Z).Last())\"}.")] Dictionary<string, string>? arguments = null,

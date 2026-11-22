@@ -444,34 +444,47 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// The print checks (PrintChecks): whether what an export would write fits the printer's bed, its overhangs and its
     /// thin walls, the way up the document says it prints, against the maker's printer's figures (their preferences, as
     /// the app has them; Swarf's where there are none, said). Each finding with its code, figures and faces, what was left
-    /// out and why, and what the checks don't cover. Given <paramref name="down"/> (−Y, +X, as-drawn, or x, y, z) or
-    /// <paramref name="turnExports"/>, the document's print orientation is set first: one edit, undoable.
+    /// out and why, and what the checks don't cover. Given <paramref name="face"/> (a face of the graph's result by number,
+    /// from 0, as export's <c>--face</c> takes one; or <c>as-drawn</c>) or <paramref name="turnExports"/>, the document's
+    /// print orientation is set first: one edit, undoable. The face is kept as a selector of the part, as a pick's is.
     /// </summary>
-    public async Task<string> PrintCheck(string? down = null, string? turnExports = null, CancellationToken cancellationToken = default)
+    public async Task<string> PrintCheck(string? face = null, string? turnExports = null, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
-        if (down is not null || turnExports is not null)
+        if (face is not null)
         {
-            var print = Graph.Settings.Print;
-            if (down is not null)
+            var t = face.Trim().ToLowerInvariant();
+            if (t is "as-drawn" or "as drawn")
             {
-                print = print with { Down = Direction(down) };
+                Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { Face = null }));
             }
-
-            if (turnExports is not null)
+            else if (int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && PrintFace.Printed(workspace.State) is var (_, printed))
             {
-                print = print with
+                var put = PrintFace.PutOnBed(workspace.State, printed, number);
+                if (put.Refusal is { } refused)
                 {
-                    TurnExports = turnExports.Trim().ToLowerInvariant() switch
-                    {
-                        "yes" or "true" or "on" => true,
-                        "no" or "false" or "off" => false,
-                        _ => throw new AssistException($"turn-exports is yes or no, not \"{turnExports}\"."),
-                    },
-                };
+                    throw new AssistException(refused);
+                }
+
+                Edit(_ => put);
+            }
+            else
+            {
+                throw new AssistException($"face is a face of the graph's result by number, from 0, or as-drawn, not \"{face}\".");
             }
 
-            Edit(s => Commands.SetPrint(s, print));
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (turnExports is not null)
+        {
+            var turn = turnExports.Trim().ToLowerInvariant() switch
+            {
+                "yes" or "true" or "on" => true,
+                "no" or "false" or "off" => false,
+                _ => throw new AssistException($"turn-exports is yes or no, not \"{turnExports}\"."),
+            };
+            Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { TurnExports = turn }));
             await Settled(cancellationToken).ConfigureAwait(false);
         }
 
@@ -487,42 +500,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
         catch (PrintCheckException e)
         {
-            throw new AssistException($"{e.Message} ({e.Code})");
+            throw new AssistException($"{e.Said} ({e.Code})");
         }
-    }
-
-    // A way down as text: an axis with its sign (−Y, -y, +X, Z), "as-drawn", or three numbers.
-    private static (double X, double Y, double Z) Direction(string text)
-    {
-        var t = text.Trim().Replace('−', '-').ToLowerInvariant();
-        if (t is "as-drawn" or "as drawn")
-        {
-            return PrintSettings.AsDrawn.Down;
-        }
-
-        var sign = t.StartsWith('-') ? -1 : 1;
-        var axis = t.TrimStart('-', '+');
-        (double, double, double)? named = axis switch
-        {
-            "x" => (sign, 0, 0),
-            "y" => (0, sign, 0),
-            "z" => (0, 0, sign),
-            _ => null,
-        };
-        if (named is { } n)
-        {
-            return n;
-        }
-
-        var parts = t.Trim('(', ')').Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length == 3 && parts.All(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) &&
-            PrintSettings.Unit(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture),
-                               double.Parse(parts[2], CultureInfo.InvariantCulture)) is { } unit)
-        {
-            return unit;
-        }
-
-        throw new AssistException($"down is the way that goes onto the bed: an axis (-Y, +X, -Z), as-drawn, or three numbers (0, -1, 0), not \"{text}\".");
     }
 
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
@@ -1833,7 +1812,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         ShapeFile file;
         try
         {
-            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken, printer: Printer.Load(workspace.Makers)), cancellationToken).ConfigureAwait(false);
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
         }
         catch (ShapeExportException e)
         {
@@ -1859,7 +1838,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
-               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
+               string.Concat(file.Remarks.Select(r => $"\nNOTE {r}"));
     }
 
     /// <summary>

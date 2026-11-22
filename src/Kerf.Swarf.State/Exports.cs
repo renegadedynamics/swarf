@@ -102,7 +102,7 @@ public static class Exports
     /// node isn't named), that is said, since a slicer will list it by its place. Throws
     /// <see cref="ShapeExportException"/>, saying why, where there's nothing the format takes.
     /// </summary>
-    public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false)
+    public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, bool asDrawn = false)
     {
         var (id, what, shape, items) = Items(s, format, node);
         if (shape is not Part)
@@ -159,19 +159,43 @@ public static class Exports
             });
         }
 
-        // Turned the way up it prints, where the document says so (draft 27): the orientation the print checks used, so
-        // the slicer gets the part the way up it was checked. About the origin: every slicer drops a part onto its bed.
+        // Turned the way up it prints, where the document says so (draft 27): the face chosen for the bed found on the part
+        // now, as the print checks find it, so the slicer gets the part the way up it was checked; turned about the origin,
+        // then set down with its lowest point on Z = 0. Where the face can't be trusted, never turned by guesswork: as
+        // drawn, said.
         var print = s.Graph.Settings.Print;
-        if (print.TurnExports && PrintGeometry.TurningExactly(print.Down) is var (axis, degrees))
+        if (print.Face is not null && print.TurnExports && !asDrawn)
         {
-            var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-            bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Rotate(turn, degrees) })];
-            notes.Add(new Notice("swarf.export-turned-for-print",
-                                 $"Turned for printing: {print.Said}, as the document's print orientation says, so the slicer gets it the way up it was checked.")
+            var wayUp = PrintFace.Of(print, shape);
+            if (wayUp.Doubt is { } doubt)
             {
-                Try = "To export it as drawn, turn off Turn exports for printing (select nothing, then Print orientation), or put the model's own −Z back on the bed.",
+                notes.Add(new Notice("swarf.export-not-turned", $"Not turned for printing: {doubt} It was written as drawn, its Z up, not on another face.")
+                {
+                    Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
+                });
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
+            }
+
+            var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
+            if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is var (axis, degrees))
+            {
+                var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Rotate(turn, degrees) })];
+            }
+
+            // On the bed: the lowest point of them all at Z = 0, by Kerf's tight bounds.
+            var lowest = bodies.Min(b => b.Solid.Bounds().Min.Z);
+            if (Math.Abs(lowest) > 0)
+            {
+                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
+            }
+
+            notes.Add(new Notice("swarf.export-turned-for-print",
+                                 $"Turned for printing: {wayUp.Said}, resting on the bed, as the document's print orientation says, so the slicer gets it the way up it was checked.")
+            {
+                Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true };
         }
 
         return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
@@ -181,11 +205,15 @@ public static class Exports
     /// Writes a state's export: a mesh or STEP (<see cref="Target"/>), or an outline (<see cref="Outline"/>) as SVG or
     /// DXF. The same function for the app, the command line and the assistants, so the same state writes the same bytes.
     /// </summary>
-    /// <param name="printer">The maker's printer, to run the print checks against and say their findings with the file,
-    /// once (a warning, never a refusal: supports can be added in the slicer); none, not checked. The app, the command line
-    /// and the assistants each pass the maker's (<see cref="Printer.Load"/>), so the same file says the same.</param>
+    /// <param name="checkedReport">The print checks' report the maker has at hand (the app's panel), if any: where it is of
+    /// this very state, an STL or 3MF says its findings once (a warning, never a refusal: supports can be added in the
+    /// slicer); otherwise it says, quietly, that the checks haven't been run on it. An export never runs the checks
+    /// itself, so it never waits on them; STEP is for other CAD programs, and says nothing of printing.</param>
+    /// <param name="asDrawn">Whether to write the part as drawn, though the document turns exports for printing (the
+    /// banner's Export again as drawn).</param>
     public static ShapeFile Write(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, int? face = null,
-                                  IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default, Printer? printer = null)
+                                  IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default,
+                                  PrintReport? checkedReport = null, bool asDrawn = false)
     {
         if (ShapeExport.IsOutline(format))
         {
@@ -193,27 +221,31 @@ public static class Exports
             return Outlines.Write(outline, of, format, s.Graph.Settings.Export, cancellationToken);
         }
 
-        var target = Target(s, format, node, withHidden);
-        if (printer is not null && target.Shape is Part && PrintNote(s, printer, target.Node, withHidden, cancellationToken) is { } note)
+        var target = Target(s, format, node, withHidden, asDrawn);
+        string? remark = null;
+        if (ShapeExport.IsMesh(format) && target.Shape is Part)
         {
-            target = target with { Notes = [.. target.Notes, note] };
+            if (checkedReport is { } r && ReferenceEquals(r.Graph, s.Graph) && r.Node == target.Node && r.Hidden.SequenceEqual(withHidden ? Array.Empty<HiddenBody>() : s.View.HiddenBodies) &&
+                r.Finished)
+            {
+                if (PrintChecks.Note(r) is { } note)
+                {
+                    target = target with { Notes = [.. target.Notes, note] };
+                }
+            }
+            else
+            {
+                remark = NotChecked;
+            }
         }
 
-        return ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken);
+        var file = ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken);
+        return remark is null ? file : file with { Remarks = [.. file.Remarks, remark] };
     }
 
-    // The print checks' one note for an export (PrintChecks.Note), or why the part couldn't be checked: never left unsaid.
-    private static Notice? PrintNote(AppState s, Printer printer, NodeId node, bool withHidden, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return PrintChecks.Note(PrintChecks.Run(s, printer, node, withHidden, cancellationToken: cancellationToken));
-        }
-        catch (PrintCheckException e)
-        {
-            return new Notice("swarf.export-print-unchecked", $"The print checks couldn't be run on it: {e.Said}");
-        }
-    }
+    /// <summary>What an STL or 3MF says, quietly, of a part the print checks haven't been run on as it is.</summary>
+    public const string NotChecked = "The print checks haven't been run on the part as it is: Print checks: will it print? in the palette (or swarf print-check) " +
+                                     "says what may droop, what is too thin, and whether it fits the bed.";
 
     /// <summary>
     /// The flat outline an SVG or DXF export writes: one face picked in the view, where exactly one is and it is flat
