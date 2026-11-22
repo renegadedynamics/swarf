@@ -314,19 +314,19 @@ public sealed partial class SketchInput
     /// <summary>The item for a node, if it's one of the sketch's geometry, constraints or dimensions.</summary>
     public Item? Of(NodeId node) => Items.FirstOrDefault(i => i.Node == node);
 
-    /// <summary>The lines, circles and arcs that aren't construction: what the sketch's faces are made of.</summary>
+    /// <summary>The lines, circles, arcs, ellipses and splines that aren't construction: what the sketch's faces are made of.</summary>
     public IReadOnlySet<string> Profile =>
-        Items.Where(i => i.Kind is "line" or "circle" or "arc" && !i.Construction).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
+        Items.Where(i => Drawing.Curves.Contains(i.Kind) && !i.Construction).Select(i => i.Id).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The points that aren't construction, in the order drawn: kept in the sketch as points, where holes go.</summary>
     public IReadOnlyList<string> Points => [.. Items.Where(i => i.Kind == "point" && !i.Construction).Select(i => i.Id)];
 
-    /// <summary>The lines and arcs that aren't construction and enclose nothing (<see cref="Drawing.Loose"/>, the same
-    /// rule from the same drawn positions).</summary>
+    /// <summary>The lines, arcs and splines that aren't construction and enclose nothing (<see cref="Drawing.Loose"/>, the
+    /// same rule from the same drawn positions).</summary>
     public IReadOnlySet<string> Loose =>
         Drawing.LooseOf(
-            Items.Where(i => i.Kind is "line" or "arc" && !i.Construction)
-                 .Select(i => (i.Id, P(i.Points[i.Kind == "line" ? 0 : 1]), P(i.Points[i.Kind == "line" ? 1 : 2]))),
+            Items.Where(i => Drawing.Open.Contains(i.Kind) && !i.Construction)
+                 .Select(i => (i.Id, P(i.Points[i.Kind == "arc" ? 1 : 0]), P(i.Points[i.Kind == "arc" ? 2 : ^1]))),
             Items.Where(i => i.Kind == "coincident" && i.References.Count == 2).Select(i => (i.References[0], i.References[1])),
             Items.Where(i => i.Kind == "on" && i.References.Count >= 2).Select(i => i.References[0]));
 
@@ -461,6 +461,12 @@ public sealed partial class SketchInput
             case "line": return (s.Line(id, Point(p[0]), Point(p[1])), null);
             case "circle": return (s.Circle(id, Point(p[0]), Number(item.Radius!)!.Number), null);
             case "arc": return (s.Arc(id, Point(p[0]), Point(p[1]), Point(p[2])), null);
+            case "ellipse":
+                // Kerf refuses an ellipse whose axis has no length: said in Swarf's words, as a drawing can hold one.
+                return p[0].X == p[1].X && p[0].Y == p[1].Y
+                    ? (null, $"{id}'s major axis has no length: its centre and the end of its major axis are both at {SketchNodes.Point(p[0])}.")
+                    : (s.Ellipse(id, Point(p[0]), Point(p[1]), Number(item.Radius!)!.Number), null);
+            case "spline": return (s.Spline(id, p.Select(Point), Drawing.SplineDegree(p.Count)), null);
             case ModelEdges.Kind:
                 // Where the model puts its edge, held there: Kerf's reference geometry, which the solve never moves.
                 return item.Projected is { } projected
@@ -513,6 +519,8 @@ public sealed partial class SketchInput
             "radius" => value is { } v5 ? s.Radius(id, a, v5) : s.Radius(id, a),
             "diameter" => value is { } v6 ? s.Diameter(id, a, v6) : s.Diameter(id, a),
             "angle" => value is { } v7 ? s.Angle(id, a, b, v7) : s.Angle(id, a, b),
+            "major-radius" => value is { } v9 ? s.MajorRadius(id, a, v9) : s.MajorRadius(id, a),
+            "minor-radius" => value is { } v10 ? s.MinorRadius(id, a, v10) : s.MinorRadius(id, a),
             _ => value is { } v8 ? s.Sweep(id, a, v8) : s.Sweep(id, a),
         }, null);
     }
