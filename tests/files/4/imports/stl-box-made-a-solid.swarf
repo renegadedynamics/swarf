@@ -1,0 +1,58 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "fabfzemems",
+      "operation": "import.mesh",
+      "arguments": {
+        "file": {
+          "file": {
+            "name": "box.stl",
+            "hash": "sha256:2f979112b88be25bb64bfca596bf71f56e593ab5dfafd29030175a07b2d481fa",
+            "size": 684,
+            "base64": [
+              "QmluYXJ5IFNUTCBpbiBtaWxsaW1ldHJlcy4gV3JpdHRlbiBieSBTd2FyZgAAAAAAAAAAAAAAAAAA",
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAACAvwAAAAAAAAAAAAAAAAAAAAAAACBBAAAAAAAA",
+              "oEEAAAAAAAAAAAAAAAAAAAAAAAAAAIC/AAAAAAAAAAAAAAAAAAAAAAAAIEEAAAAAAACgQQAAIEEA",
+              "AAAAAACgQQAAAAAAAAAAgD8AAAAAAAAAAAAA8EEAAAAAAAAgQQAA8EEAAAAAAAAAAAAA8EEAAKBB",
+              "AAAAAAAAAACAPwAAAIAAAAAAAADwQQAAAAAAACBBAADwQQAAoEEAAAAAAADwQQAAoEEAACBBAAAA",
+              "AAAAAACAvwAAAIAAAPBBAAAAAAAAIEEAAAAAAAAAAAAAAAAAAPBBAAAAAAAAAAAAAAAAAIAAAIC/",
+              "AAAAAAAA8EEAAAAAAAAgQQAAAAAAAAAAAAAgQQAAAAAAAAAAAAAAAAAAAAAAAAAAgD8AAAAAAADw",
+              "QQAAoEEAACBBAADwQQAAoEEAAAAAAAAAAAAAoEEAAAAAAAAAAAAAAACAPwAAAAAAAPBBAACgQQAA",
+              "IEEAAAAAAACgQQAAAAAAAAAAAACgQQAAIEEAAAAAAIAAAAAAAACAvwAA8EEAAKBBAAAAAAAAAAAA",
+              "AAAAAAAAAAAAAAAAAKBBAAAAAAAAAAAAAAAAAIAAAIC/AADwQQAAoEEAAAAAAADwQQAAAAAAAAAA",
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgD8AAPBBAACgQQAAIEEAAAAAAACgQQAAIEEAAAAAAAAA",
+              "AAAAIEEAAAAAAAAAAAAAAACAPwAA8EEAAKBBAAAgQQAAAAAAAAAAAAAgQQAA8EEAAAAAAAAgQQAA"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "d7xx2mb474",
+      "operation": "mesh.solid",
+      "arguments": {
+        "mesh": {
+          "node": "fabfzemems"
+        }
+      }
+    }
+  ]
+}

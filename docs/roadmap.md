@@ -389,6 +389,7 @@ checks on every platform come before anything else is built on it.
 | Phase 2 | Every control has a true name for assistive technology, from one source, in the glossary's words, and a test keeps it so; what is heard is said once, from one place; the graph is a real list whose rows are kept from build to build; a question moves no focus, and only the first Tab after it goes to its answers (C26, proposed) | `fix/names-for-assistive-technology` |
 | Phase 3 | Feature depth (file draft 16): an Extrude up to a face and through its target, and its taper, going only as far as the outline keeps its shape and checked again by the built solid's volume; a Chamfer of two lengths or a length and an angle, on a first face picked; Scale, the same in every direction; what a node refuses, its exported C# throws in the same words (C22's notes, proposed) | `feature/extrude-to-a-face-taper-chamfer-scale` |
 | Phase 1, format 4 | One word for how far a feature goes (file draft 19): the Hole's Ends is its Extent, as the Extrude's is; a taper's refusal chosen by which check failed, not by its words; the graph rows' oracle reads the kept shell too | `fix/one-word-for-extent` |
+| Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
 | Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
 | Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
@@ -634,7 +635,23 @@ Beside it, in the lanes it leaves free:
   to a function whose body takes `input[1]` throws a `RuntimeBinderException` where the code runs, with nothing off;
   with a step off, `problems/hole-kind-not-an-option` and `hole-kind-not-a-choice` export code that doesn't compile.
 - **Import:** STEP as solids, and STL as a mesh to work against, with a report of its health; SVG and DXF into
-  sketches; a reference image scaled by two points.
+  sketches; a reference image scaled by two points. *In (22 November 2026, conventions.md C28, proposed; D19 as built,
+  draft 23):* Import… in the palette, or a file dropped on the window; STEP's solids as bodies named from the file, its
+  unit converted and said, what isn't a solid left out and said; STL as a mesh, a kind of value of its own, shown,
+  placed and measured, its health reported (holes, flipped and crossing triangles, inside out, its volume), its unit a
+  choice with its size said, and Mesh to solid for a sound one of up to 20,000 triangles; SVG and DXF as a sketch at
+  true size, every curve its own kind, holes by the even-odd rule, what was left out said; a file kept in the document
+  or beside it, a missing file the node's error and a changed one a warning until taken. *Not yet:* 3MF (Kerf reads
+  none, request 37); a mesh in a Boolean (request 38); a drawing made editable as sketch geometry; the reference image; a watch of files kept by path while the document is
+  open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
+  again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
+  outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
+  reads told apart; every call into Kerf that can't be stopped bounded first (C28). *Reviewed again:* a closed path
+  drawn twice is one, said; faces never overlap (checked behind every import, said if they do); ordinary files (text
+  made paths, a QR code, a chain of circles) united only where they truly meet. *Known fault, the export's and the
+  sketch's to reconcile:* a sketch whose pattern's copies overlap is 7 faces summing 2,827.43 mm² in the sketch, but
+  exported as SVG or DXF and imported back it reads as their union, 2,752.04 mm²: the sketch stacks what the file paints
+  once.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
   SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
   distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document

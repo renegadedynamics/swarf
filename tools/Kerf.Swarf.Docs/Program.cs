@@ -316,7 +316,7 @@ public static class Reference
             var frames = op.Parameters.Where(p => p.Kind == ValueKind.Sketch).ToDictionary(p => p.Name, p => $"{p.Name}Plane");
             return op.Export(new ExportInputs(names, literals, shapes).WithFrames(frames));
         }
-        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException)
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException or Kerf.Swarf.Core.Export.ExportException)
         {
             return null;
         }

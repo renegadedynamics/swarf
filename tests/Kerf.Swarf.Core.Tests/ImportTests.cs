@@ -1,0 +1,639 @@
+using System.Globalization;
+using System.Text;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// Imports (D19 of docs/format-4.md; the roadmap's phase 3 "Import"): STEP as solids, STL as a mesh with its health, SVG
+/// and DXF as sketches, each checked against figures worked independently: a solid of known size exported by Kerf and read
+/// back, a box's triangles written out by hand, a drawing's points worked out by hand.
+/// </summary>
+public sealed class ImportTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>A graph of one import node with its file in the document, worked out by the evaluator that caches nothing.</summary>
+    internal static async Task<Value> Imported(string operation, string name, byte[] bytes, params (string Name, Argument Argument)[] more)
+    {
+        var node = Graphs.Node.Create(operation, 1, [("file", new Literal(ImportFiles.Embedded(name, bytes))), .. more]);
+        var graph = Graph.Of(node);
+        var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        return results[node.Id];
+    }
+
+    private static byte[] Step(IShape shape, Unit unit = Unit.Millimeter)
+    {
+        using var stream = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = unit, Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
+        return stream.ToArray();
+    }
+
+    // ----- STEP
+
+    [Fact]
+    public async Task A_STEP_of_a_box_written_by_Kerf_reads_back_with_the_same_volume_faces_and_box()
+    {
+        var box = Solid.MakeBox(10, 20, 30);
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Step(box)));
+        Assert.Equal(6000, value.Part.Volume, 6);
+        Assert.Equal(6, value.Part.Faces().Count);
+        Assert.Equal(12, value.Part.Edges().Count);
+        var bounds = ((Shape)value.Part).Bounds();
+        Assert.Equal(10, bounds.Max.X - bounds.Min.X, 6);
+        Assert.Equal(20, bounds.Max.Y - bounds.Min.Y, 6);
+        Assert.Equal(30, bounds.Max.Z - bounds.Min.Z, 6);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
+        Assert.Contains("box.step, in millimetres", value.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_STEP_in_inches_comes_in_at_its_true_size_in_millimetres_and_says_so()
+    {
+        // Kerf 0.9.0's writer labels its numbers with the unit it is given and doesn't convert them, so a box of
+        // 10/25.4 × 20/25.4 × 30/25.4 written "in inches" is a file of a 10 × 20 × 30 mm box in inches: read back, it is
+        // 10 × 20 × 30 mm, never 25.4 times wrong either way.
+        var bytes = Step(Solid.MakeBox(10 / 25.4, 20 / 25.4, 30 / 25.4), Unit.Inch);
+        Assert.Contains("'INCH'", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", bytes));
+        Assert.Equal(6000, value.Part.Volume, 3);
+        Assert.Equal(30, ((Shape)value.Part).Bounds().Max.Z - ((Shape)value.Part).Bounds().Min.Z, 6);
+        Assert.Contains("in inches, converted to mm", value.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_STEP_that_declares_no_unit_is_read_as_millimetres_and_warns()
+    {
+        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(1, 2, 3)));
+        // Every LENGTH_UNIT record taken out (the file is then not quite valid STEP, as a careless writer's isn't).
+        var stripped = string.Join("", text.Split(';').Select(r => r.Contains("LENGTH_UNIT", StringComparison.Ordinal) ? "" : r + ";"));
+        Assert.Equal((null, false), StepImport.UnitOf(Encoding.ASCII.GetBytes(stripped), Token));
+        Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(text), Token));
+    }
+
+    [Fact]
+    public async Task Several_solids_are_bodies_named_as_the_file_names_them()
+    {
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Step(assembly)));
+        Assert.Equal(2, value.Part.Solids().Count);
+        Assert.Equal(["left", "right"], value.BodyNames);
+        Assert.Equal(1 + (2 * Math.PI), value.Part.Volume, 5);
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-flattened");
+        Assert.Contains("2 bodies", value.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_STEP_of_a_surface_alone_is_an_error_saying_what_it_holds()
+    {
+        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "sheet.step", Step(Face.MakeRect(5, 5))));
+        Assert.Equal("swarf.import-step-no-solid", error.Code);
+        Assert.Contains("1 face that is part of no solid", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Data_that_isnt_STEP_is_an_error_in_Swarfs_words_with_Kerfs_as_the_detail()
+    {
+        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "nonsense.step", Encoding.ASCII.GetBytes("hello, this is not STEP")));
+        Assert.Equal("swarf.import-step-unreadable", error.Code);
+        Assert.StartsWith("nonsense.step isn't a STEP file", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_imported_solid_is_a_solid_like_any_other_cut_and_exported()
+    {
+        var file = new Literal(ImportFiles.Embedded("box.step", Step(Solid.MakeBox(10, 20, 30))));
+        var imported = Graphs.Node.Create(BuiltIn.ImportStepId, 1, ("file", file));
+        var tool = Graphs.Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(100)));
+        var cut = Graphs.Node.Create("op.cut", 1, ("target", Ref(imported)), ("tool", Ref(tool)));
+        var graph = Graph.Of(imported, tool, cut);
+        var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        var made = Assert.IsType<PartValue>(results[cut.Id]);
+        Assert.True(made.Part.Volume < 6000);
+        var stl = ShapeExport.Write(graph, results, ShapeFormat.Stl, cut.Id, Token);
+        Assert.NotEmpty(stl.Data);
+    }
+
+    // ----- STL
+
+    /// <summary>A box's 12 triangles as ASCII STL, wound to face out, with a choice of one taken out or flipped.</summary>
+    internal static byte[] BoxStl(double x = 10, double y = 20, double z = 30, int? without = null, int? flipped = null, bool inside = false, string newline = "\r\n")
+    {
+        double[][] v = [[0, 0, 0], [x, 0, 0], [x, y, 0], [0, y, 0], [0, 0, z], [x, 0, z], [x, y, z], [0, y, z]];
+        int[][] quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]];
+        var s = new StringBuilder("solid box" + newline);
+        var n = 0;
+        foreach (var q in quads)
+        {
+            foreach (var t in new[] { new[] { q[0], q[1], q[2] }, new[] { q[0], q[2], q[3] } })
+            {
+                var corners = (n == flipped) != inside ? new[] { t[0], t[2], t[1] } : t;
+                if (n++ == without)
+                {
+                    continue;
+                }
+
+                s.Append("  facet normal 0 0 0").Append(newline).Append("    outer loop").Append(newline);
+                foreach (var c in corners)
+                {
+                    s.Append(CultureInfo.InvariantCulture, $"      vertex {v[c][0]} {v[c][1]} {v[c][2]}").Append(newline);
+                }
+
+                s.Append("    endloop").Append(newline).Append("  endfacet").Append(newline);
+            }
+        }
+
+        return Encoding.ASCII.GetBytes(s.Append("endsolid box").Append(newline).ToString());
+    }
+
+    [Fact]
+    public async Task An_STL_of_a_box_is_a_mesh_of_12_triangles_closed_with_the_boxs_volume()
+    {
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "box.stl", BoxStl()));
+        var health = mesh.Health;
+        Assert.Equal(12, health.Triangles);
+        Assert.Equal(8, health.Nodes);
+        Assert.True(health.Closed);
+        Assert.False(health.InsideOut);
+        Assert.Equal(0, health.Crossings);
+        Assert.Equal(1, health.Pieces);
+        Assert.Equal(6000, health.Volume!.Value, 6);
+        Assert.Equal(new Vector3D(10, 20, 30), health.Size);
+        Assert.True(health.Sound);
+        Assert.Equal("mesh, 12 triangles, 10 × 20 × 30 mm, closed, 6,000 mm³", mesh.Summary);
+        // STL says no unit: the assumption is said, with the size, so a 25.4 times mistake is plain.
+        Assert.Contains(mesh.Warnings, w => w.Code == "swarf.mesh-unit-assumed" && w.Message.Contains("10 × 20 × 30 mm", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_STL_in_inches_comes_in_254_times_larger()
+    {
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "box.stl", BoxStl(1, 2, 3), ("unit", Choice("in"))));
+        Assert.Equal(new Vector3D(25.4, 50.8, 76.2).X, mesh.Health.Size.X, 4);
+        Assert.Equal(76.2, mesh.Health.Size.Z, 4);
+        Assert.Equal(6 * Math.Pow(25.4, 3), mesh.Health.Volume!.Value, 0);
+        Assert.DoesNotContain(mesh.Warnings, w => w.Code == "swarf.mesh-unit-assumed");
+    }
+
+    [Fact]
+    public async Task A_box_with_a_triangle_missing_has_a_hole_and_no_volume()
+    {
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "holed.stl", BoxStl(without: 4)));
+        Assert.Equal(11, mesh.Health.Triangles);
+        Assert.False(mesh.Health.Closed);
+        Assert.Equal(1, mesh.Health.Holes);
+        Assert.Equal(3, mesh.Health.OpenEdges);
+        Assert.Null(mesh.Health.Volume);
+        Assert.Contains(mesh.Warnings, w => w.Code == "swarf.mesh-open");
+        Assert.Contains("not closed: 1 hole (3 open edges)", mesh.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_box_with_a_triangle_flipped_is_said_to_be_wound_against_its_neighbours()
+    {
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "flipped.stl", BoxStl(flipped: 7)));
+        Assert.True(mesh.Health.Closed);
+        Assert.Equal(3, mesh.Health.FlippedEdges);
+        Assert.False(mesh.Health.Sound);
+        Assert.Null(mesh.Health.Volume);
+        Assert.Contains(mesh.Warnings, w => w.Code == "swarf.mesh-flipped");
+    }
+
+    [Fact]
+    public async Task A_box_wound_inwards_is_inside_out()
+    {
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "inside.stl", BoxStl(inside: true)));
+        Assert.True(mesh.Health.InsideOut);
+        Assert.Contains(mesh.Warnings, w => w.Code == "swarf.mesh-inside-out");
+    }
+
+    [Fact]
+    public void Two_triangles_through_each_other_are_found_crossing()
+    {
+        // One triangle in the plane z = 0 and one standing through its middle, sharing no corner.
+        var mesh = new Triangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 2, 2, -1, 2, 2, 1, 3, 3, 0.5], [0, 1, 2, 3, 4, 5]);
+        Assert.Equal(1, MeshHealth.Of(mesh, "mm", Token).Crossings);
+        var apart = new Triangles([0, 0, 0, 10, 0, 0, 0, 10, 0, 2, 2, 1, 2, 2, 3, 3, 3, 2], [0, 1, 2, 3, 4, 5]);
+        Assert.Equal(0, MeshHealth.Of(apart, "mm", Token).Crossings);
+    }
+
+    [Fact]
+    public async Task A_binary_STL_claiming_four_billion_triangles_is_refused_before_it_is_read()
+    {
+        var bytes = new byte[84 + 50];
+        BitConverter.GetBytes(uint.MaxValue).CopyTo(bytes, 80);
+        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportMeshId, "liar.stl", bytes));
+        Assert.True(error.Code is "swarf.import-too-large" or "swarf.import-stl-unreadable", error.Code);
+    }
+
+    [Fact]
+    public async Task A_binary_STL_Kerf_reads_nothing_from_is_read_exactly_through_text()
+    {
+        // 10,800 triangles: Kerf 0.9.0 reads none from this sound binary file (docs/kerf-requests.md 39).
+        var bytes = ImportCostTests.Grid(30);
+        Assert.False(Importers.ImportStl(new MemoryStream(bytes), cancellationToken: Token).IsSuccess);
+        var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "grid.stl", bytes));
+        Assert.Equal(10_800, mesh.Health.Triangles);
+        Assert.True(mesh.Health.Sound);
+        Assert.Equal(1_000_000, mesh.Health.Volume!.Value, 3);
+    }
+
+    [Fact]
+    public async Task A_sound_mesh_is_made_a_solid_with_its_volume_and_a_faulty_one_is_refused_saying_why()
+    {
+        var file = new Literal(ImportFiles.Embedded("box.stl", BoxStl()));
+        var mesh = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", file));
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var results = await new Evaluator { Caches = false }.Evaluate(Graph.Of(mesh, solid), Token);
+        var part = Assert.IsType<PartValue>(results[solid.Id]);
+        Assert.Equal(6000, part.Part.Volume, 6);
+        Assert.Equal(6, part.Part.Faces().Count); // the twelve triangles' faces merged where they lie in one plane
+
+        var holed = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("holed.stl", BoxStl(without: 0)))));
+        var refused = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(holed)));
+        var after = await new Evaluator { Caches = false }.Evaluate(Graph.Of(holed, refused), Token);
+        var error = Assert.IsType<ErrorValue>(after[refused.Id]);
+        Assert.Equal("swarf.mesh-not-sound", error.Code);
+        Assert.Contains("not closed", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_mesh_reads_the_same_in_a_culture_with_a_decimal_comma()
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            var mesh = Assert.IsType<MeshValue>(await Imported(BuiltIn.ImportMeshId, "box.stl", BoxStl(1.5, 2.25, 3)));
+            Assert.Equal(1.5 * 2.25 * 3, mesh.Health.Volume!.Value, 6);
+            Assert.Contains("1.5 × 2.25 × 3 mm", mesh.Summary, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    // ----- SVG
+
+    private static async Task<SketchValue> Drawing(string name, string text, params (string Name, Argument Argument)[] more) =>
+        Assert.IsType<SketchValue>(await Imported(BuiltIn.ImportDrawingId, name, Encoding.UTF8.GetBytes(text), more));
+
+    [Fact]
+    public async Task An_SVG_rectangle_in_millimetres_is_a_face_of_its_size_with_Y_up()
+    {
+        var sketch = await Drawing("r.svg", """<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50"><rect x="10" y="5" width="30" height="20"/></svg>""");
+        Assert.Equal(600, sketch.Sketch.Area, 9);
+        var b = ((Shape)sketch.Sketch).Bounds();
+        // SVG's Y runs down: y 5 to 25 is −25 to −5 with Y up, as Swarf's own export writes it.
+        Assert.Equal((10, -25, 40, -5), (Math.Round(b.Min.X, 9), Math.Round(b.Min.Y, 9), Math.Round(b.Max.X, 9), Math.Round(b.Max.Y, 9)));
+    }
+
+    [Fact]
+    public async Task An_SVG_with_no_size_is_in_pixels_at_96_an_inch()
+    {
+        var sketch = await Drawing("px.svg", """<svg xmlns="http://www.w3.org/2000/svg"><rect width="96" height="96"/></svg>""");
+        Assert.Equal(25.4 * 25.4, sketch.Sketch.Area, 9);
+    }
+
+    [Fact]
+    public async Task Nested_transforms_and_every_path_command_land_where_a_hand_calculation_says()
+    {
+        // translate(10,0) then scale(2) about the group: a point (x, y) of the path is at (10 + 2x, 2y) in user units, which
+        // are millimetres here, then Y negated. The path: a move, a line, a horizontal and a vertical line, relative too, a
+        // cubic and a smooth cubic, a quadratic and a smooth quadratic, and an arc, closed.
+        var svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
+              <g transform="translate(10,0)">
+                <g transform="scale(2)">
+                  <path d="M0,0 L10,0 h5 v5 l-5,5 C10,12 8,14 6,14 S2,12 2,10 Q1,8 0,6 T0,2 A1 1 0 0 1 0,0 z"/>
+                </g>
+              </g>
+            </svg>
+            """;
+        var drawing = SvgReader.Read(Encoding.UTF8.GetBytes(svg), Token);
+        var path = Assert.Single(drawing.Paths);
+        Assert.True(path.Closed);
+        var starts = path.Pieces.Select(p => (Math.Round(p.Start.X, 9), Math.Round(p.Start.Y, 9))).ToList();
+        Assert.Equal([(10, 0), (30, 0), (40, 0), (40, -10), (30, -20), (22, -28), (14, -20), (10, -12), (10, -4)], starts);
+        Assert.IsType<LinePiece>(path.Pieces[0]);
+        Assert.Equal(4, Assert.IsType<BezierPiece>(path.Pieces[4]).Points.Count);
+        // S's first control point is the last one's reflection: (2·6 − 8, 2·14 − 14) = (4, 14), so (18, −28).
+        Assert.Equal(new P2(18, -28), Assert.IsType<BezierPiece>(path.Pieces[5]).Points[1]);
+        Assert.Equal(3, Assert.IsType<BezierPiece>(path.Pieces[6]).Points.Count);
+        // T's control point is Q's reflected: (2·0 − 1, 2·6 − 8) = (−1, 4), so (8, −8).
+        Assert.Equal(new P2(8, -8), Assert.IsType<BezierPiece>(path.Pieces[7]).Points[1]);
+        var arc = Assert.IsType<ConicPiece>(path.Pieces[8]);
+        Assert.Equal(2, arc.Major, 9); // a radius of 1, scaled by 2
+        Assert.Equal(10, Math.Round(arc.End.X, 9));
+        Assert.Equal(0, Math.Round(arc.End.Y, 9));
+    }
+
+    [Fact]
+    public async Task An_SVG_of_outlines_has_a_circle_inside_a_rectangle_as_a_hole_by_the_even_odd_rule()
+    {
+        // Lines with no fill, as a laser file is drawn: what a cutter reads (C28).
+        var sketch = await Drawing("plate.svg", """
+            <svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20">
+              <g fill="none" stroke="black"><rect width="40" height="20"/><circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="1"/></g>
+            </svg>
+            """);
+        // The ring between the circles is a hole; the small circle inside it a face again.
+        Assert.Equal(800 - (9 * Math.PI) + Math.PI, sketch.Sketch.Area, 6);
+        Assert.Equal(2, sketch.Sketch.Faces().Count);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle);
+    }
+
+    [Fact]
+    public async Task What_an_SVG_holds_that_isnt_a_curve_is_left_out_and_said_by_kind_and_count()
+    {
+        var sketch = await Drawing("mixed.svg", """
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="10mm" height="10mm" viewBox="0 0 10 10">
+              <rect width="5" height="5"/>
+              <text x="1" y="1">Hello</text><text x="1" y="2">again</text>
+              <image xlink:href="file:///etc/passwd" width="1" height="1"/>
+              <use xlink:href="other.svg#part"/>
+              <rect width="1" height="1" style="display:none"/>
+            </svg>
+            """);
+        var note = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out");
+        Assert.Contains("2 text", note.Message, StringComparison.Ordinal);
+        Assert.Contains("1 images", note.Message, StringComparison.Ordinal);
+        Assert.Contains("1 copies of other shapes", note.Message, StringComparison.Ordinal);
+        Assert.Contains("1 hidden shapes", note.Message, StringComparison.Ordinal);
+        Assert.Equal(25, sketch.Sketch.Area, 9);
+    }
+
+    [Fact]
+    public void An_SVG_with_entities_is_refused_and_none_is_ever_expanded_or_fetched()
+    {
+        // A billion laughs: refused, never expanded.
+        var laughs = """
+            <?xml version="1.0"?>
+            <!DOCTYPE svg [<!ENTITY a "lol"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;"><!ENTITY c "&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;">]>
+            <svg xmlns="http://www.w3.org/2000/svg"><text>&c;</text></svg>
+            """;
+        Assert.Equal("swarf.import-svg-unreadable", Assert.Throws<ImportException>(() => SvgReader.Read(Encoding.UTF8.GetBytes(laughs), Token)).Code);
+        // An external entity: never read.
+        var external = """
+            <?xml version="1.0"?>
+            <!DOCTYPE svg [<!ENTITY x SYSTEM "file:///etc/passwd">]>
+            <svg xmlns="http://www.w3.org/2000/svg"><text>&x;</text></svg>
+            """;
+        Assert.Equal("swarf.import-svg-unreadable", Assert.Throws<ImportException>(() => SvgReader.Read(Encoding.UTF8.GetBytes(external), Token)).Code);
+        // A DOCTYPE alone, as Illustrator writes one, is passed over.
+        var doctype = """
+            <?xml version="1.0"?>
+            <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+            <svg xmlns="http://www.w3.org/2000/svg" width="1mm" height="1mm" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>
+            """;
+        Assert.Single(SvgReader.Read(Encoding.UTF8.GetBytes(doctype), Token).Paths);
+    }
+
+    [Fact]
+    public void An_SVG_in_UTF_16_with_a_byte_order_mark_and_CR_LF_reads_as_in_UTF_8()
+    {
+        var text = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2mm\"\r\n height=\"2mm\" viewBox=\"0 0 2 2\">\r\n<rect width=\"2\" height=\"1\"/>\r\n</svg>\r\n";
+        var utf16 = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(text)).ToArray();
+        var piece = Assert.Single(SvgReader.Read(utf16, Token).Paths).Pieces[1];
+        Assert.Equal(new P2(2, 0), piece.Start);
+    }
+
+    [Fact]
+    public async Task A_path_whose_ends_nearly_meet_is_left_open_and_said_with_its_gap()
+    {
+        var sketch = await Drawing("gap.svg", """<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><path d="M0 0 L5 0 L5 5 L0 5 L0 0.01" fill="none" stroke="black"/></svg>""");
+        Assert.Empty(sketch.Sketch.Faces());
+        var note = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-nearly-closed");
+        Assert.Contains("a gap of 0.01 mm", note.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A sketch Swarf's own SVG and DXF export writes, read back: the same outline, where it was.</summary>
+    [Fact]
+    public async Task What_Swarfs_own_SVG_and_DXF_export_wrote_reads_back_as_the_same_sketch()
+    {
+        var slot = new Location(new Point3D(7, -3, 0)) * (new SlotOverall(40, 10) - new Circle(2).Shape);
+        var outline = Outlines.Of(slot, Plane.XY, "The slot", ExportSettings.Default);
+        foreach (var (name, bytes) in new[] { ("slot.svg", Outlines.Svg(outline)), ("slot.dxf", Outlines.Dxf(outline, ExportSettings.Default, Token).Data) })
+        {
+            var back = Assert.IsType<SketchValue>(await Imported(BuiltIn.ImportDrawingId, name, bytes));
+            Assert.Equal(slot.Area, back.Sketch.Area, 6);
+            var (a, b) = (((Shape)slot).Bounds(), ((Shape)back.Sketch).Bounds());
+            Assert.Equal(a.Min.X, b.Min.X, 6);
+            Assert.Equal(a.Min.Y, b.Min.Y, 6);
+            Assert.Equal(a.Max.X, b.Max.X, 6);
+            Assert.Equal(a.Max.Y, b.Max.Y, 6);
+            Assert.Single(back.Sketch.Faces());
+            Assert.Contains(back.Sketch.Edges(), e => e.GeomType == GeomType.Circle); // arcs and the circle kept as such
+            Assert.DoesNotContain(back.Warnings, w => w.Code != "swarf.import-drawing-left-out");
+        }
+    }
+
+    // ----- DXF
+
+    private static string Dxf(int? insunits, string entities) =>
+        "0\r\nSECTION\r\n2\r\nHEADER\r\n" + (insunits is { } u ? $"9\r\n$INSUNITS\r\n70\r\n{u}\r\n" : "") + "0\r\nENDSEC\r\n" +
+        "0\r\nSECTION\r\n2\r\nENTITIES\r\n" + entities + "0\r\nENDSEC\r\n0\r\nEOF\r\n";
+
+    private const string Square = "0\r\nLWPOLYLINE\r\n8\r\n0\r\n90\r\n4\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n2\r\n20\r\n0\r\n10\r\n2\r\n20\r\n2\r\n10\r\n0\r\n20\r\n2\r\n";
+
+    [Fact]
+    public async Task A_DXF_in_inches_comes_in_254_times_larger_than_the_same_in_millimetres()
+    {
+        var mm = await Drawing("mm.dxf", Dxf(4, Square));
+        var inches = await Drawing("in.dxf", Dxf(1, Square));
+        Assert.Equal(4, mm.Sketch.Area, 9);
+        Assert.Equal(4 * 25.4 * 25.4, inches.Sketch.Area, 6);
+        var none = await Drawing("none.dxf", Dxf(null, Square));
+        Assert.Contains(none.Warnings, w => w.Code == "swarf.import-dxf-no-unit");
+        var chosen = await Drawing("none.dxf", Dxf(null, Square), ("unit", Choice("in")));
+        Assert.Equal(4 * 25.4 * 25.4, chosen.Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task A_DXF_polyline_with_bulges_is_lines_and_arcs()
+    {
+        // A slot: two lines and two half circles (a bulge of 1 is a half turn counter-clockwise).
+        var slot = "0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n10\r\n20\r\n0\r\n42\r\n1\r\n10\r\n10\r\n20\r\n4\r\n10\r\n0\r\n20\r\n4\r\n42\r\n1\r\n";
+        var sketch = await Drawing("slot.dxf", Dxf(4, slot));
+        Assert.Equal(40 + (Math.PI * 4), sketch.Sketch.Area, 6);
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeomType.Circle));
+    }
+
+    [Fact]
+    public async Task A_DXFs_circle_arc_ellipse_and_spline_are_their_own_kinds_and_its_text_is_left_out()
+    {
+        var entities =
+            "0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n5\r\n" +
+            "0\r\nARC\r\n10\r\n20\r\n20\r\n0\r\n40\r\n2\r\n50\r\n0\r\n51\r\n90\r\n" +
+            "0\r\nELLIPSE\r\n10\r\n40\r\n20\r\n0\r\n11\r\n6\r\n21\r\n0\r\n40\r\n0.5\r\n41\r\n0\r\n42\r\n6.283185307179586\r\n" +
+            "0\r\nSPLINE\r\n70\r\n8\r\n71\r\n3\r\n72\r\n8\r\n73\r\n4\r\n40\r\n0\r\n40\r\n0\r\n40\r\n0\r\n40\r\n0\r\n40\r\n1\r\n40\r\n1\r\n40\r\n1\r\n40\r\n1\r\n" +
+            "10\r\n60\r\n20\r\n0\r\n10\r\n61\r\n20\r\n1\r\n10\r\n62\r\n20\r\n1\r\n10\r\n63\r\n20\r\n0\r\n" +
+            "0\r\nTEXT\r\n1\r\nHello\r\n0\r\nHATCH\r\n";
+        var sketch = await Drawing("kinds.dxf", Dxf(4, entities));
+        Assert.Equal((25 * Math.PI) + (Math.PI * 6 * 3), sketch.Sketch.Area, 6);
+        Assert.Equal(2, sketch.Sketch.Faces().Count);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Ellipse);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.BSpline);
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeomType.Circle));
+        var left = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out");
+        Assert.Contains("1 text", left.Message, StringComparison.Ordinal);
+        Assert.Contains("1 hatches and fills", left.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_layer_switched_off_is_left_out_and_said()
+    {
+        var tables = "0\r\nSECTION\r\n2\r\nTABLES\r\n0\r\nTABLE\r\n2\r\nLAYER\r\n0\r\nLAYER\r\n2\r\nhidden\r\n70\r\n0\r\n62\r\n-7\r\n0\r\nENDTAB\r\n0\r\nENDSEC\r\n";
+        var text = Dxf(4, Square + "0\r\nCIRCLE\r\n8\r\nhidden\r\n10\r\n0\r\n20\r\n0\r\n40\r\n5\r\n").Replace("0\r\nSECTION\r\n2\r\nENTITIES", tables + "0\r\nSECTION\r\n2\r\nENTITIES", StringComparison.Ordinal);
+        var sketch = await Drawing("layers.dxf", text);
+        Assert.Equal(4, sketch.Sketch.Area, 9);
+        Assert.Contains("1 curves on layers switched off or frozen", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
+    }
+
+    // ----- The file argument
+
+    [Fact]
+    public void A_file_in_the_document_round_trips_as_text_lines_or_base64_and_a_changed_content_is_refused()
+    {
+        var svg = "<svg xmlns=\"http://www.w3.org/2000/svg\">\r\n<rect width=\"1\" height=\"1\"/>\n</svg>"u8.ToArray();
+        var binary = new byte[] { 0, 1, 2, 255, 10, 13 };
+        foreach (var (name, bytes, form) in new[] { ("a.svg", svg, "\"text\""), ("b.stl", binary, "\"base64\"") })
+        {
+            var node = Graphs.Node.Create(ImportFiles.OperationFor(name)!, 1, ("file", new Literal(ImportFiles.Embedded(name, bytes))));
+            var written = GraphFile.Write(Graph.Of(node));
+            Assert.Contains(form, written, StringComparison.Ordinal);
+            var file = Assert.IsType<FileValue>(Assert.IsType<Literal>(GraphFile.Read(written).Nodes[0].Arguments["file"]).Value);
+            Assert.Equal(bytes, file.Embedded!.Value.ToArray());
+            Assert.Equal(ImportFiles.Hash(bytes), file.Hash);
+        }
+
+        // Text kept as lines, each with its own ending, readable: the SVG is SVG in the document, not <svg.
+        var text = GraphFile.Write(Graph.Of(Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded("a.svg", svg))))));
+        Assert.Contains("\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\">\\r\\n\",", text, StringComparison.Ordinal);
+        var edited = text.Replace("width=\\\"1\\\"", "width=\\\"2\\\"", StringComparison.Ordinal);
+        Assert.Contains("its hash isn't the one it says", Assert.Throws<GraphFileException>(() => GraphFile.Read(edited)).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_file_kept_by_path_is_read_from_beside_the_document_missing_is_the_nodes_error_and_changed_warns_until_taken()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-import-").FullName;
+        try
+        {
+            var parts = Directory.CreateDirectory(Path.Combine(folder, "parts")).FullName;
+            var full = Path.Combine(parts, "box.stl");
+            await File.WriteAllBytesAsync(full, BoxStl(), Token);
+            var file = ImportFiles.ByPath(full, folder);
+            Assert.Equal("parts/box.stl", file.Path); // relative, forward slashes, on every system
+            var node = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(file with { Read = null })));
+            var graph = GraphFile.Read(GraphFile.Write(Graph.Of(node)));
+
+            // Not read: said, never quietly empty.
+            var unread = (await new Evaluator { Caches = false }.Evaluate(graph, Token))[node.Id];
+            Assert.Equal("swarf.import-file-not-read", Assert.IsType<ErrorValue>(unread).Code);
+
+            var loaded = ImportFiles.Load(graph, folder, Token);
+            Assert.IsType<MeshValue>((await new Evaluator { Caches = false }.Evaluate(loaded, Token))[node.Id]);
+
+            // Changed on disk: read as it is now, with a warning, until taken.
+            await File.WriteAllBytesAsync(full, BoxStl(1, 1, 1), Token);
+            var changed = ImportFiles.Load(graph, folder, Token);
+            var now = Assert.IsType<MeshValue>((await new Evaluator { Caches = false }.Evaluate(changed, Token))[node.Id]);
+            Assert.Equal(1, now.Health.Volume!.Value, 9);
+            Assert.Equal("swarf.import-file-changed", now.Warnings[0].Code);
+            var taken = ImportFiles.Retaken((FileValue)((Literal)changed.Nodes[0].Arguments["file"]).Value);
+            Assert.False(taken.Changed);
+            var retaken = changed.Replace(changed.Nodes[0].WithArgument("file", new Literal(taken)));
+            Assert.DoesNotContain((await new Evaluator { Caches = false }.Evaluate(retaken, Token))[node.Id].Warnings, w => w.Code == "swarf.import-file-changed");
+
+            // Missing: the node's error, saying where it looked.
+            File.Delete(full);
+            var missing = (await new Evaluator { Caches = false }.Evaluate(ImportFiles.Load(graph, folder, Token), Token))[node.Id];
+            var error = Assert.IsType<ErrorValue>(missing);
+            Assert.Equal("swarf.import-file-missing", error.Code);
+            Assert.Contains(full, error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Only_an_ordinary_file_of_a_kind_Swarf_imports_is_ever_read_at_a_path()
+    {
+        var folder = Directory.CreateTempSubdirectory("swarf-import-").FullName;
+        try
+        {
+            var secret = Path.Combine(folder, "id_rsa");
+            File.WriteAllText(secret, "private");
+            Assert.Null(ImportFiles.ReadAt(secret, Token).Bytes);
+            Assert.Contains("isn't a kind of file Swarf imports", ImportFiles.ReadAt(secret, Token).Problem, StringComparison.Ordinal);
+            var dir = Directory.CreateDirectory(Path.Combine(folder, "a.step")).FullName;
+            Assert.Contains("is a folder", ImportFiles.ReadAt(dir, Token).Problem, StringComparison.Ordinal);
+            var empty = Path.Combine(folder, "empty.stl");
+            File.WriteAllBytes(empty, []);
+            Assert.Null(ImportFiles.ReadAt(empty, Token).Bytes);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void A_file_kept_by_path_is_relative_to_the_document_where_it_can_be_and_absolute_where_the_document_has_no_folder()
+    {
+        var root = Path.GetPathRoot(Path.GetTempPath())!;
+        var doc = Path.Combine(root, "work", "bracket");
+        Assert.Equal("parts/motor.step", ImportFiles.Kept(Path.Combine(doc, "parts", "motor.step"), doc));
+        Assert.Equal("../shared/motor.step", ImportFiles.Kept(Path.Combine(root, "work", "shared", "motor.step"), doc));
+        Assert.Equal(Path.GetFullPath(Path.Combine(doc, "motor.step")).Replace('\\', '/'), ImportFiles.Kept(Path.Combine(doc, "motor.step"), null));
+        Assert.Equal(Path.GetFullPath(Path.Combine(doc, "parts", "motor.step")), ImportFiles.Resolve("parts/motor.step", doc));
+        Assert.Null(ImportFiles.Resolve("parts/motor.step", null));
+    }
+
+    [Fact]
+    public async Task An_import_is_parsed_once_per_content_by_the_cache_and_the_uncached_evaluator_agrees()
+    {
+        var node = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("box.stl", BoxStl()))));
+        var graph = Graph.Of(node);
+        var evaluator = new Evaluator();
+        var first = await evaluator.Evaluate(graph, Token);
+        var computed = evaluator.Computations;
+        // The same content, a new graph (as an undo gives): served from the cache.
+        var again = await evaluator.Evaluate(graph with { Nodes = graph.Nodes }, Token);
+        Assert.Equal(computed, evaluator.Computations);
+        Assert.Same(first[node.Id], again[node.Id]);
+        var oracle = Assert.IsType<MeshValue>((await new Evaluator { Caches = false }.Evaluate(graph, Token))[node.Id]);
+        Assert.Equal(((MeshValue)first[node.Id]).Health, oracle.Health);
+    }
+
+    [Fact]
+    public async Task A_graph_with_imports_exports_C_sharp_that_compiles_and_builds_the_same_shapes()
+    {
+        var step = Graphs.Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(ImportFiles.Embedded("box.step", Step(Solid.MakeBox(10, 20, 30))))));
+        var drawing = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded("plate.dxf", Encoding.ASCII.GetBytes(Dxf(4, Square))))));
+        var mesh = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("box.stl", BoxStl()))));
+        var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
+        var graph = Graph.Of(step, drawing, mesh, solid);
+        var code = CSharpExport.Export(graph);
+        Assert.Contains("ImportedStep(Convert.FromBase64String(", code, StringComparison.Ordinal);
+        Assert.Contains("Wire.MakePolygon(", code, StringComparison.Ordinal);
+        var built = ExportTests.Run(code);
+        var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
+        Assert.Equal(((PartValue)results[solid.Id]).Part.Volume, ((Shape)(Part)built).Volume, 6);
+    }
+}

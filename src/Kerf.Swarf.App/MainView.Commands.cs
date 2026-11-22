@@ -193,6 +193,11 @@ public sealed partial class MainView
             .. RecentCommands(),
             new("Save", "File", Icons.Save, () => Ui.Observe(SaveAsync(false)), "Ctrl+S"),
             new("Save as…", "File", Icons.Save, () => Ui.Observe(SaveAsync(true)), "Ctrl+Shift+S"),
+            // Imports (D19): the simple case is one action with nothing asked, or a file dropped on the window.
+            new("Import… (STEP, STL, SVG, DXF)", "File", Icons.FolderOpen, () => Ui.Observe(ImportAsync()),
+                Description: "Brings a file in at true size: STEP as solids (a supplier's motor), STL as a mesh with a report of its health (a part from a " +
+                             "model site), SVG or DXF as a sketch to extrude (a logo, a laser file). Or drop the file on the window. Kept in the document " +
+                             "up to 2 MB, beside it by its path beyond."),
             // The document's length unit (D8 of docs/format-4.md): a setting of the document, saved in it and undone as any edit.
             new("Lengths in millimetres", "File", Icons.SlidersHorizontal, () => Store.Dispatch(s => Commands.SetLengthUnit(s, Kerf.Swarf.Core.Values.NumberUnit.Millimetre)),
                 Description: "The document's unit: a bare number typed into a length is in millimetres, and lengths are shown in them. " +

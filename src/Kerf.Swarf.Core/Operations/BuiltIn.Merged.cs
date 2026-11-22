@@ -119,6 +119,21 @@ public static partial class BuiltIn
     // A sketch's value or a solid's, as it was given: the result of a Move or a Rotate is of the same kind. A sketch's own
     // plane goes with it, mapped as its points are (D10), so a Revolve after it turns about its own vertical where it is.
     private static Value SameKind(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
+        SameKindOf(given, moved, map);
+
+    /// <summary>A solid, a sketch or a mesh to place (D19: a mesh is moved and turned to stand where a part goes against it).</summary>
+    private static Parameter Placed(string name, string display) => Shape(name, display) with { AlsoAccepts = [ValueKind.Sketch, ValueKind.Mesh] };
+
+    // A mesh placed: its face of triangles moved by Kerf, as a shape is, and its triangles and health read again from it
+    // (a placing changes neither whether it is closed nor whether it crosses itself, so that long check isn't made again).
+    private static Value MeshPlaced(MeshValue mesh, Func<Kerf.Topology.Shape, Kerf.Topology.Shape> place)
+    {
+        var face = (Kerf.Topology.Face)place((Kerf.Topology.Shape)mesh.Shape);
+        var triangles = Imports.MeshImport.Of(face);
+        return new MeshValue(triangles, face, Imports.MeshHealth.Of(triangles, mesh.Health.Unit, crossings: mesh.Health.Crossings));
+    }
+
+    private static Value SameKindOf(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
         given is SketchValue { Frame: var frame }
             ? new SketchValue((Sketch)moved) { Frame = frame is null ? null : Planes.Carried(frame, map) }
             : new PartValue((Part)moved);
@@ -128,16 +143,18 @@ public static partial class BuiltIn
     private static Operation Move() => new()
     {
         Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid or a sketch by a vector.",
+        Documentation = "Moves a solid, a sketch or a mesh by a vector.",
         Parameters =
         [
-            Shape("shape", "Shape") with { Verb = "move", Documentation = "The solid or the sketch to move." },
+            Placed("shape", "Shape") with { Verb = "move", Documentation = "The solid, the sketch or the mesh to move." },
             new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
+        Evaluate = i => i["shape"] is MeshValue mesh
+            ? MeshPlaced(mesh, s => new Location(i.Vector("by").ToVector()) * s)
+            : SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
         Export = e => $"new Location({e["by"]}) * {e["shape"]}",
     };
 
@@ -148,7 +165,7 @@ public static partial class BuiltIn
                         "face's axis (turn a part about a hole). " + Turning,
         Parameters =
         [
-            Shape("shape", "Shape") with { Verb = "rotate", Documentation = "The solid or the sketch to rotate." },
+            Placed("shape", "Shape") with { Verb = "rotate", Documentation = "The solid, the sketch or the mesh to rotate." },
             AxisInput("axis", "Axis", "Z") with
             {
                 Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",
@@ -163,7 +180,9 @@ public static partial class BuiltIn
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
+        Evaluate = i => i["shape"] is MeshValue mesh
+            ? MeshPlaced(mesh, s => s.Rotate(i.Axis("axis"), i.Number("angle")))
+            : SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
     };
 

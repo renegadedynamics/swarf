@@ -26,6 +26,10 @@ public interface IDocumentFiles
     /// <summary>Where the current file is on disk, if it is on a disk (not in the browser): watched for changes made
     /// outside Swarf, such as by the swarf command line (C21).</summary>
     string? CurrentPath { get; }
+
+    /// <summary>Asks for a file to import (STEP, STL, SVG, DXF): its name, where it is on a disk if it is on one (never in
+    /// the browser), and its content, read off the UI thread; null if the maker cancels. Only that file is read.</summary>
+    Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync() => Task.FromResult<(string, string?, byte[])?>(null);
 }
 
 /// <summary>Avalonia's storage provider: file dialogs on the desktop, the browser's file pickers in the browser.</summary>
@@ -110,6 +114,40 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
 
         await Write(file, data);
         return file.Name;
+    }
+
+    private static readonly FilePickerFileType ImportFiles = new("STEP, STL, SVG and DXF files")
+    {
+        Patterns = ["*.step", "*.stp", "*.stl", "*.svg", "*.dxf", "*.STEP", "*.STP", "*.STL", "*.SVG", "*.DXF"],
+        MimeTypes = ["model/step", "model/stl", "image/svg+xml", "image/vnd.dxf", "application/octet-stream"],
+    };
+
+    public async Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync()
+    {
+        var files = await Storage.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Import a file", FileTypeFilter = [ImportFiles, FilePickerFileTypes.All] });
+        return files.Count == 0 ? null : await Read(files[0]);
+    }
+
+    /// <summary>A file the maker chose or dropped, read whole (within Swarf's limit for an import) off the UI thread.</summary>
+    public static async Task<(string Name, string? Path, byte[] Data)?> Read(IStorageFile file)
+    {
+        var path = OperatingSystem.IsBrowser() ? null : file.TryGetLocalPath();
+        await using var stream = await file.OpenReadAsync();
+        using var buffer = new MemoryStream();
+        var chunk = new byte[1 << 20];
+        int n;
+        while ((n = await stream.ReadAsync(chunk)) > 0)
+        {
+            if (buffer.Length + n > Core.Imports.ImportFiles.MaxBytes)
+            {
+                throw new Core.Imports.ImportException("swarf.import-too-large",
+                    $"{file.Name} is larger than the {Core.Values.FileValue.Bytes(Core.Imports.ImportFiles.MaxBytes)} Swarf imports.", null);
+            }
+
+            buffer.Write(chunk, 0, n);
+        }
+
+        return (file.Name, path, buffer.ToArray());
     }
 
     public void Forget() => _current = null;

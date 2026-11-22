@@ -31,6 +31,9 @@ public static class Program
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
+          swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME]
+                                                STEP as solids, STL as a mesh (with its health), SVG or DXF as a sketch;
+                                                kept in the document up to 2 MB, by its path beside it beyond
           swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
@@ -59,6 +62,7 @@ public static class Program
                                                 a mesh to the document's tolerance, each body of a 3MF named by its node;
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
 
+        A document's files kept by path are read from inside its folder; add --read-outside yes to read those it keeps elsewhere.
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
@@ -161,7 +165,12 @@ public static class Program
 
         // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6). A
         // fault in Swarf is thrown before anything is saved, saying the file wasn't written.
-        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder).ConfigureAwait(false);
+        // A document's files outside its folder are read only where the caller says so (C28).
+        var outside = options.Remove("read-outside", out var allow) && (allow.ToLowerInvariant() is "yes" or "true" ? true
+            : allow.ToLowerInvariant() is "no" or "false" ? false
+            : throw new UsageException($"--read-outside is yes or no, not \"{allow}\"."));
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder,
+                                                 readOutside: outside).ConfigureAwait(false);
         return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 
@@ -174,6 +183,8 @@ public static class Program
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "import" => await tools.Import(Need(rest, 0, "a file to import"), Embed(options.GetValueOrDefault("embed")), options.GetValueOrDefault("after"),
+                                           options.GetValueOrDefault("name")).ConfigureAwait(false),
             "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -234,7 +245,8 @@ public static class Program
             await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
             await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
+                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
         }
 
         if (AssistantTools.Format(format) is null)
@@ -252,6 +264,14 @@ public static class Program
         // The assistants' own export: the same rules, the same bytes, the same notes.
         return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
     }
+
+    private static bool? Embed(string? given) => given?.ToLowerInvariant() switch
+    {
+        null => null,
+        "yes" or "true" => true,
+        "no" or "false" => false,
+        _ => throw new UsageException($"--embed is yes (keep the file in the document) or no (keep it by its path), not \"{given}\". Nothing was imported."),
+    };
 
     private static string Need(List<string> args, int index, string what) =>
         index < args.Count ? args[index] : throw new UsageException($"This command needs {what}.\n\n{Usage}");
