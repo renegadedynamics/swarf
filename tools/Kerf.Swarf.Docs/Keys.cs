@@ -129,6 +129,18 @@ public static class Keys
             "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
             "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
+        new("A handle in the view",
+            "Once you've clicked or dragged one of the selected step's handles in the view (an Extrude's arrow, a Fillet's, a " +
+            "Rotate's ring), or chosen **Change … in the view** in the palette, until you let it go.",
+            [
+                H("Up or Right", "Change it by one snap step more (1 mm, or less as you zoom in; Shift for ten steps): one change, undone as any."),
+                H("Down or Left", "One snap step less (Shift for ten)."),
+                H("Tab", "Type its value in a box at the handle: a figure, a unit, a name or a sum, as in the inspector. Typing a figure does the same."),
+                H("Enter", "In that box: keep what's typed."),
+                H("Esc", "In that box: leave it as it was. While dragging a handle: let go of it, the model as it was, before anything else. Otherwise: let the handle go, so the arrows are the graph's again."),
+            ],
+            "Drag a handle to change its value, the model following as you go; it snaps to round figures (hold **Alt** for " +
+            "none), and letting go is one change. [Dragging a size in the view](/swarf/start/the-window/#dragging-a-size-in-the-view) says more."),
         new("Choosing edges or faces",
             "While the view chooses the edges or faces for a node (a Fillet, a Chamfer, a Shell or a Draft just added, or " +
             "**Choose in the view** in the inspector), with the bar above the view saying what to click.",
@@ -297,11 +309,11 @@ public static class Keys
                     "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +
                     "and figures (such as **G** and **A**) change only what the view shows, so they act with the focus on a " +
                     "button in a banner or an eye in the bodies list too.\n\n" +
-                    "**Esc** goes first to a question in the banner, wherever you are (it answers Cancel), or to a message " +
+                    "**Esc** goes first to a handle being dragged in the view (it lets go, the model as it was); then to a question in the banner, wherever you are (it answers Cancel), or to a message " +
                     "there you've clicked into (it's dismissed); then cancels a drag in the graph; then goes to a dimension's " +
                     "box or a size being typed in sketch mode; then to what you've clicked; then closes the list of what's " +
                     "under the pointer; then cancels choosing edges or faces; then steps back in sketch mode; then lets go of " +
-                    "the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
+                    "a handle you'd clicked; then of the picks; then of all but one of several nodes selected. **Enter** goes to a dimension's box or a size being typed, then to what you've clicked, then " +
                     "keeps a choice's rule, then opens a selected dimension in sketch mode, then names the node.\n\n" +
                     "A question about the document waiting in the banner (deleting a node others use, a move, discarding " +
                     "changes) doesn't stop you working: whatever you do meanwhile is done, and the question is kept true. " +
@@ -332,6 +344,7 @@ public static class Keys
         "ProblemsPanel.cs" => ["In the problems list"],
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
         "ModelView.Sketching.cs" => ["Sketch mode"],
+        "ModelView.Handles.cs" => ["A handle in the view"],
         "KeysPage.cs" => ["On the keys page"],
         _ => null,
     };

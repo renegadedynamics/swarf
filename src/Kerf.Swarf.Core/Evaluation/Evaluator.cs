@@ -67,7 +67,12 @@ public sealed class Evaluator
     {
         _registry = registry ?? Registry.Default;
         _schedule = scheduler ?? ((work, token) => Task.Run(work, token));
+        OneThreaded = ReferenceEquals(scheduler, OneThread);
     }
+
+    /// <summary>Whether everything is worked out on the caller's thread (<see cref="OneThread"/>, the browser's
+    /// single-threaded build): there, a caller that must stay responsive works out no more than it needs.</summary>
+    public bool OneThreaded { get; }
 
     /// <summary>A scheduler that runs everything on the caller's thread, for a runtime with one thread (C12).</summary>
     public static Scheduler OneThread { get; } = (work, token) =>

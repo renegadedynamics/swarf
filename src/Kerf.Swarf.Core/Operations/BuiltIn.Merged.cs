@@ -147,7 +147,7 @@ public static partial class BuiltIn
         Parameters =
         [
             Placed("shape", "Shape") with { Verb = "move", Documentation = "The solid, the sketch or the mesh to move." },
-            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+            new Parameter("by", "By", ValueKind.Vector) { Grips = GripsOf.MoveBy, Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Any,
         OutputFollows = "shape",
@@ -173,6 +173,7 @@ public static partial class BuiltIn
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Documentation = "How far it turns: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
+                Grips = i => GripsOf.TurnAbout(i, "shape"),
                 Dimension = Dimension.Angle,
                 Default = new NumberValue(90, Dimension.Angle),
             },
@@ -407,7 +408,7 @@ public static partial class BuiltIn
         Parameters =
         [
             new Parameter("shape", "Shape", ValueKind.Sketch) { Documentation = "The sketch to grow or shrink." },
-            SignedLength("distance", "Distance", 2) with { Documentation = "How far outwards; negative shrinks it." },
+            SignedLength("distance", "Distance", 2) with { Grips = GripsOf.OffsetDistance, Documentation = "How far outwards; negative shrinks it." },
         ],
         Output = ValueKind.Any,
         OutputFollows = "shape",

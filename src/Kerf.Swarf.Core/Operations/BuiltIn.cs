@@ -365,7 +365,7 @@ public static partial class BuiltIn
                 Verb = "round", NothingChosen = "nothing is rounded",
                 Documentation = "The edges to round, and so the solid: pick them in the view, or write a selector of the solid's edges.",
             },
-            Length("radius", "Radius", 1) with { Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
+            Length("radius", "Radius", 1) with { Grips = i => GripsOf.AcrossEdges(i, rounded: true), Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
