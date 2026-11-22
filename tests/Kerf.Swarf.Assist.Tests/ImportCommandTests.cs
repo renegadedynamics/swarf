@@ -69,6 +69,40 @@ public sealed class ImportCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_outside_the_documents_folder_is_read_only_with_read_outside_and_a_link_to_a_key_never()
+    {
+        var docs = Directory.CreateDirectory(File("docs")).FullName;
+        var graph = Path.Combine(docs, "part.swarf");
+        await Program.Run(["new", graph], Data);
+        var library = Directory.CreateDirectory(File("library")).FullName;
+        await System.IO.File.WriteAllTextAsync(Path.Combine(library, "part.svg"), Square, Token);
+        await Program.Run(["import", graph, Path.Combine(library, "part.svg"), "--embed", "no"], Data);
+        Assert.Contains("swarf.import-file-outside", await Program.Run(["check", graph], Data), StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.import-file-outside", await Program.Run(["check", graph, "--read-outside", "yes"], Data), StringComparison.Ordinal);
+
+        // A link named as an import, to a key: never read, by the command line or by a tool.
+        var key = Path.Combine(_folder, "id_rsa");
+        await System.IO.File.WriteAllTextAsync(key, "PRIVATE KEY", Token);
+        var link = Path.Combine(docs, "secret.stl");
+        System.IO.File.CreateSymbolicLink(link, key);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", graph, link, "--embed", "yes"], Data));
+        Assert.Contains("(swarf.import-file-unreadable)", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("PRIVATE", await System.IO.File.ReadAllTextAsync(graph, Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_file_that_doesnt_parse_as_its_kind_is_never_added_or_kept()
+    {
+        var graph = File("g.swarf");
+        await Program.Run(["new", graph], Data);
+        await System.IO.File.WriteAllTextAsync(File("notes.svg"), "these are my notes, not a drawing", Token);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", graph, File("notes.svg"), "--embed", "yes"], Data));
+        Assert.Contains("Nothing was imported", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("my notes", refused.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("my notes", await System.IO.File.ReadAllTextAsync(graph, Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_assistants_tool_imports_an_STL_and_reports_its_health()
     {
         var stl = new StringBuilder("solid t\n");

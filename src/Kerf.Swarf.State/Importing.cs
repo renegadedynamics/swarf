@@ -44,6 +44,70 @@ public static class Importing
         return added with { Graph = graph };
     }
 
+    /// <summary>
+    /// Why a file can't be imported, or null where it can: its import worked out on its own, with every other input at its
+    /// default, so that a file that doesn't parse as its kind is never added to the document, never kept in it, and its
+    /// bytes never held (C28). Slow work (a large STEP): run it off the UI thread. Its error is in Swarf's words and never
+    /// quotes the file.
+    /// </summary>
+    public static ErrorValue? Unreadable(FileValue file, Registry registry, CancellationToken cancellationToken = default)
+    {
+        if (ImportFiles.OperationFor(file.Name) is not { } id || registry.Find(id) is not { } op)
+        {
+            return new ErrorValue("swarf.import-wrong-kind", $"{file.Name} isn't a kind of file Swarf imports: it imports {ImportFiles.KindsSaid}.");
+        }
+
+        var inputs = op.Parameters.Where(p => p.Name == "file" || p.Default is not null)
+                       .ToDictionary(p => p.Name, p => p.Name == "file" ? file : p.Default!, StringComparer.Ordinal);
+        using (Kerf.Cancellation.Use(cancellationToken))
+        {
+            try
+            {
+                return op.Evaluate(new Inputs(inputs)) as ErrorValue;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                return new ErrorValue("swarf.import-unreadable", $"{file.Name} couldn't be read as {Parameter.Describe(op.Output)}.");
+            }
+        }
+    }
+
+    /// <summary>The preference that remembers the files outside a document's folder the maker chose to read for it.</summary>
+    public const string ChosenKey = "import.chosen";
+
+    /// <summary>The most choices remembered: the oldest go first.</summary>
+    public const int MaxChosen = 1000;
+
+    /// <summary>
+    /// Whether the maker chose to read a file outside a document's folder for that document (C28): remembered on this
+    /// machine, by the document's real path and the file's, never in the document, so a document moved or sent elsewhere
+    /// asks again.
+    /// </summary>
+    public static bool IsChosen(IPreferences? preferences, string? documentPath, string realFile) =>
+        documentPath is not null && Chosen(preferences).Contains((Document(documentPath), realFile));
+
+    /// <summary>Remembers that the maker chose to read a file outside a document's folder for it.</summary>
+    public static void Choose(IPreferences? preferences, string? documentPath, string realFile)
+    {
+        if (preferences is null || documentPath is null || IsChosen(preferences, documentPath, realFile))
+        {
+            return;
+        }
+
+        var all = Chosen(preferences).Append((Document(documentPath), realFile)).TakeLast(MaxChosen);
+        preferences.Set(ChosenKey, string.Join("\n", all.Select(c => $"{c.Item1}\t{c.Item2}")));
+    }
+
+    private static string Document(string path) => ImportFiles.RealPath(path) ?? Path.GetFullPath(path);
+
+    private static List<(string, string)> Chosen(IPreferences? preferences) =>
+        [.. (preferences?.Get(ChosenKey) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+             .Select(l => l.Split('\t')).Where(p => p.Length == 2).Select(p => (p[0], p[1]))];
+
     /// <summary>A name from a file's: its letters and digits, words joined by underscores, never starting with a digit
     /// (<c>Motor mount v2.step</c> → <c>Motor_mount_v2</c>).</summary>
     public static string Stem(string fileName)
@@ -76,6 +140,12 @@ public static class Importing
         if (s.Graph.Find(id)?.Node is not { } node || FileOf(node) is not { IsEmbedded: false } file)
         {
             return s;
+        }
+
+        // Only what Swarf could read is kept in the document (C28): never bytes that didn't parse as their kind.
+        if (s.ResultOf(id) is null or ErrorValue)
+        {
+            return s with { Refusal = $"{file.Name} can't be kept in the document: only a file Swarf has read as its kind is. (swarf.import-not-read-to-embed)" };
         }
 
         try

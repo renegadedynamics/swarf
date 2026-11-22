@@ -61,6 +61,7 @@ public sealed partial class MainView : UserControl
             OpenGuide = page => Ui.Observe(OpenGuideAsync(page)), AskFirst = (plan, apply) => Ui.Observe(AskThenApplyAsync(plan, apply)), FrameProblem = Model.FrameProblem,
             HoverPlace = Model.HoverPlace, KeepRow = KeepRow, ForgetRow = ForgetRow,
             ChooseFile = id => Ui.Observe(ChooseFileAgainAsync(id)),
+            ReadOutside = id => Ui.Observe(ReadOutsideAsync(id)),
         };
         // A place hovered in the view shows its mention in the inspector, and the reverse (HoverPlace above).
         Model.PlaceHovered += inspector.HighlightPlace;

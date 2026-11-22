@@ -62,6 +62,7 @@ public static class Program
                                                 a mesh to the document's tolerance, each body of a 3MF named by its node;
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
 
+        A document's files kept by path are read from inside its folder; add --read-outside yes to read those it keeps elsewhere.
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
@@ -164,7 +165,12 @@ public static class Program
 
         // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6). A
         // fault in Swarf is thrown before anything is saved, saying the file wasn't written.
-        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder).ConfigureAwait(false);
+        // A document's files outside its folder are read only where the caller says so (C28).
+        var outside = options.Remove("read-outside", out var allow) && (allow.ToLowerInvariant() is "yes" or "true" ? true
+            : allow.ToLowerInvariant() is "no" or "false" ? false
+            : throw new UsageException($"--read-outside is yes or no, not \"{allow}\"."));
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder,
+                                                 readOutside: outside).ConfigureAwait(false);
         return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
     }
 
@@ -239,7 +245,8 @@ public static class Program
             await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
             await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
+                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
         }
 
         if (AssistantTools.Format(format) is null)

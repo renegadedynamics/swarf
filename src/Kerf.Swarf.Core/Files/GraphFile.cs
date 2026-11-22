@@ -1742,6 +1742,12 @@ public static partial class GraphFile
                 : new FileValue(name, hash, size) { Path = path };
         }
 
+        // No larger than a document keeps (D19): a file holding more is refused, however it came to.
+        if (size > Imports.ImportFiles.MaxEmbedded)
+        {
+            throw new GraphFileException($"{where}: {name} is {FileValue.Bytes(size)}, larger than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+        }
+
         var lines = Property(e, forms[0], where, JsonValueKind.Array).EnumerateArray()
             .Select(l => l.ValueKind == JsonValueKind.String ? l.GetString()! : throw new GraphFileException($"{where}: \"{forms[0]}\" is a list of strings.")).ToList();
         byte[] bytes;
@@ -1761,10 +1767,15 @@ public static partial class GraphFile
             }
         }
 
-        if (bytes.LongLength != size || Imports.ImportFiles.Hash(bytes) != hash)
+        if (bytes.LongLength != size)
         {
-            throw new GraphFileException($"{where}: the content of {name} isn't what its size and hash say ({bytes.LongLength} bytes, where it says {size}): the document has been changed by hand, or cut short. " +
+            throw new GraphFileException($"{where}: the content of {name} is {bytes.LongLength} bytes, where the document says {size}: it has been changed by hand, or cut short. " +
                                          "Import the file again.");
+        }
+
+        if (Imports.ImportFiles.Hash(bytes) != hash)
+        {
+            throw new GraphFileException($"{where}: the content of {name} is the size it says, but its hash isn't the one it says: it has been changed by hand. Import the file again.");
         }
 
         return new FileValue(name, hash, size) { Embedded = bytes };

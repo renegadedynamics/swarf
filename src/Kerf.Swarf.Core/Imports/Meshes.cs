@@ -100,7 +100,7 @@ public sealed record MeshHealth
 
     /// <summary>Whether it is sound enough to be made a solid: closed, wound one way, facing out, no triangle of no area and
     /// none crossing another, as checked.</summary>
-    public bool Sound => Closed && FlippedEdges == 0 && !InsideOut && Degenerate == 0 && Crossings == 0;
+    public bool Sound => Closed && FlippedEdges == 0 && !InsideOut && Degenerate == 0 && Crossings == 0 && Pieces == 1;
 
     /// <summary>The volume where it encloses one, in cubic millimetres; null where it isn't closed and wound one way.</summary>
     public double? Volume => Closed && FlippedEdges == 0 ? Math.Abs(SignedVolume) : null;
@@ -363,46 +363,67 @@ public sealed record MeshHealth
         return false;
     }
 
-    // Whether two triangles that share no corner cross: an edge of either passes through the other's inside.
+    // Whether two triangles that share no corner cross: each has corners strictly on both sides of the other's plane (so
+    // one only touching the other, a corner or an edge on it, or lying in its plane, doesn't), and the two segments where
+    // each meets the other's plane overlap along the line the planes share by more than nothing. At whole-number
+    // coordinates the crossing often passes exactly through edges and corners, which a test of an edge through the other's
+    // inside misses: this one doesn't.
     private static bool Cross(Triangles mesh, int s, int t)
     {
         var (a, b, c) = Corners(mesh, s);
         var (d, e, f) = Corners(mesh, t);
-        return Through(a, b, d, e, f) || Through(b, c, d, e, f) || Through(c, a, d, e, f) ||
-               Through(d, e, a, b, c) || Through(e, f, a, b, c) || Through(f, d, a, b, c);
+        var n1 = (b - a).Crossed(c - a);
+        var n2 = (e - d).Crossed(f - d);
+        var (l1, l2) = (n1.Magnitude, n2.Magnitude);
+        if (l1 <= 0 || l2 <= 0)
+        {
+            return false; // a triangle of no area: counted as that, not as a crossing
+        }
+
+        var scale = Math.Max(Math.Max((b - a).Magnitude, (c - a).Magnitude), Math.Max((e - d).Magnitude, (f - d).Magnitude));
+        var eps = 1e-9 * scale;
+        double D(Vector3D n, double l, Point3D o, Point3D p) => n.Dot(p - o) / l;
+        var (da, db, dc) = (D(n2, l2, d, a), D(n2, l2, d, b), D(n2, l2, d, c));
+        var (dd, de, df) = (D(n1, l1, a, d), D(n1, l1, a, e), D(n1, l1, a, f));
+        static bool BothSides(double x, double y, double z, double eps) => Math.Max(x, Math.Max(y, z)) > eps && Math.Min(x, Math.Min(y, z)) < -eps;
+        if (!BothSides(da, db, dc, eps) || !BothSides(dd, de, df, eps))
+        {
+            return false;
+        }
+
+        var line = n1.Crossed(n2);
+        if (line.Magnitude <= 1e-12 * l1 * l2)
+        {
+            return false; // in parallel planes
+        }
+
+        var (s0, s1) = Interval(line, (a, da), (b, db), (c, dc));
+        var (t0, t1) = Interval(line, (d, dd), (e, de), (f, df));
+        var overlap = Math.Min(s1, t1) - Math.Max(s0, t0);
+        return overlap > eps * line.Magnitude;
     }
 
-    // Möller and Trumbore's test, of the segment p→q against the triangle's inside (its edges and corners excluded, so a
-    // touch isn't a crossing).
-    private static bool Through(Point3D p, Point3D q, Point3D a, Point3D b, Point3D c)
+    // Where a triangle meets a plane, as an interval along a line's direction: the points on its edges where the signed
+    // distances change sign (a corner on the plane is such a point itself).
+    private static (double From, double To) Interval(Vector3D line, (Point3D P, double D) a, (Point3D P, double D) b, (Point3D P, double D) c)
     {
-        var dir = q - p;
-        var (ab, ac) = (b - a, c - a);
-        var h = (dir).Crossed(ac);
-        var det = (ab).Dot(h);
-        var scale = ab.Magnitude * ac.Magnitude * dir.Magnitude;
-        if (Math.Abs(det) <= 1e-12 * scale)
+        var points = new List<double>(3);
+        foreach (var ((p, dp), (q, dq)) in new[] { (a, b), (b, c), (c, a) })
         {
-            return false; // parallel, or a triangle of no area
+            if (dp == 0)
+            {
+                points.Add(line.Dot(new Vector3D(p.X, p.Y, p.Z)));
+            }
+
+            if (dp * dq < 0)
+            {
+                var k = dp / (dp - dq);
+                var x = new Vector3D(p.X + ((q.X - p.X) * k), p.Y + ((q.Y - p.Y) * k), p.Z + ((q.Z - p.Z) * k));
+                points.Add(line.Dot(x));
+            }
         }
 
-        const double inside = 1e-9;
-        var s = p - a;
-        var u = (s).Dot(h) / det;
-        if (u <= inside || u >= 1 - inside)
-        {
-            return false;
-        }
-
-        var k = (s).Crossed(ab);
-        var v = (dir).Dot(k) / det;
-        if (v <= inside || u + v >= 1 - inside)
-        {
-            return false;
-        }
-
-        var along = (ac).Dot(k) / det;
-        return along > inside && along < 1 - inside;
+        return points.Count == 0 ? (0, -1) : (points.Min(), points.Max());
     }
 
     private sealed class UnionFind(int size)

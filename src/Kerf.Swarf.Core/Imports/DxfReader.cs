@@ -35,7 +35,7 @@ public static class DxfReader
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var (code, value) = pairs[i];
+            var (code, value, _) = pairs[i];
             if (code == 0 && value == "SECTION" && i + 1 < pairs.Count && pairs[i + 1].Code == 2)
             {
                 section = pairs[++i].Value;
@@ -92,7 +92,14 @@ public static class DxfReader
             Scale(drawing, scale);
         }
 
-        if (insunits is null or 0 && unitGiven is null or "file")
+        if (insunits is > 24 or < 0 && unitGiven is null or "file")
+        {
+            drawing.Notes.Add(new Values.Notice("swarf.import-dxf-unit-unknown", $"The DXF says its unit is $INSUNITS {insunits}, which isn't one the DXF reference lists, so it is read as millimetres.")
+            {
+                Try = "If its size is wrong, choose its Unit in the inspector.",
+            });
+        }
+        else if (insunits is null or 0 && unitGiven is null or "file")
         {
             drawing.Notes.Add(new Values.Notice("swarf.import-dxf-no-unit", "The DXF doesn't say what unit it is in, so it is read as millimetres.")
             {
@@ -122,20 +129,35 @@ public static class DxfReader
             return (chosen.Millimetres, $"{chosen.Name.ToLowerInvariant()}, as chosen");
         }
 
+        // AutoCAD's table of $INSUNITS, every length in it (a drawing in light years is refused later as too far away).
         return insunits switch
         {
             1 => (25.4, "inches ($INSUNITS 1)"),
             2 => (304.8, "feet ($INSUNITS 2)"),
+            3 => (1_609_344, "miles ($INSUNITS 3)"),
             4 => (1, "millimetres ($INSUNITS 4)"),
             5 => (10, "centimetres ($INSUNITS 5)"),
             6 => (1000, "metres ($INSUNITS 6)"),
+            7 => (1_000_000, "kilometres ($INSUNITS 7)"),
             8 => (25.4e-6, "microinches ($INSUNITS 8)"),
             9 => (0.0254, "thousandths of an inch ($INSUNITS 9)"),
             10 => (914.4, "yards ($INSUNITS 10)"),
+            11 => (1e-7, "ångströms ($INSUNITS 11)"),
+            12 => (1e-6, "nanometres ($INSUNITS 12)"),
             13 => (0.001, "micrometres ($INSUNITS 13)"),
             14 => (100, "decimetres ($INSUNITS 14)"),
+            15 => (10_000, "decametres ($INSUNITS 15)"),
+            16 => (100_000, "hectometres ($INSUNITS 16)"),
+            17 => (1e12, "gigametres ($INSUNITS 17)"),
+            18 => (1.495978707e14, "astronomical units ($INSUNITS 18)"),
+            19 => (9.4607304725808e18, "light years ($INSUNITS 19)"),
+            20 => (3.0856775814913673e19, "parsecs ($INSUNITS 20)"),
+            21 => (1200.0 / 3937 * 1000, "US survey feet ($INSUNITS 21)"),
+            22 => (1200.0 / 3937 * 1000 / 12, "US survey inches ($INSUNITS 22)"),
+            23 => (1200.0 / 3937 * 1000 * 3, "US survey yards ($INSUNITS 23)"),
+            24 => (1200.0 / 3937 * 1000 * 5280, "US survey miles ($INSUNITS 24)"),
             null or 0 => (1, "millimetres (assumed: the file says no unit)"),
-            var other => (1, $"millimetres (assumed: $INSUNITS {other} isn't a length Swarf knows)"),
+            var other => (1, $"millimetres (assumed: $INSUNITS {other} isn't a unit in the DXF reference)"),
         };
     }
 
@@ -160,20 +182,24 @@ public static class DxfReader
     }
 
     // An entity's group codes, up to the next entity.
-    private sealed class Group(List<(int Code, string Value)> pairs)
+    private sealed class Group(List<(int Code, string Value, int Line)> pairs)
     {
-        public List<(int Code, string Value)> Pairs { get; } = pairs;
+        public List<(int Code, string Value, int Line)> Pairs { get; } = pairs;
 
         public string? Text(int code) => Pairs.FirstOrDefault(p => p.Code == code).Value;
 
         public double Number(int code, double fallback = 0) =>
-            Pairs.FirstOrDefault(p => p.Code == code) is { Value: { } v } && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : fallback;
+            Pairs.FirstOrDefault(p => p.Code == code) is { Value: { } v } found ? Parse(v, found.Line) : fallback;
 
         public int Int(int code) =>
-            Pairs.FirstOrDefault(p => p.Code == code) is { Value: { } v } && int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+            Pairs.FirstOrDefault(p => p.Code == code) is { Value: { } v } found
+                ? int.TryParse(v.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : throw Unreadable(found.Line)
+                : 0;
 
-        public IEnumerable<double> All(int code) =>
-            Pairs.Where(p => p.Code == code).Select(p => double.TryParse(p.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : double.NaN);
+        public IEnumerable<double> All(int code) => Pairs.Where(p => p.Code == code).Select(p => Parse(p.Value, p.Line));
+
+        /// <summary>Whether a group code is given at all.</summary>
+        public bool Has(int code) => Pairs.Any(p => p.Code == code);
 
         /// <summary>Its extrusion's Z: +1 in the drawing's plane, −1 seen from behind, else neither.</summary>
         public double Extrusion => Number(230, 1);
@@ -181,7 +207,16 @@ public static class DxfReader
         public bool Flat => Math.Abs(Number(210)) < 1e-9 && Math.Abs(Number(220)) < 1e-9 && Math.Abs(Math.Abs(Extrusion) - 1) < 1e-9;
     }
 
-    private static Group Entity(List<(int Code, string Value)> pairs, ref int i)
+    // A number as DXF writes one: a point, never a comma, in any culture; one that can't be read is a refusal naming its
+    // line, never 0.
+    private static double Parse(string text, int line) =>
+        double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw Unreadable(line);
+
+    private static ImportException Unreadable(int line) =>
+        new("swarf.import-dxf-unreadable", $"The DXF's line {line} should be a number, and isn't one Swarf can read (a number is written with a point: 2.5).",
+            "Save it again from the program that made it, as an ASCII DXF.");
+
+    private static Group Entity(List<(int Code, string Value, int Line)> pairs, ref int i)
     {
         var start = i + 1;
         var end = start;
@@ -194,25 +229,41 @@ public static class DxfReader
         return new Group(pairs.GetRange(start, end - start));
     }
 
+    // The kinds whose points are in the entity's own coordinates (the DXF reference's object coordinate system), placed by
+    // its extrusion; the rest (LINE, ELLIPSE, SPLINE, POINT) are in world coordinates, whatever their extrusion.
+    private static readonly HashSet<string> InObjectCoordinates = ["ARC", "CIRCLE", "LWPOLYLINE", "POLYLINE", "TEXT", "SOLID", "TRACE", "INSERT", "HATCH", "SHAPE"];
+
     private static void Add(string kind, Group e, DrawingData drawing, HashSet<string> off)
     {
         if (kind is "LINE" or "ARC" or "CIRCLE" or "ELLIPSE" or "SPLINE" or "LWPOLYLINE")
         {
+            if (e.Int(67) == 1)
+            {
+                drawing.Leave("entities in paper space (a layout's, not the model's)");
+                return;
+            }
+
             if (e.Text(8) is { } layer && off.Contains(layer))
             {
                 drawing.Leave("curves on layers switched off or frozen");
                 return;
             }
 
-            if (!e.Flat)
+            // In object coordinates, only an extrusion along Z (either way) is in the drawing's plane, at no elevation; in
+            // world coordinates, every point must be at z = 0.
+            var inPlane = InObjectCoordinates.Contains(kind)
+                ? e.Flat && Math.Abs(e.Number(38)) < 1e-9 && Math.Abs(e.Number(30)) < 1e-9
+                : e.All(30).Concat(e.All(31)).All(z => Math.Abs(z) < 1e-9) && (kind != "ELLIPSE" || e.Flat);
+            if (!inPlane)
             {
                 drawing.Leave("curves not in the drawing's plane");
                 return;
             }
         }
 
-        // Seen from behind (extrusion −Z), a curve's own X runs the other way: mirrored in X.
-        var mirror = e.Extrusion < 0;
+        // An object-coordinate entity seen from behind (extrusion −Z): by the reference's arbitrary axis, its X runs along
+        // the world's −X and its Y along +Y, so it is mirrored in X. A world-coordinate one is where its points say.
+        var mirror = e.Extrusion < 0 && InObjectCoordinates.Contains(kind);
         P2 Pt(double x, double y) => new(mirror ? -x : x, y);
         switch (kind)
         {
@@ -222,7 +273,11 @@ public static class DxfReader
             case "CIRCLE":
             {
                 var r = e.Number(40);
-                if (r > 0)
+                if (r <= 0)
+                {
+                    drawing.Leave("circles and arcs of no size");
+                }
+                else
                 {
                     drawing.Paths.Add(new DrawnPath([new ConicPiece(Pt(e.Number(10), e.Number(20)), new P2(1, 0), r, r, 0, 2 * Math.PI)], true));
                 }
@@ -239,7 +294,11 @@ public static class DxfReader
                     to += 2 * Math.PI;
                 }
 
-                if (r > 0)
+                if (r <= 0)
+                {
+                    drawing.Leave("circles and arcs of no size");
+                }
+                else
                 {
                     var arc = new ConicPiece(Pt(e.Number(10), e.Number(20)), new P2(1, 0), r, r, from, to);
                     drawing.Paths.Add(new DrawnPath([mirror ? Mirrored(arc) : arc], false));
@@ -250,10 +309,17 @@ public static class DxfReader
 
             case "ELLIPSE":
             {
-                var centre = Pt(e.Number(10), e.Number(20));
+                // In world coordinates; its extrusion only says which way its parameter turns: seen from behind (−Z), from
+                // its start to its end clockwise, so the arc is the same points the other way, at the negated parameters.
+                var centre = new P2(e.Number(10), e.Number(20));
                 var major = new P2(e.Number(11), e.Number(21));
                 var ratio = e.Number(40, 1);
                 var (from, to) = (e.Number(41), e.Number(42, 2 * Math.PI));
+                if (e.Extrusion < 0)
+                {
+                    (from, to) = (-to, -from);
+                }
+
                 while (to <= from)
                 {
                     to += 2 * Math.PI;
@@ -263,7 +329,11 @@ public static class DxfReader
                 if (a > 0 && ratio > 0 && ratio <= 1)
                 {
                     var ellipse = new ConicPiece(centre, (1 / a) * major, a, a * ratio, from, Math.Min(to, from + (2 * Math.PI)));
-                    drawing.Paths.Add(new DrawnPath([mirror ? Mirrored(ellipse) : ellipse], ellipse.Whole));
+                    drawing.Paths.Add(new DrawnPath([ellipse], ellipse.Whole));
+                }
+                else
+                {
+                    drawing.Leave("ellipses of no size or with a ratio outside 0 to 1");
                 }
 
                 return;
@@ -276,7 +346,7 @@ public static class DxfReader
                 // A bulge belongs to the vertex it follows: read in order.
                 var bulges = new List<double>();
                 var seen = -1;
-                foreach (var (code, value) in e.Pairs)
+                foreach (var (code, value, line) in e.Pairs)
                 {
                     if (code == 10)
                     {
@@ -285,7 +355,7 @@ public static class DxfReader
                     }
                     else if (code == 42 && seen >= 0)
                     {
-                        bulges[seen] = double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var b) ? b : double.NaN;
+                        bulges[seen] = Parse(value, line);
                     }
                 }
 
@@ -376,7 +446,7 @@ public static class DxfReader
     }
 
     // The old POLYLINE: its VERTEX entities, to SEQEND.
-    private static void Polyline(List<(int Code, string Value)> pairs, ref int i, DrawingData drawing, HashSet<string> off)
+    private static void Polyline(List<(int Code, string Value, int Line)> pairs, ref int i, DrawingData drawing, HashSet<string> off)
     {
         var head = Entity(pairs, ref i);
         var points = new List<P2>();
@@ -429,6 +499,16 @@ public static class DxfReader
             throw new ImportException("swarf.import-too-large", $"A spline of the DXF has more than {MaxPoints.ToString("N0", CultureInfo.InvariantCulture)} control points, more than Swarf imports.", null);
         }
 
+        // Knots that go back, or weights that aren't each a positive number, aren't a B-spline Kerf can build: left out and
+        // said, never handed on for Kerf to refuse in its own words.
+        var badKnots = knots.Zip(knots.Skip(1)).Any(k => k.Second < k.First) || (knots.Count > 0 && knots[^1] - knots[0] <= 0);
+        var badWeights = weights.Count == control.Count && weights.Any(w => !(w > 0));
+        if (control.Count >= 2 && degree >= 1 && knots.Count == control.Count + degree + 1 && (badKnots || badWeights))
+        {
+            drawing.Leave("splines with knots or weights that don't make a curve");
+            return;
+        }
+
         if (control.Count < 2 || degree < 1 || degree > 25 || knots.Count != control.Count + degree + 1)
         {
             // Fit points alone (no control points) would be a spline worked out through them, not the file's own curve.
@@ -442,7 +522,7 @@ public static class DxfReader
 
     // The file's group codes and values: two lines each, any line ending; UTF-8 (DXF 2007 on), with anything else read as
     // Latin-1 (older files' code page), which only text and layer names would show.
-    private static List<(int Code, string Value)> Pairs(ReadOnlySpan<byte> bytes)
+    private static List<(int Code, string Value, int Line)> Pairs(ReadOnlySpan<byte> bytes)
     {
         string text;
         try
@@ -459,19 +539,20 @@ public static class DxfReader
             throw new ImportException("swarf.import-dxf-unreadable", "The DXF is binary, which Swarf doesn't read.", "Save it again as an ASCII DXF.");
         }
 
-        var lines = text.Split('\n');
-        var pairs = new List<(int Code, string Value)>(lines.Length / 2);
+        // Any line ending: CR LF, LF, or a bare CR (an old Mac's).
+        var lines = text.ReplaceLineEndings("\n").Split('\n');
+        var pairs = new List<(int Code, string Value, int Line)>(lines.Length / 2);
         for (var i = 0; i + 1 < lines.Length; i += 2)
         {
             var code = lines[i].Trim();
-            var value = lines[i + 1].TrimEnd('\r');
+            var value = lines[i + 1];
             if (!int.TryParse(code, NumberStyles.Integer, CultureInfo.InvariantCulture, out var c))
             {
-                throw new ImportException("swarf.import-dxf-unreadable", $"The file isn't a DXF Swarf can read: line {i + 1} should be a group code, a number, not \"{(code.Length > 20 ? code[..20] + "…" : code)}\".",
+                throw new ImportException("swarf.import-dxf-unreadable", $"The file isn't a DXF Swarf can read: line {i + 1} should be a group code, a number, and isn't.",
                                           "Save it again as an ASCII DXF from the program that made it.");
             }
 
-            pairs.Add((c, c == 0 || c is >= 1 and <= 9 ? value.Trim() : value.Trim()));
+            pairs.Add((c, value.Trim(), i + 2));
         }
 
         if (!pairs.Any(p => p is { Code: 0, Value: "SECTION" }))

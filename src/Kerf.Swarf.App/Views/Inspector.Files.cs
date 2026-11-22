@@ -19,6 +19,9 @@ public sealed partial class Inspector
     /// <summary>Asks for a file to put in an import node's place (the app's file dialog); null where there is none.</summary>
     public Action<NodeId>? ChooseFile { get; set; }
 
+    /// <summary>Reads a file outside the document's folder that the maker chooses to (C28: "Read it").</summary>
+    public Action<NodeId>? ReadOutside { get; set; }
+
     private Control FileEditor(Node node, Parameter p)
     {
         var file = Importing.FileOf(node);
@@ -33,7 +36,11 @@ public sealed partial class Inspector
         {
             var kept = file.IsEmbedded ? "kept in the document" : $"kept beside it, at {file.Path}";
             said = $"{file.Name}, {FileValue.Bytes(file.Size)}, {kept}.";
-            if (file.Read is { Problem: { } problem })
+            if (file.Read is { Outside: not null, Problem: { } outside })
+            {
+                warning = outside + " Read it if you chose this file: Swarf then reads it for this document on this computer.";
+            }
+            else if (file.Read is { Problem: { } problem })
             {
                 warning = $"It can't be read: {problem}";
             }
@@ -56,6 +63,14 @@ public sealed partial class Inspector
         }
 
         var buttons = new WrapPanel { Orientation = Orientation.Horizontal };
+        if (file is { Read.Outside: not null } && ReadOutside is { } readIt)
+        {
+            var read = Ui.Button("Read it", () => readIt(node.Id), accent: true);
+            read.Name = "ReadOutsideFile";
+            read.Margin = new Avalonia.Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+            buttons.Children.Add(read);
+        }
+
         if (file is { Changed: true })
         {
             var take = Ui.Button("Take the new file", () => _store.Dispatch(s => Importing.TakeNew(s, node.Id)), accent: true);

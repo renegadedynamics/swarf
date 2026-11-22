@@ -128,14 +128,99 @@ public static class ImportFiles
         return documentFolder is null ? null : System.IO.Path.GetFullPath(System.IO.Path.Combine(documentFolder, native));
     }
 
+    /// <summary>The most a document's files kept by path may hold together, read on opening it: 512 MB, two of the largest
+    /// files Swarf imports, which a part's supplier files never approach. Each distinct file is read once however many
+    /// nodes name it, so the bound is of what is held, not of how often it is named.</summary>
+    public const long MaxDocumentBytes = 512L * 1024 * 1024;
+
     /// <summary>
-    /// What is at a path: its bytes and their hash, or why not, in words a maker can act on. Only an ordinary file (not a
-    /// folder, a device or a pipe, which could be read for ever) of a kind Swarf imports (<see cref="Kinds"/>), no larger than
-    /// <see cref="MaxBytes"/>, is read; so a document that names some other file of the maker's never has it read.
+    /// Whether a path names another machine or a device rather than a file of this one's (<c>\\host\share</c>,
+    /// <c>//host/share</c>, <c>\\?\UNC\…</c>, <c>\\.\</c>, <c>\\?\</c>), judged by its text alone before any call to the
+    /// file system, so merely naming one never makes a connection (on Windows, opening a UNC path sends the login's hash to
+    /// that host). A drive letter, mapped or not, is the maker's own volume.
     /// </summary>
-    public static FileRead ReadAt(string fullPath, CancellationToken cancellationToken = default)
+    public static bool IsNetworkOrDevice(string path)
+    {
+        var p = path.Trim();
+        return p.StartsWith(@"\\", StringComparison.Ordinal) || p.StartsWith("//", StringComparison.Ordinal) ||
+               p.StartsWith(@"\/", StringComparison.Ordinal) || p.StartsWith(@"/\", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A path with every link along it followed (each folder's and the file's own, up to 40 in all) and <c>..</c> collapsed:
+    /// where it really is. Null where a link can't be followed (a loop, too many).
+    /// </summary>
+    public static string? RealPath(string path)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        var hops = 0;
+        while (true)
+        {
+            var root = System.IO.Path.GetPathRoot(full) ?? "";
+            var parts = full[root.Length..].Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+            var at = root;
+            var changed = false;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var next = System.IO.Path.Combine(at, parts[i]);
+                FileSystemInfo info = Directory.Exists(next) ? new DirectoryInfo(next) : new FileInfo(next);
+                if (info.Exists && info.LinkTarget is { } target)
+                {
+                    if (++hops > 40)
+                    {
+                        return null;
+                    }
+
+                    // The link's target, relative to the folder the link is in, with what follows it.
+                    var resolved = System.IO.Path.GetFullPath(System.IO.Path.IsPathRooted(target) ? target : System.IO.Path.Combine(at, target));
+                    full = System.IO.Path.GetFullPath(System.IO.Path.Combine([resolved, .. parts[(i + 1)..]]));
+                    changed = true;
+                    break;
+                }
+
+                at = next;
+            }
+
+            if (!changed)
+            {
+                return full;
+            }
+        }
+    }
+
+    // Names compared as the file system compares them: without case on a Mac and Windows, with it on Linux.
+    private static StringComparison Case => OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    /// <summary>Whether a real path is inside a real folder (or one of its subfolders).</summary>
+    public static bool IsInside(string realPath, string realFolder)
+    {
+        var folder = realFolder.TrimEnd(System.IO.Path.DirectorySeparatorChar) + System.IO.Path.DirectorySeparatorChar;
+        return realPath.StartsWith(folder, Case);
+    }
+
+    /// <summary>
+    /// What is at a path the maker chose (Import…, Choose file…, the command line's or a tool's import of a file it names):
+    /// its bytes and their hash, or why not, in words a maker can act on. Read only where its real target (every link
+    /// followed) is an ordinary, non-empty file whose own name is of a kind Swarf imports (<see cref="Kinds"/>), no larger
+    /// than <see cref="MaxBytes"/>, and the path names no other machine or device (<see cref="IsNetworkOrDevice"/>). So a
+    /// file named <c>secret.stl</c> that is a link to a key is never read.
+    /// </summary>
+    public static FileRead ReadAt(string fullPath, CancellationToken cancellationToken = default) => ReadAt(fullPath, false, null, cancellationToken);
+
+    /// <summary>
+    /// As <see cref="ReadAt(string, CancellationToken)"/>, and, where <paramref name="inFolderOnly"/> (opening a document),
+    /// only where the real target is inside <paramref name="within"/>, the document's folder (none, for a document never
+    /// saved: then nothing is inside); one outside isn't read, and says so (<see cref="FileRead.Outside"/>), unless the
+    /// maker chose it (<paramref name="chosen"/>, by real path).
+    /// </summary>
+    public static FileRead ReadAt(string fullPath, bool inFolderOnly, string? within, CancellationToken cancellationToken, Func<string, bool>? chosen = null)
     {
         var name = NameOf(fullPath);
+        if (IsNetworkOrDevice(fullPath))
+        {
+            return new FileRead(null, null, $"{fullPath} names another computer or a device, which Swarf never reads a file from.", fullPath);
+        }
+
         if (OperationFor(name) is null)
         {
             return new FileRead(null, null, $"{name} isn't a kind of file Swarf imports ({KindsSaid}), so it isn't read.", fullPath);
@@ -143,17 +228,45 @@ public static class ImportFiles
 
         try
         {
-            var info = new FileInfo(fullPath);
-            if (!info.Exists)
+            if (Directory.Exists(fullPath))
             {
-                return new FileRead(null, null, Directory.Exists(fullPath) ? $"{fullPath} is a folder, not a file." : $"There is no file at {fullPath}.", fullPath);
+                return new FileRead(null, null, $"{fullPath} is a folder, not a file.", fullPath);
             }
 
-            // A link is followed to what it names, which must itself be an ordinary file.
-            var target = info.LinkTarget is null ? info : info.ResolveLinkTarget(returnFinalTarget: true) as FileInfo;
+            if (!File.Exists(fullPath) && new FileInfo(fullPath).LinkTarget is null)
+            {
+                return new FileRead(null, null, $"There is no file at {fullPath}.", fullPath);
+            }
+
+            // Where it really is: every link followed, so what is judged is what would be read.
+            if (RealPath(fullPath) is not { } real || IsNetworkOrDevice(real))
+            {
+                return new FileRead(null, null, $"{fullPath} is a link that can't be followed to a file of this computer's, so it isn't read.", fullPath);
+            }
+
+            var target = new FileInfo(real);
+            if (!target.Exists)
+            {
+                return new FileRead(null, null, $"{fullPath} is a link to {real}, which isn't there.", fullPath);
+            }
+
+            if (OperationFor(target.Name) != OperationFor(name))
+            {
+                return new FileRead(null, null, $"{fullPath} is a link to {target.Name}, which isn't a file of the same kind, so it isn't read.", fullPath);
+            }
+
+            if (inFolderOnly && !(within is not null && RealPath(within) is { } folder && IsInside(real, folder)) && chosen?.Invoke(real) != true)
+            {
+                return new FileRead(null, null,
+                    $"This document links to {fullPath}{(real != fullPath ? $" (really {real})" : "")}, outside its folder; Swarf hasn't read it.", fullPath)
+                {
+                    Outside = real,
+                };
+            }
+
             // A pipe, a socket or a device has no length (and opening a pipe waits for a writer): refused before it is
             // opened, as an empty file is, which holds nothing to import.
-            if (target is null || !target.Exists || target.Attributes.HasFlag(FileAttributes.Device))
+            if (target.Attributes.HasFlag(FileAttributes.Device) || target.Attributes.HasFlag(FileAttributes.Directory))
             {
                 return new FileRead(null, null, $"{fullPath} isn't an ordinary file, so it isn't read.", fullPath);
             }
@@ -168,7 +281,7 @@ public static class ImportFiles
                 return new FileRead(null, null, $"{name} is {FileValue.Bytes(target.Length)}, larger than the {FileValue.Bytes(MaxBytes)} Swarf imports.", fullPath);
             }
 
-            using var stream = new FileStream(target.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var stream = new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.Read);
             var bytes = new byte[target.Length];
             var at = 0;
             while (at < bytes.Length)
@@ -185,7 +298,7 @@ public static class ImportFiles
 
             // A file that grew while read is read only as far as it was long, and hashed as read.
             var read = at == bytes.Length ? bytes : bytes[..at];
-            return new FileRead(read, Hash(read), null, fullPath);
+            return new FileRead(read, Hash(read), null, fullPath) { Real = real };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -194,29 +307,81 @@ public static class ImportFiles
     }
 
     /// <summary>
-    /// A document's files kept by path, read (<see cref="ReadAt"/>) from the document's folder and held with them, so that
-    /// its import nodes have their content: what a head does on opening a document, off the UI thread. The same graph
-    /// where it has none. A file that can't be read is held with why, which is its node's error.
+    /// A document's files kept by path, read from beside it and held with them, so that its import nodes have their content:
+    /// what a head does on opening a document, off the UI thread. The same graph where it has none.
+    /// <list type="bullet">
+    /// <item>Only files inside the document's folder (or a subfolder) are read without asking, judged on their real path; one
+    /// outside is not read, and its node says so, with "Read it" (<see cref="FileRead.Outside"/>), unless
+    /// <paramref name="chosen"/> says the maker chose it (remembered on this machine for this document, never in it).</item>
+    /// <item>Each distinct file is read once, however many nodes name it, and the bytes shared; together they may hold at most
+    /// <see cref="MaxDocumentBytes"/>, and a file past that isn't read, saying so.</item>
+    /// <item>A suppressed node's file isn't read: it hands on nothing, so its content is never wanted until it is on.</item>
+    /// <item>A document with no folder (never saved) reads nothing kept by a relative path.</item>
+    /// </list>
     /// </summary>
     /// <param name="graph">The document.</param>
     /// <param name="documentFolder">Its folder; null where it has none (a new document, or the browser's).</param>
     /// <param name="cancellationToken">Stops it.</param>
-    public static Graph Load(Graph graph, string? documentFolder, CancellationToken cancellationToken = default)
+    /// <param name="chosen">Whether the maker chose a file outside the folder, by its real path.</param>
+    public static Graph Load(Graph graph, string? documentFolder, CancellationToken cancellationToken = default, Func<string, bool>? chosen = null)
     {
         var loaded = graph;
+        var reads = new Dictionary<string, FileRead>(StringComparer.Ordinal);
+        long total = 0;
         foreach (var node in Nodes(graph))
         {
+            if (node.Suppressed)
+            {
+                continue;
+            }
+
             foreach (var (parameter, argument) in node.Arguments)
             {
-                if (argument is Literal { Value: FileValue { Path: { } kept } file })
+                if (argument is not Literal { Value: FileValue { Path: { } kept } file })
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var where = Resolve(kept, documentFolder);
-                    var read = where is null
-                        ? new FileRead(null, null, $"{file.Name} is kept by a path relative to the document ({kept}), and the document hasn't been saved, so it has no folder to start from.", kept)
-                        : ReadAt(where, cancellationToken);
-                    loaded = loaded.Replace(loaded[node.Id].WithArgument(parameter, new Literal(file with { Read = read })));
+                    continue;
                 }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                FileRead read;
+                if (IsNetworkOrDevice(kept))
+                {
+                    read = new FileRead(null, null, $"{file.Name} is kept at {kept}, which names another computer or a device, which Swarf never reads a file from.", kept);
+                }
+                else if (Resolve(kept, documentFolder) is not { } where)
+                {
+                    read = new FileRead(null, null, $"{file.Name} is kept by a path relative to the document ({kept}), and the document hasn't been saved, so it has no folder to start from.", kept);
+                }
+                else if (reads.TryGetValue(where, out var known))
+                {
+                    read = known;
+                }
+                else
+                {
+                    read = ReadAt(where, inFolderOnly: true, documentFolder, cancellationToken, chosen);
+                    if (read.Bytes is { } bytes)
+                    {
+                        // The same real file named by two paths is read once too.
+                        var same = reads.Values.FirstOrDefault(r => r.Real is not null && r.Real == read.Real && r.Bytes is not null);
+                        if (same is not null)
+                        {
+                            read = same with { Where = where };
+                        }
+                        else if (total + bytes.Length > MaxDocumentBytes)
+                        {
+                            read = new FileRead(null, null,
+                                $"{file.Name} isn't read: with it, this document's files would hold more than the {FileValue.Bytes(MaxDocumentBytes)} Swarf reads for one document.", where);
+                        }
+                        else
+                        {
+                            total += bytes.Length;
+                        }
+                    }
+
+                    reads[where] = read;
+                }
+
+                loaded = loaded.Replace(loaded[node.Id].WithArgument(parameter, new Literal(file with { Read = read })));
             }
         }
 

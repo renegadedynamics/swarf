@@ -20,8 +20,10 @@ public static class SvgReader
     /// <summary>The most elements read.</summary>
     public const int MaxElements = 500_000;
 
-    /// <summary>The deepest nesting of groups.</summary>
-    public const int MaxDepth = 256;
+    /// <summary>The deepest nesting of elements: a real drawing's is tens (Inkscape's layers and groups), so past this it
+    /// is refused, found by a first pass that reads the XML as a stream and builds nothing, so it costs no more than the
+    /// file's length and can be stopped.</summary>
+    public const int MaxDepth = 64;
 
     /// <summary>The most characters in a file.</summary>
     public const long MaxCharacters = 128L * 1024 * 1024;
@@ -44,6 +46,35 @@ public static class SvgReader
         XDocument document;
         try
         {
+            // First, how deep and how many, as a stream: nothing is built, so a hostile nesting is refused in a moment.
+            using (var scan = XmlReader.Create(new MemoryStream(bytes.ToArray(), writable: false), settings))
+            {
+                var elements = 0;
+                while (scan.Read())
+                {
+                    if (scan.NodeType != XmlNodeType.Element)
+                    {
+                        continue;
+                    }
+
+                    if ((++elements & 0xFFF) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    if (scan.Depth > MaxDepth)
+                    {
+                        throw new ImportException("swarf.import-too-large", $"The SVG's elements are nested more than {MaxDepth} deep, more than Swarf imports (a drawing's are a few deep).", null);
+                    }
+
+                    if (elements > MaxElements)
+                    {
+                        throw new ImportException("swarf.import-too-large", $"The SVG has more than {MaxElements.ToString("N0", CultureInfo.InvariantCulture)} elements, more than Swarf imports.", null);
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
             using var stream = new MemoryStream(bytes.ToArray(), writable: false);
             using var reader = XmlReader.Create(stream, settings);
             document = XDocument.Load(reader, LoadOptions.None);
@@ -60,17 +91,13 @@ public static class SvgReader
             throw new ImportException("swarf.import-svg-unreadable", "The file isn't SVG: its first element isn't <svg>.", null);
         }
 
-        if (root.DescendantsAndSelf().Take(MaxElements + 1).Count() > MaxElements)
-        {
-            throw new ImportException("swarf.import-too-large", $"The SVG has more than {MaxElements.ToString("N0", CultureInfo.InvariantCulture)} elements, more than Swarf imports.", null);
-        }
-
         var drawing = new DrawingData();
+        var css = Css.Of(root, drawing);
         var (top, unit) = Viewport(root, drawing);
         drawing.Unit = unit;
         // SVG's Y runs down; Swarf's up: Y negated last, as Swarf's own export negates it.
         var flip = new Matrix(1, 0, 0, -1, 0, 0);
-        Walk(root, flip.Then(top), drawing, 0, cancellationToken, isRoot: true);
+        Walk(root, flip.Then(top), drawing, css, new Paint("black", false), 0, cancellationToken, isRoot: true);
         return drawing;
     }
 
@@ -117,7 +144,10 @@ public static class SvgReader
         _ => "pixels at 96 an inch",
     };
 
-    private static void Walk(XElement element, Matrix parent, DrawingData drawing, int depth, CancellationToken cancellationToken, bool isRoot = false)
+    /// <summary>What a shape is painted with, inherited from its groups: its fill (<c>none</c> for none) and fill rule.</summary>
+    private sealed record Paint(string Fill, bool EvenOdd);
+
+    private static void Walk(XElement element, Matrix parent, DrawingData drawing, Css css, Paint inherited, int depth, CancellationToken cancellationToken, bool isRoot = false)
     {
         if (depth > MaxDepth)
         {
@@ -126,7 +156,7 @@ public static class SvgReader
 
         cancellationToken.ThrowIfCancellationRequested();
         var name = element.Name.LocalName;
-        if (Style(element, "display") == "none" || Style(element, "visibility") is "hidden" or "collapse")
+        if (Style(element, css, "display") == "none" || Style(element, css, "visibility") is "hidden" or "collapse")
         {
             if (element.DescendantsAndSelf().Any(e => Drawn.Contains(e.Name.LocalName)))
             {
@@ -154,7 +184,7 @@ public static class SvgReader
 
         // A stroke wider than a tenth of a millimetre is drawn as an area, which isn't imported (a hairline, a laser's cut
         // line, is the curve itself, as Swarf's own export writes it).
-        if (Style(element, "stroke-width") is { } stroke && Length(stroke) is ({ } width, var unit) &&
+        if (Style(element, css, "stroke-width") is { } stroke && Length(stroke) is ({ } width, var unit) &&
             Millimetres(width, unit) / (25.4 / 96) * Math.Sqrt(Math.Abs((matrix.A * matrix.D) - (matrix.B * matrix.C))) > 0.1)
         {
             drawing.Notes.RemoveAll(n => n.Code == "swarf.import-svg-stroke-width");
@@ -162,6 +192,34 @@ public static class SvgReader
                 "The drawing's strokes have widths, which aren't imported: each path comes in as the line along its middle."));
         }
 
+        var paint = new Paint(Style(element, css, "fill") is { } fill && fill != "inherit" ? fill : inherited.Fill,
+                              Style(element, css, "fill-rule") is { } rule && rule != "inherit" ? rule == "evenodd" : inherited.EvenOdd);
+        var before = drawing.Paths.Count;
+        try
+        {
+            Shape(element, name, matrix, drawing, css, paint, depth, cancellationToken, isRoot);
+        }
+        catch (UnitException)
+        {
+            drawing.Paths.RemoveRange(before, drawing.Paths.Count - before);
+            drawing.Leave("shapes measured in em, ex or percent (not read)");
+            return;
+        }
+
+        // The shape's paths, marked with what it paints (C28): an element is one shape, its subpaths its own.
+        if (name is "path" or "rect" or "circle" or "ellipse" or "line" or "polyline" or "polygon")
+        {
+            var shape = css.Shapes++;
+            var filled = name != "line" && paint.Fill != "none" && paint.Fill != "transparent";
+            for (var i = before; i < drawing.Paths.Count; i++)
+            {
+                drawing.Paths[i] = drawing.Paths[i] with { Shape = shape, Filled = filled, EvenOdd = paint.EvenOdd };
+            }
+        }
+    }
+
+    private static void Shape(XElement element, string name, Matrix matrix, DrawingData drawing, Css css, Paint paint, int depth, CancellationToken cancellationToken, bool isRoot)
+    {
         switch (name)
         {
             case "svg" when isRoot:
@@ -170,7 +228,7 @@ public static class SvgReader
             case "switch":
                 foreach (var child in element.Elements())
                 {
-                    Walk(child, matrix, drawing, depth + 1, cancellationToken);
+                    Walk(child, matrix, drawing, css, paint, depth + 1, cancellationToken);
                 }
 
                 return;
@@ -185,7 +243,7 @@ public static class SvgReader
 
                 foreach (var child in element.Elements())
                 {
-                    Walk(child, matrix.Then(at), drawing, depth + 1, cancellationToken);
+                    Walk(child, matrix.Then(at), drawing, css, paint, depth + 1, cancellationToken);
                 }
 
                 return;
@@ -287,35 +345,135 @@ public static class SvgReader
         }
     }
 
-    // An attribute's own value, or the same property in its style attribute.
-    private static string? Style(XElement element, string property)
+    // A property as CSS decides it: the style attribute's, then a style sheet's rule for the element's id, then for one
+    // of its classes, then for its kind of element, then its own attribute.
+    private static string? Style(XElement element, Css css, string property)
     {
-        if (element.Attribute(property)?.Value is { } value)
+        if (element.Attribute("style")?.Value is { } style && Declared(style, property) is { } inline)
         {
-            return value.Trim();
+            return inline;
         }
 
-        var style = element.Attribute("style")?.Value;
-        if (style is null)
+        if (element.Attribute("id")?.Value is { } id && css.ById.TryGetValue(id, out var byId) && byId.TryGetValue(property, out var a))
         {
-            return null;
+            return a;
         }
 
-        foreach (var declaration in style.Split(';'))
+        foreach (var cls in (element.Attribute("class")?.Value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (css.ByClass.TryGetValue(cls, out var byClass) && byClass.TryGetValue(property, out var b))
+            {
+                return b;
+            }
+        }
+
+        if (css.ByTag.TryGetValue(element.Name.LocalName, out var byTag) && byTag.TryGetValue(property, out var c))
+        {
+            return c;
+        }
+
+        return element.Attribute(property)?.Value?.Trim();
+    }
+
+    private static string? Declared(string declarations, string property)
+    {
+        foreach (var declaration in declarations.Split(';'))
         {
             var colon = declaration.IndexOf(':', StringComparison.Ordinal);
             if (colon > 0 && declaration[..colon].Trim() == property)
             {
-                return declaration[(colon + 1)..].Trim();
+                return declaration[(colon + 1)..].Replace("!important", "", StringComparison.Ordinal).Trim();
             }
         }
 
         return null;
     }
 
+    /// <summary>
+    /// A drawing's style sheets (its <c>&lt;style&gt;</c> elements), as far as they decide what is drawn: rules for an
+    /// element's id (<c>#a</c>), a class (<c>.a</c>) or a kind of element (<c>rect</c>), each of several separated by
+    /// commas. A rule of any other selector isn't read, and that is said, as what it hides or fills may differ.
+    /// </summary>
+    private sealed class Css
+    {
+        public Dictionary<string, Dictionary<string, string>> ById { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Dictionary<string, string>> ByClass { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, Dictionary<string, string>> ByTag { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>How many shapes have been met, each a number of its own.</summary>
+        public int Shapes { get; set; }
+
+        public static Css Of(XElement root, DrawingData drawing)
+        {
+            var css = new Css();
+            var unread = 0;
+            foreach (var sheet in root.Descendants().Where(e => e.Name.LocalName == "style"))
+            {
+                var text = System.Text.RegularExpressions.Regex.Replace(sheet.Value, @"/\*.*?\*/", "", System.Text.RegularExpressions.RegexOptions.Singleline,
+                                                                        TimeSpan.FromSeconds(2));
+                foreach (var rule in text.Split('}'))
+                {
+                    var open = rule.IndexOf('{', StringComparison.Ordinal);
+                    if (open < 0)
+                    {
+                        continue;
+                    }
+
+                    var declarations = rule[(open + 1)..];
+                    foreach (var selector in rule[..open].Split(',').Select(x => x.Trim()).Where(x => x.Length > 0))
+                    {
+                        var (table, key) = selector[0] switch
+                        {
+                            '#' => (css.ById, selector[1..]),
+                            '.' => (css.ByClass, selector[1..]),
+                            _ => (css.ByTag, selector),
+                        };
+                        if (key.Length == 0 || key.Any(ch => !(char.IsLetterOrDigit(ch) || ch is '-' or '_')))
+                        {
+                            unread++;
+                            continue;
+                        }
+
+                        if (!table.TryGetValue(key, out var props))
+                        {
+                            table[key] = props = new Dictionary<string, string>(StringComparer.Ordinal);
+                        }
+
+                        foreach (var property in new[] { "display", "visibility", "fill", "fill-rule", "stroke-width" })
+                        {
+                            if (Declared(declarations, property) is { } value)
+                            {
+                                props[property] = value;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (unread > 0)
+            {
+                drawing.Notes.Add(new Values.Notice("swarf.import-svg-styles-unread",
+                    $"{unread} style rule{(unread == 1 ? "" : "s")} of the drawing {(unread == 1 ? "has a selector" : "have selectors")} Swarf doesn't read (only #id, .class and an element's name): shapes {(unread == 1 ? "it" : "they")} hide{(unread == 1 ? "s" : "")} or fill{(unread == 1 ? "s" : "")} may come in otherwise than drawn.")
+                {
+                    Try = "Save the drawing again with its styles as attributes (Inkscape: Preferences, SVG output, style attributes), or check it in the view.",
+                });
+            }
+
+            return css;
+        }
+    }
+
+    // A length in em, ex or a percentage, which needs a font or a viewport Swarf doesn't keep: the shape isn't read.
+    private sealed class UnitException : Exception;
+
     // A length attribute in user units (a unit given is turned into user units at 96 pixels an inch).
     private static double Number(XElement element, string attribute)
     {
+        if (element.Attribute(attribute)?.Value is { } text && (text.TrimEnd().EndsWith('%') || text.TrimEnd().EndsWith("em", StringComparison.OrdinalIgnoreCase) || text.TrimEnd().EndsWith("ex", StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new UnitException();
+        }
+
         var (n, unit) = Length(element.Attribute(attribute)?.Value);
         return n is null ? 0 : unit switch
         {

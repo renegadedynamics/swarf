@@ -160,6 +160,15 @@ public static partial class BuiltIn
 
         if (file.Content is not { } bytes)
         {
+            if (file.Read is { Outside: not null, Problem: { } outside })
+            {
+                // Not read only because it is outside the document's folder (C28): the maker's choice, offered.
+                return new ErrorValue("swarf.import-file-outside", outside)
+                {
+                    Try = "If you chose this file, Read it (the button in the inspector): Swarf then reads it for this document on this computer from now on.",
+                };
+            }
+
             return file.Read is { Problem: { } problem }
                 ? new ErrorValue("swarf.import-file-missing", $"{file.Name} can't be read: {problem}")
                 {
@@ -189,10 +198,39 @@ public static partial class BuiltIn
 
     /// <summary>A file's content as C#: an embedded file's bytes written in as base64; one kept by path read from it as it
     /// is kept, a relative path from the folder the program runs in (the document's, where it is exported beside it).</summary>
-    public static string FileCode(FileValue file) =>
-        file.Embedded is { } bytes
-            ? $"Convert.FromBase64String({Results.String(Convert.ToBase64String(bytes.Span))})"
-            : $"System.IO.File.ReadAllBytes({Results.String(file.Path ?? file.Name)})";
+    public static string FileCode(FileValue file)
+    {
+        if (file.Embedded is { } bytes)
+        {
+            // In lines of 100 characters, so a 2 MB file isn't one line of 2.8 million.
+            var lines = new List<string>();
+            var all = Convert.ToBase64String(bytes.Span);
+            for (var i = 0; i < all.Length; i += 100)
+            {
+                lines.Add(Results.String(all.Substring(i, Math.Min(100, all.Length - i))));
+            }
+
+            return $"Convert.FromBase64String(string.Concat(new[]\n        {{\n            {string.Join(",\n            ", lines)},\n        }}))";
+        }
+
+        // Only a file Swarf has read by its rule (C28) is named in the code: one it hasn't read is never written there.
+        if (file.Read is not { Bytes: not null } || file.Path is not { } path)
+        {
+            throw new Export.ExportException($"{file.Name} hasn't been read ({file.Read?.Problem ?? "nothing has read it"}), so the code can't name it. Read it, or keep it in the document, and export again.");
+        }
+
+        return $"System.IO.File.ReadAllBytes({Results.String(path)} /* a file on the machine this was exported from: {path.Replace("*/", "* /", StringComparison.Ordinal)} */)";
+    }
+
+    /// <summary>What the C# of a graph reads from the machine it was exported on (its files kept by path), said with the
+    /// export (C28), or null where it reads nothing.</summary>
+    public static string? FilesNamed(Graphs.Graph graph)
+    {
+        var paths = Imports.ImportFiles.Files(graph).Where(f => f.File.Path is not null && !f.Node.Suppressed).Select(f => f.File.Path!).Distinct(StringComparer.Ordinal).ToList();
+        return paths.Count == 0 ? null
+            : $"The code reads {(paths.Count == 1 ? "a file" : $"{paths.Count} files")} from this computer by {(paths.Count == 1 ? "its path" : "their paths")} " +
+              $"({string.Join(", ", paths)}), relative to the folder the program runs in where {(paths.Count == 1 ? "it is" : "they are")} relative: run it there, or keep the file in the document to write it into the code.";
+    }
 
     /// <summary>The C# a drawing makes: its curves as Kerf calls, read now from the file's content, so the program needs no
     /// reader of its own and builds the sketch the node gives.</summary>
@@ -235,6 +273,17 @@ public static partial class BuiltIn
 
             /// <summary>A face as Kerf made it, or mended where it isn't valid (Swarf's Import drawing).</summary>
             private static Shape Mended(Face face) => ((Shape)face).IsValid ? face : ((Shape)face).Fix();
+
+            /// <summary>Kerf's regions of some curves, those at the places given (what a drawing paints, as Swarf worked it out).</summary>
+            private static Shape DrawingRegions(Edge[] curves, int[] kept)
+            {
+                var faces = MakeRegions(curves.Select(e => (IShape)e)).Value.Faces();
+                return new Sketch(kept.Select(k => (Shape)faces[k])).Shape;
+            }
+
+            /// <summary>Faces united into one (shapes of a drawing that overlap).</summary>
+            private static Shape DrawingUnited(Shape[] faces) =>
+                faces.Skip(1).Aggregate(new Sketch(new[] { faces[0] }), (a, b) => a.Add(new Sketch(new[] { b })).Value).Shape;
 
     """;
 }

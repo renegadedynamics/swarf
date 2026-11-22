@@ -99,13 +99,62 @@ public sealed record ConicPiece(P2 Centre, P2 Axis, double Major, double Minor, 
 /// <summary>A B-spline by its control points, knots (each written as many times as its multiplicity), degree and weights.</summary>
 public sealed record SplinePiece(IReadOnlyList<P2> Control, IReadOnlyList<double> Knots, int Degree, IReadOnlyList<double>? Weights) : Piece
 {
-    public override P2 Start => Control[0];
-    public override P2 End => Control[^1];
-    public override IEnumerable<P2> Sample(int n) => Control;
+    public override P2 Start => At(Knots[Degree]);
+    public override P2 End => At(Knots[^(Degree + 1)]);
+
+    /// <summary>A point of it by de Boor's rule, its weights applied.</summary>
+    public P2 At(double u)
+    {
+        var p = Degree;
+        var span = p;
+        while (span < Control.Count - 1 && u >= Knots[span + 1])
+        {
+            span++;
+        }
+
+        var d = new (double X, double Y, double W)[p + 1];
+        for (var j = 0; j <= p; j++)
+        {
+            var w = Weights?[span - p + j] ?? 1;
+            var c = Control[span - p + j];
+            d[j] = (c.X * w, c.Y * w, w);
+        }
+
+        for (var r = 1; r <= p; r++)
+        {
+            for (var j = p; j >= r; j--)
+            {
+                var i = span - p + j;
+                var den = Knots[i + p - r + 1] - Knots[i];
+                var a = den == 0 ? 0 : (u - Knots[i]) / den;
+                d[j] = (((1 - a) * d[j - 1].X) + (a * d[j].X), ((1 - a) * d[j - 1].Y) + (a * d[j].Y), ((1 - a) * d[j - 1].W) + (a * d[j].W));
+            }
+        }
+
+        return new P2(d[p].X / d[p].W, d[p].Y / d[p].W);
+    }
+
+    public override IEnumerable<P2> Sample(int n)
+    {
+        var (u0, u1) = (Knots[Degree], Knots[^(Degree + 1)]);
+        var count = Math.Max(n, Control.Count * 4);
+        return Enumerable.Range(0, count).Select(i => At(u0 + ((u1 - u0) * i / count)));
+    }
 }
 
-/// <summary>One path of a drawing: pieces end to end, closed or not.</summary>
-public sealed record DrawnPath(IReadOnlyList<Piece> Pieces, bool Closed);
+/// <summary>
+/// One path of a drawing: pieces end to end, closed or not; the shape of the file it is of (an SVG element, by its place;
+/// −1 for a DXF's, whose entities are each their own), whether that shape is filled (an SVG shape with a fill: what it
+/// paints is its face) or an outline (no fill: a cutter's line), and its fill rule.
+/// </summary>
+public sealed record DrawnPath(IReadOnlyList<Piece> Pieces, bool Closed)
+{
+    public int Shape { get; init; } = -1;
+
+    public bool Filled { get; init; }
+
+    public bool EvenOdd { get; init; }
+}
 
 /// <summary>
 /// What a drawing file (SVG, DXF) holds, as Swarf reads it: its paths in millimetres, Y up; the unit it was in and how that
@@ -130,17 +179,42 @@ public sealed class DrawingData
     public int Pieces => Paths.Sum(p => p.Pieces.Count);
 }
 
+
 /// <summary>
-/// A drawing made a sketch (the roadmap's "SVG and DXF into sketches"): its closed paths faces, a path inside another a hole
-/// in it, one inside that a face again (the even-odd rule, as SVG fills and a laser cuts), each piece the kind of curve it
-/// was (lines, arcs, ellipses, Béziers, B-splines, all exact in Kerf); its open paths open curves. A path whose ends almost
-/// meet is left open and said, with the gap, never closed quietly. The node's sketch and its exported C# are both made from
-/// one plan of it (<see cref="Plan"/>), so the two can't differ.
+/// A drawing made a sketch (the roadmap's "SVG and DXF into sketches"; C28), each curve the kind it was. Two meanings,
+/// as the file has them:
+/// <list type="bullet">
+/// <item><b>What an SVG paints</b> (a shape with a fill, as SVG's default is): each shape's area by its own fill rule
+/// (nonzero unless it says evenodd), a path crossing itself or its own subpaths resolved by that rule, and every painted
+/// shape united where they overlap. An open subpath of a filled shape is closed for filling, as SVG paints it, and said.</item>
+/// <item><b>What a cutter reads</b> (a DXF, and an SVG shape with no fill, drawn as lines alone): closed loops nest
+/// even-odd, a loop inside another a hole, one inside that a face again; loops that cross each other are each a face of
+/// their own, said; a loop crossing itself is split where it crosses, said.</item>
+/// </list>
+/// A path whose ends almost meet is left open and said, with the gap. The node's sketch and its exported C# are both made
+/// from one plan (<see cref="Plan"/>), so they can't differ. Everything Kerf does here that can't be stopped once begun
+/// (making a loop's wire and face, finding regions, uniting faces) is bounded first, so each call is short: see the limits.
 /// </summary>
 public static class DrawingSketch
 {
     /// <summary>The most pieces a drawing may have: a logo of 2,000 Béziers is a hundredth of it.</summary>
     public const int MaxPieces = 200_000;
+
+    /// <summary>The most straight lines round one loop: built as Kerf's polygon, in linear time, but its face takes Kerf
+    /// longer than linear (measured: 4,000 lines 0.7 s, 10,000 2.6 s, 20,000 8.8 s), so past this it is refused, saying so
+    /// (docs/kerf-requests.md 40).</summary>
+    public const int MaxLoopLines = 6_000;
+
+    /// <summary>The most pieces round one loop with curves in it: Kerf joins them into a wire in quadratic time (1,000 pieces
+    /// 0.2 s, 4,000 1 s, 10,000 12 s), so past this it is refused, saying so.</summary>
+    public const int MaxLoopCurves = 3_000;
+
+    /// <summary>The most pieces in the paths Kerf must find regions of (a filled shape crossing itself, an outline crossing
+    /// itself): its regions take it longer than linear (docs/kerf-requests.md 35).</summary>
+    public const int MaxRegionPieces = 2_000;
+
+    /// <summary>The most faces united into one: each union is one of Kerf's Booleans.</summary>
+    public const int MaxUnited = 400;
 
     /// <summary>Two ends this close are one point: a path ending there is closed.</summary>
     public const double Closes = 1e-6;
@@ -149,17 +223,56 @@ public static class DrawingSketch
     /// said, with the gap, and left open.</summary>
     public const double NearlyCloses = 0.05;
 
+    /// <summary>How one face of the sketch is made, so the node and the exported C# make it alike.</summary>
+    public abstract record Recipe;
+
+    /// <summary>A face of a loop, less the loops given as its holes.</summary>
+    public sealed record FaceOf(int Outer, IReadOnlyList<int> Holes) : Recipe;
+
+    /// <summary>The faces Kerf's regions of some loops' curves give, by their places in its list.</summary>
+    public sealed record RegionsOf(IReadOnlyList<int> Loops) : Recipe;
+
+    /// <summary>Faces united into one.</summary>
+    public sealed record United(IReadOnlyList<Recipe> Parts) : Recipe;
+
     /// <summary>
-    /// What a drawing makes: its closed loops, each face an outer loop and its holes by number, its open paths, the
-    /// warnings, or why nothing can be made. Each loop's Kerf wire is kept, so the sketch isn't built twice.
+    /// What a drawing makes: its loops (each a closed run of pieces), how each face is made of them, its open curves, the
+    /// warnings, or why nothing can be made.
     /// </summary>
-    public sealed record Planned(IReadOnlyList<IReadOnlyList<Piece>> Loops, IReadOnlyList<Wire> Wires, IReadOnlyList<(int Outer, IReadOnlyList<int> Holes)> Faces,
-                                 IReadOnlyList<IReadOnlyList<Piece>> Open, IReadOnlyList<Notice> Warnings, ErrorValue? Problem);
+    public sealed record Planned(IReadOnlyList<IReadOnlyList<Piece>> Loops, IReadOnlyList<Recipe> Faces, IReadOnlyList<IReadOnlyList<Piece>> Open,
+                                 IReadOnlyList<Notice> Warnings, ErrorValue? Problem)
+    {
+        /// <summary>Each loop's meaning: whether its shape is filled, by which rule, and its outline as sampled.</summary>
+        public IReadOnlyList<(bool Filled, bool EvenOdd, IReadOnlyList<P2> Outline)> Rules { get; init; } = [];
+    }
+
+    private sealed record Loop(IReadOnlyList<Piece> Pieces, IReadOnlyList<P2> Outline, double SignedArea, Box Box, int Shape, bool Filled, bool EvenOdd)
+    {
+        public bool LinesOnly => Pieces.All(p => p is LinePiece);
+    }
+
+    private readonly record struct Box(double MinX, double MinY, double MaxX, double MaxY)
+    {
+        public static Box Of(IEnumerable<P2> points)
+        {
+            double a = double.MaxValue, b = double.MaxValue, c = double.MinValue, d = double.MinValue;
+            foreach (var p in points)
+            {
+                (a, b, c, d) = (Math.Min(a, p.X), Math.Min(b, p.Y), Math.Max(c, p.X), Math.Max(d, p.Y));
+            }
+
+            return new Box(a, b, c, d);
+        }
+
+        public bool Holds(P2 p) => p.X >= MinX && p.X <= MaxX && p.Y >= MinY && p.Y <= MaxY;
+
+        public bool Meets(Box o) => MinX <= o.MaxX && o.MinX <= MaxX && MinY <= o.MaxY && o.MinY <= MaxY;
+    }
 
     /// <summary>The plan of a drawing's sketch (see <see cref="Planned"/>).</summary>
     public static Planned Plan(DrawingData drawing, string name, CancellationToken cancellationToken = default)
     {
-        static Planned Fails(ErrorValue e) => new([], [], [], [], [], e);
+        static Planned Fails(ErrorValue e) => new([], [], [], [], e);
         if (drawing.Pieces > MaxPieces)
         {
             return Fails(new ErrorValue("swarf.import-too-large", Invariant($"{name} has {drawing.Pieces:N0} curves, more than the {MaxPieces:N0} Swarf imports.")));
@@ -172,10 +285,10 @@ public static class DrawingSketch
         }
 
         var warnings = new List<Notice>(drawing.Notes);
-        var loops = new List<(IReadOnlyList<Piece> Pieces, Wire Wire, IReadOnlyList<P2> Outline, double Area)>();
+        var loops = new List<Loop>();
         var open = new List<IReadOnlyList<Piece>>();
         var gaps = new List<double>();
-        var failed = 0;
+        var closedForFill = 0;
         foreach (var path in Chained(drawing.Paths, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -186,7 +299,13 @@ public static class DrawingSketch
 
             var gap = (path.Pieces[^1].End - path.Pieces[0].Start).Length;
             var isClosed = path.Closed || gap <= Closes;
-            if (!isClosed && gap < NearlyCloses)
+            if (!isClosed && path.Filled && path.Pieces.Count > 0)
+            {
+                // SVG paints an open subpath of a filled shape as though closed.
+                isClosed = true;
+                closedForFill++;
+            }
+            else if (!isClosed && gap < NearlyCloses)
             {
                 gaps.Add(gap);
             }
@@ -203,72 +322,136 @@ public static class DrawingSketch
                 continue;
             }
 
-            try
+            var outline = pieces.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList();
+            var area = Area(outline);
+            if (Math.Abs(area) < 1e-12)
             {
-                var wire = Wire.Make(pieces.Select(EdgeOf));
-                if (!wire.IsClosed)
-                {
-                    failed++;
-                    continue;
-                }
-
-                var outline = pieces.SelectMany(p => p.Sample(p is LinePiece ? 1 : 16)).ToList();
-                var area = Area(outline);
-                if (Math.Abs(area) < 1e-12)
-                {
-                    open.Add(pieces); // a closed path round no area (a line drawn there and back) encloses nothing
-                    continue;
-                }
-
-                loops.Add((pieces, wire, outline, Math.Abs(area)));
+                open.Add(pieces); // a closed path round no area (a line drawn there and back) encloses nothing
+                continue;
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or ModelingException)
+
+            var lines = pieces.All(p => p is LinePiece);
+            if (lines ? pieces.Count > MaxLoopLines : pieces.Count > MaxLoopCurves)
             {
-                failed++;
+                return Fails(new ErrorValue("swarf.import-drawing-outline-too-large",
+                    Invariant($"{name} has an outline of {pieces.Count:N0} {(lines ? "straight lines" : "pieces with curves among them")}, more than the {(lines ? MaxLoopLines : MaxLoopCurves):N0} Kerf makes a face of in good time."))
+                {
+                    Try = "Simplify the outline in the program that made it (fewer points, or curves in place of many short lines), and import it again.",
+                });
+            }
+
+            loops.Add(new Loop(pieces, outline, area, Box.Of(outline), path.Shape, path.Filled, path.EvenOdd));
+        }
+
+        // Which loops cross which, and which cross themselves: their outlines' segments in a grid.
+        var (crossPairs, selfCrossing) = Crossings(loops, cancellationToken);
+        var faces = new List<Recipe>();
+        var crossedOutlines = 0;
+        var splitOutlines = 0;
+
+        // ----- What a cutter reads: the loops of shapes with no fill, nesting even-odd.
+        var outlineLoops = Enumerable.Range(0, loops.Count).Where(i => !loops[i].Filled).ToList();
+        var crossingOthers = new HashSet<int>(crossPairs.Where(p => !loops[p.A].Filled && !loops[p.B].Filled).SelectMany(p => new[] { p.A, p.B }));
+        var nestable = new List<int>();
+        foreach (var i in outlineLoops)
+        {
+            if (selfCrossing.Contains(i))
+            {
+                if (loops[i].Pieces.Count > MaxRegionPieces)
+                {
+                    return Fails(TooManyForRegions(name, loops[i].Pieces.Count));
+                }
+
+                splitOutlines++;
+                faces.Add(new RegionsOf([i]));
+            }
+            else if (crossingOthers.Contains(i))
+            {
+                crossedOutlines++;
+                faces.Add(new FaceOf(i, []));
+            }
+            else
+            {
+                nestable.Add(i);
             }
         }
 
-        // Even-odd: a loop's depth is how many others hold it; an even depth is a face, its holes the loops one deeper that
-        // it holds directly.
-        var boxes = loops.Select(c => (MinX: c.Outline.Min(q => q.X), MinY: c.Outline.Min(q => q.Y), MaxX: c.Outline.Max(q => q.X), MaxY: c.Outline.Max(q => q.Y))).ToList();
-        var depth = new int[loops.Count];
-        var parent = new int[loops.Count];
-        for (var i = 0; i < loops.Count; i++)
+        var (depth, parent) = Nesting(loops, nestable, cancellationToken);
+        foreach (var i in nestable.Where(i => depth[i] % 2 == 0))
+        {
+            faces.Add(new FaceOf(i, [.. nestable.Where(j => parent[j] == i && depth[j] == depth[i] + 1)]));
+        }
+
+        // ----- What an SVG paints: each filled shape by its fill rule, then the painted faces united where they meet.
+        var painted = new List<Recipe>();
+        foreach (var shape in Enumerable.Range(0, loops.Count).Where(i => loops[i].Filled).GroupBy(i => loops[i].Shape))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            parent[i] = -1;
-            var inside = loops[i].Outline[0];
-            for (var j = 0; j < loops.Count; j++)
+            var own = shape.ToList();
+            var evenOdd = loops[own[0]].EvenOdd;
+            var tangled = own.Any(selfCrossing.Contains) || crossPairs.Any(p => own.Contains(p.A) && own.Contains(p.B));
+            if (tangled)
             {
-                var box = boxes[j];
-                if (i != j && loops[j].Area > loops[i].Area && inside.X >= box.MinX && inside.X <= box.MaxX && inside.Y >= box.MinY && inside.Y <= box.MaxY &&
-                    Contains(loops[j].Outline, inside))
+                var count = own.Sum(i => loops[i].Pieces.Count);
+                if (count > MaxRegionPieces)
                 {
-                    depth[i]++;
-                    if (parent[i] < 0 || loops[j].Area < loops[parent[i]].Area)
-                    {
-                        parent[i] = j;
-                    }
+                    return Fails(TooManyForRegions(name, count));
+                }
+
+                // Regions of its curves, each kept where the fill rule paints a point inside it (worked out as it is built).
+                painted.Add(new RegionsOf(own));
+                continue;
+            }
+
+            var (d, up) = Nesting(loops, own, cancellationToken);
+            foreach (var i in own)
+            {
+                // The region inside i and outside its children: its winding the sum of the turns of i and every loop round it.
+                var winding = 0;
+                var depthHere = 0;
+                for (var j = i; j >= 0; j = up[j])
+                {
+                    winding += Math.Sign(loops[j].SignedArea);
+                    depthHere++;
+                }
+
+                var paints = evenOdd ? depthHere % 2 == 1 : winding != 0;
+                if (paints)
+                {
+                    painted.Add(new FaceOf(i, [.. own.Where(j => up[j] == i)]));
                 }
             }
         }
 
-        var faces = new List<(int, IReadOnlyList<int>)>();
-        for (var i = 0; i < loops.Count; i++)
+        faces.AddRange(UnitedWhereTheyMeet(loops, painted, crossPairs, cancellationToken, out var tooMany));
+        if (tooMany > 0)
         {
-            if (depth[i] % 2 == 0)
+            return Fails(new ErrorValue("swarf.import-drawing-too-many-overlapping",
+                Invariant($"{name} has {tooMany:N0} filled shapes overlapping one another, more than the {MaxUnited:N0} Swarf unites in good time."))
             {
-                faces.Add((i, [.. Enumerable.Range(0, loops.Count).Where(j => parent[j] == i && depth[j] == depth[i] + 1)]));
-            }
+                Try = "Unite the shapes in the program that made the file (Path, Union), and import it again.",
+            });
         }
 
-        if (failed > 0)
+        if (closedForFill > 0)
         {
-            warnings.Add(new Notice("swarf.import-drawing-path-failed",
-                $"{(failed == 1 ? "A closed path" : $"{failed} closed paths")} of {name} couldn't be made into a loop Kerf can build a face on (its pieces don't meet), so {(failed == 1 ? "it is" : "they are")} left out.")
+            warnings.Add(new Notice("swarf.import-svg-closed-for-fill",
+                Invariant($"{(closedForFill == 1 ? "An open path" : $"{closedForFill} open paths")} of {name} {(closedForFill == 1 ? "is" : "are")} filled, so {(closedForFill == 1 ? "it is" : "they are")} closed with a straight line, as SVG paints {(closedForFill == 1 ? "it" : "them")}.")));
+        }
+
+        if (crossedOutlines > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-loops-cross",
+                Invariant($"{crossedOutlines:N0} outlines of {name} cross one another, so which is inside which can't be told: each is a face of its own, and they overlap."))
             {
-                Try = "Check the drawing in the program that made it.",
+                Try = "Check the drawing: a cutter reading it may cut the overlap twice. Join the outlines in a sketch to make one face.",
             });
+        }
+
+        if (splitOutlines > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-loop-crosses-itself",
+                Invariant($"{(splitOutlines == 1 ? "An outline" : $"{splitOutlines:N0} outlines")} of {name} cross{(splitOutlines == 1 ? "es" : "")} {(splitOutlines == 1 ? "itself" : "themselves")}: each part it encloses is a face.")));
         }
 
         if (gaps.Count > 0)
@@ -295,7 +478,236 @@ public static class DrawingSketch
             });
         }
 
-        return new Planned([.. loops.Select(l => l.Pieces)], [.. loops.Select(l => l.Wire)], faces, open, warnings, null);
+        return new Planned([.. loops.Select(l => l.Pieces)], faces, open, warnings, null) { Rules = [.. loops.Select(l => (l.Filled, l.EvenOdd, l.Outline))] };
+    }
+
+    private static ErrorValue TooManyForRegions(string name, int count) =>
+        new("swarf.import-drawing-outline-too-large",
+            Invariant($"{name} has a shape crossing itself of {count:N0} pieces, more than the {MaxRegionPieces:N0} Kerf finds the regions of in good time."))
+        {
+            Try = "Simplify the shape in the program that made it, or remove where it crosses itself, and import it again.",
+        };
+
+    // How deep each of some loops is among the others (how many hold it), and the smallest that holds it, by a grid of
+    // their boxes so a drawing of many loops costs about as many tests as it has loops.
+    private static (Dictionary<int, int> Depth, Dictionary<int, int> Parent) Nesting(List<Loop> loops, IReadOnlyList<int> among, CancellationToken cancellationToken)
+    {
+        var depth = among.ToDictionary(i => i, _ => 0);
+        var parent = among.ToDictionary(i => i, _ => -1);
+        if (among.Count < 2)
+        {
+            return (depth, parent);
+        }
+
+        var grid = new Grid<int>([.. among.Select(i => loops[i].Box)], among);
+        foreach (var i in among)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var inside = loops[i].Outline[0];
+            foreach (var j in grid.At(inside))
+            {
+                if (i != j && Math.Abs(loops[j].SignedArea) > Math.Abs(loops[i].SignedArea) && loops[j].Box.Holds(inside) && Winding(loops[j].Outline, inside) != 0)
+                {
+                    depth[i]++;
+                    if (parent[i] < 0 || Math.Abs(loops[j].SignedArea) < Math.Abs(loops[parent[i]].SignedArea))
+                    {
+                        parent[i] = j;
+                    }
+                }
+            }
+        }
+
+        return (depth, parent);
+    }
+
+    // The painted faces united where they overlap or touch: faces whose outlines cross, or one of which holds a point of
+    // the other, grouped; each group of more than one a union. Out: how many faces a group too large to unite had.
+    private static IEnumerable<Recipe> UnitedWhereTheyMeet(List<Loop> loops, List<Recipe> painted, IReadOnlySet<(int A, int B)> crossing, CancellationToken cancellationToken, out int tooMany)
+    {
+        tooMany = 0;
+        if (painted.Count < 2)
+        {
+            return painted;
+        }
+
+        // A face's outer loops (a region recipe's loops), by which it meets another.
+        IReadOnlyList<int> Outers(Recipe r) => r switch { FaceOf f => [f.Outer], RegionsOf g => g.Loops, _ => [] };
+        var boxes = painted.Select(r => Outers(r).Select(i => loops[i].Box).Aggregate((a, b) => new Box(Math.Min(a.MinX, b.MinX), Math.Min(a.MinY, b.MinY), Math.Max(a.MaxX, b.MaxX), Math.Max(a.MaxY, b.MaxY)))).ToList();
+        var groups = Enumerable.Range(0, painted.Count).ToArray();
+        int Find(int x)
+        {
+            while (groups[x] != x)
+            {
+                groups[x] = groups[groups[x]];
+                x = groups[x];
+            }
+
+            return x;
+        }
+
+        var grid = new Grid<int>(boxes, Enumerable.Range(0, painted.Count));
+        for (var a = 0; a < painted.Count; a++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var b in grid.Near(boxes[a]).Where(b => b > a && boxes[a].Meets(boxes[b])))
+            {
+                var (oa, ob) = (Outers(painted[a]), Outers(painted[b]));
+                var meet = oa.Any(i => ob.Any(j => crossing.Contains((Math.Min(i, j), Math.Max(i, j))) || i == j)) ||
+                           oa.Any(i => ob.Any(j => Winding(loops[j].Outline, loops[i].Outline[0]) != 0 || Winding(loops[i].Outline, loops[j].Outline[0]) != 0)) ||
+                           oa.Any(i => ob.Any(j => Touching(loops[i], loops[j])));
+                if (meet)
+                {
+                    groups[Find(a)] = Find(b);
+                }
+            }
+        }
+
+        var result = new List<Recipe>();
+        foreach (var group in Enumerable.Range(0, painted.Count).GroupBy(Find))
+        {
+            var parts = group.Select(i => painted[i]).ToList();
+            if (parts.Count > MaxUnited)
+            {
+                tooMany = Math.Max(tooMany, parts.Count);
+            }
+
+            result.Add(parts.Count == 1 ? parts[0] : new United(parts));
+        }
+
+        return result;
+    }
+
+    // Two loops whose outlines share a point (touching side to side, as a shape and its neighbour drawn edge to edge).
+    private static bool Touching(Loop a, Loop b) =>
+        a.Box.Meets(b.Box) && a.Outline.Any(p => b.Outline.Any(q => (p - q).Length <= 1e-9));
+
+    // Pairs of loops whose outlines cross (by their sampled segments, in a grid), and loops that cross themselves.
+    private static (IReadOnlySet<(int A, int B)> Pairs, IReadOnlySet<int> Self) Crossings(List<Loop> loops, CancellationToken cancellationToken)
+    {
+        var segments = new List<(P2 A, P2 B, int Loop, int Index, int Count)>();
+        for (var l = 0; l < loops.Count; l++)
+        {
+            var o = loops[l].Outline;
+            for (var k = 0; k < o.Count; k++)
+            {
+                segments.Add((o[k], o[(k + 1) % o.Count], l, k, o.Count));
+            }
+        }
+
+        var pairs = new HashSet<(int, int)>();
+        var self = new HashSet<int>();
+        if (segments.Count < 2)
+        {
+            return (pairs, self);
+        }
+
+        var boxes = segments.Select(s => Box.Of([s.A, s.B])).ToList();
+        var grid = new Grid<int>(boxes, Enumerable.Range(0, segments.Count));
+        var tested = 0L;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            if ((++tested & 0x3FFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var s = segments[i];
+            foreach (var j in grid.Near(boxes[i]))
+            {
+                if (j <= i)
+                {
+                    continue;
+                }
+
+                var t = segments[j];
+                if (s.Loop == t.Loop && (Math.Abs(s.Index - t.Index) <= 1 || Math.Abs(s.Index - t.Index) == s.Count - 1))
+                {
+                    continue; // neighbours along one loop meet at their shared end
+                }
+
+                if (!boxes[i].Meets(boxes[j]) || !Cross(s.A, s.B, t.A, t.B))
+                {
+                    continue;
+                }
+
+                if (s.Loop == t.Loop)
+                {
+                    self.Add(s.Loop);
+                }
+                else
+                {
+                    pairs.Add((Math.Min(s.Loop, t.Loop), Math.Max(s.Loop, t.Loop)));
+                }
+            }
+        }
+
+        return (pairs, self);
+    }
+
+    // Whether two segments cross at a point inside both (a touch at an end isn't a crossing).
+    private static bool Cross(P2 a, P2 b, P2 c, P2 d)
+    {
+        static double Turn(P2 o, P2 p, P2 q) => ((p.X - o.X) * (q.Y - o.Y)) - ((p.Y - o.Y) * (q.X - o.X));
+        var scale = Math.Max((b - a).Length, (d - c).Length);
+        var e = 1e-12 * scale * scale;
+        var (d1, d2, d3, d4) = (Turn(c, d, a), Turn(c, d, b), Turn(a, b, c), Turn(a, b, d));
+        return (d1 > e && d2 < -e || d1 < -e && d2 > e) && (d3 > e && d4 < -e || d3 < -e && d4 > e);
+    }
+
+    /// <summary>A uniform grid of boxes over their extent, for finding the few near any one.</summary>
+    private sealed class Grid<T>
+    {
+        private readonly Dictionary<(int, int), List<T>> _cells = [];
+        private readonly double _x0, _y0, _cell;
+
+        public Grid(IReadOnlyList<Box> boxes, IEnumerable<T> items)
+        {
+            var all = boxes.Aggregate((a, b) => new Box(Math.Min(a.MinX, b.MinX), Math.Min(a.MinY, b.MinY), Math.Max(a.MaxX, b.MaxX), Math.Max(a.MaxY, b.MaxY)));
+            (_x0, _y0) = (all.MinX, all.MinY);
+            var extent = Math.Max(all.MaxX - all.MinX, all.MaxY - all.MinY);
+            _cell = Math.Max(extent / Math.Max(1, Math.Sqrt(boxes.Count)), 1e-9);
+            var k = 0;
+            foreach (var item in items)
+            {
+                var b = boxes[k++];
+                var (x0, y0, x1, y1) = (Cell(b.MinX, _x0), Cell(b.MinY, _y0), Cell(b.MaxX, _x0), Cell(b.MaxY, _y0));
+                // A box spanning very many cells (one outline round everything) is put in each: there are few such.
+                for (var x = x0; x <= x1; x++)
+                {
+                    for (var y = y0; y <= y1; y++)
+                    {
+                        if (!_cells.TryGetValue((x, y), out var list))
+                        {
+                            _cells[(x, y)] = list = [];
+                        }
+
+                        list.Add(item);
+                    }
+                }
+            }
+        }
+
+        private int Cell(double v, double origin) => (int)Math.Clamp(Math.Floor((v - origin) / _cell), 0, 4096);
+
+        public IEnumerable<T> At(P2 p) => _cells.GetValueOrDefault((Cell(p.X, _x0), Cell(p.Y, _y0))) ?? [];
+
+        public IEnumerable<T> Near(Box b)
+        {
+            var seen = new HashSet<T>();
+            for (var x = Cell(b.MinX, _x0); x <= Cell(b.MaxX, _x0); x++)
+            {
+                for (var y = Cell(b.MinY, _y0); y <= Cell(b.MaxY, _y0); y++)
+                {
+                    foreach (var item in _cells.GetValueOrDefault((x, y)) ?? [])
+                    {
+                        if (seen.Add(item))
+                        {
+                            yield return item;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>A sketch of a drawing, with its warnings; or why it can't be made.</summary>
@@ -307,15 +719,132 @@ public static class DrawingSketch
             return problem;
         }
 
+        var wires = new Dictionary<int, Wire>();
+        Wire WireOf(int i) => wires.TryGetValue(i, out var w) ? w : wires[i] = WireOfLoop(plan.Loops[i]);
         var shapes = new List<Shape>();
-        foreach (var (outer, holes) in plan.Faces)
+        var failed = 0;
+        foreach (var recipe in plan.Faces)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            shapes.Add(Mended(Face.Make(plan.Wires[outer], holes.Select(h => plan.Wires[h]))));
+            try
+            {
+                shapes.AddRange(Made(recipe, plan, WireOf, cancellationToken));
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or ModelingException)
+            {
+                failed++;
+            }
         }
 
         shapes.AddRange(plan.Open.SelectMany(p => p.Select(EdgeOf)).Select(e => (Shape)e));
-        return new SketchValue(new Sketch(shapes)) { Warnings = plan.Warnings };
+        var warnings = plan.Warnings.ToList();
+        if (failed > 0)
+        {
+            warnings.Add(new Notice("swarf.import-drawing-path-failed",
+                $"{(failed == 1 ? "A face" : $"{failed} faces")} of {name} couldn't be made by Kerf (pieces that don't meet, or a hole touching its outline), so {(failed == 1 ? "it is" : "they are")} left out.")
+            {
+                Try = "Check the drawing in the program that made it.",
+            });
+        }
+
+        return new SketchValue(new Sketch(shapes)) { Warnings = warnings };
+    }
+
+    // The faces a recipe makes, by Kerf.
+    private static IEnumerable<Shape> Made(Recipe recipe, Planned plan, Func<int, Wire> wire, CancellationToken cancellationToken) => recipe switch
+    {
+        FaceOf f => [Mended(Face.Make(wire(f.Outer), f.Holes.Select(wire)))],
+        RegionsOf r => Regions(r, plan),
+        United u => [Unite(u.Parts.SelectMany(p => Made(p, plan, wire, cancellationToken)).ToList(), cancellationToken)],
+        _ => throw new ArgumentException("A recipe of an unknown kind."),
+    };
+
+    // The regions of some loops' curves, each kept where its rule keeps it: painted by the fill rule, for a filled shape;
+    // every region, for an outline split where it crosses itself.
+    private static IEnumerable<Shape> Regions(RegionsOf r, Planned plan)
+    {
+        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)).Select(e => (IShape)e));
+        if (!made.TryGetValue(out var sketch))
+        {
+            throw new InvalidOperationException("No regions.");
+        }
+
+        var faces = sketch.Faces();
+        return Kept(sketch, r, plan).Select(k => (Shape)faces[k]);
+    }
+
+    /// <summary>Which of Kerf's regions of a recipe's loops are kept: each painted region's place, by a point inside it.</summary>
+    public static IReadOnlyList<int> Kept(Sketch regions, RegionsOf r, Planned plan)
+    {
+        var (filled, evenOdd, _) = plan.Rules[r.Loops[0]];
+        var faces = regions.Faces();
+        var kept = new List<int>();
+        for (var k = 0; k < faces.Count; k++)
+        {
+            if (!filled)
+            {
+                kept.Add(k);
+                continue;
+            }
+
+            var inside = Inside(faces[k]);
+            var winding = r.Loops.Sum(i => Winding(plan.Rules[i].Outline, inside));
+            if (evenOdd ? CrossingCount(r, plan, inside) % 2 == 1 : winding != 0)
+            {
+                kept.Add(k);
+            }
+        }
+
+        return kept;
+    }
+
+    private static int CrossingCount(RegionsOf r, Planned plan, P2 p) => r.Loops.Sum(i => Crossed(plan.Rules[i].Outline, p));
+
+    // A point inside a face: the middle of its largest triangle, as Kerf meshes it.
+    private static P2 Inside(Face face)
+    {
+        var mesh = ((Shape)face).Triangulate();
+        var best = (Area: -1.0, P: new P2());
+        foreach (var f in mesh.Faces)
+        {
+            var p = f.Positions.Span;
+            var t = f.Triangles.Span;
+            for (var i = 0; i + 2 < t.Length; i += 3)
+            {
+                var (a, b, c) = (new P2(p[3 * t[i]], p[(3 * t[i]) + 1]), new P2(p[3 * t[i + 1]], p[(3 * t[i + 1]) + 1]), new P2(p[3 * t[i + 2]], p[(3 * t[i + 2]) + 1]));
+                var area = Math.Abs(((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X)));
+                if (area > best.Area)
+                {
+                    best = (area, (1.0 / 3) * (a + b + c));
+                }
+            }
+        }
+
+        return best.P;
+    }
+
+    private static Shape Unite(List<Shape> faces, CancellationToken cancellationToken)
+    {
+        var sketch = new Sketch([faces[0]]);
+        foreach (var face in faces.Skip(1))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            sketch = sketch.Add(new Sketch([face])).Value;
+        }
+
+        return sketch.Shape;
+    }
+
+    // A loop's wire: Kerf's polygon for straight lines alone (linear in their number), else its edges joined.
+    private static Wire WireOfLoop(IReadOnlyList<Piece> pieces)
+    {
+        if (pieces.All(p => p is LinePiece))
+        {
+            return Wire.MakePolygon(pieces.Select(p => p.Start.To3D()));
+        }
+
+        var wire = Wire.Make(pieces.Select(EdgeOf));
+        return wire.IsClosed ? wire : throw new InvalidOperationException("Its pieces don't meet.");
     }
 
     // A face as Kerf made it, or mended where Kerf finds it invalid (a hole touching its outline): the export's Mended too.
@@ -331,10 +860,9 @@ public static class DrawingSketch
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");
-        foreach (var (outer, holes) in plan.Faces)
+        foreach (var recipe in plan.Faces)
         {
-            code.Append("\n            Mended(Face.Make(").Append(WireCode(plan.Loops[outer])).Append(", new Wire[] {");
-            code.Append(string.Join(", ", holes.Select(h => WireCode(plan.Loops[h])))).Append(" })),");
+            code.Append("\n            ").Append(RecipeCode(recipe, plan)).Append(',');
         }
 
         foreach (var piece in plan.Open.SelectMany(p => p))
@@ -345,7 +873,25 @@ public static class DrawingSketch
         return code.Append(" })").ToString();
     }
 
-    private static string WireCode(IReadOnlyList<Piece> pieces) => $"Wire.Make(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }})";
+    private static string RecipeCode(Recipe recipe, Planned plan) => recipe switch
+    {
+        FaceOf f => $"Mended(Face.Make({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}))",
+        RegionsOf r => RegionsCode(r, plan),
+        United u => $"DrawingUnited(new Shape[] {{ {string.Join(", ", u.Parts.Select(p => RecipeCode(p, plan)))} }})",
+        _ => throw new Export.ExportException("A drawing's face of a kind Swarf can't write."),
+    };
+
+    // Kerf's regions, the kept ones by their places, worked out now as the node works them out.
+    private static string RegionsCode(RegionsOf r, Planned plan)
+    {
+        var made = Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf)).Select(e => (IShape)e));
+        var kept = made.TryGetValue(out var sketch) ? Kept(sketch, r, plan) : [];
+        return $"DrawingRegions(new Edge[] {{ {string.Join(", ", r.Loops.SelectMany(i => plan.Loops[i]).Select(EdgeCode))} }}, new[] {{ {string.Join(", ", kept)} }})";
+    }
+
+    private static string WireCode(IReadOnlyList<Piece> pieces) => pieces.All(p => p is LinePiece)
+        ? $"Wire.MakePolygon(new[] {{ {string.Join(", ", pieces.Select(p => P(p.Start)))} }})"
+        : $"Wire.Make(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }})";
 
     private static string EdgeCode(Piece piece) => piece switch
     {
@@ -361,8 +907,7 @@ public static class DrawingSketch
     {
         var plane = $"new Plane({P(c.Centre)}, new Vector3D({Operations.Results.CSharp(c.Axis.X)}, {Operations.Results.CSharp(c.Axis.Y)}, 0.0), new Vector3D(0.0, 0.0, 1.0))";
         var (from, to) = ConicAngles(c);
-        var circle = IsCircle(c);
-        return circle
+        return IsCircle(c)
             ? $"Edge.MakeCircle({Operations.Results.CSharp(c.Major)}, {plane}, {Operations.Results.CSharp(from)}, {Operations.Results.CSharp(to)})"
             : $"Edge.MakeEllipse({Operations.Results.CSharp(c.Major)}, {Operations.Results.CSharp(c.Minor)}, {plane}, {Operations.Results.CSharp(from)}, {Operations.Results.CSharp(to)})";
     }
@@ -370,10 +915,10 @@ public static class DrawingSketch
     private static string P(P2 p) => $"new Point3D({Operations.Results.CSharp(p.X)}, {Operations.Results.CSharp(p.Y)}, 0.0)";
 
     /// <summary>
-    /// Open paths that meet end to end joined into one (a DXF's LINEs and ARCs, each its own entity, round one outline;
-    /// SVG's separate lines too), turned round where they meet end to end the other way; closed paths as they are. Ends
-    /// meet where they are within <see cref="Closes"/>, found by a grid of that size, so a large drawing costs no more
-    /// than its pieces. Only ends that meet exactly two paths are joined: at a branch (three or more), each stays apart.
+    /// Open paths that meet end to end joined into one (a DXF's LINEs and ARCs, each its own entity, round one outline),
+    /// turned round where they meet end to end the other way; closed paths, and every path of a filled shape (whose
+    /// subpaths are its own), as they are. Ends meet within <see cref="Closes"/>, found by a grid of that size, so a large
+    /// drawing costs no more than its pieces. Only ends that meet exactly two paths are joined: at a branch, each stays apart.
     /// </summary>
     public static IReadOnlyList<DrawnPath> Chained(IReadOnlyList<DrawnPath> paths, CancellationToken cancellationToken = default)
     {
@@ -381,7 +926,7 @@ public static class DrawingSketch
         var open = new List<List<Piece>?>();
         foreach (var path in paths)
         {
-            if (path.Closed || path.Pieces.Count == 0)
+            if (path.Closed || path.Filled || path.Pieces.Count == 0)
             {
                 result.Add(path);
             }
@@ -431,7 +976,6 @@ public static class DrawingSketch
             }
 
             open[i] = null;
-            // Forward from its end, then back from its start.
             for (var forward = 0; forward < 2; forward++)
             {
                 while ((forward == 0 ? chain[^1].End : chain[0].Start) is var at && (at - (forward == 0 ? chain[0].Start : chain[^1].End)).Length > Closes &&
@@ -448,8 +992,8 @@ public static class DrawingSketch
                         chain.InsertRange(0, meetsAtStart ? Reversed(next) : next);
                     }
 
-                    // The joined path now ends where the other did: its far end is this path's, for the next step.
-                    ends[Key(forward == 0 ? chain[^1].End : chain[0].Start)] = [i, .. ends.GetValueOrDefault(Key(forward == 0 ? chain[^1].End : chain[0].Start))?.Where(x => x != j) ?? []];
+                    var far = Key(forward == 0 ? chain[^1].End : chain[0].Start);
+                    ends[far] = [i, .. ends.GetValueOrDefault(far)?.Where(x => x != j) ?? []];
                 }
             }
 
@@ -472,30 +1016,23 @@ public static class DrawingSketch
         _ => piece,
     };
 
-    // The pieces of a path with its ends made one point, where it is closed: the last piece ends where the first starts.
+    // The pieces of a path, closed where it is: a piece of no length dropped, and where its last end isn't its first start,
+    // a closing line added (never the last line bent to the start, which would lose its corner).
     private static IEnumerable<Piece> Joined(IReadOnlyList<Piece> pieces, bool closed)
     {
-        for (var i = 0; i < pieces.Count; i++)
+        var kept = pieces.Where(p => !(p is LinePiece && (p.End - p.Start).Length < 1e-9)).ToList();
+        foreach (var piece in kept)
         {
-            var piece = pieces[i];
-            if ((piece.End - piece.Start).Length < 1e-9 && piece is LinePiece)
-            {
-                continue; // a line of no length (a move drawn to where it was)
-            }
-
-            if (closed && i == pieces.Count - 1 && piece is LinePiece line && (line.To - pieces[0].Start).Length > 0)
-            {
-                yield return line with { To = pieces[0].Start };
-                continue;
-            }
-
             yield return piece;
         }
 
-        // A path closed by its file (SVG's Z) whose ends are apart where it ends in a curve: the closing line.
-        if (closed && pieces.Count > 0 && pieces[^1] is not LinePiece && (pieces[^1].End - pieces[0].Start).Length > Closes)
+        if (closed && kept.Count > 0)
         {
-            yield return new LinePiece(pieces[^1].End, pieces[0].Start);
+            var gap = (kept[^1].End - kept[0].Start).Length;
+            if (gap > Closes)
+            {
+                yield return new LinePiece(kept[^1].End, kept[0].Start);
+            }
         }
     }
 
@@ -548,19 +1085,46 @@ public static class DrawingSketch
         return sum / 2;
     }
 
-    // Whether a point is inside a polygon (crossings of a ray to the right).
-    private static bool Contains(IReadOnlyList<P2> polygon, P2 p)
+    /// <summary>How many times a polygon winds round a point, counter-clockwise positive.</summary>
+    public static int Winding(IReadOnlyList<P2> polygon, P2 p)
     {
-        var inside = false;
+        var w = 0;
+        for (var i = 0; i < polygon.Count; i++)
+        {
+            var (a, b) = (polygon[i], polygon[(i + 1) % polygon.Count]);
+            var side = ((b.X - a.X) * (p.Y - a.Y)) - ((p.X - a.X) * (b.Y - a.Y));
+            if (a.Y <= p.Y)
+            {
+                if (b.Y > p.Y && side > 0)
+                {
+                    w++;
+                }
+            }
+            else if (b.Y <= p.Y && side < 0)
+            {
+                w--;
+            }
+        }
+
+        return w;
+    }
+
+    // How many times a ray to the right from a point crosses a polygon (even-odd).
+    private static int Crossed(IReadOnlyList<P2> polygon, P2 p)
+    {
+        var n = 0;
         for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
         {
             var (a, b) = (polygon[i], polygon[j]);
             if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < ((b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y)) + a.X)
             {
-                inside = !inside;
+                n++;
             }
         }
 
-        return inside;
+        return n;
     }
+
+    /// <summary>A number in invariant culture, for messages.</summary>
+    internal static string N(double x) => x.ToString("0.######", CultureInfo.InvariantCulture);
 }

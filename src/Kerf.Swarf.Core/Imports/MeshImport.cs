@@ -33,11 +33,58 @@ public static class MeshImport
     public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, string unit, CancellationToken cancellationToken = default)
     {
         var u = Units.First(x => x.Key == unit);
+        var notes = new List<Notice>();
+        // Text that starts with a byte-order mark or a space before "solid" is text all the same: given to Kerf from "solid".
+        var start = 0;
+        if (bytes.Span.StartsWith("\uFEFF"u8))
+        {
+            start = 3;
+        }
+
+        while (start < bytes.Length && bytes.Span[start] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+        {
+            start++;
+        }
+
+        if (start > 0 && bytes.Span[start..].StartsWith("solid"u8) && Binary(bytes.Span) is null)
+        {
+            bytes = bytes[start..];
+        }
+
         // A binary STL says how many triangles it holds: a count that its length can't hold is refused before anything is
         // read (a header claiming four billion triangles in a small file).
         if (Binary(bytes.Span) is { } claimed && claimed > MaxTriangles)
         {
             return new ErrorValue("swarf.import-too-large", Invariant($"{file.Name} says it holds {claimed:N0} triangles, more than the {MaxTriangles:N0} Swarf imports."));
+        }
+
+        var isText = bytes.Span.StartsWith("solid"u8) && Binary(bytes.Span) is null;
+        if (!isText && bytes.Length >= 84)
+        {
+            var count = BitConverter.ToUInt32(bytes.Span.Slice(80, 4));
+            var expected = 84 + (50L * count);
+            if (bytes.Length < expected)
+            {
+                return new ErrorValue("swarf.import-stl-truncated",
+                    Invariant($"{file.Name} says it holds {count:N0} triangles, but the file ends after {(bytes.Length - 84) / 50:N0} of them: it is cut short."))
+                {
+                    Try = "Download or export it again: part of it is missing.",
+                };
+            }
+
+            if (bytes.Length > expected)
+            {
+                notes.Add(new Notice("swarf.import-stl-extra",
+                    Invariant($"{file.Name} has {bytes.Length - expected:N0} bytes after the {count:N0} triangles it says it holds; they aren't read.")));
+            }
+        }
+        else if (isText && !System.Text.Encoding.ASCII.GetString(bytes.Span[Math.Max(0, bytes.Length - 512)..]).Contains("endsolid", StringComparison.Ordinal))
+        {
+            notes.Add(new Notice("swarf.import-stl-truncated",
+                $"{file.Name} ends before its closing \"endsolid\": it may be cut short, and its last triangles missing.")
+            {
+                Try = "Download or export it again if its shape is incomplete.",
+            });
         }
 
         var limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles);
@@ -66,26 +113,25 @@ public static class MeshImport
                     Invariant($"{file.Name} looks like a sound binary STL of {count:N0} triangles, but Kerf read none from it."))
                 {
                     Try = "Save it again from the program that made it (as ASCII STL, or binary again); this is a fault in Kerf, reported.",
-                    Detail = read.Error is { } refused ? ErrorValue.Words(refused.Message) : null,
                 };
             }
 
             return new ErrorValue("swarf.import-stl-unreadable", $"{file.Name} isn't an STL file Swarf can read, or holds no triangles.")
             {
                 Try = "Check it is an STL file (binary, or text beginning \"solid\"), saved again from the program that made it.",
-                Detail = read.Error is { } error ? ErrorValue.Words(error.Message) : null,
             };
         }
 
         var mesh = Of(face);
-        if (mesh.Positions.Any(x => !double.IsFinite(x)))
+        if (mesh.Positions.Any(x => !double.IsFinite(x) || Math.Abs(x) >= 1e6))
         {
-            return new ErrorValue("swarf.import-stl-not-finite", $"{file.Name} has corners that aren't numbers (NaN or infinity), so it can't be shown or measured.");
+            return new ErrorValue("swarf.import-stl-not-finite",
+                $"{file.Name} has corners that aren't numbers (NaN or infinity), or are more than a kilometre away, so it can't be shown or measured.");
         }
 
         var said = u.Key == "mm" ? "millimetres, as STL says no unit (assumed)" : $"{u.Name.ToLowerInvariant()}, as chosen";
         var health = MeshHealth.Of(mesh, said, cancellationToken);
-        return new MeshValue(mesh, face, health) { Warnings = Warnings(file.Name, health, u.Key) };
+        return new MeshValue(mesh, face, health) { Warnings = [.. notes, .. Warnings(file.Name, health, u.Key)] };
     }
 
     // A binary STL's triangles as text STL, every number written to read back as the same float.

@@ -1,5 +1,5 @@
+using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
@@ -14,7 +14,7 @@ namespace Kerf.Swarf.Core.Imports;
 /// kind and count, an assembly's structure is flattened into its placed solids and said, and a solid Kerf finds invalid is
 /// said: never a quietly partial import.
 /// </summary>
-public static partial class StepImport
+public static class StepImport
 {
     /// <summary>The solids of a STEP file, with what was left out said, or the file's error.</summary>
     public static Value Read(FileValue file, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
@@ -40,7 +40,6 @@ public static partial class StepImport
                 _ => new ErrorValue("swarf.import-step-unreadable", $"{file.Name} isn't a STEP file Swarf can read.")
                 {
                     Try = "Check it is a STEP file (ISO 10303-21, beginning ISO-10303-21;), saved again from the program that made it.",
-                    Detail = error is null ? null : ErrorValue.Words(error.Message),
                 },
             };
         }
@@ -106,7 +105,7 @@ public static partial class StepImport
             warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)."));
         }
 
-        var unit = UnitOf(bytes.Span);
+        var unit = UnitOf(bytes.Span, cancellationToken);
         if (unit.Said is null)
         {
             warnings.Add(new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
@@ -204,62 +203,157 @@ public static partial class StepImport
     }
 
     /// <summary>
-    /// The length unit a STEP file declares, as a maker reads it ("inches"), and whether it declares more than one; null
-    /// where it declares none. Read from the records that are a length unit, in either of STEP's spellings, an SI unit with
-    /// its prefix or a unit converted from one (INCH, FOOT); the conversion is Kerf's.
+    /// The length unit a STEP file's geometry is in, as a maker reads it ("inches"), and whether it has more than one; null
+    /// where none is assigned. Read as Kerf reads it, from the structure, in one pass: the records of the data section
+    /// (comments and quoted strings passed over, so a comment that mentions INCH says nothing), each representation context's
+    /// GLOBAL_UNIT_ASSIGNED_CONTEXT, the length unit among the units it names, and that unit: an SI unit with its prefix, or
+    /// one converted from another (INCH, FOOT). Cancellable; no more work than the file's length.
     /// </summary>
-    public static (string? Said, bool Several) UnitOf(ReadOnlySpan<byte> bytes)
+    public static (string? Said, bool Several) UnitOf(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
     {
-        // Only the records with LENGTH_UNIT in them, each from the semicolon before it to the one after (a file is ASCII by
-        // the standard); found by a plain search, so a large file costs one pass.
-        var text = Encoding.Latin1.GetString(bytes);
-        var found = new SortedSet<string>(StringComparer.Ordinal);
-        var si = new SortedSet<string>(StringComparer.Ordinal);
-        for (var at = text.IndexOf("LENGTH_UNIT", StringComparison.OrdinalIgnoreCase); at >= 0;
-             at = text.IndexOf("LENGTH_UNIT", at + 11, StringComparison.OrdinalIgnoreCase))
+        var records = new Dictionary<int, string>();
+        var contexts = new List<string>();
+        var text = new StringBuilder();
+        int? id = null;
+        var inRecord = false;
+        for (var i = 0; i < bytes.Length; i++)
         {
-            var start = text.LastIndexOf(';', at) + 1;
-            var end = text.IndexOf(';', at);
-            var body = text[start..(end < 0 ? text.Length : end)].ToUpperInvariant();
-            if (Converted().Match(body) is { Success: true } converted)
+            if ((i & 0xFFFFF) == 0)
             {
-                found.Add(converted.Groups[1].Value.Trim() switch
-                {
-                    "INCH" or "IN" => "inches",
-                    "FOOT" or "FT" => "feet",
-                    "MIL" or "THOU" => "thousandths of an inch",
-                    var other => other.ToLowerInvariant(),
-                });
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var c = (char)bytes[i];
+            if (c == '/' && i + 1 < bytes.Length && bytes[i + 1] == '*')
+            {
+                // A comment, to its end.
+                var end = bytes[(i + 2)..].IndexOf("*/"u8);
+                i = end < 0 ? bytes.Length : i + 2 + end + 1;
                 continue;
             }
 
-            if (Si().Match(body) is { Success: true } unit)
+            if (!inRecord)
             {
-                si.Add(unit.Groups[1].Value switch
+                if (c == '#')
                 {
-                    ".MILLI." => "millimetres",
-                    ".CENTI." => "centimetres",
-                    ".MICRO." => "micrometres",
-                    ".KILO." => "kilometres",
-                    ".DECI." => "decimetres",
-                    _ => "metres",
-                });
+                    // #12 = … ;
+                    var n = 0;
+                    var j = i + 1;
+                    while (j < bytes.Length && bytes[j] is >= (byte)'0' and <= (byte)'9' && n < 100_000_000)
+                    {
+                        n = (n * 10) + (bytes[j] - '0');
+                        j++;
+                    }
+
+                    while (j < bytes.Length && bytes[j] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                    {
+                        j++;
+                    }
+
+                    if (j < bytes.Length && bytes[j] == '=' && j > i + 1)
+                    {
+                        (id, inRecord) = (n, true);
+                        text.Clear();
+                        i = j;
+                    }
+                }
+
+                continue;
+            }
+
+            if (c == '\'')
+            {
+                // A string, to its closing quote ('' is a quote within it): passed over whole.
+                var j = i + 1;
+                while (j < bytes.Length && !(bytes[j] == '\'' && (j + 1 >= bytes.Length || bytes[j + 1] != '\'')))
+                {
+                    j += bytes[j] == '\'' ? 2 : 1;
+                }
+
+                var quoted = Encoding.Latin1.GetString(bytes[(i + 1)..Math.Min(j, bytes.Length)]);
+                // Only a unit's name is kept, and only so long.
+                text.Append('\'').Append(quoted.Length <= 32 ? quoted : "").Append('\'');
+                i = j;
+                continue;
+            }
+
+            if (c == ';')
+            {
+                var record = text.ToString().ToUpperInvariant();
+                if (record.Contains("UNIT", StringComparison.Ordinal))
+                {
+                    records[id!.Value] = record;
+                }
+
+                if (record.Contains("GLOBAL_UNIT_ASSIGNED_CONTEXT", StringComparison.Ordinal))
+                {
+                    contexts.Add(record);
+                }
+
+                inRecord = false;
+                continue;
+            }
+
+            // A record is kept only while short: a unit's or a context's is a few hundred characters.
+            if (text.Length < 4096 && !char.IsWhiteSpace(c))
+            {
+                text.Append(c);
             }
         }
 
-        // A unit converted from another (an inch, 25.4 of the file's millimetres) names that SI unit as its base, which is
-        // a length unit record too: the SI units count only where nothing is converted from one.
-        if (found.Count == 0)
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var context in contexts)
         {
-            found.UnionWith(si);
+            var at = context.IndexOf("GLOBAL_UNIT_ASSIGNED_CONTEXT((", StringComparison.Ordinal);
+            if (at < 0)
+            {
+                continue;
+            }
+
+            var list = context[(at + 30)..];
+            list = list[..Math.Max(0, list.IndexOf(')', StringComparison.Ordinal))];
+            foreach (var reference in list.Split(','))
+            {
+                if (reference.StartsWith('#') && int.TryParse(reference[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var unit) &&
+                    records.TryGetValue(unit, out var record) && record.Contains("LENGTH_UNIT", StringComparison.Ordinal) && Named(record) is { } said)
+                {
+                    found.Add(said);
+                }
+            }
         }
 
         return found.Count == 0 ? (null, false) : (string.Join(" and ", found), found.Count > 1);
     }
 
-    [GeneratedRegex(@"CONVERSION_BASED_UNIT\s*\(\s*'([^']*)'", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex Converted();
+    // A length unit's record as a maker reads it: the name of one converted from another, or an SI unit by its prefix.
+    private static string? Named(string record)
+    {
+        var converted = record.IndexOf("CONVERSION_BASED_UNIT('", StringComparison.Ordinal);
+        if (converted >= 0)
+        {
+            var name = record[(converted + 23)..];
+            name = name[..Math.Max(0, name.IndexOf('\'', StringComparison.Ordinal))];
+            return name.Trim() switch
+            {
+                "INCH" or "IN" => "inches",
+                "FOOT" or "FT" => "feet",
+                "MIL" or "THOU" => "thousandths of an inch",
+                var other => other.Length == 0 ? "a unit converted from another" : other.ToLowerInvariant(),
+            };
+        }
 
-    [GeneratedRegex(@"SI_UNIT\s*\(\s*(\$|\.[A-Z]+\.)\s*,\s*\.METRE\.", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
-    private static partial Regex Si();
+        var si = record.IndexOf("SI_UNIT(", StringComparison.Ordinal);
+        if (si < 0 || !record.Contains(".METRE.", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var prefix = record[(si + 8)..];
+        return prefix.StartsWith(".MILLI.", StringComparison.Ordinal) ? "millimetres"
+            : prefix.StartsWith(".CENTI.", StringComparison.Ordinal) ? "centimetres"
+            : prefix.StartsWith(".MICRO.", StringComparison.Ordinal) ? "micrometres"
+            : prefix.StartsWith(".KILO.", StringComparison.Ordinal) ? "kilometres"
+            : prefix.StartsWith(".DECI.", StringComparison.Ordinal) ? "decimetres"
+            : "metres";
+    }
 }

@@ -274,6 +274,18 @@ public sealed partial class MainView
                 // The graph saved is the one written, even if it was edited while the dialog was open. A selector filled
                 // meanwhile is no edit: the document is as saved, and the next save writes what it now remembers.
                 Store.Dispatch(now => now.Edits == s.Edits ? Commands.Saved(now, name) : now with { FileName = name });
+                // Files kept by path outside the folder it is now in were chosen by the maker in this session, or read under
+                // an earlier choice: remembered for it where it now is, so opening it again reads them (C28).
+                if (DocumentFolder is { } savedIn && Core.Imports.ImportFiles.RealPath(savedIn) is { } realSaved)
+                {
+                    foreach (var (_, _, file) in Core.Imports.ImportFiles.Files(Store.State.Graph))
+                    {
+                        if (file.Read is { Real: { } real, Bytes: not null } && !Core.Imports.ImportFiles.IsInside(real, realSaved))
+                        {
+                            Importing.Choose(Preferences, Files.CurrentPath, real);
+                        }
+                    }
+                }
                 Watch(data);
                 _autosave?.Saved(); // changed while the dialog was open: the copy follows the file
                 RememberRecent();
@@ -444,7 +456,9 @@ public sealed partial class MainView
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
                 var off = Suppressing.Said(s.Graph);
-                ShowMessage(off is null ? $"Exported as {name}." : $"Exported as {name}. {off}", error: false, warning: off is not null);
+                var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
+                var also = string.Join(" ", new[] { off, files }.OfType<string>());
+                ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0);
             }
         }
         catch (Exception e)

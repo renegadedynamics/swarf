@@ -7,7 +7,10 @@ namespace Kerf.Swarf.Assist;
 /// <summary>Reading and writing .swarf files for the command line and the MCP server, the same way for both.</summary>
 public static class GraphFiles
 {
-    public static async Task<Graph> Load(string path, CancellationToken cancellationToken = default)
+    /// <summary>A .swarf file, with its files kept by path read from beside it by the rule opening a document reads by
+    /// (C28): those inside its folder; those outside only where <paramref name="readOutside"/> (the command line's
+    /// <c>--read-outside yes</c>), else each one's node says it wasn't read.</summary>
+    public static async Task<Graph> Load(string path, CancellationToken cancellationToken = default, bool readOutside = false)
     {
         var full = Path.GetFullPath(path);
         if (!File.Exists(full))
@@ -17,7 +20,7 @@ public static class GraphFiles
 
         var graph = GraphFile.Read(await File.ReadAllBytesAsync(full, cancellationToken).ConfigureAwait(false));
         // Its files kept by path read from beside it (D19), as the app reads them when it opens a document.
-        return await Task.Run(() => Core.Imports.ImportFiles.Load(graph, Path.GetDirectoryName(full), cancellationToken), cancellationToken).ConfigureAwait(false);
+        return await Task.Run(() => Core.Imports.ImportFiles.Load(graph, Path.GetDirectoryName(full), cancellationToken, chosen: _ => readOutside), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -34,7 +37,7 @@ public static class GraphFiles
     /// <returns>What the tool said, and what to say besides (<see cref="SaveIfEdited"/>), with a warning after it if the
     /// maker's own table rows couldn't be read (<see cref="FileWorkspace.ForFile"/>).</returns>
     public static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, string? dataFolder,
-                                                               CancellationToken cancellationToken = default)
+                                                               CancellationToken cancellationToken = default, bool readOutside = false)
     {
         // The maker's own rows, as the app reads them, so the same edit copies the same figures (D18).
         string? rows = null;
@@ -42,7 +45,7 @@ public static class GraphFiles
         {
             (var workspace, rows) = FileWorkspace.ForFile(graph, name, dataFolder);
             return workspace;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken, readOutside).ConfigureAwait(false);
         return (said, rows is null ? note : note is null ? $"Warning: {rows}" : $"{note}\nWarning: {rows}");
     }
 
@@ -51,9 +54,9 @@ public static class GraphFiles
     /// <param name="open">Makes the workspace: the tests of the net make one that isn't strict, or whose opening throws.</param>
     /// <param name="cancellationToken">Stops it.</param>
     internal static async Task<(string Said, string? Note)> Work(string path, Func<FileWorkspace, Task<string>> work, Func<Graph, string, FileWorkspace> open,
-                                                                 CancellationToken cancellationToken = default)
+                                                                 CancellationToken cancellationToken = default, bool readOutside = false)
     {
-        var graph = await Load(path, cancellationToken).ConfigureAwait(false);
+        var graph = await Load(path, cancellationToken, readOutside).ConfigureAwait(false);
         try
         {
             var workspace = open(graph, Path.GetFileName(path));

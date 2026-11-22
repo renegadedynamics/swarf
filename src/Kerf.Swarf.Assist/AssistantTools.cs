@@ -597,6 +597,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"{e.Said} Nothing was imported. ({e.Code})");
         }
 
+        // A file that doesn't parse as its kind is never added, and nothing of it is kept (C28).
+        if (await Task.Run(() => Importing.Unreadable(file, Registry, cancellationToken), cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            throw new AssistException($"{problem.Message}{(problem.Try is { } t ? $" {t}" : "")} Nothing was imported. ({problem.Code})");
+        }
+
         NodeId? added = null;
         Edit(s =>
         {

@@ -100,7 +100,7 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19), only where the code calls one.
-        if (new[] { "ImportedStep(", "MeshSolid(", "Mended(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
+        if (new[] { "ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited(" }.Any(h => (build + methods.ToString()).Contains(h, StringComparison.Ordinal)))
         {
             code.Append(BuiltIn.ImportsExportedCode.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }

@@ -78,8 +78,8 @@ public sealed class ImportTests
         var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(1, 2, 3)));
         // Every LENGTH_UNIT record taken out (the file is then not quite valid STEP, as a careless writer's isn't).
         var stripped = string.Join("", text.Split(';').Select(r => r.Contains("LENGTH_UNIT", StringComparison.Ordinal) ? "" : r + ";"));
-        Assert.Equal((null, false), StepImport.UnitOf(Encoding.ASCII.GetBytes(stripped)));
-        Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(text)));
+        Assert.Equal((null, false), StepImport.UnitOf(Encoding.ASCII.GetBytes(stripped), Token));
+        Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(text), Token));
     }
 
     [Fact]
@@ -341,11 +341,12 @@ public sealed class ImportTests
     }
 
     [Fact]
-    public async Task An_SVG_circle_inside_a_rectangle_is_a_hole_by_the_even_odd_rule()
+    public async Task An_SVG_of_outlines_has_a_circle_inside_a_rectangle_as_a_hole_by_the_even_odd_rule()
     {
+        // Lines with no fill, as a laser file is drawn: what a cutter reads (C28).
         var sketch = await Drawing("plate.svg", """
             <svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 40 20">
-              <rect width="40" height="20"/><circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="1"/>
+              <g fill="none" stroke="black"><rect width="40" height="20"/><circle cx="10" cy="10" r="3"/><circle cx="10" cy="10" r="1"/></g>
             </svg>
             """);
         // The ring between the circles is a hole; the small circle inside it a face again.
@@ -412,7 +413,7 @@ public sealed class ImportTests
     [Fact]
     public async Task A_path_whose_ends_nearly_meet_is_left_open_and_said_with_its_gap()
     {
-        var sketch = await Drawing("gap.svg", """<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><path d="M0 0 L5 0 L5 5 L0 5 L0 0.01"/></svg>""");
+        var sketch = await Drawing("gap.svg", """<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><path d="M0 0 L5 0 L5 5 L0 5 L0 0.01" fill="none" stroke="black"/></svg>""");
         Assert.Empty(sketch.Sketch.Faces());
         var note = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-nearly-closed");
         Assert.Contains("a gap of 0.01 mm", note.Message, StringComparison.Ordinal);
@@ -522,7 +523,7 @@ public sealed class ImportTests
         var text = GraphFile.Write(Graph.Of(Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded("a.svg", svg))))));
         Assert.Contains("\"<svg xmlns=\\\"http://www.w3.org/2000/svg\\\">\\r\\n\",", text, StringComparison.Ordinal);
         var edited = text.Replace("width=\\\"1\\\"", "width=\\\"2\\\"", StringComparison.Ordinal);
-        Assert.Contains("isn't what its size and hash say", Assert.Throws<GraphFileException>(() => GraphFile.Read(edited)).Message, StringComparison.Ordinal);
+        Assert.Contains("its hash isn't the one it says", Assert.Throws<GraphFileException>(() => GraphFile.Read(edited)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -630,7 +631,7 @@ public sealed class ImportTests
         var graph = Graph.Of(step, drawing, mesh, solid);
         var code = CSharpExport.Export(graph);
         Assert.Contains("ImportedStep(Convert.FromBase64String(", code, StringComparison.Ordinal);
-        Assert.Contains("Edge.MakeLine(", code, StringComparison.Ordinal);
+        Assert.Contains("Wire.MakePolygon(", code, StringComparison.Ordinal);
         var built = ExportTests.Run(code);
         var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
         Assert.Equal(((PartValue)results[solid.Id]).Part.Volume, ((Shape)(Part)built).Volume, 6);

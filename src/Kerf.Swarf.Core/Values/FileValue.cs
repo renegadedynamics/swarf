@@ -56,7 +56,7 @@ public sealed record FileValue(string Name, string Hash, long Size) : Value
 
     public bool Equals(FileValue? other) =>
         other is not null && Name == other.Name && Hash == other.Hash && Size == other.Size && Path == other.Path && IsEmbedded == other.IsEmbedded &&
-        Read?.Hash == other.Read?.Hash && Read?.Problem == other.Read?.Problem && (Read is null) == (other.Read is null);
+        Read?.Hash == other.Read?.Hash && Read?.Problem == other.Read?.Problem && Read?.Outside == other.Read?.Outside && (Read is null) == (other.Read is null);
 
     public override int GetHashCode() => HashCode.Combine(Name, Hash, Size, Path, IsEmbedded, Read?.Hash, Read?.Problem);
 }
@@ -69,4 +69,12 @@ public sealed record FileValue(string Name, string Hash, long Size) : Value
 /// <param name="Hash">The content's hash, or null where it couldn't be read.</param>
 /// <param name="Problem">Why it couldn't be read, or null.</param>
 /// <param name="Where">Where it was looked for: the full path.</param>
-public sealed record FileRead(ReadOnlyMemory<byte>? Bytes, string? Hash, string? Problem, string Where);
+public sealed record FileRead(ReadOnlyMemory<byte>? Bytes, string? Hash, string? Problem, string Where)
+{
+    /// <summary>Where it really is, every link followed, where it was read.</summary>
+    public string? Real { get; init; }
+
+    /// <summary>Where it isn't read only because it is outside the document's folder and the maker hasn't chosen it: its
+    /// real path, which "Read it" chooses. Null otherwise.</summary>
+    public string? Outside { get; init; }
+}
