@@ -268,26 +268,28 @@ public static class Threads
     /// <summary>
     /// The tool that cuts a threaded hole, in the hole's own frame (Z out of the material, the hole going down from 0):
     /// the screw whose form is the internal thread's (each diameter the standard's and the allowance); a core filling the
-    /// screw's middle; below a thread that stops short, a plain bore at the thread's minor diameter (a hair less) to the
-    /// hole's depth. Through, the screw runs a pitch and a half past both ends, so its ends are out of the part.
+    /// screw's middle; below a thread that stops short, a plain bore at the thread's minor diameter (a hair less: on the
+    /// root's own surface two faces would lie one on the other) to the hole's depth. Through, the screw runs a pitch and a
+    /// half past both ends, so its ends are out of the part. <paramref name="wall"/> is the screw's inner wall as a share of
+    /// its minor radius, which a retry changes (it is inside the hole, so changes nothing cut).
     /// </summary>
     public static System.Collections.Generic.List<Shape> HoleTool(double major, double pitch, double allowance, double depth, bool through, double? threadDepth,
-                                                                 bool leftHanded, double shift = 0)
+                                                                 bool leftHanded, double wall = 0.5)
     {
         var rMajor = (major + allowance) / 2;
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
-        var wall = rMinor / 2;
-        var core = (wall + rMinor) / 2;
-        var bottom = ScrewBottom(depth, through, threadDepth, pitch, shift);
+        var inner = rMinor * wall;
+        var core = (inner + rMinor) / 2;
+        var bottom = ScrewBottom(depth, through, threadDepth, pitch);
         var turns = TurnsReaching(bottom, 1.5 * pitch, pitch);
-        var tools = new System.Collections.Generic.List<Shape> { Screw(rMajor, rMinor, pitch, wall, turns, bottom, leftHanded).Shape };
+        var tools = new System.Collections.Generic.List<Shape> { Screw(rMajor, rMinor, pitch, inner, turns, bottom, leftHanded).Shape };
         var floor = through ? -depth - pitch / 2 : -depth;
         var coreBottom = bottom + 1.25 * pitch;
         tools.Add(new Cylinder(core, pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, coreBottom))).Shape);
         if (threadDepth is not null || !through)
         {
-            // A plain bore below the thread, from inside the screw's last whole turn down to the hole's floor.
-            // Its top a quarter pitch above the core's bottom, so the two share no face.
+            // A plain bore below the thread, from inside the screw's first whole turn down to the hole's floor, its top a
+            // quarter pitch above the core's bottom, so the two share no face.
             var top = bottom + 1.5 * pitch;
             tools.Add(new Cylinder(rMinor - Hair, top - floor, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, floor))).Shape);
         }
@@ -295,20 +297,53 @@ public static class Threads
         return tools;
     }
 
-    /// <summary>Where a hole's screw starts, its lowest point: the thread's depth, the hole's, or past a through hole's far
-    /// end; moved by <paramref name="shift"/>, a fraction of a pitch, where Kerf couldn't cut it where it was.</summary>
-    public static double ScrewBottom(double depth, bool through, double? threadDepth, double pitch, double shift) =>
-        (threadDepth is { } t ? -t : through ? -depth - 1.5 * pitch : -depth) + shift;
+    /// <summary>
+    /// Where a hole's screw starts, its lowest point, so that its whole form reaches as far as asked: a pitch and a half
+    /// below a Thread depth (the screw's first turn and a half is its run-out, which the plain bore below takes); a pitch
+    /// and a half past a through hole's far end; and, a thread the whole of a blind hole, the hole's floor, so its whole
+    /// form ends a pitch and a half above it, as a tap's does short of a drilled hole's floor.
+    /// </summary>
+    public static double ScrewBottom(double depth, bool through, double? threadDepth, double pitch) =>
+        threadDepth is { } t ? -t - 1.5 * pitch : through ? -depth - 1.5 * pitch : -depth;
+
+    // The line's way as D10 points an axis: up (+Z), else towards +X, else +Y; so a hole drilled from either side of a
+    // part has one way along its axis.
+    private static Vector3D Pointed(Vector3D a) =>
+        a.Z > 1e-9 || System.Math.Abs(a.Z) <= 1e-9 && (a.X > 1e-9 || System.Math.Abs(a.X) <= 1e-9 && a.Y > 0) ? a : -a;
 
     /// <summary>
-    /// The shifts a hole's screw is tried at, in order: where it belongs, then a seventh and two sevenths of a pitch away
-    /// (the sweep of the table, 22 November 2026: Kerf 0.9.0 fails some cuts, an M5 with no allowance through 10 mm among
-    /// them, and makes them a little along). Up into the hole where it ends inside the part, so it never goes deeper than
-    /// asked; down where it passes out of a through hole. A thread's phase round its axis is nobody's choice, so this changes
-    /// nothing a maker asked for but, in a blind hole, its last fraction of a turn.
+    /// The turn a thread's tool is given about its own axis so that every thread of one pitch and hand on one line in the
+    /// model is the same helix, whatever part it is cut in and whichever way it is drilled (proposed, 22 November 2026): two
+    /// plates tapped on one axis and stacked take one bolt. The helix is anchored on the axis line: the axis pointed as D10
+    /// points one; measured along it from the point where it passes nearest the model's origin; and round it from the
+    /// model's X made square to the axis (its Y, for an axis along X). There the form's crest, the external thread's, is at
+    /// height 0 at angle 0, and rises a pitch a turn (falls, left-hand). A part moved along its axis afterwards by other
+    /// than a whole number of pitches is out of step with one that wasn't.
     /// </summary>
-    public static double[] Shifts(double pitch, bool beyond) =>
-        [0, (beyond ? -1 : 1) * pitch / 7, (beyond ? -2 : 2) * pitch / 7];
+    public static double Phase(Location place, double pitch, bool leftHanded, double bottom)
+    {
+        var frame = new Plane(place);
+        var z = frame.ZDir.ToVector();
+        var axis = Pointed(z);
+        var sigma = z.Dot(axis) > 0 ? 1.0 : -1.0;
+        var hand = leftHanded ? -1.0 : 1.0;
+        var across = new Vector3D(1, 0, 0) - axis * axis.X;
+        if (across.Magnitude < 1e-6)
+        {
+            across = new Vector3D(0, 1, 0) - axis * axis.Y;
+        }
+
+        across = across.Normalized();
+        var x = frame.XDir.ToVector();
+        var theta = System.Math.Atan2(axis.Dot(across.Cross(x)), across.Dot(x));
+        var along = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z).Dot(axis);
+        var alpha = sigma * hand * 2 * System.Math.PI / pitch * (along + sigma * (bottom + pitch / 2)) - sigma * theta;
+        alpha %= 2 * System.Math.PI;
+        return alpha < 0 ? alpha + 2 * System.Math.PI : alpha;
+    }
+
+    // A tool turned about its own Z by an angle, in radians.
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotate(Axis.Z, angle * 180 / System.Math.PI).Shape;
 
     /// <summary>
     /// A threaded hole's lead-in chamfer, in the hole's own frame: a 90° cone, a quarter pitch wider than the major
@@ -338,10 +373,12 @@ public static class Threads
     /// judged: nothing in the screw's first turn and a half above <paramref name="bottom"/>, where its end runs out and a
     /// blind hole's plain bore begins; and nothing a chamfer took, inside (in a hole) or outside (on a bolt) the line r =
     /// <paramref name="chamfer"/> + <paramref name="slope"/> × z (NaN: no chamfer); nor past <paramref name="within"/>, a
-    /// bolt's own cylinder where it is narrower than the thread, whose crests are then its face.
+    /// bolt's own cylinder where it is narrower than the thread, whose crests are then its face. <paramref name="phase"/> is
+    /// the turn the tool was given about its axis (<see cref="Phase"/>).
     /// </summary>
     public static void Measure(Part before, Part after, Location at, double majorRadius, double minorRadius, double pitch, double bottom, double middle,
-                               bool leftHanded, bool inside, int hole, double chamfer = double.NaN, double slope = 0, double within = double.PositiveInfinity)
+                               bool leftHanded, bool inside, int hole, double chamfer = double.NaN, double slope = 0, double within = double.PositiveInfinity,
+                               double phase = 0)
     {
         // The middle no lower than the whole form's first turn.
         middle = System.Math.Max(middle, bottom + 2 * pitch);
@@ -354,7 +391,7 @@ public static class Threads
         {
             var angle = k * System.Math.PI / 2;
             // Where the form's crest (the external thread's) is at this angle, nearest the middle: a pitch higher each turn.
-            var turn = (leftHanded ? -angle : angle) / (2 * System.Math.PI) * pitch;
+            var turn = (leftHanded ? -(angle - phase) : angle - phase) / (2 * System.Math.PI) * pitch;
             var crest = bottom + pitch / 2 + turn;
             crest += pitch * System.Math.Round((middle - crest) / pitch);
             (double R, double Z, string What)[] points =
@@ -451,20 +488,39 @@ public static class Threads
         return cut;
     }
 
-    // A hole's tools cut at each place: all in one cut; or, where Kerf can't (the sweep of the table, 22 November 2026: a
-    // left-hand blind thread four diameters deep, an M5 with no allowance through 10 mm), the screws first and the plain
-    // bores after. Each result is checked by Kerf; only both failing is the node's error.
-    private static Part CutInTurn(Part target, System.Collections.Generic.IReadOnlyList<Location> at, System.Collections.Generic.List<Shape> tools, string size)
+    // The shares of the screw's minor radius its inner wall is tried at: where Kerf can't cut one (the sweep of the table,
+    // 22 November 2026: an M5 with no allowance through 10 mm; a left-hand blind thread four diameters deep), another, which
+    // changes nothing cut, as the wall is inside the hole; so the thread's place and phase are never moved to make it cut.
+    private static readonly double[] Walls = [0.5, 0.4, 0.6];
+
+    // A hole's tools cut at each place, each turned by its hole's phase: all in one cut; or, where Kerf can't, the screws first
+    // and the plain bores after; then with another inner wall. Each result is checked by Kerf; only every way failing is the
+    // node's error.
+    private static Part CutInTurn(Part target, System.Collections.Generic.IReadOnlyList<Location> at, System.Collections.Generic.IReadOnlyList<double> phases,
+                                  System.Func<double, System.Collections.Generic.List<Shape>> tools, string size)
     {
-        System.Collections.Generic.List<Shape> Placed(System.Collections.Generic.IEnumerable<Shape> some) =>
-            at.SelectMany(l => some.Select(t => (Shape)(l * new Part(t)).Shape)).ToList();
-        var once = target.Subtract(Placed(tools));
-        if (once.TryGetValue(out var all))
+        Refused? failed = null;
+        foreach (var wall in Walls)
         {
-            return all;
+            var made = tools(wall);
+            System.Collections.Generic.List<Shape> Placed(System.Collections.Generic.IEnumerable<Shape> some) =>
+                at.SelectMany((l, n) => some.Select(t => (Shape)(l * new Part(Turned(t, phases[n]))).Shape)).ToList();
+            if (target.Subtract(Placed(made)).TryGetValue(out var all))
+            {
+                return all;
+            }
+
+            try
+            {
+                return Cut(Cut(target, Placed(made.Take(1)), size), Placed(made.Skip(1)), size);
+            }
+            catch (Refused refused)
+            {
+                failed ??= refused;
+            }
         }
 
-        return Cut(Cut(target, Placed(tools.Take(1)), size), Placed(tools.Skip(1)), size);
+        throw failed!;
     }
 
     // A cut of a thread's tools, Kerf's failure refused in the node's words with Kerf's own beside them.
@@ -479,11 +535,225 @@ public static class Threads
             };
     }
 
+    /// <summary>A threaded hole cut once into a plain cylinder (<see cref="Sleeve"/>), with its volume.</summary>
+    public sealed record SleeveCut(Part Sleeve, double Volume, double Radius, double Length);
+
+    // Sleeves already cut, by what defines them, shared by every hole of that kind: a document's eight M5 holes are cut
+    // once, and an edit to the part they are in cuts none again. Bounded, the oldest forgotten first.
+    private static readonly System.Collections.Generic.Dictionary<string, SleeveCut> Sleeves = new(System.StringComparer.Ordinal);
+    private static readonly System.Collections.Generic.Queue<string> SleevesMade = new();
+
+    // <not-exported>
+    /// <summary>How the last threaded holes were made, for the tests: from sleeves, or why not.</summary>
+    public static string? SleeveUsed;
+    // </not-exported>
+
+    /// <summary>
+    /// A threaded hole's whole tool cut once into a plain cylinder a half pitch wider than the thread's major diameter, as
+    /// long as the hole (through) or a half pitch longer (blind), in the hole's own frame, its top at 0: the "sleeve" that a
+    /// hole is made from by boring the part to the sleeve's size, which is cheap, and putting the sleeve in its place, faces
+    /// sewn to faces with no Boolean. So the costly cut is paid once for each kind of hole, not for each hole on every edit
+    /// (the review, 22 November 2026: eight M6 holes cost 15 s on every edit to the plate). Checked once: its thread
+    /// measured, and, through, its volume against Pappus's (the cylinder less 2π times the form's first moment about the
+    /// axis a pitch, over its length), before its lead-in is cut.
+    /// </summary>
+    public static SleeveCut Sleeve(double major, double pitch, double allowance, double length, bool through, double? threadDepth, bool leftHanded, bool leadIn,
+                                   string size)
+    {
+        var key = string.Join("|", new object[] { major, pitch, allowance, length, through, threadDepth ?? -1, leftHanded, leadIn }
+            .Select(o => System.Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture)));
+        lock (Sleeves)
+        {
+            if (Sleeves.TryGetValue(key, out var known))
+            {
+                return known;
+            }
+        }
+
+        var rMajor = (major + allowance) / 2;
+        var rMinor = (MinorOf(major, pitch) + allowance) / 2;
+        var radius = rMajor + pitch / 2;
+        var tall = through ? length : length + pitch / 2;
+        var blank = new Part(new Cylinder(radius, tall, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
+        var sleeve = CutInTurn(blank, [new Location()], [0], wall => HoleTool(major, pitch, allowance, length, through, threadDepth, leftHanded, wall), size);
+        if (through && threadDepth is null)
+        {
+            var form = new System.Collections.Generic.List<(double R, double Z)> { (0, -pitch / 2) };
+            form.AddRange(Side(rMajor, rMinor, pitch));
+            form.Add((0, pitch / 2));
+            var expected = blank.Volume - 2 * System.Math.PI * FirstMoment(form) * length / pitch;
+            if (System.Math.Abs(sleeve.Volume - expected) > 1e-6 * blank.Volume)
+            {
+                throw new Refused("swarf.thread-wrong",
+                    $"Kerf cut {size}'s thread wrongly: what it leaves of a cylinder is {F(sleeve.Volume)} mm³, and the thread's form leaves {F(expected)} mm³.",
+                    "Try another Allowance or length; if it persists, the thread can't be made at this size.");
+            }
+        }
+
+        var bottom = ScrewBottom(length, through, threadDepth, pitch);
+        var (coneTip, coneLow) = (rMinor * 0.625, -(rMajor + pitch / 4 - rMinor * 0.625));
+        Measure(blank, sleeve, new Location(), rMajor, rMinor, pitch, bottom, -System.Math.Min(threadDepth ?? length, length) / 2, leftHanded, inside: true, 1,
+            leadIn ? coneTip - coneLow : double.NaN, leadIn ? 1 : 0);
+        if (leadIn)
+        {
+            sleeve = Cut(sleeve, [LeadIn(major, pitch, allowance)], size);
+        }
+
+        var made = new SleeveCut(sleeve, sleeve.Volume, radius, tall);
+        lock (Sleeves)
+        {
+            if (Sleeves.TryAdd(key, made))
+            {
+                SleevesMade.Enqueue(key);
+                while (SleevesMade.Count > 64)
+                {
+                    Sleeves.Remove(SleevesMade.Dequeue());
+                }
+            }
+        }
+
+        return made;
+    }
+
+    /// <summary>
+    /// How long a hole's sleeve can be, or null where one can't be used: the face the hole starts on is flat and square to
+    /// it all round the sleeve's radius, and so is the face a through hole leaves by (its depth then the sleeve's length,
+    /// exactly), and no other face of the part comes within the sleeve's radius of the hole's axis along it (a blind sleeve
+    /// is a half pitch longer than the hole, so the part must go on below it). Elsewhere the hole is cut as it is, into the
+    /// part.
+    /// </summary>
+    public static double? SleeveFits(Part target, Location place, double radius, double depth, bool through, double pitch)
+    {
+        var frame = new Plane(place);
+        var far = target.Shape.Bounds().Diagonal + 1;
+        var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
+        var reach = radius + 0.01;
+        var ends = new System.Collections.Generic.List<double>();
+        var deepest = through ? far : depth + pitch / 2;
+        var along = (Shape)Edge.MakeLine(At(frame, 0, 0, 0.01), At(frame, 0, 0, -deepest - 0.01));
+        var box = along.Bounds();
+        var axisWay = frame.ZDir.ToVector();
+        var origin = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z);
+        foreach (var face in target.Faces())
+        {
+            var b = ((Shape)face).Bounds();
+            if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
+                b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach)
+            {
+                continue;
+            }
+
+            // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
+            if (face.GeomType == GeomType.Plane && ((Shape)face).DistanceTo(line) <= 1e-6)
+            {
+                var plane = new Plane(face);
+                if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
+                {
+                    var o = plane.Origin;
+                    var z = (new Vector3D(o.X, o.Y, o.Z) - origin).Dot(axisWay);
+                    if (z < -deepest - 1e-6)
+                    {
+                        continue; // below a blind sleeve: the part goes on there
+                    }
+
+                    if (z > 1e-6 || face.Edges().Any(e => ((Shape)e).DistanceTo(line) < reach))
+                    {
+                        return null; // above the start (the tool would cut it), or an end that doesn't go right round
+                    }
+
+                    ends.Add(z);
+                    continue;
+                }
+            }
+
+            if (((Shape)face).DistanceTo(along) < reach)
+            {
+                return null; // any other face within the sleeve
+            }
+        }
+
+        if (!ends.Any(z => System.Math.Abs(z) <= 1e-6))
+        {
+            return null; // the face it starts on isn't flat and square all round
+        }
+
+        if (!through)
+        {
+            return ends.Count == 1 ? depth : null;
+        }
+
+        return ends.Count == 2 ? -ends.Min() : null;
+    }
+
+    // Threaded holes made from their sleeves: the part bored to each sleeve's size, and the sleeves, turned by each hole's
+    // phase and put in place, sewn to it face to face (the bores' walls and a blind bore's floor, and each sleeve's outside
+    // and blind bottom, lie one on the other, and go). The result's volume is checked against the part's less the bores'
+    // and with the sleeves'. Null where it can't be made so (the case is cut as it is, into the part).
+    private static Part? Sleeved(Part target, System.Collections.Generic.IReadOnlyList<Location> at, System.Collections.Generic.IReadOnlyList<double> phases,
+                                 System.Collections.Generic.IReadOnlyList<SleeveCut> sleeves)
+    {
+        var bores = at.Select((l, n) => (Shape)(l * new Part(new Cylinder(sleeves[n].Radius, sleeves[n].Length + 1,
+            align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(0, 0, 1))).Shape)).Shape).ToList();
+        if (!target.Subtract(bores).TryGetValue(out var bored))
+        {
+            return null;
+        }
+
+        bool Spent(Face f, Plane frame, SleeveCut sleeve)
+        {
+            if (f.GeomType == GeomType.Cylinder && f.Radius is { } r && System.Math.Abs(r - sleeve.Radius) < 1e-7 && f.AxisOfRotation is { } axis)
+            {
+                var gap = frame.Origin - axis.Position;
+                var cross = gap.Cross(axis.Direction.ToVector());
+                return System.Math.Abs(System.Math.Abs(axis.Direction.ToVector().Dot(frame.ZDir.ToVector())) - 1) < 1e-9 && cross.Magnitude < 1e-6;
+            }
+
+            // A blind sleeve's bottom and its bore's floor: a disc on the axis at the sleeve's length.
+            if (f.GeomType == GeomType.Plane)
+            {
+                var c = f.Center();
+                var local = new Vector3D(c.X - frame.Origin.X, c.Y - frame.Origin.Y, c.Z - frame.Origin.Z);
+                var z = local.Dot(frame.ZDir.ToVector());
+                var off = (local - frame.ZDir.ToVector() * z).Magnitude;
+                return off < 1e-6 && System.Math.Abs(z + sleeve.Length) < 1e-6 && System.Math.Abs(f.Area - System.Math.PI * sleeve.Radius * sleeve.Radius) < 1e-6;
+            }
+
+            return false;
+        }
+
+        var frames = at.Select(l => new Plane(l)).ToList();
+        var faces = bored.Faces().Where(f => !frames.Select((fr, n) => Spent(f, fr, sleeves[n])).Any(x => x)).ToList();
+        for (var n = 0; n < at.Count; n++)
+        {
+            var placed = at[n] * new Part(Turned(sleeves[n].Sleeve.Shape, phases[n]));
+            faces.AddRange(placed.Faces().Where(f => !Spent(f, frames[n], sleeves[n])));
+        }
+
+        Part made;
+        try
+        {
+            made = new Part(Kerf.Topology.Solid.Make(Shell.Make(faces, 1e-6)));
+        }
+        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        {
+            return null;
+        }
+
+        using var parallel = Kerf.ParallelVolumes.Use(true);
+        var expected = bored.Volume + sleeves.Sum(v => v.Volume);
+        var volume = made.Volume;
+        // <not-exported>
+        Volumes.Seed(made, volume);
+        // </not-exported>
+        return ((Shape)made.Shape).IsValid && System.Math.Abs(volume - expected) <= 1e-6 * System.Math.Max(1, expected) ? made : null;
+    }
+
     /// <summary>
     /// Threaded holes cut into a part at each place, as the Hole node cuts them: the thread's problems refused, the tool
-    /// built and checked, the holes cut, and the result measured; what is warned of added to <paramref name="said"/>.
-    /// Through, the thread runs to where the part ends along each hole's axis; to a depth, the hole goes that deep and the
-    /// thread its Thread depth, or all of it.
+    /// built and checked, the holes made, and the result checked; what is warned of added to <paramref name="said"/>. Through,
+    /// the thread runs to where the part ends along each hole's axis; to a depth, the hole goes that deep and the thread its
+    /// Thread depth, or all of it. Each hole is made from its sleeve where one fits (<see cref="SleeveFits"/>), else cut into
+    /// the part, each turned to its phase on its axis (<see cref="Phase"/>).
     /// </summary>
     public static Part Tapped(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string size, double major, double pitch, double allowance,
                               bool through, double depth, double? threadDepth, bool leftHanded, bool leadIn,
@@ -511,61 +781,60 @@ public static class Threads
                     $"Make the Thread depth at least {F(LeastTurns * pitch)} mm, or choose Whole hole for Thread extent.");
             }
 
-            var room = through ? deep.Min() : depth;
+            // The whole form reaches the Thread depth, and the screw's run-out, a pitch and a half, goes on below it.
+            var room = (through ? deep.Min() : depth) - 1.5 * pitch;
             if (given > room + 1e-9)
             {
                 throw new Refused("swarf.thread-length",
-                    $"The Thread depth, {F(given)} mm, is more than the hole is deep{(through ? " where the part is thinnest" : "")}, {F(room)} mm: a thread can't go past the end of its hole.",
-                    through ? "Make the Thread depth less, or choose Whole hole for Thread extent." : "Make the Thread depth no more than the Depth, or make the hole deeper.");
+                    $"The Thread depth, {F(given)} mm, leaves less than a pitch and a half of the hole below it{(through ? " where the part is thinnest" : "")}, " +
+                    $"{F(1.5 * pitch)} mm, for the thread to run out in, so its whole form wouldn't reach that deep.",
+                    $"Make the Thread depth at most {F(System.Math.Floor(room * 100) / 100)} mm, or make the hole deeper, or choose Whole hole for Thread extent.");
             }
         }
 
         // Through, the screw passes the farthest the part reaches below any hole's start (its box, in the hole's frame), so
         // a part the axis leaves and enters again is threaded right through, as a plain hole goes through.
         var reach = through ? at.Max(l => -new Plane(l).ToLocalCoords(target.Shape).Bounds().Min.Z) : depth;
-        var beyond = through && threadDepth is null;
-        Part? cut = null;
-        var shift = 0.0;
-        Refused? failed = null;
-        foreach (var tried in Shifts(pitch, beyond))
-        {
-            try
-            {
-                cut = CutInTurn(target, at, HoleTool(major, pitch, allowance, reach, through, threadDepth, leftHanded, tried), size);
-                shift = tried;
-                break;
-            }
-            catch (Refused refused) when (refused.Code == "swarf.thread-wrong")
-            {
-                failed ??= refused;
-            }
-        }
-
-        if (cut is null)
-        {
-            throw failed!;
-        }
-
-        if (leadIn)
-        {
-            var cone = new Part(LeadIn(major, pitch, allowance));
-            cut = Cut(cut, at.Select(l => (Shape)(l * cone).Shape).ToList(), size);
-        }
-
-        // The thread's middle, in each hole's frame: where it is measured.
         var rMajor = (major + allowance) / 2;
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
-        var bottom = ScrewBottom(through ? reach : depth, through, threadDepth, pitch, shift);
-        var spans = new System.Collections.Generic.List<(double From, double To)>();
-        for (var n = 0; n < at.Count; n++)
+
+        // Each hole's sleeve where one fits: all of them, or the holes are cut as they are.
+        var fits = at.Select((l, n) => SleeveFits(target, l, rMajor + pitch / 2, through ? deep[n] : depth, through, pitch)).ToList();
+        // Two sleeves that would overlap can't both go in: the holes are cut as they are.
+        var apart = at.SelectMany((a, i) => at.Skip(i + 1).Select(b => (b.Position - a.Position).Magnitude)).All(d => d > 2 * (rMajor + pitch / 2) + 0.01);
+        Part? cut = null;
+        if (apart && fits.All(f => f is not null))
         {
-            var length = System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth);
-            spans.Add((-length + pitch, -pitch));
-            var (coneTip, coneLow) = (rMinor * 0.625, -(rMajor + pitch / 4 - rMinor * 0.625));
-            Measure(target, cut, at[n], rMajor, rMinor, pitch, bottom, -length / 2, leftHanded, inside: true, n + 1,
-                leadIn ? coneTip - coneLow : double.NaN, leadIn ? 1 : 0);
+            var sleeves = fits.Select(f => Sleeve(major, pitch, allowance, f!.Value, through, threadDepth, leftHanded, leadIn, size)).ToList();
+            var phases = at.Select((l, n) => Phase(l, pitch, leftHanded, ScrewBottom(sleeves[n].Length - (through ? 0 : pitch / 2), through, threadDepth, pitch))).ToList();
+            cut = Sleeved(target, at, phases, sleeves);
         }
 
+        // <not-exported>
+        SleeveUsed = cut is not null ? "sleeves" : fits.All(f => f is not null) ? (apart ? "sleeves failed" : "too close") : "no fit";
+        // </not-exported>
+
+        var bottom = ScrewBottom(through ? reach : depth, through, threadDepth, pitch);
+        var turns = at.Select(l => Phase(l, pitch, leftHanded, bottom)).ToList();
+        if (cut is null)
+        {
+            cut = CutInTurn(target, at, turns, wall => HoleTool(major, pitch, allowance, reach, through, threadDepth, leftHanded, wall), size);
+            if (leadIn)
+            {
+                var cone = new Part(LeadIn(major, pitch, allowance));
+                cut = Cut(cut, at.Select(l => (Shape)(l * cone).Shape).ToList(), size);
+            }
+
+            for (var n = 0; n < at.Count; n++)
+            {
+                var length = System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth);
+                var (coneTip, coneLow) = (rMinor * 0.625, -(rMajor + pitch / 4 - rMinor * 0.625));
+                Measure(target, cut, at[n], rMajor, rMinor, pitch, bottom, -length / 2, leftHanded, inside: true, n + 1,
+                    leadIn ? coneTip - coneLow : double.NaN, leadIn ? 1 : 0, phase: turns[n]);
+            }
+        }
+
+        var spans = at.Select((_, n) => (-System.Math.Min(threadDepth ?? (through ? deep[n] : depth), through ? deep[n] : depth) + pitch, -pitch)).ToList();
         var thin = ThinWalls(target, at, rMajor, spans);
         if (thin.Count > 0)
         {
@@ -674,16 +943,42 @@ public static class Threads
         var place = new Location(new Plane(origin, frame.XDir.ToVector(), fromHigh ? frame.ZDir.ToVector() : -frame.ZDir.ToVector()));
         const double clear = 0.01;
         var whole = t >= available - 1e-9;
-        var bottom = whole ? (farFree ? -available - 1.5 * pitch : -available + clear) : -t;
-        var wall = System.Math.Max(radius, rMajor) + pitch / 2;
+        // The whole form reaches the Length: the screw's run-out, a pitch and a half, goes on past it, but never into a
+        // shoulder.
+        var bottom = whole ? (farFree ? -available - 1.5 * pitch : -available + clear)
+            : farFree ? -t - 1.5 * pitch : System.Math.Max(-t - 1.5 * pitch, -available + clear);
         var turns = startFree ? TurnsReaching(bottom, 1.5 * pitch, pitch) : (int)System.Math.Floor((-clear - bottom) / pitch - 1 + 1e-9);
         if (turns < 1)
         {
             throw new Refused("swarf.thread-length", $"Between its two shoulders the face is too short for {size}'s thread.", "Thread a longer face.");
         }
 
-        var screw = new Part(Screw(rMajor, rMinor, pitch, wall, turns, bottom, leftHanded).Shape);
-        var cut = Cut(target, [(Shape)(place * screw).Shape], size);
+        // Turned to its phase on its axis, as a hole's is, so a bolt and the holes it goes through are one helix; and, where
+        // Kerf can't cut it, its outer wall moved, which is outside the bolt and changes nothing cut (the sweep of the table:
+        // a 1/4-20 at no allowance, right hand).
+        var phase = Phase(place, pitch, leftHanded, bottom);
+        Part? cut = null;
+        Refused? failed = null;
+        var wall = 0.0;
+        foreach (var share in new[] { 0.5, 0.75, 0.3 })
+        {
+            wall = System.Math.Max(radius, rMajor) + pitch * share;
+            try
+            {
+                var screw = Screw(rMajor, rMinor, pitch, wall, turns, bottom, leftHanded).Shape;
+                cut = Cut(target, [(Shape)(place * new Part(Turned(screw, phase))).Shape], size);
+                break;
+            }
+            catch (Refused refused) when (refused.Code == "swarf.thread-wrong")
+            {
+                failed ??= refused;
+            }
+        }
+
+        if (cut is null)
+        {
+            throw failed!;
+        }
         if (chamfer && startFree)
         {
             // A 45° chamfer from the root at the end, out past the crests: a ring of a triangle turned round the axis.
@@ -701,7 +996,7 @@ public static class Threads
 
         var span = whole ? available : t;
         Measure(target, cut, place, rMajor, rMinor, pitch, bottom, -span / 2, leftHanded, inside: false, 0,
-            chamfer && startFree ? rMinor : double.NaN, chamfer && startFree ? -1 : 0, radius + 1e-9);
+            chamfer && startFree ? rMinor : double.NaN, chamfer && startFree ? -1 : 0, radius + 1e-9, phase);
         // A tube threaded outside: the wall under the root.
         if (rMinor - LeastWall > 0 && Enumerable.Range(0, 16).Any(k => !target.IsInside(At(new Plane(place), rMinor - LeastWall, 2 * System.Math.PI * k / 16, -span / 2))))
         {

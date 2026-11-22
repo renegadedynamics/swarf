@@ -121,12 +121,16 @@ public sealed class ThreadFormTests
         // The thread cut with an allowance of 0.2, measured as if it had none: every diameter is 0.1 mm off on the radius.
         var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Max));
         var tapped = Threads.Tapped(plate, [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, false, false, []);
+        var bottom = Threads.ScrewBottom(8, true, null, 0.8);
+        var phase = Threads.Phase(new Location(), 0.8, false, bottom);
+        // Measured as it was cut, it passes.
+        Threads.Measure(plate, tapped, new Location(), 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8, bottom, -4, leftHanded: false, inside: true, hole: 1, phase: phase);
         var e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, new Location(), 2.5, Threads.MinorOf(5, 0.8) / 2, 0.8,
-            -8 - 1.5 * 0.8, -4, leftHanded: false, inside: true, hole: 1));
+            bottom, -4, leftHanded: false, inside: true, hole: 1, phase: phase));
         Assert.Equal("swarf.thread-wrong", e.Code);
         // And the same, measured with the wrong hand.
         e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, new Location(), 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8,
-            -8 - 1.5 * 0.8, -4, leftHanded: true, inside: true, hole: 1));
+            bottom, -4, leftHanded: true, inside: true, hole: 1, phase: Threads.Phase(new Location(), 0.8, true, bottom)));
         Assert.Equal("swarf.thread-wrong", e.Code);
     }
 }

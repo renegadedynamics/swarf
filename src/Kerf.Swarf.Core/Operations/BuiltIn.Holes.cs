@@ -426,11 +426,19 @@ public static partial class BuiltIn
             Unrecorded = leadIn ? "its lead-in chamfer is cut after the thread, and Kerf's record is of the chamfer's cut alone" : null,
             Threads = [.. locations.Select((_, n) => new ThreadMark("", ThreadName(size), left, n + 1))],
         };
-        var result = Checked("op.cut", target, 1, made, "hole", "target",
-            "Check that the points are on the target's faces, and, for a hole to a depth, its Depth.");
-        if (result is not PartValue)
+        // A threaded hole always cuts (its check measured it), so of the cut's checks only the pieces it may leave are asked,
+        // by counting them: measuring the volume of a part with threads again would cost seconds on every edit.
+        Value result = made;
+        if (cut.Solids().Count > target.Solids().Count)
         {
-            return result;
+            result = made with
+            {
+                Warnings = [new Notice(CutApart, $"Cutting the hole from the target leaves {cut.Solids().Count} separate solids, where the target was " +
+                                                 $"{(target.Solids().Count == 1 ? "one" : $"{target.Solids().Count}")}.")
+                {
+                    Try = "If the hole should go into one piece, check its size and place: one that reaches right across the target divides it.",
+                }],
+            };
         }
 
         var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();

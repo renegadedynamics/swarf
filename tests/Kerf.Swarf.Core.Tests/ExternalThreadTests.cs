@@ -79,8 +79,9 @@ public sealed class ExternalThreadTests
         var whole = PartOf(await Last(Bolt(10, ("thread", Choice("M10")), ("chamfer", Yes(false)))));
         var part = PartOf(await Last(Bolt(10, ("thread", Choice("M10")), ("extent", Choice("to-length")), ("length", Mm(8)), ("chamfer", Yes(false)))));
         Assert.True(part.Volume > whole.Volume + 10);
-        // Below 25 − 8 = 17 the shank is whole, Ø10.
-        Assert.Equal(Math.PI * 25 * (17 - 5 - 1), Volume(part, 5) - Volume(part, 16), 2);
+        // Below 25 − 8 − 1.5 × 1.5 = 14.75 (the thread's whole form reaches 8 mm, and runs out a pitch and a half on) the shank
+        // is whole, Ø10.
+        Assert.Equal(Math.PI * 25 * (14 - 5), Volume(part, 5) - Volume(part, 14), 2);
     }
 
     [Fact]

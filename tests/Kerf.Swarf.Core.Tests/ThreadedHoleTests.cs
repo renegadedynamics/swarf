@@ -113,7 +113,7 @@ public sealed class ThreadedHoleTests
         var error = Assert.IsType<ErrorValue>(await Last(Drilled(10, TwoPoints, ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(6)),
             ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(8)))));
         Assert.Equal("swarf.thread-length", error.Code);
-        Assert.Contains("no more than the Depth", error.Try);
+        Assert.Contains("at most 4.8 mm", error.Try);
     }
 
     [Fact]

@@ -768,7 +768,7 @@
         "number": 1.6,
         "unit": "mm"
       },
-      "source": "a standard M2 \u00d7 4 insert; hole: 3.2 mm, as Ruthex and CNC Kitchen give for theirs; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M2 \u00d7 4 insert; hole: 3.2 mm, as Ruthex and CNC Kitchen give for theirs; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     },
     "M2.5": {
       "diameter": {
@@ -783,7 +783,7 @@
         "number": 1.8,
         "unit": "mm"
       },
-      "source": "a standard M2.5 \u00d7 5.7 insert; hole: 3.6 mm, the figure that varies most between makers' guidance (3.5 to 3.9 mm); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M2.5 \u00d7 5.7 insert; hole: 3.6 mm, the figure that varies most between makers' guidance (3.5 to 3.9 mm); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     },
     "M3": {
       "diameter": {
@@ -798,7 +798,7 @@
         "number": 2.0,
         "unit": "mm"
       },
-      "source": "a standard M3 \u00d7 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M3 \u00d7 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     },
     "M4": {
       "diameter": {
@@ -813,7 +813,7 @@
         "number": 2.8,
         "unit": "mm"
       },
-      "source": "a standard M4 \u00d7 8.1 insert; hole: 5.6 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M4 \u00d7 8.1 insert; hole: 5.6 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     },
     "M5": {
       "diameter": {
@@ -828,7 +828,7 @@
         "number": 3.2,
         "unit": "mm"
       },
-      "source": "a standard M5 \u00d7 9.5 insert; hole: 6.4 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M5 \u00d7 9.5 insert; hole: 6.4 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     },
     "M6": {
       "diameter": {
@@ -843,7 +843,7 @@
         "number": 4.0,
         "unit": "mm"
       },
-      "source": "a standard M6 \u00d7 12.7 insert; hole: 8.0 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+      "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M6 \u00d7 12.7 insert; hole: 8.0 mm, as Ruthex and Xometry's heat-set table give; depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
     }
   }
 }
