@@ -1,0 +1,600 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
+using Kerf.Swarf.Viewer;
+
+namespace Kerf.Swarf.App.Views;
+
+/// <summary>
+/// The selected node's handles in the view (the roadmap's phase 3, "handles and placement, on one pattern for every
+/// tool"; C15 and C17, proposed): drawn where each parameter declares (<see cref="Parameter.Grips"/>), dragged with the
+/// model following, snapped to round figures, typed into after Tab or a figure, nudged by the arrows, and written as one
+/// edit when let go. While a handle is held, what the view shows is worked out beside the state (<see cref="AppStore.Preview"/>),
+/// never in it: the store isn't held or made to wait, Esc puts nothing back because nothing was changed, and a change to
+/// the document meanwhile ends the drag, saying so.
+/// </summary>
+public sealed partial class ModelView
+{
+    // The selected node's handles as last worked out, and the one the keys act on (pressed, dragged or typed into).
+    private IReadOnlyList<Handle> _handles = [];
+    private string? _activeHandle;
+    private NodeId? _activeNode;
+
+    /// <summary>Whether a handle is the keys' (pressed or dragged, and not let go).</summary>
+    public bool HasActiveHandle => _activeHandle is not null;
+
+    // A drag in progress: the handle, the state it began from, the figure it is at (in the handle's unit), and what the
+    // view shows meanwhile (the state letting go would make, with the results worked out so far).
+    private sealed class HandleDrag(Handle handle, AppState from)
+    {
+        public Handle Handle { get; } = handle;
+        public AppState From { get; } = from;
+        public decimal? Typed { get; set; }
+        public decimal? Wanted { get; set; }
+        public AppState? Shown { get; set; }
+        public decimal? ShownTyped { get; set; }
+        public string? Refused { get; set; }
+        public bool Settled { get; set; }
+        public CancellationTokenSource? Running { get; set; }
+        public bool Busy { get; set; }
+    }
+
+    private HandleDrag? _handleDrag;
+    private Task _handlePreview = Task.CompletedTask;
+
+    /// <summary>Finishes when what a drag shows has been worked out as far as it goes (for tests, as <see cref="Shown"/>).</summary>
+    public Task HandlePreview => _handlePreview;
+
+    /// <summary>The state the view draws: the store's, or, while a handle is dragged, what letting go would make.</summary>
+    private AppState Viewed => _handleDrag?.Shown ?? _store.State;
+
+    /// <summary>The selected node's handles, as the view has them (for the palette, the menu and tests).</summary>
+    public IReadOnlyList<Handle> NodeHandles => _handles;
+
+    /// <summary>The handle the keys act on now, if any: pressed, dragged or opened to type into.</summary>
+    public Handle? ActiveHandle => _handles.FirstOrDefault(h => h.Id == _activeHandle);
+
+    /// <summary>Whether a handle is being dragged.</summary>
+    public bool DraggingHandle => _handleDrag is not null;
+
+    /// <summary>What the view says about a drag that is not settled, for the status line; null otherwise.</summary>
+    private string? HandleStatus
+    {
+        get
+        {
+            if (_handleDrag is not { } drag || drag.Typed is not { } typed)
+            {
+                return null;
+            }
+
+            var h = drag.Handle;
+            var value = h.Unit.Show((double)typed);
+            if (drag.Refused is { } why)
+            {
+                return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked{(drag.ShownTyped is { } good ? $", at {h.Unit.Show((double)good)}" : "")}; letting go writes {value} with its error, as typing it would";
+            }
+
+            return drag.Settled && drag.ShownTyped == typed ? $"{h.Name} {value}: let go to keep it, Esc to leave it as it was"
+                : $"{h.Name} {value}: still working out the model after it, shown as it stood";
+        }
+    }
+
+    private void HandleEvents()
+    {
+        Session.Pressed += _ =>
+        {
+            // A press anywhere lets the keys' handle go; a press on a handle takes it again just after.
+            if (_handleDrag is null)
+            {
+                _activeHandle = null;
+            }
+        };
+        Session.GripPressed += (id, _) => Ui.Run(() => GripPressed(id));
+        Session.GripDragged += (id, along, keys) => Ui.Run(() => GripDragged(id, along, keys));
+        Session.GripReleased += (id, moved, keys) => Ui.Run(() => GripReleased(id, moved, keys));
+        Session.GripHovered += _ => ShowHandles();
+    }
+
+    private void GripPressed(string id)
+    {
+        if (_handles.FirstOrDefault(h => h.Id == id) is not { } handle || handle.Unavailable is not null)
+        {
+            return;
+        }
+
+        CloseHandleEntry(apply: false);
+        (_activeHandle, _activeNode) = (id, _store.State.Selected);
+        _handleDrag = new HandleDrag(handle, _store.State);
+        ShowHandles();
+    }
+
+    // Pixels to millimetres (or degrees round a ring) at the handle, for its snap.
+    private double PerPixelAt(Handle handle)
+    {
+        var at = handle.Grip.At(handle.Value);
+        var perPixel = Session.WorldPerPixel(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z)) * Session.Scale;
+        return handle.Angle ? perPixel / Math.Max(handle.Grip.Radius, 1e-6) * 180 / Math.PI : perPixel * handle.Grip.Per;
+    }
+
+    private void GripDragged(string id, double along, Viewer.Modifiers keys)
+    {
+        if (_handleDrag is not { } drag || drag.Handle.Id != id)
+        {
+            return;
+        }
+
+        var handle = drag.Handle;
+        var value = Handles.ValueAt(handle, along);
+        // Alt held: no snap, as Alt draws exactly where you click in sketch mode (C15).
+        var typed = keys.HasFlag(Viewer.Modifiers.Alt) ? Handles.Unsnapped(handle, value) : Handles.Snapped(handle, value, Handles.Step(handle, PerPixelAt(handle)));
+        if (typed == drag.Typed)
+        {
+            return;
+        }
+
+        drag.Typed = typed;
+        drag.Wanted = typed;
+        ShowHandles();
+        ShowStatus();
+        if (!drag.Busy)
+        {
+            _handlePreview = PreviewHandle(drag);
+        }
+    }
+
+    /// <summary>
+    /// The model following a drag: the state letting go would make, worked out beside the store with its evaluator's cache,
+    /// the newest figure only (figures that come while one is worked out are skipped, not queued). The dragged node's own
+    /// result is shown as soon as it is in, the rest of the model marked as not settled until it is (C17: results kept
+    /// from another preview are stale); a figure the node refuses keeps the last shape that worked, said.
+    /// </summary>
+    private async Task PreviewHandle(HandleDrag drag)
+    {
+        drag.Busy = true;
+        try
+        {
+            while (drag.Wanted is { } typed && _handleDrag == drag)
+            {
+                drag.Wanted = null;
+                var after = Handles.Previewed(drag.From, _store.Registry, drag.Handle, typed);
+                if (after.Selected is not { } node || ReferenceEquals(after.Graph, drag.From.Graph))
+                {
+                    continue;
+                }
+
+                drag.Running?.Cancel();
+                var cancel = new CancellationTokenSource();
+                drag.Running = cancel;
+                var own = new TaskCompletionSource<Value>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var results = new System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value>();
+                var selections = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();
+                var run = _store.Preview(after.Graph, cancel.Token, r =>
+                {
+                    results[r.Node] = r.Value;
+                    if (r.Node == node)
+                    {
+                        own.TrySetResult(r.Value);
+                    }
+                }, sel => selections[sel.Place] = sel.Value);
+                await Task.WhenAny(own.Task, run).ConfigureAwait(true);
+                if (_handleDrag != drag)
+                {
+                    cancel.Cancel();
+                    return;
+                }
+
+                AppState Showing(bool settled) => after with
+                {
+                    Results = new Dictionary<NodeId, Value>(results), ResultsOf = after.Graph, Selections = new Dictionary<SelectorPlace, Value>(selections),
+                    Stale = !settled, Evaluating = !settled,
+                };
+
+                if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
+                {
+                    drag.Refused = refused.Message;
+                    ShowHandles();
+                    ShowStatus();
+                }
+                else if (own.Task.IsCompleted)
+                {
+                    drag.Refused = null;
+                    drag.Shown = Showing(settled: false);
+                    drag.ShownTyped = typed;
+                    drag.Settled = false;
+                    Update();
+                }
+
+                if (drag.Wanted is not null)
+                {
+                    continue; // a newer figure: this run's rest is let go as the next begins
+                }
+
+                // Nothing newer yet: let it settle, and show the whole model once it has.
+                try
+                {
+                    await run.ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    continue;
+                }
+
+                if (_handleDrag == drag && drag.Wanted is null && drag.Refused is null)
+                {
+                    drag.Shown = Showing(settled: true);
+                    drag.Settled = true;
+                    Update();
+                }
+            }
+        }
+        finally
+        {
+            drag.Busy = false;
+        }
+    }
+
+    private void GripReleased(string id, bool moved, Viewer.Modifiers keys)
+    {
+        if (_handleDrag is not { } drag || drag.Handle.Id != id)
+        {
+            return;
+        }
+
+        EndHandleDrag();
+        if (!moved || drag.Typed is not { } typed)
+        {
+            // A click on a handle: it is the keys' now (arrows nudge it, Tab or a figure types it), said once.
+            Announcer.Say(this, $"{drag.Handle.Name}, {drag.Handle.Shown(drag.Handle.Value)}: the arrow keys change it by a step, Shift by ten, Tab types it, Esc lets it go.");
+            ShowHandles();
+            return;
+        }
+
+        CommitHandle(drag.Handle, Handles.Written(drag.Handle, typed));
+    }
+
+    // Writes a handle's value as one edit, and says what it came to, once.
+    private void CommitHandle(Handle handle, Argument value)
+    {
+        var before = _store.State.Edits;
+        _store.Dispatch(s => Handles.Commit(s, _store.Registry, handle, value));
+        if (_store.State.Edits == before)
+        {
+            return;
+        }
+
+        var now = _store.State;
+        var written = Expressions.Write(now.Graph, handle.Writes, value);
+        var label = Tree.Label(now.Graph, handle.Adds is null ? handle.Writes : now.Selected ?? handle.Node);
+        Announcer.Say(this, handle.Adds is not null ? $"Added {label}, moving {Tree.Label(now.Graph, handle.Node)} {written} {handle.Grip.Called}." : $"{label}'s {(handle.Writes == handle.Node ? handle.Name : "value")} is {written}.");
+        if (handle.Adds is not null)
+        {
+            _activeHandle = null;
+        }
+    }
+
+    // The drag over: its preview let go, so the view shows the store's state again.
+    private void EndHandleDrag()
+    {
+        if (_handleDrag is { } drag)
+        {
+            drag.Running?.Cancel();
+            _handleDrag = null;
+            Update();
+        }
+    }
+
+    /// <summary>Esc while a handle is dragged: let go of it, the model as it was (nothing was changed), said. True if a drag
+    /// was in progress.</summary>
+    public bool CancelHandleDrag()
+    {
+        if (_handleDrag is not { } drag)
+        {
+            return false;
+        }
+
+        Session.LetGoOfGrip();
+        EndHandleDrag();
+        Announcer.Say(this, $"{drag.Handle.Name} left as it was, {drag.Handle.Shown(drag.Handle.Value)}.");
+        return true;
+    }
+
+    /// <summary>Esc with a handle the keys' and nothing dragged: let it go. True if one was.</summary>
+    public bool LetGoOfHandle()
+    {
+        if (_activeHandle is null || _handleDrag is not null)
+        {
+            return false;
+        }
+
+        _activeHandle = null;
+        CloseHandleEntry(apply: false);
+        ShowHandles();
+        return true;
+    }
+
+    // A change to the store while a handle is held: an edit (an assistant's, a reload, an undo) ends the drag, said, as
+    // what it would let go into is gone; anything else (a selection the drag made, a fill) leaves it.
+    private void KeepHandleDragTrue()
+    {
+        if (_handleDrag is { } drag && (_store.State.Edits != drag.From.Edits || _store.State.Selected != drag.From.Selected || _store.State.Sketching is not null ||
+                                        _store.State.Choosing is not null))
+        {
+            Session.LetGoOfGrip();
+            drag.Running?.Cancel();
+            _handleDrag = null;
+            Said?.Invoke($"The drag on {drag.Handle.Name} ended: the document changed while it was held, so the drag changed nothing.");
+        }
+    }
+
+    /// <summary>The selected node's handles worked out again and drawn (on each change to the state, and as one is hovered,
+    /// held or typed into).</summary>
+    private void ShowHandles()
+    {
+        if (_handleDrag is null)
+        {
+            _handles = Handles.For(_store.State, _store.Registry);
+            // The keys' handle is kept while its node is selected, through the working out after a nudge (when the node
+            // has no handles to show for a moment); another node selected, or the handle gone, lets it go.
+            if (_activeHandle is { } active && (_store.State.Selected != _activeNode || !_store.State.Evaluating && _handles.All(h => h.Id != active)))
+            {
+                _activeHandle = null;
+            }
+        }
+
+        var drag = _handleDrag;
+        var marks = new List<GripMark>();
+        foreach (var h in _handles)
+        {
+            if (h.Unavailable is not null)
+            {
+                continue; // driven by something it can't write: not drawn, the view's words say what drives it
+            }
+
+            var held = drag?.Handle.Id == h.Id;
+            var value = held && drag!.Typed is { } typed ? Handles.ValueOf(h, typed) : h.Value;
+            var g = h.Grip;
+            static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
+            var label = held || h.Id == _activeHandle || h.Id == Session.GripHover
+                ? h.Id == Session.GripHover && !held ? $"{h.Shown(value)} · {h.Does(_store.State.Graph)}" : h.Shown(value)
+                : h.Shown(value);
+            marks.Add(new GripMark(h.Id, h.Angle ? GripShape.Ring : GripShape.Arrow, V(g.From.X, g.From.Y, g.From.Z), V(g.Way.X, g.Way.Y, g.Way.Z),
+                                   (float)Handles.AlongAt(h, value))
+            {
+                Zero = V(g.Zero.X, g.Zero.Y, g.Zero.Z), Radius = (float)g.Radius, Label = label,
+                Refused = held && drag!.Refused is not null, Active = h.Id == _activeHandle,
+            });
+        }
+
+        // In sketch mode the view's grips are nobody's: handles are worked out to none there.
+        Session.Grips = marks;
+        ShowHandleEntry();
+    }
+
+    // ----- Keys: arrows nudge the handle the keys act on; Tab or a figure types its value at the handle.
+
+    // The text box a handle's value is typed into: a real one, out of sight in the view's bar, drawn by the viewer at the
+    // handle (as sketch mode's is, C15), so it takes every key a text box takes.
+    private TextBox? _handleEntry;
+    private string? _handleEntryFor, _handleEntryProblem, _handleStarted;
+
+    private TextBox HandleEntryBox()
+    {
+        var box = new TextBox
+        {
+            Name = "HandleEntry", Width = 1, Height = 1, MinWidth = 0, MinHeight = 0, Padding = new Avalonia.Thickness(0),
+            BorderThickness = new Avalonia.Thickness(0), Opacity = 0, IsTabStop = false, AcceptsReturn = false, AcceptsTab = false,
+            IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(box, "A value typed at a handle in the view");
+        box.TextChanged += (_, _) =>
+        {
+            _handleEntryProblem = null;
+            ShowHandleEntry();
+        };
+        box.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.CaretIndexProperty || e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty)
+            {
+                ShowHandleEntry();
+            }
+        };
+        box.LostFocus += (_, _) => CloseHandleEntry(apply: false);
+        // The figure that opened the box is in it already: its text, following its key, isn't typed twice.
+        box.AddHandler(InputElement.TextInputEvent, (_, e) =>
+        {
+            if (_handleStarted is { } started && e.Text == started)
+            {
+                e.Handled = true;
+            }
+
+            _handleStarted = null;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        _handleEntry = box;
+        return box;
+    }
+
+    /// <summary>Whether the keyboard's focus is in the box a handle's value is typed into.</summary>
+    public bool HandleEntryFocused => _handleEntry?.IsFocused == true && _handleEntryFor is not null;
+
+    /// <summary>Opens the box to type a handle's value at it (Tab, a figure, or the palette's "Change … in the view"), its
+    /// text the value now, all of it selected, or the figure that opened it.</summary>
+    public bool TypeHandle(string? id = null, string? started = null)
+    {
+        if ((id is null ? ActiveHandle : _handles.FirstOrDefault(h => h.Id == id)) is not { Unavailable: null } handle || _handleEntry is not { } box)
+        {
+            return false;
+        }
+
+        (_activeHandle, _activeNode) = (handle.Id, _store.State.Selected);
+        _handleEntryFor = handle.Id;
+        _handleEntryProblem = null;
+        _handleStarted = started;
+        Avalonia.Automation.AutomationProperties.SetName(box, $"The value of {Tree.Label(_store.State.Graph, handle.Node)}'s {handle.Name}");
+        box.Text = started ?? Expressions.Exact(handle.Unit.FromValue(handle.Value));
+        box.Focus();
+        if (started is null)
+        {
+            box.SelectAll();
+        }
+        else
+        {
+            box.ClearSelection();
+            box.CaretIndex = box.Text.Length;
+        }
+
+        ShowHandles();
+        return true;
+    }
+
+    private void CloseHandleEntry(bool apply)
+    {
+        if (_handleEntryFor is not { } id)
+        {
+            return;
+        }
+
+        var text = _handleEntry?.Text ?? "";
+        if (apply && _handles.FirstOrDefault(h => h.Id == id) is { } handle)
+        {
+            if (ReadHandle(handle, text) is var (argument, problem) && argument is null)
+            {
+                _handleEntryProblem = problem;
+                ShowHandleEntry();
+                return; // kept open, the problem under it
+            }
+
+            _handleEntryFor = null;
+            CommitHandle(handle, argument!);
+        }
+
+        _handleEntryFor = null;
+        _handleEntryProblem = null;
+        if (_handleEntry?.IsFocused == true)
+        {
+            FocusView();
+        }
+
+        ShowHandleEntry();
+    }
+
+    // What's typed, read as the inspector reads it (Typing): a number, a name or a sum, with a unit or in the document's.
+    private (Argument? Argument, string? Problem) ReadHandle(Handle handle, string text)
+    {
+        var s = _store.State;
+        if (s.Graph.Find(handle.Writes)?.Node is not { } node)
+        {
+            return (null, "The node has gone.");
+        }
+
+        var parsed = handle.Grip.Part is not null
+            ? Expressions.ParseField(s.Graph, node.Id, text, Dimension.Length)
+            : _store.Registry.Find(node.Operation)?.Parameter(handle.WritesParameter) is { } p ? Typing.Read(s.Graph, node, p, text) : Expressions.ParseField(s.Graph, node.Id, text);
+        return (parsed.Argument, parsed.Argument is null ? $"\"{text}\" can't be read: {parsed.Problem}" : null);
+    }
+
+    // The box drawn at the handle's tip while it is typed into: true if it is (sketch mode's box is then not drawn).
+    private bool ShowHandleEntry()
+    {
+        if (_handleEntryFor is not { } id || _handles.FirstOrDefault(h => h.Id == id) is not { } handle || _handleEntry is not { } box)
+        {
+            if (_store.State.Sketching is null)
+            {
+                Session.Entry = null;
+            }
+
+            return false;
+        }
+
+        var at = handle.Grip.At(handle.Value);
+        var selection = box.SelectionStart != box.SelectionEnd ? (box.SelectionStart, box.SelectionEnd) : ((int, int)?)null;
+        var text = box.Text ?? "";
+        Session.Entry = new EntryBox(new System.Numerics.Vector3((float)at.X, (float)at.Y, (float)at.Z), text, IsAll(selection, text))
+        {
+            Label = handle.Name, Suffix = SketchCommands.EditUnit(_store.State, text), Problem = _handleEntryProblem,
+            Offset = new System.Numerics.Vector2(18, 22), Caret = box.CaretIndex, Selection = IsAll(selection, text) ? null : selection,
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// A key while the focus is in the box a handle's value is typed into: Enter keeps what's typed (one edit), Esc leaves
+    /// it. False for every other key, which is the box's.
+    /// </summary>
+    public bool HandleEntryKey(KeyEventArgs e)
+    {
+        if (!HandleEntryFocused || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return false;
+        }
+
+        switch (e.Key)
+        {
+            case Key.Enter:
+                CloseHandleEntry(apply: true);
+                return true;
+            case Key.Escape:
+                CloseHandleEntry(apply: false);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// A key where the view has the keys and a handle is the keys' (pressed or dragged): the arrows change it by its snap
+    /// step at this zoom (Up and Right more, Down and Left less), Shift by ten steps, each press one edit; Tab, or a figure,
+    /// a minus or a decimal point, opens the box to type it. False for any other key, and whenever no handle is the keys',
+    /// so every key does what it always did until a handle is taken.
+    /// </summary>
+    public bool HandleKey(KeyEventArgs e)
+    {
+        if (_activeHandle is null || _handleDrag is not null || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt) || !_viewer.IsFocused)
+        {
+            return false;
+        }
+
+        if (ActiveHandle is not { Unavailable: null } handle)
+        {
+            // Its node is being worked out after the last nudge: the handle's keys wait, never falling through to the
+            // graph (an arrow would select another node), and a key pressed meanwhile does nothing.
+            return e.Key is Key.Up or Key.Right or Key.Down or Key.Left or Key.Tab;
+        }
+
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (e.Key is Key.Up or Key.Right or Key.Down or Key.Left)
+        {
+            var step = Handles.Step(handle, PerPixelAt(handle)) * (shift ? 10 : 1);
+            var now = Handles.Unsnapped(handle, handle.Value);
+            var typed = now + (e.Key is Key.Up or Key.Right ? step : -step);
+            CommitHandle(handle, Handles.Written(handle, typed));
+            return true;
+        }
+
+        if (e.Key == Key.Tab && !shift)
+        {
+            return TypeHandle();
+        }
+
+        if (!shift && Printable(e.KeySymbol) is { } typedKey && (char.IsDigit(typedKey[0]) || typedKey is "-" or "." or ","))
+        {
+            return TypeHandle(started: typedKey);
+        }
+
+        return false;
+    }
+
+    /// <summary>The palette's commands for the selected node's handles: "Change Distance in the view", which opens the box
+    /// at the handle, so a maker who can't drag reaches what a drag does (C26).</summary>
+    public IEnumerable<PaletteItem> HandleCommands() =>
+        _handles.Where(h => h.Unavailable is null && h.Adds is null).Select(h => new PaletteItem($"Change {h.Name} in the view", "View", Icons.Move, () =>
+        {
+            FocusView();
+            TypeHandle(h.Id);
+        }, Description: $"Types {Tree.Label(_store.State.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step."));
+}

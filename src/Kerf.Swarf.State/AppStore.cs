@@ -89,6 +89,17 @@ public sealed class AppStore
     public Task Idle => _idle.Task;
 
     /// <summary>
+    /// A graph worked out beside the state and never put in it: what a handle being dragged shows before it is let go
+    /// (the roadmap's phase 3). It shares the evaluator's cache, so only what the dragged value reaches is worked out again,
+    /// and a computation another run needs carries on when this one is cancelled. Nothing here holds the store: its own
+    /// runs, edits and fills go on as ever, and the caller drops what this gives if the document has changed meanwhile.
+    /// Each node's result is told as it arrives (off the UI thread where the evaluator schedules work off it).
+    /// </summary>
+    public Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, CancellationToken cancellationToken, Action<NodeResult>? onResult = null,
+                                                           Action<SelectorResult>? onSelection = null) =>
+        _evaluator.Evaluate(graph, cancellationToken, onResult, onSelection: onSelection);
+
+    /// <summary>
     /// Runs a command. One that returns the same state changes nothing and raises nothing. This is the boundary for
     /// faults in Swarf's own code (C23): a command that throws leaves the state exactly as it was (the same object, no
     /// undo step), and the fault is raised as <see cref="Faulted"/> and returned, never thrown (unless the store is

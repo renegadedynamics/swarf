@@ -53,7 +53,7 @@ public static partial class BuiltIn
             },
             SignedLength("distance", "Distance", 10) with
             {
-                OnlyWhen = new UsedWhen("extent", ["distance", "symmetric"]),
+                OnlyWhen = new UsedWhen("extent", ["distance", "symmetric"]), Grips = GripsOf.ExtrudeDistance,
                 Documentation = "How far, along the normal; negative goes the other way. Cut and intersect go into the material. Symmetric, the whole length.",
             },
             ChoiceOf("extent", "Extent", Extents, "distance") with

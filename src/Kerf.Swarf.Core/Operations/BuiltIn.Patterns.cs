@@ -87,6 +87,7 @@ public static partial class BuiltIn
             },
             SignedLength("spacing", "Spacing", 10) with
             {
+                Grips = GripsOf.LineSpacing,
                 Documentation = "How far apart the copies are, along the Direction; negative runs the other way.",
             },
             ChoiceOf("spacing-is", "Spacing is", SpacingIs, "between") with
@@ -279,6 +280,7 @@ public static partial class BuiltIn
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Grips = i => GripsOf.TurnAbout(i, "shape"),
                 Documentation = "How far round the copies go: all the way (360°), or from the first copy to the last; positive is anticlockwise, " +
                                 "seen from the axis's tip, negative the other way.",
             },
