@@ -184,7 +184,8 @@ public sealed record MeshHealth
     /// <param name="cancellationToken">Stops it.</param>
     /// <param name="crossings">How many pairs cross, where that is known already (the same mesh placed elsewhere), so the
     /// long check isn't made again; worked out where null.</param>
-    public static MeshHealth Of(Triangles mesh, string unit, CancellationToken cancellationToken = default, int? crossings = null)
+    /// <param name="counts">Where given, the crossing check's work is counted in it (for the tests of its bound).</param>
+    public static MeshHealth Of(Triangles mesh, string unit, CancellationToken cancellationToken = default, int? crossings = null, ImportCounts? counts = null)
     {
         var corners = mesh.Corners;
         var count = mesh.TriangleCount;
@@ -256,7 +257,7 @@ public sealed record MeshHealth
         }
 
         var used = new HashSet<int>(corners);
-        crossings ??= count <= CrossingLimit ? Crossing(mesh, cancellationToken) : null;
+        crossings ??= count <= CrossingLimit ? Crossing(mesh, cancellationToken, counts) : null;
         return new MeshHealth
         {
             Triangles = count,
@@ -280,7 +281,7 @@ public sealed record MeshHealth
     /// second. A mesh whose triangles crowd together past it (a fan of thousands round one corner) isn't checked, said.</summary>
     public const long MaxCrossingWork = 20_000_000;
 
-    private static int? Crossing(Triangles mesh, CancellationToken cancellationToken)
+    private static int? Crossing(Triangles mesh, CancellationToken cancellationToken, ImportCounts? counts)
     {
         var count = mesh.TriangleCount;
         if (count < 2)
@@ -307,6 +308,7 @@ public sealed record MeshHealth
             placed += (long)(x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
             if (placed > MaxCrossingWork)
             {
+                counts?.Comparisons += placed;
                 return null;
             }
 
@@ -329,7 +331,9 @@ public sealed record MeshHealth
         }
 
         // How many pairs there are to compare, before any is: past the bound, not checked.
-        if (grid.Values.Sum(l => (long)l.Count * (l.Count - 1) / 2) > MaxCrossingWork)
+        var pairs = grid.Values.Sum(l => (long)l.Count * (l.Count - 1) / 2);
+        counts?.Comparisons += placed + grid.Count;
+        if (pairs > MaxCrossingWork)
         {
             return null;
         }
@@ -357,6 +361,7 @@ public sealed record MeshHealth
             }
         }
 
+        counts?.Comparisons += tested;
         return found.Count;
     }
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
@@ -101,16 +100,25 @@ public sealed class ImportPaintTests
         return $"<path d=\"{d} Z\"/>";
     }
 
+    // A drawing built with its work counted: the comparisons Swarf made and the calls into Kerf.
+    private static (Value Value, ImportCounts Counts) Counted(string body)
+    {
+        var counts = new ImportCounts();
+        var drawing = SvgReader.Read(Encoding.UTF8.GetBytes($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"100mm\" viewBox=\"0 0 100 100\">{body}</svg>"), Token);
+        return (DrawingSketch.Build(drawing, "t", Token, counts: counts), counts);
+    }
+
     [Fact]
-    public async Task A_filled_star_of_many_crossing_lines_is_refused_in_milliseconds_and_a_small_one_comes_in()
+    public async Task A_filled_star_of_many_crossing_lines_is_refused_before_Kerf_is_called_and_a_small_one_comes_in()
     {
         Assert.NotEmpty((await Sketch(Star(41))).Sketch.Faces());
         foreach (var n in new[] { 1_999, 2_001 })
         {
-            var clock = Stopwatch.StartNew();
-            var refused = Assert.IsType<ErrorValue>(await Svg(Star(n)));
-            Assert.Equal("swarf.import-drawing-too-tangled", refused.Code);
-            Assert.InRange(clock.ElapsedMilliseconds, 0, 3_000);
+            var (value, counts) = Counted(Star(n));
+            Assert.Equal("swarf.import-drawing-too-tangled", Assert.IsType<ErrorValue>(value).Code);
+            // Refused on its crossings, counted as found: nothing handed to Kerf, and the counting itself within its bound.
+            Assert.Equal(0, counts.KerfCalls);
+            Assert.InRange(counts.Comparisons, 1, DrawingSketch.MaxWork);
         }
     }
 
@@ -141,11 +149,14 @@ public sealed class ImportPaintTests
 
         foreach (var (k, one) in new[] { (400, true), (2_000, false) })
         {
-            var clock = Stopwatch.StartNew();
-            var refused = Assert.IsType<ErrorValue>(await Svg(Circles(k, one)));
-            Assert.True(refused.Code is "swarf.import-drawing-too-tangled" or "swarf.import-drawing-too-many-overlapping", refused.Code);
-            Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
+            var (value, counts) = Counted(Circles(k, one));
+            var refused = Assert.IsType<ErrorValue>(value);
+            Assert.Equal("swarf.import-drawing-too-tangled", refused.Code);
+            Assert.Equal(0, counts.KerfCalls);
+            Assert.InRange(counts.Comparisons, 1, DrawingSketch.MaxWork);
         }
+
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -158,14 +169,13 @@ public sealed class ImportPaintTests
         }
 
         var dxf = "0\r\nSECTION\r\n2\r\nENTITIES\r\n" + s + "0\r\nENDSEC\r\n0\r\nEOF\r\n";
-        var clock = Stopwatch.StartNew();
-        var result = await ImportTests.Imported(BuiltIn.ImportDrawingId, "rings.dxf", Encoding.ASCII.GetBytes(dxf));
-        // 0.7 s alone; the bound is wide for a machine running every test at once.
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 30_000);
-        if (result is ErrorValue error)
-        {
-            Assert.Equal("swarf.import-drawing-too-tangled", error.Code);
-        }
+        var counts = new ImportCounts();
+        var result = DrawingSketch.Build(DxfReader.Read(Encoding.ASCII.GetBytes(dxf), null, Token), "rings", Token, counts: counts);
+        // Each ring inside all those round it: the comparisons reach the bound, and it is refused there, before Kerf.
+        Assert.Equal("swarf.import-drawing-too-tangled", Assert.IsType<ErrorValue>(result).Code);
+        Assert.Equal(0, counts.KerfCalls);
+        Assert.InRange(counts.Comparisons, 1, DrawingSketch.MaxWork + 100_000);
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -189,10 +199,12 @@ public sealed class ImportPaintTests
         }
 
         var corners = Enumerable.Range(0, n).SelectMany(i => new[] { 0, i + 1, i + 2 }).ToArray();
-        var clock = Stopwatch.StartNew();
-        var health = MeshHealth.Of(new Triangles([.. nodes], corners), "mm", Token);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000);
-        Assert.True(health.Crossings is null or 0);
+        var counts = new ImportCounts();
+        var health = MeshHealth.Of(new Triangles([.. nodes], corners), "mm", Token, counts: counts);
+        // Every triangle meets the fan's corner: the pairs to compare are counted first and are past the bound, so it is said
+        // unchecked, the work done no more than the bound's.
+        Assert.Null(health.Crossings);
+        Assert.InRange(counts.Comparisons, 1, MeshHealth.MaxCrossingWork + n);
     }
 
     // ----- 3. A bow tie paints its two halves
@@ -267,6 +279,40 @@ public sealed class ImportPaintTests
         var huge = text.Replace("\"<svg/>\"", "\"" + new string('a', (int)ImportFiles.MaxEmbedded + 10) + "\"", StringComparison.Ordinal);
         var message = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(huge)).Message;
         Assert.Contains("holds more than the 32 MB", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_document_whose_file_argument_is_a_list_is_refused_on_reading()
+    {
+        // Written by hand, as a document would come: Import drawing's file given in the list form a pattern's geometry
+        // takes (C20), holding a file. The file argument takes one file, so the document is refused, naming the argument.
+        const string document = """
+            {
+              "format": "swarf",
+              "version": 4,
+              "draft": 23,
+              "settings": {
+                "units": { "length": "mm" },
+                "export": { "tolerance": { "number": 0.01, "unit": "mm" }, "angle": { "number": 15, "unit": "deg" } }
+              },
+              "nodes": [
+                {
+                  "id": "a1",
+                  "operation": "import.drawing",
+                  "arguments": {
+                    "file": {
+                      "list": [
+                        { "file": { "name": "a.svg", "hash": "sha256:d4dc56669143034f31aa309635d4113d9ad76a02b1739da22c965ed2049be9e6", "size": 6, "text": [ "<svg/>" ] } }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+            """;
+        var refused = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(document));
+        // Refused by the argument's kind: a file argument holds a file, written in its own form, never a list.
+        Assert.Contains("argument \"file\": File is a file", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

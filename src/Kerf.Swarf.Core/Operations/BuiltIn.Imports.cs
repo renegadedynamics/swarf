@@ -302,9 +302,19 @@ public static partial class BuiltIn
                 return new Sketch(kept.Select(k => (Shape)faces[k])).Shape;
             }
 
-            /// <summary>Faces united into one (shapes of a drawing that overlap).</summary>
-            private static Shape DrawingUnited(Shape[] faces) =>
-                faces.Skip(1).Aggregate(new Sketch(new[] { faces[0] }), (a, b) => a.Add(new Sketch(new[] { b })).Value).Shape;
+            /// <summary>Faces united into one (shapes of a drawing that overlap or touch), in pairs, then pairs of those, so each
+            /// union stays small.</summary>
+            private static Shape DrawingUnited(Shape[] faces)
+            {
+                var level = faces.Select(f => new Sketch(new[] { f })).ToList();
+                while (level.Count > 1)
+                {
+                    level = Enumerable.Range(0, (level.Count + 1) / 2)
+                        .Select(i => 2 * i + 1 < level.Count ? level[2 * i].Add(level[2 * i + 1]).Value : level[2 * i]).ToList();
+                }
+
+                return level[0].Shape;
+            }
 
     """;
 }

@@ -168,6 +168,85 @@ public sealed class ImportCostTests
         await Task.CompletedTask;
     }
 
+    /// <summary>
+    /// The reviews' drawings, timed: what is refused and what comes in, with the memory allocated and how soon a run asked to
+    /// stop stops. Written to swarf-import-drawings.txt in the temporary folder. The checks that hold these bounds count work,
+    /// not time (<see cref="ImportPaintTests"/>, <see cref="ImportOverlapTests"/>).
+    /// </summary>
+    [Fact]
+    public void Drawings()
+    {
+        if (!On)
+        {
+            return;
+        }
+
+        static string Svg(string body, double size = 100) => string.Create(CultureInfo.InvariantCulture,
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{size}mm\" height=\"{size}mm\" viewBox=\"0 0 {size} {size}\">{body}</svg>");
+        static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        static string StarD(int n, double cx = 50)
+        {
+            var step = (n / 2) - 1;
+            return "M" + string.Concat(Enumerable.Range(0, n + 1).Select(i => 2 * Math.PI * (i * step % n) / n).Select(a => $" {N(cx + (40 * Math.Cos(a)))},{N(50 + (40 * Math.Sin(a)))}")) + " Z";
+        }
+
+        var qr = new List<(int I, int J)>();
+        for (var i = 0; i < 60 && qr.Count < 986; i++)
+        {
+            for (var j = 0; j < 60 && qr.Count < 986; j++)
+            {
+                if (((i * 7) + (j * 13) + (i * j)) % 5 < 3)
+                {
+                    qr.Add((i, j));
+                }
+            }
+        }
+
+        var rings = new StringBuilder("0\r\nSECTION\r\n2\r\nENTITIES\r\n");
+        for (var i = 1; i <= 6_000; i++)
+        {
+            rings.Append(CultureInfo.InvariantCulture, $"0\r\nCIRCLE\r\n10\r\n0\r\n20\r\n0\r\n40\r\n{N(i * 0.01)}\r\n");
+        }
+
+        rings.Append("0\r\nENDSEC\r\n0\r\nEOF\r\n");
+        var cases = new List<(string Name, Func<CancellationToken, DrawingData> Read)>
+        {
+            ("a filled star of 1,999 lines", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg($"<path d=\"{StarD(1_999)}\"/>")), t)),
+            ("400 overlapping circles in one path", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg("<path d=\"" + string.Concat(Enumerable.Range(0, 400).Select(i => $"M{N(30 + (i * 0.05))},50 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 ")) + "\"/>")), t)),
+            ("50 stars of 399 lines", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 50).Select(i => $"<path d=\"{StarD(399, 10 + (i * 1.5))}\"/>")))), t)),
+            ("2,000 overlapping circles, each its own", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 2_000).Select(i => $"<circle cx=\"{N(40 + (i * 0.01))}\" cy=\"50\" r=\"10\"/>")))), t)),
+            ("a DXF of 6,000 concentric circles", t => DxfReader.Read(Encoding.ASCII.GetBytes(rings.ToString()), null, t)),
+            ("500 letters, each with its counter", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 500).Select(i => (X: i % 25 * 5.0, Y: i / 25 * 5.0)).Select(p => $"<path d=\"M{N(p.X)} {N(p.Y)} h4 v4 h-4 Z M{N(p.X + 1)} {N(p.Y + 1)} v2 h2 v-2 Z\"/>")), 200)), t)),
+            ("a QR code of 986 squares as rectangles", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(qr.Select(c => $"<rect x=\"{c.I}\" y=\"{c.J}\" width=\"1\" height=\"1\"/>")))), t)),
+            ("a QR code of 986 squares in one path", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg("<path d=\"" + string.Concat(qr.Select(c => $"M{c.I} {c.J} h1 v1 h-1 Z ")) + "\"/>")), t)),
+            ("a chain of 300 circles", t => SvgReader.Read(Encoding.UTF8.GetBytes(Svg(string.Concat(Enumerable.Range(0, 300).Select(i => $"<circle cx=\"{N(5 + (i * 1.8))}\" cy=\"50\" r=\"1\"/>")), 600)), t)),
+        };
+        var said = new Said(Path.Combine(Path.GetTempPath(), "swarf-import-drawings.txt"));
+        foreach (var (name, read) in cases)
+        {
+            GC.Collect();
+            var before = GC.GetTotalAllocatedBytes(true);
+            var clock = Stopwatch.StartNew();
+            var counts = new ImportCounts();
+            var value = DrawingSketch.Build(read(Token), "t", Token, counts: counts);
+            var (ms, mb) = (clock.ElapsedMilliseconds, (GC.GetTotalAllocatedBytes(true) - before) >> 20);
+            using var stop = new CancellationTokenSource(50);
+            clock.Restart();
+            string stopped;
+            try
+            {
+                stopped = DrawingSketch.Build(read(stop.Token), "t", stop.Token) is ErrorValue ? "refused first" : "made first";
+            }
+            catch (OperationCanceledException)
+            {
+                stopped = "stopped";
+            }
+
+            said.AppendLine(CultureInfo.InvariantCulture,
+                $"{name}: {(value is ErrorValue e ? e.Code : value.Summary)}, {ms} ms, {mb} MB allocated, {counts.Comparisons:N0} comparisons, {counts.KerfCalls} Kerf calls; asked to stop at 50 ms: {stopped} at {clock.ElapsedMilliseconds} ms");
+        }
+    }
+
     // Each figure written as it is measured, so a long or stuck step shows where it got to.
     private sealed class Said
     {

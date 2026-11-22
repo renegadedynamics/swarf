@@ -2799,14 +2799,20 @@ node after the selected one, named after the file, one undo step. Every head imp
   the crossings, not the pieces**, and **the whole drawing's total**, not each shape's. Before anything is handed to
   Kerf, a drawing's outlines are put in a grid and their crossings counted as they are found, the counting itself
   bounded (40 million comparisons) and stopped when asked: at most 3,000 crossings in one shape's regions, 6,000 in all
-  the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most 100
-  shapes united in one group, 200 in the drawing. Past any of them it is refused in words with the count
+  the drawing's shapes together, 12,000 of any kind (between shapes too, where unions and regions work), and at most
+  2,000 shapes united in one piece, 4,000 in the drawing (*changed by the third review*, which found the count of
+  shapes refusing ordinary files: the bound is on a piece's size and the work, and a piece is united in pairs, then
+  pairs of those, so each union stays small). Past any of them it is refused in words with the count
   (`swarf.import-drawing-too-tangled`), before anything is built, in milliseconds; a mesh's crossing check is bounded the
   same way (a fan of 20,000 triangles round one corner is checked in a fraction of a second, or said unchecked).
   Measured (Release, this machine), each refused or made in under a second, and each stopped within 10 ms of being
   asked: a filled star of 1,999 lines, refused in 0.16 s (18 MB); 400 overlapping circles in one path, 0.05 s (10 MB);
   50 stars of 399 lines, 0.8 s; 2,000 overlapping circles each its own shape, 0.08 s (58 MB); a DXF of 6,000 concentric
-  circles, 0.7 s; an STL fan of 20,000 triangles, checked in 0.18 s. An SVG nested more than 64 deep is refused by a first pass that streams the XML and builds nothing (150,000
+  circles, 0.7 s; an STL fan of 20,000 triangles, checked in 0.18 s. *The third review's ordinary files*, each made:
+  500 letters each with its counter, 1.0 s; a QR code of 986 touching squares (as rectangles or as one path), 0.9 to
+  1.4 s, 104 pieces; a chain of 300 circles each overlapping its neighbours, 1.3 s, one face. These figures are a
+  report (`ImportCostTests`, off by default); the tests that hold the bounds count the comparisons made and the calls
+  into Kerf (`ImportCounts`, never written into exported C#), never the clock. An SVG nested more than 64 deep is refused by a first pass that streams the XML and builds nothing (150,000
   deep: refused in milliseconds); a STEP's unit is read from its structure in one pass (comments and strings passed over),
   so a file repeating LENGTH_UNIT costs no more than its length; a drawing's loops are nested by a grid, so 4,000 squares
   nest in a fraction of a second.
@@ -2856,13 +2862,30 @@ node after the selected one, named after the file, one undo step. Every head imp
     unless `fill-rule: evenodd`, from its attribute, its style, a class's or an id's rule in a style sheet, or a group's),
     a path crossing itself or its subpaths crossing each other resolved by that rule (Kerf's regions of its curves, each
     kept where the rule paints a point inside it), an open subpath closed for filling (said), and every painted shape
-    united with those it overlaps or touches. A path of no signed area that crosses itself still paints: a bow tie
+    united with those it overlaps or touches, and only with those (*the third review*: a letter's counter, its own
+    subpath, is its hole by the fill rule, never a shape overlapping it; separate letters are separate faces; squares
+    that touch, a QR code's, are the few pieces they paint). A path of no signed area that crosses itself still paints: a bow tie
     (`M0 0 L10 10 L10 0 L0 10 Z`) is its two triangles, 50 mm², under either rule. Two overlapping rectangles are their union; two squares drawn the same way
     round paint 400 mm² under nonzero and 300 under evenodd; a circle filled inside another is a disc.
   - **What a cutter reads:** a DXF, and an SVG shape with no fill (drawn as lines alone, as a laser file and Swarf's own
     export are), is outlines: closed loops nest even-odd, a loop inside another a hole, one inside that a face again;
-    loops that cross each other are each a face of their own, overlapping, said (`swarf.import-drawing-loops-cross`); a
-    loop that crosses itself is split where it crosses, each part a face, said.
+    loops that cross each other, or run along each other, are cut where they cross, by Kerf's regions, each piece a face
+    of its own, said (`swarf.import-drawing-loops-cross`), and as a level of the nesting together (a hole of two
+    crossing squares in a plate is their union); a loop that crosses itself is split where it crosses, each part a face,
+    said. A hole that touches its outline or another hole is made by Kerf's regions too, kept even-odd. Two squares
+    side by side are two faces that touch.
+  - **A path drawn twice is one** (*the third review*: a DXF holding one square twice came in as two faces stacked,
+    800 mm², double the volume extruded; duplicated entities are common in exported DXF and laser files). Closed paths
+    that coincide, whatever their direction, their start or how they are cut into pieces (within 10⁻⁶ mm, every point of
+    each on the other), are one, the others dropped and said with the count (`swarf.import-drawing-duplicates`); a line
+    drawn twice likewise. Of one filled shape, its copies' turns are kept, so the fill rule paints as the file does (the
+    same way round twice paints once; once each way, nothing). A copy 10⁻³ mm off is two paths that cross: cut where
+    they cross, said.
+  - **The invariant behind every drawing: no face overlaps another.** Pairs of faces whose paths say they might
+    (boxes first, then how their paths stand) are measured once made, Kerf's union of each cluster against the sum of
+    their areas, and an overlap is said with its area (`swarf.import-drawing-faces-overlap`), never given quietly as
+    faces stacked. How paths stand is worked out by points of each tested against the other with that tolerance, so a
+    side running along another's or a corner on it is touching, never inside or crossing.
   - True size: SVG's width and height over its view box (preserveAspectRatio's meet, slice and none), 96 pixels an inch
     where it gives no size, every transform and nested group, the drawing's own coordinates scaled but never moved to
     where they fall on the page; a shape measured in em, ex or percent isn't read, said, and a root width or height in

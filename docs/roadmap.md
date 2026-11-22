@@ -637,7 +637,12 @@ Beside it, in the lanes it leaves free:
   open (they are read on opening and reloading); putting a file kept in the document back by path (only by choosing it
   again). *Reviewed (22 November 2026):* opening reads only files inside the document's folder by their real path, one
   outside offered with Read it and remembered on the machine; never a network path; what an SVG paints and what a cutter
-  reads told apart; every call into Kerf that can't be stopped bounded first (C28).
+  reads told apart; every call into Kerf that can't be stopped bounded first (C28). *Reviewed again:* a closed path
+  drawn twice is one, said; faces never overlap (checked behind every import, said if they do); ordinary files (text
+  made paths, a QR code, a chain of circles) united only where they truly meet. *Known fault, the export's and the
+  sketch's to reconcile:* a sketch whose pattern's copies overlap is 7 faces summing 2,827.43 mm² in the sketch, but
+  exported as SVG or DXF and imported back it reads as their union, 2,752.04 mm²: the sketch stacks what the file paints
+  once.
 - **Export and the slicer:** tolerance in millimetres with fine defaults; named bodies in 3MF; "Open in slicer";
   SVG and DXF from a sketch or a face. *In (22 November 2026, conventions.md C27, proposed):* the tolerance is a
   distance, met as written (Swarf meshes with Kerf's mesher and writes STL and 3MF itself), 0.01 mm for a new document

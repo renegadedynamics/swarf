@@ -2536,6 +2536,8 @@ document, undoable, and never a side effect of exporting.
     in the document is put back by path only by choosing it again.
   - **Import drawing's Faces from** (`faces`, a choice: `automatic`, `filled`, `paths`; *added by the second review*,
     no change of draft beyond 23): what its faces are made from (C28); a kept form (`imports/svg-every-closed-path`) holds it.
+  - **What the file doesn't change** (the third review): a drawing's duplicates dropped, its faces united only where
+    they meet and never overlapping, are the import's working, not the file's; the same document gives the new faces.
   - **Embedded text is bounded as it is read:** the lines' length is counted as they are read and the document refused
     past what 32 MB could take (as text, or as base64), before any is decoded.
 

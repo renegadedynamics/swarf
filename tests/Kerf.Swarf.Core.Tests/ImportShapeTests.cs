@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Kerf.Geometry;
@@ -159,7 +158,10 @@ public sealed class ImportShapeTests
             "0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n20\r\n20\r\n0\r\n10\r\n20\r\n20\r\n10\r\n10\r\n0\r\n20\r\n10\r\n" +
             "0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n15\r\n20\r\n2\r\n10\r\n25\r\n20\r\n2\r\n10\r\n25\r\n20\r\n8\r\n10\r\n15\r\n20\r\n8\r\n"));
         Assert.Contains(crossing.Warnings, w => w.Code == "swarf.import-drawing-loops-cross");
-        Assert.Equal(2, crossing.Sketch.Faces().Count);
+        // Cut where they cross (the third review: never two faces stacked): the 20 × 10 less the overlap, the overlap, and the
+        // 10 × 6 less it; together their union, 200 + 60 − 30.
+        Assert.Equal(3, crossing.Sketch.Faces().Count);
+        Assert.Equal(230, crossing.Sketch.Area, 6);
     }
 
     // ----- C4. A mesh crossing itself at whole numbers
@@ -223,10 +225,11 @@ public sealed class ImportShapeTests
             deep.Append("<g>");
         }
 
-        var clock = Stopwatch.StartNew();
-        var refused = Assert.Throws<ImportException>(() => SvgReader.Read(Encoding.UTF8.GetBytes(deep.ToString()), Token));
+        var counts = new ImportCounts();
+        var refused = Assert.Throws<ImportException>(() => SvgReader.Read(Encoding.UTF8.GetBytes(deep.ToString()), Token, counts));
         Assert.Equal("swarf.import-too-large", refused.Code);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 5_000); // in fact a few milliseconds: generous for a loaded machine
+        // Refused by the first pass as soon as it is too deep: no more elements read than the depth allowed, and one.
+        Assert.InRange(counts.Elements, 1, SvgReader.MaxDepth + 2);
     }
 
     [Fact]
@@ -245,9 +248,10 @@ public sealed class ImportShapeTests
         Assert.Equal(("millimetres", false), StepImport.UnitOf(Encoding.ASCII.GetBytes(mm), Token));
         // A file repeating LENGTH_UNIT twenty thousand times, with no semicolon: one pass, and nothing found.
         var hostile = "ISO-10303-21;\nDATA;\n#1=" + string.Concat(Enumerable.Repeat("LENGTH_UNIT ", 20_000));
-        var clock = Stopwatch.StartNew();
-        Assert.Equal((null, false), StepImport.UnitOf(Encoding.ASCII.GetBytes(hostile), Token));
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 2_000);
+        var counts = new ImportCounts();
+        var bytes = Encoding.ASCII.GetBytes(hostile);
+        Assert.Equal((null, false), StepImport.UnitOf(bytes, Token, counts));
+        Assert.InRange(counts.Scanned, 1, bytes.Length);
     }
 
     [Fact]
@@ -266,10 +270,13 @@ public sealed class ImportShapeTests
             return s.ToString();
         }
 
-        var clock = Stopwatch.StartNew();
-        var round = Assert.IsType<SketchValue>(await DxfValue(Lines(4_000)));
+        var counts = new ImportCounts();
+        var round = Assert.IsType<SketchValue>(DrawingSketch.Build(DxfReader.Read(Encoding.ASCII.GetBytes(Dxf(Lines(4_000))), null, Token), "round", Token, counts: counts));
         Assert.Equal(Math.PI * 2500, round.Sketch.Area, 0);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 15_000);
+        // Chained into one loop and built as Kerf's polygon and one face: two calls, not one a line; and Swarf's own work
+        // in finding its crossings near linear (a few comparisons a line).
+        Assert.Equal(2, counts.KerfCalls);
+        Assert.InRange(counts.Comparisons, 1, 100 * 4_000);
         var refused = Assert.IsType<ErrorValue>(await DxfValue(Lines(DrawingSketch.MaxLoopLines + 1)));
         Assert.Equal("swarf.import-drawing-outline-too-large", refused.Code);
         Assert.Contains(DrawingSketch.MaxLoopLines.ToString("N0", CultureInfo.InvariantCulture), refused.Message, StringComparison.Ordinal);
@@ -285,10 +292,12 @@ public sealed class ImportShapeTests
             s.Append(CultureInfo.InvariantCulture, $"0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n{x}\r\n20\r\n{y}\r\n10\r\n{x + 1}\r\n20\r\n{y}\r\n10\r\n{x + 1}\r\n20\r\n{y + 1}\r\n10\r\n{x}\r\n20\r\n{y + 1}\r\n");
         }
 
-        var clock = Stopwatch.StartNew();
-        var squares = Assert.IsType<SketchValue>(await DxfValue(s.ToString()));
+        var counts = new ImportCounts();
+        var squares = Assert.IsType<SketchValue>(DrawingSketch.Build(DxfReader.Read(Encoding.ASCII.GetBytes(Dxf(s.ToString())), null, Token), "squares", Token, counts: counts));
         Assert.Equal(4_000, squares.Sketch.Area, 6);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 20_000);
+        // Nested by a grid: the point-in-path tests and comparisons a few for each square, not one for each pair.
+        Assert.InRange(counts.Comparisons, 1, 200 * 4_000);
+        await Task.CompletedTask;
     }
 
     // ----- E. Suppress, and the exports

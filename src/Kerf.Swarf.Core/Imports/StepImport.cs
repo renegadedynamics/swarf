@@ -209,7 +209,7 @@ public static class StepImport
     /// GLOBAL_UNIT_ASSIGNED_CONTEXT, the length unit among the units it names, and that unit: an SI unit with its prefix, or
     /// one converted from another (INCH, FOOT). Cancellable; no more work than the file's length.
     /// </summary>
-    public static (string? Said, bool Several) UnitOf(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
+    public static (string? Said, bool Several) UnitOf(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default, ImportCounts? counts = null)
     {
         var records = new Dictionary<int, string>();
         var contexts = new List<string>();
@@ -218,6 +218,11 @@ public static class StepImport
         var inRecord = false;
         for (var i = 0; i < bytes.Length; i++)
         {
+            if (counts is not null)
+            {
+                counts.Scanned++;
+            }
+
             if ((i & 0xFFFFF) == 0)
             {
                 cancellationToken.ThrowIfCancellationRequested();

@@ -53,8 +53,10 @@ is drawn:
   cut line round an engraving) comes in as a **construction line**, seen and snapped to but never a face, and Swarf says
   how many. Shapes hidden, or whose fill isn't drawn (an opacity of 0), paint nothing.
 - **Outlines** (a DXF, or an SVG drawn as lines with no fill, as laser files are): an outline inside another is a hole,
-  one inside that a face again, as a cutter reads them. Outlines that cross each other are each a face of their own,
-  and Swarf says so.
+  one inside that a face again, as a cutter reads them. Outlines that cross each other are cut where they cross, each
+  piece a face, and Swarf says so.
+- **A shape drawn twice** (common in exported DXF and laser files) comes in once, and Swarf says how many copies it
+  dropped. No two faces of an imported drawing ever overlap; if one did, Swarf would say so, with how much.
 - **Faces from**, under More options, chooses otherwise: **What is filled** takes only the filled shapes, and **Every
   closed path** takes every closed path, filled or not, one inside another a hole.
 

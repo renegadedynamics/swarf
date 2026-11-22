@@ -32,7 +32,7 @@ public static class SvgReader
     private static readonly string[] Drawn = ["path", "rect", "circle", "ellipse", "line", "polyline", "polygon"];
 
     /// <summary>A drawing of an SVG file's curves, or why it can't be read (<see cref="ImportException"/>).</summary>
-    public static DrawingData Read(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
+    public static DrawingData Read(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default, ImportCounts? counts = null)
     {
         var settings = new XmlReaderSettings
         {
@@ -56,6 +56,11 @@ public static class SvgReader
                     if (scan.NodeType != XmlNodeType.Element)
                     {
                         continue;
+                    }
+
+                    if (counts is not null)
+                    {
+                        counts.Elements++;
                     }
 
                     if ((++elements & 0xFFF) == 0)
