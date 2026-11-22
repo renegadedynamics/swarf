@@ -520,6 +520,9 @@ public static class PrintGeometry
 /// <summary>Why the print checks couldn't be run on a shape, in Swarf's words, with a code.</summary>
 public sealed class PrintCheckException(string message, string code) : Exception(message)
 {
+    /// <summary>Swarf's own words for why, never Kerf's.</summary>
+    public string Said => Message;
+
     public string Code { get; } = code;
 }
 

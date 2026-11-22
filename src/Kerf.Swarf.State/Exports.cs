@@ -211,7 +211,7 @@ public static class Exports
         }
         catch (PrintCheckException e)
         {
-            return new Notice("swarf.export-print-unchecked", $"The print checks couldn't be run on it: {e.Message}");
+            return new Notice("swarf.export-print-unchecked", $"The print checks couldn't be run on it: {e.Said}");
         }
     }
 

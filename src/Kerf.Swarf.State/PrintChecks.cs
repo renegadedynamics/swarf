@@ -31,6 +31,9 @@ public sealed record PrintFinding(PrintCheck Check, string Code, string Message)
     /// <summary>A note, said quietly: nothing to do about it.</summary>
     public bool Note { get; init; }
 
+    /// <summary>Its words, Swarf's own, as said.</summary>
+    public string Said => Message;
+
     /// <summary>The view's item it is on (a node's id, or a list's item's), where it is on one.</summary>
     public string? Item { get; init; }
 
@@ -282,7 +285,7 @@ public static class PrintChecks
         }
 
         var said = report.Finished
-            ? $"The print checks found {report.Counted}: {string.Join(" ", warnings.Take(3).Select(w => w.Message))}{(warnings.Count > 3 ? $" And {warnings.Count - 3} more." : "")}"
+            ? $"The print checks found {report.Counted}: {string.Join(" ", warnings.Take(3).Select(w => w.Said))}{(warnings.Count > 3 ? $" And {warnings.Count - 3} more." : "")}"
             : "The print checks didn't finish, so what this file holds hasn't been checked for printing.";
         return new Notice("swarf.export-print-findings", said)
         {
