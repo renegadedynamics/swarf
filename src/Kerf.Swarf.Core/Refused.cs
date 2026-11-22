@@ -14,6 +14,10 @@ public sealed class Refused(string code, string said, string tryThis = "") : Sys
     public string Said { get; } = said;
 
     public string Try { get; } = tryThis;
+
+    /// <summary>The refusal, where a value of <typeparamref name="T"/> is wanted: thrown where the node fails, so the code
+    /// goes no further, as the graph doesn't.</summary>
+    public static T Throw<T>(string code, string said, string tryThis = "") => throw new Refused(code, said, tryThis);
 }
 
 /// <summary>Something Swarf would warn of: its code and its words, as Swarf shows them. The code goes on, as Swarf does.</summary>

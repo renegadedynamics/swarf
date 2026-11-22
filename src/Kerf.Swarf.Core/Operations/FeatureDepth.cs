@@ -20,9 +20,6 @@ public static class FeatureDepth
             "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
 
     // <exported>
-    /// <summary>A refusal where a value is wanted.</summary>
-    public static T Refuse<T>(string code, string said, string tryThis) => throw new Refused(code, said, tryThis);
-
     private const double Tolerance = 1e-6;
 
     // A figure as a maker reads it: up to four places, no trailing zeros, the invariant culture.
@@ -1168,8 +1165,8 @@ public static class FeatureDepth
 
     /// <summary>Scale's factor: more than 0.</summary>
     public static double Factor(double factor) => factor > 0 ? factor
-        : factor == 0 ? Refuse<double>("swarf.scale-factor", "A factor of 0 would shrink it to nothing.", "Give a factor more than 0: 0.5 halves every size, 2 doubles it.")
-        : Refuse<double>("swarf.scale-factor", $"A factor of {F(factor)} is less than 0, which would turn it inside out through the point, mirrored.",
+        : factor == 0 ? Refused.Throw<double>("swarf.scale-factor", "A factor of 0 would shrink it to nothing.", "Give a factor more than 0: 0.5 halves every size, 2 doubles it.")
+        : Refused.Throw<double>("swarf.scale-factor", $"A factor of {F(factor)} is less than 0, which would turn it inside out through the point, mirrored.",
             $"To mirror it, use Mirror; to scale it, give a factor more than 0 ({F(-factor)}, say), then mirror it if you mean to.");
     // </exported>
 }

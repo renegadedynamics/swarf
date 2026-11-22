@@ -29,7 +29,12 @@ public sealed class ExportRefusalTests
     {
         Assert.Equal("Refused", code.GetType().Name);
         Assert.Equal(graph.Code, ExportSweep.CodeOf(code));
-        Assert.Equal(graph.Message, code.GetType().GetProperty("Said")!.GetValue(code));
+        // A failure in a function's body is said by the graph "In Drill: …", where the call is; the code throws it in the
+        // body, its words the node's own.
+        var words = graph.Within is not null && graph.Message.IndexOf(": ", StringComparison.Ordinal) is var colon and > 0 && graph.Message.StartsWith("In ", StringComparison.Ordinal)
+            ? graph.Message[(colon + 2)..]
+            : graph.Message;
+        Assert.Equal(words, code.GetType().GetProperty("Said")!.GetValue(code));
         Assert.Equal(graph.Try ?? "", code.GetType().GetProperty("Try")!.GetValue(code));
     }
 
@@ -51,5 +56,41 @@ public sealed class ExportRefusalTests
         var (graph, code) = await Both(kept.Replace(cylinder with { Suppressed = true }));
         Assert.Equal(Operations.BuiltIn.EmptyIntersection, graph.Code);
         SameRefusal(graph, code);
+    }
+
+    [Theory]
+    [InlineData("problems/hole-kind-not-an-option.swarf")]
+    [InlineData("problems/hole-kind-not-a-choice.swarf")]
+    public async Task A_choice_that_isnt_one_compiles_and_throws_the_graphs_error(string file)
+    {
+        // A key no option has, given to a function's choice; a number given where a choice goes: the code compiles, and
+        // throws where the node fails, with its code and words.
+        var (graph, code) = await Both(Kept(file));
+        Assert.Equal("swarf.wrong-argument", graph.Code);
+        SameRefusal(graph, code);
+    }
+
+    [Theory]
+    [InlineData("problems/hole-kind-not-an-option.swarf")]
+    [InlineData("problems/hole-kind-not-a-choice.swarf")]
+    public async Task With_any_step_off_a_choice_that_isnt_one_still_compiles(string file)
+    {
+        var kept = Kept(file);
+        foreach (var node in kept.EveryNode().Where(n => HandingOn.CanSuppress(kept, n.Id)))
+        {
+            var off = kept.Replace(node with { Suppressed = true });
+            var expected = ExportSweep.Expected(off, await new Evaluator().Evaluate(off, Token));
+            string program;
+            try
+            {
+                program = CSharpExport.Export(off);
+            }
+            catch (ExportException e) when (expected is null && e.Code == ExportException.Nothing)
+            {
+                continue; // every node off: nothing to export, as the graph gives nothing
+            }
+
+            Assert.True(ExportSweep.Same(expected, ExportSweep.Build([program])[0], out var why), $"{node.Name ?? node.Operation} off: {why}");
+        }
     }
 }

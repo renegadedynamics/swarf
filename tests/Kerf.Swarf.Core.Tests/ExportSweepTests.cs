@@ -32,8 +32,6 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
     {
         // The roadmap's known faults (22 November 2026): an empty intersection is a part in the code; a choice that isn't
         // one, with a step off, doesn't compile.
-        ["problems/hole-kind-not-a-choice.swarf"] = "22 November 2026: doesn't compile",
-        ["problems/hole-kind-not-an-option.swarf"] = "22 November 2026: doesn't compile",
 
         // Found by this sweep, 22 November 2026: the app's own check isn't in the code, which throws Kerf's or .NET's words, or
         // builds what the graph refuses.

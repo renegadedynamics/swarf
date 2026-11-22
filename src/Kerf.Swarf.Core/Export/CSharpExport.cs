@@ -1231,6 +1231,12 @@ public static class CSharpExport
         {
             var argument = arguments[driven.Name];
             var choice = Value(argument, false, context, nodes, index, where);
+            makes = operation.Output;
+            if (Mismatched(choice.Shape, driven) is { } wrong)
+            {
+                return $"Refused.Throw<{TypeOf(operation.Output)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})";
+            }
+
             IReadOnlyList<string> cases = argument is NodeReference r && _graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } chooser &&
                                           chooser.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue { Of: { } of } }
                 ? of
@@ -1244,7 +1250,9 @@ public static class CSharpExport
                 makes = made;
             }
 
-            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", $\"{driven.DisplayName} must be {string.Join(", ", cases)}; it is {{{choice.Expression}}}.\")");
+            // Anything else is the node's error, in the graph's words where they are its options' (Parameter.Check).
+            var must = driven.Choices is not null && driven.Table is null ? driven.ChoiceNames() : string.Join(", ", cases);
+            arms.Add($"_ => throw new Refused(\"swarf.wrong-argument\", $\"{driven.DisplayName} must be {must}; it is \\\"{{{choice.Expression}}}\\\".\")");
             return $"({choice.Expression} switch {{ {string.Join(", ", arms)} }})";
         }
 
@@ -1271,6 +1279,23 @@ public static class CSharpExport
             }
 
             var value = Value(argument, operation.Id == "value.is-error", context, nodes, index, where);
+            var function = operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal);
+
+            // A choice written in, given to a function's input, is the text of its key: only an operation's own C# turns a
+            // bare key into what it stands for (Axis.Z).
+            if (function && argument is Graphs.Literal { Value: ChoiceValue chosen })
+            {
+                var text = (Results.String(chosen.Choice), new Shape(ValueKind.Choice));
+                return (text, text);
+            }
+
+            // A value of a kind the parameter doesn't take is the node's error in the graph (Parameter.Check), so the code
+            // throws it there, with the graph's code and words, rather than not compiling or building something else.
+            if (Mismatched(value.Shape, parameter) is { } wrong)
+            {
+                var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
+                return (refused, refused);
+            }
 
             // A group goes where a shape goes as its shape, as in the graph.
             if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
@@ -1282,7 +1307,6 @@ public static class CSharpExport
             // A value the exporter can't type (the result of a function written further down, an item of a mixed list),
             // given where an operation takes edges or faces, is a selection carried with its shape: every selection that
             // reaches such a place unfollowed was carried there (D4).
-            var function = operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal);
             if (value.Shape.Kind == ValueKind.Any && Chain.IsSelection(parameter.Kind) && !function)
             {
                 var carried = new Shape(parameter.Kind) { Carried = true };
@@ -1335,6 +1359,25 @@ public static class CSharpExport
             return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k == ValueKind.Sketch)
                 ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
                 : value;
+        }
+
+        /// <summary>
+        /// Why a value of a kind the exporter knows can't be given to a parameter, in the words of the graph's own check
+        /// (<see cref="Parameter.Check"/>): a kind it doesn't take, but for what the graph turns into what it takes (a group
+        /// into its shape, a face into a plane, an edge or a round face into an axis); null where it can be, or where the
+        /// kind isn't known before the code runs.
+        /// </summary>
+        private static string? Mismatched(Shape given, Parameter parameter)
+        {
+            var kind = given.Kind;
+            if (kind is ValueKind.Any or ValueKind.Error || parameter.Kind == ValueKind.Any || parameter.AcceptsErrors ||
+                kind == parameter.Kind || parameter.AlsoAccepts.Contains(kind) || kind == ValueKind.Group ||
+                parameter.Kind is ValueKind.Plane or ValueKind.Axis && given.IsSelection)
+            {
+                return null;
+            }
+
+            return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
 
         /// <summary>A value used as a shape: a group as its shape (Flow.ShapeOf), as in the graph.</summary>
