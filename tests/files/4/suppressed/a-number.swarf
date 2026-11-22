@@ -1,0 +1,51 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 18,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "3zf7289hci",
+      "name": "size",
+      "suppressed": true,
+      "operation": "value.number",
+      "arguments": {
+        "value": {
+          "number": 12,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "k2vcbv94nq",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "node": "3zf7289hci"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

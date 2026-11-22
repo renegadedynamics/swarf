@@ -307,6 +307,15 @@ public sealed class FileCompatibilityTests
             await Save(folder, Path.Combine("holes", name), graph);
         }
 
+        // Each made whole and filled first, as the maker's was before switching a step off, then the steps suppressed:
+        // what a selector downstream remembers is of the model with them on (D2, "Suppress").
+        Directory.CreateDirectory(Path.Combine(folder, "suppressed"));
+        foreach (var (name, graph, off) in Suppressed())
+        {
+            var filled = await Selectors.Filled(graph, new Evaluator(), TestContext.Current.CancellationToken);
+            await Save(folder, Path.Combine("suppressed", name), off.Aggregate(filled, (g, id) => g.Replace(g[id] with { Suppressed = true })));
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "operations"));
         var registry = Registry.Default;
         // A sketch's own nodes go only in a sketch, so have no graph of their own (docs/sketch-nodes.md).
@@ -483,6 +492,83 @@ public sealed class FileCompatibilityTests
     /// new node of the operation alone makes them: a Move, a Rotate and an Offset of a sketch; a Join, a Cut and an
     /// Intersect of two sketches and of a solid and a list of tools; an Extrude of faces, and one symmetric.
     /// </summary>
+    /// <summary>
+    /// The file's form for a suppressed node (D2 of docs/format-4.md, "Suppress"), and what each kind of node gives when
+    /// it is suppressed or off with one: a fillet handing its solid on; a sketch, with an extrusion joined to a plate that
+    /// hands the plate on and one as a new solid that is off with it; a cut's tool; a number used in a box's size; the last
+    /// node of the graph; a step in a group, in a branch and in a loop's body; and a function's body. Each with the nodes to
+    /// suppress, once it is made and filled.
+    /// </summary>
+    public static IEnumerable<(string Name, Graph Graph, NodeId[] Off)> Suppressed()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, Registry.Default.Find(op)!.Version, a);
+        static Node Plate() => N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6))).WithName("plate");
+        static Selector Top(Node of, Core.Selection.Selects selects) => Selectors.Make(selects, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(of));
+        static Node Pin() => N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)), ("align", Choice("centre"))).WithName("pin");
+
+        {
+            var plate = Plate();
+            var round = N("op.fillet", ("edges", Top(plate, Core.Selection.Selects.Edges)), ("radius", Mm(1))).WithName("round");
+            var moved = N("op.move", ("shape", Ref(round)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 5)));
+            yield return ("a-fillet", Graph.Of(plate, round, moved), [round.Id]);
+        }
+
+        {
+            var plate = Plate();
+            var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(8)).WithArgument("plane", Top(plate, Core.Selection.Selects.Faces)).WithName("boss");
+            var joined = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(plate))).WithName("raised");
+            var alone = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(4))).WithName("peg");
+            var moved = N("op.move", ("shape", Ref(alone)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(30, 0, 0)));
+            yield return ("a-sketch-and-what-is-off-with-it", Graph.Of(plate, boss, joined, alone, moved), [boss.Id]);
+        }
+
+        {
+            var plate = Plate();
+            var pin = Pin();
+            var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(pin))).WithName("drilled");
+            yield return ("a-cut-tool", Graph.Of(plate, pin, cut), [pin.Id]);
+        }
+
+        {
+            var size = N("value.number", ("value", Mm(12))).WithName("size");
+            var box = N("part.box", ("length", Ref(size)), ("width", Mm(10)), ("height", Mm(10)));
+            yield return ("a-number", Graph.Of(size, box), [size.Id]);
+        }
+
+        {
+            var plate = Plate();
+            var pin = Pin();
+            yield return ("the-last-node", Graph.Of(plate, pin), [pin.Id]);
+        }
+
+        {
+            // In a group, its last shape suppressed: the group's shape is the step before; in a branch, its last node off:
+            // the branch gives the one before.
+            var body = Plate().WithName("body");
+            var round = N("op.fillet", ("edges", Top(body, Core.Selection.Selects.Edges)), ("radius", Mm(1))).WithName("round");
+            var group = N(Flow.Group).WithName("part").WithBlocks(Block.Of("nodes", body, round));
+            var chamfer = N("op.move", ("shape", Ref(group)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 30, 0))).WithName("beside");
+            var branch = N(Flow.If, ("condition", new Literal(new BooleanValue(true))), (Flow.From, Ref(chamfer)))
+                .WithBlocks(Block.Of("then", N("op.move", ("shape", Ref(chamfer)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 10)))), Block.Of("else"));
+            var moved = branch.Blocks[0].Nodes[0];
+            yield return ("in-a-group-and-a-branch", Graph.Of(group, chamfer, branch), [round.Id, moved.Id]);
+        }
+
+        {
+            // A step of a loop's body: each pass cuts a hole; the cut suppressed, the loop gives the plate it started from.
+            var plate = Plate();
+            var pin = Pin();
+            var loop = N(Flow.Repeat, ("count", new Literal(new NumberValue(3, Dimension.None))), (Flow.From, Ref(plate))).WithName("holes");
+            var placed = N("op.move", ("shape", Ref(pin)), ("by", new Call("value.vector", 1, Node.Args(
+                ("x", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Mm(10))))), ("y", Mm(0)), ("z", Mm(0))))));
+            var cut = N("op.cut", ("target", Ref(loop)), ("tool", Ref(placed))).WithName("hole");
+            yield return ("in-a-loop", Graph.Of(plate, pin, loop.WithBlocks(Block.Of("body", placed, cut))), [cut.Id]);
+        }
+    }
+
     public static IEnumerable<(string Name, Graph Graph)> Forms()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
@@ -1100,6 +1186,16 @@ public sealed class FileCompatibilityTests
                     break;
                 case GroupValue o:
                     r["count"] = o.Named.Count;
+                    break;
+                case OffValue o:
+                    // Off (D2, "Suppress"): the suppressed node it is off because of, as a cause is, and what it hands on.
+                    r["root"] = graph.Nodes.ToList().FindIndex(n => n.Id == o.Root) is var root and >= 0 ? (root + 1).ToString(CultureInfo.InvariantCulture) : "inside";
+                    r["passed"] = o.Passed?.Kind.ToString().ToLowerInvariant() ?? "nothing";
+                    if (o.Passed is PartValue passed)
+                    {
+                        r["volume"] = passed.Part.Volume;
+                    }
+
                     break;
                 case ErrorValue e:
                     r["code"] = e.Code;
