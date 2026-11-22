@@ -28,13 +28,10 @@ public static class Booleans
     /// <summary>What a check found: its code, its words, and what to try, as the node says them.</summary>
     public sealed record Finding(string Code, string Said, string? Try = null);
 
-    private static bool Same(double a, double b) => System.Math.Abs(a - b) <= 1e-9 * System.Math.Max(1, System.Math.Abs(b));
+    public static bool Same(double a, double b) => System.Math.Abs(a - b) <= 1e-9 * System.Math.Max(1, System.Math.Abs(b));
 
     /// <summary>Whether a Boolean's solid is empty: no solids, or no volume.</summary>
     public static bool IsEmpty(Part part) => part.Solids().Count == 0 || Same(part.Volume, 0);
-
-    /// <summary>Whether a Boolean's sketch is empty: no faces, or no area.</summary>
-    public static bool IsEmpty(Sketch sketch) => sketch.Faces().Count == 0 || Same(sketch.Area, 0);
 
     /// <summary>What to try where a Boolean of a node's own does what a maker wouldn't mean: of its tool, or of a
     /// feature's target (<paramref name="made"/>: the extrusion, the mirror, the pattern).</summary>
@@ -109,33 +106,10 @@ public static class Booleans
         };
     }
 
-    /// <summary>What an item of a list of sketch tools did that a maker wouldn't mean, by area: as for solids.</summary>
-    public static (Finding Finding, bool Error)? Missed(string id, Sketch before, Sketch after, int n, string hint)
-    {
-        var item = $"Item {n} of the tool (numbered from 0)";
-        return id == "op.intersect" && IsEmpty(after) ? (NoneLeft(n, hint), true)
-            : !Same(after.Area, before.Area) ? null
-            : id switch
-            {
-                "op.cut" => (new Finding("swarf.cut-missed", $"{item} cut nothing: it doesn't touch what is left of the target.", hint), false),
-                "op.join" => (new Finding("swarf.join-nothing", $"{item} adds nothing: it lies wholly inside the target and what is joined to it before it.", hint), false),
-                _ => (new Finding("swarf.intersect-nothing", $"{item} changes nothing: it holds all of what is left of the target.", hint), false),
-            };
-    }
-
     // An item of a list intersected that leaves nothing: the error, naming it.
-    private static Finding NoneLeft(int n, string hint) =>
+    public static Finding NoneLeft(int n, string hint) =>
         new(EmptyIntersection, $"Item {n} of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.",
             hint + " An intersection keeps only what is inside the target and every item of the tool.");
-
-    /// <summary>What a whole Boolean of sketches did that a maker wouldn't mean, by area: a cut, a join or an
-    /// intersection that changed nothing. Null for none.</summary>
-    public static Finding? Warning(string id, Sketch target, Sketch sketch, string hint) => !Same(sketch.Area, target.Area) ? null : id switch
-    {
-        "op.cut" => new Finding("swarf.cut-nothing", "The tool doesn't touch the target: nothing was cut.", hint),
-        "op.join" => new Finding("swarf.join-nothing", "The tool lies wholly inside the target: joining it adds nothing.", hint),
-        _ => new Finding("swarf.intersect-nothing", "The tool holds the whole target: intersecting them keeps all of the target, so nothing changes.", hint),
-    };
 
     /// <summary>A Boolean whose tool is an empty list: usually a loop that ran no passes or a list that made nothing.
     /// Joined or cut, the target comes back as it was, said (a warning); intersected, the target would come back whole
@@ -167,29 +141,20 @@ public static class Booleans
     /// refused.</summary>
     public static Part Intersect(Part target, object tool, string made = "tool") => Combined("op.intersect", target, Tools(tool, "Intersect"), tool is not Part, made);
 
-    /// <summary>The tool joined to the target sketch, as the Join node joins sketches: a sketch, or a list of them.</summary>
-    public static Sketch Join(Sketch target, object tool) => Combined("op.join", target, Tools<Sketch>(tool, "Join"), tool is not Sketch);
-
-    /// <summary>The tool cut from the target sketch.</summary>
-    public static Sketch Cut(Sketch target, object tool) => Combined("op.cut", target, Tools<Sketch>(tool, "Cut"), tool is not Sketch);
-
-    /// <summary>What two sketches share: none is refused.</summary>
-    public static Sketch Intersect(Sketch target, object tool) => Combined("op.intersect", target, Tools<Sketch>(tool, "Intersect"), tool is not Sketch);
-
     /// <summary>A Boolean whose target the code can't type before it runs (a solid or a sketch from a mixed list or a
     /// function): by what it is, as the node takes it, or refused as the node refuses it.</summary>
-    public static object Join(object target, object tool, string made = "tool") => Either("op.join", "Join", target, tool, made);
+    public static object JoinAny(object target, object tool, string made = "tool") => Either("op.join", "Join", target, tool, made);
 
     /// <summary>A cut whose target the code can't type before it runs.</summary>
-    public static object Cut(object target, object tool, string made = "tool") => Either("op.cut", "Cut", target, tool, made);
+    public static object CutAny(object target, object tool, string made = "tool") => Either("op.cut", "Cut", target, tool, made);
 
     /// <summary>An intersection whose target the code can't type before it runs.</summary>
-    public static object Intersect(object target, object tool, string made = "tool") => Either("op.intersect", "Intersect", target, tool, made);
+    public static object IntersectAny(object target, object tool, string made = "tool") => Either("op.intersect", "Intersect", target, tool, made);
 
     private static object Either(string id, string display, object target, object tool, string made) => target switch
     {
         Part part => Combined(id, part, Tools(tool, display), tool is not Part, made),
-        Sketch sketch => Combined(id, sketch, Tools<Sketch>(tool, display), tool is not Sketch),
+        Sketch sketch => SketchBooleans.Combined(id, sketch, Tools<Sketch>(tool, display), tool is not Sketch),
         _ => throw new Refused("swarf.wrong-argument", $"{display} takes two solids or two sketches, and the target is neither."),
     };
 
@@ -197,7 +162,7 @@ public static class Booleans
 
     // The tool, or a list's items, each of the target's kind, as the node takes them; anything else is refused, as the node
     // refuses it.
-    private static System.Collections.Generic.List<T> Tools<T>(object tool, string display) where T : class
+    public static System.Collections.Generic.List<T> Tools<T>(object tool, string display) where T : class
     {
         var kind = typeof(T) == typeof(Part) ? "solid" : "sketch";
         string Other(object? x) => x is Part ? "a solid" : x is Sketch ? "a sketch" : "neither";
@@ -263,58 +228,6 @@ public static class Booleans
         }
 
         return part;
-    }
-
-    private static Sketch Combined(string id, Sketch target, System.Collections.Generic.List<Sketch> tools, bool listed)
-    {
-        var hint = Hint("tool");
-        if (tools.Count == 0)
-        {
-            var (empty, error) = EmptyList(id);
-            if (error)
-            {
-                throw new Refused(empty.Code, empty.Said, empty.Try ?? "");
-            }
-
-            Warnings.Add(empty.Code, empty.Said);
-            return target;
-        }
-
-        var sketch = target;
-        var said = new System.Collections.Generic.List<Finding>();
-        for (var n = 0; n < tools.Count; n++)
-        {
-            var next = (id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) }).Value;
-            if (listed && Missed(id, sketch, next, n, hint) is var (finding, error))
-            {
-                if (error)
-                {
-                    throw new Refused(finding.Code, finding.Said, finding.Try ?? "");
-                }
-
-                said.Add(finding);
-            }
-
-            sketch = next;
-        }
-
-        if (IsEmpty(sketch))
-        {
-            var empty = Empty(id, "tool", "target", hint);
-            throw new Refused(empty.Code, empty.Said, empty.Try ?? "");
-        }
-
-        if (said.Count == 0 && Warning(id, target, sketch, hint) is { } warning)
-        {
-            said.Add(warning);
-        }
-
-        foreach (var finding in said)
-        {
-            Warnings.Add(finding.Code, finding.Said);
-        }
-
-        return sketch;
     }
 
     private static Part Warned(Finding finding, Part part)

@@ -45,8 +45,14 @@ public static class CSharpExport
     /// warnings among them are listed in the header, each by the name its node has in the code, so the code's silence on
     /// them is never taken for the graph's (C9).</param>
     public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null,
-                                IReadOnlyDictionary<NodeId, Value>? results = null)
+                                IReadOnlyDictionary<NodeId, Value>? results = null) =>
+        Export(graph, out _, className, registry, suppressed, results);
+
+    /// <summary>The same, with each node's name in the code (for the tests that tell which node a refusal is thrown at).</summary>
+    internal static string Export(Graph graph, out IReadOnlyDictionary<NodeId, string> names, string className = "Model", Registry? registry = null,
+                                  IReadOnlyList<string>? suppressed = null, IReadOnlyDictionary<NodeId, Value>? results = null)
     {
+        names = new Dictionary<NodeId, string>();
         registry ??= Registry.Default;
         if (graph.Nodes.Count == 0)
         {
@@ -54,6 +60,7 @@ public static class CSharpExport
         }
 
         var writer = new Writer(graph, registry);
+        names = writer.Names;
         var methods = new StringBuilder();
         foreach (var function in graph.Functions)
         {
@@ -69,8 +76,6 @@ public static class CSharpExport
             code.AppendLine($"// {(suppressed.Count == 1 ? "1 step was" : $"{suppressed.Count} steps were")} suppressed in Swarf, and left out here as the model is without " +
                             $"{(suppressed.Count == 1 ? "it" : "them")}: {string.Join(", ", suppressed)}.");
         }
-
-        code.Append(writer.Warned(results));
 
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
@@ -90,79 +95,109 @@ public static class CSharpExport
         code.AppendLine("{");
         code.Append(build);
         code.Append(methods);
-        if (writer.UsesAttempt)
-        {
-            code.Append(AttemptCode);
-        }
-
-        if (writer.UsesHoles)
-        {
-            code.Append(Holes.ExportedCode);
-        }
-
-        if ((build + methods.ToString()).Contains("GroupPlace(", StringComparison.Ordinal))
-        {
-            code.Append(GroupPlaceCode);
-        }
-
-        // A sketch's model edges (F11b), only where the code has one: the edge and the line's ends, and how the sketch follows
-        // them, Swarf's own code (C20).
-        if ((build + methods.ToString()).Contains("SketchEdge(", StringComparison.Ordinal))
-        {
-            code.Append(Sketching.ModelEdges.CSharpHelper);
-            code.Append(Sketching.SketchFollow.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        }
-
-        // A sketch's patterns and offsets (C20), only where the code has one: Swarf's own code, which works their geometry out.
-        if ((build + methods.ToString()).Contains("SketchDerived.", StringComparison.Ordinal))
-        {
-            code.Append(Sketching.SketchDerived.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        }
-
-        // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor), only where the code calls one.
-        if ((build + methods.ToString()).Contains("FeatureDepth.", StringComparison.Ordinal))
-        {
-            code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        }
-
-        // Swarf's checks of a join, a cut or an intersection (D13), only where the code combines: the node's own.
-        if ((build + methods.ToString()).Contains("Booleans.", StringComparison.Ordinal))
-        {
-            code.Append(ExportedSource.Nested("Kerf.Swarf.Core.Operations.Booleans.cs", "Booleans",
-                "Swarf's checks of a join, a cut or an intersection (C9, D13): Swarf's own code, as Swarf runs it.").Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-        }
-
-        // Swarf's own selector steps (D5), only where the code calls one.
-        if (Selection.SwarfSteps.Used(build + methods.ToString()))
-        {
-            code.Append(Selection.SwarfSteps.ExportedCode);
-        }
-
-        // The face's frame and the axes' helpers, only where the code calls one (D10).
-        var written = build + methods.ToString();
-        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
-        {
-            code.Append(Planes.ExportedCode);
-        }
-
-        // Swarf's refusals and warnings (C9), wherever the code can refuse or warn: one type of refusal, with the app's code
-        // and words, and the warnings kept for the caller to read, as the header says.
-        var all = code.ToString();
-        if (all.Contains("Refused", StringComparison.Ordinal) || all.Contains("Warnings.", StringComparison.Ordinal))
-        {
-            code.Append(Environment.NewLine).Append(ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4).Replace("\n", Environment.NewLine, StringComparison.Ordinal)).AppendLine();
-        }
-
+        code.Append(Helpers(writer, build + methods));
         code.AppendLine("}");
         var text = code.ToString();
+        var keeps = text.Contains("Warnings.Add(", StringComparison.Ordinal);
+        var head = text.IndexOf("using System;", StringComparison.Ordinal);
+        text = text.Insert(head, writer.Warned(results, keeps, (build + methods).Contains("Edges()", StringComparison.Ordinal) || (build + methods).Contains("Faces()", StringComparison.Ordinal)));
         // Where the code keeps warnings, each Build keeps its own: it begins afresh.
-        if (!text.Contains("Warnings.Add(", StringComparison.Ordinal))
+        if (!keeps)
         {
             return text;
         }
 
         var open = text.IndexOf("    {" + Environment.NewLine, text.IndexOf(" Build(", StringComparison.Ordinal), StringComparison.Ordinal) + 5 + Environment.NewLine.Length;
         return text.Insert(open, "        Warnings.Begin();" + Environment.NewLine);
+    }
+
+    /// <summary>The heading over everything Swarf adds to the maker's program, at its end (C9).</summary>
+    public const string HelpersHeading = "// ----- Swarf's checks: what the app checks, so this program refuses where the app would.";
+
+    /// <summary>
+    /// What Swarf adds to the maker's program, after it and under one heading (C9), and only what it uses: each helper
+    /// only where the program (or a helper it carries) calls it, and of Swarf's own source only the members used. Nothing
+    /// at all for a program that uses none, such as a box alone.
+    /// </summary>
+    private static string Helpers(Writer writer, string program)
+    {
+        var added = new StringBuilder();
+        string Uses() => program + added;
+        bool Calls(params string[] names) => names.Any(n => Uses().Contains(n, StringComparison.Ordinal));
+        void Add(string text) => added.Append(text.Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        void Nested(string resource, string name, string summary) => Add(ExportedSource.Nested(resource, name, summary, Uses()));
+
+        if (writer.UsesAttempt)
+        {
+            Add(AttemptCode);
+        }
+
+        if (writer.UsesHoles)
+        {
+            Add(Holes.ExportedCode);
+        }
+
+        if (Calls("GroupPlace("))
+        {
+            Add(GroupPlaceCode);
+        }
+
+        // A sketch's model edges (F11b): the edge and the line's ends, and how the sketch follows them, Swarf's own code (C20).
+        if (Calls("SketchEdge("))
+        {
+            Add(Sketching.ModelEdges.CSharpHelper);
+            Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
+        }
+
+        // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
+        if (Calls("SketchDerived."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.SketchDerived.cs", "SketchDerived", "A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.");
+        }
+
+        // Feature depth's rules (an Extrude up to a face, through or tapered; a Chamfer's first face; Scale's factor).
+        if (Calls("FeatureDepth."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
+                "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
+        }
+
+        // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
+        if (Calls("Booleans."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Booleans.cs", "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
+        }
+
+        if (Calls("SketchBooleans."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SketchBooleans.cs", "SketchBooleans", "Swarf's checks of a join, a cut or an intersection of sketches (C9, D13).");
+        }
+
+        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft).
+        if (Calls("Checks."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
+        }
+
+        // Swarf's own selector steps (D5).
+        if (Selection.SwarfSteps.Used(Uses()))
+        {
+            Add(Selection.SwarfSteps.ExportedCode);
+        }
+
+        // The face's frame and the axes' helpers (D10).
+        if (Calls("FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane("))
+        {
+            Add(Planes.ExportedCode);
+        }
+
+        // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
+        if (Calls("Refused", "Warnings."))
+        {
+            Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4, Uses()) + Environment.NewLine);
+        }
+
+        return added.Length == 0 ? "" : Environment.NewLine + "    " + HelpersHeading + Environment.NewLine + added;
     }
 
     // Which group a selector's step takes, where a number gives it (D5): counted as the graph counts, from 0, or from
@@ -291,29 +326,33 @@ public static class CSharpExport
 
         public bool UsesAttempt { get; private set; }
 
+        /// <summary>Each node's name in the code.</summary>
+        public IReadOnlyDictionary<NodeId, string> Names => _ids;
+
         /// <summary>
         /// What the header says of Swarf's warnings (C9): exported code has no banner, so what its own checks meet as it runs
         /// it keeps in <c>Warnings.Said</c>; it checks no other (nor a selection against what was remembered), so those
         /// Swarf gave when it was exported are listed, by node, where the caller gave the results.
         /// </summary>
-        public string Warned(IReadOnlyDictionary<NodeId, Value>? results)
+        public string Warned(IReadOnlyDictionary<NodeId, Value>? results, bool keeps, bool selects)
         {
             var s = new StringBuilder();
-            s.AppendLine("// Swarf's warnings: what this code's own checks meet as it runs (a join, a cut or an intersection that changes nothing or");
-            s.AppendLine("// leaves pieces, a sketch's pattern of one, a taper whose volume can't be checked) is kept in Model.Warnings.Said, each");
-            s.AppendLine("// warning's code and words, for whoever runs it. It checks no other warning, nor that a selection still selects what it");
-            s.AppendLine("// did when it was made: Swarf does.");
-            if (results is null)
+            if (keeps)
             {
-                return s.ToString();
+                s.AppendLine("// What Swarf would warn of that this program checks as it runs is kept in Model.Warnings.Said, each warning's code and");
+                s.AppendLine("// words (the checks are at the end of the file); it checks no other warning.");
             }
 
-            var said = _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
+            if (selects)
+            {
+                s.AppendLine("// It doesn't check that a selection still selects what it did when it was made, as Swarf does.");
+            }
+
+            var said = results is null ? [] : _graph.AllNodes().Where(n => _ids.ContainsKey(n.Id) && results.TryGetValue(n.Id, out _))
                 .SelectMany(n => (OffValue.Shown(results[n.Id])?.Warnings ?? []).Select(w => $"//   {_ids[n.Id]}: {w.Message} ({w.Code})"))
                 .Distinct(StringComparer.Ordinal).ToList();
             if (said.Count == 0)
             {
-                s.AppendLine("// When it was exported, Swarf warned of nothing.");
                 return s.ToString();
             }
 
@@ -428,6 +467,7 @@ public static class CSharpExport
         public string Build()
         {
             var signature = new List<string>();
+            var checks = new List<string>();
             foreach (var p in _graph.Nodes.Where(r => r.IsParameter && !_offs.ContainsKey(r.Id))) // a suppressed one is left out
             {
                 // A Choice node's key, as text: what the cases of a driven choice switch over (D15).
@@ -444,6 +484,9 @@ public static class CSharpExport
                 }
 
                 signature.Add($"double {_ids[p.Id]} = {Literal(n, Describe(p))}"); // in mm, with what was typed beside it
+                // Given as the program runs, a parameter is checked as its Number node checks what it holds (a finite number), at
+                // the top, where the maker sees it; what each step takes of it is checked where the step takes it.
+                checks.Add($"        {_ids[p.Id]} = Checks.Number({_ids[p.Id]}, \"Value\");");
                 _shapes[p.Id] = new Shape(ValueKind.Number);
             }
 
@@ -453,10 +496,55 @@ public static class CSharpExport
             var s = new StringBuilder();
             s.Append("    public static ").Append(TypeOf(last.Shape)).Append(" Build(").Append(string.Join(", ", signature)).AppendLine(")");
             s.AppendLine("    {");
+            foreach (var check in checks)
+            {
+                s.AppendLine(check);
+            }
+
             s.Append(body);
             s.Append("        return ").Append(last.Expression).AppendLine(";");
             s.AppendLine("    }");
             return s.ToString();
+        }
+
+        /// <summary>From which input on a function's inputs are C#'s optional parameters: those after it all have a default
+        /// C# can hold as a constant (a vector's can't, so it and every one before it is said in a comment).</summary>
+        private static int OptionalFrom(Function function)
+        {
+            var optional = function.Inputs.Count;
+            while (optional > 0 && function.Inputs[optional - 1] is { Default: not null } last && Default(last, function.Name) is var d && !d.StartsWith("new ", StringComparison.Ordinal))
+            {
+                optional--;
+            }
+
+            return optional;
+        }
+
+        /// <summary>
+        /// A call of a function, its arguments as the node gives them: an input the node leaves out, which C# holds as an
+        /// optional parameter, is left out of the call too, so it takes the method's default as the graph takes the input's
+        /// (every input after it named); one C# can't hold as a default is written in.
+        /// </summary>
+        private string Call(Node node, Operation operation, Context context, IReadOnlyList<Node> nodes, int index, string where)
+        {
+            var function = _graph.Function(node.Operation);
+            var optional = function is null ? int.MaxValue : OptionalFrom(function);
+            var written = new List<string>();
+            var named = false;
+            for (var n = 0; n < operation.Parameters.Count; n++)
+            {
+                var p = operation.Parameters[n];
+                if (n >= optional && !node.Arguments.ContainsKey(p.Name))
+                {
+                    named = true;
+                    continue;
+                }
+
+                var value = Argument(operation, p, node.Arguments, context, nodes, index, where).Expression;
+                written.Add(named ? $"{Identifier(p.Name, "input")}: {value}" : value);
+            }
+
+            return $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", written)})";
         }
 
         /// <summary>A function as a static method: its inputs the parameters, its body's last node returned.</summary>
@@ -493,11 +581,7 @@ public static class CSharpExport
             // C#'s optional parameters take constants only, and only after the required ones. Every call in the graph
             // gives every input (its default where the call leaves it out), so a default that C# can't hold (a vector)
             // is said in a comment instead, and so is every default before it.
-            var optional = function.Inputs.Count;
-            while (optional > 0 && function.Inputs[optional - 1] is { Default: not null } last1 && Default(last1, function.Name) is var d && !d.StartsWith("new ", StringComparison.Ordinal))
-            {
-                optional--;
-            }
+            var optional = OptionalFrom(function);
 
             var signature = function.Inputs.Select((i, n) =>
                 $"{TypeOf(inputs[i.Name].Item2)} {inputs[i.Name].Item1}" + (i.Default is null ? "" : n >= optional ? $" = {Default(i, function.Name)}" : $" /* default: {Literal(i.DefaultValue!, function.Name)} */"));
@@ -687,7 +771,7 @@ public static class CSharpExport
             Shape shape;
             if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
-                expression = $"{Identifier(operation.DisplayName, "Function", pascal: true)}({string.Join(", ", operation.Parameters.Select(p => Argument(operation, p, node.Arguments, inner, nodes, index, where).Expression))})";
+                expression = Call(node, operation, inner, nodes, index, where);
                 shape = _returns.GetValueOrDefault(node.Operation) ?? new Shape(operation.Output); // a selection a function gives comes back with its shape
             }
             else if (BuiltIn.IsSelectorNode(operation.Id))
@@ -1097,7 +1181,9 @@ public static class CSharpExport
                     var loopBody = new StringBuilder();
                     var r = Carry(Nodes(node.Block("body")?.Nodes ?? [], loopContext, loopBody, inner), where);
                     shape = Unify(seedShape, r.Shape, where);
-                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(Arg("count")).Append("; ").Append(pass).AppendLine("++)");
+                    // A count the code works out as it runs is checked as the loop checks it; a literal, by the export.
+                    var count = node.Arguments.GetValueOrDefault("count") is Graphs.Literal or null ? Arg("count") : $"Checks.Passes({Arg("count")})";
+                    body.Append(indent).Append("for (var ").Append(pass).Append(" = 0; ").Append(pass).Append(" < ").Append(count).Append("; ").Append(pass).AppendLine("++)");
                     body.Append(indent).AppendLine("{").Append(loopBody).Append(inner).Append(id).Append(" = ").Append(r.Expression).AppendLine(";");
                     body.Append(indent).AppendLine("}");
                     break;
@@ -1243,7 +1329,7 @@ public static class CSharpExport
                 }
 
                 var (given, used) = Given(operation, parameter, arguments, context, nodes, index, where);
-                expressions[parameter.Name] = used.Expression;
+                expressions[parameter.Name] = argument is Literal ? used.Expression : CheckedWhereItRuns(operation, parameter, used);
                 kinds[parameter.Name] = used.Shape.Kind;
                 if (parameter.Name == operation.OutputFollows)
                 {
@@ -1260,6 +1346,44 @@ public static class CSharpExport
             }
 
             return operation.Export(new ExportInputs(expressions, literals, shapes, kinds));
+        }
+
+        /// <summary>
+        /// A number an operation takes that the code works out as it runs (a parameter of Build, an expression, a function's
+        /// input), checked where it is used by the node's own rule (Parameter.Check: its least, its most, a finite number),
+        /// one short call: <c>new Box(Checks.Number(length, "Length", moreThan: 0, unit: " mm"), …)</c>. A literal needs no
+        /// call: the export has checked it, as the graph has. Numbers that only make numbers (an expression, a vector, a
+        /// value node) and a function's inputs pass on as they are, and are checked where an operation takes them; a
+        /// pattern's count is checked as a count (Checks.Count).
+        /// </summary>
+        // A bound as a maker writes it: 0, not 0.0.
+        private static string Bound(double x) => Results.CSharp(x) is var c && c.EndsWith(".0", StringComparison.Ordinal) ? c[..^2] : c;
+
+        private static string CheckedWhereItRuns(Operation operation, Parameter parameter, (string Expression, Shape Shape) used)
+        {
+            if (parameter.Kind != ValueKind.Number || used.Shape.Kind is not (ValueKind.Number or ValueKind.Any) || parameter.Name == "count" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) ||
+                operation.Id.StartsWith(Function.Prefix, StringComparison.Ordinal) || operation.Id.Split('.')[0] is "math" or "value" or "list" or "flow" or "geometry" or "constraint")
+            {
+                return used.Expression;
+            }
+
+            var bounds = new StringBuilder();
+            if (parameter.Minimum is { } least)
+            {
+                bounds.Append(parameter.MinimumExclusive ? ", moreThan: " : ", atLeast: ").Append(Bound(least));
+            }
+
+            if (parameter.Maximum is { } most)
+            {
+                bounds.Append(", atMost: ").Append(Bound(most));
+            }
+
+            if (bounds.Length > 0 && Parameter.Unit(parameter.Dimension ?? Dimension.None) is { Length: > 0 } unit)
+            {
+                bounds.Append(", unit: ").Append(Results.String(unit));
+            }
+
+            return $"Checks.Number({used.Expression}, {Results.String(parameter.DisplayName)}{bounds})";
         }
 
         /// <summary>

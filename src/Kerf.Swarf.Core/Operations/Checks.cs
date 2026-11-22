@@ -1,0 +1,139 @@
+// This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
+// graph is exported as (C9), where the program uses it: so a number that reaches an operation as the program runs is
+// checked by the node's own rule, and a step Kerf refuses with no code of its own is refused as the node refuses it. It
+// uses only Kerf and System, with names written in full where the exported file has no using for them.
+using Kerf.Modeling;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// The checks a node makes of what it is given that the exported code must make too (C9): a number's least, most and
+/// finiteness (<see cref="Parameter.Check"/> asks <see cref="Problem"/> for its words), a pattern's count a whole number,
+/// and a Draft or a Loft that Kerf refuses with an exception and no code. The nodes ask these for their words; the
+/// exported code calls them.
+/// </summary>
+public static class Checks
+{
+    // <exported>
+    /// <summary>A number as Swarf shows it: up to four decimal places, the invariant culture.</summary>
+    public static string Figure(double x) => x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Why a number doesn't suit a parameter (its name, the unit it is shown in, its least, whether the least is
+    /// excluded, its most), or null where it does: the node's own words.</summary>
+    public static string? Problem(double number, string name, string unit, double? least, bool exclusive, double? most) =>
+        least is { } min && (exclusive ? number <= min : number < min)
+            ? $"{name} must be {(exclusive ? "more than" : "at least")} {Figure(min)}; it is {Figure(number)}{unit}."
+            : most is { } max && number > max ? $"{name} must be at most {Figure(max)}; it is {Figure(number)}{unit}."
+            : !double.IsFinite(number) ? $"{name} must be a finite number."
+            : null;
+
+    /// <summary>A number worked out as the program runs, given to a parameter: itself where the node would take it, else the
+    /// node's refusal. <paramref name="unit"/> is how its figure is shown (" mm", "°").</summary>
+    public static double Number(double value, string name, double? atLeast = null, double? moreThan = null, double? atMost = null, string unit = "") =>
+        Problem(value, name, unit, moreThan ?? atLeast, moreThan is not null, atMost) is { } said ? throw new Refused("swarf.wrong-argument", said) : value;
+
+    /// <summary>Why a loop's count can't be one: it isn't a whole number, 0 or more; or null.</summary>
+    public static string? BadPasses(double count) =>
+        count < 0 || count != System.Math.Floor(count) ? $"A loop's count must be a whole number, 0 or more; it is {Figure(count)}." : null;
+
+    /// <summary>A Repeat's count worked out as the program runs, checked as the loop checks it.</summary>
+    public static double Passes(double count) =>
+        BadPasses(Number(count, "Count", atLeast: 0)) is { } said ? throw new Refused("swarf.bad-count", said) : count;
+
+    /// <summary>Why a pattern's count isn't a whole number, or null: rounding 2.5 quietly would be wrong.</summary>
+    public static string? NotWhole(double count) => count != System.Math.Floor(count) ? $"Count must be a whole number; it is {Figure(count)}." : null;
+
+    /// <summary>What to try for a count that isn't whole.</summary>
+    public const string WholeTry = "Give how many there are, the solid itself included: 3 is the solid and two copies.";
+
+    /// <summary>A pattern's count, checked as the node checks it (1 to 1000, and whole), as a whole number.</summary>
+    public static int Count(double count) =>
+        NotWhole(Number(count, "Count", atLeast: 1, atMost: 1000)) is { } said ? throw new Refused("swarf.whole-number", said, WholeTry) : (int)count;
+
+    /// <summary>The warning of a pattern that makes no copies, and what to try.</summary>
+    public const string PatternOneSaid = "A count of 1 makes no copies: the pattern is the solid alone.",
+        PatternOneTry = "Give Count 2 or more: it is how many there are, the solid itself included.";
+
+    /// <summary>The warning of a pattern whose copies all land on the solid itself.</summary>
+    public const string PatternSameSaid = "Every copy lands on the solid itself, so the pattern adds nothing to it.";
+
+    /// <summary>Whether every copy's corners land on the solid itself: on a corner of it, or on its surface.</summary>
+    public static bool Lands(Part shape, System.Collections.Generic.IReadOnlyList<Kerf.Topology.Shape> copies)
+    {
+        static (long, long, long) Key(Kerf.Geometry.Point3D p) => ((long)System.Math.Round(p.X * 1e6), (long)System.Math.Round(p.Y * 1e6), (long)System.Math.Round(p.Z * 1e6));
+        var corners = System.Linq.Enumerable.ToHashSet(System.Linq.Enumerable.Select(shape.Shape.Vertices(), v => Key(v.Center())));
+        foreach (var copy in copies)
+        {
+            foreach (var vertex in copy.Vertices())
+            {
+                var at = vertex.Center();
+                if (!corners.Contains(Key(at)) && shape.Shape.DistanceTo(at) > 1e-5)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>A pattern's copies joined to the solid they copy, as the node joins them, keeping what it warns of: a
+    /// count of 1, or copies that all land on the solid.</summary>
+    public static Part Pattern(Part shape, System.Collections.Generic.IEnumerable<Kerf.Topology.Shape> copies)
+    {
+        var list = System.Linq.Enumerable.ToList(copies);
+        var joined = shape.Add(list).Value;
+        if (list.Count == 0)
+        {
+            Warnings.Add("swarf.pattern-one", PatternOneSaid);
+        }
+        else if (System.Math.Abs(joined.Volume - shape.Volume) <= 1e-6 * System.Math.Max(1, System.Math.Abs(shape.Volume)) && Lands(shape, list))
+        {
+            Warnings.Add("swarf.pattern-same", PatternSameSaid);
+        }
+
+        return joined;
+    }
+
+    /// <summary>The Draft's refusal of faces Kerf can't draft (a sphere's, a spline's).</summary>
+    public const string Undraftable = "Those faces can't be drafted.", UndraftableTry = "Draft only flat faces and the sides of cylinders and cones.";
+
+    /// <summary>The Draft's refusal of no angle.</summary>
+    public const string NoAngle = "The angle can't be zero: nothing would be drafted.";
+
+    /// <summary>Faces drafted, as the Draft node drafts them: no angle, or faces Kerf can't draft, refused in the node's words.</summary>
+    public static Part Draft(Part solid, ShapeList<Kerf.Topology.Face> faces, Plane plane, double angle)
+    {
+        if (angle == 0)
+        {
+            throw new Refused("swarf.zero-angle", NoAngle);
+        }
+
+        try
+        {
+            return Kerf.Modeling.Operations.Draft(solid, faces, plane, angle).Value;
+        }
+        catch (System.ArgumentException e)
+        {
+            throw new Refused("swarf.draft", Undraftable, UndraftableTry) { Detail = e.Message };
+        }
+    }
+
+    /// <summary>The Loft's refusal of sections Kerf can't loft.</summary>
+    public const string Unloftable = "The sections can't be lofted.",
+        UnloftableTry = "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.";
+
+    /// <summary>Sections lofted, as the Loft node lofts them: sections Kerf can't loft refused in the node's words.</summary>
+    public static Part Loft(System.Collections.Generic.IEnumerable<Kerf.Topology.Shape> sections, bool ruled)
+    {
+        try
+        {
+            return Kerf.Modeling.Operations.Loft(sections, ruled).Value;
+        }
+        catch (System.ArgumentException e)
+        {
+            throw new Refused("swarf.loft", Unloftable, UnloftableTry) { Detail = e.Message };
+        }
+    }
+    // </exported>
+}

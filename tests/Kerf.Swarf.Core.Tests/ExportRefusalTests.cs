@@ -4,6 +4,7 @@ using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -92,5 +93,82 @@ public sealed class ExportRefusalTests
 
             Assert.True(ExportSweep.Same(expected, ExportSweep.Build([program])[0], out var why), $"{node.Name ?? node.Operation} off: {why}");
         }
+    }
+
+    // A graph whose Build takes one parameter, "size", of the given value and dimension, used by the node made of it.
+    private static Graph Driven(double size, Dimension dimension, Func<Node, Node[]> made)
+    {
+        var kind = dimension switch { Dimension.Length => "length", Dimension.Angle => "angle", _ => "number" };
+        var parameter = Node("value.number", ("value", new Literal(new NumberValue(size, dimension))), ("kind", Choice(kind))).Named("size") with { IsParameter = true };
+        return Linked([parameter, .. made(parameter)]);
+    }
+
+    [Theory]
+    [InlineData(-5.0)]
+    [InlineData(0.0)]
+    [InlineData(double.NaN)]
+    public async Task A_parameter_the_app_refuses_is_refused_where_the_code_runs_in_the_apps_words(double length)
+    {
+        // Build(size: -5) is where a maker needs the app's words, not Kerf's.
+        var (graph, code) = await Both(Driven(length, Dimension.Length, p => [Node("part.box", ("length", Ref(p)), ("width", Mm(20)), ("height", Mm(10)))]));
+        Assert.Equal("swarf.wrong-argument", graph.Code);
+        SameRefusal(graph, code);
+    }
+
+    [Fact]
+    public async Task A_fillet_radius_of_0_worked_out_is_refused_as_the_app_refuses_it()
+    {
+        var (graph, code) = await Both(Driven(0, Dimension.Length, p => [Box(30, 20, 10), Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Ref(p)))]));
+        SameRefusal(graph, code);
+    }
+
+    [Theory]
+    [InlineData(2.5, "swarf.whole-number")]
+    [InlineData(0.0, "swarf.wrong-argument")]
+    public async Task A_patterns_count_that_isnt_one_is_refused_never_rounded(double count, string refused)
+    {
+        // A count of 2.5 gave two copies in the code, in silence; the app refuses it.
+        var (graph, code) = await Both(Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("step", Vector(20, 0, 0)))]));
+        Assert.Equal(refused, graph.Code);
+        SameRefusal(graph, code);
+    }
+
+    [Theory]
+    [InlineData(1.0, "swarf.pattern-one")]
+    [InlineData(3.0, "swarf.pattern-same")]
+    public async Task A_patterns_warnings_are_kept_where_the_code_runs(double count, string warning)
+    {
+        // A step of 0 lands every copy on the solid; a count of 1 makes none: the app warns, and so does the code.
+        var graph = Driven(count, Dimension.None, p => [Box(10, 10, 10), Node("op.pattern-line", ("shape", Up), ("count", Ref(p)), ("step", Vector(0, 0, 0)))]);
+        var results = await new Evaluator().Evaluate(graph, Token);
+        Assert.Contains(warning, ExportSweep.Warned(results));
+        var kept = new List<IReadOnlyList<string>>();
+        Assert.IsAssignableFrom<Kerf.Modeling.Part>(ExportSweep.Build([CSharpExport.Export(graph)], kept)[0]);
+        Assert.Contains(warning, kept[0]);
+    }
+
+    /// <summary>
+    /// The app's checks the exported code doesn't make yet, which it passes in silence or in Kerf's words (C9's list, by
+    /// harm): each pinned as a known fault of 22 November 2026, so this fails once the code makes the check, and the case
+    /// is taken off.
+    /// </summary>
+    [Theory]
+    [InlineData("swarf.no-volume", "a circle on XY turned about Z: no volume")]
+    [InlineData("swarf.units", "a Number of lengths given an angle")]
+    [InlineData("swarf.split-empty", "a split keeping the side with nothing")]
+    [InlineData("swarf.axis-crosses", "a sketch turned about an axis it crosses")]
+    public async Task Known_fault_the_code_doesnt_make_the_apps_check(string refused, string which)
+    {
+        var graph = which switch
+        {
+            "a circle on XY turned about Z: no volume" => Linked(Disc(5), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)))),
+            "a Number of lengths given an angle" => Linked(Node("value.number", ("value", Deg(30)), ("kind", Choice("length"))), Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)))),
+            "a split keeping the side with nothing" => Linked(Box(10, 10, 10), Node("op.split", ("shape", Up), ("plane", PlaneOf("XY", -5)), ("keep", Choice("bottom")))),
+            _ => Linked(Rect(20, 10), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Y")), ("angle", Deg(360)))),
+        };
+        var expected = ExportSweep.Expected(graph, await new Evaluator().Evaluate(graph, Token));
+        Assert.Equal(refused, Assert.IsType<ErrorValue>(expected).Code);
+        Assert.False(ExportSweep.Same(expected, ExportSweep.Build([CSharpExport.Export(graph)])[0], out var why),
+            $"{which}: the code now refuses as the app does; take it off the known faults (C9, the roadmap).");
     }
 }

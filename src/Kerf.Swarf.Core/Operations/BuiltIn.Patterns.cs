@@ -99,7 +99,7 @@ public static partial class BuiltIn
                 "Check Count and Step against the target: the copies run from the solid itself, a Step apart, and each must meet the target to " +
                 "do anything to it. Give a smaller Count or Step, or make the target bigger.");
         },
-        Export = e => Combined(e, "pattern", $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
+        Export = e => Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape))"),
     };
 
     private static Operation PatternCircle() => new()
@@ -155,9 +155,13 @@ public static partial class BuiltIn
         {
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
             var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, "pattern", $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)).Value");
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape))");
         },
     };
+
+    // A pattern's count in C#: a literal as it is, checked by the export; anything else checked where the code runs, as the
+    // node checks it (whole, 1 to 1000), never rounded in silence.
+    private static string Count(ExportInputs e) => e.Literal("count") is NumberValue ? $"(int){e["count"]}" : $"Checks.Count({e["count"]})";
 
     private static Parameter Count(double @default = 3) =>
         new("count", "Count", ValueKind.Number)
@@ -175,12 +179,7 @@ public static partial class BuiltIn
     // A count is a whole number: rounding 2.5 quietly would be wrong (it must be loud). Below 1, the parameter's own
     // check has said so before the node runs ("Count must be at least 1; it is 0.").
     private static ErrorValue? Whole(Inputs i, string name) =>
-        i.Number(name) != Math.Floor(i.Number(name))
-            ? new ErrorValue("swarf.whole-number", $"Count must be a whole number; it is {NumberValue.Format(i.Number(name))}.")
-            {
-                Try = "Give how many there are, the solid itself included: 3 is the solid and two copies.",
-            }
-            : null;
+        Checks.NotWhole(i.Number(name)) is { } said ? new ErrorValue("swarf.whole-number", said) { Try = Checks.WholeTry } : null;
 
     // The pattern, combined as the node says, and said where it adds nothing (wrong must be loud): a count of 1 is the
     // solid alone, and copies that all land on it (a round part turned about its own axis) add nothing. Either result is
@@ -199,12 +198,9 @@ public static partial class BuiltIn
 
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
         var warning = list.Count == 0
-            ? new Notice(PatternOne, "A count of 1 makes no copies: the pattern is the solid alone.")
-            {
-                Try = "Give Count 2 or more: it is how many there are, the solid itself included.",
-            }
+            ? new Notice(PatternOne, Checks.PatternOneSaid) { Try = Checks.PatternOneTry }
             : joined.TryGetValue(out var all) && Same(all.Volume, shape.Volume) && Lands(shape, list)
-                ? new Notice(PatternSame, "Every copy lands on the solid itself, so the pattern adds nothing to it.") { Try = same }
+                ? new Notice(PatternSame, Checks.PatternSameSaid) { Try = same }
                 : null;
         if (warning is not null)
         {
@@ -381,24 +377,7 @@ public static partial class BuiltIn
     // (Holes.OnFace): each corner of each copy is a corner of the solid or on it. The volumes alone can't tell, as a speck
     // added to a big solid (a 1 mm pin on a metre-square plate) is less than their rounding; this is asked only once the
     // volumes agree, and stops at the first corner off the solid, so a pattern that adds something pays nothing for it.
-    private static bool Lands(Part shape, IReadOnlyList<Shape> copies)
-    {
-        static (long, long, long) Key(Point3D p) => ((long)Math.Round(p.X * 1e6), (long)Math.Round(p.Y * 1e6), (long)Math.Round(p.Z * 1e6));
-        var corners = shape.Shape.Vertices().Select(v => Key(v.Center())).ToHashSet();
-        foreach (var copy in copies)
-        {
-            foreach (var vertex in copy.Vertices())
-            {
-                var at = vertex.Center();
-                if (!corners.Contains(Key(at)) && shape.Shape.DistanceTo(at) > Holes.OnFace)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
+    private static bool Lands(Part shape, IReadOnlyList<Shape> copies) => Checks.Lands(shape, copies);
 
     // All the way round, the copies share 360°; less, the first and last copies are the angle apart.
     // All the way round either way (±360°): a share of it; less, the first copy and the last are the angle apart.

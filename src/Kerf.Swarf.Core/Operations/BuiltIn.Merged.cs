@@ -327,7 +327,7 @@ public static partial class BuiltIn
             }
 
             // By area, as the whole is below: the same codes and words as an item of solids.
-            if (listed && Booleans.Missed(id, sketch, next.Sketch, n, hint) is var (missed, error))
+            if (listed && SketchBooleans.Missed(id, sketch, next.Sketch, n, hint) is var (missed, error))
             {
                 if (error)
                 {
@@ -341,7 +341,7 @@ public static partial class BuiltIn
         }
 
         // Nothing left is an error, as for solids (D13).
-        if (Booleans.IsEmpty(sketch))
+        if (SketchBooleans.IsEmpty(sketch))
         {
             return Empty(id, "tool", "target", hint);
         }
@@ -351,15 +351,25 @@ public static partial class BuiltIn
             return new SketchValue(sketch) { Warnings = warnings, Unrecorded = OneAtATime(display, tools.Count) };
         }
 
-        return Booleans.Warning(id, target, sketch, hint) is not { } nothing
+        return SketchBooleans.Warning(id, target, sketch, hint) is not { } nothing
             ? new SketchValue(sketch) { Unrecorded = OneAtATime(display, tools.Count) }
             : new SketchValue(sketch) { Warnings = [Said(nothing)], Unrecorded = OneAtATime(display, tools.Count) };
     }
 
     /// <summary>The Boolean as C#: Kerf's own call on the target, the same for a solid and a sketch; a list of tools folded
     /// into it one at a time, as the graph does.</summary>
-    private static string BooleanCSharp(ExportInputs e, string method) =>
-        $"Booleans.{method switch { "Add" => "Join", "Subtract" => "Cut", _ => "Intersect" }}({e["target"]}, {e["tool"]})";
+    private static string BooleanCSharp(ExportInputs e, string method)
+    {
+        // Solids and sketches are checked apart, so a program carries only the half it uses; a target the code can't type
+        // before it runs is taken by what it is.
+        var verb = method switch { "Add" => "Join", "Subtract" => "Cut", _ => "Intersect" };
+        return e.Kind("target") switch
+        {
+            ValueKind.Part => $"Booleans.{verb}({e["target"]}, {e["tool"]})",
+            ValueKind.Sketch => $"SketchBooleans.{verb}({e["target"]}, {e["tool"]})",
+            _ => $"Booleans.{verb}Any({e["target"]}, {e["tool"]})",
+        };
+    }
 
     // ----- Extrude: a sketch, or faces picked on a solid (BuiltIn.Extents.cs: how far it goes, and its taper)
 

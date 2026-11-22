@@ -435,16 +435,12 @@ public static partial class BuiltIn
                 // Sections with different numbers of holes, which a maker's sketches can easily have, and which Kerf
                 // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17). The
                 // exported code says the same.
-                return new ErrorValue(Unloftable.Code, Unloftable.Said) { Try = Unloftable.Try, Detail = e.Message };
+                return new ErrorValue("swarf.loft", Checks.Unloftable) { Try = Checks.UnloftableTry, Detail = e.Message };
             }
         },
-        Export = e => Combined(e, "loft", $"Refused.Unless(() => Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value, " +
-                                          $"{Results.String(Unloftable.Code)}, {Results.String(Unloftable.Said)}, {Results.String(Unloftable.Try!)})"),
+        // Kerf's Loft, checked as the node checks it (Checks.Loft): sections Kerf can't loft refused alike.
+        Export = e => Combined(e, "loft", $"Checks.Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]})"),
     };
-
-    // Sections Kerf can't loft, refused alike by the node and the exported code.
-    private static readonly Booleans.Finding Unloftable = new("swarf.loft", "The sections can't be lofted.",
-        "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.");
 
     private static Operation Revolve() => new()
     {

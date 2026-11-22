@@ -66,7 +66,7 @@ public static partial class BuiltIn
         {
             if (i.Number("angle") == 0)
             {
-                return new ErrorValue("swarf.zero-angle", "The angle can't be zero: nothing would be drafted.");
+                return new ErrorValue("swarf.zero-angle", Checks.NoAngle);
             }
 
             try
@@ -78,15 +78,12 @@ public static partial class BuiltIn
             {
                 // A sphere's or a spline's face, which Kerf 0.8.0 refuses with an exception
                 // and no code: said in Swarf's words, Kerf's kept as the detail (D17). The exported code says the same.
-                return new ErrorValue(Undraftable.Code, Undraftable.Said) { Try = Undraftable.Try, Detail = e.Message };
+                return new ErrorValue("swarf.draft", Checks.Undraftable) { Try = Checks.UndraftableTry, Detail = e.Message };
             }
         },
-        Export = e => $"Refused.Unless(() => Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]}).Value, " +
-                      $"{Results.String(Undraftable.Code)}, {Results.String(Undraftable.Said)}, {Results.String(Undraftable.Try!)})",
+        // Kerf's Draft, checked as the node checks it (Checks.Draft): no angle, or faces Kerf can't draft, refused alike.
+        Export = e => $"Checks.Draft({e.Of("faces")}, {e["faces"]}, {e["plane"]}, {e["angle"]})",
     };
-
-    // Faces Kerf can't draft, refused alike by the node and the exported code.
-    private static readonly Booleans.Finding Undraftable = new("swarf.draft", "Those faces can't be drafted.", "Draft only flat faces and the sides of cylinders and cones.");
 
     /// <summary>
     /// Faces made solid by giving them a thickness: a sketch made a plate, a solid's curved face made a skin. Kerf's
