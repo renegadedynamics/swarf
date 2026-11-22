@@ -148,7 +148,7 @@ public static partial class SketchCommands
     }
 
     /// <summary>Whether a tool changes what's drawn rather than drawing something new: its clicks pick what to change.</summary>
-    public static bool Edits(SketchTool tool) => tool is SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend;
+    public static bool Edits(SketchTool tool) => tool is SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend or SketchTool.PatternLine or SketchTool.PatternCircle or SketchTool.Offset;
 
     /// <summary>The fewest and the most sides the Polygon tool draws.</summary>
     public const int FewestSides = 3, MostSides = 64;

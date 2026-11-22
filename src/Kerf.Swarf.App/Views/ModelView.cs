@@ -275,6 +275,15 @@ public sealed partial class ModelView : UserControl
             tools.Children.Add(button);
         }
 
+        // Pattern and offset (C20): on the bar after the drawing and editing tools, with no key of their own.
+        foreach (var (tool, label, tip) in CopyingTools)
+        {
+            var button = Toggle($"Sketch{tool}", label, tip);
+            button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
+            _tools[tool] = button;
+            tools.Children.Add(button);
+        }
+
         _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces", "Construction: draw construction geometry");
         _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
         tools.Children.Add(_construction);
@@ -1461,7 +1470,7 @@ public sealed partial class ModelView : UserControl
         var words = new List<string>();
         if (_store.State.Sketching is { } mode)
         {
-            var tool = SketchTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label).FirstOrDefault() ?? mode.Tool.ToString();
+            var tool = SketchTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label).Concat(CopyingTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label)).FirstOrDefault() ?? mode.Tool.ToString();
             words.Add($"Sketch mode, {tool}: {_sketchHint.Text}");
             if (!string.IsNullOrEmpty(_freeText.Text))
             {
