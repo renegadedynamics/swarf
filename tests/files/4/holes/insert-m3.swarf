@@ -32,7 +32,7 @@
           "number": 2,
           "unit": "mm"
         },
-        "source": "a standard M3 × 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, a cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
+        "source": "figures gathered from makers' published guidance by search, not from the manufacturers' own datasheets: check your insert's datasheet; a standard M3 × 5.7 insert; hole: 4.0 mm, as Ruthex, CNC Kitchen and Xometry's heat-set table give (makers report 3.9 to 4.2 mm, by printer); depth: the insert's length and 1 mm, CNC Kitchen's rule for a blind hole, so the plastic it displaces has somewhere to go; a straight hole with no chamfer, as CNC Kitchen advises (tapered inserts, such as McMaster-Carr's, want a tapered hole instead); wall: half the hole's diameter, Swarf's own cautious rule of thumb, since no maker of inserts publishes one figure for every plastic"
       }
     }
   },
