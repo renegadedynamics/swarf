@@ -14,13 +14,18 @@ the plate in the same node.
 2. Add a **Cylinder** for the hole: Diameter 4 mm, Height 10 mm, and set its Align to **Centre**. Taller than the
    plate and centred on the origin, it goes right through: the plate stands on the XY plane.
 3. Add a **Move** with By (−30, 0, 0) to put the first hole where it belongs.
-4. Add **Pattern in a line**. Set Step to (20, 0, 0), the distance from one copy to the next, and Count to 4. The count
-   includes the first hole.
+4. Add **Pattern in a line**. Set Count to 4 and Spacing to 20 mm, the distance from one copy to the next. The count
+   includes the first hole, and the copies run along X, the Direction, unless you choose another.
 5. A new pattern node joins the copies to the solid it copies, so its Target starts as the hole. For holes, set Result
    to **Cut** and change Target to `plate`: both, or nothing is left.
 
 You should see the plate with four 4 mm holes at X −30, −10, 10 and 30. For a grid, add a second **Pattern in a line**
-of the first pattern, with a step along Y, before cutting: leave the first on Join, and cut with the second.
+of the first pattern, with its Direction Y, before cutting: leave the first on Join, and cut with the second.
+
+The Direction can be any axis: pick a straight edge of the plate, or a face (its normal, so the row runs out from the
+face), and choose **Use for Pattern in a line's Direction**. A negative Spacing runs the other way. Under **More
+options**, **Spacing is** can be **First to last**: the Spacing is then the whole row's length, from the first hole to
+the last, as in a sketch's pattern.
 
 ![An 80 × 20 × 4 mm plate with four 4 mm holes 20 mm apart along X.](../../../assets/generated/screens/plate-row-of-holes.png)
 
@@ -30,8 +35,9 @@ of the first pattern, with a step along Y, before cutting: leave the first on Jo
 2. Add a **Cylinder** for the hole, Diameter 5 mm, Height 10 mm and Align **Centre**, and a **Move** with By
    (20, 0, 0): the bolt circle's radius.
 3. Add **Pattern round a circle**. Count is 6 and Angle 360° by default, so the six copies are spaced evenly round the
-   Z axis through the origin. For a ring round a boss that isn't on Z, pick the boss's round face in the view and choose
-   **Use for Pattern round a circle's Axis**: the copies turn about its axis.
+   Z axis through the origin. For a ring round a boss or a bore that isn't on Z, pick its round face in the view and
+   choose **Use for Pattern round a circle's Axis**: the copies turn about its axis, and follow it if the bore moves.
+   A straight edge, a flat face (about its normal through its centre) or an axis node will do too.
 4. Set Result to **Cut** and Target to `disc`.
 
 You should see six 5 mm holes on a 40 mm circle. With an angle less than 360°, the first copy and the last are that
@@ -46,13 +52,14 @@ angle apart: 4 copies over 90° are at 0°, 30°, 60° and 90°.
 - **"The pattern doesn't touch the target: nothing was cut":** the holes are off the plate, or the target is the
   wrong solid. Check Target and the Move.
 - **Only some holes appear:** the copies past the plate's edge cut nothing; there's no warning while at least one
-  hole cuts. Check the step and count against the plate's size.
+  hole cuts. Check the Spacing and Count against the plate's size.
 - **"Count must be a whole number; it is 2.5"** or **"Count must be at least 1":** set a whole number, 2 to 1,000:
   how many there are, the first included.
 - **"A count of 1 makes no copies":** the pattern is the solid alone. That's right if a number you drive it with
   means it; otherwise set Count to 2 or more.
-- **"Every copy lands on the solid itself":** a round solid turned about its own axis, or a Step of (0, 0, 0), puts
-  every copy where the solid is. Move the solid off the axis first (step 2), or choose another Axis or Step.
+- **"Every copy lands on the solid itself":** a round solid turned about its own axis, or a Spacing of 0, puts
+  every copy where the solid is. Move the solid off the axis first (step 2), or choose another Axis or Spacing.
 
 See [Pattern in a line](/swarf/reference/operations/patterns/op-pattern-line/) and
-[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) in the reference.
+[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) in the reference, and
+[Copies along a path](/swarf/how-to/copies-along-a-path/) for holes or pegs along a curve.

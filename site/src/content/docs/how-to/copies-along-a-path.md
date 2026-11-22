@@ -1,0 +1,62 @@
+---
+title: Copies along a path
+description: Put pegs, holes or bosses along a curve, a closed loop or a solid's edges, evenly or a set distance apart, standing as they are or turning with the curve.
+sidebar:
+  order: 14
+---
+
+A pattern along a path copies a solid along a curve: holes round a rounded rectangle, pegs along an arc, bumps along a
+spring. The solid itself is the first copy and stays where it is; each copy is moved by how far along the path it is,
+measured along the path's true length.
+
+## Pegs along an arc
+
+1. Add a **Sketch** and draw the path: a line from (0, 0) to (20, 0), then a tangent arc on to (30, 10). Lines and arcs
+   that enclose nothing are a path. Leave sketch mode.
+2. Add a **Cylinder** for the peg, Diameter 3 mm and Height 6 mm. It stands at the origin, which is where the path
+   starts, so the first peg is on it.
+3. With the Cylinder selected, add **Pattern along a path**. Choose the sketch as its **Path** in the inspector.
+4. Set **Count** to 5. **Spacing is** starts as **The whole path**: the five are spread evenly from the path's start to
+   its end, the first and the last at the ends.
+
+You should see five pegs along the line and round the arc, a quarter of the path apart. Draw the path somewhere else and
+the row keeps its shape beside the peg: the copies are moved as the path goes, never onto it.
+
+## A set distance apart
+
+- **Between copies:** the copies are the **Spacing** apart along the path, as many as the Count. If the path is too
+  short for them the node says so, with how much path they need.
+- **As many as fit:** the copies are the Spacing apart, as many as the path holds; the Count isn't used.
+
+On a closed path (a circle, a rounded rectangle drawn as one closed shape), The whole path spreads the copies evenly
+round it, the last short of the first, so none lands on another. A Count and Spacing that bring the last copy round
+onto the first, or past it, are refused.
+
+## Turning with the path
+
+By default every copy keeps the solid's own orientation: pegs on a plate stand up whichever way the path runs. Turn on
+**Turn with the path** and each copy turns as the path does, so a bar lying along the path at its start lies along it
+everywhere. A path with a sharp corner runs no one way at the corner, so it can't be turned with: round its corners
+(**Round corners** on its sketch), or keep the copies as they are.
+
+## Holes along a path
+
+Set **Result** to **Cut** and **Target** to the plate, as for [a row of holes](/swarf/how-to/a-row-or-a-ring-of-holes/).
+Copies that miss the plate cut nothing, and the node says which, counting the solid itself as number 1.
+
+A path can also be edges of a solid that join end to end: pick them in the view, then choose **Use for Pattern along a
+path's Path**. And a sketch used as a path can be another node's profile at the same time.
+
+## If it goes wrong
+
+- **"… need 36 mm of path from the first to the last, and the path is 35.71 mm long":** give a smaller Count or
+  Spacing, or choose As many as fit.
+- **"… so the last lands on the first"** on a closed path: fewer copies, a smaller Spacing, or The whole path.
+- **"The path has a corner, at (20, 0, 0) mm, where it runs no one way":** round the corner, or switch off Turn with
+  the path.
+- **"The path must join end to end into one; it makes 2 separate pieces":** the curves have a gap or a branch. Join
+  them in the sketch.
+- **"Copies along the path cross each other":** the solid is wider than the spacing, or the path bends tighter than the
+  solid is wide. They are joined where they meet; give a bigger Spacing if that isn't meant.
+
+See [Pattern along a path](/swarf/reference/operations/patterns/op-pattern-path/) in the reference.
