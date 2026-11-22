@@ -1,0 +1,214 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// A threaded hole and a pocket for a heat-set insert, as kinds of the Hole (proposed, 22 November 2026): cut at every
+/// way a Hole is placed (a sketch's points, a point, a list, a sketch's pattern of points), their volumes checked against
+/// Pappus worked by hand, every limit an error or a warning with its code, and exported as code that gives the graph's
+/// result.
+/// </summary>
+public sealed class ThreadedHoleTests
+{
+    private static Node Sketch(string drawing) => Core.Sketching.SketchNodes.Create(drawing);
+
+    private const string TwoPoints = "point a (-10, 0)\npoint b (10, 0)\nfix a\nfix b";
+
+    /// <summary>A graph whose document holds every row of Swarf's tables.</summary>
+    private static Graph Tabled(Graph graph) => graph with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() };
+
+    private static async Task<Value> Last(Graph graph)
+    {
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        return results[graph.Nodes[^1].Id];
+    }
+
+    private static Part PartOf(Value v) => v is PartValue p ? p.Part : throw new Xunit.Sdk.XunitException($"Not a solid: {v}");
+
+    /// <summary>A plate centred on the origin, points on its top face, and a threaded hole there.</summary>
+    private static Graph Drilled(double thick, string drawing, params (string, Argument)[] hole)
+    {
+        var plate = Box(40, 20, thick);
+        var points = Sketch(drawing);
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+        return Tabled(Linked(plate, points, placed, Node("op.hole", [("at", Up), ("target", Ref(plate)), ("kind", Choice("threaded")), .. hole])));
+    }
+
+    // The volume a threaded hole takes from a slab L thick, through, with no lead-in: its cross-section over one pitch is
+    // the form from the axis out (the polygon of the form's side closed at r = 0), so Pappus gives 2π times its first
+    // moment a pitch, and L / P pitches. M5 with 0.2: major 5.2, minor 5 − 1.082532 × 0.8 + 0.2 = 4.333975.
+    private static double Removed(double major, double pitch, double allowance, double length)
+    {
+        var side = Threads.Side((major + allowance) / 2, (Threads.MinorOf(major, pitch) + allowance) / 2, pitch);
+        var polygon = new List<(double R, double Z)> { (0, -pitch / 2) };
+        polygon.AddRange(side);
+        polygon.Add((0, pitch / 2));
+        return 2 * Math.PI * Threads.FirstMoment(polygon) * length / pitch;
+    }
+
+    [Fact]
+    public async Task An_M5_threaded_hole_through_a_plate_takes_the_volume_of_its_form()
+    {
+        var graph = Drilled(5, TwoPoints, ("thread", Choice("M5")), ("lead-in", new Literal(new BooleanValue(false))));
+        var result = await Last(graph);
+        var part = PartOf(result);
+        Assert.Empty(((PartValue)result).Warnings);
+        Assert.Equal(40 * 20 * 5 - 2 * Removed(5, 0.8, 0.2, 5), part.Volume, 4);
+        Assert.Single(part.Solids());
+    }
+
+    [Fact]
+    public async Task A_threaded_hole_needs_no_screw_row_and_names_only_its_thread()
+    {
+        // The document holds the thread table alone: no screw row is read, so none is missing.
+        var graph = Drilled(5, TwoPoints, ("thread", Choice("M4"))) with
+        {
+            Tables = TableLibrary.Swarf.Shipped.Where(t => t.Kind == TableKind.Threads).ToSchematiqList(),
+        };
+        Assert.IsType<PartValue>(await Last(graph));
+    }
+
+    [Fact]
+    public async Task A_thread_size_the_document_hasnt_is_its_error()
+    {
+        var graph = Drilled(5, TwoPoints, ("thread", Choice("M5"))) with { Tables = SchematiqList.Empty<Table>() };
+        var error = Assert.IsType<ErrorValue>(await Last(graph));
+        Assert.Equal(BuiltIn.NoRow, error.Code);
+        Assert.Contains("thread table", error.Message);
+    }
+
+    [Fact]
+    public async Task A_blind_threaded_hole_leaves_the_plates_far_side_whole()
+    {
+        var graph = Drilled(10, TwoPoints, ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(8)));
+        var part = PartOf(await Last(graph));
+        // The bottom face is still one whole rectangle.
+        var bottom = part.Faces().OrderBy(f => f.Center().Z).First();
+        Assert.Equal(40 * 20, bottom.Area, 6);
+        Assert.True(part.Volume < 40 * 20 * 10);
+    }
+
+    [Fact]
+    public async Task A_thread_to_a_depth_stops_there_and_the_hole_goes_on_plain()
+    {
+        var whole = PartOf(await Last(Drilled(10, TwoPoints, ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(8)), ("lead-in", new Literal(new BooleanValue(false))))));
+        var part = PartOf(await Last(Drilled(10, TwoPoints, ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(8)),
+            ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(4)), ("lead-in", new Literal(new BooleanValue(false))))));
+        // Less is cut: below 4 mm the hole is the minor diameter, not the thread.
+        Assert.True(part.Volume > whole.Volume + 1);
+    }
+
+    [Fact]
+    public async Task A_thread_deeper_than_its_hole_is_refused()
+    {
+        var error = Assert.IsType<ErrorValue>(await Last(Drilled(10, TwoPoints, ("thread", Choice("M5")), ("extent", Choice("to-depth")), ("depth", Mm(6)),
+            ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(8)))));
+        Assert.Equal("swarf.thread-length", error.Code);
+        Assert.Contains("no more than the Depth", error.Try);
+    }
+
+    [Fact]
+    public async Task A_thread_of_fewer_than_three_turns_is_refused()
+    {
+        var error = Assert.IsType<ErrorValue>(await Last(Drilled(10, TwoPoints, ("thread", Choice("M5")), ("thread-extent", Choice("to-depth")), ("thread-depth", Mm(2)))));
+        Assert.Equal("swarf.thread-length", error.Code);
+        Assert.Contains("2.4 mm", error.Try);
+    }
+
+    [Fact]
+    public async Task An_allowance_that_takes_the_thread_away_is_refused_and_one_that_takes_half_is_warned()
+    {
+        // M5's thread: major and minor differ by 1.082532 × 0.8 = 0.866 mm.
+        var error = Assert.IsType<ErrorValue>(await Last(Drilled(5, TwoPoints, ("thread", Choice("M5")), ("allowance", Mm(0.9)))));
+        Assert.Equal("swarf.thread-allowance", error.Code);
+        var warned = Assert.IsType<PartValue>(await Last(Drilled(5, TwoPoints, ("thread", Choice("M5")), ("allowance", Mm(0.5)))));
+        Assert.Contains(warned.Warnings, w => w.Code == "swarf.thread-shallow");
+    }
+
+    [Fact]
+    public async Task A_thread_near_the_plates_side_warns_of_its_wall()
+    {
+        // At x = 17.5 an M5 thread (major 5.2) ends 2.5 − 2.6 short of the plate's side at x = 20: no wall at all.
+        var warned = Assert.IsType<PartValue>(await Last(Drilled(5, "point a (17, 0)\nfix a", ("thread", Choice("M5")))));
+        Assert.Contains(warned.Warnings, w => w.Code == "swarf.thread-wall");
+    }
+
+    [Fact]
+    public async Task A_custom_thread_is_cut_from_the_figures_typed()
+    {
+        var custom = PartOf(await Last(Drilled(5, TwoPoints, ("thread", Choice("custom")), ("major", Mm(5)), ("pitch", Mm(0.8)), ("lead-in", new Literal(new BooleanValue(false))))));
+        var row = PartOf(await Last(Drilled(5, TwoPoints, ("thread", Choice("M5")), ("lead-in", new Literal(new BooleanValue(false))))));
+        Assert.Equal(row.Volume, custom.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_point_and_a_list_of_points_each_take_a_threaded_hole()
+    {
+        var plate = Box(40, 20, 5);
+        var one = Tabled(Linked(plate, Node("op.hole", ("at", Vector(0, 0, 2.5)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3")))));
+        var single = PartOf(await Last(one));
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector", ("x", Mm(-8)), ("z", Mm(2.5))), Node("value.vector", ("x", Mm(8)), ("z", Mm(2.5)))));
+        var two = Tabled(Linked(plate, list, Node("op.hole", ("at", Ref(list)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice("M3")))));
+        var both = PartOf(await Last(two));
+        Assert.Equal(40 * 20 * 5 - 2 * (40 * 20 * 5 - single.Volume), both.Volume, 4);
+    }
+
+    [Fact]
+    public async Task A_threaded_hole_exports_as_code_that_gives_the_graphs_result()
+    {
+        var graph = Drilled(5, TwoPoints, ("thread", Choice("M5")));
+        var expected = PartOf(await Last(graph));
+        var code = CSharpExport.Export(graph);
+        Assert.Contains("Threads.Tapped(", code);
+        Assert.Contains("/* M5 */", code);
+        Assert.Contains(CSharpExport.HelpersHeading, code);
+        var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
+        Assert.Equal(expected.Volume, part.Volume, 6);
+    }
+
+    // ----- Pockets for heat-set inserts
+
+    private static Graph Pocketed(double thick, string drawing, params (string, Argument)[] hole)
+    {
+        var plate = Box(40, 20, thick);
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(plate))));
+        return Tabled(Linked(plate, Sketch(drawing), placed, Node("op.hole", [("at", Up), ("target", Ref(plate)), ("kind", Choice("insert")), .. hole])));
+    }
+
+    [Fact]
+    public async Task An_M3_insert_pocket_is_its_rows_diameter_to_the_depth()
+    {
+        // Ø4.0 × 6.7, twice, in a 10 mm plate.
+        var part = PartOf(await Last(Pocketed(10, TwoPoints, ("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(6.7)))));
+        Assert.Equal(40 * 20 * 10 - 2 * Math.PI * 2 * 2 * 6.7, part.Volume, 4);
+    }
+
+    [Fact]
+    public async Task A_pocket_shallower_than_its_insert_and_one_near_the_side_warn()
+    {
+        var shallow = Assert.IsType<PartValue>(await Last(Pocketed(10, TwoPoints, ("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(4)))));
+        Assert.Contains(shallow.Warnings, w => w.Code == BuiltIn.InsertShallow);
+        Assert.DoesNotContain(shallow.Warnings, w => w.Code == BuiltIn.InsertWall);
+        // 3 mm from the side: the pocket's 2 mm radius and the 2 mm wall need 4.
+        var near = Assert.IsType<PartValue>(await Last(Pocketed(10, "point a (17, 0)\nfix a", ("insert", Choice("M3")), ("extent", Choice("to-depth")), ("depth", Mm(6.7)))));
+        Assert.Contains(near.Warnings, w => w.Code == BuiltIn.InsertWall);
+    }
+
+    [Fact]
+    public async Task An_insert_pocket_exports_as_code_that_gives_the_graphs_result()
+    {
+        var graph = Pocketed(10, TwoPoints, ("insert", Choice("M4")), ("extent", Choice("to-depth")), ("depth", Mm(9.1)));
+        var expected = PartOf(await Last(graph));
+        var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
+        Assert.Equal(expected.Volume, part.Volume, 6);
+    }
+}

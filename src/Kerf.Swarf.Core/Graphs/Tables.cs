@@ -28,8 +28,30 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
         new("countersink-angle", "Countersink angle", Dimension.Angle, "The countersink's included angle: 90° for metric screws, 82° for most imperial ones."),
     ]);
 
+    /// <summary>
+    /// Thread sizes (proposed, 22 November 2026): a thread's basic major diameter and its pitch, from which the ISO 68-1
+    /// basic profile gives the rest. Read by a threaded Hole's Thread and by the Thread operation. Metric rows in
+    /// millimetres; unified (UNC, UNF) rows in inches, the pitch one inch over the threads per inch.
+    /// </summary>
+    public static TableKind Threads { get; } = new("threads", "thread table", "thread size",
+    [
+        new("major", "Major diameter", Dimension.Length, "The thread's basic major diameter: a screw's nominal size, 5 mm for M5."),
+        new("pitch", "Pitch", Dimension.Length, "How far the thread rises in a turn: 0.8 mm for M5, 1/20 in for 1/4-20."),
+    ]);
+
+    /// <summary>
+    /// Heat-set inserts (proposed, 22 November 2026): the pocket a brass insert is pressed into with a hot iron, by its
+    /// thread. Read by a Hole whose Kind is Heat-set insert.
+    /// </summary>
+    public static TableKind Inserts { get; } = new("inserts", "insert table", "insert size",
+    [
+        new("diameter", "Pocket diameter", Dimension.Length, "The pocket's diameter: a little less than the insert's knurl, so the insert melts its way in and grips."),
+        new("depth", "Pocket depth", Dimension.Length, "The least depth of a blind pocket: the insert's length and room for the plastic it displaces."),
+        new("wall", "Least wall", Dimension.Length, "The least wall of part round the pocket, which the insert's knurl needs to grip without splitting it."),
+    ]);
+
     /// <summary>Every kind of table Swarf knows, in the order a file writes them.</summary>
-    public static IReadOnlyList<TableKind> All { get; } = [Screws];
+    public static IReadOnlyList<TableKind> All { get; } = [Screws, Threads, Inserts];
 
     /// <summary>The kind with this key, or null.</summary>
     public static TableKind? Find(string key) => All.FirstOrDefault(k => k.Key == key);
@@ -71,12 +93,37 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
     /// </summary>
     public IReadOnlyList<string> Doubts(TableRow row)
     {
+        var doubts = new List<string>();
+        double? Figure(string column) => row.Values.TryGetValue(column, out var l) && l.Value is NumberValue n ? n.Number : null;
+        if (this == Threads)
+        {
+            // A pitch is a small part of the diameter: from about a twentieth (fine) to a fifth (M2's coarse); a third or
+            // more, or less than a hundredth, is a slip (8 typed for 0.8, or the diameter typed as the pitch).
+            if (Figure("major") is { } major && Figure("pitch") is { } pitch && (pitch >= major / 3 || pitch < major / 100))
+            {
+                doubts.Add($"{row.Key}'s pitch, {Shown(row.Values["pitch"])}, is {(pitch >= major / 3 ? "more than a third" : "less than a hundredth")} of its major " +
+                           $"diameter, {Shown(row.Values["major"])}.");
+            }
+
+            return doubts;
+        }
+
+        if (this == Inserts)
+        {
+            // A pocket is a few millimetres across and about as deep as it is wide, or deeper.
+            if (Figure("diameter") is { } across && Figure("depth") is { } deep && deep < across / 2)
+            {
+                doubts.Add($"{row.Key}'s pocket depth, {Shown(row.Values["depth"])}, is less than half its pocket diameter, {Shown(row.Values["diameter"])}.");
+            }
+
+            return doubts;
+        }
+
         if (this != Screws)
         {
             return [];
         }
 
-        var doubts = new List<string>();
         void Wider(string wide, string narrow)
         {
             if (row.Values.TryGetValue(wide, out var w) && row.Values.TryGetValue(narrow, out var n) &&

@@ -62,12 +62,12 @@ public sealed class ChoiceAndTableFileTests
     {
         // Choices (D15).
         { File("""{ "id": "a", "operation": "op.hole", "arguments": { "kind": { "choice": "drilled" } } }"""),
-          "node 1, argument \"kind\": \"drilled\" isn't one of Kind's choices (plain, counterbored, countersunk)." },
+          "node 1, argument \"kind\": \"drilled\" isn't one of Kind's choices (plain, counterbored, countersunk, threaded, insert)." },
         { File("""{ "id": "a", "operation": "value.number", "arguments": {} }, { "id": "b", "operation": "op.hole", "arguments": { "kind": { "node": "a" } } }"""),
           "node 2, argument \"kind\": Kind is a choice, and the node \"a\" isn't a Choice node: a choice is taken from one by name." },
         { File("""{ "id": "a", "name": "finish", "operation": "value.choice", "arguments": { "value": { "choice": "plain", "of": ["plain", "drilled"] } } }, """ +
                """{ "id": "b", "operation": "op.hole", "arguments": { "kind": { "node": "a" } } }"""),
-          "node 2, argument \"kind\": \"finish\" offers \"drilled\", which isn't one of Kind's choices (plain, counterbored, countersunk)." },
+          "node 2, argument \"kind\": \"finish\" offers \"drilled\", which isn't one of Kind's choices (plain, counterbored, countersunk, threaded, insert)." },
         { File("""{ "id": "a", "operation": "value.choice", "arguments": { "value": { "choice": "M3" } } }"""),
           "node 1, argument \"value\": a Choice node's value says the options it offers: {\"choice\": \"M3\", \"of\": [\"M3\", …]}." },
         { File("""{ "id": "a", "operation": "value.choice", "arguments": { "value": { "choice": "M5", "of": ["M3", "M4"] } } }"""),
@@ -81,7 +81,7 @@ public sealed class ChoiceAndTableFileTests
         { File("""{ "id": "a", "operation": "op.hole", "arguments": { "size": { "choice": " M3" } } }"""),
           "node 1, argument \"size\": \" M3\" can't be a row of the screw table: the row \" M3\" can't be a key: it has spaces round it." },
         // Tables (D18).
-        { File("", """ "tables": { "bolts": {} }, """), "the file's tables: unknown table \"bolts\" (Swarf's tables are screws)." },
+        { File("", """ "tables": { "bolts": {} }, """), "the file's tables: unknown table \"bolts\" (Swarf's tables are screws, threads, inserts)." },
         { File("", """ "tables": { "screws": { "M3": { "source": "mine" } } }, """), "the file's tables, \"screws\", row \"M3\": \"clearance\" is missing." },
         { File("", """ "tables": { "screws": { "custom": {} } }, """), "the file's tables, \"screws\": \"custom\" is the word for sizes typed by hand, and can't name a row." },
         { File("", Row("M3", "\"clearance\": { \"number\": 3.4 }")),

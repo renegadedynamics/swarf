@@ -33,7 +33,8 @@ public static class Rows
 
             foreach (var p in operation.Parameters)
             {
-                if (Reached(graph, registry, node.Operation, p.Name) is not { Table: { } table } reads)
+                // A size the node doesn't use names nothing: a threaded Hole's screw size, a plain Hole's thread.
+                if (!operation.Uses(p, node.Arguments) || Reached(graph, registry, node.Operation, p.Name) is not { Table: { } table } reads)
                 {
                     continue;
                 }

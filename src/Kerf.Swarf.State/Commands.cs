@@ -229,8 +229,10 @@ public static partial class Commands
 
             // A figure a choice reveals that the new node's own choice doesn't use (a Chamfer's Second length and Angle,
             // while it is Equal lengths) is left out too: written in, it would be a number in the file that does nothing.
-            // Its default is given when the choice comes to use it. (A Hole writes its figures as it always has.)
-            if (p.OnlyWhen is not null && op.Id != "op.hole" && !op.Uses(p, arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal)))
+            // Its default is given when the choice comes to use it. (A Hole writes its screw's figures as it always has; a
+            // thread's or an insert's, which its Kind reveals, only when it is of that kind.)
+            if (p.OnlyWhen is not null && (op.Id != "op.hole" || p.OnlyWhen.Choice != "size") &&
+                !op.Uses(p, arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal)))
             {
                 continue;
             }

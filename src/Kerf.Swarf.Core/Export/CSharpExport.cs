@@ -181,6 +181,12 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
+        // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.
+        if (Calls("Threads."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Threads.cs", "Threads", "Swarf's threads (C9): their form, the tool that cuts them, and its checks.");
+        }
+
         // An import's helpers (D19): only those the code calls.
         if (Calls("ImportedStep(", "MeshSolid(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
@@ -265,7 +271,7 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Imported", "SketchBooleans", "Booleans",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "Imported", "SketchBooleans", "Booleans",
         "Checks", "Steps", "Frames", "Refused", "Warning", "Warned",
     ];
 
@@ -1504,8 +1510,17 @@ public static class CSharpExport
             foreach (var key in cases)
             {
                 var one = arguments.ToDictionary(a => a.Key, a => a.Key == driven.Name ? new Literal(new ChoiceValue(key)) : a.Value, StringComparer.Ordinal);
-                arms.Add($"{Results.String(key)} => {Expression(operation, one, context, nodes, index, $"{where} (when {driven.DisplayName} is {key})", out var made)}");
-                makes = made;
+                try
+                {
+                    arms.Add($"{Results.String(key)} => {Expression(operation, one, context, nodes, index, $"{where} (when {driven.DisplayName} is {key})", out var made)}");
+                    makes = made;
+                }
+                catch (ExportException missing) when (missing.Code == BuiltIn.NoRow)
+                {
+                    // A case that would read a row the document hasn't (a Hole driven to Threaded, its thread's row not copied
+                    // in): the node's error where that case comes, as in the graph, never the whole program refused.
+                    arms.Add($"{Results.String(key)} => Refused.Throw<{TypeOf(operation.Output)}>(\"{BuiltIn.NoRow}\", {StringLiteral(missing.Message)})");
+                }
             }
 
             // Anything else is the node's error, in the graph's words where they are its options' (Parameter.Check).

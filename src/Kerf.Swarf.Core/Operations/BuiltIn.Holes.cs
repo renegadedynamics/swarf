@@ -21,7 +21,36 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    private static ChoiceOption[] HoleKinds => [new("plain", "Plain"), new("counterbored", "Counterbored"), new("countersunk", "Countersunk")];
+    private static ChoiceOption[] HoleKinds =>
+    [
+        new("plain", "Plain"), new("counterbored", "Counterbored"), new("countersunk", "Countersunk"), new(Threaded, "Threaded"), new(Insert, "Heat-set insert"),
+    ];
+
+    /// <summary>The Kind of a threaded hole: a thread cut in it, of the document's thread table's size.</summary>
+    public const string Threaded = "threaded";
+
+    /// <summary>The Kind of a pocket for a heat-set insert, of the document's insert table's size.</summary>
+    public const string Insert = "insert";
+
+    // The kinds that take a screw's holes: their size is a row of the screw table.
+    private static string[] ScrewKinds => ["plain", "counterbored", "countersunk"];
+
+    private static ChoiceOption[] Hands => [new("right", "Right"), new("left", "Left")];
+
+    private static ChoiceOption[] ThreadExtents => [new("whole", "Whole hole"), new(ToDepth, "To a depth")];
+
+    /// <summary>The thread size a new threaded Hole is given: a row of Swarf's thread table.</summary>
+    public const string FirstThread = "M3";
+
+    /// <summary>
+    /// The allowance a thread is given (proposed, 22 November 2026): 0.2 mm on the diameter, the internal thread that
+    /// much larger and the external that much smaller than the standard's basic size. An FDM printer's holes come out
+    /// about 0.1 to 0.2 mm small on the diameter (the nozzle's line squeezes inwards round a curve, and the slicer's facets
+    /// cut the corners), and makers who print threads to fit metal screws report 0.2 to 0.4 mm; a metal screw (ISO 965's
+    /// 6g) is already 0.02 to 0.12 mm under the basic pitch diameter. So 0.2 mm turns an M3 to M12 screw by hand in most
+    /// printers' holes, and 0 gives the standard's own size, for resin or a machined part.
+    /// </summary>
+    public const double FirstAllowance = 0.2;
 
     private const string CustomSize = TableKind.Custom;
 
@@ -75,12 +104,13 @@ public static partial class BuiltIn
             },
             ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {
-                Documentation = "A plain hole; counterbored, so a socket head cap screw's head sits below the surface; or countersunk, so a " +
-                                "countersunk screw's head sits flush.",
+                Documentation = "A plain hole; counterbored, so a socket head cap screw's head sits below the surface; countersunk, so a " +
+                                "countersunk screw's head sits flush; threaded, a real thread a screw turns into; or a pocket for a heat-set insert.",
             },
             ChoiceOf("size", "Size", HoleSizes, FirstScrew) with
             {
                 Table = TableKind.Screws,
+                OnlyWhen = new UsedWhen("kind", ScrewKinds),
                 Documentation = "The screw: its holes are read from the document's screw table, which a size is copied into from Swarf's when " +
                                 "chosen, so the file keeps the figures it was made with. Custom gives them by hand.",
             },
@@ -110,6 +140,59 @@ public static partial class BuiltIn
                 Maximum = 179,
                 OnlyWhen = new UsedWhen("size", [CustomSize]),
                 Documentation = "For a countersunk hole: the countersink's included angle, 90° for metric screws (82° for most imperial ones).",
+            },
+            ChoiceOf("thread", "Thread", HoleSizes, FirstThread) with
+            {
+                Table = TableKind.Threads,
+                OnlyWhen = new UsedWhen("kind", [Threaded]),
+                Documentation = "The thread (M5, M5x0.5, 1/4-20): its major diameter and pitch are read from the document's thread table, which a size " +
+                                "is copied into from Swarf's when chosen. Custom gives them by hand.",
+            },
+            Length("major", "Major diameter", 3) with
+            {
+                OnlyWhen = new UsedWhen("thread", [CustomSize]),
+                Documentation = "The thread's major diameter, its nominal size: 3 mm for an M3.",
+            },
+            Length("pitch", "Pitch", 0.5) with
+            {
+                OnlyWhen = new UsedWhen("thread", [CustomSize]),
+                Documentation = "How far the thread rises in a turn: 0.5 mm for an M3.",
+            },
+            Length("allowance", "Allowance", FirstAllowance) with
+            {
+                MinimumExclusive = false,
+                OnlyWhen = new UsedWhen("kind", [Threaded]),
+                Documentation = "How much larger than the standard the thread is cut, on its diameter, so a metal screw turns in a printed hole: " +
+                                "0.2 mm suits most FDM printers, 0.3 or 0.4 a printer that prints holes tight, 0 the standard's own size.",
+            },
+            ChoiceOf("thread-extent", "Thread extent", ThreadExtents, "whole") with
+            {
+                OnlyWhen = new UsedWhen("kind", [Threaded]),
+                Documentation = "How far the thread goes: the whole hole, or to a depth, the hole below it plain at the thread's minor diameter.",
+            },
+            Length("thread-depth", "Thread depth", 6) with
+            {
+                OnlyWhen = new UsedWhen("thread-extent", [ToDepth]),
+                Documentation = "How deep the thread goes from the surface: at least three turns, and no deeper than the hole.",
+            },
+            ChoiceOf("hand", "Hand", Hands, "right") with
+            {
+                Tucked = true,
+                OnlyWhen = new UsedWhen("kind", [Threaded]),
+                Documentation = "Which way the thread turns: right-hand, as nearly every screw is, or left-hand.",
+            },
+            new Parameter("lead-in", "Lead-in chamfer", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(true), Tucked = true,
+                OnlyWhen = new UsedWhen("kind", [Threaded]),
+                Documentation = "A 90° chamfer at the mouth, a little wider than the thread, so a screw finds the thread and starts straight.",
+            },
+            ChoiceOf("insert", "Insert", [], FirstThread) with
+            {
+                Table = TableKind.Inserts,
+                OnlyWhen = new UsedWhen("kind", [Insert]),
+                Documentation = "The heat-set insert (M3): its pocket's diameter, depth and least wall are read from the document's insert table, " +
+                                "which a size is copied into from Swarf's when chosen.",
             },
             ChoiceOf("extent", "Extent", HoleExtents, Through) with
             {
@@ -163,7 +246,12 @@ public static partial class BuiltIn
             return problem;
         }
 
-        var size = SizingOf(i);
+        if (kind == Threaded)
+        {
+            return EvaluateThreaded(i, target, locations!, points);
+        }
+
+        var size = kind == Insert ? InsertSizing(i) : SizingOf(i);
         var through = i.Choice("extent") == Through;
         var depth = through ? Holes.ThroughDepth(target) : i.Number("depth");
         if (Refused(i, kind, size, through, depth) is { } refused)
@@ -171,7 +259,7 @@ public static partial class BuiltIn
             return refused;
         }
 
-        var (noShoulder, seated) = kind == "plain" ? (null, []) : Shoulders(target, locations!, kind, size);
+        var (noShoulder, seated) = kind is "plain" or Insert ? (null, []) : Shoulders(target, locations!, kind, size);
         if (noShoulder is not null)
         {
             return noShoulder;
@@ -207,15 +295,159 @@ public static partial class BuiltIn
             result = result with { Warnings = [.. result.Warnings, behind] };
         }
 
-        return i["size"] is ChoiceValue { Row: { } row } && TableKind.Screws.Doubts(row) is { Count: > 0 } doubts
+        if (kind == Insert && InsertWarnings(i, target, locations!, through, depth) is { Count: > 0 } pocket)
+        {
+            result = result with { Warnings = [.. result.Warnings, .. pocket] };
+        }
+
+        return WithRowDoubts(result, i, kind == Insert ? "insert" : "size");
+    }
+
+    // A row whose figures give away a slip (D18), said on the node that reads it.
+    private static Value WithRowDoubts(Value result, Inputs i, string parameter) =>
+        result is PartValue && i[parameter] is ChoiceValue { Row: { } row } && TableKindOf(parameter).Doubts(row) is { Count: > 0 } doubts
             ? result with
             {
                 Warnings = [.. result.Warnings, new Notice(RowFigures, string.Join(" ", doubts))
                 {
-                    Try = $"Check {row.Key}'s figures in the document's screw table (select a hole of that size), and mend any typed wrongly.",
+                    Try = $"Check {row.Key}'s figures in the document's {TableKindOf(parameter).Name} (select a hole of that size), and mend any typed wrongly.",
                 }],
             }
             : result;
+
+    private static TableKind TableKindOf(string parameter) => parameter switch
+    {
+        "thread" => TableKind.Threads,
+        "insert" => TableKind.Inserts,
+        _ => TableKind.Screws,
+    };
+
+    // A pocket for an insert: its row's diameter, as a plain hole's.
+    private static HoleSizing InsertSizing(Inputs i)
+    {
+        var row = ((ChoiceValue)i["insert"]).Row ?? throw new InvalidOperationException("An insert size reached the Hole without its row.");
+        return new(row.Number("diameter") / 2, 0, 0, Holes.CountersinkAngle);
+    }
+
+    /// <summary>The warning of a pocket shallower than its insert needs.</summary>
+    public const string InsertShallow = "swarf.insert-shallow";
+
+    /// <summary>The warning of a pocket whose wall is thinner than its insert needs.</summary>
+    public const string InsertWall = "swarf.insert-wall";
+
+    /// <summary>
+    /// What a pocket for a heat-set insert warns of: a blind pocket shallower than the row's depth, where the insert can't
+    /// sit flush; and a wall thinner than the row's least, probed at 16 angles at three depths down the pocket (points at
+    /// the pocket's radius and the least wall, each in the target), as the threads' walls are. What it can't see: a gap
+    /// narrower than the 22.5° between two probes.
+    /// </summary>
+    private static List<Notice> InsertWarnings(Inputs i, Part target, IReadOnlyList<Location> locations, bool through, double depth)
+    {
+        var row = ((ChoiceValue)i["insert"]).Row!;
+        var said = new List<Notice>();
+        string F(double x) => NumberValue.Format(Math.Round(x, 2));
+        var needed = row.Number("depth");
+        if (!through && depth < needed - 1e-9)
+        {
+            said.Add(new Notice(InsertShallow,
+                $"The pocket is {F(depth)} mm deep, less than the {F(needed)} mm {row.Key}'s insert needs: it would stand proud of the surface, with no room for " +
+                "the plastic it displaces.")
+            {
+                Try = $"Make the Depth at least {LeastInWords(needed)} mm, or choose Through for Extent.",
+            });
+        }
+
+        var radius = row.Number("diameter") / 2;
+        var wall = row.Number("wall");
+        var reach = through ? Math.Min(needed, depth) : Math.Min(needed, depth);
+        var thin = new List<int>();
+        for (var n = 0; n < locations.Count; n++)
+        {
+            var frame = new Plane(locations[n]);
+            var found = false;
+            for (var d = 0; d < 3 && !found; d++)
+            {
+                var z = reach * (d + 0.5) / 3;
+                for (var k = 0; k < 16 && !found; k++)
+                {
+                    var a = 2 * Math.PI * k / 16;
+                    found = !target.IsInside(frame.Origin + frame.XDir * ((radius + wall) * Math.Cos(a)) + frame.YDir * ((radius + wall) * Math.Sin(a)) - frame.ZDir * z);
+                }
+            }
+
+            if (found)
+            {
+                thin.Add(n + 1);
+            }
+        }
+
+        if (thin.Count > 0)
+        {
+            said.Add(new Notice(InsertWall,
+                $"{Capital(Numbered("pocket", thin))} {(thin.Count == 1 ? "has" : "have")} less than {F(wall)} mm of the target round {(thin.Count == 1 ? "it" : "them")}, " +
+                $"the least wall {row.Key}'s insert needs: the wall may split as the insert is pressed in, or the insert pull out.")
+            {
+                Try = $"Move the pocket so the part reaches {LeastInWords(radius + wall)} mm from its centre all round, or make the part thicker there; or choose a " +
+                      "smaller Insert.",
+            });
+        }
+
+        return said;
+    }
+
+    /// <summary>
+    /// A threaded hole (proposed, 22 November 2026): the thread's size from the document's thread table or typed in, cut
+    /// by <see cref="Threads.Tapped"/>, which the exported code runs too. Its refusals are the node's errors, in its words;
+    /// its warnings, the node's, with what Kerf 0.9.0's tool cut behind the start face (the screw reaches a pitch and a
+    /// half above it, so its ragged end is out of the part).
+    /// </summary>
+    private static Value EvaluateThreaded(Inputs i, Part target, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    {
+        var (size, major, pitch) = ThreadOf(i);
+        var through = i.Choice("extent") == Through;
+        var depth = through ? 0 : i.Number("depth");
+        double? threadDepth = i.Choice("thread-extent") == ToDepth ? i.Number("thread-depth") : null;
+        var left = i.Choice("hand") == "left";
+        var leadIn = ((BooleanValue)i["lead-in"]).Boolean;
+        var said = new List<Threads.Finding>();
+        Part cut;
+        try
+        {
+            cut = Threads.Tapped(target, locations, size, major, pitch, i.Number("allowance"), through, depth, threadDepth, left, leadIn, said);
+        }
+        catch (Refused refused)
+        {
+            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        }
+
+        var result = Checked("op.cut", target, 1, new PartValue(cut), "hole", "target",
+            "Check that the points are on the target's faces, and, for a hole to a depth, its Depth.");
+        if (result is not PartValue)
+        {
+            return result;
+        }
+
+        var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
+        // What the screw cut behind the start face: its ragged end a pitch and a half above it, measured as a plain hole's.
+        var reach = new Part(new Cylinder((major + i.Number("allowance")) / 2 + pitch / 2, 2.5 * pitch, align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);
+        if (CutsBehind(target, reach, locations, points, ThreadReachesAbove) is { } behind)
+        {
+            warnings.Add(behind);
+        }
+
+        return WithRowDoubts(result with { Warnings = [.. result.Warnings, .. warnings] }, i, "thread");
+    }
+
+    // A thread's size: its row's figures, or the figures typed in (Custom); with the words a message names it by.
+    private static (string Size, double Major, double Pitch) ThreadOf(Inputs i)
+    {
+        if (i.Choice("thread") == CustomSize)
+        {
+            return ("this size", i.Number("major"), i.Number("pitch"));
+        }
+
+        var row = ((ChoiceValue)i["thread"]).Row ?? throw new InvalidOperationException("A thread size reached the Hole without its row.");
+        return (row.Key, row.Number("major"), row.Number("pitch"));
     }
 
     /// <summary>
@@ -235,7 +467,7 @@ public static partial class BuiltIn
     /// counted: a warning too many is better than one missed.
     /// </para>
     /// </summary>
-    private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why = null)
     {
         var box = hole.Shape.Bounds();
         if (box.Max.Z <= 1e-9)
@@ -288,8 +520,8 @@ public static partial class BuiltIn
         var which = holes.Count == 1 ? $"Hole {holes[0]}" : $"Holes {string.Join(", ", holes.Take(holes.Count - 1))} and {holes[^1]}";
         return new Notice(HoleCutsBehind,
             $"{which} also cut{(holes.Count == 1 ? "s" : "")} away {NumberValue.Format(removed)} mm³ behind the face {(holes.Count == 1 ? "it starts" : "they start")} on: " +
-            "the Kerf this Swarf is built on cuts a hole both ways from where it starts. The next Kerf cuts one way, and Swarf will then cut " +
-            "only into the solid.")
+            (why ?? "the Kerf this Swarf is built on cuts a hole both ways from where it starts. The next Kerf cuts one way, and Swarf will then cut " +
+                    "only into the solid."))
         {
             Try = "Look at what is behind the hole's start in the view. If that cut is wrong, drill from the other side, or make the hole " +
                   "with a Cylinder and a Cut.",
@@ -313,6 +545,9 @@ public static partial class BuiltIn
             return behind;
         }
     }
+
+    // Why a threaded hole cut behind its start face: its tool, not Kerf's hole.
+    private const string ThreadReachesAbove = "a thread's tool reaches two and a half pitches above where it starts, so its turns end out of the part, and cuts what stands there.";
 
     /// <summary>The warning of a counterbore or a countersink that leaves less than <see cref="LeastShoulder"/> of the
     /// target under the screw's head.</summary>
@@ -510,10 +745,15 @@ public static partial class BuiltIn
         static string F(double x) => NumberValue.Format(Math.Round(x, 2)) + " mm";
         // A least figure put in words rounded up, as every hole message does it (LeastInWords).
         static string AtLeast(double x) => LeastInWords(x) + " mm";
+        if (kind == Insert)
+        {
+            return null; // a pocket is a plain hole of its row's diameter
+        }
+
         var chosen = i.Choice("size");
         var row = chosen == CustomSize ? null : chosen;
         var head = kind == "counterbored" ? "counterbore" : "countersink";
-        if (kind != "plain" && size.HeadRadius <= size.Radius)
+        if (kind is "counterbored" or "countersunk" && size.HeadRadius <= size.Radius)
         {
             if (row is null)
             {
@@ -565,8 +805,37 @@ public static partial class BuiltIn
         string Chosen(string name) => (e.Literal(name) as ChoiceValue)?.Choice ??
                                       throw new InvalidOperationException($"A hole's {name} must be written in by now.");
         var kind = Chosen("kind");
-        var size = (ChoiceValue)e.Literal("size")!;
+        var places = $"HoleLocations({e["target"]}, {e["at"]})";
+        if (kind == Threaded)
+        {
+            // The thread's own code, the node's, which refuses and warns as the node does (C9).
+            var thread = (ChoiceValue)e.Literal("thread")!;
+            string name, major, pitch;
+            if (thread.Choice == CustomSize)
+            {
+                (name, major, pitch) = ("this size", e["major"], e["pitch"]);
+            }
+            else
+            {
+                var row = thread.Row ?? throw new InvalidOperationException($"The thread {thread.Choice} reached the export without its row.");
+                (name, major, pitch) = (row.Key, $"{Results.CSharp(row.Number("major"))} /* {row.Key} */", Results.CSharp(row.Number("pitch")));
+            }
+
+            var through = Chosen("extent") == Through;
+            var threadDepth = Chosen("thread-extent") == ToDepth ? e["thread-depth"] : "null";
+            return $"Threads.Tapped({e["target"]}, {places}, {Results.String(name)}, {major}, {pitch}, {e["allowance"]}, {(through ? "true" : "false")}, " +
+                   $"{(through ? "0.0" : e["depth"])}, {threadDepth}, {(Chosen("hand") == "left" ? "true" : "false")}, {e["lead-in"]})";
+        }
+
         var depth = Chosen("extent") == Through ? $"ThroughDepth({e["target"]})" : e["depth"];
+        if (kind == Insert)
+        {
+            var insert = (ChoiceValue)e.Literal("insert")!;
+            var row = insert.Row ?? throw new InvalidOperationException($"The insert {insert.Choice} reached the export without its row.");
+            return $"{e["target"]}.Subtract({places}.Select(l => (Shape)(l * MakeHole({Results.CSharp(row.Number("diameter") / 2)} /* {row.Key} insert */, {depth}).Value).Shape)).Value";
+        }
+
+        var size = (ChoiceValue)e.Literal("size")!;
         string radius, head, bore, angle;
         if (size.Choice == CustomSize)
         {
