@@ -301,6 +301,14 @@ public sealed class FileCompatibilityTests
             await Save(folder, Path.Combine("forms", name), graph);
         }
 
+        // Imports (D19, C28): each kind of file, kept in the document, the file written by Swarf's own exporters of a known
+        // shape, so its licence is Swarf's and its figures are known.
+        Directory.CreateDirectory(Path.Combine(folder, "imports"));
+        foreach (var (name, graph) in Imports())
+        {
+            await Save(folder, Path.Combine("imports", name), graph);
+        }
+
         Directory.CreateDirectory(Path.Combine(folder, "holes"));
         foreach (var (name, graph) in Holes())
         {
@@ -483,6 +491,32 @@ public sealed class FileCompatibilityTests
     /// new node of the operation alone makes them: a Move, a Rotate and an Offset of a sketch; a Join, a Cut and an
     /// Intersect of two sketches and of a solid and a list of tools; an Extrude of faces, and one symmetric.
     /// </summary>
+    public static IEnumerable<(string Name, Graph Graph)> Imports()
+    {
+        static Node N(string op, params (string, Argument)[] a) => Node.Create(op, 1, a);
+        static Literal File(string name, byte[] bytes) => new(Core.Imports.ImportFiles.Embedded(name, bytes));
+        var settings = ExportSettings.Default;
+        // A 30 × 20 × 10 mm plate with a Ø6 hole through it, by Swarf's own STEP and STL export.
+        var plate = (Kerf.Topology.Shape)(Kerf.Topology.Solid.MakeBox(30, 20, 10) - Kerf.Topology.Solid.MakeCylinder(3, 10).Moved(new Location(new Kerf.Geometry.Vector3D(15, 10, 0))));
+        var step = Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Step, settings).Data;
+        var stl = Core.Export.ShapeExport.Write(new Part(Kerf.Topology.Solid.MakeBox(30, 20, 10)), new NodeId("box"), "box", Core.Export.ShapeFormat.Stl, settings).Data;
+        // A slot with a hole, by Swarf's own SVG and DXF export.
+        var slot = new SlotOverall(40, 10) - new Circle(2).Shape;
+        var outline = Core.Export.Outlines.Of(slot, Plane.XY, "slot", settings);
+        var svg = Core.Export.Outlines.Svg(outline);
+        var dxf = Core.Export.Outlines.Dxf(outline, settings).Data;
+
+        var imported = N(BuiltIn.ImportStepId, ("file", File("plate.step", step)));
+        yield return ("step-plate-filleted", Graph.Of(imported,
+            N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(imported.Id), SelectorSteps.Parse(".Where(GeomType.Circle)"), null)),
+              ("radius", new Literal(new NumberValue(1, Dimension.Length))))));
+        var mesh = N(BuiltIn.ImportMeshId, ("file", File("box.stl", stl)));
+        yield return ("stl-box-made-a-solid", Graph.Of(mesh, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(mesh.Id)))));
+        var drawing = N(BuiltIn.ImportDrawingId, ("file", File("slot.svg", svg)));
+        yield return ("svg-slot-extruded", Graph.Of(drawing, N("op.extrude", ("profile", new NodeReference(drawing.Id)), ("distance", new Literal(new NumberValue(3, Dimension.Length))))));
+        yield return ("dxf-slot", Graph.Of(N(BuiltIn.ImportDrawingId, ("file", File("slot.dxf", dxf)))));
+    }
+
     public static IEnumerable<(string Name, Graph Graph)> Forms()
     {
         static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));

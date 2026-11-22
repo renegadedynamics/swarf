@@ -1,0 +1,58 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 23,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "rzbqvtt7ev",
+      "operation": "import.drawing",
+      "arguments": {
+        "file": {
+          "file": {
+            "name": "slot.svg",
+            "hash": "sha256:8c88b1d641e4586df80f6519570d7b7d69fa9d5b50e819801c1ab81b8951c9e7",
+            "size": 438,
+            "text": [
+              "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+              "<!-- Written by Swarf -->\n",
+              "<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"40.0254mm\" height=\"10.0254mm\" viewBox=\"-20.0127 -5.0127 40.0254 10.0254\">\n",
+              "<g fill=\"none\" stroke=\"#000000\" stroke-width=\"0.0254\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n",
+              "<path d=\"M -15 -5 A 5 5 0 0 0 -15 5 L 15 5 A 5 5 0 0 0 15 -5 L -15 -5\"/>\n",
+              "<path d=\"M 2 0 A 2 2 0 1 0 -2 0 A 2 2 0 1 0 2 0\"/>\n",
+              "</g>\n",
+              "</svg>\n"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "cwsvex6r9v",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "rzbqvtt7ev"
+        },
+        "distance": {
+          "number": 3,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

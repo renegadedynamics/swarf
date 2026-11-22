@@ -1,14 +1,14 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 20,
+  "draft": 23,
   "settings": {
     "units": {
       "length": "mm"
     },
     "export": {
       "tolerance": {
-        "number": 0.02,
+        "number": 0.01,
         "unit": "mm"
       },
       "angle": {
@@ -44,7 +44,7 @@
           "number": 82,
           "unit": "deg"
         },
-        "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3\u0027s drill and counterbore table, its depth the head\u0027s height (ASME B18.3) plus 1/64 in, Swarf\u0027s own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00B0 socket flat head, the head\u0027s theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+        "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82° socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
       }
     }
   },
