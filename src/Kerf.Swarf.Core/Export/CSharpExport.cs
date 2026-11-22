@@ -398,7 +398,10 @@ public static class CSharpExport
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), inputs, $"In {function.Name}, node");
             var last = Carry(Nodes(function.Body, context, body, "        "), $"In {function.Name}");
-            if (last.Shape.IsSelection)
+            // What it gives, where that is known (a selection with its shape, a solid, a sketch): so a call of it is typed,
+            // and C# doesn't bind what uses it by the run's own type (a Box, a Sphere), which Kerf's operators aren't
+            // written for. Found with suppress, where a body's last step off leaves a primitive last (the review).
+            if (last.Shape.IsSelection || last.Shape.Kind is not ValueKind.Any)
             {
                 _returns[function.Id] = last.Shape;
             }
