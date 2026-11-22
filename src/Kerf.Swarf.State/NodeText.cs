@@ -341,6 +341,10 @@ public static class NodeText
                 ? $"sketch, {(points == 1 ? "1 point" : $"{points} points")}"
                 : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Area(k.Sketch.Area)}" : $"sketch, {faces} faces, {Area(k.Sketch.Area)}") +
                   (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
+            // Off (D2, "Suppress"): what it hands on, which is its base's, not its own.
+            OffValue { Passed: ErrorValue } => "off, handing on a failure",
+            OffValue { Passed: { } passed } => $"off, handing on {Plain(passed, settings)}",
+            OffValue => "off, handing on nothing",
             _ => settings.Show(value),
         };
     }

@@ -167,7 +167,9 @@ public static class ShapeExport
             throw new ShapeExportException("The graph has no nodes, so there's nothing to export.", "swarf.export-nothing");
         }
 
-        return Write(graph, results, format, graph.Nodes[^1].Id, cancellationToken);
+        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
+        var last = graph.Nodes.LastOrDefault(n => results.GetValueOrDefault(n.Id) is not OffValue { Passed: null }) ?? graph.Nodes[^1];
+        return Write(graph, results, format, last.Id, cancellationToken);
     }
 
     /// <summary>
@@ -177,8 +179,11 @@ public static class ShapeExport
     public static ShapeFile Write(Graph graph, IReadOnlyDictionary<NodeId, Value> results, ShapeFormat format, NodeId nodeId, CancellationToken cancellationToken = default)
     {
         var (what, shape) = Of(graph, results, format, nodeId);
-        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name) : []), format, graph.Settings.Export,
-                     cancellationToken: cancellationToken);
+        // What is suppressed is said with the file (D2, "Suppress"), first among its notes.
+        return Write(new ExportTarget(nodeId, what, shape, shape is Part ? BodiesOf(shape, graph.Find(nodeId)!.Node.Name) : [])
+                     {
+                         Notes = HandingOn.Said(graph) is { } off ? [off] : [],
+                     }, format, graph.Settings.Export, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -194,8 +199,15 @@ public static class ShapeExport
         }
 
         var node = place.Node;
-        var what = What(graph, nodeId);
-        ModelShape shape = results.GetValueOrDefault(node.Id) switch
+        var what = What(graph, nodeId, results);
+        // A node that is off is exported as the model shows it: what it hands on, which is its base's (D2, "Suppress").
+        var value = results.GetValueOrDefault(node.Id) switch
+        {
+            OffValue { Passed: { } passed } => passed,
+            OffValue => throw new ShapeExportException($"{what} is suppressed, or off with a node that is, and hands nothing on: there's nothing to export. Switch it back on, or export another node.", "swarf.export-nothing"),
+            var given => given,
+        };
+        ModelShape shape = value switch
         {
             null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
             ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
@@ -207,13 +219,14 @@ public static class ShapeExport
         return (what, shape);
     }
 
-    /// <summary>How messages name a node: "The graph's result, node 4 (lid),", "Node 2 (base)", "The node holes".</summary>
-    public static string What(Graph graph, NodeId nodeId)
+    /// <summary>How messages name a node: "The graph's result, node 4 (lid),", "Node 2 (base)", "The node holes". The graph's
+    /// result is its last node, passing over those off with nothing to hand on (D2, "Suppress"), where the results are given.</summary>
+    public static string What(Graph graph, NodeId nodeId, IReadOnlyDictionary<NodeId, Value>? results = null)
     {
         var node = graph.Find(nodeId)!.Node;
         var index = graph.IndexOf(nodeId);
         var name = node.Name is { } n ? $" ({n})" : "";
-        return index == graph.Nodes.Count - 1 ? $"The graph's result, node {index + 1}{name},"
+        return index >= 0 && graph.Nodes.Skip(index + 1).All(n => results?.GetValueOrDefault(n.Id) is OffValue { Passed: null }) ? $"The graph's result, node {index + 1}{name},"
             : index >= 0 ? $"Node {index + 1}{name}"
             : node.Name is { } inBlock ? $"The node {inBlock}" : "The selected node";
     }

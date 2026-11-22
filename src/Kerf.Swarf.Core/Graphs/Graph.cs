@@ -342,6 +342,15 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
     /// can see what to look over. Saved with the graph; not part of what the node computes, nor of its C#.</summary>
     public bool ByAssistant { get; init; }
 
+    /// <summary>
+    /// Suppressed by the maker: kept, with all its values, but left out of the model as if it were deleted, until it is
+    /// switched back on (D2 of docs/format-4.md, "Suppress"). What uses it is handed what a delete would hand it
+    /// (<see cref="HandingOn"/>), and what a delete would leave with nothing is off with it: worked out when the model
+    /// runs, never stored. Only a step of the model can be suppressed, never a sketch's own geometry, constraints or
+    /// dimensions (<see cref="HandingOn.CanSuppress"/>). Saved with the graph as <c>"suppressed": true</c>.
+    /// </summary>
+    public bool Suppressed { get; init; }
+
     public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(NodeId.New(), null, operation, version, Args(arguments));
 

@@ -1,0 +1,32 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 4800,
+    "area": 2320,
+    "bounds": [
+      -20,
+      -10,
+      0,
+      20,
+      10,
+      6
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "off",
+    "root": "2",
+    "passed": "nothing",
+    "warnings": []
+  },
+  "3": {
+    "kind": "off",
+    "root": "2",
+    "passed": "part",
+    "volume": 4800,
+    "warnings": []
+  }
+}

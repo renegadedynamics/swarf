@@ -111,7 +111,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>One node: its place, its name, what it does and what it gave.</summary>
     private string Line(Node node)
     {
-        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "");
+        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") +
+                    (Suppressing.State(workspace.State, node.Id) is { } off ? $" [{off}]" : "");
         return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, nameBefore: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }
 
@@ -121,6 +122,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private string Result(Value? value, string? operation = null) => value switch
     {
         null => "(not worked out yet)",
+        // Off (D2, "Suppress"): never an error; what it hands on is its base's, said as such.
+        OffValue { Passed: null } => "off, handing on nothing",
+        OffValue { Passed: { } passed } => $"off, handing on {Result(passed, operation)}",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
         { Warnings.Count: > 0 } v => $"{Said(v, operation)}; WARNING {string.Join(" ", v.Warnings)}",
@@ -442,10 +446,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var problems = Problems.Of(workspace.State);
         var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
-        var last = Graph.Nodes.Count > 0 ? Graph.Nodes[^1] : null;
+        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
+        var last = GraphResult.Of(workspace.State); // the graph's result, as everything names it
         var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
         var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
-        return $"{status}{result}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
+        // What is suppressed is never a problem, and always said: a model with steps off isn't the whole of it.
+        var off = problems.Suppressed.Count == 0 ? ""
+            : $" SUPPRESSED {string.Join(", ", problems.Suppressed.Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}"))}" +
+              (problems.OffWith.Count == 0 ? "." : $"; {problems.OffWith.Count} node{(problems.OffWith.Count == 1 ? " is" : "s are")} off with {(problems.Suppressed.Count == 1 ? "it" : "them")}: " +
+                  $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
+              (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
+                  : " The model is worked out without them; `suppress NODE off` switches one back on.");
+        return $"{status}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
     // ----- Editing
@@ -743,6 +755,33 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return [.. now.Nodes.Select((n, i) => (n.Id, i))
             .Where(e => e.Id != id && old.TryGetValue(e.Id, out var k) && k != e.i && Math.Sign(e.i - k) == by)
             .Select(e => e.Id)];
+    }
+
+    /// <summary>
+    /// Suppresses a node, or switches it back on (D2 of docs/format-4.md, "Suppress"): the model is then worked out without
+    /// it, as a delete would leave it, every value it has kept. What a delete would leave with nothing is off with it,
+    /// and the reply says which. A sketch's own geometry, constraints and dimensions can't be: suppress the sketch.
+    /// </summary>
+    public async Task<string> Suppress(string node, bool on, CancellationToken cancellationToken = default)
+    {
+        var id = Addresses.Find(Graph, node);
+        if (HandingOn.WhyNot(Graph, id) is { } why)
+        {
+            throw new AssistException(why);
+        }
+
+        if (Graph[id].Suppressed == on)
+        {
+            return await Report(on ? "Already suppressed:" : "Already on:", id, cancellationToken).ConfigureAwait(false);
+        }
+
+        Edit(s => Commands.Suppress(s, id, on));
+        await workspace.Settle(cancellationToken).ConfigureAwait(false);
+        var with = Suppressing.OffWith(Graph).Where(n => workspace.State.ResultOf(n) is OffValue o && o.Root == id).ToList();
+        var said = on
+            ? with.Count == 0 ? "Suppressed:" : $"Suppressed, and {with.Count} node{(with.Count == 1 ? " is" : "s are")} off with it ({string.Join(", ", with.Select(n => Addresses.Of(Graph, n)))}):"
+            : "Switched back on:";
+        return await Report(said, id, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Makes a top-level number or choice one of the graph's parameters (or not): exported as an argument of the C#.</summary>
@@ -1448,7 +1487,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException("There's nothing to draw: the graph has no nodes.");
         }
 
-        var id = node is null ? s.Graph.Nodes[^1].Id : Addresses.Find(s.Graph, node);
+        var id = node is null ? GraphResult.Of(s)!.Id : Addresses.Find(s.Graph, node); // the graph's result
         var shown = Shown.For(s with { Selected = id, Editing = s.Graph.Find(id)?.Function?.Id, Inspecting = null })
                     ?? throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         if (shown.Node != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)

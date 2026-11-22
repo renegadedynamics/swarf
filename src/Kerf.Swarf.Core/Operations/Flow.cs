@@ -37,12 +37,16 @@ public static class Flow
     /// makes a shape unless it gives a number, a yes or no, text, a choice, a vector, or a selection; a group or a list
     /// does if a node in it does; a function's call does. Null when none does (a group of inputs).
     /// </summary>
-    public static Node? ShapeOf(Node group, Func<string, Operation?> operation)
+    public static Node? ShapeOf(Node group, Func<string, Operation?> operation) => ShapeOf(group, operation, _ => false);
+
+    /// <summary>A group's shape, as <see cref="ShapeOf(Node, Func{string, Operation?})"/>, passing over the nodes that
+    /// are off (D2, "Suppress"), as a delete would take them away.</summary>
+    public static Node? ShapeOf(Node group, Func<string, Operation?> operation, Func<NodeId, bool> off)
     {
         var nodes = group.Block(BlocksOf(Group)[0])?.Nodes ?? [];
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
-            if (MakesShape(nodes[i], operation))
+            if (MakesShape(nodes[i], operation) && !off(nodes[i].Id))
             {
                 return nodes[i];
             }

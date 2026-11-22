@@ -213,11 +213,16 @@ public sealed partial class Inspector
         note.Name = $"Remembered.{name}";
         panel.Children.Add(note);
 
-        var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
+        // A step above suppressed (D2, "Suppress"): still offered, as a maker may mean it, but said for what it is.
+        var above = HandingOn.SuppressedAbove(S.Graph, node.Id) is { } root ? Telling.Name(S.Graph, root) : null;
+        var words = above is null ? "Remember this selection" : $"Remember this selection, of the model without {above}";
+        var remember = Ui.Button(words, () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
         remember.Name = $"Remember.{name}";
         remember.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
-        Named(remember, $"{Label(node, parameter)}: remember this selection");
+        ToolTip.SetTip(remember, above is null
+            ? "Accept what the selector selects now, so it warns only if it changes again."
+            : $"{above} is suppressed, so this is what the selector selects of the model without it. Remembered now, switching {above} back on will warn, as what it selects then differs.");
+        Named(remember, $"{Label(node, parameter)}: {char.ToLowerInvariant(words[0])}{words[1..]}");
         panel.Children.Add(remember);
         if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
         {

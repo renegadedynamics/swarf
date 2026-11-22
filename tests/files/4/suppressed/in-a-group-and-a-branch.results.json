@@ -1,0 +1,41 @@
+{
+  "1": {
+    "kind": "group",
+    "count": 2,
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 4800,
+    "area": 2320,
+    "bounds": [
+      -20,
+      20,
+      0,
+      20,
+      40,
+      6
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 4800,
+    "area": 2320,
+    "bounds": [
+      -20,
+      20,
+      0,
+      20,
+      40,
+      6
+    ],
+    "warnings": []
+  }
+}
