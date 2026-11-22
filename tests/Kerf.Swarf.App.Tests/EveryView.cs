@@ -269,6 +269,40 @@ internal static class EveryView
         }
 
         Look("two bodies listed");
+
+        // The menus where a maker points (C15, proposed), each open: a node's, the view's own, the picks', a vertex's, a
+        // body's; then the keys page, a key being changed, and a clash asked about.
+        view.ShowMenu("Menu for pair", view.NodeMenuEntries(), view.Graph);
+        await Settle();
+        Look("a node's menu");
+        foreach (var kind in new[] { ViewMenuKind.View, ViewMenuKind.Vertex })
+        {
+            view.ShowMenu($"Menu, {kind}", view.ViewMenuEntries(kind), view.Model, new Avalonia.Point(20, 20));
+            await Settle();
+            Look($"the view's menu, {kind}");
+        }
+
+        view.Store.Dispatch(s => Commands.Pick(Commands.Select(s, pair.Id), new HashSet<Scene.ElementRef> { new(pair.Id.Value, Scene.ElementKind.Face, 0) }));
+        await Settle();
+        view.ShowMenu("Menu for what's picked", view.ViewMenuEntries(ViewMenuKind.Picks), view.Model, new Avalonia.Point(20, 20));
+        await Settle();
+        Look("the picks' menu");
+        view.ShowMenu("Menu for a body", view.BodyMenuEntries(view.Model.BodiesShown.Bodies[0]), view.Model);
+        await Settle();
+        Look("a body's menu");
+        view.OpenMenu?.Close();
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+        view.ShowKeys();
+        await Settle();
+        Look("the keys page");
+        view.KeysPage!.Change("Fit the model in the view");
+        await Settle();
+        Look("the keys page, a key being changed");
+        view.KeysPage!.Give("Fit the model in the view", KeyChord.Parse("Shift+E")!);
+        await Settle();
+        Look("the keys page, a clash asked about");
+        view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "KeysClose").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        await Settle();
         view.Store.Dispatch(s => Commands.View(Commands.Select(s, left.Id), v => v with { ModelBehind = true }));
         await Settle();
         Look("the rest of the model behind a step");

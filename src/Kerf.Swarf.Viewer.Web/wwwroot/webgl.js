@@ -14,11 +14,13 @@ const keep = o => { objects.push(o); return objects.length - 1; };
 
 // Pointer events, packed for C#: kind (0 down, 1 move, 2 up, 3 leave) | button << 4 | modifiers << 8, with x and y in
 // device pixels.
-const modifiers = e => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0);
+// On a Mac, Ctrl with the main button is the platform's right-click (8: the menu), Cmd its command key (2, as Ctrl).
+const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const modifiers = e => (e.shiftKey ? 1 : 0) | (e.ctrlKey || e.metaKey ? 2 : 0) | (e.altKey ? 4 : 0) | (mac && e.ctrlKey ? 8 : 0);
 const button = e => e.button === 0 ? 0 : e.button === 1 ? 1 : 2;
 
 // Four numbers an event, for takeEvents: 0, the packed pointer code, x, y; or 1, x, y, and the wheel's steps + 1000 *
-// modifiers.
+// modifiers; or 2, x, y, and the steps sideways of the wheel event that follows it.
 export function createCanvas() {
   const canvas = document.createElement('canvas');
   const queue = [];
@@ -47,6 +49,9 @@ export function createCanvas() {
     // held ride along in thousands (a callback takes three numbers): steps + 1000 * modifiers, the steps kept small.
     const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
     const steps = Math.max(-50, Math.min(50, -pixels / 100));
+    // Sideways (a touchpad's two fingers), as its own event just before, for a scroll that pans (NavigationSettings).
+    const sideways = e.deltaMode === 1 ? e.deltaX * 33 : e.deltaMode === 2 ? e.deltaX * 100 : e.deltaX;
+    if (sideways !== 0) queue.push(2, e.offsetX * dpr(), e.offsetY * dpr(), Math.max(-50, Math.min(50, -sideways / 100)));
     queue.push(1, e.offsetX * dpr(), e.offsetY * dpr(), steps + 1000 * modifiers(e));
   }, { passive: false });
   canvas.addEventListener('contextmenu', e => e.preventDefault());

@@ -202,7 +202,7 @@ public sealed class HoleAdviceUiTests
         await Settle(view);
         Assert.Equal("To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, " +
                      "Alt+Down). Then select the solid, click the face in the view and choose Selector node, then choose that node here. " +
-                     "Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there.",
+                     "Or, with the solid selected, click the face and choose Sketch here, for a new sketch there.",
                      Find<TextBlock>(view, "Hint.plane").Text);
     }
 
@@ -214,7 +214,7 @@ public sealed class HoleAdviceUiTests
         view.Store.Dispatch(s => SketchCommands.Exit(Commands.AddNode(s, view.Store.Registry, Flow.Sketch)));
         await Settle(view);
         Assert.Equal("To draw it on a face: select the solid, click the face in the view and choose Selector node, then choose that " +
-                     "node here. Or, with the solid selected, click the face and choose Sketch on it, for a new sketch there.",
+                     "node here. Or, with the solid selected, click the face and choose Sketch here, for a new sketch there.",
                      Find<TextBlock>(view, "Hint.plane").Text);
     }
 }

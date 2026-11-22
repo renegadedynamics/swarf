@@ -79,11 +79,12 @@ public sealed partial class Inspector : UserControl
     public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
         _store = store;
+        Picks = new PicksPanel(store);
         var panels = new StackPanel
         {
             Margin = new Thickness(Tokens.SpaceM),
             Spacing = Tokens.SpaceL,
-            Children = { new PicksPanel(store), _parameters, _properties },
+            Children = { Picks, _parameters, _properties },
         };
         if (bodies is not null)
         {
@@ -121,6 +122,9 @@ public sealed partial class Inspector : UserControl
 
     private AppState S => _store.State;
     private Registry Registry => _store.Registry;
+
+    /// <summary>What was picked in the view, and what to do with it.</summary>
+    public PicksPanel Picks { get; }
 
     // ----- Parameters
 
@@ -336,6 +340,45 @@ public sealed partial class Inspector : UserControl
         if (focused is not null && this.FindDescendantOfType<Control>(c => c.Name == focused) is { } again)
         {
             again.Focus();
+        }
+
+        Opening();
+    }
+
+    // A choice asked to be opened (OpenChoice), kept open across the rebuilds its node's own evaluation brings, until that
+    // is done or another node is selected.
+    private (NodeId Node, string Parameter)? _opening;
+
+    /// <summary>Opens the selected node's choice of <paramref name="parameter"/> (a new Hole's size, after Hole here), with
+    /// the keyboard's focus in it, so the next thing chosen is that; kept open while the node is first worked out.</summary>
+    public void OpenChoice(string parameter)
+    {
+        _opening = S.Selected is { } id ? (id, parameter) : null;
+        Opening();
+    }
+
+    private void Opening()
+    {
+        if (_opening is not { } o)
+        {
+            return;
+        }
+
+        if (S.Selected != o.Node)
+        {
+            _opening = null;
+            return;
+        }
+
+        if (this.FindDescendantOfType<ComboBox>(c => c.Name == $"Edit.{o.Parameter}") is { } choice)
+        {
+            choice.Focus();
+            choice.IsDropDownOpen = true;
+        }
+
+        if (!S.Evaluating)
+        {
+            _opening = null;
         }
     }
 

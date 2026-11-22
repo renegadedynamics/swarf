@@ -857,11 +857,20 @@ public sealed partial class MainView
     private PaletteItem[] ClipboardCommands() =>
     [
         new("Copy the node", "Edit", Icons.Layers2, () => Copy(Store.State.SelectedInOrder), "Ctrl+C",
-            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph. With several selected, all of them, to paste together."),
+            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph. With several selected, all of them, to paste together.")
+        {
+            Unavailable = Store.State.Selected is null ? "Nothing is selected to copy: select a node first." : null,
+        },
         new("Cut the node", "Edit", Icons.Scissors, () => Ui.Observe(CutAsync(Store.State.SelectedInOrder)), "Ctrl+X",
-            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it. With several selected, all of them."),
+            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it. With several selected, all of them.")
+        {
+            Unavailable = Store.State.Selected is null ? "Nothing is selected to cut: select a node first." : null,
+        },
         new("Paste", "Edit", Icons.Layers, Paste, "Ctrl+V",
-            Description: "A copy of what was copied, after the selected node (with several selected, the last of them), which nothing uses yet. What it used that can't be seen there is taken away, and said."),
+            Description: "A copy of what was copied, after the selected node (with several selected, the last of them), which nothing uses yet. What it used that can't be seen there is taken away, and said.")
+        {
+            Unavailable = _clip is null ? "Nothing has been copied to paste: select a node and copy it first." : null,
+        },
     ];
 
     /// <summary>Copies a node, with its blocks, to paste (Ctrl+C).</summary>

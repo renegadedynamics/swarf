@@ -228,6 +228,9 @@ public sealed class ProblemsPanel : UserControl
     /// The next problem after the selected node's (or the previous, by -1), round to the first: F8 and Shift+F8. With the
     /// selected node among the nodes waiting on a failure, the next is that failure. False when there are none.
     /// </summary>
+    /// <summary>A problem's row asked for its menu, its problem chosen first.</summary>
+    public Action<Control>? MenuAsked { get; set; }
+
     public bool Step(int by)
     {
         var items = _problems.Items;
@@ -498,6 +501,12 @@ public sealed class ProblemsPanel : UserControl
             }
         };
         ToolTip.SetTip(row, "Select the node, and show its places on the model");
+        // A right-click (Ctrl+click on a Mac) chooses the problem, as a click does, and asks for its node's menu.
+        MenuClicks.Attach(row, () =>
+        {
+            Choose(problem);
+            MenuAsked?.Invoke(row);
+        });
 
         if (problem.Waiting.Count == 0)
         {
