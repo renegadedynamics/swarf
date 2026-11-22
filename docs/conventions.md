@@ -85,6 +85,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
 | (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
 | (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*) | C10, C13, C28 |
+| (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
@@ -2524,6 +2525,40 @@ written inline in an argument.
     undo), another node selected, sketch mode or choosing ends the drag, said ("The drag on Distance ended: …").
   - **Seen and heard** (C26): the view's description says what its handles change and what can't be, with why; the
     typing box is named ("The value of extrusion1's Distance"); what letting go did is said once, never as it moves.
+- *Proposed* (22 November 2026, the roadmap's phase 3, "put this on that face" and align; `view/placement-and-align`,
+  draft 26): **a part placed against another, on the handle pattern.**
+  - **One node, Place against** (`op.place-against`; there was no `op.place`: `sketch.place` puts a sketch on a plane and
+    is unchanged). Its **Face** is the lead and the base, as a Fillet's edges are: its selection's `of` is the solid
+    placed (C22's shape), so it follows that solid upstream and a suppressed placement hands it on unmoved
+    (`HandingOn`). Its **Against** is a face of another node's solid (`OfSolid`). Both are selectors with `expect`:
+    the lid stays on the box as the box changes, and a face that goes is the selector's own loud failure.
+  - **Three pairs**, the smallest set that covers what makers do: **On it** (faces together, facing each other, centre on
+    centre), **Flush with it** (faces in one plane, facing the same way, the part moved only along the normal, so it
+    stays beside), **Axes in line** (two round faces' axes one line, centre on centre along it). Edge on edge, corner
+    on corner and end on end are the slides' named positions, not pairs. Edge-with-edge and point-on-point pairs are
+    not built.
+  - **The turn rule:** of every turn taking the face's normal (axis) where it must go, the one keeping the part's own
+    +Z as nearly up as it can; tied, its X along X; tied again, its Y along Y (one of the three always decides). Read
+    from the two directions alone, never from a face's parameters or edge order, so a face rebuilt upstream turns
+    nothing. **Turn** adds a turn about the other face's normal (the axis), anticlockwise seen from outside it.
+  - **Adjustments with handles, by declaration** (`Parameter.Grips`): Turn a ring, Slide X and Y arrows along the other
+    face's own X and Y (Swarf's frame rule), Gap an arrow along its normal, Along an arrow along the axis; Flip a tick.
+    **A grip may carry named positions** (`Grip.Snaps`): a drag within half a snap step of one takes it, and the label
+    says its name ("8 mm · edges in line"); Alt still takes none. A named figure is written as a number, so a slide
+    snapped to edges in line is a figure, not a rule: centred is held by nought.
+  - **Loud:** not one face (`swarf.place-one-face`), not flat for On it or Flush (`swarf.place-not-flat`), not round for
+    Axes (`swarf.place-not-round`), both faces of one part (`swarf.place-same-part`), a sketch's face
+    (`swarf.wrong-argument`); a target made from the part placed, two parts each placed on the other, refused before the
+    node runs, naming both (`swarf.place-cycle`, `Parameter.Apart`); a placement that leaves the parts sharing volume
+    warns with how much (`swarf.placed-overlaps`: a lid inside its box; touching is right); a slide off the face warns
+    (`swarf.placed-off-face`). A mesh can't be placed by this (its triangles are no faces a selector takes): Move and
+    Rotate place one, Mesh to solid first for this.
+  - **Reached by the picks** (`PickActions`, C15's one place): two faces on two parts (Shift+click), the part to move
+    first, offer **Put on that face**, **Make flush** and **Align axes**, each unavailable saying why where the faces
+    don't suit (curved, not round, in blocks apart, sketch mode); one face, or faces on one part, offer them unavailable,
+    saying what to pick next; more than two faces, or on three parts, say so. The palette has the same three. Each adds
+    one node after the later of the two parts, taking the placed part's place for what follows (D2), selected so its
+    handles show: one edit, one undo step. The picks now keep the order they were made in (`PickList`).
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).

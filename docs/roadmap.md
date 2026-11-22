@@ -727,8 +727,14 @@ Beside it, in the lanes it leaves free:
   figures by unit and zoom (Alt: not snapped), one undo step when let go, Esc leaving the file as it was; Tab or a figure
   types it at the handle, the arrows nudge it; a solid with no Move gets one added after it by its arrows (Move in the view), and a
   Move's own arrows edit it. *Not yet:* the triad's rings and plane squares for a solid with no Rotate, aligning it to the part,
-  a Box's sizes and a Hole's Depth by handle (declared, not turned on), a taper's angle; "put this on that face" and
-  align.
+  a Box's sizes and a Hole's Depth by handle (declared, not turned on), a taper's angle.
+  *"Put this on that face" and align are in (22 November 2026, `view/placement-and-align`, draft 26; conventions.md
+  C15, proposed):* one node, **Place against** (`op.place-against`): a face of the part to move against a face of
+  another, On it, Flush with it or Axes in line, held by both faces' selectors so it follows the other part; Turn, Slide,
+  Along and Gap by handle, snapping to named positions (centred, edges in line, ends in line, touching); Flip; loud where
+  the faces don't fit, where the parts overlap, and where two parts are each placed on the other. Reached by two faces
+  picked on two parts: **Put on that face**, **Make flush**, **Align axes**. *Not yet:* the triad's rings and plane
+  squares; edge-on-edge and point-on-point pairs; a mesh as the part placed.
 - **A hole and a thread as one step each:** pick a face or points and get a Hole; threads modelled as real geometry
   with clearance, never cosmetic; pockets for heat-set inserts.
 - **Feature depth:** extrude to a face, through all and tapered; patterns and mirrors about any plane or axis and
