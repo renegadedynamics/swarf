@@ -82,6 +82,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
 | (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
+| Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
+| (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026) | C15, C17, C26 |
 | (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
@@ -2335,6 +2337,135 @@ written inline in an argument.
   toolbar presses it at once (`ViewerSession.SecondOfDouble`). Judging the press first was chosen over a toolbar that
   waits (which would feel dead to a deliberate click) and over placing it away from the click (a picked face's centre
   can be anywhere).
+- *Proposed* (22 November 2026, the roadmap's phase 3, "reaching things from where you are";
+  `view/reaching-things-from-where-you-are`): **one command, many ways in; a menu where a maker points; the maker's own
+  keys; navigation presets.** No change to the file: keys, presets and menus are the machine's preferences.
+  - **A command's one shape.** A palette item (`PaletteItem`) is the command: its title, its key, whether it can be done
+    now and why not (`Unavailable`, worked out with the item from the state it was made for), and its run; `Invoke` does
+    it or says why not. The palette, every menu entry and the maker's keys call `Invoke`, so a command's reason is the
+    same everywhere: shown greyed in the palette with "Not now:" and its reason under the list, disabled in a menu with
+    the reason as its help, and said (a warning in the banner) when chosen anyway. A command on the selected node with
+    nothing selected says "Nothing is selected to …: select a node first."; a splice with several selected says, in the
+    move's own words, to select one. What can be done after a pick is declared once (`PickActions.For`), and the picks'
+    panel, the toolbar beside the picks and the view's menu all read it, so an action added there (a later lane's Mirror
+    about it and Plane between them, from the patterns lane, are declared there) appears in all three without any of them naming it. The window's key switch still runs
+    the built-in keys as it always did (no key a maker presses today does anything else); the table below decides only
+    what the maker changed and the keys proposed here.
+  - **The menu** (a real `ContextMenu`: named for what it is about, "Menu for fillet1", "Menu for the 3 nodes selected",
+    "Menu for what's picked"; each item named in the palette's words, its key at the right in the palette's words and as
+    its accelerator key, never in its name; disabled with why as its help; opened and closed by the platform's own menu,
+    so assistive technology hears it there and the announcer says nothing; the focus given back where it was when it
+    closes). Every entry is a palette command found by its key, or a pick's action:
+
+    | Where | Holds |
+    |---|---|
+    | A node's row (selected first if it isn't; one of several selected keeps them all) | Name the node (F2); Draw the selected sketch in the view, for a sketch or a node in one; Duplicate; Suppress or Unsuppress, whichever applies; Copy, Cut, Paste; Move, a submenu of every move, alone and spliced (Alt, Ctrl+Shift, Alt+Shift with the arrows); Show the problem on the model; Open the guide; Delete. With several selected, what C15's table above says: all, the primary, or a splice disabled saying to select one |
+    | A face or an edge in the view (picked alone first unless it is picked already) | The pick's actions: Fillet, Chamfer, Sweep along; Extrude, Thicken, **Sketch here** and **Hole here** for one flat face, Shell, Draft; Selector node; Use for …; Select similar; Clear. Then Pin the measurement, Section box round the picks, Isolate the picked faces |
+    | A vertex, or picks no rule takes | Hole here, disabled, saying to click the face; Pin the measurement; Clear |
+    | Empty space, or anything while choosing or with several shapes shown | Fit, Previous and Next view; Orthographic or perspective, Hidden edges, The rest of the model, Show all; the sections |
+    | Sketch mode: an entity, a point, a constraint, a dimension (selected first, as a click with Select would) | What fits it, as the toolbar beside it offers (the palette's Constrain and Dimension commands, and Construction); Change the dimension's value; Delete what's selected in the sketch |
+    | A problem's row (chosen first) | Its node's menu |
+    | A body's eye | Hide or Show the body (the eye's own command); Show all faces and shapes |
+
+    **Opened by** a right-click, on release, never on the press; or, on a Mac, Ctrl with the main button, the platform's
+    right-click (Avalonia.Native gives it as a left press with Control held, so Swarf reads it: in the view as
+    `Modifiers.Menu`, in the app's controls by `MenuClicks`). So on a Mac **Cmd+click** adds a node to the selection or takes
+    it out (as before) and **Ctrl+click opens the menu** (it was the same as Cmd+click); elsewhere Ctrl+click is unchanged.
+    **The Menu key and Shift+F10** open the menu of what has the focus (the graph's selected node, the view's picks or the
+    view's own, a problem's row, a body's eye); a box being typed in keeps Shift+F10 for itself (`Ui.Keeps`). An open menu
+    is a kind of its own in the table of whose keys are whose (its arrows, Enter, Space, Esc and letters are its own).
+    **No holds at the store:** the menu is view state; any change to the graph, the selection, the picks, sketch mode's
+    selection or choosing (an assistant's edit, a reload, an undo) closes it, so it never acts on something gone or other
+    than it showed. **In the browser**, where the view's canvas covers anything drawn over it (C17), the menu's entries are
+    offered in the palette instead (`MainView.MenusInPalette`); the page's own context menu was already suppressed over the
+    view's canvas, and Avalonia's canvas draws no page menu of its own.
+  - **Sketch here and Hole here** (one flat face of a solid picked, or from its menu; Shift+S and Shift+H do the same, as
+    Sketch and Hole with one flat face picked). *Sketch here* is what "Sketch on it" was (D11), renamed to its short way
+    beside **Hole here**, and offered on the toolbar beside the picks too. *Hole here* is one edit and one undo step: a
+    sketch on the face holding one point, and a Hole after it drilling the solid at that sketch's points, selected, its
+    Size chooser opened (whatever kinds a Hole has). **The point** is the click (the last click on that face, kept by the
+    view as view state; the face's centre when the face was picked without a click, a box or an assistant) dropped onto
+    the face's plane, then **snapped** to the nearer of the face's centre and a round edge's centre within 12 pixels on
+    screen, a round edge's first where both are as near, **only where it lies on the face clear of its edges** (where a
+    Hole can drill: a hole's own rim, whose centre is in the hole, is never snapped to). **What it is held to is a rule,
+    and said:** the face's centre by a `plane.of-face` with its origin at the face's centre, the point held to the
+    sketch's origin, so it follows the face's centre; a round edge's centre by a model edge of the sketch (F11b), the
+    point held to its centre, so it follows the edge; otherwise **fixed where it was clicked** (`fix`) on the face's plane,
+    measured from the model's origin dropped onto it, so it stays put as the face grows. The menu entry and the panel's
+    button say which before anything is made ("Hole here, at the face's centre", "…, where you clicked"), and what it is
+    held to is said once it is made. *Decided against the brief:* an edge's middle is not snapped to, as a hole centred on
+    the face's edge is half off the part and a Hole refuses a point on an edge between faces ("which way to drill isn't
+    clear"), so the snap could only make a node that fails. Holes at several points stay as before: points drawn in a
+    sketch on the face, and a Hole after it; a vertex picked says so.
+  - **The keys' layers, and what can't be bound** (`KeyTable`, the one table: the built-in defaults, each command's own
+    shortcut as the palette declares it and the few proposed below, with the maker's changes laid over them, kept in the
+    preferences as `keys`). (1) **Fixed keys**, never given to a command or taken from one: Esc, Tab, Enter, Space, the
+    arrows with any keys held, Home, End, Page Up and Down, Delete and Backspace, F1, F2, the Menu key and Shift+F10, F10,
+    F11, F12, Alt+F4, a text box's editing chords (Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A), the window's (Ctrl+K,
+    Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S), the system's and the browsers' (Ctrl+Q, Ctrl+W, Ctrl+H, Ctrl+M, Ctrl+P,
+    Ctrl+T, Ctrl+R, Ctrl+L, Ctrl+1 to 9, Ctrl+Space), and + and − (a polygon's sides). (2) **Command keys**: any palette
+    command may have one key; a bare letter or figure, or Shift with one, acts only where the focus rule already lets
+    letters through (never in a box being typed in, `Ui.Keeps`), and a node key acts only where the node's keys do. (3)
+    **Sketch mode's tools' letters** are taken first in sketch mode, a layer of their own: a command given such a key
+    still has it outside sketch mode, and the keys page says so when it is given. **A clash** is never last-wins: giving a
+    key another command has asks first ("Shift+E is Extrude's now. Give it to this command (and Extrude has no key), or
+    keep it where it is?"); a key that can't be bound is refused, saying why. A default moved to another key does nothing
+    (it isn't its old command's any more). **Wrong is loud:** keys that can't be read (a line that isn't a command and a
+    key, a key Swarf doesn't know or won't bind, two commands given one key) are all set aside, Swarf's own used, and that
+    said; a key kept for a command Swarf hasn't got (renamed, or gone) is said at start and listed on the keys page with
+    Forget. The palette, the menus, the tooltips and the keys page show the maker's keys; the guide's keys page shows
+    Swarf's own and says how to change them. The keys page is **Keys and navigation…** in the palette, in the sidebar as
+    the welcome is: search a command, Change and press the new key (Esc leaves it), Put back one or every key.
+  - **Default keys proposed** (*proposed*, for the owner): **Shift+S** Sketch, **Shift+E** Extrude, **Shift+F** Fillet,
+    **Shift+H** Hole, **Shift+V** Move: Shift and the operation's first letter (Move's is V, the move tool's key in drawing
+    programs, as M pins a measurement and Shift+M clears them). No platform, browser or screen reader takes Shift with a
+    letter (it is a capital, which a box being typed in keeps); sketch mode takes Shift only with L, R, C and A, and none
+    of these operations is offered there; the view's bare letters are unchanged.
+  - **Navigation presets** (`Navigation`, C17), the maker's choice on the keys page, kept as `view.navigation`; today's is
+    the default and unchanged. A left drag orbits and Shift+left drag boxes in every preset, so nothing is taken away:
+
+    | Preset | Orbit | Pan |
+    |---|---|---|
+    | Left drag orbits; right or middle drag pans (Swarf's own, the default) | Left | Right, middle |
+    | Middle drag orbits; Shift+middle drag pans (as in Blender) | Middle, left | Shift+middle, right |
+    | Middle drag orbits; Ctrl+middle drag pans (as in SOLIDWORKS) | Middle, left | Ctrl+middle, right |
+    | Shift+middle drag orbits; middle drag pans (as in Fusion) | Shift+middle, left | Middle, right |
+    | Right drag orbits; middle drag pans (as in Onshape) | Right, left | Middle |
+
+    With it: the wheel zooming the other way (`view.zoom-reversed`), towards the pointer or the view's middle
+    (`view.zoom-to-pointer`), and a scroll that pans (`view.scroll-pans`, for a touchpad: two fingers pan, and a pinch, or
+    Ctrl with the scroll, zooms). That last is a choice, not a guess, as Avalonia doesn't say whether a scroll came from a
+    wheel or a touchpad, and a mouse's wheel then pans too. A preset that can't be read is said, and Swarf's own used.
+    **A right-click is a click by distance, not time:** let go within the click's slop (4 pixels) of where it went down,
+    however long it was held, it opens the menu; moved past the slop at any point, it is a drag (a pan, or an orbit in a
+    preset that orbits with the right button) and never opens the menu. Time doesn't count, as a slow, still click is a
+    click for the left button too, and a long press there is the list of what's under the pointer.
+  - *Changed* (the review's follow-ups, 22 November 2026, *proposed*): **a reason is the command's own, and every way in
+    says it.** A command's `Unavailable` asks the command itself what it would refuse for the selection now (`Asks`: the
+    suppress's "Only a whole step of the model can be suppressed…" for a sketch's own line, the duplicate's "not side by
+    side", a move's "already at the top"), never a restatement. **The built-in keys go through the palette's item too**
+    (`MainView.Through`): F2, Delete (and a Mac's Backspace), Ctrl+D, Ctrl+E, Ctrl+C and Ctrl+X, and the move keys with
+    nothing selected, say the item's reason once, as a notice, the focus left where it is, where they did nothing in
+    silence; with a node selected the move keys still say a move's own refusal as they did (the same words, as a warning).
+    In sketch mode Ctrl+C, Ctrl+X, Ctrl+D, Ctrl+E and F2 stay off as the keys page says, so no existing key test changed.
+    **Ctrl+E is one toggle**, "Suppress or switch back on" (the key's own command), whose two states are "Suppress the
+    node" and "Unsuppress the node" (`KeyTable.Follows`): they show its key, moving it moves both, and the keys page lists
+    it once; a test holds every other default key to one command. **In sketch mode** an operation, a function's call,
+    Sketch here and Hole here are unavailable, saying to finish or leave the sketch first, from the palette, the menu and
+    the keys alike (a change: the base's palette added them beside the sketch being drawn, the selection leaving it, and
+    a capital letter would now do that by accident); a sketch's own kinds of node and the starters, drawn into the open
+    sketch, are as before. **A right-click on the app's own controls** (a row, an eye, a problem) is a click by the view's
+    one rule (`ViewerSession.StillAClick`, in device-independent pixels): let go over the same control, never having
+    moved past the slop. **A closed menu's items do nothing**, whatever raises them. Faces picked that aren't one flat
+    face show Hole here disabled, saying to pick one; a mesh's triangles show Fillet, Chamfer, Extrude and Hole here
+    disabled, saying a mesh has no faces or edges to work on and Mesh to solid makes one. In the `keys` preference a key
+    taken away is written `none`, and an empty key is a slip, said with the rest.
+  - **Pinch and two-finger scroll**: a pinch zooms about the fingers (a Mac's touchpad magnifying, Avalonia.Native's
+    `PointerTouchPadGestureMagnify`; a touch screen's two fingers, Avalonia's `PinchGestureRecognizer`), as the wheel does,
+    each run of them one step back; a Mac's rotation gesture is left alone, as the view turns like a turntable and never
+    rolls (vision.md); Windows' precision touchpads and the browsers send a pinch as Ctrl with the wheel, which zooms as
+    the wheel always has. Two fingers scrolling arrive as the wheel on every platform, and zoom, unless the maker chose a
+    scroll that pans. *Not tried on real devices* (none here): every gesture is tested by raising its event headlessly.
 - **Collections** are Schematiq.Collections (C1), which is lighter and quicker than `System.Collections.Immutable`.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
@@ -2725,6 +2856,12 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   that order (a grid, where a dock laid out the bottom bar first): the bar of the mode the maker is in (sketch mode's
   tools and Finish, or choosing's Done and Cancel), then the view, the problems list, and the status line's bar with the
   view's standing options.
+- **Menus** (*proposed*, 22 November 2026, with C15's menu): a real `ContextMenu`, named for what it is about; each item a
+  `MenuItem` named in the palette's words, its key its accelerator key, a disabled one's help why; its opening and closing
+  are the platform's menu events, so nothing is said by the announcer; closing gives the focus back where it was. A
+  question still takes Esc first and its first Tab is unaffected (a menu open is closed by the edit a question's answer
+  makes). The walk of every view opens each kind of menu and the keys page, and both tests that walk it reach a menu's
+  items, which are a window of their own.
 - **The test that keeps it** (`EveryControlIsNamedUiTests`, walking every view the keys' test walks, `EveryView`, which
   now also walks a model with a node in error and one warned, with the problems list open and its folds open, a pinned
   measurement, a selector with a made-by step, and the chat with a key): every control that can take the focus or be
@@ -3203,6 +3340,17 @@ node after the selected one, named after the file, one undo step. Every head imp
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
+
+- *Proposed* (22 November 2026, `view/reaching-things-from-where-you-are`; C15's menu and navigation presets): **the
+  menu's click, the presets and the pinch are the viewer's.** `MenuRequested` (a right-click, or a left click with
+  `Modifiers.Menu`, Ctrl on a Mac, let go within the click's slop, with everything under it of every kind; never on the
+  press, after a drag, on the view cube, or while the list under the pointer is open); `Navigation` (`NavigationSettings`:
+  the preset deciding what a drag with each button does, by the keys held as it went down, a left drag always orbiting;
+  the wheel reversed; zooming to the pointer or the middle; a scroll that pans by `ScrollStep` pixels a step, Ctrl with it
+  zooming); `Magnify` (a pinch, zooming about a point by how much larger, one step back a run, as the wheel's). The
+  desktop's viewer turns a Mac's `PointerTouchPadGestureMagnify` and a touch screen's `Pinch` into `Magnify`, and gives the
+  wheel's sideways delta; the browser's sends the sideways steps as an event of their own before the wheel's, and Ctrl on
+  a Mac as the menu's key. Today's bindings are `NavigationSettings.Default`.
 
 **C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
 point under the cursor and the stack of everything along the line of sight

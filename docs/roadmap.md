@@ -393,6 +393,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Export and the slicer (C27, proposed): the tolerance a distance in millimetres, 0.01 mm for a new document, every mesh checked; each body its own named 3MF object, what is hidden left out and said; Open in slicer on the desktop; SVG and DXF of a sketch or a flat face; one writer for the app, the command line and the assistants' new `export` tool, the same bytes from each | `export/tolerance-bodies-slicer-and-2d` |
 | Phase 3 | Several nodes selected at once (C15, D2's "Several selected", proposed): siblings selected by Ctrl+click, Shift+click, Shift+arrows and Ctrl+A, one of them the primary the view shows; deleted (one question, what each hands on worked out for them all), suppressed, duplicated, copied and pasted, and moved together, each in one undo step; seen and heard as one selection; the assistants' delete, duplicate, suppress and move taking several | `graph/several-nodes-selected` |
 | Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
+| Phase 3 | Reaching things from where you are (C15, C17, C26, proposed): a menu where a maker points (a node's row, several, a pick, a vertex, empty space, sketch mode, a problem, a body), every entry the palette's own command or a pick's own action, with its key and why not; Sketch here and Hole here, the hole snapped to a centre on the face and held there by rule, or fixed where clicked; every command's key changeable on the keys page, clashes asked about, five proposed (Shift+S, E, F, H, V); navigation presets, the wheel's choices and a pinch | `view/reaching-things-from-where-you-are` |
 | Phase 3 | Threads and insert pockets (file draft 25): a threaded Hole and a Thread on a cylinder, real ISO 68-1 geometry with an allowance so a print fits, checked by Pappus and measured; a Hole that is a pocket for a heat-set insert; thread and insert tables in the document; a Mirror of a threaded part warns (C22's notes, proposed) | `feature/threads-and-insert-pockets` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 19
@@ -673,7 +674,19 @@ Beside it, in the lanes it leaves free:
   after 1.0); a choice of layers for construction in DXF (it is left out).
 - **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
-  operations, shown and changeable; navigation presets; two-finger pan and pinch.
+  operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
+  conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
+  key or Shift+F10, wherever a maker points, each entry the palette's own command or the pick's own action (declared once,
+  `PickActions`), its key beside it and why it can't be done now; Sketch here (was Sketch on it) and Hole here, one edit
+  each, the hole snapped to the face's centre or a round edge's centre on the face and held there by rule, or fixed
+  where clicked, said before and after; every command's key changeable on the keys page (Keys and navigation…), kept on
+  the machine, a clash asked about, the keys that can't be bound refused; Shift+S, Shift+E, Shift+F, Shift+H and Shift+V
+  proposed for Sketch, Extrude, Fillet, Hole and Move; five navigation presets, the wheel reversed, zooming to the middle,
+  a scroll that pans; a pinch zooming about the fingers. *Not tried on real devices:* a Mac's touchpad magnify, a touch
+  screen's pinch, a Windows precision touchpad and the browsers' Ctrl+wheel pinch, which are tested only by raising
+  their events headlessly; whether a screen reader says the menu's opening and its disabled items' help as Avalonia's
+  bridges promise. *Not done:* Hole here at several picked points (a sketch's points stay the way); a second key for one
+  command; the menu drawn over the view in the browser (its entries are offered in the palette there).
 
 ### Phase 4. Ship
 
@@ -712,7 +725,7 @@ part. Each is closed where the table says.
 | Two Kerf faults are quiet (requests 11 and 12) | 11 is fixed in Kerf 0.9.0; 12 by a pull request to Kerf |
 | A fingerprint that misses a different edge of the same size | Phase 1: what a selection selected, element by element |
 | Descriptions that promise more than the operation does (holes, text, patterns, mirror) | Phase 1, as each operation is changed; phase 3's depth |
-| No catalogue but a palette that matches word beginnings; no shortcuts for operations | Phase 1: the palette. Phase 3: shortcuts |
+| No catalogue but a palette that matches word beginnings; no shortcuts for operations | Phase 1: the palette. Phase 3: shortcuts (every command's key changeable; five proposed for the operations added most) |
 | The sketch's colours have no legend | Phase 2 |
 | Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
 | No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |
