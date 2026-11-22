@@ -376,6 +376,10 @@ public static class FeatureDepth
 
         // Of a profile whose sides Kerf lofts (an edge neither a line nor an arc), not drafts.
         public bool Lofted { get; init; }
+
+        // Of a profile where a free-form side meets another at a corner, where Kerf's loft is known to be inexact; without
+        // one, a refusal can't blame a corner.
+        public bool FreeCorner { get; init; }
     }
 
     private static readonly Fault CantOffset = new(Check.CantOffset, "the profile can't be offset");
@@ -397,14 +401,16 @@ public static class FeatureDepth
 
     // The corners of a loop: its ends where the sides' tangents differ. Each side's ends and tangents are asked of Kerf
     // once; matching them is plain arithmetic.
-    private static int Corners(Wire loop) => Corners(loop, out _);
+    private static int Corners(Wire loop) => Corners(loop, out _, out _);
 
     // The same, saying whether any corner has a side that isn't straight beside it, where an offset's corner moves along
-    // a curve and its area is no longer a quadratic in how far the sides have moved.
-    private static int Corners(Wire loop, out bool curved)
+    // a curve and its area is no longer a quadratic in how far the sides have moved; and whether any has a free-form side
+    // beside it (neither a line nor an arc: a side Kerf lofts), where the loft is known to be inexact.
+    private static int Corners(Wire loop, out bool curved, out bool freeForm)
     {
-        curved = false;
+        (curved, freeForm) = (false, false);
         var straight = new System.Collections.Generic.List<bool>();
+        var free = new System.Collections.Generic.List<bool>();
         var ends = new System.Collections.Generic.List<(Point3D At, Vector3D Tangent)>();
         foreach (var e in loop.Edges())
         {
@@ -412,6 +418,8 @@ public static class FeatureDepth
             ends.Add((e.PositionAt(1), e.TangentAt(1.0)));
             straight.Add(e.GeomType == GeomType.Line);
             straight.Add(e.GeomType == GeomType.Line);
+            free.Add(e.GeomType is not GeomType.Line and not GeomType.Circle);
+            free.Add(e.GeomType is not GeomType.Line and not GeomType.Circle);
         }
 
         var corners = 0;
@@ -432,6 +440,7 @@ public static class FeatureDepth
                     {
                         corners++;
                         curved |= !straight[m] || !straight[n];
+                        freeForm |= free[m] || free[n];
                     }
 
                     break;
@@ -572,24 +581,26 @@ public static class FeatureDepth
     }
 
     // A profile's shape for the first rule, and whether an arc meets any corner, for the second guard: each loop once.
-    private static (System.Collections.Generic.List<string> Shape, bool Curved) Summary(System.Collections.Generic.IReadOnlyList<Face> faces)
+    // And whether a free-form side meets another at a corner, for what a refusal of a lofted profile says.
+    private static (System.Collections.Generic.List<string> Shape, bool Curved, bool FreeCorner) Summary(System.Collections.Generic.IReadOnlyList<Face> faces)
     {
-        var curved = false;
+        var (curved, freeCorner) = (false, false);
         var shape = new System.Collections.Generic.List<string>();
         foreach (var f in faces)
         {
             var counts = new System.Collections.Generic.List<int>();
             foreach (var loop in new[] { f.OuterWire() }.Concat(f.InnerWires()))
             {
-                counts.Add(Corners(loop, out var bent));
+                counts.Add(Corners(loop, out var bent, out var free));
                 curved |= bent;
+                freeCorner |= free;
             }
 
             shape.Add(string.Join(",", counts.Order()));
         }
 
         shape.Sort(System.StringComparer.Ordinal);
-        return (shape, curved);
+        return (shape, curved, freeCorner);
     }
 
     private static int CornersOf(System.Collections.Generic.IEnumerable<Face> faces) => faces.Sum(f => new[] { f.OuterWire() }.Concat(f.InnerWires()).Sum(Corners));
@@ -617,9 +628,10 @@ public static class FeatureDepth
     /// the distance long, its solids neither overlapping nor touching (boxes first), its far end's loops not crossing;
     /// and, a second guard independent of the first, its volume that of the outline's sides carried straight on: the
     /// mitred offset's area integrated along the length, which Simpson's rule (start, middle, far end) gives exactly while
-    /// the outline keeps its shape, as each area is a quadratic in how far the sides have moved. The guard applies where
-    /// Kerf drafts the sides (every edge a line or an arc); a side of any other curve Kerf lofts to the offset copy, whose
-    /// volume isn't that integral, and where the outline can't be offset there is nothing to integrate: there it can't speak.
+    /// the outline keeps its shape, as each area is a quadratic in how far the sides have moved. The guard applies whether
+    /// Kerf drafts the sides (every edge a line or an arc) or lofts them (any other curve) to the offset copy; where the
+    /// outline can't be offset, at the far end or part of the way along, there is nothing to integrate, and the taper is
+    /// accepted with the warning that it couldn't be checked: never quietly taken as right.
     /// </summary>
     private static Fault? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, bool shapeKnown = false) =>
         Judge(faces, distance, both, taper, out made, out _, shapeKnown);
@@ -640,7 +652,7 @@ public static class FeatureDepth
         // Known to keep its shape (an advised figure, inside what the search found), the plane isn't asked again.
         var far = double.NaN;
         // What the profile is (its loops' corners, whether an arc meets one), worked out once for the rule and the guard.
-        var (shape, curved) = Summary(faces);
+        var (shape, curved, freeCorner) = Summary(faces);
         var outline = shapeKnown || ruleOff ? null : Outline(faces, by, taper, out far, shape);
         if (outline is { InPlane: true })
         {
@@ -725,12 +737,18 @@ public static class FeatureDepth
         // spline, a font's curves) too, wherever the offset can be made, the offset's area being no quadratic there, so
         // integrated as an arc at a corner is.
         var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle));
-        if (outline?.Check != Check.CantOffset && (drafted || !loftedOff))
+        if (outline?.Check == Check.CantOffset)
+        {
+            // Kerf built it, but the outline can't be offset in the plane even a hair, so there is no volume to compare
+            // its solid with: given, and said to be unchecked, never quietly taken as right.
+            doubt = Unchecked("can't be offset in its plane", made.Volume);
+        }
+        else if (drafted || !loftedOff)
         {
             var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved || !drafted, lofted: !drafted);
             if (fault is not null)
             {
-                return new Fault(Check.WrongVolume, fault) { Lofted = !drafted };
+                return new Fault(Check.WrongVolume, fault) { Lofted = !drafted, FreeCorner = freeCorner };
             }
 
             doubt = uncertain;
@@ -789,16 +807,15 @@ public static class FeatureDepth
             var bend = by == 0 ? 0 : (a1 - a0 - slope * by) / (by * by);
             var exact = (both ? 2 : 1) * h * (a0 + slope * by / 2 + bend * by * by / 3);
             var within = 1e-5 * System.Math.Max(1, exact);
-            return System.Math.Abs(volume - exact) > within
-                ? ($"the tapered solid Kerf built isn't the one the profile describes: it holds {F(System.Math.Round(volume, 3))} mm³, where the " +
-                   $"profile's sides carried straight on hold {F(System.Math.Round(exact, 3))} mm³", null)
-                : (null, null);
+            return System.Math.Abs(volume - exact) > within ? (Mismatch(volume, exact), null) : (null, null);
         }
 
+        // A lofted outline that can't be offset part of the way along (though it can at the far end) leaves nothing to
+        // integrate: the solid is given, said to be unchecked, never quietly taken as right.
         var estimate = Simpson(2);
         if (double.IsNaN(estimate))
         {
-            return (null, null); // a lofted outline that can't be offset part way: nothing to integrate, so nothing said
+            return (null, Unchecked("can't be offset part of the way along", volume));
         }
 
         var error = 0.0;
@@ -810,7 +827,7 @@ public static class FeatureDepth
                 var finer = Simpson(pieces);
                 if (double.IsNaN(finer))
                 {
-                    return (null, null);
+                    return (null, Unchecked("can't be offset part of the way along", volume));
                 }
 
                 error = System.Math.Abs(finer - estimate) / 15;
@@ -826,16 +843,45 @@ public static class FeatureDepth
         var off = System.Math.Abs(volume - estimate);
         if (error <= tolerance / 10)
         {
-            return off > tolerance
-                ? ($"the tapered solid Kerf built isn't the one the profile describes: it holds {F(System.Math.Round(volume, 3))} mm³, where the " +
-                   $"profile's sides carried straight on hold {F(System.Math.Round(estimate, 3))} mm³", null)
-                : (null, null);
+            return off > tolerance ? (Mismatch(volume, estimate), null) : (null, null);
         }
 
+        var (built, described) = Volumes(volume, estimate);
         return off <= 15 * error + tolerance
             ? (null, null)
-            : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {F(System.Math.Round(volume, 3))} mm³, and the " +
-                     $"profile's sides carried straight on {F(System.Math.Round(estimate, 3))} mm³, give or take {F(System.Math.Round(15 * error, 3))}.");
+            : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {built} mm³, and the " +
+                     $"profile's sides carried straight on {described} mm³, give or take {F(System.Math.Round(15 * error, 3))}.");
+    }
+
+    // The warning of a taper whose volume there was nothing to check against, the outline being one that can't be offset.
+    private static string Unchecked(string why, double volume) =>
+        $"Swarf couldn't check this taper's volume: the profile {why}, so there is nothing to compare Kerf's solid of {Volumes(volume, volume).A} mm³ with.";
+
+    // The second guard's refusal: the two volumes, told apart.
+    private static string Mismatch(double volume, double described)
+    {
+        var (built, wanted) = Volumes(volume, described);
+        return $"the tapered solid Kerf built isn't the one the profile describes: it holds {built} mm³, where the profile's sides carried " +
+               $"straight on hold {wanted} mm³";
+    }
+
+    // Two volumes a maker compares, to a thousandth of a mm³, or to as many more places as it takes to tell them apart (up
+    // to twelve), so two figures said to differ never read the same.
+    private static (string A, string B) Volumes(double a, double b)
+    {
+        var places = 3;
+        while (places < 12 && a != b && System.Math.Round(a, places) == System.Math.Round(b, places))
+        {
+            places++;
+        }
+
+        string Said(double x)
+        {
+            var r = System.Math.Round(x, places);
+            return (r == 0 ? 0 : r).ToString("0." + new string('#', places), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return (Said(a), Said(b));
     }
 
     // Whether two boxes come within the tolerance of each other.
@@ -891,7 +937,7 @@ public static class FeatureDepth
                 $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
                 "0.9.0 tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
                 "with such curves, so text often can't be tapered.)",
-                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch (its lines, arcs, ellipses and splines), which Kerf drafts.");
+                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch of lines and arcs, which Kerf drafts rather than lofts.");
         }
 
         var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
@@ -901,7 +947,7 @@ public static class FeatureDepth
             // The outline keeps its shape, or can't be offset: only the built solid judged, and there is nothing to search.
             // Where Kerf built a solid of the wrong volume with the shape kept, that is Kerf's fault at this length, not a
             // taper too large: another figure, even a larger one, may work (docs/kerf-requests.md, 32).
-            if (fault is { Check: Check.WrongVolume, Lofted: true })
+            if (fault is { Check: Check.WrongVolume, Lofted: true, FreeCorner: true })
             {
                 // A free-form side (an ellipse's, a spline's, a font's curve) Kerf lofts to an offset copy, and where one
                 // meets another side at a corner that loft is inexact: a valid solid, slightly the wrong size, the more so
@@ -912,6 +958,17 @@ public static class FeatureDepth
                     "of Kerf's, recorded for it, growing with the taper and the length.",
                     "Round the corners where a curve meets another side (a fillet there), which removes the cause; or make the taper smaller or " +
                     "the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
+            }
+
+            if (fault is { Check: Check.WrongVolume, Lofted: true })
+            {
+                // With no corner a free-form side meets, Kerf's loft is still not always exact (a stretched smooth closed
+                // spline slightly, a blob of a spline badly): said as it is, blaming no corner (docs/kerf-requests.md, 31).
+                return new Refused("swarf.taper-closes",
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf tapers a free-form side (a spline's, an ellipse's, a " +
+                    "letter's curve) by lofting it to an offset copy, and its loft of this profile isn't exact here: a fault of Kerf's, recorded " +
+                    "for it, growing with the taper and the length.",
+                    "Make the taper smaller or the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
             }
 
             if (fault.Check == Check.WrongVolume)

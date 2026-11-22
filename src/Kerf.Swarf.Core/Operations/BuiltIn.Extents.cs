@@ -77,8 +77,9 @@ public static partial class BuiltIn
                                 "lean the other way. 0° is straight. A taper goes only as far as the profile keeps its shape: where a side " +
                                 "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts sides " +
                                 "that are lines and arcs, and lofts any other curve (an ellipse, a spline, a letter's curve) to an offset copy, which is " +
-                                "right where the curve runs smoothly on but slightly wrong where it meets another side at a corner: Swarf checks a taper's " +
-                                "volume wherever its profile can be offset, and refuses one built wrongly, saying so (round that corner, or taper less). Many of a font's letters are " +
+                                "often right where the curve runs smoothly on, though not always, and slightly wrong where it meets another side at a corner: " +
+                                "Swarf checks a taper's volume wherever its profile can be offset, and refuses one built wrongly, saying so (round that corner, " +
+                                "taper less, or extrude it straight), and says where it couldn't check one. Many of a font's letters are " +
                                 "drawn with free-form curves, which it can't taper, so text often can't be: the node says which faces.",
             },
             .. Combining("extrusion"),
@@ -139,8 +140,9 @@ public static partial class BuiltIn
         }
     }
 
-    /// <summary>The warning of a taper whose volume Swarf couldn't check closely enough (FeatureDepth's second guard,
-    /// where arcs meet at corners): the solid is given, and said to be unchecked, never refused in untrue words.</summary>
+    /// <summary>The warning of a taper whose volume Swarf couldn't check, or not closely enough (FeatureDepth's second
+    /// guard: where curves meet at corners, or where the profile can't be offset to compare with): the solid is given, and
+    /// said to be unchecked, never refused in untrue words nor quietly taken as right.</summary>
     public const string TaperUnchecked = "swarf.taper-unchecked";
 
     private static Value Unchecked(Value result, string? doubt) => doubt is null || result is ErrorValue ? result : result with

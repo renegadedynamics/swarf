@@ -66,6 +66,43 @@ public sealed class EllipseSplineOperationsTests
         Assert.True(System.Text.RegularExpressions.Regex.Matches(crossed.Message, "crosses itself").Count >= least, crossed.Message);
     }
 
+    // The Spline tool's smooth closed spline: from the middle of its closing leg, round, to there again.
+    private const string Smooth = """
+        spline loop (10, 0) (10, 10) (-10, 10) (-10, -10) (10, -10) (10, 0)
+        line loop_closing (10, -10) (10, 10) construction
+        coincident loop_closing.start loop.p4
+        coincident loop_closing.end loop.p1
+        midpoint loop.start loop_closing
+        coincident loop.end loop.start
+        fix loop.p1
+        fix loop.p2
+        fix loop.p3
+        fix loop.p4
+        """;
+
+    [Theory]
+    [InlineData(Smooth, null)]
+    [InlineData("spline drop (0, 0) (10, 10) (20, 0) (10, -10) (0, 0)\ncoincident drop.end drop.start\nfix drop", null)]
+    [InlineData("spline eight (0, 0) (10, 10) (10, -10) (-10, 10) (-10, -10) (0, 0)\ncoincident eight.end eight.start\nfix eight", "eight crosses itself at (0 mm, 0 mm)")]
+    [InlineData("spline eight (0, 0) (10, 10) (20, -10) (20, 10) (10, -10) (0, 0)\ncoincident eight.end eight.start\nfix eight", "eight crosses itself at")]
+    public async Task A_closed_spline_meeting_itself_where_it_closes_is_quiet_and_one_crossing_itself_there_is_said(string drawing, string? said)
+    {
+        // A closed spline's join is where its start and end meet: smoothly (the tool's) or at a corner (a drop), that is no
+        // crossing. A figure of eight drawn through its own join (its control points point-symmetric about the join, so the
+        // curve passes through it halfway round, crossing its start and end there at an angle) encloses two lobes, not the
+        // curve drawn: said, as a crossing away from the join is.
+        var value = await Last(SketchNodes.Create(drawing));
+        var crossed = value.Warnings.Where(w => w.Code == Crossings.Code || w.Code == Crossings.NoFaceCode).ToList();
+        if (said is null)
+        {
+            Assert.Empty(crossed);
+        }
+        else
+        {
+            Assert.Contains(said, Assert.Single(crossed).Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task An_ellipse_offset_outwards_has_Steiners_area_and_inwards_too()
     {

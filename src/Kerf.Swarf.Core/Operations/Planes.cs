@@ -163,7 +163,7 @@ public static class Planes
             (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName),
             _ => null,
         };
-        return converted is null ? value : converted is ErrorValue ? converted : converted with { Warnings = value.Warnings };
+        return converted is null ? value : converted is ErrorValue error ? error with { Input = parameter.Name } : converted with { Warnings = value.Warnings };
     }
 
     /// <summary>One flat face's frame, or an error naming what was given.</summary>

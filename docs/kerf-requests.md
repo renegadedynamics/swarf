@@ -403,10 +403,20 @@ here is older than it: check them before sending. Each is short; the branch or c
   Kerf builds a valid 1421.579 mm³ where the outline drawn in with sharp corners, integrated along the length, holds
   1422.513 (Simpson over 80 slices of an offset worked independently of Kerf). The error grows with the cube of the
   length (−0.014 at 1 mm, −0.114 at 2 mm, −0.93 at 4 mm) and with the taper (−0.05 at 5° over 4 mm). Where no curve
-  meets a corner the loft is exact: an ellipse at 5°, 10° and 15°, a smooth closed spline, the letter O. Swarf now
-  checks every taper's volume wherever the outline can be offset and refuses such a one (`swarf.taper-closes`, saying
-  the loft is inexact and that rounding the corner removes the cause), so "D" tapered 1° over 1 mm, accepted before,
-  is refused.
+  meets a corner the loft is often exact (an ellipse at 5°, 10° and 15°, the Spline tool's round closed spline, the letter
+  O), **but not always** (*corrected*, 22 November 2026): a stretched smooth closed spline, control points (±20, ±5),
+  10° over 4 mm, is a little out (Kerf 928.877 mm³ against Steiner's 928.893, −1.7e-5), and a smooth eight-point blob is
+  badly wrong. **The smallest such example:** a closed cubic B-spline whose control points are, in order, (14.5, −5.5),
+  (13, 1), (5, 7), (−2, 20), (−6, 8), (−8, −2), (−10, −8), (0, −16), (16, −12) and (14.5, −5.5) (starting and ending
+  halfway between the last and first of the eight points, so it closes smoothly), tapered 10° in over 4 mm: Kerf
+  builds a valid solid of 82.707 mm³, where the outline drawn in, integrated along the length, holds 1714.033 (any
+  region drawn in by d keeps at least A − P·d of its area, A and P measured on the curve itself, which bounds the true
+  figure from below far above Kerf's). The letter D, whose curves meet its upright's lines smoothly, is out too
+  (16.71 against 16.709 at 1° over 1 mm). Swarf
+  now checks every taper's volume wherever the outline can be offset and refuses such a one (`swarf.taper-closes`:
+  where a curve meets another side at a corner, saying the loft is inexact there and that rounding the corner removes
+  the cause; elsewhere, that Kerf's loft of the profile isn't exact here, and that a smaller taper, a shorter Distance
+  or a straight extrusion helps), so "D" tapered 1° over 1 mm, accepted before, is refused.
 
 ### 32. A taper past where the outline changes shape is a solid that crosses itself, called valid (a bug)
 
@@ -457,6 +467,20 @@ here is older than it: check them before sending. Each is short; the branch or c
   t = 0, 1 and 2, and its first and last legs fixed: six freedoms of the points, none of the curve, so
   `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
   point's parameter) and the middle point can slide along the curve.
+
+### 35. Making the regions of many overlapping curves quickly
+
+- **What:** `Operations.MakeRegions(curves)` faster where many closed curves overlap, so a sketch of a hundred
+  overlapping ellipses makes its faces in tens of milliseconds, not hundreds.
+- **Why:** a sketch's value is its faces (C20), so Swarf asks for them on every evaluation of a sketch, and sketch mode
+  waits on that evaluation. Measured on the owner's Mac (Kerf 0.9.0, Release, warm, 22 November 2026): of the 600 ms
+  a sketch of 100 overlapping ellipses takes to evaluate, the solve is about 4 ms and Swarf's warning of curves that
+  cross about 8 ms; `MakeRegions` is 540 to 680 ms. Opening such a sketch does one evaluation (570 ms) and draws its
+  view in 6 ms, so nothing of Swarf's is done twice; cold, the first `MakeRegions` takes 0.8 to 2.1 s, which is most of
+  the 2 to 3 s a maker waits. It grows with the faces made, about half a millisecond each: 150 ms for 25 ellipses (253
+  faces), 385 ms for 50 (543), 680 ms for 100 (1123).
+- **Example:** ellipse *i* of 100 (i from 0), centre (3i, i mod 5), major axis's end (3i + 10, i mod 5), minor radius 4,
+  each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
 
 ## Done
 
