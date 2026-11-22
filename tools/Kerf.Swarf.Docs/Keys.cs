@@ -44,6 +44,17 @@ public static class Keys
             ],
             "On a Mac's keyboard **F8** is a media key unless **fn** is held, so **Cmd+'** does the same. Ctrl works in " +
             "place of Cmd on a Mac too."),
+        new("Adding a node",
+            "The operations added most have a key of their own: **Shift** with the operation's first letter (**V** for Move, the move " +
+            "tool's key in drawing programs). A box you're typing in keeps them, as capital letters. With one flat face picked, " +
+            "**Shift+S** draws the sketch on it and **Shift+H** puts a hole where you clicked it (Sketch here and Hole here).",
+            [
+                P("Sketch", "Add a sketch, and draw in it: on the flat face picked, if one is."),
+                P("Extrude", "Add an Extrude."),
+                P("Fillet", "Add a Fillet, and choose its edges in the view."),
+                P("Hole", "Add a Hole: with a flat face picked, where you clicked it, snapped to a centre near the click."),
+                P("Move", "Add a Move."),
+            ]),
         new("In the graph",
             "The selected node is the one these act on; with several selected, see [several nodes at once](#several-nodes-at-once).",
             [
@@ -110,7 +121,10 @@ public static class Keys
                 H("Esc", "Close that list; then let go of the picks; then stop focusing on a shape."),
             ],
             "With the mouse: drag with the left button to orbit, the right or middle to pan, and turn the wheel to zoom " +
-            "towards the pointer. Click a face or an edge to pick it, **Shift**+click to add or remove one, and " +
+            "towards the pointer (**Keys and navigation…** in the palette chooses another way, as in another program you know: " +
+            "the middle button orbiting, or the right). A right-click (**Ctrl**+click on a Mac) opens the menu of what's under " +
+            "the pointer, as letting go without dragging. On a touchpad, pinch to zoom; two fingers scroll as a wheel does, or " +
+            "pan, as you choose there. Click a face or an edge to pick it, **Shift**+click to add or remove one, and " +
             "**Shift**+drag to pick everything in a box; a long press lists everything under the pointer. Double-click a " +
             "surface to look straight at it; double-click a sketch's lines to draw in it, what you double-clicked selected. On the desktop, a mouse's back and forward buttons do what **[** and **]** do. " +
             "[Moving round the view](/swarf/start/the-window/#moving-round-the-view) says more."),
@@ -154,6 +168,13 @@ public static class Keys
             "click. **Shift**+click adds to the selection or takes from it. In sketch mode **Ctrl+C**, **Ctrl+X**, " +
             "**Ctrl+V**, **Ctrl+D**, **Ctrl+E** and naming a node with **F2** or **Enter** are off. See " +
             "[a constrained sketch](/swarf/tutorials/a-constrained-sketch/)."),
+        new("On the keys page",
+            "**Keys and navigation…** in the palette changes any command's key (not those above with a settled meaning: Esc, " +
+            "Tab, Enter, Space, the arrows, Delete, F1, F2, the Menu key, a text box's editing keys, the window's own and the " +
+            "system's). This page shows Swarf's own; your changes are kept on this computer, never in a document.",
+            [
+                H("Esc", "While changing a key: leave it as it was."),
+            ]),
         new("In the palette",
             "Type to search; see [finding things in the palette](/swarf/start/the-window/#finding-things-in-the-palette).",
             [
@@ -187,7 +208,9 @@ public static class Keys
         var missing = new List<string>();
         var text = new StringBuilder();
         text.Append("Every key Swarf has, by where it works. Most commands are also in the palette, with their keys beside " +
-                    "them. On a Mac, Ctrl is **Cmd** and Alt is **Option**; the second column says so where it matters.\n");
+                    "them, and in the menu a right-click opens. On a Mac, Ctrl is **Cmd** and Alt is **Option**; the second column says so " +
+                    "where it matters. These are Swarf's own keys: **Keys and navigation…** in the palette changes them (see " +
+                    "[the keys page](#on-the-keys-page)), and the palette, the menus and the tooltips then show yours.\n");
         var sectionText = new Dictionary<string, string>();
         foreach (var section in Sections)
         {
@@ -308,6 +331,7 @@ public static class Keys
         "ProblemsPanel.cs" => ["In the problems list"],
         "Inspector.cs" or "ModelView.cs" or "Ui.cs" or "ChatPanel.cs" => ["In boxes and the chat panel"],
         "ModelView.Sketching.cs" => ["Sketch mode"],
+        "KeysPage.cs" => ["On the keys page"],
         _ => null,
     };
 

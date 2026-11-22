@@ -21,6 +21,10 @@ public sealed record PaletteItem(string Title, string Detail, string Icon, Actio
     /// state it was made for, so the palette, every menu and a key say the same reason (the command's one shape).</summary>
     public string? Unavailable { get; init; }
 
+    /// <summary>Its key as Swarf gives it, before the maker's changes (<see cref="KeyTable"/>): what the keys page puts
+    /// back, and what the window's own handler knows it by.</summary>
+    public string? Default { get; init; }
+
     /// <summary>Does it, or says why it can't (<see cref="Unavailable"/>): how every way in runs a command.</summary>
     public void Invoke(Action<string> say)
     {

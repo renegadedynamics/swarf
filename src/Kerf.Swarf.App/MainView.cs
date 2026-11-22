@@ -167,7 +167,7 @@ public sealed partial class MainView : UserControl
 
         var sidebar = new DockPanel();
         var paletteBox = new Border { Child = _palette, Padding = new Thickness(Tokens.SpaceS, 0, Tokens.SpaceS, Tokens.SpaceS) };
-        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, _banner, _told, _assistants })
+        foreach (var c in new Control[] { top, paletteBox, _recovery, _welcome, KeysBorder(), _banner, _told, _assistants })
         {
             DockPanel.SetDock(c, Dock.Top);
             sidebar.Children.Add(c);
@@ -498,6 +498,7 @@ public sealed partial class MainView : UserControl
         RestorePanels();
         RestoreRows();
         Model.UsePreferences(preferences);
+        RestoreKeys();
         if (preferences.Get(WelcomeSeen) != "yes")
         {
             ShowWelcome();

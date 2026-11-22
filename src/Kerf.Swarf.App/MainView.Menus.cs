@@ -118,6 +118,12 @@ public sealed partial class MainView
         var groups = NodeMenu.Select(g => g.Where(k => (k != "Draw the selected sketch in the view" || sketch) &&
                                                        (k != "Suppress the node" || !suppressed) && (k != "Unsuppress the node" || suppressed))).ToList();
         var entries = Groups(palette, groups);
+        // A sketch's points are where holes go: its menu holds Hole, which drills at them (the Hole's At is the sketch).
+        if (!s.Selection.Several && s.SelectedNode is { Operation: Core.Operations.Flow.Sketch } && s.Sketching is null && palette.Any(i => i.Key == "op.hole"))
+        {
+            entries.InsertRange(entries.FindIndex(e => e.Title == "Duplicate the node"), [Named(palette, "op.hole"), MenuEntry.Separator]);
+        }
+
         // Move, with every way the keys move it, after the clipboard's group.
         var at = entries.FindIndex(e => e.Title == "Paste") + 1;
         entries.InsertRange(at, [MenuEntry.Separator, new MenuEntry("Move", null, s.Selected is null ? "Select a node first." : null, _ => { },

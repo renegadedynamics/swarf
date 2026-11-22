@@ -65,6 +65,14 @@ public sealed partial class MainView
             return;
         }
 
+        // A Hole with one flat face of a solid picked is Hole here, at the click on it (as a Sketch is drawn on it).
+        if (operation == "op.hole" && into is null && PicksPanel.Read(Store.State).Picks is { OneFlatFace: true } holed &&
+            PickActions.For(Store, holed, () => PicksPanel.Simplest(Store, holed), Model.ClickedAt(holed), HoleMade).FirstOrDefault(a => a.Id == "hole") is { } here)
+        {
+            here.Invoke(Say);
+            return;
+        }
+
         // A node that needs edges or faces chosen (a Fillet's, a Shell's: any selector with no rule yet) puts the view
         // straight into choosing them (D7 of docs/format-4.md), the picks made before it kept where they fit.
         Store.Dispatch(s => Choose.Added(s, into is { } b ? Commands.AddInto(s, Store.Registry, operation, b.Owner, b.Block) : Commands.AddNode(s, Store.Registry, operation), Store.Registry, Store.Search));
@@ -317,11 +325,15 @@ public sealed partial class MainView
                     PicksPanel.SelectSimilar(Store, picks);
                 }
             }),
+            new("Keys and navigation…", "View", Icons.SlidersHorizontal, ShowKeys,
+                Description: "Change any command's key, and choose how the mouse and the touchpad move the view (as in another program you know). Kept on this computer, never in the document."),
             new("Light theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Light)),
             new("Dark theme", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Dark)),
             new("Theme as the system's", "View", Icons.SunMoon, () => SetTheme(ThemeVariant.Default)),
         ]);
-        return items;
+        // Each with the key it has now: Swarf's own, or the maker's (KeyTable), so the palette, the menus, the tooltips and
+        // the keys page show the same.
+        return _keys.Apply(items);
     }
 
     /// <summary>
@@ -422,6 +434,14 @@ public sealed partial class MainView
     {
         Model.KeyHeld(e, down: true); // Alt held: sketch mode's preview infers nothing
         DragKeys(e, down: true);
+        // A command's key being changed on the keys page: the key pressed is its new one, whatever it is, before anything.
+        if (KeysPage is { Capturing: true } page)
+        {
+            page.Take(e);
+            e.Handled = true;
+            return;
+        }
+
         // Esc answers a question about the document Cancel, wherever the focus is, or deals with the banner the focus is
         // in, before any other owner of Esc.
         if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None && BannerEscape())
@@ -463,6 +483,13 @@ public sealed partial class MainView
 
         // Where the view has the keys, a figure starts a size and a letter picks a tool (ModelView.SketchKey).
         if (sketching && Model.SketchKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        // The maker's own keys (KeyTable): a key given to a command runs it; a default moved elsewhere does nothing.
+        if (MakersKey(e))
         {
             e.Handled = true;
             return;
