@@ -1965,6 +1965,12 @@ public sealed partial class ModelView : UserControl
                 parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
             }
 
+            // Several selected (C15): how many, the view showing the primary's model, as it always shows one node's.
+            if (s.Selection.Several && s.Selected is { } primary)
+            {
+                parts.Add($"{s.Selection.Count} nodes selected, the view showing {Tree.Label(s.Graph, primary)}");
+            }
+
             if (Explosion() > 0)
             {
                 parts.Add("Exploded: only the view has moved them; exporting writes them as modelled");

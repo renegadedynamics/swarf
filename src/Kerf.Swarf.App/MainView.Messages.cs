@@ -666,8 +666,13 @@ public sealed partial class MainView
     /// or that decides what its block's owner gives, is asked about first, naming its users and what becomes of them
     /// ("fillet1 will round plate instead"), with "Don't ask again"; unasked, the same is said afterwards.
     /// </summary>
-    public Task DeleteAsync() =>
-        Store.State.Selected is { } id ? AskThenApplyAsync(s => Deleting.Plan(s.Graph, Store.Registry, id), s => Commands.DeleteNode(s, id, Store.Registry)) : Task.CompletedTask;
+    /// <remarks>With several selected, all of them (D2, "Several selected"): one plan, one question naming how many and
+    /// what depends on them, one undo step. A question kept true while it waits (KeepQuestionsTrue) is withdrawn if one of
+    /// them goes meanwhile.</remarks>
+    public Task DeleteAsync() => DeleteAsync(Store.State.SelectedInOrder);
+
+    private Task DeleteAsync(IReadOnlyList<NodeId> ids) =>
+        ids.Count > 0 ? AskThenApplyAsync(s => Deleting.Plan(s.Graph, Store.Registry, ids), s => Commands.Delete(s, ids, Store.Registry)) : Task.CompletedTask;
 
     /// <summary>
     /// Asks first where a removal changes what others use (a delete, a switch's case, a function's input), then makes
@@ -733,11 +738,35 @@ public sealed partial class MainView
     /// <summary>Moves the selected node one place, as the mode says: a refusal says why; a splice that changes inputs, or
     /// a move that changes what a block's owner gives, asks first.</summary>
     public Task MoveAsync(int by, MoveMode mode) =>
-        Store.State.Selected is { } id ? ApplyMoveAsync(s => Moves.Step(s, id, by, mode)) : Task.CompletedTask;
+        Store.State.Selected is { } id ? ApplyMoveAsync(s => Held(s, mode) is { } held ? Moves.Step(s, id, by, mode, held) : Unheld(s, mode)) : Task.CompletedTask;
 
     /// <summary>Moves the selected node into or out of a block (<see cref="Moves.In"/>, <see cref="Moves.Out"/>).</summary>
     public Task MoveAcrossAsync(Func<AppState, NodeId, MoveMode, IReadOnlyList<NodeId>?, MoveOutcome> move, MoveMode mode) =>
-        Store.State.Selected is { } id ? ApplyMoveAsync(s => move(s, id, mode, null)) : Task.CompletedTask;
+        Store.State.Selected is { } id ? ApplyMoveAsync(s => Held(s, mode) is { } held ? move(s, id, mode, held) : Unheld(s, mode)) : Task.CompletedTask;
+
+    /// <summary>What the keys move (D2, "Several selected"): the selected node, as it always was (null held: the move takes
+    /// its run itself); with several selected side by side, all of them, each with its run (or, as they are, Ctrl+Shift).
+    /// Null where they can't be moved by the keys (<see cref="Unheld"/> says why).</summary>
+    private static IReadOnlyList<NodeId>? Held(AppState s, MoveMode mode)
+    {
+        if (!s.Selection.Several)
+        {
+            return [];
+        }
+
+        if (mode == MoveMode.Splice)
+        {
+            return null;
+        }
+
+        var held = mode == MoveMode.Run ? Moves.WithRuns(s.Graph, s.SelectedInOrder) : s.SelectedInOrder;
+        return Moves.SideBySide(s.Graph, held) ? held : null;
+    }
+
+    // Why several selected aren't moved by the keys: said, never moved in part.
+    private static MoveOutcome Unheld(AppState s, MoveMode mode) => new(s, mode == MoveMode.Splice
+        ? $"A splice takes one node out of its chain, and {s.Selection.Count} are selected: select one to splice it."
+        : $"The {s.Selection.Count} nodes selected aren't side by side{(mode == MoveMode.Run ? " with their runs" : "")}, so the keys can't move them as one: drag one of them, and they are gathered where you drop them; or select nodes side by side.", []);
 
     /// <summary>
     /// Makes a move, asking first where it says to (F4 of docs/format-4.md): "Splice fillet1? fillet1 will round plate;
@@ -811,37 +840,43 @@ public sealed partial class MainView
 
     private PaletteItem[] ClipboardCommands() =>
     [
-        new("Copy the node", "Edit", Icons.Layers2, () => { if (Store.State.Selected is { } id) Copy(id); }, "Ctrl+C",
-            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph."),
-        new("Cut the node", "Edit", Icons.Scissors, () => { if (Store.State.Selected is { } id) Ui.Observe(CutAsync(id)); }, "Ctrl+X",
-            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it."),
+        new("Copy the node", "Edit", Icons.Layers2, () => Copy(Store.State.SelectedInOrder), "Ctrl+C",
+            Description: "Keeps a copy of the node, with its blocks, to paste here or into another graph. With several selected, all of them, to paste together."),
+        new("Cut the node", "Edit", Icons.Scissors, () => Ui.Observe(CutAsync(Store.State.SelectedInOrder)), "Ctrl+X",
+            Description: "Copies the node, then deletes it, as Delete does: asked first if others use it. With several selected, all of them."),
         new("Paste", "Edit", Icons.Layers, Paste, "Ctrl+V",
-            Description: "A copy of what was copied, after the selected node, which nothing uses yet. What it used that can't be seen there is taken away, and said."),
+            Description: "A copy of what was copied, after the selected node (with several selected, the last of them), which nothing uses yet. What it used that can't be seen there is taken away, and said."),
     ];
 
     /// <summary>Copies a node, with its blocks, to paste (Ctrl+C).</summary>
     /// <summary>The node copied or cut, if any: the view's, not the document's.</summary>
     internal State.Clip? CopiedNode => _clip;
 
-    public void Copy(NodeId id)
+    public void Copy(NodeId id) => Copy([id]);
+
+    /// <summary>Copies several nodes together (siblings, in their order), to paste together.</summary>
+    public void Copy(IReadOnlyList<NodeId> ids)
     {
-        if (State.Clip.Of(Store.State.Graph, id) is { } clip)
+        if (State.Clip.Of(Store.State.Graph, ids) is { } clip)
         {
             _clip = clip;
-            ShowMessage($"Copied {Telling.Name(clip.From, id)}.", error: false);
+            ShowMessage(ids.Count == 1 ? $"Copied {Telling.Name(clip.From, ids[0])}." : $"Copied {ids.Count} nodes: {string.Join(", ", ids.Take(5).Select(i => Telling.Name(clip.From, i)))}{(ids.Count > 5 ? ", …" : "")}.", error: false);
         }
     }
 
     /// <summary>Copies a node, then deletes it as Delete does, asking first where others use it (Ctrl+X).</summary>
-    public Task CutAsync(NodeId id)
+    public Task CutAsync(NodeId id) => CutAsync([id]);
+
+    /// <summary>Copies several nodes, then deletes them all as Delete does, in one step, asking first where others use them.</summary>
+    public Task CutAsync(IReadOnlyList<NodeId> ids)
     {
-        if (State.Clip.Of(Store.State.Graph, id) is not { } clip)
+        if (State.Clip.Of(Store.State.Graph, ids) is not { } clip)
         {
             return Task.CompletedTask;
         }
 
         _clip = clip;
-        return AskThenApplyAsync(s => Deleting.Plan(s.Graph, Store.Registry, id), s => Commands.DeleteNode(s, id, Store.Registry));
+        return DeleteAsync(ids);
     }
 
     /// <summary>Pastes what was copied or cut after the selected node (Ctrl+V), or says why it can't.</summary>

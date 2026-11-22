@@ -439,7 +439,11 @@ public sealed class ListRow : Border
     /// <summary>Sets whether the row is selected, telling the platform only if that changes; called after
     /// <see cref="Words"/>. A row newly selected is heard by its selection, with its words as they are: they are told as a
     /// change only once they change again, or, if it was selected while still worked out, once they are settled.</summary>
-    public void Selected(bool selected)
+    /// <param name="selected">Whether it is selected.</param>
+    /// <param name="quietly">Whether the change is part of a selection of several made at once (Ctrl+A, Shift+click), which
+    /// the list tells once (<see cref="ListPeer.Changed"/>) and the app says once, in words ("3 nodes selected: …"): the
+    /// row's state is set true, but not told for each row, which would be heard once per row.</param>
+    public void Selected(bool selected, bool quietly = false)
     {
         if (selected == IsSelected)
         {
@@ -448,8 +452,18 @@ public sealed class ListRow : Border
 
         IsSelected = selected;
         _toldWords = selected && _settled ? _words : null;
-        (ControlAutomationPeer.FromElement(this) as RowPeer)?.Raise(SelectionItemPatternIdentifiers.IsSelectedProperty, !selected, selected);
+        if (!quietly)
+        {
+            (ControlAutomationPeer.FromElement(this) as RowPeer)?.Raise(SelectionItemPatternIdentifiers.IsSelectedProperty, !selected, selected);
+        }
     }
+
+    /// <summary>Adds the row to its list's selection, as assistive technology's "add to selection" asks (Ctrl+click's
+    /// own); null where the list takes one choice, and adding selects it alone.</summary>
+    public Action? Add { get; set; }
+
+    /// <summary>Takes the row out of its list's selection; null where a row is unselected only by choosing another.</summary>
+    public Action? Remove { get; set; }
 
     private sealed class RowPeer(ListRow owner) : ControlAutomationPeer(owner), ISelectionItemProvider, IExpandCollapseProvider, IInvokeProvider
     {
@@ -460,12 +474,10 @@ public sealed class ListRow : Border
         public ISelectionProvider? SelectionContainer =>
             owner.GetVisualAncestors().OfType<Control>().Select(a => FromElement(a)?.GetProvider<ISelectionProvider>()).FirstOrDefault(p => p is not null);
 
-        public void AddToSelection() => Select();
+        public void AddToSelection() => (owner.Add ?? owner.Choose)?.Invoke();
 
-        public void RemoveFromSelection()
-        {
-            // A list of one choice: a row is unselected only by choosing another.
-        }
+        // In a list of one choice a row is unselected only by choosing another; in one of several (the graph), taken out.
+        public void RemoveFromSelection() => owner.Remove?.Invoke();
 
         public void Select() => owner.Choose?.Invoke();
 
@@ -511,28 +523,46 @@ public sealed class ListRow : Border
 /// built again. Avalonia 12.1.6 can't move the platform's focus to a row that doesn't hold the keyboard's own (its
 /// embedded roots, which would, can't be implemented outside it), so the focus stays on the list itself.
 /// </summary>
-public sealed class ListPeer(Control owner, Func<ListRow?> selected) : ControlAutomationPeer(owner), ISelectionProvider
+public sealed class ListPeer : ControlAutomationPeer, ISelectionProvider
 {
-    // What the platform was last told is selected: as it is when the peer is made, which the platform reads then.
-    private object? _told = selected()?.Key;
-    private bool _toldOnce = true;
+    private readonly Func<IReadOnlyList<ListRow>> _selected;
 
-    public bool CanSelectMultiple => false;
+    // What the platform was last told is selected: as it is when the peer is made, which the platform reads then.
+    private string _told;
+
+    /// <summary>A list of one choice.</summary>
+    public ListPeer(Control owner, Func<ListRow?> selected) : this(owner, () => selected() is { } row ? [row] : [], multiple: false)
+    {
+    }
+
+    /// <summary>A list whose selection may be of several rows (the graph, several nodes selected at once: C26), told as
+    /// one change however many rows it adds or takes away.</summary>
+    public ListPeer(Control owner, Func<IReadOnlyList<ListRow>> selected, bool multiple) : base(owner)
+    {
+        _selected = selected;
+        CanSelectMultiple = multiple;
+        _told = Keys();
+    }
+
+    public bool CanSelectMultiple { get; }
 
     public bool IsSelectionRequired => false;
 
-    public IReadOnlyList<AutomationPeer> GetSelection() => selected() is { } row ? [CreatePeerForElement(row)] : [];
+    public IReadOnlyList<AutomationPeer> GetSelection() => [.. _selected().Select(CreatePeerForElement)];
 
-    /// <summary>Tells the platform the selection has moved to another row, if it has.</summary>
+    // The rows selected, by what they stand for, in order.
+    private string Keys() => string.Join("\n", _selected().Select(r => r.Key?.ToString() ?? ""));
+
+    /// <summary>Tells the platform the selection has changed (moved to another row, or several), if it has: once.</summary>
     public void Changed()
     {
-        var now = selected()?.Key;
-        if (_toldOnce && Equals(now, _told))
+        var now = Keys();
+        if (now == _told)
         {
             return;
         }
 
-        (_told, _toldOnce) = (now, true);
+        _told = now;
         RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, null, GetSelection());
     }
 
