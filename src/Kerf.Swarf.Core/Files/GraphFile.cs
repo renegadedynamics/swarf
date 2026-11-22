@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 20;
+    public const int Draft = 22;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -492,6 +492,18 @@ public static partial class GraphFile
                 break;
             case Selector s:
                 WriteSelector(w, s, registry);
+                break;
+            case ArgumentList list:
+                // {"list": [{"node": …}, {"path": …}]}: several references in order, a pattern's or an offset's geometry (C20).
+                w.WriteStartObject();
+                w.WriteStartArray("list");
+                foreach (var item in list.Items)
+                {
+                    WriteArgument(w, item, registry);
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
                 break;
             case Literal l:
                 WriteLiteral(w, l);
@@ -1193,6 +1205,25 @@ public static partial class GraphFile
                 ? Argument(r, $"{where}, the path's root")
                 : throw new GraphFileException($"{where}: a path needs a root.");
             return new PathReference(root, steps.ToSchematiqList());
+        }
+
+        if (e.TryGetProperty("list", out var many))
+        {
+            // Several references in order (C20): a pattern's or an offset's geometry. What each may be is the check's.
+            Fields(e, where, "list");
+            if (many.ValueKind != JsonValueKind.Array)
+            {
+                throw new GraphFileException($"{where}: \"list\" must be an array of arguments.");
+            }
+
+            var items = new List<Argument>();
+            var k = 0;
+            foreach (var item in many.EnumerateArray())
+            {
+                items.Add(Argument(item, $"{where}, item {k++}"));
+            }
+
+            return new ArgumentList(items.ToSchematiqList());
         }
 
         if (e.TryGetProperty("loop", out _))

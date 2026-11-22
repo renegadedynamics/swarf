@@ -422,6 +422,30 @@ internal static class GraphCheck
                 case Selector selector:
                     CheckSelector(selector, parameter, where, builtIn, inputs);
                     break;
+                // Several references, in order (C20): only where a parameter takes several, a pattern's or an offset's
+                // geometry, each item a reference to the sketch's geometry (or what a delete left of one).
+                case ArgumentList list:
+                    if (parameter is not { TakesSeveral: true })
+                    {
+                        throw new GraphFileException($"{where}: a list of references goes only where several things are taken by reference (a pattern's or an offset's geometry).");
+                    }
+
+                    if (list.Items.Count == 0)
+                    {
+                        throw new GraphFileException($"{where}: the list is empty: give at least one thing to copy.");
+                    }
+
+                    for (var i = 0; i < list.Items.Count; i++)
+                    {
+                        if (list.Items[i] is not (NodeReference or PathReference or Missing))
+                        {
+                            throw new GraphFileException($"{where}, item {i}: each is a reference to the sketch's geometry ({{\"node\": …}} or a path).");
+                        }
+
+                        Argument(list.Items[i], null, $"{where}, item {i}", builtIn, inSketch, inputs);
+                    }
+
+                    break;
                 // What a reference names must exist (D2): no edit leaves one that doesn't, so a file holding one was
                 // made some other way, and would open as a model with a part of it gone.
                 case NodeReference reference:

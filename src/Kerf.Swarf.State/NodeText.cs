@@ -68,7 +68,7 @@ public sealed class Dependencies
                 case PathReference p:
                     Collect([p.Root], into);
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     Collect(Nested.In(a), into); // a selector uses the shape it selects of (D4)
                     break;
             }

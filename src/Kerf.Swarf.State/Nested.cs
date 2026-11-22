@@ -21,6 +21,7 @@ public static class Nested
     {
         Call call => call.Arguments.Values,
         Selector selector => selector.Arguments,
+        ArgumentList list => list.Items,
         _ => [],
     };
 
@@ -64,6 +65,18 @@ public static class Nested
                 }
 
                 return ReferenceEquals(arguments, call.Arguments) ? call : call with { Arguments = arguments };
+            case ArgumentList list:
+                var items = list.Items;
+                for (var i = 0; i < list.Items.Count; i++)
+                {
+                    var now = map(list.Items[i]);
+                    if (!ReferenceEquals(now, list.Items[i]))
+                    {
+                        items = items.SetItem(i, now);
+                    }
+                }
+
+                return ReferenceEquals(items, list.Items) ? list : new ArgumentList(items);
             default:
                 return argument;
         }

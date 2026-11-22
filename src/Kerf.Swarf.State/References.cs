@@ -153,7 +153,7 @@ public static class References
                     lost.Add((from, reached.Target));
                     return argument;
                 // A reference written inside a call, or a selector's shape, is written again as any other is.
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     return Nested.With(argument, inner => Again(inner, from));
                 default:
                     return argument;
@@ -217,7 +217,7 @@ public static class References
                             lost |= unknown || p.Root is Input input && function is not null && p.Steps.Any(s => s is NameStep n && n.Name == old) &&
                                 MayReach(graph, function, p, input, id, old);
                             return ReferenceEquals(steps, p.Steps) ? p : p with { Steps = steps };
-                        case Call or Selector:
+                        case Call or Selector or ArgumentList:
                             return Nested.With(a, Again);
                         default:
                             return a;
@@ -341,6 +341,10 @@ public static class References
                 // A group's value is its named nodes, and a sketch's parts its named geometry and dimensions.
                 (Flow.Group or Flow.Sketch, NameStep p) => current.Block(Core.Sketching.SketchNodes.Nodes)?.Nodes.FirstOrDefault(n => n.Name == p.Name),
                 (Flow.List, IndexStep i) when current.Block("items")?.Nodes is { } items && i.Position >= 0 && i.Position < items.Count => items[i.Position],
+                // A pattern's copy by its number is the pattern still (C20); a name after it, or after an offset, is what it
+                // copies by that name, so a rename of what it copies rewrites the step.
+                (_, IndexStep) when Core.Sketching.SketchNodes.IsDerived(current) => current,
+                (_, NameStep p) when Core.Sketching.SketchNodes.IsDerived(current) => Copied(graph, current, p.Name),
                 _ => null,
             };
             if (next is null)
@@ -353,6 +357,11 @@ public static class References
         }
 
         return (reached, current);
+
+        static Node? Copied(Graph graph, Node rule, string name) =>
+            (rule.Arguments.GetValueOrDefault("geometry") as ArgumentList)?.Items
+                .Select(a => a switch { NodeReference r => r.Node, PathReference { Root: NodeReference r } => r.Node, _ => (NodeId?)null })
+                .OfType<NodeId>().Select(id => graph.Find(id)?.Node).OfType<Node>().FirstOrDefault(n => n.Name == name);
     }
 
     /// <summary>
@@ -368,7 +377,7 @@ public static class References
     public static Argument NamedAsNow(Graph from, Graph now, Argument argument) => argument switch
     {
         PathReference path => PathNamedAsNow(from, now, path),
-        Call or Selector => Nested.With(argument, a => NamedAsNow(from, now, a)),
+        Call or Selector or ArgumentList => Nested.With(argument, a => NamedAsNow(from, now, a)),
         _ => argument,
     };
 
@@ -444,7 +453,7 @@ public static class References
                     case LoopVariable v:
                         into.Add("loop:" + v.Loop.Value);
                         break;
-                    case Call or Selector:
+                    case Call or Selector or ArgumentList:
                         Collect(Nested.In(a), from, into); // a selector uses the shape it selects of
                         break;
                 }

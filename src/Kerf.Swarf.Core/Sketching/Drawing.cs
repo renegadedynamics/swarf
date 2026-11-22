@@ -75,6 +75,14 @@ public sealed partial class Drawing
     /// model edge (an edge of the model, <see cref="ModelEdges"/>).</summary>
     public static readonly IReadOnlySet<string> Entities = new HashSet<string> { "point", "line", "circle", "arc", "ellipse", "spline", ModelEdges.Kind };
 
+    /// <summary>What makes geometry from the sketch's own (C20, 22 November 2026): a pattern in a line, a pattern round a
+    /// circle, an offset. Each is named by its id, as an entity is, and its geometry is worked out each time the sketch is
+    /// solved (<see cref="SketchDerived"/>): a copy is <c>row[2]/hole</c>, an offset's curve <c>wall/bottom</c>.</summary>
+    public static readonly IReadOnlySet<string> Derived = new HashSet<string> { SketchNodes.PatternLine, SketchNodes.PatternCircle, SketchNodes.OffsetKind };
+
+    /// <summary>Whether a line is named by its id, first among its words: an entity's, or what makes geometry.</summary>
+    public static bool Named(string kind) => Entities.Contains(kind) || Derived.Contains(kind);
+
     /// <summary>What the maker draws: a point, line, circle, arc, ellipse or spline, where it was drawn. A model edge is
     /// where the model puts it, so it has no drawn position.</summary>
     public static readonly IReadOnlySet<string> Drawn = new HashSet<string> { "point", "line", "circle", "arc", "ellipse", "spline" };
@@ -197,19 +205,19 @@ public sealed partial class Drawing
                 words.RemoveRange(labelAt, 2);
             }
 
-            var problem = !Entities.Contains(kind) && !Relations.Contains(kind) && !Dimensions.Contains(kind)
+            var problem = !Entities.Contains(kind) && !Relations.Contains(kind) && !Dimensions.Contains(kind) && !Derived.Contains(kind)
                 ? $"\"{kind}\" isn't part of a sketch. Entities: {string.Join(", ", Drawn)}, and {ModelEdges.Kind} (an edge of the model); constraints: {string.Join(", ", Relations)}; " +
-                  $"dimensions: {string.Join(", ", Dimensions)}."
+                  $"dimensions: {string.Join(", ", Dimensions)}; and what copies geometry: {string.Join(", ", Derived)}."
                 : value is not null && !Dimensions.Contains(kind) ? $"only a dimension takes a value, and {kind} isn't one."
                 : construction && !Drawn.Contains(kind) ? "only a point, line, circle, arc, ellipse or spline can be construction."
-                : Entities.Contains(kind) && words.Count == 0 ? $"a {kind} needs an id: {kind} ID …"
+                : Named(kind) && words.Count == 0 ? $"a {kind} needs an id: {kind} ID …"
                 : null;
             if (problem is not null)
             {
                 return (null, $"Line {number}: {problem}");
             }
 
-            if (named is not null && Entities.Contains(kind))
+            if (named is not null && Named(kind))
             {
                 return (null, $"Line {number}: a {kind} is named by its id ({kind} {named} …), not before it.");
             }
@@ -224,10 +232,10 @@ public sealed partial class Drawing
     // count (horizontal1, horizontal2); the same every time the drawing is read, so a message keeps naming the same one.
     private static Dictionary<Line, string> Ids(IReadOnlyList<Line> lines)
     {
-        var used = lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
+        var used = lines.Where(l => Named(l.Kind)).Select(l => l.Words[0]).Append(SketchNodes.Origin).ToHashSet(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var ids = new Dictionary<Line, string>();
-        foreach (var line in lines.Where(l => !Entities.Contains(l.Kind)))
+        foreach (var line in lines.Where(l => !Named(l.Kind)))
         {
             // Named, by its own name; else by the name of what gives its value (width), as Kerf's messages will say it.
             var named = line.Name ?? (line.Value is { } v && Literal(v) is null ? v : null);
@@ -282,7 +290,7 @@ public sealed partial class Drawing
     /// line3 taken).
     /// </summary>
     public Naming Namer(IEnumerable<string>? also = null) =>
-        new(Lines.Where(l => Entities.Contains(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).Concat(_alsoTaken).Concat(also ?? []));
+        new(Lines.Where(l => Named(l.Kind)).Select(l => l.Words[0]).Concat(_ids.Values).Concat(_alsoTaken).Concat(also ?? []));
 
     /// <summary>The ids one tool gives, each free among what the sketch has and what this has given (<see cref="Namer"/>).</summary>
     public sealed class Naming(IEnumerable<string> taken)
@@ -322,7 +330,7 @@ public sealed partial class Drawing
     public string Without(string id)
     {
         bool Mentions(Line l) => l.Words.Any(w => w == id || w.StartsWith(id + ".", StringComparison.Ordinal));
-        var gone = Lines.Where(l => Entities.Contains(l.Kind) ? l.Words[0] == id || (!Entities.Contains(l.Kind) && Mentions(l)) : Mentions(l) || _ids[l] == id)
+        var gone = Lines.Where(l => Named(l.Kind) ? l.Words[0] == id || Derived.Contains(l.Kind) && Mentions(l) || (!Entities.Contains(l.Kind) && Mentions(l)) : Mentions(l) || _ids[l] == id)
                         .Select(l => l.Number).ToHashSet();
         return string.Join('\n', _text.Where((_, i) => !gone.Contains(i + 1)));
     }
@@ -519,7 +527,7 @@ public sealed partial class Drawing
         get
         {
             static string Of(int n, string word) => $"{n} {word}{(n == 1 ? "" : "s")}";
-            var entities = Lines.Where(l => Entities.Contains(l.Kind)).GroupBy(l => l.Kind).Select(g => Of(g.Count(), g.Key));
+            var entities = Lines.Where(l => Named(l.Kind)).GroupBy(l => l.Kind).Select(g => Of(g.Count(), g.Key));
             var constraints = Lines.Count(l => Relations.Contains(l.Kind));
             var dimensions = Lines.Count(l => Dimensions.Contains(l.Kind));
             return $"{string.Join(", ", entities.DefaultIfEmpty("nothing drawn"))}; {Of(constraints, "constraint")}, {Of(dimensions, "dimension")}";
@@ -611,6 +619,12 @@ public sealed partial class Drawing
 
     private static (Parsed? Parsed, string? Problem) Shape(Line line)
     {
+        // What makes geometry is read with its node (SketchNodes), its values and choices by their words.
+        if (Derived.Contains(line.Kind))
+        {
+            return (new Parsed([], null), null);
+        }
+
         var w = line.Words;
         var arity = Arity(line.Kind);
         if (arity == -2 && w.Count < FewestSplinePoints + 1)
@@ -707,10 +721,15 @@ public sealed partial class Drawing
     /// </summary>
     public string CSharpWithPoints(string solved)
     {
+        var derived = Lines.Any(l => Derived.Contains(l.Kind));
+        var named = string.Join(", ", Points.Select(p => $"\"{p}\""));
         var points = Points.Count == 0 ? "Enumerable.Empty<Shape>()"
-            : $"new[] {{ {string.Join(", ", Points.Select(p => $"\"{p}\""))} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
+            : derived ? $"SketchDerived.With({solved}, new[] {{ {named} }}).Where(p => {solved}.Entities.Any(e => e.Id == p && e is SketchPoint)).Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))"
+            : $"new[] {{ {named} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
         var loose = Loose;
-        var open = loose.Count == 0 ? "" : $".Concat({solved}.Edges().Where(e => e.Id is {string.Join(" or ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))}).Select(e => (Shape)e.Edge))";
+        var open = loose.Count == 0 ? ""
+            : derived ? $".Concat(SketchDerived.Curves({solved}, new[] {{ {string.Join(", ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))} }}).Select(e => (Shape)e))"
+            : $".Concat({solved}.Edges().Where(e => e.Id is {string.Join(" or ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))}).Select(e => (Shape)e.Edge))";
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
             : $"new Sketch(MakeRegions({Edges(solved)}).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
@@ -738,10 +757,22 @@ public sealed partial class Drawing
             code.Append('\n').Append(indent).Append("    ").Append($".Point(\"{SketchNodes.Origin}\", new Point2D(0.0, 0.0)).Reference(\"{SketchNodes.Origin}\")");
         }
 
+        // A pattern or an offset (C20): its rule for SketchDerived, as the app gives it; and what is held to what it makes,
+        // added once that is there.
+        var rules = new List<string>();
+        var held = new StringBuilder("s => s");
+        var derived = Lines.Where(l => Derived.Contains(l.Kind)).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        bool Holds(Line l) => !Named(l.Kind) && l.Words.Any(x => x.Split('.')[0] is var e && (e.Contains('/', StringComparison.Ordinal) || derived.Contains(e)));
         foreach (var line in Lines)
         {
             var w = line.Words;
             string call;
+            if (Derived.Contains(line.Kind))
+            {
+                rules.Add(DerivedRule(line, node));
+                continue;
+            }
+
             if (line.Kind == ModelEdges.Kind)
             {
                 // An edge of the model, in the sketch's own coordinates, projected by Kerf as the evaluator projects it, a
@@ -779,19 +810,84 @@ public sealed partial class Drawing
                 };
                 var within = line.Kind == "on" && w.Count == 3 ? ", withinEnds: true" : "";
                 call = $".{method}({Q(_ids[line])}, {references}{value}{within})";
+                if (Holds(line))
+                {
+                    held.Append(call);
+                    continue;
+                }
             }
 
             code.Append('\n').Append(indent).Append("    ").Append(call);
         }
 
-        return was is null || !Lines.Any(l => l.Kind == ModelEdges.Kind)
+        var following = was is not null && Lines.Any(l => l.Kind == ModelEdges.Kind);
+        if (rules.Count > 0)
+        {
+            // Solved without its derived geometry, then with it worked out from that solve, as the app solves it (C20).
+            var first = following ? $"s => SketchFollow.Solve(s, {was})" : "s => s.Solve()";
+            return $"SketchDerived.Value(SketchDerived.Solve({code},\n{indent}    new SketchDerived.Rule[] {{ {string.Join(", ", rules)} }},\n{indent}    {held}, {first}))";
+        }
+
+        return !following
             ? code.Append('\n').Append(indent).Append("    .Solve().Value").ToString()
             : $"SketchFollow.Solve({code}, {was})";
+    }
+
+    // A pattern's or an offset's line as its rule for SketchDerived, each size's value written in or named.
+    private static string DerivedRule(Line line, Func<string, string> node)
+    {
+        static string N(double x)
+        {
+            var s = x.ToString("R", CultureInfo.InvariantCulture);
+            return s.Contains('.') || s.Contains('E') ? s : s + ".0";
+        }
+
+        var w = line.Words;
+        var keywords = new HashSet<string>(StringComparer.Ordinal) { "count", "spacing", "angle", "distance" };
+        var of = w.Skip(2).TakeWhile(x => !keywords.Contains(x)).ToList();
+        var sizes = new Dictionary<string, string>(StringComparer.Ordinal);
+        string? along = null;
+        var flags = new HashSet<string>(StringComparer.Ordinal);
+        for (var k = 2 + of.Count; k < w.Count; k++)
+        {
+            if (keywords.Contains(w[k]) && k + 1 < w.Count)
+            {
+                var text = w[++k];
+                var bare = text.StartsWith('(') && text.EndsWith(')') ? text[1..^1].Trim() : text;
+                sizes[w[k - 1]] = Literal(bare) is { } literal ? N(literal.Number) : node(bare);
+            }
+            else if (w[k] is "along" or "about" && k + 1 < w.Count)
+            {
+                along = w[++k];
+            }
+            else
+            {
+                flags.Add(w[k]);
+            }
+        }
+
+        static string Q(string s) => $"\"{s}\"";
+        var names = $"new[] {{ {string.Join(", ", of.Select(Q))} }}";
+        string Size(string name, string fallback) => sizes.TryGetValue(name, out var v) ? v : fallback;
+        return line.Kind switch
+        {
+            SketchNodes.PatternLine => $"new SketchDerived.Line({Q(w[0])}, {names}, {Size("count", "3.0")}, {Size("spacing", "10.0")}, {Size("angle", "0.0")}, " +
+                                       $"{(along is null ? "null" : Q(along))}, {(flags.Contains("whole") ? "true" : "false")})",
+            SketchNodes.PatternCircle => $"new SketchDerived.Circle({Q(w[0])}, {names}, {Size("count", "6.0")}, {Q(along ?? SketchNodes.Origin)}, {Size("angle", "360.0")})",
+            _ => $"new SketchDerived.Offset({Q(w[0])}, {names}, {Size("distance", "2.0")}, " +
+                 $"{Q(flags.FirstOrDefault(f => f is "outside" or "inside" or "left" or "right") ?? "outside")}, {(flags.Contains("round") ? "true" : "false")})",
+        };
     }
 
     // The solution's edges that make the faces, as C#: all but construction (a point has no edge, so isn't named).
     private string Edges(string solution)
     {
+        if (Lines.Any(l => Derived.Contains(l.Kind)))
+        {
+            // Its patterns' copies and offsets' curves with what they stand for (C20), as the app makes its faces.
+            return $"SketchDerived.Curves({solution}, new[] {{ {string.Join(", ", Profile.Order(StringComparer.Ordinal).Select(p => $"\"{p}\""))} }})";
+        }
+
         var construction = Lines.Where(l => l.Construction && l.Kind != "point").Select(l => $"\"{l.Words[0]}\"").ToList();
         var which = construction.Count > 0 ? $".Where(e => e.Id is not ({string.Join(" or ", construction)}))" : "";
         return $"{solution}.Edges(){which}.Select(e => (IShape)e.Edge)";

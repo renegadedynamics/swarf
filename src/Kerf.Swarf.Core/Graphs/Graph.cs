@@ -96,6 +96,20 @@ public sealed record NodeReference(NodeId Node) : Argument;
 public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
 
 /// <summary>
+/// Several arguments where a parameter takes several things by reference, in order: a sketch's pattern or offset names
+/// the geometry it copies so (C20, 22 November 2026, <c>{"list": [{"node": …}, {"path": …}]}</c> in the file). Each item
+/// is a reference like any other, so everything that follows references (what uses what, a rename, a move, a delete,
+/// a copy) reaches it through <c>Nested</c>, as it reaches a call's operands.
+/// </summary>
+public sealed record ArgumentList(ISchematiqList<Argument> Items) : Argument
+{
+    // By value: two lists are the same when they hold the same items in the same order.
+    public bool Equals(ArgumentList? other) => other is not null && Items.SequenceEqual(other.Items);
+
+    public override int GetHashCode() => Items.Aggregate(17, HashCode.Combine);
+}
+
+/// <summary>
 /// A selector (C14; D4 of docs/format-4.md): the rule that picks edges or faces of a shape, written into an argument.
 /// It says what it selects, the shape it selects <b>of</b>, its steps, and what it selected when it was made. What it
 /// gives when worked out is a <i>selection</i> (<see cref="Values.EdgesValue"/>, <see cref="Values.FacesValue"/>), which

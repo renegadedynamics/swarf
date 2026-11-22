@@ -125,10 +125,11 @@ public static partial class SketchNodes
 
     /// <summary>The operation of a kind: geometry.line, constraint.horizontal, dimension.length.</summary>
     public static string OperationOf(string kind) =>
-        (Drawing.Entities.Contains(kind) ? GeometryPrefix : Drawing.Dimensions.Contains(kind) ? DimensionPrefix : RelationPrefix) + kind;
+        (Drawing.Named(kind) ? GeometryPrefix : Drawing.Dimensions.Contains(kind) ? DimensionPrefix : RelationPrefix) + kind;
 
     /// <summary>Whether an operation only belongs in a sketch: what's drawn, constrained or measured.</summary>
-    public static bool InSketchOnly(string operation) => KindOf(operation) is { } kind && Shapes.ContainsKey(kind);
+    public static bool InSketchOnly(string operation) =>
+        KindOf(operation) is { } kind && (Shapes.ContainsKey(kind) || Drawing.Derived.Contains(kind) && operation.StartsWith(GeometryPrefix, StringComparison.Ordinal));
 
     /// <summary>Whether a node of an operation may go in a sketch: its own nodes, and numbers worked out beside them.</summary>
     public static bool Allowed(string operation) => InSketchOnly(operation) || operation is "value.number";
@@ -147,7 +148,10 @@ public static partial class SketchNodes
 
     /// <summary>Every kind's operation. The evaluator works them out with their sketch, so their own Evaluate is never
     /// called.</summary>
-    public static IEnumerable<Operation> Operations() => Shapes.Keys.Select(Make);
+    public static IEnumerable<Operation> Operations() => All.Value;
+
+    // Made once: what reads a node's operation asks often (what a node is called, a pattern read).
+    private static readonly Lazy<Operation[]> All = new(() => [.. Shapes.Keys.Select(Make), .. DerivedOperations()]);
 
     private static Operation Make(string kind)
     {
@@ -312,6 +316,11 @@ public static partial class SketchNodes
         Func<Node, Argument, string?>? value = null)
     {
         var kind = KindOf(node.Operation)!;
+        if (Drawing.Derived.Contains(kind))
+        {
+            return ReadDerived(node, kind, names, sketch, value);
+        }
+
         var entity = Drawing.Entities.Contains(kind);
         var points = new List<VectorValue>();
         var references = new List<string>();
@@ -370,7 +379,7 @@ public static partial class SketchNodes
                         break;
                     }
 
-                    if (Reference(given, names) is not { } written)
+                    if (Reference(given, names, sketch as IReadOnlyList<Node> ?? [.. sketch]) is not { } written)
                     {
                         return (null, given is null
                             ? $"{Kinds[kind].Display} needs {Title(name).ToLowerInvariant()}: a point, line, circle, arc, ellipse or spline of the sketch."
@@ -433,7 +442,7 @@ public static partial class SketchNodes
         }
 
         words.Add(item.Kind);
-        words.AddRange(WordsOf(item, units));
+        words.AddRange(item.IsDerived ? DerivedWords(item, units) : WordsOf(item, units));
         if (item.Construction)
         {
             words.Add("construction");
@@ -461,7 +470,7 @@ public static partial class SketchNodes
 
     /// <summary>An item as the text form's words for it, its kind first, without its name, construction, label or value:
     /// how a refusal of Kerf's names it.</summary>
-    internal static string Words(SketchInput.Item item) => $"{item.Kind} {string.Join(' ', WordsOf(item, units: false))}";
+    internal static string Words(SketchInput.Item item) => $"{item.Kind} {string.Join(' ', item.IsDerived ? DerivedWords(item, units: false) : WordsOf(item, units: false))}";
 
     // An entity's name, then each argument's words in the kind's order.
     private static List<string> WordsOf(SketchInput.Item item, bool units)
@@ -532,11 +541,14 @@ public static partial class SketchNodes
     /// <summary>A number as typed, with its unit (D8): 1 in, 40 mm, 30°.</summary>
     internal static string Typed(Literal n) => N(n.Written.Number) + (n.Written.Unit?.Written ?? "");
 
-    private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
+    private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names, IReadOnlyList<Node>? nodes = null) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
         SketchFrame f => f.Part,
-        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
+        // Into a pattern or an offset (C20): a copy, or an offset's curve, by the id its geometry has (row[2]/hole.center).
+        PathReference p when nodes is not null && DerivedReference(p, names, nodes) is { } derived => derived,
+        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) &&
+                                                                          (nodes?.FirstOrDefault(n => n.Id == r.Node) is not { } root || !IsDerived(root)) => $"{name}.{step.Name}",
         _ => null,
     };
 
@@ -736,10 +748,16 @@ public static partial class SketchNodes
         var words = line.Words.ToList();
         var arguments = new List<(string, Argument)>();
         string? name = line.Name;
-        if (Drawing.Entities.Contains(kind))
+        if (Drawing.Named(kind))
         {
             name = words[0];
             words.RemoveAt(0);
+            // A / or a bracket names a copy (row[2]/hole, C20), so no name of the maker's has one.
+            if (name.Any(c => c is '/' or '[' or ']'))
+            {
+                return (null, Where($"\"{name}\" can't be a name: a / or a bracket names a pattern's copy or an offset's curve (row[2]/hole)."));
+            }
+
             if (name == Origin)
             {
                 return (null, Where($"{Origin} is the sketch's own origin, the point (0, 0) on its plane: give the {kind} another name, and hold it " +
@@ -761,6 +779,11 @@ public static partial class SketchNodes
         else if (name is not null && read.Earlier.Any(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             return (null, Where($"there's already something in the sketch called {name}."));
+        }
+
+        if (Drawing.Derived.Contains(kind))
+        {
+            return ConvertDerived(line, read, Where);
         }
 
         var w = 0;
@@ -856,6 +879,18 @@ public static partial class SketchNodes
                         }
 
                         arguments.Add((parameter, SketchFrame.Origin));
+                        break;
+                    }
+
+                    // A pattern's copy or an offset's curve (C20): a path into the node that makes it.
+                    if (entity.Contains('/', StringComparison.Ordinal) || entity.Contains('[', StringComparison.Ordinal))
+                    {
+                        if (DerivedArgument(entity, part, read.Geometry) is not { } copy)
+                        {
+                            return (null, Where($"there's no pattern or offset called {entity.Split('/')[0].Split('[')[0]} above it, for {entity}."));
+                        }
+
+                        arguments.Add((parameter, copy));
                         break;
                     }
 
@@ -1129,8 +1164,10 @@ public static partial class SketchNodes
     /// <param name="edges">Each model edge's edge seen on the sketch's plane (<see cref="ModelEdges.Project"/>), by its
     /// node: its projection's named values, or why it has none. That is the node's error, and the sketch's if anything in
     /// the sketch is held to it; if nothing is, it is a warning on the model edge and on the sketch, and stops nothing.</param>
+    /// <param name="sizes">Each of its patterns' and offsets' sizes that names something (<see cref="Sizes"/>), worked out,
+    /// by its node and parameter; an error there is that node's, and the sketch's.</param>
     public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf,
-        IReadOnlyDictionary<NodeId, Value>? edges = null)
+        IReadOnlyDictionary<NodeId, Value>? edges = null, IReadOnlyDictionary<(NodeId Node, string Parameter), Value>? sizes = null)
     {
         var nodes = NodesOf(sketch);
         var all = nodes.Where(InSketchOnly).ToList();
@@ -1209,7 +1246,13 @@ public static partial class SketchNodes
             };
         }
 
-        var (key, dimensions) = Keys(nodes, values, nameOf);
+        // A pattern's or an offset's size that couldn't be worked out is its error, and the sketch's, as a dimension's value's is.
+        if (sizes?.Where(v => v.Value is ErrorValue).OrderBy(v => order.GetValueOrDefault(v.Key.Node, int.MaxValue)).FirstOrDefault() is { Value: ErrorValue failedSize } size)
+        {
+            return Failed(size.Key.Node, failedSize with { Message = $"Its {size.Key.Parameter} can't be worked out: {failedSize.Message}" }, "sizes");
+        }
+
+        var (key, dimensions) = Keys(nodes, values, nameOf, sizes);
         var (input, problem, at) = SketchInput.Of(sketch, key, edges.GetValueOrDefault);
         if (input is null)
         {
@@ -1242,7 +1285,7 @@ public static partial class SketchNodes
             foreach (var node in all.Where(n => !ModelEdges.Is(n) || n.Id == refused?.At))
             {
                 parts[node.Id] = node.Id == refused?.At
-                    ? new ErrorValue("swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
+                    ? new ErrorValue(refused.Code ?? "swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
                     {
                         Cause = refused.At, Detail = (outcome.Result as ErrorValue)?.Detail,
                     }
@@ -1257,6 +1300,7 @@ public static partial class SketchNodes
         var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
         var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
+        Dictionary<string, SketchEntity>? solved = null;
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var item in input.Items)
         {
@@ -1282,6 +1326,8 @@ public static partial class SketchNodes
             Value value = item.Kind switch
             {
                 _ when Drawing.Drawn.Contains(item.Kind) => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
+                // A pattern's copies, or an offset's curves, as the solve holds them (C20).
+                _ when item.IsDerived => DerivedValue(item, input.Items, solved ??= solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal)),
                 _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
@@ -1437,19 +1483,21 @@ public static partial class SketchNodes
     // the sketch's own numbers or dimensions by its name (names are unique in a sketch); anything else named for what it
     // is, made unique among the sketch's names and the other values'. Named in the nodes' order, as they're read.
     private static (Func<Node, Argument, string?> Key, Dictionary<string, Value> Values) Keys(ISchematiqList<Node> nodes, IReadOnlyDictionary<NodeId, Value> values,
-        Func<NodeId, string?> nameOf)
+        Func<NodeId, string?> nameOf, IReadOnlyDictionary<(NodeId Node, string Parameter), Value>? sizes = null)
     {
         var used = new HashSet<string>(nodes.Select(n => n.Name).OfType<string>(), StringComparer.Ordinal);
-        var keys = new Dictionary<NodeId, string>();
+        var keys = new Dictionary<(NodeId, string), string>();
         var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
         string? Key(Node constraint, Argument argument)
         {
-            if (!values.TryGetValue(constraint.Id, out var given))
+            // A dimension's value; or one of a pattern's or an offset's sizes (C20), found by the argument it is.
+            var parameter = values.ContainsKey(constraint.Id) ? "value" : constraint.Arguments.FirstOrDefault(a => ReferenceEquals(a.Value, argument) || a.Value.Equals(argument)).Key;
+            if (!values.TryGetValue(constraint.Id, out var given) && (parameter is null || sizes?.TryGetValue((constraint.Id, parameter), out given) != true))
             {
                 return null;
             }
 
-            if (!keys.TryGetValue(constraint.Id, out var key))
+            if (!keys.TryGetValue((constraint.Id, parameter!), out var key))
             {
                 var stem = argument switch
                 {
@@ -1470,11 +1518,11 @@ public static partial class SketchNodes
                     }
                 }
 
-                keys[constraint.Id] = key;
-                dimensions[key] = given;
+                keys[(constraint.Id, parameter!)] = key;
+                dimensions[key] = given!;
             }
 
-            return keys[constraint.Id];
+            return keys[(constraint.Id, parameter!)];
         }
 
         return (Key, dimensions);
