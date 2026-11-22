@@ -441,13 +441,13 @@ rest of the phase. Phase 4 but for the packages, which wait to be tried on real 
 - Exported C# doesn't check that a selection still matches what was remembered (C9 records it; its header says so).
 - Exported C# (C9, the sweep's known faults, 22 November 2026): a model edge the model can't give and nothing is held
   to throws where the app leaves it out and warns (`problems/model-edge-gone-held-to-nothing`); an ellipse with no
-  axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`
-  (`problems/ellipse-without-an-axis`, `problems/selector-by-radius`); a mirror onto itself keeps `swarf.join-nothing`
-  where the app says `swarf.mirror-same`; the export refuses a made-by step whose selector is of a step off, which the
-  graph follows (`made-by-a-step-before`, the fillet off); and the checks C9 lists as not in the code (a number's own
-  least and most where it is worked out as the code runs, a solid with no volume, a sketch's checks, the Hole's sizes
-  and seat). The helpers written as text beside their app code (Holes, Planes, Swarf's steps, a model edge's) throw the
-  app's codes in shorter words.
+  axis and a selector Kerf can't follow throw Kerf's words where the app says `swarf.drawing` and `swarf.bad-selector`;
+  a mirror onto itself keeps `swarf.join-nothing` where the app says `swarf.mirror-same`; the export refuses a made-by
+  step whose selector is of a step off, which the graph follows; and the app's checks C9 lists as not in the code, by
+  harm: silent and wrong (pinned) a solid with no volume, a Number given another kind, a split keeping nothing, a sketch
+  turned about an axis it crosses, the Hole's sizes, a sketch's points in a Boolean. A program that combines a list of
+  solids carries about 240 lines of the Booleans' checks. The helpers written as text beside their app code (Holes,
+  Planes, Swarf's steps, a model edge's) throw the app's codes in shorter words.
 - Export (C27): behind an error waiting in the banner, an export's result, its notes and its Cancel wait unseen until
   the error is dismissed (the banner's own design: an error waits its turn; wants a lane of its own). A mesh's 3MF or STL
   is checked closed and facing out, but nothing checks it against a slicer itself (none runs here); Open in slicer's
