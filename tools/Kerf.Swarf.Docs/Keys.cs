@@ -116,12 +116,14 @@ public static class Keys
             "While a sketch is drawn in the view (**Draw in the view** in the inspector, or double-click its lines in the view " +
             "or its row in the graph), letters choose the tools, in place of what they do in the view.",
             [
-                H("S", "Select"), H("L", "Line"), H("R", "Rectangle"), H("Shift+R", "Centre rectangle"), H("C", "Circle"), H("A", "Arc"),
+                H("S", "Select"), H("L", "Line"), H("Shift+L", "Spline"), H("R", "Rectangle"), H("Shift+R", "Centre rectangle"), H("C", "Circle"),
+                H("Shift+C", "Ellipse"), H("A", "Arc"),
                 H("Shift+A", "Three-point arc"), H("T", "Tangent arc"), H("P", "Point"), H("G", "Polygon"), H("O", "Slot"),
                 H("U", "Rounded rectangle"), H("E", "Fillet"), H("I", "Mirror (what's selected)"), H("X", "Trim"), H("D", "Extend"),
                 H("N", "Model edge: an edge of the model, shown behind the sketch, to hold the sketch to"),
                 H("+ or −", "With the Polygon tool, before its centre is placed: one side more, or one fewer."),
                 H("Delete or Backspace", "Delete what's selected in the sketch (not the node).", mac: "Delete or fn+Delete"),
+                H("Enter", "With the Spline tool: finish the spline with the control points clicked so far (a double-click, or a click on the last point again, does the same)."),
                 H("Enter", "With one dimension selected: type over its value, in its box where it's drawn (double-clicking the value does the same)."),
                 H("Enter", "In a dimension's box: keep what you typed, read as the inspector reads a value (a number, with its unit or in the document's, a name, a sum)."),
                 H("Esc", "In a dimension's box: leave it as it was. A click anywhere but the box does the same; a click in the box puts the caret there."),

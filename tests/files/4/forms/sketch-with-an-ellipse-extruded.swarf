@@ -1,0 +1,124 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 21,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "mckmdwejvv",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "zpmzzfrt57",
+              "name": "oval",
+              "operation": "geometry.ellipse",
+              "arguments": {
+                "center": {
+                  "point": [
+                    1,
+                    2
+                  ]
+                },
+                "major": {
+                  "point": [
+                    22,
+                    3
+                  ]
+                },
+                "minor": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "pdtr4m48dc",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "zpmzzfrt57"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "kn7mt3ipvd",
+              "operation": "constraint.horizontal",
+              "arguments": {
+                "a": {
+                  "node": "zpmzzfrt57"
+                }
+              }
+            },
+            {
+              "id": "a3az537yxq",
+              "operation": "dimension.major-radius",
+              "arguments": {
+                "ellipse": {
+                  "node": "zpmzzfrt57"
+                },
+                "value": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "rw4h9epnqr",
+              "operation": "dimension.minor-radius",
+              "arguments": {
+                "ellipse": {
+                  "node": "zpmzzfrt57"
+                },
+                "value": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "9hgq8zt43i",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "mckmdwejvv"
+        },
+        "distance": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

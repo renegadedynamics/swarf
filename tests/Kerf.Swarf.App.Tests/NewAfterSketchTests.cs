@@ -198,7 +198,7 @@ public sealed class NewAfterSketchTests
             var error = Assert.IsType<ErrorValue>(result);
             Assert.Equal(BuiltIn.AxisCrosses, error.Code);
             Assert.Equal("The sketch crosses the Axis, the sketch's vertical: a shape can only be turned about an axis it lies to one side of.", error.Message);
-            Assert.StartsWith("Move the sketch to one side of the axis (touching it is fine), or choose another Axis", error.Try, StringComparison.Ordinal);
+            Assert.StartsWith("Move the sketch to one side of the axis (touching it is fine where what touches it is a line or an arc), or choose another Axis", error.Try, StringComparison.Ordinal);
         }
 
         // Across its vertical alone: its horizontal is offered, by the inspector's name, and not taken.

@@ -22,13 +22,6 @@ public static class PaletteAbsent
             "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
             ["Open…", "Open the guide"]),
-        new(["spline", "splines", "bezier", "nurbs"],
-            "Swarf's sketches have no splines: lines, arcs and circles only. Loft makes a smooth solid through " +
-            "several sketches.",
-            ["op.loft"]),
-        new(["ellipse", "ellipses", "oval"],
-            "Swarf's sketches have no ellipses: lines, arcs and circles only. A Slot is the nearest shape.",
-            ["Slot"]),
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
             "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",

@@ -192,12 +192,28 @@ public sealed class SketchToolTests : IDisposable
     }
 
     [Fact]
+    public async Task An_ellipse_and_a_spline_are_added_by_their_lines_and_said_as_what_they_are()
+    {
+        // C20, 22 November 2026: an assistant draws both as the maker does, and the sketch's description says what each is,
+        // the spline by its control points, through only its ends.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Sketch", Args(), name: "curves", cancellationToken: Token);
+        await tools.SketchAdd("curves", "ellipse oval (0, 0) (20, 0) 5\nfix oval.center\nhorizontal oval\nmajor-radius oval = 20 mm\nminor-radius oval = 5 mm\n" +
+                                        "spline wave (30, 0) (40, 10) (50, -10) (60, 0)\nfix wave", Token);
+        var said = await tools.Sketch("curves", Token);
+        Assert.Contains("ellipse about (0, 0), its major axis to (20, 0), radii 20 and 5", said);
+        Assert.Contains("spline of 4 control points from (30, 0) to (60, 0), through only its ends", said);
+        Assert.Equal(Math.PI * 100, ((SketchValue)w.ResultOf(w.State.Graph.Nodes[0].Id)!).Sketch.Area, 6);
+    }
+
+    [Fact]
     public async Task A_line_that_cant_be_read_is_refused_by_its_number_in_what_was_given_and_nothing_changes()
     {
         var (w, tools) = await Started();
         var before = w.State.Graph;
-        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("outline", "equal left right\nspline s (0, 0)", Token));
-        Assert.StartsWith("Nothing added. Line 2 of what you added: \"spline\" isn't part of a sketch.", refused.Message);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("outline", "equal left right\nhyperbola s (0, 0)", Token));
+        Assert.StartsWith("Nothing added. Line 2 of what you added: \"hyperbola\" isn't part of a sketch.", refused.Message);
         Assert.Same(before, w.State.Graph);
     }
 

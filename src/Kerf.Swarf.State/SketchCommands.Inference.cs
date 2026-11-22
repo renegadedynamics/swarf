@@ -148,7 +148,8 @@ public static partial class SketchCommands
         var needed = Needed(m.Tool);
         var said = new List<(string, Point2D)>();
         if (clicks.Count < needed || m.Tool == SketchTool.TangentArc && (clicks.Count < 2 || TangentArcTo(view, clicks[0], clicks[1].At) is null) ||
-            m.Tool == SketchTool.ThreePointArc && ThreePoint(clicks[0].At, clicks[1].At, clicks[2].At) is null)
+            m.Tool == SketchTool.ThreePointArc && ThreePoint(clicks[0].At, clicks[1].At, clicks[2].At) is null ||
+            m.Tool == SketchTool.Ellipse && EllipseOf(clicks[0].At, clicks[1].At, clicks[2].At) is null)
         {
             // Not finished by this click: what it's on, to be asked when the shape is finished.
             if (Word(click) is { } word)

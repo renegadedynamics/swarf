@@ -139,6 +139,8 @@ public sealed class SketchToolsUiTests
     /// with what its next click will do; the mirror's, the copies made.</summary>
     [AvaloniaTheory]
     [InlineData("sketch-three-point-arc", SketchTool.ThreePointArc, 26, 13)]
+    [InlineData("sketch-ellipse", SketchTool.Ellipse, 6, 9)]
+    [InlineData("sketch-spline", SketchTool.Spline, 40, 20)]
     [InlineData("sketch-centre-rectangle", SketchTool.CentreRectangle, 20, 10)]
     [InlineData("sketch-polygon", SketchTool.Polygon, 15, 4)]
     [InlineData("sketch-fillet", SketchTool.Fillet, 34, 0)]

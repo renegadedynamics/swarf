@@ -2026,6 +2026,11 @@ written inline in an argument.
   show-all and L's list hadn't), X trim (each of trim's own letters was taken), D extend. They're handled with the sizes
   typed while drawing (`ModelView.SketchKey`), so a letter is never a tool while a size is typed. + and − step a
   polygon's sides before its centre is placed. M is still the measure tool's in sketch mode.
+  *Proposed* (22 November 2026, ellipses and splines, for the owner): **Shift+C for Ellipse and Shift+L for Spline**, by
+  that rule's second clause (every letter of each name is taken: E Fillet, L Line, I Mirror, P Point, S Select, N Model
+  edge): an ellipse is a second way to draw a round shape, a spline a second way to draw a chain clicked point by point.
+  **Enter** finishes a spline being drawn (before what Enter does with one dimension selected; a double-click, or a click
+  on the last point again, does the same).
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner; *proposed* with
   the fix round of the sketch tools, 20 November 2026): **sketch mode is kept true of the graph it's shown with.** What
   it holds by Kerf's ids (a tool's choice and clicks, the selection, the
@@ -2959,7 +2964,7 @@ takes.
   leave a warning; Kerf can't be sure here), nothing where the join already holds. So a click or a drop adds exactly what
   its preview showed. **Alt** held infers nothing.
 - **Every constraint from the canvas.** One table (`SketchCommands.Relations`) holds every constraint and dimension
-  Kerf's solver supports that a drawing can say (all but the ellipse's radii, as a drawing has no ellipses), each with
+  Kerf's solver supports that a drawing can say (an ellipse's radii among them, since 22 November 2026), each with
   every selection Kerf's equations.md gives it (a test lists them itself, kind by kind and selection by selection), its
   name and the symbol the view marks it with (`SketchView.Symbols`: each in the app's typeface, the only one the browser
   has, or drawn by the viewer as lines, C17: ◎, ∈, ⚓ and ⌀, which Inter hasn't got and the browser drew as empty boxes,
@@ -3112,7 +3117,79 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
   dimension, would need a node of their own in the file; without one, a pattern can be held copy by copy (a
   construction line from each point to its copy, Parallel and Equal to one step line whose length is the spacing, an
   arc's end left free as Mirror's half circle is), its count fixed once made. Ellipses and splines need new kinds of
-  entity, so new nodes and a new form in the file.
+  entity, so new nodes and a new form in the file. *(Built: the next entry.)*
+
+*As built (ellipses and splines, the roadmap's phase 2, 22 November 2026; proposed, for the directing session to settle;
+the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", draft 17, draft 20 once merged):*
+
+- **Two kinds of geometry and two dimensions:** `geometry.ellipse` (`ellipse ID (centre) (major) MINOR`: its centre,
+  the end of its major axis, its minor radius, its minor axis a quarter turn counter-clockwise from its major, as Kerf
+  has it; points `ID.center`, `ID.major`; five freedoms) and `geometry.spline` (`spline ID (x, y) (x, y) (x, y) …`: three
+  or more control points; points `ID.start`, `ID.p1`, …, `ID.end`, every one a point like any other; two freedoms each);
+  `dimension.major-radius` and `dimension.minor-radius` (`major-radius E`, **Major radius**, **Minor radius**). Each is a
+  curve like any other: in the profile unless construction, closed (an ellipse, a spline whose ends are joined) a face,
+  open (a spline) a path, by the same rule as a line's (`Drawing.LooseOf`). Their named values: an ellipse's `center`,
+  `major`, `major_radius`, `minor_radius` and `angle` (its major axis's, from the sketch's X); a spline's control points by
+  name.
+- **The spline is Kerf's control-point spline** (Kerf.Sketching 0.9.0 has no other: decision 2592 of Kerf's): a clamped
+  uniform B-spline, cubic, a quadratic with three points (its degree is its count's, `Drawing.SplineDegree`, never
+  stored). It passes through its first and last control points only, and is drawn towards the others, which the view
+  shows as its control polygon (`SketchMark.ControlPolygon`, fine and finely dashed, in the legend). **A spline through the
+  points clicked isn't built**: in Kerf 0.9.0 a point held On a spline slides along it (its parameter is one more unknown),
+  so the curve between the points would be free and the points' places on it would drift, and a fit worked out in Swarf
+  once would stop being one at the first drag. Kerf request 33 asks for a point held on a spline at a given parameter,
+  which makes the through-points spline a set of ordinary constraints. A spline is tangent at its ends only, by its end
+  point (`tangent s.start l.end`), as Kerf takes it.
+- **The Ellipse tool** (Shift+C): the centre, one axis's end, then how far the other reaches (its distance from the first
+  axis); whichever reaches further is the major, so the major radius is the larger, as its name says. It draws the
+  ellipse's two axes as construction lines held through its centre (the major's end on `major`, its middle the centre;
+  the minor's middle the centre, Perpendicular to the ellipse, its end On it), adding no freedom and taking none away,
+  so their four ends are the ellipse's **quadrant points**, to snap to, join and dimension. Typed: its **Major radius**
+  after the centre, then its **Minor radius** (no more than the major, said otherwise), each held by its dimension.
+- **The Spline tool** (Shift+L): its control points click by click, finished by Enter, a double-click or a click on the
+  last point again, with three or more (fewer is said, the clicks kept); closed by a click on the first point, **smoothly**:
+  Kerf's splines are open, and a start joined to its end closes with a corner, so the closed spline runs from the middle
+  of the leg from the last point clicked to the first, round, to there again, held there by a construction line along
+  that leg (`ID_closing`, its ends joined to the two points, the spline's start its Midpoint, its end joined to its
+  start), which holds what it adds: the points clicked keep their freedoms. What's clicked is the view's, held in sketch
+  mode until the spline is added in one undo step; the store takes every command meanwhile.
+- **Every relation Kerf has for them is offered** (`SketchCommands.Relations`, tested selection by selection): an
+  ellipse's major axis is a line for Horizontal, Vertical, Parallel, Perpendicular, Collinear, Angle and Symmetric about
+  it; Tangent to a line; Concentric; On; Fix; its radii. Tangent of an ellipse and a circle, an arc or another ellipse is
+  offered and, without a point held on both, refused in Kerf's words, as Kerf holds it only there. A spline: On, Fix, and
+  Tangent at its end with a line's, an arc's or another spline's end.
+- **What sketch mode knows of each kind is in one place** (`SketchGeometry`, in Core: its points by Kerf's names, its kind's
+  word, its curve as points along it, the point of it nearest a point, its middle, its box, where two curves cross). The
+  view draws, snaps, selects, grabs, finds what's free and boxes sizes by it, and the warnings of curves that cross
+  (`Crossings`) find ellipses and splines with it, so a kind added is never left out of a switch that knew lines and arcs.
+  So is following (`SketchFollow`): a guess is an entity's points and sizes of any count, and what's left out of the
+  judgement a set of their places, where it was four points' bits; nothing it did for lines, circles and arcs changed,
+  which the kept files and the soak confirm.
+- **The editing tools:** Trim cuts a line, an arc or a circle where an ellipse or a spline crosses it (found on the curves
+  themselves), the new end On it; it won't take a piece of an ellipse or a spline that something crosses, saying why (an
+  elliptical arc isn't drawn; a spline ends at its end control points), and takes one crossed by nothing whole. Extend
+  stops at an ellipse or a spline in the way, joined On it, and won't carry a spline on. Mirror copies a spline point by
+  point, Symmetric each, and an ellipse by its centre and its axis's end, its minor radius drawn the same and left free,
+  said (Kerf has no Equal for ellipses). Fillet rounds a corner of two lines, and names what else ends there ("a line and
+  a spline end here").
+- *After the review* (22 November 2026, *proposed*): **a tool's helpers go with their curve.** A construction line a
+  tool made for a curve and named for it (`ID_major_axis`, `ID_minor_axis`, `ID_closing`) is the curve's helper while
+  every constraint and dimension on it names the curve too; deleting the curve deletes it in the same step, said in the
+  bar ("with its helpers …"). One that something else has come to hold (a dimension of an axis, a point joined to its
+  end) stays, and the bar says so. A helper deleted alone says what that does (`ID_closing`: the spline still closes,
+  with a corner where it began, two freedoms freer; an axis: its two quadrant points go). **A spline that crosses itself**
+  (a figure of eight, one winding twice) is said as two curves crossing are (`swarf.sketch-curves-cross`, "s crosses
+  itself at …"), as its faces are the areas between the crossings, not the curve drawn. **Enter** with fewer than three
+  points says a spline needs three; a click on the first point with fewer than three places none there and says closing
+  needs three. **Revolving a free-form side that touches the axis** (an ellipse's, a spline's) is refused,
+  `swarf.axis-touched-by-curve`, as Kerf 0.9.0 can't build it (docs/kerf-requests.md, 34), with what works (a hundredth
+  of a millimetre off the axis); a line or an arc touching it revolves, as before. **Costs:** what is worked out of each
+  solved entity (its run of points, its box, the boxes of runs of eight segments) is kept with the entity, once per solve,
+  and crossings try boxes, then runs, then segments.
+- **Not built:** the elliptical arc (Kerf has one; nothing draws or trims to it yet), a spline through the points clicked
+  (above), and a model edge that is an ellipse (a circle at an angle to the plane): `swarf.model-edge-ellipse` stays,
+  saying a model edge can't be an ellipse yet, as following one as the model changes needs a path for an ellipse and a
+  stored form for its place.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D10 and D12, pull request F9, 20 November 2026):
 **one Place, and one frame for a face.** Place on a plane and Place on a face are one **Place** (`sketch.place`): a
@@ -3903,7 +3980,14 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
   closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
   arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
-  outline can't be offset there is nothing to integrate, so there the guard can't speak. **Through** is built over the
+  outline can't be offset there is nothing to integrate, so there the guard can't speak. *Changed* (ellipses and
+  splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
+  outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
+  past it): the loft of a free-form side is exact where the curve runs smoothly on (an ellipse, a smooth closed spline,
+  the letter O, each within a part in 10⁵ of Steiner's figure) and inexact where it meets another side at a corner (a
+  spline arch over its floor: Kerf's 1421.579 mm³ against 1422.513 at 20° over 4 mm; the letter D), which is refused,
+  saying the loft is inexact, that rounding the corner removes the cause and that a smaller taper or a shorter
+  Distance comes nearer (docs/kerf-requests.md, 31). Lines-and-arcs profiles are judged exactly as before. **Through** is built over the
   material in line and up to 1 mm past it, the extra halved in the plane (up to 40 times, or none) as far as the
   profile keeps its shape, and its advised taper is confirmed at the very length it would be built. **The built solid** must also
   be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its

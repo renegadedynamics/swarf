@@ -308,6 +308,9 @@ public static class FeatureDepth
 
         public bool NoShapeRule { get; init; }
 
+        // The second guard left unasked of a lofted profile, as before it was asked: to measure what asking it costs.
+        public bool NoLoftedGuard { get; init; }
+
         public int Outlines { get; set; }
     }
 
@@ -370,6 +373,9 @@ public static class FeatureDepth
     {
         // Found by the outline in the plane, where the figures can be searched without building.
         public bool InPlane => Check is Check.Closes or Check.ChangesShape;
+
+        // Of a profile whose sides Kerf lofts (an edge neither a line nor an arc), not drafts.
+        public bool Lofted { get; init; }
     }
 
     private static readonly Fault CantOffset = new(Check.CantOffset, "the profile can't be offset");
@@ -593,6 +599,18 @@ public static class FeatureDepth
         by <= 0 ? faces.Sum(f => f.Area)
         : Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).Value.Faces().Sum(f => f.Area);
 
+    // The same where the offset may not be made (a free-form outline part way along): NaN where it can't.
+    private static double OffsetAreaOrNot(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper)
+    {
+        if (by <= 0)
+        {
+            return faces.Sum(f => f.Area);
+        }
+
+        return Offset(faces.Select(f => (Shape)f), taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }).TryGetValue(out var offset) &&
+               offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
+    }
+
     /// <summary>
     /// The one judge of a taper (feature depth, after its fourth review): accepted exactly when this says nothing. First
     /// the outline must keep its shape (<see cref="Outline"/>). Then what Kerf's taper built, once: built at all, valid,
@@ -614,9 +632,10 @@ public static class FeatureDepth
         doubt = null;
         var normal = OneWay(faces, "taper the extrusion");
         var by = System.Math.Abs(distance) * System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
-        var ruleOff = false;
+        var (ruleOff, loftedOff) = (false, false);
         // <not-exported>
         ruleOff = Probing.Value is { NoShapeRule: true };
+        loftedOff = Probing.Value is { NoLoftedGuard: true };
         // </not-exported>
         // Known to keep its shape (an advised figure, inside what the search found), the plane isn't asked again.
         var far = double.NaN;
@@ -701,13 +720,17 @@ public static class FeatureDepth
             }
         }
 
-        // The second guard: the volume the outline's straight sides describe, integrated knowing its own error.
-        if (outline?.Check != Check.CantOffset && faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle)))
+        // The second guard: the volume the outline's straight sides describe, integrated knowing its own error. Where Kerf
+        // drafts the sides (every edge a line or an arc) as before; where it lofts them (any other curve: an ellipse, a
+        // spline, a font's curves) too, wherever the offset can be made, the offset's area being no quadratic there, so
+        // integrated as an arc at a corner is.
+        var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle));
+        if (outline?.Check != Check.CantOffset && (drafted || !loftedOff))
         {
-            var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved);
+            var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved || !drafted, lofted: !drafted);
             if (fault is not null)
             {
-                return new Fault(Check.WrongVolume, fault);
+                return new Fault(Check.WrongVolume, fault) { Lofted = !drafted };
             }
 
             doubt = uncertain;
@@ -726,7 +749,7 @@ public static class FeatureDepth
     /// it is accepted; beyond, it is accepted with a warning that the taper couldn't be checked, never refused in untrue words.
     /// </summary>
     private static (string? Fault, string? Doubt) Guard(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double by,
-                                                        double far, double volume, bool curved)
+                                                        double far, double volume, bool curved, bool lofted = false)
     {
         var h = System.Math.Abs(distance);
         var areas = new System.Collections.Generic.Dictionary<int, double> { [0] = faces.Sum(f => f.Area) };
@@ -737,7 +760,7 @@ public static class FeatureDepth
             var key = k * (8 / of);
             if (!areas.TryGetValue(key, out var area))
             {
-                area = key == 8 && known ? far : OffsetArea(faces, by * key / 8, taper);
+                area = key == 8 && known ? far : lofted ? OffsetAreaOrNot(faces, by * key / 8, taper) : OffsetArea(faces, by * key / 8, taper);
                 areas[key] = area;
             }
 
@@ -773,6 +796,11 @@ public static class FeatureDepth
         }
 
         var estimate = Simpson(2);
+        if (double.IsNaN(estimate))
+        {
+            return (null, null); // a lofted outline that can't be offset part way: nothing to integrate, so nothing said
+        }
+
         var error = 0.0;
         var tolerance = 1e-5 * System.Math.Max(1, estimate);
         if (curved)
@@ -780,6 +808,11 @@ public static class FeatureDepth
             foreach (var pieces in new[] { 4, 8 })
             {
                 var finer = Simpson(pieces);
+                if (double.IsNaN(finer))
+                {
+                    return (null, null);
+                }
+
                 error = System.Math.Abs(finer - estimate) / 15;
                 estimate = finer;
                 tolerance = 1e-5 * System.Math.Max(1, estimate);
@@ -858,7 +891,7 @@ public static class FeatureDepth
                 $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: {(cannot.Count == 1 ? "its" : "their")} sides include free-form curves, which Kerf " +
                 "0.9.0 tapers by lofting each edge loop to an offset copy, and for these the offset or the loft fails. (A font's letters are drawn " +
                 "with such curves, so text often can't be tapered.)",
-                "Extrude it straight, with a Taper of 0°; or taper a profile drawn with lines and arcs, which Kerf drafts.");
+                "Extrude it straight, with a Taper of 0°; or taper a profile drawn in a sketch (its lines, arcs, ellipses and splines), which Kerf drafts.");
         }
 
         var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
@@ -868,6 +901,19 @@ public static class FeatureDepth
             // The outline keeps its shape, or can't be offset: only the built solid judged, and there is nothing to search.
             // Where Kerf built a solid of the wrong volume with the shape kept, that is Kerf's fault at this length, not a
             // taper too large: another figure, even a larger one, may work (docs/kerf-requests.md, 32).
+            if (fault is { Check: Check.WrongVolume, Lofted: true })
+            {
+                // A free-form side (an ellipse's, a spline's, a font's curve) Kerf lofts to an offset copy, and where one
+                // meets another side at a corner that loft is inexact: a valid solid, slightly the wrong size, the more so
+                // the longer and steeper the taper (docs/kerf-requests.md, 31).
+                return new Refused("swarf.taper-closes",
+                    $"A taper of {F(taper)}° {over} can't be made: {fault.Said}. Kerf tapers a free-form side (a spline's, an ellipse's, a " +
+                    "letter's curve) by lofting it to an offset copy, and where such a side meets another at a corner the loft is inexact: a fault " +
+                    "of Kerf's, recorded for it, growing with the taper and the length.",
+                    "Round the corners where a curve meets another side (a fillet there), which removes the cause; or make the taper smaller or " +
+                    "the extrusion shorter, which brings it nearer, Swarf checking each; or extrude it straight.");
+            }
+
             if (fault.Check == Check.WrongVolume)
             {
                 return new Refused("swarf.taper-closes",

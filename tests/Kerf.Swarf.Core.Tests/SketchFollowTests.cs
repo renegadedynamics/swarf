@@ -858,4 +858,38 @@ public sealed class SketchFollowTests
         var inward = Turn(1, 0, degrees);
         return (c.X - start.X) * inward.X + (c.Y - start.Y) * inward.Y;
     }
+
+    /// <summary>
+    /// An ellipse and a spline follow the plate as a line and a circle do (C20, 22 November 2026): their guesses are their
+    /// points and sizes of any count, so the spline's four control points and the ellipse's minor radius are predicted and
+    /// judged as a line's ends are. Held wholly to the left and front edges, each is the drawing turned and slid with them.
+    /// </summary>
+    [Theory]
+    [InlineData(30, 0, 0)]
+    [InlineData(-50, 40, -25)]
+    public void An_ellipse_and_a_spline_held_to_the_plate_are_turned_and_slid_with_it(double degrees, double byX, double byY)
+    {
+        var (about, by) = (new Point2D(-30, -20), new Point2D(byX, byY));
+        var sketch = OnThePlate(degrees, about, by, s => s
+            .Ellipse("e", new(-20, -10), new(-12, -10), 3)
+            .Spline("w", [new(-25, 0), new(-20, 8), new(-10, -4), new(0, 4)])
+            .HorizontalDistance("ex", "left.start", "e.center", 10).VerticalDistance("ey", "left.start", "e.center", 10)
+            .Parallel("ea", "e", "front").MajorRadius("ea2", "e", 8).MinorRadius("eb", "e", 3)
+            .HorizontalDistance("w0x", "left.start", "w.start", 5).VerticalDistance("w0y", "left.start", "w.start", 20)
+            .HorizontalDistance("w1x", "left.start", "w.p1", 10).VerticalDistance("w1y", "left.start", "w.p1", 28)
+            .HorizontalDistance("w2x", "left.start", "w.p2", 20).VerticalDistance("w2y", "left.start", "w.p2", 16)
+            .HorizontalDistance("w3x", "left.start", "w.end", 30).VerticalDistance("w3y", "left.start", "w.end", 24));
+        // The distances are along the sketch's X and Y, which don't turn with the plate: held so, the drawing keeps its
+        // offsets from left.start in the sketch's own axes, the ellipse's axis parallel to the front edge.
+        var solved = Quietly(sketch, $"turned {degrees}°", 200);
+        var corner = Turned(new Point2D(-30, -20), degrees, about, by);
+        var e = Assert.IsType<SketchEllipse>(solved.Entity("e"));
+        Near(new Point2D(corner.X + 10, corner.Y + 10), e.Center, "the ellipse's centre");
+        var axis = Turn(8, 0, degrees);
+        Assert.True(Math.Abs(Math.Abs((e.Major.X - e.Center.X) * axis.Y - (e.Major.Y - e.Center.Y) * axis.X)) < 1e-6, "its axis along the front edge");
+        Assert.Equal(3, e.MinorRadius, 6);
+        var w = Assert.IsType<SketchSpline>(solved.Entity("w"));
+        Near(new Point2D(corner.X + 20, corner.Y + 16), w.ControlPoints[2], "the spline's p2");
+        Near(new Point2D(corner.X + 30, corner.Y + 24), w.End, "the spline's end");
+    }
 }

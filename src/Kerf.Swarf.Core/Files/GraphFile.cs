@@ -759,6 +759,19 @@ public static partial class GraphFile
                 w.WriteNumberValue(v.Y);
                 w.WriteEndArray();
                 break;
+            case ListValue { Items: var items } when items.All(i => i is VectorValue):
+                // A spline's control points, where the maker drew them: each a sketch's point, [x, y], in order (C20).
+                w.WriteStartArray("points");
+                foreach (var p in items.Cast<VectorValue>())
+                {
+                    w.WriteStartArray();
+                    w.WriteNumberValue(p.X);
+                    w.WriteNumberValue(p.Y);
+                    w.WriteEndArray();
+                }
+
+                w.WriteEndArray();
+                break;
             default:
                 // Shapes, selections and errors are results, which are recalculated, never saved (C13).
                 throw new InvalidOperationException($"A {literal.Value.Kind} can't be written as a literal; only results hold them.");
@@ -1325,6 +1338,27 @@ public static partial class GraphFile
             return xy.Length == 2
                 ? new Literal(new VectorValue(xy[0], xy[1], 0))
                 : throw new GraphFileException($"{where}: a point is two numbers, [x, y], in millimetres on the sketch's plane.");
+        }
+
+        if (e.TryGetProperty("points", out var points))
+        {
+            // A spline's control points, where the maker drew them: each a sketch's point, [x, y] (C20).
+            Fields(e, where, "points");
+            if (points.ValueKind != JsonValueKind.Array)
+            {
+                throw new GraphFileException($"{where}: \"points\" is a list of points, each [x, y], in millimetres on the sketch's plane.");
+            }
+
+            var list = new List<Value>();
+            foreach (var each in points.EnumerateArray())
+            {
+                var xy = each.ValueKind == JsonValueKind.Array ? each.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
+                list.Add(xy.Length == 2
+                    ? new VectorValue(xy[0], xy[1], 0)
+                    : throw new GraphFileException($"{where}: each of \"points\" is two numbers, [x, y], in millimetres on the sketch's plane."));
+            }
+
+            return new Literal(new ListValue(list.ToSchematiqList()));
         }
 
         if (e.TryGetProperty("vector", out _))

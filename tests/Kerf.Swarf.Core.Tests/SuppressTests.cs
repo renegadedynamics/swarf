@@ -214,6 +214,21 @@ public sealed class SuppressTests
     }
 
     [Fact]
+    public void No_node_of_a_sketchs_drawing_can_be_suppressed_an_ellipse_and_its_construction_lines_among_them()
+    {
+        var oval = Sketching.SketchNodes.Create("ellipse oval (0, 0) (20, 0) 5\nfix oval");
+        var graph = Graph.Of(oval);
+        var inside = Sketching.SketchNodes.NodesOf(oval);
+        Assert.True(inside.Count > 1); // the ellipse, its axes, what holds it
+        Assert.All(inside, n => Assert.False(HandingOn.CanSuppress(graph, n.Id)));
+        foreach (var n in inside)
+        {
+            var off = oval.WithBlock(oval.Blocks[0].Name, oval.Blocks[0].Nodes.SetItem(oval.Blocks[0].Nodes.ToList().FindIndex(x => x.Id == n.Id), Off(n)));
+            Assert.Throws<GraphFileException>(() => GraphFile.Read(GraphFile.Write(Graph.Of(off))));
+        }
+    }
+
+    [Fact]
     public void Suppressed_is_written_only_when_it_is_so_and_read_back()
     {
         var plate = Box(30, 20, 10).Named("plate");

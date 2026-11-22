@@ -451,6 +451,8 @@ public sealed partial class MainView
             // in drawing programs.
             (Key.Escape, false, _, _) when sketching => () => Store.Dispatch(SketchCommands.Escape),
             (Key.Delete or Key.Back, false, _, _) when sketching => () => Ui.Observe(SketchDeleteAsync()),
+            // Enter while a spline is drawn finishes it with the control points clicked so far.
+            (Key.Enter, false, false, false) when sketching && SketchCommands.DrawingSpline(Store.State) => () => Store.Dispatch(st => SketchCommands.FinishSpline(st)),
             // Enter with one dimension selected opens its value to type over, where it's drawn.
             (Key.Enter, false, false, false) when sketching && Model.DimensionSelected => Model.EditSelectedDimension,
             (Key.K, true, _, _) => () => _palette.Show(),

@@ -345,6 +345,14 @@ internal static class GraphCheck
                             : $"{where}: a vector is written as three numbers, an inline \"value.vector\" call, not as one value.");
                     }
 
+                    // A list written in is a spline's control points, and only that: in a sketch, each a point on its plane.
+                    if (value is ListValue points && (!inSketch || points.Items.Any(p => p is not VectorValue { Z: 0 })))
+                    {
+                        throw new GraphFileException(inSketch
+                            ? $"{where}: a spline's control points are each a point on the sketch's plane, [x, y]."
+                            : $"{where}: a list of points is written in only as a spline's control points, inside a sketch.");
+                    }
+
                     if (parameter is null)
                     {
                         break;
@@ -746,7 +754,9 @@ internal static class GraphCheck
                 throw new GraphFileException($"{where}: the number is too large to hold (or not a number).");
             case VectorValue v when !double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z):
                 throw new GraphFileException($"{where}: a vector's numbers must be finite.");
-            case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue:
+            case ListValue { Items: var items } when items.Any(i => i is not VectorValue p || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)):
+                throw new GraphFileException($"{where}: a list written in is of points, each two finite numbers.");
+            case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue or ListValue:
             // A standard plane or axis, by its key (D10); a worked-out one is a result.
             case PlaneValue { Key: not null } or AxisValue { Key: not null }:
                 break;
