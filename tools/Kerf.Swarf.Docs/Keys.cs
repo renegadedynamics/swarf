@@ -53,6 +53,8 @@ public static class Keys
                 // A Mac's delete key is Backspace to the app (MainView.BackspaceDeletesNode), and fn+delete is Delete.
                 P("Delete the node", "Delete the selected node. If others use it, Swarf asks first, saying what becomes of them.", mac: "Delete or fn+Delete"),
                 P("Duplicate the node", "A copy directly below, which nothing uses yet."),
+                P("Suppress the node", "Switch the selected node off without deleting it: the model is worked out without it, every value kept. The same key switches a suppressed node back on."),
+                P("Unsuppress the node", "Switch the selected suppressed node back on."),
                 P("Copy the node"), P("Cut the node"), P("Paste", "Paste a copy after the selected node."),
                 P("Move the node up", "Move the node up, with the whole run it is in, taking what they use along. No input changes."),
                 P("Move the node down", "Move the node down, with the whole run it is in, pushing what uses them along. No input changes."),
@@ -135,7 +137,7 @@ public static class Keys
             ],
             "Clicks join the nearest point within a few pixels: hold **Alt** (**Option** on a Mac) to draw exactly where you " +
             "click. **Shift**+click adds to the selection or takes from it. In sketch mode **Ctrl+C**, **Ctrl+X**, " +
-            "**Ctrl+V**, **Ctrl+D** and naming a node with **F2** or **Enter** are off. See " +
+            "**Ctrl+V**, **Ctrl+D**, **Ctrl+E** and naming a node with **F2** or **Enter** are off. See " +
             "[a constrained sketch](/swarf/tutorials/a-constrained-sketch/)."),
         new("In the palette",
             "Type to search; see [finding things in the palette](/swarf/start/the-window/#finding-things-in-the-palette).",
@@ -250,7 +252,7 @@ public static class Keys
         var part = new StringBuilder("\n## Whose key it is\n\n");
         part.Append("A key goes first to what you've clicked (what has the focus), if that has a use for it; only a key it has " +
                     "no use for goes on to Swarf's shortcuts. The keys that act on the selected node or move the selection " +
-                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V** and **Ctrl+D**) " +
+                    "(the arrows, **F2**, **Enter**, **Delete**, **Backspace**, **Ctrl+C**, **Ctrl+X**, **Ctrl+V**, **Ctrl+D** and **Ctrl+E**) " +
                     "act on it only where the last column says so: anywhere else they're left with what you clicked, used or " +
                     "not, so nothing happens to a node you aren't looking at. A key kept by what you've clicked that it has no use for " +
                     "does nothing there: click the graph, or an empty part of the window, to give it to Swarf. The view's letters " +

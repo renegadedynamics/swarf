@@ -57,7 +57,13 @@ public sealed class EditCostTests
         new("deep", Deep),
         new("sketch", Sketched),
         new("function", Called),
+        new("chain, a tenth suppressed", n => Suppressed(Chain(n))),
     ];
+
+    /// <summary>A graph with every tenth node of its own list suppressed (D2, "Suppress"): an edit's cost with steps off
+    /// must not grow beyond the same graph's with them on.</summary>
+    private static Graph Suppressed(Graph graph) =>
+        graph.Nodes.Where((_, i) => i % 10 == 5).Aggregate(graph, (g, n) => g.Replace(n with { Suppressed = true }));
 
     /// <summary>A long chain: a box, then steps each working on the one before.</summary>
     public static Graph Chain(int n)
