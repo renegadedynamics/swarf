@@ -84,8 +84,9 @@ public sealed class SoakTests
     // node makes it, and problems/, which fail or warn on purpose.
     private static readonly string[] KeptForms =
     [
-        "cut-a-list-of-tools", "cut-two-sketches", "extrude-faces", "intersect-a-list-of-tools", "intersect-two-sketches",
-        "join-a-list-of-tools", "join-two-sketches", "sketch-on-a-face", "sketch-with-a-circle-held-to-a-model-edge",
+        "chamfer-length-and-angle", "chamfer-two-lengths", "cut-a-list-of-tools", "cut-two-sketches", "extrude-faces", "extrude-tapered", "extrude-through", "extrude-up-to-a-face",
+        "intersect-a-list-of-tools", "intersect-two-sketches",
+        "join-a-list-of-tools", "join-two-sketches", "scale-a-sketch", "scale-a-solid", "sketch-on-a-face", "sketch-with-a-circle-held-to-a-model-edge",
         "sketch-with-its-origin-moved", "sketch-with-model-edges", "text-on-a-face", "sketch-with-an-ellipse-extruded", "sketch-with-a-spline-extruded",
     ];
 

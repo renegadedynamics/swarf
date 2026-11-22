@@ -165,11 +165,13 @@ public static class Selectors
     /// <summary>
     /// Whether a selector written into one of a node's inputs may select of a shape of a kind: a solid always; a
     /// sketch too, unless the input is the node's base, the shape its result carries on (Fillet, Chamfer, Shell and
-    /// Draft reshape the solid their selection is of, D4), where only a solid will do.
+    /// Draft reshape the solid their selection is of, D4), or takes only a solid's (<see cref="Parameter.OfSolid"/>: the
+    /// face an Extrude goes up to), where only a solid will do.
     /// </summary>
     public static bool Takes(Graph graph, Registry registry, Node node, Parameter? parameter, ValueKind shape) =>
         shape == ValueKind.Part ||
-        shape == ValueKind.Sketch && !(parameter is not null && Commands.OperationOf(graph, registry, node.Operation)?.Base(node.Arguments)?.Name == parameter.Name);
+        shape == ValueKind.Sketch && parameter is not { OfSolid: true } &&
+        !(parameter is not null && Commands.OperationOf(graph, registry, node.Operation)?.Base(node.Arguments)?.Name == parameter.Name);
 
     // ----- A node's selector
 

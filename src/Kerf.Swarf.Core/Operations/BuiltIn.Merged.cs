@@ -410,55 +410,7 @@ public static partial class BuiltIn
         ? $"{e["tool"]}.Cast<{(e.Kind("target") == ValueKind.Sketch ? "Sketch" : "Part")}>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)"
         : $"{e["target"]}.{method}({e["tool"]}).Value";
 
-    // ----- Extrude: a sketch, or faces picked on a solid
-
-    /// <summary>How far an extrusion goes (D13), by key: the distance one way, or symmetric, the distance in all, half on
-    /// each side. The choice is named so that "through all" and "to a face", which Kerf has, can be further options.</summary>
-    public static ChoiceOption[] Extents => [new("distance", "One way"), new("symmetric", "Symmetric")];
-
-    private static Operation Extrude() => new()
-    {
-        Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes a sketch along its plane's normal, or faces picked on a solid along theirs: a new solid, or joined to the target, " +
-                        "cut from it or intersected with it. Cutting or intersecting goes into the material; a negative distance goes the other " +
-                        "way. Symmetric goes half the distance each way, so the solid is the distance long.",
-        Parameters =
-        [
-            new Parameter("profile", "Profile", ValueKind.Sketch)
-            {
-                AlsoAccepts = [ValueKind.Faces], NothingChosen = "nothing is extruded", Picking = "to extrude",
-                Documentation = "What to extrude: a sketch, placed where the solid should start (on a plane or a face), or faces of a solid, picked in the view.",
-            },
-            SignedLength("distance", "Distance", 10) with
-            {
-                Documentation = "How far, along the normal; negative goes the other way. Cut and intersect go into the material. Symmetric, the whole length.",
-            },
-            ChoiceOf("extent", "Extent", Extents, "distance") with
-            {
-                Documentation = "One way, the distance from the profile; or symmetric, half the distance each side of it, so the solid is the distance long.",
-            },
-            .. Combining("extrusion"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("profile", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i =>
-        {
-            var symmetric = i.Choice("extent") == "symmetric";
-            var distance = symmetric ? i.Number("distance") / 2 : Into(i) ? -i.Number("distance") : i.Number("distance");
-            var options = new Kerf.Modeling.Operations.ExtrudeOptions { Both = symmetric };
-            return NotZero(i, "distance") ?? i["profile"] switch
-            {
-                SketchValue s => NoFaces(s.Sketch, "extrude") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(s.Sketch, distance, options)),
-                var faces => Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(((FacesValue)faces).Faces, distance, options)),
-            };
-        },
-        Export = e =>
-        {
-            var symmetric = (e.Literal("extent") as ChoiceValue)?.Choice == "symmetric";
-            var distance = symmetric ? Halved(e["distance"]) : Into(e) ? Negated(e["distance"]) : e["distance"];
-            return Combined(e, $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value");
-        },
-    };
+    // ----- Extrude: a sketch, or faces picked on a solid (BuiltIn.Extents.cs: how far it goes, and its taper)
 
     // ----- Offset: a sketch's boundary grown or shrunk (solids can be added, as another kind its shape takes)
 

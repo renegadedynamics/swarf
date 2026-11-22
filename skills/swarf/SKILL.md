@@ -290,11 +290,19 @@ radius left = 8 mm                            # or a value written here
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
   length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
-  a sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
+  a sketch); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
+  point that stays put, the origin unless given; the same in every direction, so holes stay round; for a mirror image,
+  `op.mirror`); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
   list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or
   any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
-  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
-  `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way); `op.shell` (openings: a selector of the faces left open, which names the solid;
+  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size; a chamfer's
+  `kind` is `Equal lengths` unless `Two lengths`, with `second`, or `Length and angle`, with `angle`, the bevel's angle
+  to the first face; those two take `face`, the one face the `length` lies on, a selector, every edge being one of its
+  edges; to swap the sides, swap the lengths);
+  `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
+  `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
+  target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
+  Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's

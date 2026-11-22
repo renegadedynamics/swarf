@@ -568,6 +568,43 @@ public sealed class FileCompatibilityTests
             yield return ("extrude-symmetric", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("extent", Choice("symmetric")))));
         }
 
+        // How far an Extrude goes and its taper (phase 3's feature depth): up to a slanted face, through a block, and a
+        // tapered boss, symmetric.
+        {
+            var slab = N("part.box", ("length", Mm(60)), ("width", Mm(60)), ("height", Mm(4)));
+            var tilted = N("op.rotate", ("shape", Ref(slab)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(20, Dimension.Angle))));
+            var raised = N("op.move", ("shape", Ref(tilted)), ("by", By(20, 10, 30)));
+            var sketch = Rectangle();
+            yield return ("extrude-up-to-a-face", Graph.Of(slab, tilted, raised, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("up-to-face")),
+                ("face", Sel.Faces(Ref(raised), ".Near(20, 10, 20)")), ("result", Choice("new")))));
+        }
+
+        {
+            var block = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10)));
+            var sketch = Rectangle();
+            yield return ("extrude-through", Graph.Of(block, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("through")),
+                ("result", Choice("cut")), ("target", Ref(block)))));
+        }
+
+        // A Chamfer of two lengths and of a length and an angle, and Scale of a solid and of a sketch (phase 3's feature depth).
+        {
+            var box = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            Node Chamfer(string kind, (string, Argument) figure) => N("op.chamfer", ("edges", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last()")),
+                ("kind", Choice(kind)), ("length", Mm(1)), figure, ("face", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")));
+            yield return ("chamfer-two-lengths", Graph.Of(box, Chamfer("two-lengths", ("second", Mm(3)))));
+            yield return ("chamfer-length-and-angle", Graph.Of(box, Chamfer("angle", ("angle", new Literal(new NumberValue(30, Dimension.Angle))))));
+            yield return ("scale-a-solid", Graph.Of(box, N("op.scale", ("shape", Ref(box)), ("factor", new Literal(new NumberValue(1.5, Dimension.None))),
+                ("about", By(-15, -10, 0)))));
+            var sketch = Rectangle();
+            yield return ("scale-a-sketch", Graph.Of(sketch, N("op.scale", ("shape", Ref(sketch)), ("factor", new Literal(new NumberValue(0.5, Dimension.None))))));
+        }
+
+        {
+            var sketch = Rectangle();
+            yield return ("extrude-tapered", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("extent", Choice("symmetric")),
+                ("taper", new Literal(new NumberValue(5, Dimension.Angle))))));
+        }
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -810,6 +847,54 @@ public sealed class FileCompatibilityTests
         {
             var box = Box();
             yield return ("chamfer-too-large", Graph.Of(box, N("op.chamfer", ("edges", Sel.Edges(Ref(box), "")), ("length", Mm(20)))));
+        }
+
+        // A Chamfer's first face and Scale's factor, where they can't be used (phase 3's feature depth).
+        {
+            var box = Box();
+            Node Chamfer(string edges, string faces) => N("op.chamfer", ("edges", Sel.Edges(Ref(box), edges)), ("kind", new Literal(new ChoiceValue("two-lengths"))),
+                ("length", Mm(1)), ("second", Mm(3)), ("face", Sel.Faces(Ref(box), faces)));
+            yield return ("chamfer-edge-off-its-face", Graph.Of(box, Chamfer("", ".GroupBy(Axis.Z).Last()")));
+            yield return ("chamfer-two-first-faces", Graph.Of(box, Chamfer(".GroupBy(Axis.Z).Last()", ".GroupBy(Axis.X)[1]")));
+            var drafted = N("op.draft", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.Z)[1]")), ("angle", Deg(10)));
+            yield return ("chamfer-angle-not-square", Graph.Of(box, drafted, N("op.chamfer", ("edges", Sel.Edges(Ref(drafted), ".GroupBy(Axis.Z).Last()")),
+                ("kind", new Literal(new ChoiceValue("angle"))), ("length", Mm(1)), ("angle", Deg(30)), ("face", Sel.Faces(Ref(drafted), ".GroupBy(Axis.Z).Last()")))));
+            static Node Scale(Node of, double factor) => N("op.scale", ("shape", Ref(of)), ("factor", new Literal(new NumberValue(factor, Dimension.None))));
+            yield return ("scale-by-one", Graph.Of(box, Scale(box, 1)));
+            yield return ("scale-by-zero", Graph.Of(box, Scale(box, 0)));
+            yield return ("scale-by-a-negative-factor", Graph.Of(box, Scale(box, -1)));
+        }
+
+        // An Extrude's extents and taper, where they can't be made (phase 3's feature depth).
+        {
+            var small = N("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4)));
+            var raised = N("op.move", ("shape", Ref(small)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(20, 10, 30)));
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+            Node UpTo(Node to) => N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("up-to-face"))),
+                ("face", Sel.Faces(Ref(to), ".GroupBy(Axis.Z).First()")), ("result", new Literal(new ChoiceValue("new"))));
+            yield return ("extrude-up-to-a-face-too-small", Graph.Of(small, raised, sketch, UpTo(raised)));
+            var aside = N("op.move", ("shape", Ref(small)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(200, 0, 30)));
+            yield return ("extrude-up-to-a-face-missed", Graph.Of(small, aside, sketch, UpTo(aside)));
+            yield return ("extrude-up-to-a-face-tapered", Graph.Of(small, raised, sketch, UpTo(raised).WithArgument("taper", Deg(5))));
+        }
+
+        {
+            var box = Box();
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+            yield return ("extrude-through-a-join", Graph.Of(box, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
+                ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(box)))));
+            yield return ("extrude-taper-closes", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(30)), ("taper", Deg(30)))));
+            var middle = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
+            yield return ("extrude-through-from-the-middle", Graph.Of(middle, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
+                ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(middle)))));
+            var away = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(200, 0, 0)));
+            yield return ("extrude-through-misses", Graph.Of(box, away, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
+                ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(away)))));
+            yield return ("extrude-through-faces-facing-different-ways", Graph.Of(box, N("op.extrude", ("profile", Sel.Faces(Ref(box), "")),
+                ("extent", new Literal(new ChoiceValue("through"))), ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(box)))));
+            var raised = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
+            yield return ("extrude-up-to-a-face-along-its-way", Graph.Of(box, raised, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("up-to-face"))),
+                ("face", Sel.Faces(Ref(raised), ".GroupBy(Axis.X).Last()")), ("result", new Literal(new ChoiceValue("new"))))));
         }
 
         {

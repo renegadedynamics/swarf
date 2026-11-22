@@ -1,0 +1,69 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 17,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.02,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "u5b8jz3uvw",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ctzma2986v",
+      "operation": "op.scale",
+      "arguments": {
+        "shape": {
+          "node": "u5b8jz3uvw"
+        },
+        "factor": {
+          "number": 1.5
+        },
+        "about": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -15,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -10,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 63.99999999999999,
+    "area": 96,
+    "bounds": [
+      -2,
+      -2,
+      0,
+      2,
+      2,
+      4
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 63.99999999999999,
+    "area": 96,
+    "bounds": [
+      18,
+      8,
+      30,
+      22,
+      12,
+      34
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 800,
+    "bounds": [
+      0,
+      0,
+      0,
+      40,
+      20,
+      0
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.up-to-past-the-face",
+    "cause": "4",
+    "warnings": []
+  }
+}
