@@ -4652,8 +4652,12 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   nearest the solid copied** (its box's middle projected onto the path), so the start is continuous in where the solid
   is (a corner start swung the copies 40 mm round a plate for a 0.02 mm move), the first copy is the solid where it
   stands, and a pin on an edge has its copies on the edge; it runs anticlockwise seen from its normal pointed by D10's
-  rule (`AlongAPath.Started`). A near tie (within a micron: the solid at a loop's middle, or as near an open run's two
-  ends) warns, `swarf.path-start-unclear`, naming both places. **Run the other way** (`reverse`, tucked, off) runs a loop
+  rule (`AlongAPath.Started`). A near tie warns, `swarf.path-start-unclear`, naming both places and their distances,
+  and saying what settles it (move the solid nearer the place to start; Run the other way turns a loop's run, not its
+  start), in the app and the exported code alike: near meaning the two nearest places' distances differ by less than a
+  hundredth of the path's length, unless the farther is half as far again as the nearer (a solid plainly nearer one
+  place), and never by less than a micron (*proposed*, 22 November 2026: it reached only a micron, so a solid 0.5 mm off
+  a 40 by 20 plate's middle line said nothing, and moved across swung every copy round). **Run the other way** (`reverse`, tucked, off) runs a loop
   clockwise and an open path from its other end. For an open path no continuous rule both covers the whole path, as The
   whole path promises, and starts at the solid; so its start stays an end, and its tie is loud. Three or more ends at one point is a branch, refused naming it.
   **As many as fit round a loop** leaves every gap, the last back to the first too, at least the spacing (the floor,

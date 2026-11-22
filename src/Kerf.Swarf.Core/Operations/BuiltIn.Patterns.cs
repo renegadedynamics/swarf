@@ -223,11 +223,7 @@ public static partial class BuiltIn
                     Warnings =
                     [
                         .. made.Warnings,
-                        new Notice(PathStartUnclear, doubt)
-                        {
-                            Try = "Move the solid nearer the place on the path where the copies should start, so that place is its nearest; along an " +
-                                  "open path, Run the other way (under More options) chooses the other end.",
-                        },
+                        new Notice(PathStartUnclear, doubt) { Try = AlongAPath.Settles(run.Closed) },
                     ],
                 }
                 : made;
