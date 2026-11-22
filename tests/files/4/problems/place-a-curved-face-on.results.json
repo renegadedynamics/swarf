@@ -1,0 +1,42 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      0,
+      20,
+      15,
+      20
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 848.2300164692443,
+    "area": 622.0353454107791,
+    "bounds": [
+      -3,
+      -3,
+      0,
+      3,
+      3,
+      30
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "error",
+    "code": "swarf.place-not-flat",
+    "cause": "3",
+    "warnings": []
+  }
+}

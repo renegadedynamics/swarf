@@ -1,0 +1,80 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 26,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "86ye5gnaet",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "t74vzfupmn",
+      "operation": "op.place-against",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "86ye5gnaet"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "against": {
+          "select": "faces",
+          "of": {
+            "node": "86ye5gnaet"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        },
+        "how": {
+          "choice": "on"
+        },
+        "turn": {
+          "number": 0,
+          "unit": "deg"
+        },
+        "slide-x": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "slide-y": {
+          "number": 0,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

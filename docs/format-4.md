@@ -2072,6 +2072,17 @@ typing read `OutputFollows`.
 
 **Conventions:** C11, C22.
 
+*As built (place against, `view/placement-and-align`, draft 26, 22 November 2026; conventions.md, C15's "a part placed
+against another"):* a new operation, nothing stored before changing. **Place against** `op.place-against`: `face` (a
+selector of one face, the lead and the base, its `of` the solid placed), `against` (a selector of one face of another
+solid), `how` (`on`, `flush`, `axes`; `on` by default), `turn` (an angle, 0°), `slide-x` and `slide-y` (lengths, 0 mm,
+used for `on` and `flush`), `along` (a length, 0 mm, used for `axes`), `gap` (a length, 0 mm, `on` and `flush`) and
+`flip` (yes or no, no). The result is a solid. Its rules are one piece of code (`Operations/Placing.cs`) that the node
+runs and the C# export writes as the nested class `Placing` (`Placing.Placed(...)`, its overlap and off-the-face
+warnings through `Warned`). Kept forms: `forms/place-a-lid-on-a-box`, `place-turned-slid-and-lifted`, `place-flush`,
+`place-a-peg-in-a-hole`; kept problems: `problems/place-against-itself`, `place-a-curved-face-on`,
+`place-axes-of-flat-faces`, `place-each-on-the-other`, `place-into-the-box`, `place-slid-off-the-face`.
+
 ## D13. Defaults that don't surprise
 
 Every operation in `BuiltIn*.cs` was read for a default or a parameter that a maker wouldn't expect.
