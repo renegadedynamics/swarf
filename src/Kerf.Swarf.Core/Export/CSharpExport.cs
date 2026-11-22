@@ -105,6 +105,12 @@ public static class CSharpExport
             code.Append(FeatureDepth.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
         }
 
+        // Pattern along a path's rules, only where the code calls one.
+        if ((build + methods.ToString()).Contains("AlongAPath.", StringComparison.Ordinal))
+        {
+            code.Append(AlongAPath.ExportedCode().Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+        }
+
         // Swarf's own selector steps (D5), only where the code calls one.
         if (Selection.SwarfSteps.Used(build + methods.ToString()))
         {
@@ -113,7 +119,7 @@ public static class CSharpExport
 
         // The face's frame and the axes' helpers, only where the code calls one (D10).
         var written = build + methods.ToString();
-        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
+        if (new[] { "FaceFrame(", "FaceCentre(", "EdgeAxis(", "FaceAxis(", "AxisThrough(", "SketchAxis(", "FramePlaced(", "FrameMoved(", "FrameTurned(", "OnePlane(", "PlaneBetween(", "AxisAlong(", "DirectionOf(" }.Any(h => written.Contains(h, StringComparison.Ordinal)))
         {
             code.Append(Planes.ExportedCode);
         }
@@ -1153,7 +1159,17 @@ public static class CSharpExport
                 }
             }
 
-            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds));
+            // The planes of the sketches it is given, where the export follows them (a Plane of a sketch's, an Axis of a sketch's).
+            var frames = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var parameter in operation.Parameters.Where(p => p.Kind == ValueKind.Sketch))
+            {
+                if (FrameNode(arguments.GetValueOrDefault(parameter.Name)) is { } framed && _frames.TryGetValue(framed, out var plane))
+                {
+                    frames[parameter.Name] = plane;
+                }
+            }
+
+            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));
         }
 
         /// <summary>

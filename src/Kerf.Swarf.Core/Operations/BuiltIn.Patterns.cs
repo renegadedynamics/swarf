@@ -12,13 +12,14 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
-    private static IEnumerable<Operation> Patterns() => [Mirror(), PatternLine(), PatternCircle()];
+    private static IEnumerable<Operation> Patterns() => [Mirror(), PatternLine(), PatternCircle(), PatternPath()];
 
     private static Operation Mirror() => new()
     {
         Id = "op.mirror", DisplayName = "Mirror", Category = "Patterns", Icon = "split", NameStem = "mirrored",
-        Documentation = "A solid mirrored about a plane: YZ (across X), XZ (across Y), XY (across Z), a plane node, or a flat face, so a part " +
-                        "mirrors about its own side. Joined to the solid by default, so half a part becomes the whole. " + Normals,
+        Documentation = "A solid mirrored about a plane: YZ (across X), XZ (across Y), XY (across Z), a flat face, so a part mirrors about its own " +
+                        "side, or a plane node: one midway between two faces, a sketch's plane, a plane moved along its normal. Joined to the solid " +
+                        "by default, so half a part becomes the whole. " + Normals,
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror." },
@@ -70,17 +71,28 @@ public static partial class BuiltIn
     private static Operation PatternLine() => new()
     {
         Id = "op.pattern-line", DisplayName = "Pattern in a line", Category = "Patterns", Icon = "layout-grid", NameStem = "pattern",
-        Documentation = "Copies of a solid in a line, the step apart, the solid itself the first: joined to it by default (a row of bosses), or cut " +
-                        "from a target (a row of holes in a plate). A pattern of a pattern makes a grid.",
+        Documentation = "Copies of a solid in a line, the solid itself the first, the Spacing apart along a Direction: X, Y or Z, a straight edge, a " +
+                        "flat face's normal, a round face's axis or a sketch's line. Joined to it by default (a row of bosses), or cut from a target " +
+                        "(a row of holes in a plate). A pattern of a pattern makes a grid.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
-            new Parameter("step", "Step", ValueKind.Vector)
+            Count(),
+            AxisInput("direction", "Direction", "X") with
             {
-                Default = new VectorValue(10, 0, 0),
-                Documentation = "From one copy to the next, in millimetres.",
+                Documentation = "Which way the copies run: X, Y or Z, an axis node, a straight edge, a flat face (its normal) or a round face (its " +
+                                "axis). Only its way counts; an axis from an edge or a face points up (+Z), or for a level one towards +X, or else +Y.",
             },
-            Count(), .. Combining("pattern"),
+            SignedLength("spacing", "Spacing", 10) with
+            {
+                Documentation = "How far apart the copies are, along the Direction; negative runs the other way.",
+            },
+            ChoiceOf("spacing-is", "Spacing is", SpacingIs, "between") with
+            {
+                Tucked = true,
+                Documentation = "What the Spacing measures: between one copy and the next, or from the first to the last, as a sketch's pattern's does.",
+            },
+            .. Combining("pattern"),
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
@@ -91,16 +103,157 @@ public static partial class BuiltIn
                 return wrong;
             }
 
-            var step = i.Vector("step");
+            var count = (int)i.Number("count");
+            var d = i.Axis("direction").Direction;
+            var spacing = i.Number("spacing");
+            var step = i.Choice("spacing-is") == "whole" ? count > 1 ? spacing / (count - 1) : 0 : spacing;
             var shape = i.Part("shape");
-            var places = Enumerable.Range(1, (int)i.Number("count") - 1).Select(n => new Location(new Vector3D(n * step.X, n * step.Y, n * step.Z))).ToList();
+            var places = Enumerable.Range(1, count - 1).Select(n => new Location(new Vector3D(n * step * d.X, n * step * d.Y, n * step * d.Z))).ToList();
             return Patterned(i, shape, places, [.. places.Select(p => (Shape)(p * shape).Shape)],
-                "Give a Step that moves each copy clear of the last: (0, 0, 0) leaves every copy where the solid is.",
-                "Check Count and Step against the target: the copies run from the solid itself, a Step apart, and each must meet the target to " +
-                "do anything to it. Give a smaller Count or Step, or make the target bigger.");
+                "Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is.",
+                "Check Count, Direction and Spacing against the target: the copies run from the solid itself, the Spacing apart, and each must meet " +
+                "the target to do anything to it. Give a smaller Count or Spacing, or make the target bigger.");
         },
-        Export = e => Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(n * {e["step"]}) * {e["shape"]}).Shape)).Value"),
+        Export = e =>
+        {
+            var whole = (e.Literal("spacing-is") as ChoiceValue)?.Choice == "whole";
+            var step = whole ? $"{e["spacing"]} / ({e["count"]} - 1)" : e["spacing"];
+            return Combined(e, $"{e["shape"]}.Add(Enumerable.Range(1, (int){e["count"]} - 1).Select(n => (Shape)(new Location(DirectionOf({e["direction"]}) * (n * ({step}))) * " +
+                               $"{e["shape"]}).Shape)).Value");
+        },
     };
+
+    /// <summary>What a pattern's Spacing measures, in a sketch's patterns' words (SketchNodes.Derived): between one copy and
+    /// the next, or from the first to the last.</summary>
+    private static ChoiceOption[] SpacingIs => [new("between", "Between copies"), new("whole", "First to last")];
+
+    /// <summary>How copies are spread along a path: over all of it, a Spacing apart, or as many as fit a Spacing apart.</summary>
+    private static ChoiceOption[] SpreadAlong => [new("whole", "The whole path"), new("between", "Between copies"), new("fit", "As many as fit")];
+
+    private static Operation PatternPath() => new()
+    {
+        Id = "op.pattern-path", DisplayName = "Pattern along a path", Category = "Patterns", Icon = "spline", NameStem = "pattern",
+        Documentation = "Copies of a solid along a path, the solid itself the first, where it is: each copy is moved by how far the path has gone from " +
+                        "its start, measured along its true length. The path is a sketch's (open, or closed into one loop), a helix, or edges picked " +
+                        "on a solid that join end to end. Spread over the whole path by default; or a Spacing apart. Each copy keeps the solid's " +
+                        "orientation unless it turns with the path. Joined to the solid by default, or cut from a target (holes along a curve).",
+        Parameters =
+        [
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
+            new Parameter("path", "Path", ValueKind.Curve)
+            {
+                AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
+                Documentation = "What the copies follow, from its start: a sketch's open curves, or the boundary of a sketch of one closed shape; a " +
+                                "helix; or edges picked on a solid, joining end to end. A sketch used here can be another node's profile too.",
+                WhenMissing = "Draw the path in a sketch (lines, arcs and splines, open or closed into one loop) above the pattern, then choose it as the " +
+                              "pattern's Path in the inspector; or pick edges of a solid in the view.",
+            },
+            ChoiceOf("spacing-is", "Spacing is", SpreadAlong, "whole") with
+            {
+                Documentation = "How the copies are spread: the Count evenly over the whole path (round a closed one, the last short of the first), " +
+                                "the Count a Spacing apart, or as many as fit a Spacing apart.",
+            },
+            Count(5) with { OnlyWhen = new UsedWhen("spacing-is", ["fit"]) { Unless = true } },
+            Length("spacing", "Spacing", 10) with
+            {
+                OnlyWhen = new UsedWhen("spacing-is", ["between", "fit"]),
+                Documentation = "How far apart the copies are, along the path.",
+            },
+            new Parameter("turn", "Turn with the path", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(false),
+                Documentation = "Turn each copy as the path turns, so a copy stays square to it (a sweep's profile turns so). Off, every copy keeps " +
+                                "the solid's own orientation, as pegs on a plate stand up whichever way the path runs. A path with a sharp corner " +
+                                "runs no one way there, so can't be turned with: round its corners.",
+            },
+            .. Combining("pattern"),
+        ],
+        Output = ValueKind.Part,
+        Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
+        Evaluate = i =>
+        {
+            var spread = i.Choice("spacing-is");
+            if (spread != "fit" && Whole(i, "count") is { } wrong)
+            {
+                return wrong;
+            }
+
+            var given = i["path"] switch
+            {
+                CurveValue c => (object)c.Segments,
+                EdgesValue e => e.Edges,
+                SketchValue k => k.Sketch,
+                var other => other,
+            };
+            var shape = i.Part("shape");
+            Wire path;
+            IReadOnlyList<Location> places;
+            try
+            {
+                (path, places) = AlongAPath.Pattern(given, spread == "fit" ? 0 : (int)i.Number("count"), spread, spread == "whole" ? 0 : i.Number("spacing"),
+                    ((BooleanValue)i["turn"]).Boolean);
+            }
+            catch (AlongAPath.Refused refused)
+            {
+                return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try };
+            }
+
+            var copies = places.Select(p => (Shape)(p * shape).Shape).ToList();
+            var result = Patterned(i, shape, places, copies,
+                "Give a path that goes somewhere: the copies are moved by how far along it they are, so a path of no length leaves them where the solid is.",
+                "Check the Path, Count and Spacing against the target: the copies run from the solid itself, moved as far as the path goes, and each " +
+                "must meet the target to do anything to it.");
+            return result is PartValue && result.Warnings.All(w => w.Code != PatternSame) && Overlapping(shape, places, copies, AlongAPath.Closed(path)) is { } overlap
+                ? result with { Warnings = [.. result.Warnings, overlap] }
+                : result;
+        },
+        Export = e =>
+        {
+            var spread = (e.Literal("spacing-is") as ChoiceValue)?.Choice ?? "whole";
+            var count = spread == "fit" ? "0" : $"(int){e["count"]}";
+            var spacing = spread == "whole" ? "0.0" : e["spacing"];
+            var places = $"AlongAPath.Pattern({e["path"]}, {count}, {Results.String(spread)}, {spacing}, {e["turn"]}).Places";
+            return Combined(e, $"{e["shape"]}.Add({places}.Select(l => (Shape)(l * {e["shape"]}).Shape)).Value");
+        },
+    };
+
+    /// <summary>The warning of copies along a path that cross each other.</summary>
+    public const string CopiesOverlap = "swarf.copies-overlap";
+
+    // Copies along a path that cross each other (a path that bends tighter than the solid is wide, a spacing smaller than
+    // the solid): the joined copies' volume says whether any do, and only then are the neighbours along the path looked
+    // at, each by its box and then what it shares with the next, so a pattern whose copies stand apart pays one volume.
+    // Neighbours only: copies along a path cross the next ones first, and every pair would cost the count squared.
+    private static Notice? Overlapping(Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, bool closed)
+    {
+        if (copies.Count == 0 || !shape.Add(copies).TryGetValue(out var joined) || joined.Volume >= (copies.Count + 1) * shape.Volume * (1 - 1e-6))
+        {
+            return null;
+        }
+
+        var all = new List<Part> { shape };
+        all.AddRange(places.Select(p => p * shape));
+
+        var pairs = Enumerable.Range(0, all.Count - 1).Select(k => (k, k + 1)).ToList();
+        if (closed && all.Count > 2)
+        {
+            pairs.Add((all.Count - 1, 0));
+        }
+
+        var crossing = pairs.Where(p => !all[p.Item1].Shape.Bounds().Disjoint(all[p.Item2].Shape.Bounds(), Holes.OnFace) &&
+                                        all[p.Item1].Common(all[p.Item2].Shape).TryGetValue(out var shared) && shared.Volume > 1e-6 * shape.Volume)
+                            .Select(p => (First: p.Item1 + 1, Second: p.Item2 + 1)).ToList();
+        if (crossing.Count == 0)
+        {
+            return null;
+        }
+
+        var said = string.Join(", ", crossing.Take(3).Select(p => $"{p.First} and {p.Second}")) + (crossing.Count > 3 ? $", and {crossing.Count - 3} more pairs" : "");
+        return new Notice(CopiesOverlap, $"Copies along the path cross each other: numbers {said} (counting the solid itself as number 1), so they are joined where they meet.")
+        {
+            Try = "Give a bigger Spacing or a smaller Count, or a path that bends less tightly than the solid is wide.",
+        };
+    }
 
     private static Operation PatternCircle() => new()
     {

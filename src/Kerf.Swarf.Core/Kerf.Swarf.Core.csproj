@@ -20,5 +20,6 @@
     <EmbeddedResource Include="Sketching/SketchFollow.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFollow.cs" />
     <EmbeddedResource Include="Sketching/SketchDerived.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchDerived.cs" />
     <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
+    <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
   </ItemGroup>
 </Project>

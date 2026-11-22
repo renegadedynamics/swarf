@@ -88,6 +88,8 @@ public static partial class BuiltIn
         [("op.intersect", "shape")] = ("target", "one of the two shapes; the tool is the other"),
         [("op.offset", "sketch")] = ("shape", "the sketch to grow or shrink"),
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
+        // A line pattern runs along any direction (an edge, a face's normal), its Spacing a length along it.
+        [("op.pattern-line", "step")] = ("direction", "which way the copies run (X, Y or Z, an edge, a face's normal), with spacing, how far apart along it"),
         [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
         [("op.hole", "shape")] = ("target", "the solid to drill"),
         // One word per idea, before the format froze: how far a hole goes is its Extent, as an Extrude's is.

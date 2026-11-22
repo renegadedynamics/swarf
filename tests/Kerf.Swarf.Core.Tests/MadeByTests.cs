@@ -135,7 +135,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         // Three pins 10 mm apart cut from the plate: three walls, the first pin's too, as the whole pattern is the tool.
         var plate = Plate();
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre"))).Named("pin");
-        var holes = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("cut")), ("target", Ref(plate))).Named("holes");
+        var holes = Node("op.pattern-line", ("shape", Ref(pin)), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)), ("result", Choice("cut")), ("target", Ref(plate))).Named("holes");
         var walls = Assert.IsType<FacesValue>(await Selected(plate, pin, holes, Selecting(MadeBy(Selects.Faces, holes, holes))));
         Assert.Equal(3, walls.Count);
         Assert.All(walls.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
@@ -164,7 +164,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     {
         var plate = Plate();
         var (sketch, boss) = Boss(plate);
-        var one = Node("op.pattern-line", ("shape", Ref(boss)), ("step", Vector(10, 0, 0)), ("count", Plain(1))).Named("one");
+        var one = Node("op.pattern-line", ("shape", Ref(boss)), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(1))).Named("one");
         Assert.Equal(SwarfSteps.MadeByUnrecorded, (await Failed(plate, sketch, boss, one, Selecting(MadeBy(Selects.Faces, one, one)))).Code);
     }
 
@@ -403,7 +403,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var plate = Plate();
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(20)), ("align", Choice("centre"))).Named("pin");
         var start = Node("op.move", ("shape", Ref(pin)), ("by", Vector(from, 0, 0))).Named("start");
-        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(12, 0, 0)), ("count", Plain(count)), ("result", Choice(result)), ("target", Ref(plate))).Named("row");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), Dir(12, 0, 0), Spacing(12, 0, 0), ("count", Plain(count)), ("result", Choice(result)), ("target", Ref(plate))).Named("row");
         var walls = Selecting(MadeBy(Selects.Faces, row, row));
         return (await Run(Graph.Of(plate, pin, start, row, walls)))[walls.Id];
     }
@@ -436,7 +436,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var plate = Plate();
         var cube = Box(4, 4, 4).Named("cube");
         var start = Node("op.move", ("shape", Ref(cube)), ("by", Vector(-20, 0, 0))).Named("start");
-        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(20, 0, 4)), ("count", Plain(2)), ("result", Choice("join")), ("target", Ref(plate))).Named("row");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), Dir(20, 0, 4), Spacing(20, 0, 4), ("count", Plain(2)), ("result", Choice("join")), ("target", Ref(plate))).Named("row");
         var made = Assert.IsType<FacesValue>(await Selected(plate, cube, start, row, Selecting(MadeBy(Selects.Faces, row, row))));
         Assert.Equal(5, made.Count);
         Assert.All(made.Faces, f => Assert.True(f.Center().Z > 5 - 1e-6));
@@ -456,7 +456,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var plate = Node("part.box", ("length", Mm(80)), ("width", Mm(20)), ("height", Mm(4))).Named("plate");
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre"))).Named("pin");
         var start = Node("op.move", ("shape", Ref(pin)), ("by", Vector(-30, 0, 0))).Named("start");
-        var row = Node("op.pattern-line", ("shape", Ref(start)), ("step", Vector(20, 0, 0)), ("count", Plain(count)), ("result", Choice("cut")), ("target", Ref(plate))).Named("row");
+        var row = Node("op.pattern-line", ("shape", Ref(start)), Dir(20, 0, 0), Spacing(20, 0, 0), ("count", Plain(count)), ("result", Choice("cut")), ("target", Ref(plate))).Named("row");
         var walls = Selecting(MadeBy(Selects.Faces, row, row));
         var value = (await Run(Graph.Of(plate, pin, start, row, walls)))[walls.Id];
         var cut = Math.Min(count, 4);
@@ -483,9 +483,9 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var plate = Plate();
         var cube = Box(4, 4, 4).Named("cube");
         var lifted = Node("op.move", ("shape", Ref(cube)), ("by", Vector(-10, 0, 7))).Named("lifted");
-        var joined = Node("op.pattern-line", ("shape", Ref(lifted)), ("step", Vector(10, 0, 0)), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(plate))).Named("joined");
+        var joined = Node("op.pattern-line", ("shape", Ref(lifted)), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)), ("result", Choice("join")), ("target", Ref(plate))).Named("joined");
         Assert.Equal(15, (await Selected(plate, cube, lifted, joined, Selecting(MadeBy(Selects.Faces, joined, joined)))).Count);
-        var alone = Node("op.pattern-line", ("shape", Ref(lifted)), ("step", Vector(10, 0, 0)), ("count", Plain(3))).Named("alone");
+        var alone = Node("op.pattern-line", ("shape", Ref(lifted)), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3))).Named("alone");
         Assert.Equal(12, (await Selected(plate, cube, lifted, alone, Selecting(MadeBy(Selects.Faces, alone, alone)))).Count);
     }
 
@@ -728,7 +728,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         // own; the code, which can't know the count until it runs, checks when it runs and throws, saying the same.
         var plate = Plate();
         var count = Node("value.number", ("kind", Choice("number")), ("value", Plain(1))).Named("count");
-        var row = Node("op.pattern-line", ("shape", Ref(plate)), ("step", Vector(70, 0, 0)), ("count", Ref(count))).Named("row");
+        var row = Node("op.pattern-line", ("shape", Ref(plate)), Dir(70, 0, 0), Spacing(70, 0, 0), ("count", Ref(count))).Named("row");
         var graph = Graph.Of(plate, count, row, Node("op.chamfer", ("edges", MadeBy(Selects.Edges, row, row)), ("length", Mm(1))));
         Assert.Equal(SwarfSteps.MadeByUnrecorded, ((ErrorValue)(await Run(graph))[graph.Nodes[^1].Id]) is { IsNotRun: false } e ? e.Code : "not run");
         var thrown = Assert.Throws<System.Reflection.TargetInvocationException>(() => ExportTests.Run(CSharpExport.Export(graph)));
