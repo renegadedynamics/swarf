@@ -28,10 +28,18 @@ have no ceilings.
 ## Which way up
 
 At first a part prints as drawn: its own Z up, resting on its lowest point. To print it on another face, pick that
-face (it must be flat) and choose **Put on the bed** from the picks' toolbar or the face's menu. The checks then measure
-against that face down, the bed's fit uses the part's size that way up, and STL, 3MF and STEP exports turn the part so,
-so the slicer gets it the right way up. The export says it turned it. **Export as drawn, not turned for printing** in
-the palette keeps the orientation for the checks but exports the part as drawn; **Print as drawn, Z up** puts it back.
+face (it must be flat) and choose **Put on the bed** from the picks' toolbar or the face's menu. Pick it on the
+finished part: with nothing selected, or the last node selected. The checks then measure with that face down, and STL,
+3MF and STEP exports turn the part so, resting on the bed, so the slicer gets it the right way up. The export's message
+says it turned it, with **Export again as drawn** beside it; **Export as drawn, not turned for printing** in the palette
+keeps the face for the checks but exports the part as drawn; **Print as drawn, Z up** puts it back.
+
+Swarf keeps the face itself, as it keeps the edges a fillet rounds, so it follows the part through your edits: make
+the part longer and the same face stays down. If an edit means the face can't be found as it was (a Rotate added
+after, or the step that made the face switched off), the checks say which way up is **in doubt** and check the part as
+drawn, and an export goes out as drawn and says so: never on another face. Put the right face on the bed again, or, if
+the face found now is the one, choose **Keep the face found now** in the panel.
+
 Which way up is saved in the document, and undone as any edit is.
 
 ## What each finding means
@@ -46,12 +54,16 @@ Which way up is saved in the document, and undone as any edit is.
 - **A flat ceiling held at both sides** no wider than 10 mm (your figure) is a **bridge**: printers lay a line across it,
   and it usually prints. Wider, it is likely to sag. Held on one side only, it is a ledge: an overhang.
 - **A thin wall:** thinner than two lines of your nozzle (0.8 mm for a 0.4 mm nozzle), so it may not print, or be
-  weak. A thin place between a hole and the side of the part is a thin wall too.
+  weak. A thin place between a hole and the side of the part, or between two holes, is a thin wall too. Each thin
+  place is one finding, its area one side's.
+- **A sharp edge:** an edge sharper than a nozzle line lays (a knife edge, a cone's tip) prints blunt, which is usually
+  fine: said once, quietly. One resting on the bed isn't said.
 
 ## Left out, and not checked
 
-- A round hole lying flat up to Ø6 mm isn't counted as an overhang: its top droops a little, and a screw or a pin
-  doesn't notice. A modelled thread in a bigger hole, or one standing upright, shows its flanks as overhangs.
+- A round hole up to Ø6 mm, lying flat or tilted, isn't counted as an overhang: its roof droops a little, and a screw
+  or a pin doesn't notice. It must be a whole round bore: a cove or a groove is judged by its slope like any face. A
+  modelled thread in a bigger hole, or one standing upright, shows its flanks as overhangs.
 - The faces resting on the bed aren't overhangs.
 - Text or a rib standing proud isn't a thin wall by its height: only across it.
 - A body hidden in the view isn't checked, as it isn't exported. Several bodies are checked together, as placed.
@@ -66,10 +78,12 @@ The panel says what the part was checked against and where the figures come from
 panel: they are kept on this machine, not in the document, so every part you check uses them, as do the command line
 and Claude.
 
-An export of a part with findings says so in its message, once: it's a warning, not a refusal, as supports in the
-slicer may be all a part needs.
+An export never waits for the checks. If you have run them on the part as it is, an STL or 3MF export of a part with
+findings says so in its message, once: a warning, not a refusal, as supports in the slicer may be all a part needs. If
+you haven't, its message says, quietly, that the checks haven't been run on it.
 
 ## From the command line and Claude
 
-`swarf print-check part.swarf` says the same findings with the same figures; `down=-Y` sets which way up first. Claude
-has the same check as its `print_check` tool.
+`swarf print-check part.swarf` says the same findings with the same figures; `face=N` puts the result's face number N
+on the bed first (the numbers `swarf describe` and export's `--face` use). Claude has the same check as its
+`print_check` tool.

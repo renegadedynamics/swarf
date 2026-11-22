@@ -2485,16 +2485,18 @@ document, undoable, and never a side effect of exporting.
   examples.
 - **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
   Swarf's defaults.
-- **Which way up** (draft 27, 22 November 2026, the roadmap's "Print checks", conventions.md C29, *proposed*): an
-  optional `"print": {"down": [0, -1, 0], "turn-exports": true}` in `settings`: the unit direction, in the model's
-  coordinates, that goes onto the printer's bed, and whether STL, 3MF and STEP exports turn the part so. Both fields are
-  required where `print` is given; `down` is three numbers not all 0 (made a unit direction as read, and within a
-  millionth of an axis that axis exactly); anything else in it is refused, naming it. Absent means as drawn (−Z down),
-  by the format, not by a default of this Swarf's, so it is written only where the part has been turned, and a document
-  never turned is written as before: the kept files changed only their draft. It is the part's, so the document's; the
-  printer's figures (its bed, nozzle, thinnest wall, overhang limit and longest bridge) are the maker's, preferences
-  (`State.Printer`), never in the file. A direction, not a face: a face is a selection of the model as it was. Setting
-  it (Put on the bed, Print as drawn, `print-check down=…`) is an ordinary edit, undoable.
+- **Which way up** (draft 27, 22 November 2026, the roadmap's "Print checks", conventions.md C29, *proposed*; *changed*
+  by its review the same day, from a direction to a face): an optional `"print": {"face": {"select": "faces", "of":
+  {"node": "…"}, "steps": […], "expect": {…}}, "turn-exports": true}` in `settings`. `face` is written and read as any
+  selector is (D4 to D6, its four fields): a selector of faces, its `of` the node it was picked on (the graph's result
+  then), its steps a rule of the part's own geometry and its `expect` what it selected then; it is found again on the
+  printed part as it is now, and the way down is its outward normal, never stored. A face that doesn't select faces of a
+  node is refused, as is a missing `turn-exports` or anything else in `print`. Absent means as drawn (−Z down), by the
+  format, so it is written only where a face is chosen, and a document never turned is written as before: the kept
+  files changed only their draft. It is the part's, so the document's; the printer's figures (its bed, nozzle, thinnest
+  wall, overhang limit and longest bridge) are the maker's, preferences (`State.Printer`), never in the file. Setting it
+  (Put on the bed, Print as drawn, `print-check face=N`) is an ordinary edit, undoable, and a file reads back byte for
+  byte.
 - **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:
   a selector gives edges or faces, not points, so a pick there would need a point stored with it, which belongs with
   F7's "near" step; a point typed or worked out serves meanwhile.
