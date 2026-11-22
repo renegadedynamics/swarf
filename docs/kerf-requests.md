@@ -412,6 +412,9 @@ here is older than it: check them before sending. Each is short; the branch or c
   the profile's sides carried straight on give 150.18 and the true roof 150.2806. Another: a 20 × 20 square with a slot
   2 wide and 10 deep in from its side, −45°: the slot's walls meet 1 mm along; over 1.5 mm Kerf gives a valid solid
   short of the true 683.5 mm³.
+- **A second example, before the shape changes at all:** a "peanut", two discs of radius 3 with centres 5 apart, joined,
+  leaning in 45°: its neck closes 1.66 mm along, but Kerf can't build the taper already at 1.5 mm (it throws), so Swarf
+  can only say Kerf couldn't build it, with no figure to give.
 
 ## Done
 

@@ -24,7 +24,26 @@ public static class FeatureDepth
         var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
         var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
+        // What a test counts and switches is Swarf's alone: lines between <not-exported> and </not-exported> are left out.
+        var kept = new List<string>();
+        var hooked = false;
+        foreach (var line in lines[(from + 1)..to])
+        {
+            if (line.Trim() == "// <not-exported>")
+            {
+                hooked = true;
+            }
+            else if (line.Trim() == "// </not-exported>")
+            {
+                hooked = false;
+            }
+            else if (!hooked)
+            {
+                kept.Add(line);
+            }
+        }
+
+        var body = kept.Select(l => l.Length == 0 ? l : "    " + l);
         return "\n    /// <summary>Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).</summary>\n" +
                "    private static class FeatureDepth\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
     }
@@ -229,21 +248,58 @@ public static class FeatureDepth
             return Tapered(faces, distance, false, 0);
         }
 
-        var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
-        var margin = 1.0;
-        if (Outline(faces, depth * tan, taper) is null)
+        return Tapered(faces, sign * ThroughLength(faces, depth, taper), false, taper, out _, inLine: depth);
+    }
+
+    /// <summary>The Extrude through the target, and the warning of a taper whose volume couldn't be checked, if any.</summary>
+    public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect, out string? warning)
+    {
+        warning = null;
+        if (!cutOrIntersect || taper == 0)
         {
-            for (var n = 0; n < 10 && Outline(faces, (depth + margin) * tan, taper) is not null; n++)
+            return Through(target, faces, taper, cutOrIntersect);
+        }
+
+        var distance = ThroughDistance(target, faces, out _, out _)
+                       ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
+                           "Move the sketch so the target lies across its path, or check the Target.");
+        var depth = System.Math.Abs(distance) - 1;
+        return Tapered(faces, System.Math.Sign(distance) * ThroughLength(faces, depth, taper), false, taper, out warning, inLine: depth);
+    }
+
+    /// <summary>
+    /// How long a tapered Through is built: the material in line, and up to 1 mm past it so the cut leaves no skin, the
+    /// extra halved in the plane alone (no build) as far as it must be for the profile to keep its shape, up to 40 times,
+    /// and none at all where even a hair past would change it. The one rule the build and its advice both use.
+    /// </summary>
+    private static double ThroughLength(System.Collections.Generic.IReadOnlyList<Face> faces, double depth, double taper)
+    {
+        var tan = System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
+        if (taper == 0)
+        {
+            return depth + 1;
+        }
+
+        if (Outline(faces, depth * tan, taper, quick: true) is not null)
+        {
+            return depth;
+        }
+
+        var margin = 1.0;
+        for (var n = 0; n < 40; n++, margin /= 2)
+        {
+            if (Outline(faces, (depth + margin) * tan, taper, quick: true) is null)
             {
-                margin /= 2;
+                return depth + margin;
             }
         }
 
-        return Tapered(faces, sign * (depth + margin), false, taper, inLine: depth);
+        return depth;
     }
 
+    // <not-exported>
     /// <summary>What a test counts and switches (the builds a refusal costs; the first rule off, to show the second
-    /// guard alone catches what it should). Nothing outside a test sets it.</summary>
+    /// guard alone catches what it should). Nothing outside a test sets it, and the export doesn't write it.</summary>
     public sealed class Probe
     {
         public int Builds { get; set; }
@@ -253,14 +309,11 @@ public static class FeatureDepth
         public bool NoShapeRule { get; init; }
 
         public int Outlines { get; set; }
-
-        public System.TimeSpan InOutlines { get; set; }
-
-        public System.TimeSpan InBuilds { get; set; }
     }
 
     /// <summary>The probe of the test running, if any, as its own: flowing with its awaits, never another test's.</summary>
     public static readonly System.Threading.AsyncLocal<Probe?> Probing = new();
+    // </not-exported>
 
     // A figure a maker reads for an area: to a hundredth.
     private static string Area(double area) => F(System.Math.Round(area, 2));
@@ -302,13 +355,21 @@ public static class FeatureDepth
 
     // The corners of a loop: its ends where the sides' tangents differ. Each side's ends and tangents are asked of Kerf
     // once; matching them is plain arithmetic.
-    private static int Corners(Wire loop)
+    private static int Corners(Wire loop) => Corners(loop, out _);
+
+    // The same, saying whether any corner has a side that isn't straight beside it, where an offset's corner moves along
+    // a curve and its area is no longer a quadratic in how far the sides have moved.
+    private static int Corners(Wire loop, out bool curved)
     {
+        curved = false;
+        var straight = new System.Collections.Generic.List<bool>();
         var ends = new System.Collections.Generic.List<(Point3D At, Vector3D Tangent)>();
         foreach (var e in loop.Edges())
         {
             ends.Add((e.PositionAt(0), e.TangentAt(0.0)));
             ends.Add((e.PositionAt(1), e.TangentAt(1.0)));
+            straight.Add(e.GeomType == GeomType.Line);
+            straight.Add(e.GeomType == GeomType.Line);
         }
 
         var corners = 0;
@@ -328,6 +389,7 @@ public static class FeatureDepth
                     if (ends[m].Tangent.Cross(ends[n].Tangent).Magnitude > 1e-4)
                     {
                         corners++;
+                        curved |= !straight[m] || !straight[n];
                     }
 
                     break;
@@ -340,6 +402,7 @@ public static class FeatureDepth
 
     // Whether a taper stays in the outline's own words where it fails: an edge, a gap or a neck, not a closing.
     private static bool ChangesShape(string what) => what.StartsWith("an edge", System.StringComparison.Ordinal) ||
+                                                     what.StartsWith("a rounded corner", System.StringComparison.Ordinal) ||
                                                      what.StartsWith("a gap", System.StringComparison.Ordinal) ||
                                                      what.StartsWith("a neck", System.StringComparison.Ordinal);
 
@@ -352,30 +415,30 @@ public static class FeatureDepth
     /// the offset can't be made at all.
     /// </summary>
     private static string? Outline(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper, System.Collections.Generic.List<string>? start = null,
-                                   bool quick = false)
-    {
-        if (Probing.Value is not { } probe)
-        {
-            return Outlined(faces, by, taper, start, quick);
-        }
+                                   bool quick = false) => Outline(faces, by, taper, out _, start, quick);
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        try
-        {
-            return Outlined(faces, by, taper, start, quick);
-        }
-        finally
+    // The same, giving the area of the outline at the far end, for the second guard, so the offset is made once.
+    private static string? Outline(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper, out double far,
+                                   System.Collections.Generic.List<string>? start = null, bool quick = false)
+    {
+        // <not-exported>
+        if (Probing.Value is { } probe)
         {
             probe.Outlines++;
-            probe.InOutlines += watch.Elapsed;
         }
+
+        // </not-exported>
+        return Outlined(faces, by, taper, start, quick, out far);
     }
 
     // Quick, for a search: whether it keeps its shape is all that is asked, so a failed offset isn't told apart further.
-    private static string? Outlined(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper, System.Collections.Generic.List<string>? start, bool quick)
+    private static string? Outlined(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper, System.Collections.Generic.List<string>? start, bool quick,
+                                    out double far)
     {
+        far = double.NaN;
         if (by <= 0 || taper == 0)
         {
+            far = faces.Sum(f => f.Area);
             return null;
         }
 
@@ -397,7 +460,8 @@ public static class FeatureDepth
                 return CantOffset;
             }
 
-            return taper > 0 ? Filled() ? "a hole runs into the edge or another hole" : "the profile, or a part of it, narrows to nothing" : "two of the profile's faces run into each other";
+            return taper > 0 ? Filled() ? "a hole runs into the edge or another hole" : "the profile, or a part of it, narrows to nothing"
+                : faces.Count == 1 ? "a gap in the profile closes" : "two of the profile's faces run into each other";
         }
 
         var now = all.Faces();
@@ -409,7 +473,8 @@ public static class FeatureDepth
                 return "part of the profile closes";
             }
 
-            return taper > 0 ? Filled() ? "a hole runs into the edge or another hole" : "part of the profile closes" : "two of the profile's faces run into each other";
+            return taper > 0 ? Filled() ? "a hole runs into the edge or another hole" : "part of the profile closes"
+                : faces.Count == 1 ? "a gap in the profile closes" : "two of the profile's faces run into each other";
         }
 
         if (now.Count > faces.Count)
@@ -434,7 +499,10 @@ public static class FeatureDepth
 
         if (!ShapeOf(now).SequenceEqual(start ?? ShapeOf(faces)))
         {
-            return taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes";
+            // A round that shrinks to nothing leaves its sides meeting at a corner: corners gained. A side shrinking to
+            // nothing, or a gap closing, takes them away.
+            return CornersOf(now) > CornersOf(faces) ? "a rounded corner of the profile shrinks to nothing"
+                : taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes";
         }
 
         if (taper < 0 && faces.Count > 1)
@@ -463,8 +531,32 @@ public static class FeatureDepth
             }
         }
 
+        far = now.Sum(f => f.Area);
         return null;
     }
+
+    // A profile's shape for the first rule, and whether an arc meets any corner, for the second guard: each loop once.
+    private static (System.Collections.Generic.List<string> Shape, bool Curved) Summary(System.Collections.Generic.IReadOnlyList<Face> faces)
+    {
+        var curved = false;
+        var shape = new System.Collections.Generic.List<string>();
+        foreach (var f in faces)
+        {
+            var counts = new System.Collections.Generic.List<int>();
+            foreach (var loop in new[] { f.OuterWire() }.Concat(f.InnerWires()))
+            {
+                counts.Add(Corners(loop, out var bent));
+                curved |= bent;
+            }
+
+            shape.Add(string.Join(",", counts.Order()));
+        }
+
+        shape.Sort(System.StringComparer.Ordinal);
+        return (shape, curved);
+    }
+
+    private static int CornersOf(System.Collections.Generic.IEnumerable<Face> faces) => faces.Sum(f => new[] { f.OuterWire() }.Concat(f.InnerWires()).Sum(Corners));
 
     // The area of the outline offset as the taper moves its sides, for the volume the profile describes.
     private static double OffsetArea(System.Collections.Generic.IReadOnlyList<Face> faces, double by, double taper) =>
@@ -482,25 +574,39 @@ public static class FeatureDepth
     /// volume isn't that integral, and where the outline can't be offset there is nothing to integrate: there it can't speak.
     /// </summary>
     private static string? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, bool shapeKnown = false) =>
-        Judge(faces, distance, both, taper, out made, out _, shapeKnown);
+        Judge(faces, distance, both, taper, out made, out _, out _, shapeKnown);
 
     // The same, saying whether what it found was found in the plane (by the outline) rather than in what Kerf built.
-    private static string? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, out bool inPlane, bool shapeKnown = false)
+    private static string? Judge(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out Part made, out bool inPlane,
+                                 out string? doubt, bool shapeKnown = false)
     {
         made = default!;
         inPlane = false;
+        doubt = null;
         var normal = OneWay(faces, "taper the extrusion");
         var by = System.Math.Abs(distance) * System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
+        var ruleOff = false;
+        // <not-exported>
+        ruleOff = Probing.Value is { NoShapeRule: true };
+        // </not-exported>
         // Known to keep its shape (an advised figure, inside what the search found), the plane isn't asked again.
-        var outline = shapeKnown || Probing.Value is { NoShapeRule: true } ? null : Outline(faces, by, taper);
+        var far = double.NaN;
+        // What the profile is (its loops' corners, whether an arc meets one), worked out once for the rule and the guard.
+        var (shape, curved) = Summary(faces);
+        var outline = shapeKnown || ruleOff ? null : Outline(faces, by, taper, out far, shape);
         if (outline is { } what && what != CantOffset)
         {
             inPlane = true;
             return what;
         }
 
-        var counting = Probing.Value;
-        var building = System.Diagnostics.Stopwatch.StartNew();
+        // <not-exported>
+        if (Probing.Value is { } counting)
+        {
+            counting.Builds++;
+        }
+
+        // </not-exported>
         try
         {
             if (!Extrude(faces, distance, new ExtrudeOptions { Both = both, Taper = taper }).TryGetValue(out var built))
@@ -513,14 +619,6 @@ public static class FeatureDepth
         catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
         {
             return NotBuilt;
-        }
-        finally
-        {
-            if (counting is not null)
-            {
-                counting.Builds++;
-                counting.InBuilds += building.Elapsed;
-            }
         }
 
         var start = faces[0].Center();
@@ -553,13 +651,15 @@ public static class FeatureDepth
             foreach (var cap in made.Faces().Where(f => f.GeomType == GeomType.Plane && System.Math.Abs(new Plane(f).ZDir.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                          System.Math.Abs((f.Center() - start).Dot(normal) - off) < 1e-6))
             {
+                // Each edge's ends and box asked of Kerf once.
                 var edges = cap.Edges();
+                var ends = edges.Select(e => e.Vertices()).ToList();
+                var boxes = edges.Select(e => e.Bounds()).ToList();
                 for (var m = 0; m < edges.Count; m++)
                 {
-                    var ends = edges[m].Vertices();
                     for (var n = m + 1; n < edges.Count; n++)
                     {
-                        if (edges[n].Vertices().Any(v => ends.Any(e => e.IsSame(v))) || !Near(edges[m].Bounds(), edges[n].Bounds()))
+                        if (!Near(boxes[m], boxes[n]) || ends[n].Any(v => ends[m].Any(e => e.IsSame(v))))
                         {
                             continue;
                         }
@@ -573,25 +673,108 @@ public static class FeatureDepth
             }
         }
 
-        // The second guard: the volume the outline's straight sides describe.
+        // The second guard: the volume the outline's straight sides describe, integrated knowing its own error.
         if (outline != CantOffset && faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle)))
         {
-            // Gauss's three-point rule: with straight sides each area is a quadratic in how far the sides have moved,
-            // which it integrates exactly (as Simpson's would); where arcs meet at a corner the corner moves along a curve
-            // and the area isn't quite a quadratic, and Gauss's rule, exact to the fifth degree, still meets the tolerance
-            // with three offsets where Simpson's would need nine.
-            var h = System.Math.Abs(distance);
-            var spread = System.Math.Sqrt(0.6) / 2;
-            var described = (both ? 2 : 1) * h / 18 *
-                            (5 * OffsetArea(faces, by * (0.5 - spread), taper) + 8 * OffsetArea(faces, by / 2, taper) + 5 * OffsetArea(faces, by * (0.5 + spread), taper));
-            if (System.Math.Abs(made.Volume - described) > 1e-5 * System.Math.Max(1, described))
+            var (fault, uncertain) = Guard(faces, distance, both, taper, by, far, made.Volume, curved);
+            if (fault is not null)
             {
-                return $"the tapered solid Kerf built isn't the one the profile describes: it holds {F(System.Math.Round(made.Volume, 3))} mm³, where the " +
-                       $"profile's sides carried straight on hold {F(System.Math.Round(described, 3))} mm³";
+                return fault;
             }
+
+            doubt = uncertain;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The second guard: the built solid's volume against the outline's offset area integrated along the length. Where
+    /// every corner is between two straight sides, each area is a quadratic in how far the sides have moved, and Simpson's
+    /// rule on the profile, the middle and the far end (whose area the first rule found already) is exact. Where a side
+    /// beside a corner is an arc, the corner moves along a curve: Simpson's rule on two, four and then eight pieces, each
+    /// compared with the last to know its own error (Richardson's), until that error is a tenth of the tolerance. Within
+    /// that bound, a mismatch is a refusal. Past it, Swarf can't say Kerf's solid is wrong: within the estimate's own error
+    /// it is accepted; beyond, it is accepted with a warning that the taper couldn't be checked, never refused in untrue words.
+    /// </summary>
+    private static (string? Fault, string? Doubt) Guard(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double by,
+                                                        double far, double volume, bool curved)
+    {
+        var h = System.Math.Abs(distance);
+        var areas = new System.Collections.Generic.Dictionary<int, double> { [0] = faces.Sum(f => f.Area) };
+        var known = !double.IsNaN(far);
+        double At(int k, int of)
+        {
+            // By eighths of the way, so each offset is made once whatever the pieces.
+            var key = k * (8 / of);
+            if (!areas.TryGetValue(key, out var area))
+            {
+                area = key == 8 && known ? far : OffsetArea(faces, by * key / 8, taper);
+                areas[key] = area;
+            }
+
+            return area;
+        }
+
+        double Simpson(int pieces)
+        {
+            var sum = 0.0;
+            for (var k = 0; k <= pieces; k++)
+            {
+                sum += (k == 0 || k == pieces ? 1 : k % 2 == 1 ? 4 : 2) * At(k, pieces);
+            }
+
+            return (both ? 2 : 1) * h / (3 * pieces) * sum;
+        }
+
+        // With no arc at a corner the area is a quadratic whose slope at the start is the profile's length round its loops
+        // (outwards for a lean out, inwards for a lean in), and whose far end the first rule offset already: integrated
+        // exactly with no offset more.
+        if (!curved)
+        {
+            var a0 = areas[0];
+            var a1 = known ? far : At(8, 8);
+            var slope = (taper > 0 ? -1 : 1) * faces.Sum(f => f.Edges().Sum(e => e.Length));
+            var bend = by == 0 ? 0 : (a1 - a0 - slope * by) / (by * by);
+            var exact = (both ? 2 : 1) * h * (a0 + slope * by / 2 + bend * by * by / 3);
+            var within = 1e-5 * System.Math.Max(1, exact);
+            return System.Math.Abs(volume - exact) > within
+                ? ($"the tapered solid Kerf built isn't the one the profile describes: it holds {F(System.Math.Round(volume, 3))} mm³, where the " +
+                   $"profile's sides carried straight on hold {F(System.Math.Round(exact, 3))} mm³", null)
+                : (null, null);
+        }
+
+        var estimate = Simpson(2);
+        var error = 0.0;
+        var tolerance = 1e-5 * System.Math.Max(1, estimate);
+        if (curved)
+        {
+            foreach (var pieces in new[] { 4, 8 })
+            {
+                var finer = Simpson(pieces);
+                error = System.Math.Abs(finer - estimate) / 15;
+                estimate = finer;
+                tolerance = 1e-5 * System.Math.Max(1, estimate);
+                if (error <= tolerance / 10)
+                {
+                    break;
+                }
+            }
+        }
+
+        var off = System.Math.Abs(volume - estimate);
+        if (error <= tolerance / 10)
+        {
+            return off > tolerance
+                ? ($"the tapered solid Kerf built isn't the one the profile describes: it holds {F(System.Math.Round(volume, 3))} mm³, where the " +
+                   $"profile's sides carried straight on hold {F(System.Math.Round(estimate, 3))} mm³", null)
+                : (null, null);
+        }
+
+        return off <= 15 * error + tolerance
+            ? (null, null)
+            : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {F(System.Math.Round(volume, 3))} mm³, and the " +
+                     $"profile's sides carried straight on {F(System.Math.Round(estimate, 3))} mm³, give or take {F(System.Math.Round(15 * error, 3))}.");
     }
 
     // Whether two boxes come within the tolerance of each other.
@@ -621,11 +804,13 @@ public static class FeatureDepth
         var lean = System.Math.Sign(taper) * 0.01;
         var cannot = what != NotBuilt ? new System.Collections.Generic.List<Face>() : faces.Where(f =>
         {
+            // <not-exported>
             if (Probing.Value is { } probe)
             {
                 probe.FaceBuilds++;
             }
 
+            // </not-exported>
             try
             {
                 return !Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean }).TryGetValue(out _);
@@ -694,7 +879,9 @@ public static class FeatureDepth
         // The advised figures, rounded down, each confirmed by one build; one not confirmed is left out.
         var advice = new System.Collections.Generic.List<string>();
         var mostTaper = Down(System.Math.Atan(fits / side) * 180 / System.Math.PI);
-        if (mostTaper > 0 && Judge(faces, System.Math.Sign(distance) * side, both, System.Math.Sign(taper) * mostTaper, out _, shapeKnown: true) is null)
+        // Through is confirmed at the length it would be built, as the build has its own rule for the extra past the face.
+        var length = through ? ThroughLength(faces, side, System.Math.Sign(taper) * mostTaper) : side;
+        if (mostTaper > 0 && Judge(faces, System.Math.Sign(distance) * length, both, System.Math.Sign(taper) * mostTaper, out _, shapeKnown: !through) is null)
         {
             advice.Add($"the taper at most {F(System.Math.Sign(taper) * mostTaper)}°");
         }
@@ -754,15 +941,20 @@ public static class FeatureDepth
     }
 
     /// <summary>The faces extruded by a distance (each way where <paramref name="both"/>), tapered, as the judge accepts it.</summary>
-    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null)
+    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, double? inLine = null) =>
+        Tapered(faces, distance, both, taper, out _, inLine);
+
+    /// <summary>The same, giving the warning of a taper whose volume couldn't be checked closely enough, if any.</summary>
+    public static Part Tapered(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, out string? warning, double? inLine = null)
     {
+        warning = null;
         OneWay(faces, "taper the extrusion");
         if (taper == 0)
         {
             return Extrude(faces, distance, new ExtrudeOptions { Both = both }).Value;
         }
 
-        return Judge(faces, distance, both, taper, out var made, out var inPlane) is { } what ? throw Refusal(faces, distance, both, taper, what, inLine, inPlane) : made;
+        return Judge(faces, distance, both, taper, out var made, out var inPlane, out warning) is { } what ? throw Refusal(faces, distance, both, taper, what, inLine, inPlane) : made;
     }
 
     /// <summary>

@@ -3743,12 +3743,22 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   into an edge, Kerf builds a solid that crosses itself and calls it valid (docs/kerf-requests.md, 32): Swarf can't yet
   taper past that point, and says so. It is a limit of Kerf's draft, not of geometry. Corners are counted, not edges, as
   an offset may cut a circle or a smooth run of arcs into other pieces without changing its shape. Edges and loops lost
-  don't come back, so the far end is enough. **A second guard, independent of the first:** the built solid's volume
-  must be the outline's offset area integrated along the length (Gauss's three-point rule, exact where every side is a
-  line and close to a part in a million where arcs meet at corners), to a part in a hundred thousand, or it is refused
-  ("the tapered solid Kerf built isn't the one the profile describes"). It applies where Kerf drafts the sides (lines
-  and arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
-  outline can't be offset there is nothing to integrate, so there the guard can't speak. **The built solid** must also
+  don't come back, so the far end is enough. A round that shrinks to nothing leaves its sides meeting at a corner
+  (corners gained), said as "a rounded corner of the profile shrinks to nothing"; a side shrinking or a gap closing
+  takes corners away. **A second guard, independent of the first:** the built solid's volume must be the outline's
+  offset area integrated along the length, to a part in a hundred thousand, or it is refused ("the tapered solid Kerf
+  built isn't the one the profile describes"). *Changed after the fifth review* (22 November 2026): the guard knows its
+  own error. Where no arc meets a corner the area is exactly a quadratic, its slope at the start the profile's length
+  round its loops and its far end the first rule's own offset, so it is integrated exactly with no offset more. Where
+  an arc meets a corner (a lens, a half disc) the corner moves along a curve: Simpson's rule on two, four and then
+  eight pieces, each compared with the last to know its error, until the error is a tenth of the tolerance; a mismatch
+  then is a refusal. Past that bound Swarf can't call Kerf's solid wrong: within the estimate's own error it is
+  accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
+  closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
+  arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral, and where the
+  outline can't be offset there is nothing to integrate, so there the guard can't speak. **Through** is built over the
+  material in line and up to 1 mm past it, the extra halved in the plane (up to 40 times, or none) as far as the
+  profile keeps its shape, and its advised taper is confirmed at the very length it would be built. **The built solid** must also
   be whole, valid, the distance long, its solids neither overlapping nor touching (boxes first, then exactly), and its
   far end's loops crossing neither themselves nor each other. **A refusal's figures** (how far along, the most taper,
   the longest Distance) are searched on the outline in the plane alone, never by building: where loops move towards each

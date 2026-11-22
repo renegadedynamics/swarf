@@ -128,13 +128,23 @@ public static partial class BuiltIn
                     : Kerf.Modeling.Operations.Extrude(faces, distance, options));
             }
 
-            return Combined(i, "extrusion", FeatureDepth.Tapered(faces, distance, symmetric, taper));
+            var tapered = FeatureDepth.Tapered(faces, distance, symmetric, taper, out var doubt);
+            return Unchecked(Combined(i, "extrusion", tapered), doubt);
         }
         catch (FeatureDepth.Refused refused)
         {
             return Refusal(refused);
         }
     }
+
+    /// <summary>The warning of a taper whose volume Swarf couldn't check closely enough (FeatureDepth's second guard,
+    /// where arcs meet at corners): the solid is given, and said to be unchecked, never refused in untrue words.</summary>
+    public const string TaperUnchecked = "swarf.taper-unchecked";
+
+    private static Value Unchecked(Value result, string? doubt) => doubt is null || result is ErrorValue ? result : result with
+    {
+        Warnings = [.. result.Warnings, new Notice(TaperUnchecked, doubt) { Try = "Check the solid in the view; a smaller taper or a shorter extrusion may be checked." }],
+    };
 
     /// <summary>A rule of feature depth's that refused, as the node's error (FeatureDepth.Refused): its code, words and what to try.</summary>
     private static ErrorValue Refusal(FeatureDepth.Refused refused) => new(refused.Code, refused.Said) { Try = refused.Try };
@@ -153,8 +163,8 @@ public static partial class BuiltIn
     /// </summary>
     private static Value ThroughTarget(Inputs i, IReadOnlyList<Face> faces, double taper)
     {
-        var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i));
-        var result = Combined(i, "extrusion", made);
+        var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt);
+        var result = Unchecked(Combined(i, "extrusion", made), doubt);
         if (result is ErrorValue || FeatureDepth.ThroughDistance(i.Part("target"), faces, out var both, out var behind) is not { } ahead || !both)
         {
             return result;

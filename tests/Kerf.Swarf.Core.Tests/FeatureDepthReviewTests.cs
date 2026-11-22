@@ -450,6 +450,158 @@ public sealed class FeatureDepthReviewTests
         Assert.Equal(1, await Builds([Disc(5)], 2, 10));
     }
 
+    // ----- The fifth round: Through's advice, the guard knowing its own error, and the words
+
+    // A refusal's advice, each figure typed back: accepted; a hundredth more, refused. A refusal must give figures.
+    private static async Task AdviceHolds(Node[] nodes, double distance, double taper, string extent = "distance")
+    {
+        Node With(double d, double t) => Distance(nodes[^1], d, t, extent);
+        var refused = ErrorOf(await Last([.. nodes, With(distance, taper)]));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        var most = System.Text.RegularExpressions.Regex.Match(refused.Try!, @"taper at most (-?[0-9.]+)°");
+        var far = System.Text.RegularExpressions.Regex.Match(refused.Try!, @"Distance at most ([0-9.]+) mm");
+        Assert.True(most.Success && far.Success, refused.Message + " | " + refused.Try);
+        var t = double.Parse(most.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var d = double.Parse(far.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsType<PartValue>(await Last([.. nodes, With(distance, t)]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([.. nodes, With(distance, t + Math.Sign(t) * 0.01)])).Code);
+        Assert.IsType<PartValue>(await Last([.. nodes, With(d, taper)]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([.. nodes, With(d + 0.01, taper)])).Code);
+    }
+
+    [Fact]
+    public async Task Through_a_plate_accepts_the_taper_it_advises_whether_it_closes_just_past_or_just_short_of_the_far_face()
+    {
+        // A 10 × 10 square through a 6 mm plate at 45°: it closes 5 mm along, inside the plate. Advised 39.8°, which
+        // closes 0.0003 mm past the far face (the extra past it shrinks to fit), accepted: the plate less the frustum.
+        var plate = Box(100, 100, 6).Named("plate");
+        var square = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 3));
+        var refused = ErrorOf(await Last(plate, square, Through(square, "cut", plate, 45)));
+        Assert.Equal("Make the taper at most 39.8°.", refused.Try);
+        var tan = Math.Tan(39.8 * Math.PI / 180);
+        var b = 10 - 12 * tan;
+        var cut = PartOf(await Last(plate, square, Through(square, "cut", plate, 39.8)));
+        Assert.Equal(60000 - 6.0 / 3 * (100 + b * b + 10 * b), cut.Volume, 3);
+        // 39.81° closes 0.0004 mm short of the far face: refused.
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last(plate, square, Through(square, "cut", plate, 39.81))).Code);
+    }
+
+    // The overlap of two discs of radius 5 centred 6 apart: a lens, its corners where the arcs meet.
+    private static Node[] Lens()
+    {
+        var (left, right) = (Disc(5), Disc(5));
+        var (l, r) = (Moved(left, -3, 0, 0), Moved(right, 3, 0, 0));
+        return [left, right, l, r, Node("op.intersect", ("target", Ref(l)), ("tool", Ref(r)))];
+    }
+
+    // The lens shrunk by s is the overlap of discs of radius 5 - s, the same centres; integrated along the length.
+    private static double LensVolume(double distance)
+    {
+        static double Area(double radius) => radius <= 3 ? 0 : 2 * radius * radius * Math.Acos(3 / radius) - 6 * Math.Sqrt(radius * radius - 9);
+        const int steps = 2000;
+        var sum = 0.0;
+        for (var k = 0; k <= steps; k++)
+        {
+            sum += (k == 0 || k == steps ? 1 : k % 2 == 1 ? 4 : 2) * Area(5 - distance * k / steps);
+        }
+
+        return distance / (3 * steps) * sum;
+    }
+
+    [Fact]
+    public async Task A_lens_tapered_is_accepted_with_its_true_volume_and_refused_past_its_close_with_figures()
+    {
+        var lens = Lens();
+        foreach (var distance in new[] { 0.5, 1.5, 1.9 })
+        {
+            var made = Assert.IsType<PartValue>(await Last([.. lens, Distance(lens[^1], distance, 45)]));
+            Assert.Equal(LensVolume(distance), made.Part.Volume, 4);
+            Assert.DoesNotContain(made.Warnings, w => w.Code == BuiltIn.TaperUnchecked);
+        }
+
+        await AdviceHolds(lens, 2.1, 45);
+    }
+
+    // The upper half of a disc of radius 10: an arc and a straight side meeting at two corners.
+    private static Node[] HalfDisc()
+    {
+        var (disc, bar) = (Disc(10), Rect(20, 10));
+        var upper = Moved(bar, 0, 5, 0);
+        return [disc, bar, upper, Node("op.intersect", ("target", Ref(disc)), ("tool", Ref(upper)))];
+    }
+
+    [Fact]
+    public async Task A_half_disc_leaning_in_is_advised_and_leaning_out_too_far_is_refused_by_the_guard()
+    {
+        var half = HalfDisc();
+        await AdviceHolds(half, 4, 60);
+
+        // Leaning out 60° over 5.5 mm its corners are kept, but Kerf's solid is short of what the sides describe.
+        var refused = ErrorOf(await Last([.. half, Distance(half[^1], 5.5, -60)]));
+        Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+        Assert.Contains("the tapered solid Kerf built isn't the one the profile describes", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_disc_with_eight_bumps_and_a_half_disc_through_a_plate_give_figures_that_hold()
+    {
+        var parts = new List<Node> { Disc(10) };
+        Node joined = parts[0];
+        for (var k = 0; k < 8; k++)
+        {
+            var bump = Disc(2);
+            var placed = Moved(bump, 10 * Math.Cos(k * Math.PI / 4), 10 * Math.Sin(k * Math.PI / 4), 0);
+            joined = Node("op.join", ("target", Ref(joined)), ("tool", Ref(placed)));
+            parts.AddRange([bump, placed, joined]);
+        }
+
+        var bumpy = await Last([.. parts, Distance(joined, 1, 45)]);
+        if (bumpy is ErrorValue)
+        {
+            await AdviceHolds([.. parts], 1, 45);
+        }
+
+        // A half disc cut through a 12 mm plate at 40°: refused with a taper that, typed, is accepted.
+        var plate = Box(60, 60, 12).Named("plate");
+        var half = HalfDisc();
+        var placedHalf = Node("op.move", ("shape", Ref(half[^1])), ("by", Vector(0, 0, 6)));
+        var through = ErrorOf(await Last([plate, .. half, placedHalf, Through(placedHalf, "cut", plate, 40)]));
+        var most = double.Parse(System.Text.RegularExpressions.Regex.Match(through.Try!, @"taper at most ([0-9.]+)°").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.IsType<PartValue>(await Last([plate, .. half, placedHalf, Through(placedHalf, "cut", plate, most)]));
+        Assert.Equal(BuiltIn.TaperCloses, ErrorOf(await Last([plate, .. half, placedHalf, Through(placedHalf, "cut", plate, most + 0.01)])).Code);
+    }
+
+    [Fact]
+    public async Task A_round_that_shrinks_to_nothing_is_said_as_that_and_a_gap_closing_at_its_distance_as_a_gap()
+    {
+        // An L whose inside corner is rounded 2 mm: leaning out, the round shrinks to nothing 2 mm along.
+        var l = Sketch(string.Join("\n",
+            "line a (0, 0) (20, 0)", "line b (20, 0) (20, 8)", "line c (20, 8) (10, 8)", "arc r (10, 10) (8, 10) (10, 8)",
+            "line d (8, 10) (8, 20)", "line e (8, 20) (0, 20)", "line f (0, 20) (0, 0)",
+            "coincident a.end b.start", "coincident b.end c.start", "coincident c.end r.end", "coincident r.start d.start",
+            "coincident d.end e.start", "coincident e.end f.start", "coincident f.end a.start",
+            "fix a.start", "fix b.start", "fix c.start", "fix r.center", "fix d.start", "fix e.start", "fix f.start"));
+        var rounded = ErrorOf(await Last(l, Distance(l, 3, -45)));
+        Assert.True(rounded.Message.Contains("a rounded corner of the profile shrinks to nothing near (", StringComparison.Ordinal), rounded.Message);
+        Assert.Contains(" 2 mm along", rounded.Message, StringComparison.Ordinal);
+
+        // The C exactly at the distance its gap closes: one face, so a gap, not two faces.
+        var c = CShape();
+        var at = ErrorOf(await Last(c, Distance(c, 1, -45)));
+        Assert.Contains("a gap in the profile closes", at.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("faces run into each other", at.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void What_a_test_counts_is_not_written_into_the_exported_code()
+    {
+        var square = Rect(10, 10);
+        var code = CSharpExport.Export(Linked(square, Distance(square, 5, 10)));
+        Assert.Contains("class FeatureDepth", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("Probe", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("not-exported", code, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_curved_profile_and_the_earlier_cases_accept_what_they_advise_and_refuse_a_hair_more()
     {
