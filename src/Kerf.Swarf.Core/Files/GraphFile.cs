@@ -40,7 +40,7 @@ public static partial class GraphFile
     /// and a file of any other draft is refused: it was made by another development build, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 24;
+    public const int Draft = 27;
 
     /// <summary>
     /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
@@ -182,6 +182,20 @@ public static partial class GraphFile
         w.WritePropertyName("angle");
         WriteLiteral(w, graph.Settings.Export.Angle);
         w.WriteEndObject();
+        // Which way up the part prints (draft 27), only where the maker has turned it: as drawn is what a file without it
+        // means, by the format, not by a default of this Swarf's, so a document never turned is written as before.
+        if (!graph.Settings.Print.IsAsDrawn)
+        {
+            w.WriteStartObject("print");
+            w.WriteStartArray("down");
+            w.WriteNumberValue(graph.Settings.Print.Down.X);
+            w.WriteNumberValue(graph.Settings.Print.Down.Y);
+            w.WriteNumberValue(graph.Settings.Print.Down.Z);
+            w.WriteEndArray();
+            w.WriteBoolean("turn-exports", graph.Settings.Print.TurnExports);
+            w.WriteEndObject();
+        }
+
         w.WriteEndObject();
         if (graph.Tables.Count > 0)
         {
@@ -1026,7 +1040,7 @@ public static partial class GraphFile
             throw new GraphFileException("the file: \"settings\" must be an object.");
         }
 
-        Fields(settings, "settings", "units", "export");
+        Fields(settings, "settings", "units", "export", "print");
         // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
         var units = Property(settings, "units", "settings", JsonValueKind.Object);
         Fields(units, "settings, units", "length");
@@ -1046,7 +1060,28 @@ public static partial class GraphFile
                 : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Unreadable(name, l) : "it is a number written in, with its unit")}.");
         }
 
-        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")) };
+        // Which way up the part prints (draft 27): absent, as drawn. Both fields are required where it is given.
+        var print = PrintSettings.AsDrawn;
+        if (settings.TryGetProperty("print", out var given))
+        {
+            if (given.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException("settings, print: it must be an object.");
+            }
+
+            Fields(given, "settings, print", "down", "turn-exports");
+            var down = Three(given, "down", "settings, print");
+            var unit = PrintSettings.Unit(down[0], down[1], down[2])
+                       ?? throw new GraphFileException("settings, print, \"down\": it must be a direction, three numbers not all 0.");
+            if (!given.TryGetProperty("turn-exports", out var turn) || turn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new GraphFileException("settings, print: \"turn-exports\" is missing, or isn't true or false.");
+            }
+
+            print = new PrintSettings { Down = unit, TurnExports = turn.GetBoolean() };
+        }
+
+        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")), Print = print };
     }
 
     /// <summary>

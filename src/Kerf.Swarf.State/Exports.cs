@@ -67,14 +67,11 @@ public static class Exports
         HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off ? [off] : [];
 
     /// <summary>
-    /// What a mesh or STEP export of a state writes (<see cref="ExportTarget"/>): the node's result, or a list's or a
-    /// group's shapes together as the view shows them (C8), and its bodies. **What is shown is what is exported:** a body
-    /// hidden in the view (its eye off) is left out, said in the file's notes, unless <paramref name="withHidden"/>. A
-    /// body is named as the view's list of bodies names it; where several are written and one has no name of its own (its
-    /// node isn't named), that is said, since a slicer will list it by its place. Throws
-    /// <see cref="ShapeExportException"/>, saying why, where there's nothing the format takes.
+    /// The node a format's export (and the print checks, which check what is exported) takes, how messages name it, its
+    /// whole shape, and the items it is drawn as: a list's or a group's shapes each with its own node, or the node's result
+    /// alone, named for what made it. Throws <see cref="ShapeExportException"/>, saying why, where there's none.
     /// </summary>
-    public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false)
+    public static (NodeId Id, string What, ModelShape Shape, IReadOnlyList<ShownItem> Items) Items(AppState s, ShapeFormat format, NodeId? node = null)
     {
         if (NodeFor(s, format, node) is not { } id)
         {
@@ -87,21 +84,27 @@ public static class Exports
         }
 
         // A list or a group: its shapes together, each with its own node, as the view shows them.
-        IReadOnlyList<ShownItem> items;
-        string what;
-        ModelShape shape;
         if (Shown.WholeOf(s, id) is { } whole)
         {
-            what = $"What {Tree.Label(s.Graph, id)} shows";
-            shape = whole.Shape;
-            items = whole.IsWhole ? whole.Items : [new ShownItem(whole.Node.Value, whole.Node, whole.Shape)];
-        }
-        else
-        {
-            (what, shape) = ShapeExport.Of(s.Graph, s.Results, format, id);
-            items = [new ShownItem(id.Value, Maker(s, id), shape)];
+            return (id, $"What {Tree.Label(s.Graph, id)} shows", whole.Shape,
+                    whole.IsWhole ? whole.Items : [new ShownItem(whole.Node.Value, whole.Node, whole.Shape)]);
         }
 
+        var (what, shape) = ShapeExport.Of(s.Graph, s.Results, format, id);
+        return (id, what, shape, [new ShownItem(id.Value, Maker(s, id), shape)]);
+    }
+
+    /// <summary>
+    /// What a mesh or STEP export of a state writes (<see cref="ExportTarget"/>): the node's result, or a list's or a
+    /// group's shapes together as the view shows them (C8), and its bodies. **What is shown is what is exported:** a body
+    /// hidden in the view (its eye off) is left out, said in the file's notes, unless <paramref name="withHidden"/>. A
+    /// body is named as the view's list of bodies names it; where several are written and one has no name of its own (its
+    /// node isn't named), that is said, since a slicer will list it by its place. Throws
+    /// <see cref="ShapeExportException"/>, saying why, where there's nothing the format takes.
+    /// </summary>
+    public static ExportTarget Target(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false)
+    {
+        var (id, what, shape, items) = Items(s, format, node);
         if (shape is not Part)
         {
             return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
@@ -156,6 +159,21 @@ public static class Exports
             });
         }
 
+        // Turned the way up it prints, where the document says so (draft 27): the orientation the print checks used, so
+        // the slicer gets the part the way up it was checked. About the origin: every slicer drops a part onto its bed.
+        var print = s.Graph.Settings.Print;
+        if (print.TurnExports && PrintGeometry.TurningExactly(print.Down) is var (axis, degrees))
+        {
+            var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+            bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Rotate(turn, degrees) })];
+            notes.Add(new Notice("swarf.export-turned-for-print",
+                                 $"Turned for printing: {print.Said}, as the document's print orientation says, so the slicer gets it the way up it was checked.")
+            {
+                Try = "To export it as drawn, turn off Turn exports for printing (select nothing, then Print orientation), or put the model's own −Z back on the bed.",
+            });
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true };
+        }
+
         return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 };
     }
 
@@ -163,8 +181,11 @@ public static class Exports
     /// Writes a state's export: a mesh or STEP (<see cref="Target"/>), or an outline (<see cref="Outline"/>) as SVG or
     /// DXF. The same function for the app, the command line and the assistants, so the same state writes the same bytes.
     /// </summary>
+    /// <param name="printer">The maker's printer, to run the print checks against and say their findings with the file,
+    /// once (a warning, never a refusal: supports can be added in the slicer); none, not checked. The app, the command line
+    /// and the assistants each pass the maker's (<see cref="Printer.Load"/>), so the same file says the same.</param>
     public static ShapeFile Write(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, int? face = null,
-                                  IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default)
+                                  IProgress<ExportProgress>? progress = null, CancellationToken cancellationToken = default, Printer? printer = null)
     {
         if (ShapeExport.IsOutline(format))
         {
@@ -172,7 +193,26 @@ public static class Exports
             return Outlines.Write(outline, of, format, s.Graph.Settings.Export, cancellationToken);
         }
 
-        return ShapeExport.Write(Target(s, format, node, withHidden), format, s.Graph.Settings.Export, progress, cancellationToken);
+        var target = Target(s, format, node, withHidden);
+        if (printer is not null && target.Shape is Part && PrintNote(s, printer, target.Node, withHidden, cancellationToken) is { } note)
+        {
+            target = target with { Notes = [.. target.Notes, note] };
+        }
+
+        return ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken);
+    }
+
+    // The print checks' one note for an export (PrintChecks.Note), or why the part couldn't be checked: never left unsaid.
+    private static Notice? PrintNote(AppState s, Printer printer, NodeId node, bool withHidden, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return PrintChecks.Note(PrintChecks.Run(s, printer, node, withHidden, cancellationToken: cancellationToken));
+        }
+        catch (PrintCheckException e)
+        {
+            return new Notice("swarf.export-print-unchecked", $"The print checks couldn't be run on it: {e.Message}");
+        }
     }
 
     /// <summary>

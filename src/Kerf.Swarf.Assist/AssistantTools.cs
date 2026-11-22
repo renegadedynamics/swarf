@@ -440,6 +440,91 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return text.ToString();
     }
 
+    /// <summary>
+    /// The print checks (PrintChecks): whether what an export would write fits the printer's bed, its overhangs and its
+    /// thin walls, the way up the document says it prints, against the maker's printer's figures (their preferences, as
+    /// the app has them; Swarf's where there are none, said). Each finding with its code, figures and faces, what was left
+    /// out and why, and what the checks don't cover. Given <paramref name="down"/> (−Y, +X, as-drawn, or x, y, z) or
+    /// <paramref name="turnExports"/>, the document's print orientation is set first: one edit, undoable.
+    /// </summary>
+    public async Task<string> PrintCheck(string? down = null, string? turnExports = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        if (down is not null || turnExports is not null)
+        {
+            var print = Graph.Settings.Print;
+            if (down is not null)
+            {
+                print = print with { Down = Direction(down) };
+            }
+
+            if (turnExports is not null)
+            {
+                print = print with
+                {
+                    TurnExports = turnExports.Trim().ToLowerInvariant() switch
+                    {
+                        "yes" or "true" or "on" => true,
+                        "no" or "false" or "off" => false,
+                        _ => throw new AssistException($"turn-exports is yes or no, not \"{turnExports}\"."),
+                    },
+                };
+            }
+
+            Edit(s => Commands.SetPrint(s, print));
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        var s = workspace.State;
+        try
+        {
+            var report = PrintChecks.Run(s, Printer.Load(workspace.Makers), cancellationToken: cancellationToken);
+            return PrintChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+        catch (PrintCheckException e)
+        {
+            throw new AssistException($"{e.Message} ({e.Code})");
+        }
+    }
+
+    // A way down as text: an axis with its sign (−Y, -y, +X, Z), "as-drawn", or three numbers.
+    private static (double X, double Y, double Z) Direction(string text)
+    {
+        var t = text.Trim().Replace('−', '-').ToLowerInvariant();
+        if (t is "as-drawn" or "as drawn")
+        {
+            return PrintSettings.AsDrawn.Down;
+        }
+
+        var sign = t.StartsWith('-') ? -1 : 1;
+        var axis = t.TrimStart('-', '+');
+        (double, double, double)? named = axis switch
+        {
+            "x" => (sign, 0, 0),
+            "y" => (0, sign, 0),
+            "z" => (0, 0, sign),
+            _ => null,
+        };
+        if (named is { } n)
+        {
+            return n;
+        }
+
+        var parts = t.Trim('(', ')').Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length == 3 && parts.All(p => double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) &&
+            PrintSettings.Unit(double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture),
+                               double.Parse(parts[2], CultureInfo.InvariantCulture)) is { } unit)
+        {
+            return unit;
+        }
+
+        throw new AssistException($"down is the way that goes onto the bed: an axis (-Y, +X, -Z), as-drawn, or three numbers (0, -1, 0), not \"{text}\".");
+    }
+
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
     /// the nodes marked as an assistant's.</summary>
     private string Summary()
@@ -1748,7 +1833,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         ShapeFile file;
         try
         {
-            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken, printer: Printer.Load(workspace.Makers)), cancellationToken).ConfigureAwait(false);
         }
         catch (ShapeExportException e)
         {

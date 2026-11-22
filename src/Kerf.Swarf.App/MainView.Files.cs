@@ -391,7 +391,8 @@ public sealed partial class MainView
         });
         try
         {
-            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token), cancel.Token);
+            var printer = Printer.Load(Preferences);
+            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token, printer: printer), cancel.Token);
             return (file, s);
         }
         catch (ShapeExportException e)
