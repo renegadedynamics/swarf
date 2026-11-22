@@ -269,7 +269,7 @@ public sealed class ProblemsPanel : UserControl
         Rebuild(); // "still being worked out" said while checking is said no more
         var p = _problems;
         var lines = new List<string> { $"Checked: {(p.Items.Count == 0 ? "no errors or warnings" : p.Counted)}." };
-        var last = Tree.Nodes(_store.State).Count > 0 && _store.State.Graph.Nodes.Count > 0 ? _store.State.Graph.Nodes[^1] : null;
+        var last = p.ResultNode is { } model ? _store.State.Graph.Find(model)?.Node : null; // the graph's result (GraphResult)
         if (last is not null && p.Result is { } result)
         {
             lines.Add($"The graph's result ({Tree.Label(_store.State.Graph, last.Id)}) is {result}.");
@@ -277,6 +277,11 @@ public sealed class ProblemsPanel : UserControl
         else if (last is null)
         {
             lines.Add("The graph has no nodes yet.");
+        }
+
+        if (p.Off is { } off)
+        {
+            lines.Add($"{off}: the model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}.");
         }
 
         if (p.Marked > 0)
@@ -322,6 +327,7 @@ public sealed class ProblemsPanel : UserControl
     /// <summary>Whether two readings of the problems say the same: the same problems, in the same order, as shown.</summary>
     private static bool Same(ProblemList a, ProblemList b) =>
         a.Working == b.Working && a.Result == b.Result && a.Marked == b.Marked && a.Items.Count == b.Items.Count &&
+        a.Suppressed.SequenceEqual(b.Suppressed) && a.OffWith.SequenceEqual(b.OffWith) &&
         a.Items.Zip(b.Items).All(p => p.First.Node == p.Second.Node && p.First.Kind == p.Second.Kind && p.First.Code == p.Second.Code &&
                                       p.First.Message == p.Second.Message && p.First.Try == p.Second.Try && p.First.Detail == p.Second.Detail &&
                                       p.First.Count == p.Second.Count && p.First.Orphan == p.Second.Orphan &&

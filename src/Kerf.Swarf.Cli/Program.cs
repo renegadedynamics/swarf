@@ -37,6 +37,7 @@ public static class Program
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
+          swarf suppress FILE NODE on|off       on: the model is worked out without it, every value kept; off: back on
           swarf settings FILE [tolerance=0.01mm] [angle=15deg]   the document's units and what its exports are made to
           swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
                                                 the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
@@ -178,7 +179,8 @@ public static class Program
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
-            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "suppress" => await tools.Suppress(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
             "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
             "table" => tools.Table(rest.Count > 0 ? rest[0] : null,
                                    rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal))) : null,
@@ -195,6 +197,14 @@ public static class Program
             "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, step, svg or dxf"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
+
+    // On or off, as a command's last word: a word it doesn't know is refused, never taken for off.
+    private static bool OnOff(string word) => word.ToLowerInvariant() switch
+    {
+        "on" or "yes" or "true" => true,
+        "off" or "no" or "false" => false,
+        _ => throw new UsageException($"Say on or off, not \"{word}\"."),
+    };
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
     {
@@ -223,8 +233,8 @@ public static class Program
         {
             await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, CSharpExport.Export(workspace.State.Graph, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}.";
+            await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "");
         }
 
         if (AssistantTools.Format(format) is null)

@@ -21,7 +21,13 @@ public sealed class ExportException(string message) : Exception(message);
 /// </summary>
 public static class CSharpExport
 {
-    public static string Export(Graph graph, string className = "Model", Registry? registry = null)
+    /// <param name="graph">The graph to export. A node that is off (suppressed, or off with one: D2 of docs/format-4.md,
+    /// "Suppress") is left out as the model is without it, so the code builds what Swarf shows.</param>
+    /// <param name="className">The class's name.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="suppressed">The names of the suppressed nodes, said in a comment at the top, so code that leaves steps
+    /// out is never taken for the whole model; by default, each node's name, or its operation.</param>
+    public static string Export(Graph graph, string className = "Model", Registry? registry = null, IReadOnlyList<string>? suppressed = null)
     {
         registry ??= Registry.Default;
         if (graph.Nodes.Count == 0)
@@ -39,6 +45,13 @@ public static class CSharpExport
         var build = writer.Build();
         var code = new StringBuilder();
         code.AppendLine("// Exported from a Swarf graph: one statement a node, in the graph's order.");
+        suppressed ??= [.. HandingOn.Suppressed(graph).Select(n => n.Name ?? $"a {registry.Find(n.Operation)?.DisplayName ?? "node"} with no name")];
+        if (suppressed is { Count: > 0 })
+        {
+            code.AppendLine($"// {(suppressed.Count == 1 ? "1 step was" : $"{suppressed.Count} steps were")} suppressed in Swarf, and left out here as the model is without " +
+                            $"{(suppressed.Count == 1 ? "it" : "them")}: {string.Join(", ", suppressed)}.");
+        }
+
         code.AppendLine("using System;");
         code.AppendLine("using System.Collections.Immutable;");
         code.AppendLine("using System.Linq;");
@@ -211,6 +224,11 @@ public static class CSharpExport
         private readonly HashSet<NodeId> _attempts = [];
         private readonly Dictionary<NodeId, Shape> _shapes = [];
 
+        // What is off (D2, "Suppress"; HandingOn.Offs, the rule the evaluator reads), and the nodes that are off with nothing
+        // to hand on, left out of the code: nothing refers to them, as what would is off too.
+        private readonly IReadOnlyDictionary<NodeId, Off> _offs;
+        private readonly HashSet<NodeId> _absent = [];
+
         // The plane each sketch written so far is drawn on, as C# (D10, D11): a Sketch's and a Text's, and a sketch placed,
         // offset or rounded from one, as the graph's sketch keeps it; so one of a sketch's own axes (a Revolve's vertical)
         // is worked out from it where the code runs.
@@ -223,6 +241,7 @@ public static class CSharpExport
         public Writer(Graph graph, Registry registry)
         {
             (_graph, _registry) = (graph, registry);
+            _offs = HandingOn.Offs(graph, registry);
             Name(graph.AllNodes());
             FindAttempts(graph.Nodes);
         }
@@ -331,7 +350,7 @@ public static class CSharpExport
         public string Build()
         {
             var signature = new List<string>();
-            foreach (var p in _graph.Nodes.Where(r => r.IsParameter))
+            foreach (var p in _graph.Nodes.Where(r => r.IsParameter && !_offs.ContainsKey(r.Id))) // a suppressed one is left out
             {
                 // A Choice node's key, as text: what the cases of a driven choice switch over (D15).
                 if (p.Operation == BuiltIn.ChoiceNode && p.Arguments.GetValueOrDefault("value") is Literal { Value: ChoiceValue chosen })
@@ -370,6 +389,13 @@ public static class CSharpExport
                 throw new ExportException($"The function \"{function.Name}\" has no nodes.");
             }
 
+            // Every step of it off with nothing to hand on (D2, "Suppress"): every call of it is off with it, written as what
+            // it hands on, so the method would never be called; it is left out, as its steps are, and said.
+            if (function.Body.All(n => _offs.TryGetValue(n.Id, out var off) && !off.Passes))
+            {
+                return $"    // The function {function.Name}: every step of it is off, so every call of it is off: left out.{Environment.NewLine}";
+            }
+
             Name(new Graph(function.Body).AllNodes());
             FindAttempts(function.Body);
             // A selection given to a function arrives with its shape (D4): the input is the tuple, and so is a selection
@@ -378,7 +404,10 @@ public static class CSharpExport
             var body = new StringBuilder();
             var context = new Context(null, null, new Dictionary<NodeId, string>(), new Dictionary<NodeId, (string?, Shape)>(), inputs, $"In {function.Name}, node");
             var last = Carry(Nodes(function.Body, context, body, "        "), $"In {function.Name}");
-            if (last.Shape.IsSelection)
+            // What it gives, where that is known (a selection with its shape, a solid, a sketch): so a call of it is typed,
+            // and C# doesn't bind what uses it by the run's own type (a Box, a Sphere), which Kerf's operators aren't
+            // written for. Found with suppress, where a body's last step off leaves a primitive last (the review).
+            if (last.Shape.IsSelection || last.Shape.Kind is not ValueKind.Any)
             {
                 _returns[function.Id] = last.Shape;
             }
@@ -415,14 +444,18 @@ public static class CSharpExport
                 Node(nodes, i, context, s, indent);
             }
 
-            if (nodes.Count > 0)
+            // The block's result: its last node, passing over one left out (off with nothing to hand on), as the
+            // evaluator does.
+            if (nodes.LastOrDefault(n => !_absent.Contains(n.Id)) is { } last)
             {
-                return (Use(nodes[^1].Id), _shapes[nodes[^1].Id]);
+                return (Use(last.Id), _shapes[last.Id]);
             }
 
             return context.Seed is { } seed
                 ? (seed, context.SeedShape ?? Shape.Unknown)
-                : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
+                : nodes.Count > 0
+                    ? throw new ExportException($"{context.Where}s: every node here is off (suppressed, or off with one that is) and hands nothing on, so there is nothing to export. Switch one back on.")
+                    : throw new ExportException($"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
         // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's own;
@@ -504,6 +537,46 @@ public static class CSharpExport
                                             "two sketches, and through a group's or a list's own nodes, but not a function's input or result, a loop's pass or " +
                                             "a branch. Choose a fixed axis to export it.");
 
+        // Whether a path steps by place through a list one of whose items is left out (off with nothing to hand on).
+        private bool ThroughAList(PathReference path)
+        {
+            if (_absent.Count == 0 || path.Root is not NodeReference root)
+            {
+                return false;
+            }
+
+            var at = root.Node;
+            foreach (var step in path.Steps)
+            {
+                var owner = _graph.Find(at)?.Node;
+                var block = owner?.Operation switch
+                {
+                    Operations.Flow.Group => owner.Block("nodes")?.Nodes,
+                    Operations.Flow.List => owner.Block("items")?.Nodes,
+                    _ => null,
+                };
+                if (owner?.Operation == Operations.Flow.List && block is not null && step is IndexStep && block.Any(n => _absent.Contains(n.Id)))
+                {
+                    return true;
+                }
+
+                var next = (block, step) switch
+                {
+                    ({ } b, NameStep n) => b.FirstOrDefault(x => x.Name == n.Name),
+                    ({ } b, IndexStep i) when i.Position >= 0 && i.Position < b.Count => b[i.Position],
+                    _ => null,
+                };
+                if (next is null)
+                {
+                    return false;
+                }
+
+                at = next.Id;
+            }
+
+            return false;
+        }
+
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
         private Shape ShapeOf(NodeId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
@@ -514,9 +587,15 @@ public static class CSharpExport
             var where = $"{context.Where} \"{node.Name ?? Operation(node)?.DisplayName ?? node.Operation}\"";
             var operation = Operation(node) ?? throw new ExportException($"{where}: there is no operation \"{node.Operation}\".");
             var id = _ids[node.Id];
-            if (node.IsParameter && context.Inputs is null)
+            if (node.IsParameter && context.Inputs is null && !_offs.ContainsKey(node.Id))
             {
                 return; // a parameter of the build method, declared in its signature
+            }
+
+            if (_offs.TryGetValue(node.Id, out var off))
+            {
+                Suppressed(node, off, context, nodes, index, s, indent, where);
+                return;
             }
 
             if (Flow.HasBlocks(operation))
@@ -564,6 +643,34 @@ public static class CSharpExport
             {
                 s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(id).Append(" = ").Append(expression).AppendLine(";");
             }
+        }
+
+        /// <summary>
+        /// A node that is off (D2, "Suppress"), left out of the code as the model is without it, and said in a comment: one
+        /// that hands on what it works on is that, by its own name, so what uses it reads as before; one with nothing to
+        /// hand on is left out, and so is everything that would use it.
+        /// </summary>
+        private void Suppressed(Node node, Off off, Context context, IReadOnlyList<Node> nodes, int index, StringBuilder s, string indent, string where)
+        {
+            var label = node.Name ?? $"a {Operation(node)?.DisplayName ?? node.Operation}";
+            var root = _graph.Find(off.Root)?.Node is { } r ? r.Name ?? $"a {Operation(r)?.DisplayName ?? r.Operation}" : "a node";
+            var said = off.Root == node.Id ? $"{label} is suppressed" : $"{label} is off with {root}, which is suppressed";
+            if (!off.Passes || HandingOn.BaseOf(_graph, _registry, node) is not { } @base)
+            {
+                s.Append(indent).Append("// ").Append(said).AppendLine(", and hands nothing on: left out.");
+                _absent.Add(node.Id);
+                return;
+            }
+
+            var (expression, shape) = Value(@base.Reference, false, context, nodes, index, where);
+            _shapes[node.Id] = shape;
+            if (FrameNode(@base.Reference) is { } framed && _frames.TryGetValue(framed, out var frame))
+            {
+                _frames[node.Id] = frame;
+            }
+
+            s.Append(indent).Append("// ").Append(said).AppendLine(": left out, handing on what it works on.");
+            s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
         // ----- Selections and their shapes (D4)
@@ -796,12 +903,12 @@ public static class CSharpExport
                 if (operation.Id == Operations.Flow.Group)
                 {
                     // A selection kept in a group or a list is kept with its shape (D4), and read back with it.
-                    var named = block.Where(r => r.Name is not null).ToList();
+                    var named = block.Where(r => r.Name is not null && !_absent.Contains(r.Id)).ToList();
                     var kept = named.ToDictionary(r => r.Name!, r => Carry((Use(r.Id), ShapeOf(r.Id)), where), StringComparer.Ordinal);
                     var members = kept.ToDictionary(k => k.Key, k => k.Value.Shape, StringComparer.Ordinal);
                     _shapes[node.Id] = new Shape(ValueKind.Group, members)
                     {
-                        Made = Operations.Flow.ShapeOf(node, _registry.Find) is not { } made ? null
+                        Made = Operations.Flow.ShapeOf(node, _registry.Find, _absent.Contains) is not { } made ? null
                             : ShapeOf(made.Id) is { Kind: ValueKind.Group, Made: var nested } ? nested // a group ending in a group has that one's
                             : (Use(made.Id), ShapeOf(made.Id)),
                     };
@@ -815,7 +922,7 @@ public static class CSharpExport
                 }
                 else
                 {
-                    var items = block.Select(r => Carry((Use(r.Id), ShapeOf(r.Id)), where)).ToList();
+                    var items = block.Where(r => !_absent.Contains(r.Id)).Select(r => Carry((Use(r.Id), ShapeOf(r.Id)), where)).ToList();
                     var shapes = items.Select(i => i.Shape).Distinct().ToList();
                     _shapes[node.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
                     s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
@@ -1174,6 +1281,15 @@ public static class CSharpExport
                     throw new ExportException($"{where}: takes a sketch's origin, which only its constraints hold things to.");
                 case PathReference p:
                 {
+                    // A path by place through a list that leaves out an item off with nothing (D2, "Suppress"): the list
+                    // written is the list as a whole use takes it, without that item, so its places aren't the graph's.
+                    // The path reaches the node it reaches in the graph, by the rule the evaluator walks (HandingOn.Resolve),
+                    // and that node's own statement is written in place: so the item reached is the graph's.
+                    if (ThroughAList(p) && HandingOn.Resolve(_graph, p) is { Left.Count: 0 } reached && _shapes.ContainsKey(reached.Target))
+                    {
+                        return (Use(reached.Target), ShapeOf(reached.Target));
+                    }
+
                     var (expression, shape) = Value(p.Root, false, context, nodes, index, where);
                     // A sketch's named values (a dimension, a line's end) are the graph's from its solve, put on its plane
                     // (D11); Kerf's sketch has no such members, so code reaching into one would fail where it runs.

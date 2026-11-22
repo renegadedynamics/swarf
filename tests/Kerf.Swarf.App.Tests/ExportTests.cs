@@ -570,4 +570,73 @@ public sealed class ExportTests
             Clean(@base);
         }
     }
+
+    // ----- What is suppressed, said with every export (D2 of docs/format-4.md, "Suppress")
+
+    // A plate, its top rounded by a suppressed fillet, and a sketch beside it.
+    private static (Graph Graph, Node Plate, Node Round, Node Outline) Suppressed()
+    {
+        var plate = Box("plate", 20);
+        var round = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Selectors.Top, Ref(plate))), ("radius", Mm(1))).WithName("round") with { Suppressed = true };
+        var outline = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(10, 5)).WithName("outline");
+        return (Graph.Of(plate, round, outline), plate, round, outline);
+    }
+
+    [Fact]
+    public async Task Every_format_says_what_is_suppressed_and_a_body_handed_on_is_named_for_what_made_it()
+    {
+        var (graph, plate, round, outline) = Suppressed();
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Step })
+        {
+            var file = Exports.Write(await Evaluated(graph, round.Id), format, cancellationToken: Token);
+            Assert.Equal(HandingOn.SuppressedCode, file.Warnings[0].Code);
+            Assert.Contains("round", file.Warnings[0].Message, StringComparison.Ordinal);
+            if (format == ShapeFormat.ThreeMf)
+            {
+                Assert.Equal(["plate"], Names3mf(file.Data)); // the body is the plate's, not the switched-off step's
+            }
+        }
+
+        foreach (var format in new[] { ShapeFormat.Svg, ShapeFormat.Dxf })
+        {
+            var file = Exports.Write(await Evaluated(graph, outline.Id), format, cancellationToken: Token);
+            Assert.Equal(HandingOn.SuppressedCode, file.Warnings[0].Code);
+        }
+
+        Assert.Contains("suppressed in Swarf", Suppressing.CSharp(await Evaluated(graph), "Model", Registry.Default), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_outline_of_a_sketch_that_is_off_is_refused_saying_why()
+    {
+        var (graph, _, _, outline) = Suppressed();
+        var off = graph.Replace(outline with { Suppressed = true });
+        var state = await Evaluated(off, outline.Id);
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Svg, cancellationToken: Token));
+        Assert.Contains("outline is suppressed, and hands nothing on", refused.Message, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public async Task The_banner_says_what_is_suppressed_for_a_mesh_a_slicer_and_the_C_sharp()
+    {
+        var (_, view, _) = Open();
+        var (graph, _, round, _) = Suppressed();
+        view.Store.Dispatch(s => Commands.Select(Commands.Edit(s, graph), round.Id));
+        await Settle(view);
+        await view.ExportShapeAsync(ShapeFormat.Stl);
+        Assert.Contains("(swarf.suppressed)", Banner(view), StringComparison.Ordinal);
+        await view.ExportAsync();
+        Assert.Contains("is suppressed", Banner(view), StringComparison.Ordinal);
+        var @base = Base();
+        try
+        {
+            view.Slicer = Service(@base, new FakeLauncher(), [new Slicer("OrcaSlicer", @"C:\Orca\orca-slicer.exe")], desktop: Desktop.Windows);
+            await view.OpenInSlicerAsync();
+            Assert.Contains("(swarf.suppressed)", Banner(view), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Clean(@base);
+        }
+    }
 }

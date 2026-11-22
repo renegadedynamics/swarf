@@ -307,6 +307,11 @@ public static class McpTools
              [Description("true to make it a parameter, false to stop.")] bool on,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.MakeParameter(node, on)));
+        Add("suppress", "Suppresses a node (on true), or switches it back on (on false): the model is worked out without it, as a delete would leave it, and every value it has is kept. What used it is handed what it worked on (a fillet's solid, a cut's target); what a delete would leave with nothing (what uses a suppressed box or sketch) is off with it. Only a whole step of the model can be, never a sketch's own lines.",
+            ([Description("The node: its name, or its place.")] string node,
+             [Description("true to suppress it, false to switch it back on.")] bool on,
+             [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
+                Run(live, dataFolder, file, t => t.Suppress(node, on)));
         Add("add_case", "Adds a case to a switch node, before its default.",
             ([Description("The switch node.")] string node,
              [Description("The case's value.")] string key,

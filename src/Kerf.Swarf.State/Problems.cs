@@ -52,6 +52,20 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
 {
     public static ProblemList None { get; } = new([], false, null, 0);
 
+    /// <summary>The node whose result <see cref="Result"/> is: the graph's result (<see cref="GraphResult"/>).</summary>
+    public NodeId? ResultNode { get; init; }
+
+    /// <summary>The nodes suppressed (D2, "Suppress"), in the graph's order: never a problem, but always said, beside
+    /// the problems, so a model with steps off is never taken for the whole of it.</summary>
+    public IReadOnlyList<NodeId> Suppressed { get; init; } = [];
+
+    /// <summary>The nodes off with a suppressed one, in the graph's order.</summary>
+    public IReadOnlyList<NodeId> OffWith { get; init; } = [];
+
+    /// <summary>"2 nodes suppressed, 3 off with them", "1 node suppressed"; null when none is.</summary>
+    public string? Off => Suppressed.Count == 0 ? null
+        : $"{Plural(Suppressed.Count, "node")} suppressed" + (OffWith.Count == 0 ? "" : $", {OffWith.Count} off with {(Suppressed.Count == 1 ? "it" : "them")}");
+
     public int Errors => Items.Count(p => p.Kind == ProblemKind.Error);
     public int Warnings => Items.Count(p => p.Kind == ProblemKind.Warning);
 
@@ -131,16 +145,22 @@ public static class Problems
 
         var items = errors.Select(p => waiting.TryGetValue(p.Node, out var w) ? p with { Waiting = w } : p)
                           .Concat(orphans).Concat(Travelled(s, warnings)).ToList();
-        var last = s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1] : null;
-        // As check says it: the last node's value, or that it failed or didn't run.
-        var result = last is null ? null : s.ResultOf(last.Id) switch
+        // As check says it: the last node's value, or that it failed or didn't run; passing over the nodes that are off,
+        // as the model does (D2, "Suppress").
+        var last = GraphResult.Of(s);
+        var result = last is null ? null : OffValue.Shown(s.ResultOf(last.Id)) switch
         {
+            null when s.ResultOf(last.Id) is OffValue => "nothing: every node is off",
             null => null,
             ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
             ErrorValue e => $"a failure: {e.Message}",
             var v => s.Graph.Settings.Show(v),
         };
-        return new ProblemList(items, working, result, Marks.Marked(s.Graph).Count);
+        return new ProblemList(items, working, result, Marks.Marked(s.Graph).Count)
+        {
+            ResultNode = last?.Id,
+            Suppressed = Suppressing.Suppressed(s.Graph), OffWith = Suppressing.OffWith(s.Graph),
+        };
     }
 
     private static IEnumerable<Problem> Warned(NodeId node, Value value) =>

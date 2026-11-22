@@ -1320,6 +1320,29 @@ public static class Commands
 
     // ----- Parameters, cases and functions (C8)
 
+    /// <summary>
+    /// Suppresses a node, or switches it back on (D2 of docs/format-4.md, "Suppress"): an ordinary edit, one undo step,
+    /// which changes nothing but the node's switch, so switching it back on gives the graph it was. The model is then
+    /// worked out without it, as a delete would leave it (<see cref="Suppressing"/>). A sketch's own geometry,
+    /// constraints and dimensions can't be: refused, saying why, as the whole sketch can be.
+    /// </summary>
+    public static AppState Suppress(AppState s, NodeId id, bool suppressed)
+    {
+        if (HandingOn.WhyNot(s.Graph, id) is { } why)
+        {
+            return s with { Refusal = why };
+        }
+
+        // Already so: nothing to do, and that is said (a palette entry pressed twice), never done in silence.
+        var place = s.Graph.Find(id)!;
+        if (place.Node.Suppressed == suppressed)
+        {
+            return s with { Refusal = $"{Telling.Name(s.Graph, id)} is already {(suppressed ? "suppressed" : "on")}." };
+        }
+
+        return Edit(s, s.Graph.Replace(place.Node with { Suppressed = suppressed }));
+    }
+
     /// <summary>Marks a number node as one of the graph's parameters, or not.</summary>
     public static AppState SetParameter(AppState s, NodeId id, bool parameter) =>
         s.Graph.Find(id) is { } place && place.Node.IsParameter != parameter ? Edit(s, s.Graph.Replace(place.Node with { IsParameter = parameter })) : s;

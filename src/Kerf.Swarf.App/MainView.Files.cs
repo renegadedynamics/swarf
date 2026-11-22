@@ -420,10 +420,12 @@ public sealed partial class MainView
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
-            var code = CSharpExport.Export(s.Graph, className, Store.Registry);
+            // The model as Swarf shows it: a suppressed step left out, and said, in the code and here (D2, "Suppress").
+            var code = Suppressing.CSharp(s, className, Store.Registry);
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
-                ShowMessage($"Exported as {name}.", error: false);
+                var off = Suppressing.Said(s.Graph);
+                ShowMessage(off is null ? $"Exported as {name}." : $"Exported as {name}. {off}", error: false, warning: off is not null);
             }
         }
         catch (Exception e)
