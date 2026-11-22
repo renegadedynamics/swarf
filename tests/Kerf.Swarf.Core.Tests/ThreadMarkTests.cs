@@ -44,6 +44,44 @@ public sealed class ThreadMarkTests
         Assert.Contains("no ordinary screw", said.Message);
     }
 
+    [Theory]
+    [InlineData("op.fillet", "edges", ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()", "radius")]
+    [InlineData("op.chamfer", "edges", ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last()", "length")]
+    [InlineData("op.shell", "openings", ".GroupBy(Axis.Z).Last()", "thickness")]
+    public async Task A_fillet_a_chamfer_and_a_shell_of_a_threaded_part_keep_its_threads(string op, string selection, string rule, string size)
+    {
+        // The review: each took the solid by a selection of its edges or faces, and dropped its threads, so the Mirror after
+        // said nothing of a left-hand thread.
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var reshaped = Node(op, (selection, Select(op == "op.shell" ? "select.faces" : "select.edges", Ref(hole), rule)), (size, Mm(1)));
+        var said = Said(await Last(Linked(plate, hole, reshaped, Mirrored(reshaped))));
+        Assert.Contains("the M3 thread of tapped", said.Message);
+    }
+
+    [Fact]
+    public async Task A_thread_in_a_list_joined_on_is_seen_by_the_mirror()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var block = Node("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(30)));
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(hole)), ("by", Vector(0, 0, 0)))));
+        var joined = Node("op.join", ("target", Ref(block)), ("tool", Ref(list)));
+        Said(await Last(Linked(plate, hole, block, list, joined, Mirrored(joined))));
+    }
+
+    [Fact]
+    public async Task A_scaled_thread_is_said_to_be_no_standard_size_and_named_so()
+    {
+        var plate = Box(20, 20, 5);
+        var hole = Tapped(Ref(plate));
+        var scaled = Node("op.scale", ("shape", Ref(hole)), ("factor", Plain(2)));
+        var result = Assert.IsType<PartValue>(await Last(Linked(plate, hole, scaled)));
+        var said = Assert.Single(result.Warnings, w => w.Code == BuiltIn.ScaleThread);
+        Assert.Contains("M3 scaled by 2", said.Message);
+        Assert.Equal(["M3 scaled by 2"], result.Threads.Select(t => t.Size));
+    }
+
     [Fact]
     public async Task A_thread_cut_in_a_function_is_seen_by_the_mirror()
     {

@@ -10,6 +10,9 @@ namespace Kerf.Swarf.Core.Operations;
 /// </summary>
 public static partial class BuiltIn
 {
+    /// <summary>The warning of a Scale of a solid with threads: they are no standard size any more.</summary>
+    public const string ScaleThread = "swarf.scale-thread";
+
     /// <summary>The warning of a mirror of a solid with threads: their hand is turned.</summary>
     public const string MirrorThread = "swarf.mirror-thread";
 

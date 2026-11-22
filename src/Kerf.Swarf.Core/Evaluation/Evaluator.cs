@@ -311,7 +311,7 @@ public sealed class Evaluator
             if (result.Value is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.Length == 0))
             {
                 var name = node.Name ?? node.Id.ToString();
-                result = (marked with { Threads = [.. marked.Threads.Select(t => t.Node.Length == 0 ? t with { Node = name } : t)] }, result.FromCache);
+                result = (Kept(marked with { Threads = [.. marked.Threads.Select(t => t.Node.Length == 0 ? t with { Node = name } : t)] }), result.FromCache);
             }
 
             // An input it uses was off in a way a delete wouldn't hand on: it is off with that input's root, and hands on
@@ -995,7 +995,7 @@ public sealed class Evaluator
                 value = Holes.SketchFirst(value);
             }
 
-            value = Threaded(operation, values, value);
+            value = Threaded(operation, arguments, values, value);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
@@ -1286,30 +1286,58 @@ public sealed class Evaluator
 
         // A size the document's table hasn't a row for (D18): said, with where to find one. Never Swarf's own row read in
         // its place, which would make the file mean something else on a machine whose table differs.
+        // The threads of each solid a result holds, by the solid itself, so a selection of its edges or faces (which carries
+        // the solid, not its value) hands them on too: one rule for every operation, whatever it takes a solid by.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Part, IReadOnlyList<ThreadMark>> ThreadsOf = new();
+
+        // A result kept with its threads, for selections of it to find.
+        internal static PartValue Kept(PartValue part)
+        {
+            if (part.Threads.Count > 0)
+            {
+                ThreadsOf.AddOrUpdate(part.Part, part.Threads);
+            }
+
+            return part;
+        }
+
         // The threads a result holds (PartValue.Threads), a mark travelling with the value: what the operation cut itself (a
         // threaded Hole's, a Thread's), and its inputs' carried on, so a move, a pattern, a join, a loop's pass, a function's
         // result keep them; a pattern's, once for each copy (its Count, or, as many as fit along a path, its volume over the
         // solid's). A Mirror turns the hand of what it mirrors (its Shape), never of
         // its Target, and says so exactly when that holds a thread. (Scale, the other way to mirror, refuses a negative
         // factor.)
-        private static Value Threaded(Operation operation, Value[] values, Value value)
+        private static Value Threaded(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Value[] values, Value value)
         {
             if (value is not PartValue made)
             {
                 return value;
             }
 
+            // What the result is made from, by the rule delete and suppress hand on by: its base (a feature's target while it
+            // joins, cuts or intersects; a mirror's or a pattern's shape; a fillet's, a chamfer's, a shell's or a draft's
+            // selection, whose solid it reshapes); a Join, a Cut or an Intersect, every input; a Mirror, its shape and its
+            // target. A new solid an operation makes of its own (a Thicken's or an Extrude's, not joined) takes none.
+            var basis = operation.Base(arguments)?.Name;
+            var all = operation.Id is "op.join" or "op.cut" or "op.intersect";
             var carried = new List<ThreadMark>(made.Threads);
             var turned = new List<ThreadMark>();
+            var scaled = new List<ThreadMark>();
             for (var p = 0; p < values.Length; p++)
             {
-                var marks = Marks(values[p]).ToList();
                 var name = operation.Parameters[p].Name;
-                // A pattern's shape is in its result once for the solid and once for each copy.
-                if (name == "shape" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) && values[p] is PartValue { Part.Volume: > 0 } copied)
+                if (!all && name != basis && !(operation.Id == "op.mirror" && name is "shape" or "target"))
+                {
+                    continue;
+                }
+
+                var marks = Marks(values[p]).ToList();
+                // A pattern's shape is in its result once for the solid and once for each copy: its Count, or, as many as fit
+                // along a path, its volume over the solid's.
+                if (marks.Count > 0 && name == "shape" && operation.Id.StartsWith("op.pattern", StringComparison.Ordinal) && values[p] is PartValue copied)
                 {
                     var count = values.Where((_, k) => operation.Parameters[k].Name == "count").OfType<NumberValue>().FirstOrDefault()?.Number;
-                    var copies = (int)Math.Max(1, count ?? Math.Round(made.Part.Volume / copied.Part.Volume));
+                    var copies = (int)Math.Max(1, count ?? Math.Round(Volumes.Of(made.Part) / Math.Max(1e-12, Volumes.Of(copied.Part))));
                     marks = [.. Enumerable.Repeat(marks, copies).SelectMany(m => m)];
                 }
 
@@ -1317,24 +1345,46 @@ public sealed class Evaluator
                 {
                     turned.AddRange(marks.Select(m => m with { LeftHanded = !m.LeftHanded }));
                 }
+                else if (operation.Id == "op.scale" && marks.Count > 0 && values.Where((_, k) => operation.Parameters[k].Name == "factor").OfType<NumberValue>().FirstOrDefault() is
+                         { Number: not 1 } factor)
+                {
+                    // A thread scaled is no standard thread: its diameter and its pitch both scale. Said, and named so.
+                    scaled.AddRange(marks.Select(m => m with { Size = $"{m.Size} scaled by {NumberValue.Format(factor.Number)}" }));
+                }
                 else
                 {
                     carried.AddRange(marks);
                 }
             }
 
-            if (carried.Count == made.Threads.Count && turned.Count == 0)
+            if (scaled.Count > 0)
             {
-                return value;
+                var named = scaled.GroupBy(t => (t.Node, t.Size)).Select(g => $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {g.Key.Size}").ToList();
+                return Kept(made with
+                {
+                    Threads = [.. carried, .. scaled],
+                    Warnings = [.. made.Warnings, new Notice(BuiltIn.ScaleThread, $"Scaling makes {string.Join("; ", named)}: its diameter and its pitch both change, so it fits no standard screw or nut.")
+                    {
+                        Try = "Scale the part before its threads are cut, then cut them at the size meant; or, if a thread of this size is meant, keep it.",
+                    }],
+                });
             }
 
-            var result = made with { Threads = [.. carried, .. turned] };
+            if (carried.Count == made.Threads.Count && turned.Count == 0)
+            {
+                return Kept(made);
+            }
+
+            var result = Kept(made with { Threads = [.. carried, .. turned] });
             return turned.Count == 0 ? result : result with { Warnings = [.. result.Warnings, BuiltIn.MirroredThreads(operation.DisplayName, turned)] };
 
             static IEnumerable<ThreadMark> Marks(Value? given) => given switch
             {
                 PartValue p => p.Threads,
                 ListValue list => list.Items.SelectMany(Marks),
+                // A selection of a solid's edges or faces (a Fillet's, a Chamfer's, a Shell's openings, a Draft's faces): the
+                // solid's threads, as the operation reshapes that solid.
+                SelectionValue { Of: Part of } => ThreadsOf.TryGetValue(of, out var held) ? held : [],
                 GroupValue { Shape: { } shape } => Marks(shape),
                 _ => [],
             };

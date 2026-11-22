@@ -546,6 +546,9 @@ public static class Threads
     // <not-exported>
     /// <summary>How the last threaded holes were made, for the tests: from sleeves, or why not.</summary>
     public static string? SleeveUsed;
+
+    /// <summary>For the tests: cut every threaded hole into the part, as where no sleeve fits, so the two ways can be compared.</summary>
+    public static readonly System.Threading.AsyncLocal<bool> CutOnly = new();
     // </not-exported>
 
     /// <summary>
@@ -732,7 +735,10 @@ public static class Threads
         Part made;
         try
         {
-            made = new Part(Kerf.Topology.Solid.Make(Shell.Make(faces, 1e-6)));
+            // Sewn, then the sleeves' end rings made one with the faces they lie in (Kerf's same-domain unify, as a Boolean's
+            // result is cleaned): so the part's top is one face with the thread's mouth in it, as a cut gives, and a selector
+            // of "the top face", a sketch or a Shell on it, finds one (the review: two faces broke the next step).
+            made = new Part(Kerf.Topology.Solid.Make(Shell.Make(faces, 1e-6))).Clean();
         }
         catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
         {
@@ -803,6 +809,9 @@ public static class Threads
         // Two sleeves that would overlap can't both go in: the holes are cut as they are.
         var apart = at.SelectMany((a, i) => at.Skip(i + 1).Select(b => (b.Position - a.Position).Magnitude)).All(d => d > 2 * (rMajor + pitch / 2) + 0.01);
         Part? cut = null;
+        // <not-exported>
+        apart &= !CutOnly.Value;
+        // </not-exported>
         if (apart && fits.All(f => f is not null))
         {
             var sleeves = fits.Select(f => Sleeve(major, pitch, allowance, f!.Value, through, threadDepth, leftHanded, leadIn, size)).ToList();
