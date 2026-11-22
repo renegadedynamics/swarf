@@ -64,7 +64,7 @@ public static class Selecting
             }
 
             // Grouped by level, the level with most kept wins; within it the last.
-            primary = survivors.GroupBy(LevelOf).OrderByDescending(g => g.Count()).First().MaxBy(p => p.Index)!;
+            primary = survivors.GroupBy(LevelOf).OrderByDescending(g => g.Count()).ThenBy(g => g.Key.ToString(), StringComparer.Ordinal).First().MaxBy(p => p.Index)!;
         }
 
         var level = LevelOf(primary);

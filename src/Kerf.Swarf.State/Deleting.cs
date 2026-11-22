@@ -148,7 +148,7 @@ public static class Deleting
         }
 
         var uses = new Dependencies(after);
-        var unused = (single ? before.Uses(id) : topSet.SelectMany(before.Uses).Distinct())
+        var unused = (single ? before.Uses(id) : tops.SelectMany(t => before.Uses(t.Node.Id)).Distinct())
             .Where(u => !gone.Contains(u) && before.UsedBy(u).All(gone.Contains) && Unused(after, registry, uses, u)).ToList();
         return new Deletion(id, single ? deleted.Name ?? Tree.Label(graph, id) : $"{tops.Count} nodes ({Listed(graph, tops)})", after, told with { Unused = unused });
 
