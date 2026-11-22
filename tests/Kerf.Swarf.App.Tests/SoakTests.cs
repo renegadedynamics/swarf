@@ -357,11 +357,12 @@ public sealed class SoakTests
             yield return new Model("own/offset-wall", "the soak's own", Graph.Of(box, N("op.extrude", ("profile", Ref(box)), ("distance", Mm(15))).WithName("tray")));
         }
 
-        // Threads (22 November 2026): threaded holes of three sizes, through and blind, their allowance, depths and thread
-        // depth each changed (halved, the thread depth goes under three turns; doubled, past the hole); and a printed bolt.
+        // Threads (22 November 2026): a threaded M6 hole through and one blind (the kept files hold M4, M5 and a custom
+        // size, and each thread is costly, cut twice a change), their allowance, depths and thread depth each changed
+        // (halved, the thread depth goes under three turns; doubled, past the hole); and a printed bolt.
         static Graph Rows(Graph graph, TableKind kind, params string[] keys) =>
             keys.Aggregate(graph, (g, k) => g.WithRow(kind, TableLibrary.Swarf.Row(kind, k)!));
-        foreach (var (size, thick) in new[] { ("M3", 6.0), ("M6", 12.0), ("M10", 20.0) })
+        foreach (var (size, thick) in new[] { ("M6", 12.0) })
         {
             var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(thick))).WithName("plate");
             var through = N("op.hole", ("at", Literals.Vector(-15, 0, thick)), ("target", Ref(plate)), ("kind", Choice("threaded")), ("thread", Choice(size)),
