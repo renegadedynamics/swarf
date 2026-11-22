@@ -355,8 +355,10 @@ public sealed partial class MainView
         return items;
     }
 
-    // Why a command chosen can't be done now: said in the banner, as a note.
-    private void Say(string why) => ShowMessage(why, error: false);
+    // Why a command chosen can't be done now: said in the banner, as a note. It is the answer to what the maker has just
+    // done (a key, the palette, a menu), so it is shown at once, before a message waiting to be dismissed, which waits on
+    // behind it; never over a question (BannerMessage). The focus stays where it was.
+    private void Say(string why) => ShowMessage(why, error: false, now: true);
 
     /// <summary>Opens the menu of the thing the keyboard's focus is on (the Menu key, Shift+F10): the graph's (the
     /// selected node's row), the view's (the picks, or the view's own), a problem's row, a body's eye. False where the

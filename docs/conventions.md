@@ -2546,7 +2546,9 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   written (shape and C# exports alike). What it displaces waits at the front, as for a question, and comes back when it
   is dismissed. Never over a question, though, which keeps its place (the question being answered is never hidden, and
   Esc answers one about the document Cancel from anywhere, as before), the outcome then the next shown. One banner at a
-  time, so its keys are only ever the shown message's (C15, C26), and nothing moves the focus. Before, behind an error
+  time, so its keys are only ever the shown message's (C15, C26), and nothing moves the focus. The same for why a
+  command can't be done now, said when a key, the palette or a menu asks for it (`MainView.Say`): shown at once before
+  an error waiting, waiting first behind a question. Before, behind an error
   waiting to be dismissed, an export's Cancel, its message and its warnings about what had just been written to disk
   all queued unseen.
 - **What Swarf writes outside its own folders is asked first, except what installing it implies.** *Added*

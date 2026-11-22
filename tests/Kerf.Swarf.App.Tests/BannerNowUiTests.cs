@@ -119,4 +119,39 @@ public sealed class BannerNowUiTests
         Assert.DoesNotContain("Delete block?", Banners(asking), StringComparison.Ordinal);
         other.Close();
     }
+
+    [AvaloniaFact]
+    public async Task A_keys_reason_is_said_at_once_before_an_error_waiting_and_waits_behind_a_question()
+    {
+        // Nothing selected, an error waiting: Ctrl+D can't duplicate, and says so at once, the error kept behind it and the
+        // focus where it was.
+        var (window, view) = await Suppressed();
+        view.Store.Dispatch(s => Commands.Select(s, null));
+        view.ShowMessage(Unrelated);
+        view.Graph.Focus();
+        await Settle(window, view);
+        var why = view.PaletteCommands().First(i => i.Title == "Duplicate the node").Unavailable!;
+        await Press(window, view, Key.D, RawInputModifiers.Control, PhysicalKey.D);
+        Assert.Contains(why, Banners(view), StringComparison.Ordinal);
+        Assert.Equal([Unrelated], view.Waiting);
+        Assert.Same(view.Graph, Focused(window));
+
+        // A question about the document keeps its place: the reason waits behind it, and Esc still answers it Cancel.
+        Find<Button>(view, "BannerDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Find<Button>(view, "BannerDismiss").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Settle(window, view);
+        var plate = Tree.AllNodes(view.Store.State.Graph).Single(n => n.Name == "plate").Id;
+        var asked = view.AskThenApplyAsync(s => Deleting.Plan(s.Graph, view.Store.Registry, plate), s => Commands.DeleteNode(s, plate, view.Store.Registry));
+        await Settle(window, view);
+        Assert.StartsWith("Delete plate?", Banners(view), StringComparison.Ordinal);
+        view.Graph.Focus();
+        await Press(window, view, Key.D, RawInputModifiers.Control, PhysicalKey.D);
+        Assert.StartsWith("Delete plate?", Banners(view), StringComparison.Ordinal);
+        Assert.Contains(view.Waiting, w => w.Contains(why, StringComparison.Ordinal));
+        await Press(window, view, Key.Escape, RawInputModifiers.None, PhysicalKey.Escape);
+        Assert.True(asked.IsCompleted);
+        Assert.NotNull(view.Store.State.Graph.Find(plate));
+        Assert.Contains(why, Banners(view), StringComparison.Ordinal);
+        window.Close();
+    }
 }
