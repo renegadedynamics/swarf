@@ -67,7 +67,7 @@ public sealed partial class Inspector
         }
 
         // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
-        var picking = new Source(plane ? "A face, picked in the view" : "An edge or a round face, picked in the view", null, null);
+        var picking = new Source(plane ? "A face, picked in the view" : "An edge or a face, picked in the view", null, null);
         sources.Add(picking);
         sources.AddRange(Sources(node, p.Kind, plane ? [ValueKind.Faces] : [ValueKind.Edges, ValueKind.Faces]));
         var current = start switch
@@ -133,9 +133,9 @@ public sealed partial class Inspector
                 : "To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, Alt+Down). " +
                   "Then " + route
             : waiting
-            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge or a round face in the view, then {use}."
+            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then {use}."
             : plane ? $"Or pick one flat face in the view, then {use}."
-            : $"Or pick one straight edge, or a hole's or a cylinder's round face, in the view, then {use}.",
+            : $"Or pick one straight edge, a hole's or a cylinder's round face, or a flat face (its normal), in the view, then {use}.",
             Tokens.TextSmall, waiting ? Tokens.Text : Tokens.Muted);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.Name = $"Hint.{p.Name}";

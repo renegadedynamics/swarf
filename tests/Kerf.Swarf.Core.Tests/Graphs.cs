@@ -22,6 +22,18 @@ internal static class S
     public static Call Vector(double x, double y, double z) => Operations.Literals.Vector(x, y, z);
     public static NodeReference Ref(Node node) => new(node.Id);
 
+    // A line pattern's step as a maker gives it (the pattern's Direction and Spacing): along X, Y or Z by its key, the
+    // spacing signed; any other way by an Axis along a direction, the spacing the step's length.
+    public static (string, Argument) Dir(double x, double y, double z) => Along(x, y, z) is { } key
+        ? ("direction", AxisOf(key))
+        : ("direction", new Call("axis.along", 1, Graphs.Node.Args(("point", Vector(0, 0, 0)), ("direction", Vector(x, y, z)))));
+
+    public static (string, Argument) Spacing(double x, double y, double z) =>
+        ("spacing", Mm(Along(x, y, z) is not null ? x + y + z : Math.Sqrt(x * x + y * y + z * z)));
+
+    private static string? Along(double x, double y, double z) =>
+        (x, y, z) switch { (_, 0, 0) => "X", (0, _, 0) => "Y", (0, 0, _) => "Z", _ => null };
+
     /// <summary>
     /// "The node before", in these tests' shorthand, as <c>above</c> is in the assistants' text: a placeholder that
     /// <see cref="Linked"/> turns into a reference by id as the graph is put together. A graph holds no such thing

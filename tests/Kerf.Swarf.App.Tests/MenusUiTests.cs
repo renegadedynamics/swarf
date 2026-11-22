@@ -237,6 +237,14 @@ public sealed class MenusUiTests
         Assert.True(Item(menu, "Sketch here").IsEnabled);
         Assert.True(Item(menu, "Extrude").IsEnabled);
         var hole = Item(menu, "Hole here, at the face's centre"); // the snap said before anything is made
+        // Whatever the one place after-pick actions are declared offers (Mirror about it, from another lane, included),
+        // the menu shows, with the same reason.
+        var picks = PicksPanel.Read(view.Store.State).Picks!;
+        foreach (var action in PickActions.For(view.Store, picks, () => PicksPanel.Simplest(view.Store, picks), view.Model.ClickedAt(picks)))
+        {
+            Assert.Equal(action.Unavailable is null, Item(menu, action.Label).IsEnabled);
+        }
+
         SameAsThePalette(view, view.ViewMenuEntries(ViewMenuKind.Picks));
 
         var undos = view.Store.State.History.Undo.Count;
@@ -322,6 +330,34 @@ public sealed class MenusUiTests
         var titles = view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToHashSet();
         Assert.Contains("Duplicate the node", titles);
         Assert.Contains("Move the node up", titles); // a submenu's entries, in the list
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Every_palette_command_shows_one_key_everywhere_and_is_on_the_keys_page()
+    {
+        // Every command, whatever it is (an operation added by another lane included): the palette's key is the table's,
+        // its row on the keys page shows the same, and any menu entry of it says the same key and reason (SameAsThePalette).
+        var (window, view, _, _) = await Plate();
+        view.ShowKeys();
+        await Settle(view);
+        var palette = view.PaletteCommands();
+        var rows = view.GetVisualDescendants().OfType<StackPanel>().Where(p => p.Name?.StartsWith("KeysRow.", StringComparison.Ordinal) == true)
+                       .ToDictionary(p => p.Name!["KeysRow.".Length..]);
+        foreach (var item in palette.GroupBy(i => i.Key).Select(g => g.First()))
+        {
+            Assert.Equal(view.Keys.Shown(item with { Shortcut = item.Default }), item.Shortcut);
+            var row = Assert.Contains(item.Key, (IDictionary<string, StackPanel>)rows);
+            var shown = row.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "KeysShown").Text;
+            Assert.Equal(item.Shortcut is { } k ? Ui.Keys(k) : "No key", shown);
+        }
+
+        foreach (var kind in new[] { ViewMenuKind.View, ViewMenuKind.Vertex })
+        {
+            SameAsThePalette(view, view.ViewMenuEntries(kind));
+        }
+
+        SameAsThePalette(view, view.NodeMenuEntries());
         window.Close();
     }
 

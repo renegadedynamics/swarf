@@ -1,0 +1,132 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "wch5qjmyy9",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "dpstic2hys",
+              "name": "a",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "xjt9e8wgq8",
+              "name": "r",
+              "operation": "geometry.arc",
+              "arguments": {
+                "center": {
+                  "point": [
+                    20,
+                    10
+                  ]
+                },
+                "start": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    30,
+                    10
+                  ]
+                }
+              }
+            },
+            {
+              "id": "bw4q28h5k7",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "dpstic2hys"
+                }
+              }
+            },
+            {
+              "id": "ze6xvjzuay",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "xjt9e8wgq8"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3f45fesf8f",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "rhnevgruqd",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "3f45fesf8f"
+        },
+        "path": {
+          "node": "wch5qjmyy9"
+        },
+        "count": {
+          "number": 5
+        },
+        "turn": {
+          "boolean": false
+        }
+      }
+    }
+  ]
+}

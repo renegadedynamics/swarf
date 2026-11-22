@@ -73,8 +73,8 @@ public static class McpTools
         (normals +Z, -Y, +X, as Kerf has them), moved along its normal as XY + 5 mm, a plane node (@plane1), or one flat
         face (faces(@plate: .GroupBy(Axis.Z).Last())), whose frame is Swarf's: origin the model's dropped onto it, X
         along the model's X on a face nearer flat than upright, else Y up the model's Z. An axis is X, Y or Z, one moved
-        through a point (Z through (10 mm, 0 mm, 0 mm)), an axis node, one straight edge, or one round face (a hole's
-        wall: its axis). A positive angle turns anticlockwise seen from the axis's tip; an axis from an edge or a face
+        through a point (Z through (10 mm, 0 mm, 0 mm)), an axis node, one straight edge, one round face (a hole's
+        wall: its axis), or one flat face (its normal: a direction for a line pattern). A positive angle turns anticlockwise seen from the axis's tip; an axis from an edge or a face
         points up (+Z), else towards +X, else +Y, and for the other way you give a negative angle. Always write the unit of a
         length or an angle (mm, cm, m, in, ft, °): a number keeps it. Every length in a reply is in the document's
         unit, with it; `describe` says the unit first. In a document in millimetres a bare length is millimetres; in

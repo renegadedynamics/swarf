@@ -310,7 +310,8 @@ public sealed class ImportPaintTests
               ]
             }
             """;
-        var refused = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(document));
+        // At whatever draft this build reads, so the test is of the argument, not of the draft.
+        var refused = Assert.Throws<Files.GraphFileException>(() => Files.GraphFile.Read(document.Replace("\"draft\": 23", $"\"draft\": {Files.GraphFile.Draft}", StringComparison.Ordinal)));
         // Refused by the argument's kind: a file argument holds a file, written in its own form, never a list.
         Assert.Contains("argument \"file\": File is a file", refused.Message, StringComparison.Ordinal);
     }

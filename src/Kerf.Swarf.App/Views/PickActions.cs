@@ -76,6 +76,18 @@ public static class PickActions
                     PicksPanel.SketchOn(store, picks, steps, selected);
                 }, Toolbar: "Sketch here"));
                 actions.Add(HoleHere(store, picks, rule, clicked, holeMade));
+                // The solid mirrored about its own face, joined to it: half a part made whole about its flat side.
+                actions.Add(new("mirror", "Mirror about it", "split", () => store.Dispatch(st =>
+                {
+                    var (steps, selected) = rule();
+                    return Commands.MirrorAbout(st, registry, steps, selected, picks.Source);
+                })));
+            }
+
+            if (picks.Numbers.Length == 2 && picks.Part is not Sketch)
+            {
+                // Two faces, the plane midway between them: what a part is made symmetric about.
+                actions.Add(new("between", "Plane between them", "layers-2", () => Add("plane.between")));
             }
 
             if (picks.Part is not Sketch)

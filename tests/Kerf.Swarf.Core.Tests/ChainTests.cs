@@ -24,6 +24,7 @@ public sealed class ChainTests
         // that combines, its target.
         ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.scale"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
+        ["op.pattern-path"] = ("shape", "shape", "target"),
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
@@ -51,7 +52,8 @@ public sealed class ChainTests
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
-        ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"),
+        ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),
+        ["axis.along"] = ("-", "-", "-"), ["axis.of-sketch"] = ("-", "-", "-"),
     };
 
     [Fact]

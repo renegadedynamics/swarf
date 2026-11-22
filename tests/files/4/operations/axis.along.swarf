@@ -1,0 +1,62 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 24,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "65vqj3xqj8",
+      "operation": "axis.along",
+      "arguments": {
+        "point": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "direction": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

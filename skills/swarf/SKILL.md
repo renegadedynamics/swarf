@@ -357,10 +357,20 @@ radius left = 8 mm                            # or a value written here
   (`swarf.no-sketch-plane`); and a fixed axis that isn't in the sketch's plane warns (`swarf.axis-off-plane`): the
   sketch is swept round a line outside it. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
-- **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
-  `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
+- **Copies:** `op.mirror` (shape, plane: any plane, below), `op.pattern-line` (shape, count, direction: any axis, only
+  its way counting, `X` by default; spacing, negative for the other way; `spacing-is` `Between copies`, the default, or
+  `First to last`, as a sketch's pattern's `whole`), `op.pattern-circle` (shape, count, axis: any axis; angle: 360° all
+  the way round), `op.pattern-path` (shape, path: a sketch's open curves or the boundary of its one closed shape, a
+  helix, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
+  its start to its end and round a closed one evenly, `Between copies` count a spacing apart, or `As many as fit`
+  a spacing apart; `turn`, off by default, turns each copy as the path's own frame turns, refused on a path with a
+  corner, `swarf.path-corner`). Every count includes the solid itself, which stays where it is: along a path each copy
+  is moved by how far the path has gone from its start, by its true length. Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
-  and `target=@plate`. A grid is a line pattern of a line pattern.
+  and `target=@plate`. A grid is a line pattern of a line pattern. Along a path it refuses a spacing the path is too
+  short for (`swarf.path-too-short`), a closed path the copies come round onto their start (`swarf.path-wraps`),
+  what isn't one path (`swarf.pattern-path`), and warns of copies that cross their neighbours (`swarf.copies-overlap`).
+  `step` is gone from `op.pattern-line`: give `direction` and `spacing`.
 - **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
   list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
   `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; extent `Through` or
@@ -397,10 +407,15 @@ radius left = 8 mm                            # or a value written here
   dropped onto the face, not a corner of it, so a hole drawn from it doesn't follow a corner when the part grows
   (holding a sketch to the model's edges isn't built yet): where that matters, use the `plane.of-face` at the centre.
 - **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
-  (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
-  `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis); and for `op.revolve` alone,
-  which takes a sketch, `sketch vertical` or `sketch horizontal`, the sketch's own (refused anywhere else). `op.rotate`, `op.mirror`,
-  `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle` and `sketch.place` take one: `op.mirror plane=faces(@part:
+  (`plane.offset`, `plane.of-face`, `plane.between`: midway between two parallel flat faces, `faces=faces(@plate:
+  .ParallelTo(Axis.Z))` for a plate's top and bottom, refused if they aren't parallel, `swarf.faces-not-parallel`;
+  `plane.of-sketch`: a sketch's own plane, carried with it), or one flat face; `X`, `Y`, `Z`, an axis node
+  (`axis.of-edge`, `axis.of-face`, `axis.through`, `axis.along`: through a point along a direction vector,
+  `axis.of-sketch`: a named sketch's `vertical` or `horizontal`), one straight edge (a sketch's line too), one round face
+  (a hole's axis), or one flat face (its normal, through its centre); and for `op.revolve` alone, which takes a sketch,
+  `sketch vertical` or `sketch horizontal`, its own sketch's (refused anywhere else: elsewhere, `axis.of-sketch`).
+  `op.rotate`, `op.mirror`, `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle`, `op.pattern-line` (its direction)
+  and `sketch.place` take one: `op.mirror plane=faces(@part:
   .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
   for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a

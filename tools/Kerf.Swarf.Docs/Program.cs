@@ -312,7 +312,9 @@ public static class Reference
             var literals = op.Parameters.Where(p => p.Default is not null).ToDictionary(p => p.Name, p => p.Default!);
             // An operation whose base is a selection is written with the solid the selection is of (D4).
             var shapes = op.Parameters.Where(p => Chain.IsSelection(p.Kind)).ToDictionary(p => p.Name, _ => SolidOfSelection);
-            return op.Export(new ExportInputs(names, literals, shapes));
+            // A sketch's plane, as the export carries it (Plane of a sketch, Axis of a sketch), by the sketch's name.
+            var frames = op.Parameters.Where(p => p.Kind == ValueKind.Sketch).ToDictionary(p => p.Name, p => $"{p.Name}Plane");
+            return op.Export(new ExportInputs(names, literals, shapes).WithFrames(frames));
         }
         catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or NotSupportedException or Kerf.Swarf.Core.Export.ExportException)
         {

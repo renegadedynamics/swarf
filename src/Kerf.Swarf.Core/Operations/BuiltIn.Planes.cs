@@ -16,7 +16,93 @@ public static partial class BuiltIn
     /// <summary>The palette's category for planes and axes.</summary>
     public const string PlanesCategory = "Planes and axes";
 
-    private static IEnumerable<Operation> PlanesAndAxes() => [PlaneOffset(), PlaneOfFace(), AxisOfEdge(), AxisOfFace(), AxisThrough()];
+    private static IEnumerable<Operation> PlanesAndAxes() =>
+        [PlaneOffset(), PlaneOfFace(), PlaneBetween(), PlaneOfSketch(), AxisOfEdge(), AxisOfFace(), AxisThrough(), AxisAlong(), AxisOfSketch()];
+
+    private static Operation PlaneBetween() => new()
+    {
+        Id = "plane.between", DisplayName = "Plane between two faces", Category = PlanesCategory, Icon = "layers-2", NameStem = "plane",
+        Documentation = "The plane midway between two flat faces that are parallel: a plate's top and bottom, a slot's two sides. Mirror a half " +
+                        "part about it to make it symmetric, or split it there. It faces as the first face does, and follows both faces as the " +
+                        "model changes.",
+        Parameters =
+        [
+            new Parameter("faces", "Faces", ValueKind.Faces) { Picking = "the plane lies midway between", Documentation = "Two flat, parallel faces: pick both in the view." },
+        ],
+        Output = ValueKind.Plane,
+        Chain = Chain.None,
+        Evaluate = i => About(Planes.PlaneBetween(i.Faces("faces").Faces, "Faces"), "faces"),
+        Export = e => $"PlaneBetween({e["faces"]})",
+    };
+
+    private static Operation PlaneOfSketch() => new()
+    {
+        Id = "plane.of-sketch", DisplayName = "Plane of a sketch", Category = PlanesCategory, Icon = "square-dashed", NameStem = "plane",
+        Documentation = "The plane a sketch is drawn on, with its origin and its X and Y, carried with the sketch wherever it goes (placed, moved " +
+                        "or turned), so what is mirrored about it follows the sketch.",
+        Parameters = [SketchInput("sketch", "Sketch") with { Documentation = "The sketch whose plane it is." }],
+        Output = ValueKind.Plane,
+        Chain = Chain.None,
+        Evaluate = i => i["sketch"] is SketchValue { Frame: { } plane } ? new PlaneValue(plane) : NoOwnPlane("plane"),
+        Export = e => e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(Kerf.Swarf.Core.Export.ExportException.Unwritten, FrameNotFollowed("Plane of a sketch")),
+    };
+
+    // A sketch made of sketches on different planes, or regions of curves that are no sketch, has no plane of its own (D10).
+    private static ErrorValue NoOwnPlane(string what) =>
+        new(NoSketchPlane, $"The sketch has no plane of its own to take its {what} from: it is made of sketches on different planes, or of curves whose " +
+                           "own planes aren't kept.")
+        {
+            Input = "sketch",
+            Try = "Give a sketch drawn on one plane (a Sketch, or one placed, moved or turned), or give the plane or the axis itself.",
+        };
+
+    private static string FrameNotFollowed(string what) =>
+        $"{what}: the C# export can't follow the sketch's plane here: it follows a Sketch's or a Text's, through Place, Move, Rotate, Offset, Round " +
+        "corners, Regions and a Join, Cut or Intersect of two sketches, and through a group's or a list's own nodes, but not a function's input or result, " +
+        "a loop's pass or a branch. Give the plane or the axis itself to export it.";
+
+    private static ChoiceOption[] SketchParts => [new("vertical", "Its vertical"), new("horizontal", "Its horizontal")];
+
+    private static Operation AxisOfSketch() => new()
+    {
+        Id = "axis.of-sketch", DisplayName = "Axis of a sketch", Category = PlanesCategory, Icon = "pencil", NameStem = "axis",
+        Documentation = "One of a sketch's own axes: its vertical (its Y through its origin) or its horizontal (its X), worked out from the sketch's " +
+                        "plane as it is now, so a pattern turned about it follows the sketch onto another plane. " + Turning,
+        Parameters =
+        [
+            SketchInput("sketch", "Sketch") with { Documentation = "The sketch whose axis it is." },
+            ChoiceOf("part", "Which", SketchParts, "vertical") with { Documentation = "Its vertical, along its Y, or its horizontal, along its X." },
+        ],
+        Output = ValueKind.Axis,
+        Chain = Chain.None,
+        Evaluate = i => i["sketch"] is SketchValue { Frame: { } plane }
+            ? new AxisValue(Planes.OwnAxis(plane, i.Choice("part") == "vertical" ? Graphs.SketchFrame.VerticalName : Graphs.SketchFrame.HorizontalName))
+            : NoOwnPlane("axis"),
+        Export = e => $"SketchAxis({e.Frame("sketch") ?? throw new Kerf.Swarf.Core.Export.ExportException(Kerf.Swarf.Core.Export.ExportException.Unwritten, FrameNotFollowed("Axis of a sketch"))}, vertical: " +
+                      $"{((e.Literal("part") as ChoiceValue)?.Choice == "horizontal" ? "false" : "true")})",
+    };
+
+    private static Operation AxisAlong() => new()
+    {
+        Id = "axis.along", DisplayName = "Axis along a direction", Category = PlanesCategory, Icon = "arrow-right", NameStem = "axis",
+        Documentation = "The line through a point along a direction: (1, 1, 0) through the origin, to pattern along a diagonal, or to turn copies " +
+                        "about a line no edge gives. It points the way the direction is given. " + Turning,
+        Parameters =
+        [
+            new Parameter("point", "Point", ValueKind.Vector) { Default = new VectorValue(0, 0, 0), Documentation = "A point it passes through, from the origin." },
+            new Parameter("direction", "Direction", ValueKind.Vector) { Default = new VectorValue(1, 1, 0), Documentation = "Which way it runs; only its way counts, not its length." },
+        ],
+        Output = ValueKind.Axis,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            var (p, d) = (i.Vector("point"), i.Vector("direction"));
+            return Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z) < 1e-9
+                ? new ErrorValue("swarf.no-direction", "The Direction is (0, 0, 0), which points no way.") { Input = "direction", Try = "Give the way the axis runs: (1, 0, 0) along X." }
+                : new AxisValue(new Axis(new Point3D(p.X, p.Y, p.Z), d.ToVector()));
+        },
+        Export = e => $"AxisAlong({e["point"]}, {e["direction"]})",
+    };
 
     /// <summary>A plane parameter, a standard plane by default (D10): one flat face may be given instead.</summary>
     private static Parameter PlaneInput(string name, string display, string key) =>
@@ -96,10 +182,10 @@ public static partial class BuiltIn
 
     private static Operation AxisOfFace() => new()
     {
-        Id = "axis.of-face", DisplayName = "Axis of a round face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "axis",
-        Documentation = "The axis of one cylinder's or cone's face: a hole's, a boss's, a shaft's. Where an axis goes a round face can be given " +
-                        "as it is; this names it once, to use in several nodes. " + Turning,
-        Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face: pick it in the view." }],
+        Id = "axis.of-face", DisplayName = "Axis of a face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "axis",
+        Documentation = "The axis of one cylinder's or cone's face (a hole's, a boss's, a shaft's), or one flat face's normal, the line square to " +
+                        "it through its centre. Where an axis goes a face can be given as it is; this names it once, to use in several nodes. " + Turning,
+        Parameters = [new Parameter("face", "Face", ValueKind.Faces) { Documentation = "One cylinder's or cone's face, or one flat face: pick it in the view." }],
         Output = ValueKind.Axis,
         Chain = Chain.None,
         Evaluate = i => About(Planes.AxisOfFaces(i.Faces("face").Faces, "Face"), "face"),

@@ -200,7 +200,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public string Wanted => Kind switch
     {
         ValueKind.Plane => "a plane, or one flat face",
-        ValueKind.Axis => "an axis, one straight edge or one round face",
+        ValueKind.Axis => "an axis, one straight edge, or one face (round, for its axis, or flat, for its normal)",
         _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)),
     };
 
@@ -518,6 +518,19 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// <summary>What an input's C# is, as far as the exporter can tell: a solid, a sketch, a list; Any where it can't. A Join's tool
     /// that is a list is folded into its target, one at a time (D12).</summary>
     public ValueKind Kind(string name) => kinds?.GetValueOrDefault(name, ValueKind.Any) ?? ValueKind.Any;
+
+    /// <summary>The plane of the sketch given for an input, as C#, where the export follows it as the graph carries it
+    /// (D10: <c>SketchValue.Frame</c>); null where it can't, which the operation's export refuses, saying so.</summary>
+    public string? Frame(string name) => _frames?.GetValueOrDefault(name);
+
+    private IReadOnlyDictionary<string, string>? _frames;
+
+    /// <summary>The same inputs with the planes of the sketches given for them, by input.</summary>
+    public ExportInputs WithFrames(IReadOnlyDictionary<string, string> planes)
+    {
+        _frames = planes;
+        return this;
+    }
 }
 
 /// <summary>Turns Kerf's results into values, and literals into C#.</summary>

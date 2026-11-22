@@ -118,8 +118,8 @@ public sealed class ErrorsAsDataTests
         // 700 long, from -350 to 350, so all hundred, from 0 to 297, are on it: on a plate 400 long the last 33 cut
         // nothing, which since the soak (21 November 2026) is said.
         var plate = Box(700, 10, 2);
-        var copies = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)));
-        var holes = Node("op.pattern-line", ("shape", Ref(pin)), ("step", Vector(3, 0, 0)), ("count", Plain(100)), ("result", Choice("cut")), ("target", Ref(plate)));
+        var copies = Node("op.pattern-line", ("shape", Ref(pin)), Dir(3, 0, 0), Spacing(3, 0, 0), ("count", Plain(100)));
+        var holes = Node("op.pattern-line", ("shape", Ref(pin)), Dir(3, 0, 0), Spacing(3, 0, 0), ("count", Plain(100)), ("result", Choice("cut")), ("target", Ref(plate)));
         var results = await Run(pin, plate, copies, holes);
         var made = Assert.IsType<PartValue>(results[copies.Id]);
         Assert.Equal(100, made.Part.Solids().Count);
