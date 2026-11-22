@@ -18,7 +18,7 @@ public static class PaletteAbsent
             "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
             "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
             ["curve.helix", "op.sweep", "op.hole"]),
-        new(["import", "stl import", "step import", "dxf", "svg"],
+        new(["import", "stl import", "step import", "dxf import", "svg import"],
             "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
             "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
             ["Open…", "Open the guide"]),

@@ -6,6 +6,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Export;
+using ExportSettings = Kerf.Swarf.Core.Values.ExportSettings;
 
 namespace Kerf.Swarf.App;
 
@@ -192,6 +193,12 @@ public sealed partial class MainView
             new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Stl))),
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.ThreeMf))),
             new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Step))),
+            new("Export as SVG… (an outline at true size, for a laser)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Svg)),
+                Description: "For a laser cutter, a vinyl cutter or a paper template: the selected sketch, or the one flat face picked, at true size in millimetres; lines, arcs and circles as they are, hairline strokes, construction left out."),
+            new("Export as DXF… (an outline, for a laser or CAD)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Dxf)),
+                Description: "For a laser cutter or another CAD program: the selected sketch, or the one flat face picked, in millimetres; lines, arcs, circles, ellipses and splines as entities, construction left out."),
+            .. ExportSettingCommands(),
+            .. SlicerCommands(),
             new("Example: a bracket", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync())),
             .. HeadCommands,
             new("Example: a link, sketched and extruded", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.SketchedLink(), "Sketched link example"))),
@@ -521,6 +528,73 @@ public sealed partial class MainView
             action();
             e.Handled = true;
         }
+    }
+
+    /// <summary>
+    /// The export tolerance's two named choices (the document's settings, D18: an edit, undone as any is), and what an
+    /// export would come to at the tolerance it has: the choices for those who want them, while Export itself asks nothing.
+    /// </summary>
+    private PaletteItem[] ExportSettingCommands() =>
+    [
+        new("Export tolerance: fine, 0.01 mm", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Default),
+            Description: "Facets no more than a hundredth of a millimetre off the true surface, and 15° between them (a small hole 48 sides): finer than any printer shows. New documents start here."),
+        new("Export tolerance: coarse, 0.05 mm, for a large model", "File", Icons.SlidersHorizontal, () => SetTolerance(ExportSettings.Coarse),
+            Description: "0.05 mm and 30° (a small hole 24 sides): about half the triangles of fine, still under a quarter of an FDM printer's layer; facets may show on a resin print."),
+        new("How large an export would be", "File", Icons.Search, () => Ui.Observe(SayExportSizeAsync()),
+            Description: "Meshes the model at the document's tolerance and says its triangles and the size of the STL and the 3MF, writing nothing."),
+    ];
+
+    private void SetTolerance(ExportSettings choice)
+    {
+        Store.Dispatch(s => Commands.SetExport(s, choice));
+        var now = Store.State.Graph.Settings.Export;
+        ShowMessage($"Exports of this document are made to a tolerance of {BodyMeshes.Tolerance(now)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
+    }
+
+    /// <summary>What an export of the model would come to, worked out as an export is (off the UI thread, cancellable),
+    /// written to nothing.</summary>
+    private async Task SayExportSizeAsync()
+    {
+        if (await WriteExportAsync(ShapeFormat.ThreeMf, withHidden: false) is not var (file, s))
+        {
+            return;
+        }
+
+        var stl = 84 + 50L * file.Triangles;
+        var label = Tree.Label(s.Graph, file.Node);
+        ShowMessage($"Exported now, {label}'s result would be {Size(file, ShapeFormat.ThreeMf, s.Graph.Settings.Export)} as 3MF, " +
+                    $"{(stl >= 1_000_000 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e6:0.0} MB") : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e3:0} KB"))} as STL. " +
+                    "A coarser tolerance makes fewer triangles (\"Export tolerance: coarse\").", error: false,
+                    warning: file.Warnings.Count > 0);
+    }
+
+    /// <summary>
+    /// "Open in slicer" and the choice of slicer, where the head can start one (the desktop; <see cref="Slicer"/>). Absent
+    /// in the browser, which can't start a program: there the 3MF export, a download, is the way to a slicer.
+    /// </summary>
+    private PaletteItem[] SlicerCommands()
+    {
+        if (Slicer is not { } slicer)
+        {
+            return [];
+        }
+
+        var chosen = slicer.Chosen().Slicer;
+        return
+        [
+            new("Open in slicer", "File", Icons.FolderOpen, () => Ui.Observe(OpenInSlicerAsync()),
+                Description: $"Exports the model as 3MF, each body named, and opens it in {chosen?.Name ?? "the system's program for 3MF"}. Again overwrites it, so the slicer can load it again."),
+            .. slicer.Installed.Select(found => new PaletteItem($"Slicer: use {found.Name}", "File", Icons.SlidersHorizontal, () =>
+            {
+                slicer.Choose(found);
+                ShowMessage($"Open in slicer opens files in {found.Name} on this computer now.", error: false);
+            }, Description: found.Path)),
+            new("Slicer: use the system's program for 3MF", "File", Icons.SlidersHorizontal, () =>
+            {
+                slicer.Choose(null);
+                ShowMessage("Open in slicer opens files with the program this computer opens a 3MF with now.", error: false);
+            }),
+        ];
     }
 
     /// <summary>Commands a head adds to the palette: the desktop's registering of .swarf files and setting up Claude.</summary>

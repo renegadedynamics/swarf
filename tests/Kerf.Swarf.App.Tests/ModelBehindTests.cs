@@ -264,7 +264,7 @@ public sealed class ModelBehindTests
     }
 
     [Fact]
-    public async Task Hiding_a_body_changes_no_result_no_file_and_no_export_and_lets_go_of_its_picks()
+    public async Task Hiding_a_body_changes_no_result_and_no_file_leaves_it_out_of_an_export_said_and_lets_go_of_its_picks()
     {
         var (graph, pair, _) = TwoBodies();
         var s = await Evaluated(graph, pair.Id);
@@ -275,7 +275,7 @@ public sealed class ModelBehindTests
         var onRight = new ElementRef(pair.Id.Value, ElementKind.Face, Array.IndexOf(map.Faces, right.Index));
         s = Commands.Pick(s, new HashSet<ElementRef> { onLeft, onRight });
         var file = GraphFile.Write(s.Graph);
-        var export = ShapeExport.Write(s.Graph, s.Results, ShapeFormat.Stl, pair.Id, TestContext.Current.CancellationToken).Data;
+        var export = Exports.Write(s, ShapeFormat.Stl, pair.Id, cancellationToken: TestContext.Current.CancellationToken).Data;
         var size = Shown.For(s)!.Shape;
 
         var hidden = Bodies.Show(s, right, shown: false);
@@ -285,7 +285,12 @@ public sealed class ModelBehindTests
         Assert.Same(s.Graph, hidden.Graph); // not an edit: nothing to undo, nothing saved
         Assert.Same(s.Results, hidden.Results);
         Assert.Equal(file, GraphFile.Write(hidden.Graph));
-        Assert.Equal(export, ShapeExport.Write(hidden.Graph, hidden.Results, ShapeFormat.Stl, pair.Id, TestContext.Current.CancellationToken).Data);
+        // What is shown is what is exported: the hidden body is left out, said, and there with the hidden bodies asked for.
+        var left = Exports.Write(hidden, ShapeFormat.Stl, pair.Id, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(1, left.Bodies);
+        Assert.Equal("swarf.export-hidden-left-out", Assert.Single(left.Warnings).Code);
+        Assert.Contains("pair, body 2 of 2", left.Warnings[0].Message);
+        Assert.Equal(export, Exports.Write(hidden, ShapeFormat.Stl, pair.Id, withHidden: true, cancellationToken: TestContext.Current.CancellationToken).Data);
         Assert.Same(size, Shown.For(hidden)!.Shape); // what's measured as the selection's size is the whole result still
         Assert.Equal([onLeft], hidden.Picked); // what isn't drawn can't stay picked
 

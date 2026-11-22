@@ -2306,6 +2306,13 @@ document, undoable, and never a side effect of exporting.
   Kerf for a deflection in millimetres is in F12's pull request, for the owner. The export settings are in the
   inspector when no node is selected, and in the tools' `settings`; there is no dialogue before an export, which
   writes the file at once, as before.
+  *Changed* (the roadmap's "Export and the slicer", 22 November 2026, conventions.md C27; no change to the file's
+  form, so no draft): **the tolerance is a distance now**, met as written. Kerf 0.9.0's mesher takes a deflection in
+  millimetres (only its exporters make it relative), so Swarf meshes each body with it at the tolerance and writes STL
+  and 3MF itself; the cost above, small features meshed far finer than they need, is gone, without waiting for Kerf.
+  **A new document starts at 0.01 mm** (still 15°): a document made before keeps the 0.02 mm it holds, since the
+  file says what its exports are made to. The kept files written again hold 0.01 mm where they are made new from the
+  examples.
 - **`settings` is required**, with `units` and `export` both: a file without them is refused rather than given this
   Swarf's defaults.
 - **The Hole's `at`** takes a sketch's points, a point (a vector), or a list of points. Picks on a face are not built:

@@ -170,21 +170,29 @@ The code gives the same result as the graph, and a node that fails in the graph 
 to learn Kerf, to put a part into a program of your own, or to generate many variants. Swarf can't read C# back into a
 graph.
 
-## Exporting for printing and other CAD
+## Exporting for printing, cutting and other CAD
 
-The palette has three more exports. Each writes the **selected node's** solid (or, for STEP, its sketch), and a
+The palette has five more exports. A mesh or STEP writes the **selected node's** solid (or, for STEP, its sketch), and a
 selected group or list writes what the view shows for it; with no such node selected, it writes the **graph's
-result**, its last top-level node, as the C# export returns. The banner says which node it wrote.
+result**, its last top-level node, as the C# export returns. SVG and DXF write the selected sketch, or the one flat
+face picked. The banner says which node it wrote, and what the file holds. A body hidden in the view is left out, and
+that is said.
 
 | Export | For | What it holds |
 | --- | --- | --- |
-| **Export as STL…** | 3D printing | A mesh of triangles, in millimetres. Needs a solid. |
-| **Export as 3MF…** | 3D printing | A mesh with its units recorded, so a slicer can't mistake its size. Needs a solid. |
+| **Export as 3MF…** | 3D printing | A mesh, each body its own named object, with its units recorded. Needs a solid. |
+| **Export as STL…** | 3D printing | A mesh of triangles, all bodies together, in millimetres. Needs a solid. |
 | **Export as STEP…** | Other CAD programs | Exact geometry, curves and all. A solid or a sketch. |
+| **Export as SVG…** | Laser and vinyl cutters, templates | A sketch's or a flat face's outline at true size, in millimetres. |
+| **Export as DXF…** | Laser cutters, other CAD programs | The same outline as lines, arcs, circles, ellipses and splines. |
+
+On the desktop, **Open in slicer** exports a 3MF and opens it in your slicer. How fine a mesh is, and the rest, is in
+[Export for 3D printing and other CAD](/swarf/how-to/export-for-3d-printing-and-other-cad/).
 
 If the node failed, or is still being worked out, or isn't a shape the format takes (a number, say), the export
-says so in the banner and writes nothing. If Kerf warns while meshing, the banner says so in amber with the file's
-name. To export one part of a graph, select it first.
+says so in the banner and writes nothing. Whatever is worth knowing about a file written (a mesh Kerf had trouble with,
+a curve written as points) is said in amber with the file's name, each with its code. To export one part of a graph,
+select it first.
 
 Swarf can't import STEP or STL files.
 

@@ -419,7 +419,7 @@ public sealed class UiTests
         await OpenBracket(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Step);
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
-        Assert.Equal("Exported node 10's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.StartsWith("Exported node 10's result as Model.step: ", Find<TextBlock>(view, "BannerText").Text);
 
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
@@ -458,7 +458,7 @@ public sealed class UiTests
         await Settle(view);
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl: 12 triangles, 684 bytes, to 0.01 mm.", Find<TextBlock>(view, "BannerText").Text);
         Assert.NotEqual(s.Graph.Nodes[^1].Id, part.Id);
     }
 
