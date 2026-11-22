@@ -33,7 +33,7 @@ public sealed class GripsTests
     [Fact]
     public void An_arrow_is_taken_by_its_head_and_a_drag_along_it_is_said_in_millimetres_from_where_it_was_pressed()
     {
-        // An arrow along +X from the origin, its tip 10 mm out: its head runs from 12 to 48 pixels beyond (1.5 to 6 mm).
+        // An arrow along +X from the origin, its tip 10 mm out: its head runs from 16 to 52 pixels beyond (2 to 6.5 mm).
         _session.Grips = [new GripMark("a", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 10)];
         var said = new List<double>();
         var pressed = new List<string>();
@@ -41,7 +41,7 @@ public sealed class GripsTests
         _session.GripDragged += (_, along, _) => said.Add(along);
         var camera = _session.Camera.Pose;
 
-        var (x, y) = Pixel(12, 0); // on the head, 2 mm (16 pixels) past the tip
+        var (x, y) = Pixel(13, 0); // on the head, 3 mm (24 pixels) past the tip
         Assert.Equal("a", _session.GripAt(x, y));
         Assert.Null(_session.GripAt(x, y + 20)); // 20 pixels off: beyond the reach
         _session.PointerDown(x, y, PointerButton.Left);
@@ -60,19 +60,21 @@ public sealed class GripsTests
         _session.Grips = [new GripMark("r", GripShape.Ring, Vector3.Zero, Vector3.UnitZ, 0) { Zero = Vector3.UnitX, Radius = 20 }];
         var said = new List<double>();
         _session.GripDragged += (_, along, _) => said.Add(along);
-        var (x, y) = Pixel(20, 0);
+        // Pressed on the ring 30° short of its knob (never at the knob itself, which is the model's), so it reads from −30°.
+        Assert.Null(_session.GripAt(Pixel(20, 0).X, Pixel(20, 0).Y));
+        var (x, y) = Pixel(20 * Math.Cos(-Math.PI / 6), 20 * Math.Sin(-Math.PI / 6));
         _session.PointerDown(x, y, PointerButton.Left);
         (x, y) = Pixel(0, 20);
         _session.PointerMove(x, y);
-        Assert.Equal(90, said[^1], 3);
+        Assert.Equal(120, said[^1], 3); // from −30° to 90°
         (x, y) = Pixel(-20, 0.5);
         _session.PointerMove(x, y);
         (x, y) = Pixel(-20, -0.5);
         _session.PointerMove(x, y);
-        Assert.True(said[^1] > 180); // on past the half turn, never back to −179°
+        Assert.True(said[^1] > 210); // on past the half turn, never back round
         (x, y) = Pixel(0, -20);
         _session.PointerMove(x, y);
-        Assert.Equal(270, said[^1], 3);
+        Assert.Equal(300, said[^1], 3);
         _session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
     }
 
@@ -82,7 +84,7 @@ public sealed class GripsTests
         _session.Grips = [new GripMark("a", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 10)];
         var released = new List<bool>();
         _session.GripReleased += (_, moved, _) => released.Add(moved);
-        var (x, y) = Pixel(12, 0);
+        var (x, y) = Pixel(13, 0);
         _session.PointerDown(x, y, PointerButton.Left);
         _session.PointerUp(x + 1, y, PointerButton.Left, Modifiers.None);
         Assert.Equal([false], released);
@@ -102,11 +104,37 @@ public sealed class GripsTests
         _session.Grips = [new GripMark("a", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 10)];
         var released = new List<bool>();
         _session.GripReleased += (_, moved, _) => released.Add(moved);
-        var (x, y) = Pixel(12, 0);
+        var (x, y) = Pixel(13, 0);
         _session.PointerDown(x, y, PointerButton.Left);
         _session.PointerMove(x + 40, y);
         _session.Grips = [];
         Assert.Equal([false], released);
         Assert.Null(_session.GripHeld);
+    }
+    [Fact]
+    public void An_arrow_seen_end_on_or_a_ring_seen_edge_on_is_not_legible_and_takes_no_press()
+    {
+        // Straight down: an arrow up Z is seen end on, a ring about X edge on; an arrow along X and a ring about Z are legible.
+        var up = new GripMark("up", GripShape.Arrow, Vector3.Zero, Vector3.UnitZ, 10);
+        var edge = new GripMark("edge", GripShape.Ring, Vector3.Zero, Vector3.UnitX, 0) { Zero = Vector3.UnitY, Radius = 20 };
+        var across = new GripMark("across", GripShape.Arrow, Vector3.Zero, Vector3.UnitX, 10);
+        _session.Grips = [up, edge];
+        Assert.False(_session.GripLegible(up));
+        Assert.False(_session.GripLegible(edge));
+        Assert.True(_session.GripLegible(across));
+        var camera = _session.Camera.Pose;
+        for (var dx = -60; dx <= 60; dx += 6)
+        {
+            for (var dy = -60; dy <= 60; dy += 6)
+            {
+                Assert.Null(_session.GripAt(W / 2 + dx, H / 2 + dy));
+            }
+        }
+
+        // A press where they would be is the model's: a drag orbits.
+        _session.PointerDown(W / 2, H / 2, PointerButton.Left);
+        _session.PointerMove(W / 2 + 30, H / 2 + 30);
+        _session.PointerUp(W / 2 + 30, H / 2 + 30, PointerButton.Left, Modifiers.None);
+        Assert.NotEqual(camera, _session.Camera.Pose);
     }
 }

@@ -137,6 +137,8 @@ A Move has three arrows, along X, Y and Z, each moving it along its own axis. Se
 (a box, a join) and choose **Move in the view** in the palette: its three arrows add a Move after it when you drag one; select that Move and drag again, and it's
 that Move that changes, never a second one. Hover a handle and its label says which before you drag.
 
+- **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
+  the keys and the palette below. A click on the face under an arrow is always the face's.
 - **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
   Hold **Alt** while dragging for no snap.
 - **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.

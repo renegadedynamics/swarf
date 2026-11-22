@@ -86,6 +86,12 @@ public sealed partial class ModelView
                 return $"{h.Name} {value} is refused: {why} Shown: the last shape that worked, at {(drag.ShownTyped is { } good ? h.Unit.Show((double)good) : h.Shown(h.Value))}; letting go writes {value} with its error, as typing it would";
             }
 
+            // With one thread (the browser's single-threaded build) only the dragged step is worked out while it is held.
+            if (!_store.PreviewsWhole)
+            {
+                return $"{h.Name} {value}: the step shown as it would be; the model after it is worked out when you let go (Esc leaves it as it was)";
+            }
+
             return drag.Settled && drag.ShownTyped == typed ? $"{h.Name} {value}: let go to keep it, Esc to leave it as it was"
                 : $"{h.Name} {value}: still working out the model after it, shown as it stood";
         }
@@ -187,7 +193,7 @@ public sealed partial class ModelView
                     {
                         own.TrySetResult(r.Value);
                     }
-                }, sel => selections[sel.Place] = sel.Value);
+                }, sel => selections[sel.Place] = sel.Value, upTo: node);
                 await Task.WhenAny(own.Task, run).ConfigureAwait(true);
                 if (_handleDrag != drag)
                 {
@@ -198,7 +204,7 @@ public sealed partial class ModelView
                 AppState Showing(bool settled) => after with
                 {
                     Results = new Dictionary<NodeId, Value>(results), ResultsOf = after.Graph, Selections = new Dictionary<SelectorPlace, Value>(selections),
-                    Stale = !settled, Evaluating = !settled,
+                    Stale = !settled || !_store.PreviewsWhole, Evaluating = !settled,
                 };
 
                 if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
@@ -607,26 +613,47 @@ public sealed partial class ModelView
     /// at the handle, so a maker who can't drag reaches what a drag does (C26).</summary>
     public IEnumerable<PaletteItem> HandleCommands()
     {
-        foreach (var h in _handles.Where(h => h.Unavailable is null && h.Adds is null))
+        var s = _store.State;
+        var why = Handles.Unavailable(s);
+        var own = why is null ? _handles.Where(h => h.Unavailable is null && h.Adds is null).ToList() : [];
+        foreach (var h in own)
         {
             yield return new PaletteItem($"Change {h.Name} in the view", "View", Icons.Move, () =>
             {
                 FocusView();
                 TypeHandle(h.Id);
-            }, Description: $"Types {Handles.Called(_store.State.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step.");
+            }, Description: $"Types {Handles.Called(s.Graph, h.Node)}'s {h.Name} at its handle in the view ({h.Shown(h.Value)} now); the arrow keys then change it by a step.");
         }
 
-        // A solid with no handle of its own: its arrows, which add a Move after it, drawn only when asked for.
-        if (_store.State.Selected is { } selected && _moveOffered != selected && Handles.For(_store.State, _store.Registry, moving: true) is { Count: > 0 } arrows &&
-            arrows.All(a => a.Adds is not null))
+        // With none to offer, the command is still there, saying why (C15: a command's one shape).
+        if (own.Count == 0)
         {
-            yield return new PaletteItem("Move in the view", "View", Icons.Move, () =>
+            var driven = _handles.FirstOrDefault(h => h.Unavailable is not null)?.Unavailable;
+            yield return new PaletteItem("Change a value in the view", "View", Icons.Move, () => { },
+                Description: "Types the selected step's value at its handle in the view (an Extrude's Distance, a Fillet's Radius, a Rotate's Angle).")
             {
-                _moveOffered = selected;
-                FocusView();
-                ShowHandles();
-                Announcer.Say(this, Handles.Words(_store.State, _handles) ?? "");
-            }, Description: $"Arrows along X, Y and Z on {Handles.Called(_store.State.Graph, selected)}: dragging one adds a Move after it, which the next drag changes. Esc puts them away.");
+                Unavailable = why ?? driven ?? $"{Handles.Called(s.Graph, s.Selected!.Value)} has no value with a handle in the view: change it in the inspector.",
+            };
         }
+
+        // A solid (or a mesh) with no handle of its own: its arrows, which add a Move after it, drawn only when asked for.
+        var arrows = why is null ? Handles.For(s, _store.Registry, moving: true) : [];
+        var moves = arrows.Count > 0 && arrows.All(a => a.Adds is not null);
+        var selected = s.Selected;
+        yield return new PaletteItem("Move in the view", "View", Icons.Move, () =>
+        {
+            _moveOffered = selected;
+            FocusView();
+            ShowHandles();
+            Announcer.Say(this, Handles.Words(_store.State, _handles) ?? "");
+        }, Description: "Arrows along X, Y and Z on the selected solid: dragging one adds a Move after it, which the next drag changes. Esc puts them away.")
+        {
+            Unavailable = why
+                ?? (moves && _moveOffered == selected ? "Its arrows are in the view already: drag one, or Esc to put them away." : null)
+                ?? (moves ? null
+                    : arrows.Count > 0 || s.SelectedNode?.Operation is "op.move" or "op.rotate"
+                        ? $"{Handles.Called(s.Graph, selected!.Value)} has handles of its own in the view: drag those."
+                        : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid or a mesh, so it can't be moved in the view."),
+        };
     }
 }

@@ -430,6 +430,10 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 
 **Known and not yet fixed:**
 
+- Adding a node (from the palette, a pick's action, a key) empties the view while the new node is worked out, so the
+  next scene is a first scene: the camera is fitted afresh from the isometric default, and about 50 frames are drawn
+  with nothing in them. On the base too; a handle that adds a Move keeps its scene and camera (C15's handles), nothing
+  else does yet.
 - The multithreaded web build sometimes hangs at start-up in headless Chrome (a deadlock inside the .NET runtime,
   [web-app.md](web-app.md)); to be reproduced in an ordinary browser, and the single-threaded build made the default
   if it holds.

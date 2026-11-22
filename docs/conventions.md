@@ -2473,8 +2473,18 @@ written inline in an argument.
     Radius, a Chamfer's Length, an Offset's Distance, a Move's By (three arrows, X, Y and Z, each writing its part), a
     Rotate's, a Revolve's and a Pattern round a circle's Angle, a Pattern in a line's Spacing. The view keeps no list of
     operations.
-  - **The press, the drag and the keys.** A left press within 8 pixels of a handle's drawn shape takes it (never the
-    camera, a pick or a box); anywhere else a left drag orbits as before, and the right button and every navigation
+  - **Legible, or not there** (the review, 22 November 2026): a handle is drawn, hit and dragged only while it is
+    legible: an arrow at least 20° from the line of sight, a ring's plane at least 20° from edge on and its narrower
+    half-width at least 24 pixels. Otherwise it isn't drawn and takes no press: a press there is the model's, exactly as
+    with no handle; its value is still the arrow keys', the palette's **Change … in the view** and its box's. An arrow's
+    head starts 16 pixels beyond its tip **measured on screen** along the arrow as seen, and no press within 16 pixels of
+    an arrow's tip (or a ring's knob or centre) takes a handle, so a click on the face it stands on, or near it, is always
+    the face's. The 20° bounds what a pixel can do: at most 1 / sin 20° (2.9) times a pixel square on, while a snap step
+    is at least 6 pixels square on, so a pixel moves the value at most half a step and no drag writes a value the
+    pointer didn't visibly reach; a move while the handle has stopped being legible (the wheel turned while held), or a
+    ring's with the pointer within a quarter of its radius of its centre, moves nothing.
+  - **The press, the drag and the keys.** A left press within 8 pixels of a legible handle's drawn shape takes it (never
+    the camera, a pick or a box); anywhere else a left drag orbits as before, and the right button and every navigation
     preset are untouched; the toolbar beside the picks, drawn over, keeps its buttons. A drag is read as the point on
     the handle's line nearest the ray through the pointer (a ring: where the ray meets its plane), from where it was
     pressed. **Snapped** in the unit its number is written in (else the document's) to the smallest of 1 or 5 times a
@@ -2489,9 +2499,16 @@ written inline in an argument.
   - **Esc's order gains two owners:** a handle being dragged comes first, before the banner (the pointer is held in the
     view, and nothing was changed, so nothing is put back: the saved file is byte for byte as it was); a handle that
     has the keys is let go just before the picks.
-  - **Refused mid-drag** (decided once, for every handle): the handle turns the error colour and its label and the
-    status line say the node's words, the last shape that worked staying shown and said to be so; letting go writes the
-    refused figure with its error, as typing it would, and undo takes it back.
+  - **Refused mid-drag** (decided once, for every handle; as built): the handle turns the error colour and its label and
+    the status line say the node's words before it is let go, the last shape that worked staying shown and said to be
+    so; letting go writes the refused figure with its error, as typing it would, and it is one undo away.
+  - **The commands' one shape:** **Change … in the view** (one for each handle) and **Move in the view** are always in
+    the palette, unavailable with the reason where they can't be done (several selected, sketch mode, choosing, a
+    function's body, a step still being worked out or suppressed, a value worked out from others, a step with handles of
+    its own, a node that is neither a solid nor a mesh). A mesh's Move has its arrows, and Move in the view adds one.
+  - **A Fillet's or a Chamfer's arrow** lies on the larger of the two faces beside its first edge (a Chamfer's first
+    face, where it has one), and where they are the same size on the one facing more nearly up: a rule of the model, so
+    it doesn't move as the view turns.
   - **Driven:** a parameter given by a plain Number is written there, and the hovered handle says so before the drag
     ("Drag to change depth, which extrusion1's Distance takes"); one worked out (an expression, a Calculate, a
     function's input) has no handle, and the view's description says what drives it.
@@ -3429,7 +3446,13 @@ node after the selected one, named after the file, one undo step. Every head imp
   keys), drawn over everything with the host's marks in the accent colour (the error colour where refused), a fixed size
   on screen; hit by their own segments within `GripReach` (8 pixels); a drag said as millimetres along the handle's line
   or degrees round its ring (`GripPressed`, `GripDragged`, `GripReleased`, `GripHovered`), counted on past a whole turn;
-  `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported.
+  `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported. Only a legible handle is drawn or hit
+  (`GripLegible`: 20° from end on or edge on, a ring 24 pixels across its narrower half; C15's handles), and none within
+  `GripGap` (16 pixels on screen) of an arrow's tip or a ring's knob or centre.
+  **What a drag works out** (`AppStore.Preview`): with threads, the whole graph, the dragged step's own result shown at
+  once and the rest stale until it is in; with **one thread** (the browser's single-threaded build, `Evaluator.OneThread`,
+  where the whole would run on the page's thread at every figure) only the dragged step and what comes before it at the
+  graph's top, the rest left stale until the drag is let go, and the status line says so (`AppStore.PreviewsWhole`).
 
 **C18. Picking on the CPU.** *Settled* (owner, 14 November 2026, on spike B's evidence below; it was *proposed*). The
 point under the cursor and the stack of everything along the line of sight

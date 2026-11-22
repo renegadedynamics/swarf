@@ -167,7 +167,8 @@ public static class GripsOf
 
     /// <summary>
     /// A Fillet's Radius or a Chamfer's Length: across the first edge, at its middle, along the face beside it (a Chamfer's
-    /// first face where it has one) square to the edge, into that face, the tip where the rounding or the bevel begins on
+    /// first face where it has one; else the larger of the two, or where they're the same size the one facing more nearly
+    /// up) square to the edge, into that face, the tip where the rounding or the bevel begins on
     /// it. A fillet reaches r / tan(θ / 2) along the face, where the two faces meet at θ (as far as its radius where they
     /// meet square), so its handle moves that much for each millimetre of radius; a chamfer's length is how far it cuts
     /// back along the face.
@@ -187,8 +188,14 @@ public static class GripsOf
             return [];
         }
 
-        // The face the size is measured on: a chamfer's first face, where it is one of the two; else the first.
-        var first = i["face"] is FacesValue { Faces: [var chosen] } && beside.FindIndex(f => f.IsSame(chosen)) is var at && at >= 0 ? at : 0;
+        // The face the size is measured on: a chamfer's first face, where it is one of the two; else the larger of the two
+        // (a plate's top, not its narrow side), and where they are the same size, the one facing more nearly up (+Z): a rule
+        // of the model, so the handle doesn't jump about as the view turns.
+        static double Up(Face f, Point3D at) => f.NormalAt(at).Z;
+        var larger = Math.Abs(beside[0].Area - beside[1].Area) > 1e-6 * Math.Max(1, beside[0].Area + beside[1].Area)
+            ? (beside[0].Area > beside[1].Area ? 0 : 1)
+            : Up(beside[0], middle) >= Up(beside[1], middle) - 1e-9 ? 0 : 1;
+        var first = i["face"] is FacesValue { Faces: [var chosen] } && beside.FindIndex(f => f.IsSame(chosen)) is var at && at >= 0 ? at : larger;
         var (on, other) = (beside[first], beside[1 - first]);
         var n1 = on.NormalAt(middle);
         var n2 = other.NormalAt(middle);

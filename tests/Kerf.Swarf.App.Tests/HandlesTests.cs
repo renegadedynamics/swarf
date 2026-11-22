@@ -234,4 +234,45 @@ public sealed class HandlesTests
         Assert.Empty(Handles.For(s with { Stale = true }, Registry));
         Assert.Empty(Handles.For(SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id), Registry));
     }
+    [Fact]
+    public async Task On_an_edge_whose_faces_meet_at_60_degrees_a_fillets_tip_is_r_over_tan_30_along_the_face()
+    {
+        // A triangular prism (an equilateral triangle, extruded): its upright edges' faces meet at 60°. A fillet of r
+        // touches each face r / tan(60° / 2) = r × √3 from the edge, by hand.
+        var triangle = SketchNodes.Create(Starters.Polygon(3, 20)).WithName("triangle");
+        var prism = Node.Create("op.extrude", 1, ("profile", new NodeReference(triangle.Id)), ("distance", Mm(10))).WithName("prism");
+        var fillet = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(prism.Id), ".ParallelTo(Axis.Z)")), ("radius", Mm(2))).WithName("rounded");
+        var s = await Worked(Graph.Of(triangle, prism, fillet), fillet.Id);
+
+        var handle = Assert.Single(Handles.For(s, Registry));
+        Assert.Equal(Math.Tan(Math.PI / 6), handle.Grip.Per, 6);
+        var tip = handle.Grip.At(2);
+        var (dx, dy, dz) = (tip.X - handle.Grip.From.X, tip.Y - handle.Grip.From.Y, tip.Z - handle.Grip.From.Z);
+        Assert.Equal(2 * Math.Sqrt(3), Math.Sqrt(dx * dx + dy * dy + dz * dz), 6);
+        Assert.Equal(0, handle.Grip.Way.Z, 6); // along a side face, square to the upright edge
+    }
+
+    [Fact]
+    public async Task A_fillets_handle_is_on_the_larger_face_beside_its_edge()
+    {
+        // A plate's top edge: the top (40 × 20) is larger than the side (40 × 5), so the arrow lies along the top.
+        var box = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(5))).WithName("plate");
+        var fillet = Node.Create("op.fillet", 1, ("edges", Sel.Edges(new NodeReference(box.Id), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(2))).WithName("rounded");
+        var handle = Assert.Single(Handles.For(await Worked(Graph.Of(box, fillet), fillet.Id), Registry));
+        Assert.Equal(0, handle.Grip.Way.Z, 6);
+    }
+
+    [Fact]
+    public async Task With_several_selected_there_is_no_handle_and_the_reason_says_to_select_one()
+    {
+        var sketch = Rectangle();
+        var extrusion = Extrude(sketch);
+        var s = await Worked(Graph.Of(sketch, extrusion), extrusion.Id);
+        var both = Selecting.ExtendBy(s, -1);
+        Assert.True(both.Selection.Several);
+        Assert.Empty(Handles.For(both, Registry));
+        Assert.Equal("2 nodes are selected, and handles are one node's: select one.", Handles.Unavailable(both));
+        Assert.StartsWith("Finish the sketch first", Handles.Unavailable(SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id)), StringComparison.Ordinal);
+        Assert.Null(Handles.Unavailable(s));
+    }
 }

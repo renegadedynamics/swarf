@@ -90,7 +90,7 @@ public static class Handles
     {
         registry ??= Registry.Default;
         if (s.Sketching is not null || s.Choosing is not null || s.Editing is not null || s.Stale || s.Inspecting is not null ||
-            s.SelectedNode is not { } node || s.ResultOf(node.Id) is not { } result || result is OffValue ||
+            s.Selection.Several || s.SelectedNode is not { } node || s.ResultOf(node.Id) is not { } result || result is OffValue ||
             registry.Find(node.Operation) is not { } op || s.Graph.Find(node.Id) is not { } place || place.Owners is [.., (var owner, _)] && owner.Operation == Flow.Sketch)
         {
             return [];
@@ -117,7 +117,7 @@ public static class Handles
 
         // A solid that isn't a Move or a Rotate, with no handle of its own to drag: the arrows to move it, which add a Move
         // after it (one undo step), so the next drag, on that Move selected, edits it rather than stacking another.
-        if (moving && handles.Count == 0 && result is PartValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
+        if (moving && handles.Count == 0 && result is PartValue or MeshValue && op.Id is not ("op.move" or "op.rotate") && registry.Find("op.move") is { } move &&
             move.Parameter("by") is { } by && move.Parameter("shape") is { } shape && shape.Accepts(ValueKind.Part))
         {
             var unit = s.Graph.Settings.Length;
@@ -300,6 +300,42 @@ public static class Handles
 
     /// <summary>How far along its line (or round its ring) the handle's tip is at a value: what the viewer is given.</summary>
     public static double AlongAt(Handle handle, double value) => handle.Angle ? value : value / handle.Grip.Per;
+
+    /// <summary>
+    /// Why the selected node can have no handle now, in words for the maker, as the palette's "Change … in the view" and
+    /// "Move in the view" say it (C15: a command's one shape); null where it can. The same tests <see cref="For"/> makes.
+    /// </summary>
+    public static string? Unavailable(AppState s)
+    {
+        if (s.Sketching is not null)
+        {
+            return "Finish the sketch first: handles are for a step of the model, and in sketch mode its own lines are dragged.";
+        }
+
+        if (s.Choosing is not null)
+        {
+            return "Finish choosing the edges or faces first (Enter keeps them, Esc leaves them).";
+        }
+
+        if (s.Editing is not null)
+        {
+            return "Handles aren't drawn while a function's body is edited: change its values in the inspector.";
+        }
+
+        if (s.Selection.Several)
+        {
+            return $"{s.Selection.Count} nodes are selected, and handles are one node's: select one.";
+        }
+
+        if (s.SelectedNode is not { } node)
+        {
+            return "Nothing is selected to change in the view: select a node first.";
+        }
+
+        return s.ResultOf(node.Id) is null || s.Stale ? $"{Called(s.Graph, node.Id)} is still being worked out: try again when it is."
+            : s.ResultOf(node.Id) is OffValue ? $"{Called(s.Graph, node.Id)} is suppressed: switch it back on (Ctrl+E) to change it in the view."
+            : null;
+    }
 
     /// <summary>The view's words for the handles, for assistive technology and the status line: what can be changed here,
     /// and what can't, with why.</summary>

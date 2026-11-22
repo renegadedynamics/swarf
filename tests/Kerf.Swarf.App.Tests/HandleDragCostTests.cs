@@ -94,4 +94,32 @@ public sealed class HandleDragCostTests
         Assert.InRange(a.Computed, 1, after + 1 + 3);
         Assert.InRange(b.Computed, 1, 4 + 2);
     }
+    [Fact]
+    public async Task With_one_thread_a_figure_works_out_only_the_dragged_step_and_what_it_needs()
+    {
+        // The browser's single-threaded build: a ring of 100 copies after the Extrude would run on the page's own thread at
+        // every figure. Only the Extrude (and the sketch before it) is worked out; the ring waits for the drag to be let go.
+        var sketch = SketchNodes.Create(Starters.Rectangle(30, 16)).WithName("outline");
+        var extrusion = Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", Mm(10))).WithName("extrusion1");
+        var moved = Node.Create("op.move", 1, ("shape", (Argument)new NodeReference(extrusion.Id)), ("by", Literals.Vector(60, 0, 0))).WithName("out");
+        var ring = Node.Create("op.pattern-circle", 1, ("shape", new NodeReference(moved.Id)), ("count", new Literal(new NumberValue(100, Dimension.None)))).WithName("ring");
+        var graph = Graph.Of(sketch, extrusion, moved, ring);
+        var evaluator = new Evaluator(scheduler: Evaluator.OneThread);
+        var store = new AppStore(_ => { }, evaluator: evaluator);
+        Assert.False(store.PreviewsWhole);
+        Assert.True(new AppStore(_ => { }).PreviewsWhole);
+
+        var first = await store.Preview(graph, TestContext.Current.CancellationToken, upTo: extrusion.Id);
+        Assert.False(first.ContainsKey(ring.Id));
+        Assert.False(first.ContainsKey(moved.Id));
+        foreach (var distance in new[] { 11.0, 12, 13 })
+        {
+            var before = evaluator.Computations;
+            var figure = graph.Replace(graph[extrusion.Id].WithArgument("distance", Mm(distance)));
+            var results = await store.Preview(figure, TestContext.Current.CancellationToken, upTo: extrusion.Id);
+            Assert.Equal(1, evaluator.Computations - before); // the Extrude alone: the sketch is the cache's
+            Assert.IsType<PartValue>(results[extrusion.Id]);
+            Assert.False(results.ContainsKey(ring.Id));
+        }
+    }
 }

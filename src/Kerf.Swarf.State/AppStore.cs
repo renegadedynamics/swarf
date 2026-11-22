@@ -2,6 +2,7 @@ using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.State;
 
@@ -95,9 +96,33 @@ public sealed class AppStore
     /// runs, edits and fills go on as ever, and the caller drops what this gives if the document has changed meanwhile.
     /// Each node's result is told as it arrives (off the UI thread where the evaluator schedules work off it).
     /// </summary>
+    /// <param name="graph">The graph to work out.</param>
+    /// <param name="cancellationToken">Stops it.</param>
+    /// <param name="onResult">Told each node's result.</param>
+    /// <param name="onSelection">Told each selector's selection.</param>
+    /// <param name="upTo">The node the preview is for (the one dragged). Where the evaluator has one thread (the browser's
+    /// single-threaded build), only it and what comes before it at the top of the graph is worked out, as the whole would
+    /// run on the UI thread each figure: what follows stays unworked (stale) until the drag is let go
+    /// (<see cref="PreviewsWhole"/>).</param>
     public Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, CancellationToken cancellationToken, Action<NodeResult>? onResult = null,
-                                                           Action<SelectorResult>? onSelection = null) =>
-        _evaluator.Evaluate(graph, cancellationToken, onResult, onSelection: onSelection);
+                                                           Action<SelectorResult>? onSelection = null, NodeId? upTo = null)
+    {
+        if (!PreviewsWhole && upTo is { } node && graph.Find(node) is { } place)
+        {
+            var top = place.Owners.Count > 0 ? place.Owners[0].Owner.Id : node;
+            var index = graph.Nodes.ToList().FindIndex(n => n.Id == top);
+            if (index >= 0)
+            {
+                graph = graph with { Nodes = graph.Nodes.Take(index + 1).ToSchematiqList() };
+            }
+        }
+
+        return _evaluator.Evaluate(graph, cancellationToken, onResult, onSelection: onSelection);
+    }
+
+    /// <summary>Whether a preview works out the whole graph (true, with threads), or only up to the node it is for (the
+    /// browser's single-threaded build, where the rest would hold up the page).</summary>
+    public bool PreviewsWhole => !_evaluator.OneThreaded;
 
     /// <summary>
     /// Runs a command. One that returns the same state changes nothing and raises nothing. This is the boundary for

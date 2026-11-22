@@ -260,4 +260,94 @@ public sealed class HandlesUiTests
         Assert.Equal(steps + 2, view.Store.State.History.Undo.Count);
         window.Close();
     }
+    // The view's clock, standing still until the test moves it, so clicks in turn are never a double-click.
+    private sealed class StillTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan by) => _ticks += by.Ticks;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(0)]
+    [InlineData(30)]
+    [InlineData(50)]
+    [InlineData(80)]
+    [InlineData(89)]
+    [InlineData(90)]
+    public async Task At_any_angle_down_the_face_under_the_arrow_is_the_faces_and_the_arrow_is_taken_only_where_it_is_legible(int down)
+    {
+        var time = new StillTime();
+        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles(), time);
+        var kept = new MemoryPreferences();
+        kept.Set("welcome-seen", "yes");
+        view.UsePreferences(kept);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        var (extrusion, session) = await Extrusion(view);
+        // Looking along +Y tilted down by the angle, at the top face's middle, (0, 0, 10).
+        var pitch = -down * MathF.PI / 180;
+        var forward = Camera.ForwardOf(MathF.PI / 2, pitch);
+        var top = new System.Numerics.Vector3(0, 0, 10);
+        session.Camera.Pose = new CameraPose(top - forward * 200, MathF.PI / 2, pitch, 50);
+        var steps = view.Store.State.History.Undo.Count;
+        var middle = session.Camera.Project(top, session.Width, session.Height)!.Value;
+
+        // A click at the face's middle, and 6 pixels round it, picks what the model has there, as with no handle at all.
+        foreach (var (dx, dy) in new[] { (0, 0), (6, 0), (-6, 0), (0, 6), (0, -6) })
+        {
+            var (x, y) = (middle.X + dx, middle.Y + dy);
+            view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+            await Settle(view);
+            time.Advance(TimeSpan.FromSeconds(1));
+            var expected = session.PickAt(x, y, session.Filter).Top?.Element;
+            Assert.Null(session.GripAt(x, y));
+            session.PointerDown(x, y, PointerButton.Left);
+            session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+            await Settle(view);
+            Assert.Equal(expected is { } e ? [e] : [], view.Store.State.Picked);
+        }
+
+        // A drag from the middle orbits.
+        view.Store.Dispatch(s => Commands.Pick(s, new HashSet<Scene.ElementRef>()));
+        await Settle(view);
+        time.Advance(TimeSpan.FromSeconds(1));
+        var pose = session.Camera.Pose;
+        session.PointerDown(middle.X, middle.Y, PointerButton.Left);
+        session.PointerMove(middle.X + 30, middle.Y + 30);
+        session.PointerUp(middle.X + 30, middle.Y + 30, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        Assert.NotEqual(pose, session.Camera.Pose);
+        Assert.Equal(Mm(10), Distance(view, extrusion));
+        Assert.Equal(steps, view.Store.State.History.Undo.Count);
+
+        // The arrow up Z is legible only 20° or more from the line of sight: up to 70° down.
+        session.Camera.Pose = pose;
+        var grip = Assert.Single(session.Grips);
+        Assert.Equal(90 - down >= ViewerSession.GripLegibleDegrees, session.GripLegible(grip));
+        if (!session.GripLegible(grip))
+        {
+            window.Close();
+            return;
+        }
+
+        // Where it is: taken on its head, and a 200-pixel drag along it moves the value at most 200 pixels' worth at the
+        // most a pixel can move it (a pixel square on, over the sine of 20°).
+        var tip = session.Camera.Project(grip.Tip, session.Width, session.Height)!.Value;
+        var way = System.Numerics.Vector2.Normalize(session.Camera.Project(grip.Tip + grip.Way, session.Width, session.Height)!.Value - tip);
+        var on = tip + way * 24;
+        Assert.Equal(grip.Id, session.GripAt(on.X, on.Y));
+        session.PointerDown(on.X, on.Y, PointerButton.Left);
+        session.PointerMove(on.X + way.X * 200, on.Y + way.Y * 200);
+        session.PointerUp(on.X + way.X * 200, on.Y + way.Y * 200, PointerButton.Left, Modifiers.None);
+        await Settle(view);
+        var written = ((NumberValue)((Literal)Distance(view, extrusion)!).Value).Number;
+        var most = 200 * session.WorldPerPixel(grip.Tip) / Math.Sin(ViewerSession.GripLegibleDegrees * Math.PI / 180);
+        Assert.InRange(written - 10, 1, most + 1);
+        window.Close();
+    }
 }
