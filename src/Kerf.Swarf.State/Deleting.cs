@@ -463,7 +463,9 @@ public static class Deleting
     /// removed: "Remove switch1's case a? fillet1 will round plate instead; for a, switch1 will give its default instead."
     /// </summary>
     public static string Question(Graph graph, Registry registry, Deletion plan) =>
-        $"{plan.Verb} {plan.Name}? {Sentence(graph, plan, string.Join("; ", Telling.Will(graph, registry, plan.Told, instead: true)))}.";
+        Telling.Will(graph, registry, plan.Told, instead: true) is { Count: > 0 } will
+            ? $"{plan.Verb} {plan.Name}? {Sentence(graph, plan, string.Join("; ", will))}."
+            : $"{plan.Verb} {plan.Name}? Nothing else uses it."; // asked for another reason: a fold hid what was selected (C15)
 
     // A sentence begun with a sketch's node as it's called ("the length of left") starts with a capital; one begun with a
     // node's own name never changes its case.

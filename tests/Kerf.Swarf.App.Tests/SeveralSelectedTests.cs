@@ -427,6 +427,30 @@ public sealed class SeveralSelectedTests
         Assert.False(Moves.Dropped(t, z.Id, t.Graph.Replace(t.Graph[p.Id] with { Name = "p" }), MoveMode.Run).Moved);
     }
 
+    [Fact]
+    public void A_fold_that_hides_selected_nodes_selects_their_holder_saying_how_many_and_commands_refuse_other_than_siblings()
+    {
+        var inner = Box("inner");
+        var lid = Box("lid");
+        var parts = Group("parts", inner, lid);
+        var plate = Box("plate");
+        var s = Commands.Opened(Graph.Of(plate, parts), "fold.swarf");
+        s = Commands.Expand(s, parts.Id, true);
+        s = Selecting.Nodes(s, [inner.Id, lid.Id]);
+        var folded = Commands.Expand(s, parts.Id, false);
+        Assert.Equal(parts.Id, folded.Selected);
+        Assert.Equal(2, folded.Selection.Hid);
+        Assert.Equal(0, Commands.Select(folded, plate.Id).Selection.Hid); // any other selection forgets it
+        Assert.Equal(1, Commands.Expand(Commands.Select(Commands.Expand(s, parts.Id, true), lid.Id), parts.Id, false).Selection.Hid);
+
+        // The commands themselves refuse what isn't siblings, whoever calls them.
+        var refused = Commands.Delete(s, [plate.Id, inner.Id], Registry);
+        Assert.Same(s.Graph, refused.Graph);
+        Assert.Contains("aren't side by side in one block", refused.Refusal, StringComparison.Ordinal);
+        Assert.Contains("aren't side by side in one block", Commands.Suppress(s, [plate.Id, inner.Id], true).Refusal, StringComparison.Ordinal);
+        Assert.NotNull(Commands.Delete(s, [parts.Id, inner.Id], Registry).Refusal); // a node and one inside it are two levels
+    }
+
     // ----- Kept files and their sibling sets
 
     private static IEnumerable<(string Name, Graph Graph)> KeptFiles()

@@ -205,6 +205,30 @@ public sealed class SeveralSelectedUiTests
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task Folding_a_group_with_two_selected_says_so_and_a_delete_then_asks_naming_what_it_holds()
+    {
+        var (window, view) = Open();
+        var inner = Node.Create("part.box", 1, ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(4))).WithName("inner");
+        var lid = Node.Create("part.box", 1, ("length", Mm(5)), ("width", Mm(5)), ("height", Mm(1))).WithName("lid");
+        var parts = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes", inner, lid));
+        var plate = Node.Create("part.box", 1, ("length", Mm(20)), ("width", Mm(10)), ("height", Mm(5))).WithName("plate");
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, parts), "fold.swarf"));
+        view.Store.Dispatch(s => Selecting.Nodes(Commands.Expand(s, parts.Id, true), [inner.Id, lid.Id]));
+        await Settle(view);
+        view.Store.Dispatch(s => Commands.Expand(s, parts.Id, false));
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible &&
+                                                                              t.Text!.StartsWith("The selection is now parts, which holds the 2 you had selected", StringComparison.Ordinal));
+        Panel(view).Focus();
+        Key(window, Avalonia.Input.Key.Delete);
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Name == "BannerText" && t.IsEffectivelyVisible &&
+                                                                              t.Text == "Delete parts, and the 2 nodes it holds (the 2 you had selected among them, before it was folded)? Nothing else uses it.");
+        Assert.NotNull(view.Store.State.Graph.Find(parts.Id)); // asked, not done
+        window.Close();
+    }
+
     // Grabs a row, holds Ctrl+Shift (as they are), and goes the given distance: the legend while held, then let go.
     private static async Task<string> DragAsTheyAre(Window window, MainView view, int number, double by)
     {

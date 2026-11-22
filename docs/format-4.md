@@ -379,7 +379,9 @@ in the file changes: a selection isn't saved.
   said is of the whole, so an input handed to a node that went too is said as what it was left with, never as two
   changes; and the command names on demand (D1) only once, at the end, where one at a time names a node handed on to
   and then deleted, which a missing input then names ("box1" where all at once says "the Box it used"). An expression
-  using two of them is said to have lost the later one, as one at a time from the last up loses it there. One question,
+  using two of them is said to have lost the later one, as one at a time from the last up loses it there. The order is
+  a choice that shows only in words: from the first down gives the same graph but for the text a missing input keeps of
+  what it was (the review found 43 sets of the kept files worded otherwise that way), so the last up is chosen. One question,
   "Delete 3 nodes (plate, boss, hole)? fillet1 will round base instead.", kept true while it waits (C15): if one of
   them goes meanwhile it is withdrawn, saying why. The node after the last of them is selected, or before the first, or
   their block's owner.
@@ -400,10 +402,15 @@ in the file changes: a selection isn't saved.
   moves them all: where they aren't side by side, they are first **gathered** round the row grabbed (`Moves.Gather`):
   those above move down to just above it and those below up to just below it, in their order, what uses one moving down
   coming down with it and what one moving up uses coming up with it, so no reference changes; where that can't be done,
-  the drag doesn't start and its hint says why. The drop is one move from where the drag began, checked as a whole
-  (`Moves.Dropped`), one question where a block's owner would give something else ("Move 3 nodes, those held (a, b,
+  the drag doesn't start and its hint says why. What had to come between them (it uses one above, or one below uses it)
+  is **held with them** from then on, and the legend says so ("holding the 2 nodes selected, as they are, and between
+  them b"); where that is all there was to do, nothing moved, and the gather says so (`MoveOutcome.Unmoved`, its
+  `Gathered` the nodes now held). The drop is one move from where the drag began, checked as a whole
+  (`Moves.Dropped`; let go where it began, it moves nothing, and says so, `Unmoved`), one question where a block's owner would give something else ("Move 3 nodes, those held (a, b,
   c)?…"), one account ("Moved 3 nodes together: a, b, c."). The assistants' `move` takes several side by side, as they
   are.
+- **Siblings, in the commands themselves:** `Commands.Delete`, `Commands.Suppress` and `Commands.Duplicate` of
+  several refuse nodes that aren't siblings (a node and one inside it are two levels), saying why, whoever calls them.
 - **Group these** is not built: there is no command yet to wrap nodes in a group (a group is added empty, and nodes
   moved in), so wrapping the selection waits for one.
 - **The assistants and the command line:** `delete`, `duplicate`, `suppress` and `move` take several siblings named

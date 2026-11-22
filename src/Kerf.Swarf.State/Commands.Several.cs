@@ -30,6 +30,11 @@ public static partial class Commands
             return DeleteNode(s, ids[0], registry);
         }
 
+        if (Siblings(s, ids, "deleted") is { } refused)
+        {
+            return refused;
+        }
+
         if (Deleting.Plan(s.Graph, registry, ids) is not { } plan || s.Graph.Find(plan.Node!.Value) is not { } place)
         {
             return s;
@@ -61,6 +66,11 @@ public static partial class Commands
         if (ids.Count == 1)
         {
             return s.Graph.Find(ids[0]) is { } one ? Suppress(s, ids[0], suppressed ?? !one.Node.Suppressed) : s with { Refusal = HandingOn.WhyNot(s.Graph, ids[0]) };
+        }
+
+        if (Siblings(s, ids, "suppressed") is { } refused)
+        {
+            return refused;
         }
 
         var cannot = ids.Where(i => HandingOn.WhyNot(s.Graph, i) is not null).ToList();
@@ -164,6 +174,19 @@ public static partial class Commands
             taken.Add(free);
             return free;
         }
+    }
+
+    /// <summary>
+    /// The refusal of a command on several nodes that aren't siblings (one block, all at the top, or one function's body,
+    /// as they are selected): what each command does with several is defined on neighbours, so the command itself refuses,
+    /// saying why, whoever calls it. Null where they are siblings, or one isn't in the graph (each command says that its
+    /// own way).
+    /// </summary>
+    private static AppState? Siblings(AppState s, IReadOnlyList<NodeId> ids, string done)
+    {
+        var levels = ids.Select(i => Selecting.LevelOf(s.Graph, i)).ToList();
+        return levels.Any(l => l is null) || levels.Distinct().Count() <= 1 ? null
+            : s with { Refusal = $"Nothing was {done}: those nodes aren't side by side in one block (or all at the top), and several are {done} together only as siblings, as they are selected." };
     }
 
     /// <summary>Several nodes' copies, with their blocks, as <see cref="CopyOf"/> makes one's, made together: whatever

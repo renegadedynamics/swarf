@@ -45,6 +45,15 @@ public sealed class NodeSelection : IEquatable<NodeSelection>
 
     public bool Contains(NodeId id) => Nodes.Contains(id);
 
+    /// <summary>How many selected nodes a fold hid inside the one node now selected (C15: folding a block with selected
+    /// nodes in it selects the node holding them): said once, and a delete of it right after is asked about, naming it and
+    /// what it holds, as a maker may still mean only those. 0 for any other selection; any change of selection, or an
+    /// edit, leaves it 0.</summary>
+    public int Hid { get; private init; }
+
+    /// <summary>One node selected because a fold hid the <paramref name="hid"/> selected inside it.</summary>
+    public static NodeSelection Folded(NodeId owner, int hid) => hid <= 0 ? Of(owner) : new NodeSelection(owner, owner, new HashSet<NodeId> { owner }) { Hid = hid };
+
     /// <summary>One node selected, or none.</summary>
     public static NodeSelection Of(NodeId? id) => id is { } i ? new NodeSelection(i, i, new HashSet<NodeId> { i }) : None;
 
@@ -56,7 +65,7 @@ public sealed class NodeSelection : IEquatable<NodeSelection>
     }
 
     public bool Equals(NodeSelection? other) =>
-        other is not null && (ReferenceEquals(this, other) || Primary == other.Primary && Anchor == other.Anchor && Nodes.SetEquals(other.Nodes));
+        other is not null && (ReferenceEquals(this, other) || Primary == other.Primary && Anchor == other.Anchor && Hid == other.Hid && Nodes.SetEquals(other.Nodes));
 
     public override bool Equals(object? obj) => Equals(obj as NodeSelection);
 

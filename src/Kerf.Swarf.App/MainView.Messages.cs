@@ -672,7 +672,23 @@ public sealed partial class MainView
     public Task DeleteAsync() => DeleteAsync(Store.State.SelectedInOrder);
 
     private Task DeleteAsync(IReadOnlyList<NodeId> ids) =>
-        ids.Count > 0 ? AskThenApplyAsync(s => Deleting.Plan(s.Graph, Store.Registry, ids), s => Commands.Delete(s, ids, Store.Registry)) : Task.CompletedTask;
+        ids.Count > 0 ? AskThenApplyAsync(s => Folded(s, ids, Deleting.Plan(s.Graph, Store.Registry, ids)), s => Commands.Delete(s, ids, Store.Registry)) : Task.CompletedTask;
+
+    /// <summary>
+    /// A delete of the node a fold has just selected in place of the nodes selected inside it (C15): asked first, even
+    /// where nothing uses it, naming it and how many nodes it holds, as a maker who folded it may still mean only those.
+    /// </summary>
+    private static Deletion? Folded(AppState s, IReadOnlyList<NodeId> ids, Deletion? plan)
+    {
+        if (plan is null || s.Selection.Hid == 0 || ids is not [var only] || only != s.Selected || s.Graph.Find(only) is not { } place)
+        {
+            return plan;
+        }
+
+        var inside = Deleting.Inside(place.Node).Count - 1;
+        var hid = s.Selection.Hid == 1 ? "the one you had selected" : $"the {s.Selection.Hid} you had selected";
+        return plan with { Asks = true, Name = $"{plan.Name}, and the {inside} node{(inside == 1 ? "" : "s")} it holds ({hid} among them, before it was folded)" };
+    }
 
     /// <summary>
     /// Asks first where a removal changes what others use (a delete, a switch's case, a function's input), then makes

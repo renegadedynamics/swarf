@@ -1988,6 +1988,14 @@ written inline in an argument.
     (spliced, or as it is); a plain press on one of several waits too: let go, it selects that one alone; dragged, they
     all move. None of these is a platform's or a text box's in the graph: a list's own Ctrl+click, Shift+click,
     Shift+arrows and Ctrl+A mean these in Explorer, Finder, Outlook and every IDE's tree.
+  - **A fold that hides selected nodes** (one or several; the base did it with one): folding a node, or Collapse every
+    node, selects the node holding them in their place, as it always did, and now says so once, in the banner ("The
+    selection is now parts, which holds the 2 you had selected: Delete would delete all of it, and asks first.");
+    the selection remembers it (`NodeSelection.Hid`) until it changes or the graph is edited, and a Delete right after
+    asks first even where nothing uses it, naming the node and how many it holds ("Delete parts, and the 3 nodes it
+    holds (the 2 you had selected among them, before it was folded)? Nothing else uses it.").
+  - **Siblings, whoever asks:** the commands on several (`Commands.Delete`, `Suppress`, `Duplicate`) refuse nodes
+    that aren't siblings themselves, saying why, as the interface and the tools do.
   - **The commands, with several selected** (each one edit and one undo step; a command that can't do all of what it
     was asked refuses, saying why, never does part):
 

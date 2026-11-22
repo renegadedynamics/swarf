@@ -1738,7 +1738,7 @@ public static partial class Commands
 
         set.Remove(id);
         var folded = s with { Expanded = set };
-        return Inside(s.Graph, s.Selected, id) ? Select(folded, id) : folded;
+        return Hidden(s, id) is var hid && hid > 0 ? Select(folded, id) with { Selection = NodeSelection.Folded(id, hid) } : folded;
     }
 
     public static AppState Toggle(AppState s, NodeId id) => Expand(s, id, !s.Expanded.Contains(id));
@@ -1755,8 +1755,13 @@ public static partial class Commands
     public static AppState CollapseAll(AppState s)
     {
         var folded = s.Expanded.Count == 0 ? s : s with { Expanded = new HashSet<NodeId>() };
-        return s.Selected is { } id && s.Graph.Find(id) is { Owners.Count: > 0 } place ? Select(folded, place.Owners[0].Owner.Id) : folded;
+        return s.Selected is { } id && s.Graph.Find(id) is { Owners.Count: > 0 } place
+            ? Select(folded, place.Owners[0].Owner.Id) with { Selection = NodeSelection.Folded(place.Owners[0].Owner.Id, Hidden(s, place.Owners[0].Owner.Id)) }
+            : folded;
     }
+
+    // How many selected nodes are inside a node's blocks, which folding it hides (C15).
+    private static int Hidden(AppState s, NodeId owner) => s.Selection.Nodes.Count(n => Inside(s.Graph, n, owner));
 
     /// <summary>The Left key in the graph, as in a tree: collapses the selected node if it's expanded, or else selects
     /// the node holding it.</summary>

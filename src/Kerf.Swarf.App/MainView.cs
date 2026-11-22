@@ -203,6 +203,15 @@ public sealed partial class MainView : UserControl
             {
                 ShowMessage(moved, error: false, warning: true, waits: true);
             }
+
+            // A fold hid selected nodes, and selected the node holding them in their place (C15): said once, plainly, as
+            // Delete would now take the whole of it (and asks first).
+            if (after.Selection.Hid > 0 && before.Selection != after.Selection && after.SelectedNode is { } holder)
+            {
+                var had = after.Selection.Hid == 1 ? "the node you had selected" : $"the {after.Selection.Hid} you had selected";
+                ShowMessage($"The selection is now {holder.Name ?? Tree.Label(after.Graph, holder.Id)}, which holds {had}: Delete would delete all of it, and asks first. " +
+                            "Open it again to select them.", error: false, warning: true);
+            }
         };
         // An edit that would leave a graph Swarf can't save is refused, and said: loud, as any fault.
         store.Refused += said => ShowMessage(said);

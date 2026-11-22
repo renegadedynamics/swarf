@@ -56,7 +56,13 @@ public sealed partial class GraphPanel
     /// </summary>
     private void SaySelection(AppState before, AppState after)
     {
-        if (before.Selection == after.Selection || !after.Selection.Several || _push is not null)
+        if (before.Selection == after.Selection || _push is not null)
+        {
+            return;
+        }
+
+        // A fold that hid selected nodes is said by the head's banner, once (MainView), never here as well.
+        if (!after.Selection.Several)
         {
             return;
         }
