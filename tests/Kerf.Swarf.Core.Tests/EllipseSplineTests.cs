@@ -238,6 +238,29 @@ public sealed class EllipseSplineTests
     }
 
     [Fact]
+    public async Task An_arc_angle_exports_as_Kerfs_Sweep()
+    {
+        // Found on the way: the export wrote arc-angle as a method "Arc-angle", which doesn't compile. A quarter of a disc of
+        // radius 5, its angle held at 90°: 25π/4 mm², extruded 2 mm.
+        var graph = Linked(SketchNodes.Create("""
+            arc r (0, 0) (5, 0) (0, 5)
+            line down (0, 5) (0, 0)
+            line along (0, 0) (5, 0)
+            coincident r.end down.start
+            coincident down.end along.start
+            coincident along.end r.start
+            fix r.center
+            fix r.start
+            arc-angle r = 90°
+            """), Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
+        var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+        Assert.Equal(25 * Math.PI / 4 * 2, expected.Part.Volume, 6);
+        var code = CSharpExport.Export(graph);
+        Assert.Contains(".Sweep(", code, StringComparison.Ordinal);
+        Assert.Equal(expected.Part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume);
+    }
+
+    [Fact]
     public async Task Both_export_as_Kerfs_calls_and_give_the_graphs_result()
     {
         var graph = Linked(SketchNodes.Create(Held + "\n" + Arch.Replace("arch", "a2", StringComparison.Ordinal).Replace("(0, 0)", "(30, 0)", StringComparison.Ordinal)

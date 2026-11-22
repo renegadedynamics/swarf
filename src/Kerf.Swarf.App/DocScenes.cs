@@ -138,6 +138,8 @@ public static class DocScenes
 
         // The sketch tools every rival has (concepts/sketches): each with what its next click will do, drawn dotted.
         ["sketch-three-point-arc"] = v => ToolScene(v, null, SketchTool.ThreePointArc, [new(0, 20), new(40, 20)], new(22, 31), new(-5, -5), new(45, 36)),
+        ["sketch-ellipse"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.Ellipse, [new(0, 0), new(20, 0)], new(6, 9), new(-28, -28), new(28, 28)),
+        ["sketch-spline"] = v => ToolScene(v, null, SketchTool.Spline, [new(0, 20), new(12, 34), new(28, 8)], new(40, 20), new(-5, -5), new(45, 36)),
         ["sketch-centre-rectangle"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.CentreRectangle, [new(0, 0)], new(18, 11), new(-28, -28), new(28, 28)),
         ["sketch-polygon"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.Polygon, [new(0, 0)], new(17, 5), new(-28, -28), new(28, 28), sides: 8),
         ["sketch-fillet"] = v => ToolScene(v, null, SketchTool.Fillet, [new(40, 0)], new(32, 0), new(-5, -5), new(45, 25)),
@@ -566,7 +568,7 @@ public static class DocScenes
     private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
     {
         "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
-        "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
+        "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-ellipse", "sketch-spline", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
         "sketch-mirror", "sketch-trim", "sketch-extend", "model-edge-ghosted", "model-edge-tool", "model-edge-boss", "model-edge-boss-tool", "model-edge-bottom",
     };
 

@@ -143,8 +143,9 @@ Click **Draw in the view** in the inspector, or double-click the sketch's lines 
 work on: a line, or a point near where you clicked. (A double-click on a solid's face, one made from a sketch too,
 turns the view to face it, as it always does.) The view looks square at the sketch's plane (straight down, on XY), and
 gives you back the view you had when you click **Finish**, or press **Esc** until you're out. A bar above it has the
-tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
-(Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
+tools: Select (S), Line (L), Spline (Shift+L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Ellipse
+(Shift+C), Arc (A), Three-point arc (Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle
+(U), then the tools that change
 what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), and Model edge (N) for the model's edges, with
 Construction for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
 **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
@@ -241,6 +242,34 @@ Its ends join what they snap to, as a line's do. (**Arc**, A, is the other way: 
 
 ![A rectangle in sketch mode, a three-point arc from its top left corner to its top right drawn dotted over the top.](../../../assets/generated/screens/sketch-three-point-arc.png)
 
+### Ellipse
+
+Click the centre, then the end of one axis (how far it reaches, and which way), then how far the other reaches: its
+distance from the first axis is the other radius. Whichever reaches further is the **major** axis, so an ellipse's
+**Major radius** is always its larger. Type the major radius after the centre and press **Enter**, then the minor radius;
+each is held by its dimension. Its two axes are drawn as construction lines through its centre, held there, so their four
+ends are the ellipse's quadrant points, to snap to, join to and dimension from; they take away none of its five freedoms
+(where it is, which way it points, its two radii). Select an ellipse for **Major radius** and **Minor radius**, for
+**Horizontal**, **Vertical**, **Parallel** or an **Angle** of its major axis, for **Tangent** to a line, or **Concentric**
+with a circle or an arc. Tangent to a circle, an arc or another ellipse holds only where a point is held on both (an end
+joined, or a point **On** both): Kerf's solver can't otherwise say where they touch, and says so.
+
+![An ellipse being drawn, its axes dotted as construction lines.](../../../assets/generated/screens/sketch-ellipse.png)
+
+### Spline
+
+Click its control points, one after another; press **Enter**, double-click, or click the last point again to finish,
+with three or more. Click the first point to close it: it closes smoothly, held so by a construction line across the
+join, whose middle it passes through. A spline is a smooth curve **steered** by its control points: it starts at the first
+and ends at the last, leaving and arriving along the first and last legs between them (drawn finely dashed, its control
+polygon), and is drawn towards the points between, which it doesn't pass through. Each control point is a point like
+any other: drag it, join it, hold it with **Fix** or a distance. Select a spline's start or end and the end of a line,
+an arc or another spline for **Tangent**, which holds the way it leaves or arrives along that. It's a cubic (a quadratic
+with three points). A spline that passes through the points you click isn't built: Kerf's splines are steered by their
+control points only.
+
+![A spline being drawn, its control polygon dotted to the pointer.](../../../assets/generated/screens/sketch-spline.png)
+
 ### Centre rectangle
 
 Click the centre, then a corner. The rectangle is held symmetric about a construction point at its centre, so a width
@@ -323,9 +352,20 @@ that, or quietly move what hangs on it: take that away first.
 
 ![A line about to be extended to a wall, the extension dotted.](../../../assets/generated/screens/sketch-extend.png)
 
+### Ellipses and splines with the other tools
+
+**Trim** cuts a line, an arc or a circle where an ellipse or a spline crosses it, joining the new end **On** it, but
+won't take a piece of an ellipse or a spline that something crosses, saying why: what's left of an ellipse would be an
+elliptical arc, which a sketch can't draw yet, and a spline ends at its first and last control points. An ellipse or a
+spline crossed by nothing goes whole. **Extend** carries a line or an arc on to an ellipse or a spline it meets, and
+won't carry a spline on. **Mirror** copies a spline point by point, and an ellipse by its centre and its axis's end, its
+minor radius drawn the same but free (Kerf has no Equal for ellipses), which the bar says. **Fillet** rounds a corner of
+two lines only, and says what else ends there. Extrude, Revolve, Sweep (an open spline is a path), Loft, Offset, Round
+corners and the sketch Booleans take ellipses and splines as they take circles and arcs.
+
 ### What sketch mode hasn't got
 
-A sketch has no ellipses or splines, and sketch mode no offset or pattern tool. To offset a whole sketch's faces, or
+Sketch mode has no offset or pattern tool, no elliptical arc, and no spline through the points you click. To offset a whole sketch's faces, or
 repeat a solid, use the **Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
 
 ## Degrees of freedom: what's free

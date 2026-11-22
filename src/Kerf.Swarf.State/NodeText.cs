@@ -260,6 +260,10 @@ public static class NodeText
             "line" => $"{P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
             "circle" => $"{P(node.Arguments.GetValueOrDefault("center"))}, radius {A("radius")}",
             "arc" => $"about {P(node.Arguments.GetValueOrDefault("center"))}, {P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
+            "ellipse" => $"about {P(node.Arguments.GetValueOrDefault("center"))}, its major axis to {P(node.Arguments.GetValueOrDefault("major"))}, minor radius {A("minor")}",
+            "spline" => node.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue points }
+                ? $"{points.Items.Count} control points, {string.Join(", ", points.Items.Select(p => P(new Literal(p))))}"
+                : "?",
             "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
             "midpoint" => $"{A("point")} at the middle of {A("curve")}",
             "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
@@ -296,6 +300,9 @@ public static class NodeText
             ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
                 $"radius {L(r.Number)}, {Round(w.Number)}°",
             ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(unit.FromValue(v.X))}, {Round(unit.FromValue(v.Y))})",
+            ("ellipse", GroupValue o) when o.Named.GetValueOrDefault("major_radius") is NumberValue a && o.Named.GetValueOrDefault("minor_radius") is NumberValue b =>
+                $"radii {L(a.Number)} and {L(b.Number)}",
+            ("spline", GroupValue o) => $"{o.Named.Count(p => p.Value is VectorValue)} control points",
             (not null, BooleanValue { Boolean: true }) => "holds",
             (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
                 n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : L(n.Number),

@@ -384,6 +384,25 @@ here is older than it: check them before sending. Each is short; the branch or c
   the second is hidden in the view; the step changed to 25 mm moves it: it comes back, said, as nothing in the new
   result says which solid it is.
 
+### 33. A point held on a spline at a given parameter
+
+- **What:** `On(id, point, spline, parameter)`: the point held on the spline at that value of its parameter, the two rows
+  C(t) − P with t a number given (and drivable, as a dimension's value is), not one more unknown; or, which comes to the
+  same, a spline through fit points. Today `On(point, spline)` gives the point a parameter of its own that the solve is
+  free to move (equations.md, "A point on a spline").
+- **Why:** makers expect a spline to pass through the points they click (every rival's default spline does), each point
+  staying where it was put on the curve. With a point that slides along the spline, the curve between the points is free
+  (a spline through four points has the freedoms of its control points, not of its four points) and a point's place on
+  it drifts in a drag; a fit worked out once in Swarf stops being one at the first drag. So Swarf's Spline tool draws a
+  spline steered by its control points (C20, 22 November 2026), which is honest but not what most makers expect. With the
+  parameter given, Swarf holds each clicked point at a knot (t = 0, 1, …, s), the spline's control points one more than
+  its points at each end, and the end legs as handles: a through-points spline held by ordinary constraints, its points
+  dimensioned and dragged like any other, its end tangents held by Tangent as now.
+- **Example:** a cubic of five control points (two spans: knots 0, 0, 0, 0, 1, 2, 2, 2, 2) with three points held at
+  t = 0, 1 and 2, and its first and last legs fixed: six freedoms of the points, none of the curve, so
+  `IsFullyConstrained` once the points are fixed, where today, with `On`, the same sketch has three freedoms left (each
+  point's parameter) and the middle point can slide along the curve.
+
 ## Done
 
 ### 10. A 2D constraint solver
