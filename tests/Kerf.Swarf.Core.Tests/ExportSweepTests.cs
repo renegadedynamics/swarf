@@ -108,6 +108,44 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         Assert.True(gone.Count == 0, $"Listed files that aren't kept files: {string.Join(", ", gone)}");
     }
 
+    /// <summary>
+    /// No exported program holds what only a test uses (ExportedSource's <c>&lt;not-exported&gt;</c> parts): every kept
+    /// file's code, with nothing off and with each step that can be suppressed toggled, is read for the words that mark
+    /// test plumbing, so a hook written into the exported region is caught.
+    /// </summary>
+    [Fact]
+    public async Task No_exported_program_holds_test_plumbing()
+    {
+        string[] plumbing = ["Probe", "endRule", "not-exported", "Zz", "AsyncLocal", "InternalsVisibleTo", "ThreadStatic", "withoutTheEndRule"];
+        var root = ExportSweep.Root();
+        var found = new List<string>();
+        var read = 0;
+        foreach (var file in ExportSweep.KeptFiles(root))
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
+            var variants = graph.EveryNode().Where(n => Core.Graphs.HandingOn.CanSuppress(graph, n.Id)).Select(n => graph.Replace(n with { Suppressed = !n.Suppressed })).Prepend(graph);
+            foreach (var variant in variants)
+            {
+                string code;
+                try
+                {
+                    code = CSharpExport.Export(variant);
+                }
+                catch (ExportException)
+                {
+                    continue;
+                }
+
+                read++;
+                found.AddRange(plumbing.Where(w => code.Contains(w, StringComparison.Ordinal)).Select(w => $"{file}: {w}"));
+            }
+        }
+
+        output.WriteLine($"{read} programs read.");
+        Assert.True(read > 200, $"Only {read} programs were read.");
+        Assert.True(found.Count == 0, $"Test plumbing in exported code:\n{string.Join("\n", found.Distinct())}");
+    }
+
     private static async Task<List<Row>> Sweep()
     {
         var root = ExportSweep.Root();

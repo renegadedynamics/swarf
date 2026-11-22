@@ -15,38 +15,9 @@ namespace Kerf.Swarf.Core.Operations;
 public static class FeatureDepth
 {
     /// <summary>The source between the markers, for the export, as SketchFollow's is.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(FeatureDepth).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Operations.FeatureDepth.cs")
-                           ?? throw new InvalidOperationException("Swarf's own FeatureDepth.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        // What a test counts and switches is Swarf's alone: lines between <not-exported> and </not-exported> are left out.
-        var kept = new List<string>();
-        var hooked = false;
-        foreach (var line in lines[(from + 1)..to])
-        {
-            if (line.Trim() == "// <not-exported>")
-            {
-                hooked = true;
-            }
-            else if (line.Trim() == "// </not-exported>")
-            {
-                hooked = false;
-            }
-            else if (!hooked)
-            {
-                kept.Add(line);
-            }
-        }
-
-        var body = kept.Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).</summary>\n" +
-               "    private static class FeatureDepth\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
+            "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
 
     // <exported>
     /// <summary>What a node refuses, thrown: its code, what is wrong and what to try, as the node says them.</summary>

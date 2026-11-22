@@ -2051,17 +2051,7 @@ public static class SketchFollow
 
     /// <summary>The members between the markers, as the exported code's nested class <c>SketchFollow</c> (C9): this very file,
     /// embedded in Swarf, so the code that runs there is the code that runs here.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(SketchFollow).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Sketching.SketchFollow.cs")
-                           ?? throw new InvalidOperationException("Swarf's own SketchFollow.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.</summary>\n" +
-               "    private static class SketchFollow\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow",
+            "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
 }

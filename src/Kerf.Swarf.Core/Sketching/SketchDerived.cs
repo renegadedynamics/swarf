@@ -636,8 +636,7 @@ public static class SketchDerived
         return (null, problem with { Words = problem.Words + advice });
     }
 
-    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d,
-        bool endRule = true)
+    private static (System.Collections.Generic.List<Shape>? Made, Trouble? Refused) Offsetting(Offset offset, System.Collections.Generic.List<Copied> sources, double d)
     {
         var id = offset.Id;
         if (sources.Any(s => s.Shape.Kind is not ("line" or "arc" or "circle")))
@@ -742,7 +741,11 @@ public static class SketchDerived
                 return (null, new Trouble(Collapses, $"{id} collapses: offset {N(d)} mm, {(live.Count == 0 ? "nothing is left of it" : "its whole loop shrinks to nothing")}", [id]));
             }
 
-            if (endRule && !closed && (live[0].Source != 0 || live[^1].Source != pieces.Count - 1))
+            var endGone = !closed && (live[0].Source != 0 || live[^1].Source != pieces.Count - 1);
+            // <not-exported>
+            endGone &= !s_withoutTheEndRule;
+            // </not-exported>
+            if (endGone)
             {
                 var end = live[0].Source != 0 ? pieces[0].Id : pieces[^1].Id;
                 return (null, new Trouble(Collapses, $"{id} collapses at {end}, an end of its chain: offset {N(d)} mm, nothing is left of {end}, " +
@@ -1145,9 +1148,21 @@ public static class SketchDerived
     /// test can show that the measuring of every offset refuses on its own what that rule refuses: for tests only.</summary>
     internal static (Shape[]? Made, Trouble? Refused) OffsetWithoutTheEndRule(Offset offset, IEnumerable<(string Id, Shape Shape)> sources)
     {
-        var (made, refused) = Offsetting(offset, [.. sources.Select(s => new Copied(s.Id, s.Shape))], offset.Distance, endRule: false);
-        return (made?.ToArray(), refused);
+        s_withoutTheEndRule = true;
+        try
+        {
+            var (made, refused) = Offsetting(offset, [.. sources.Select(s => new Copied(s.Id, s.Shape))], offset.Distance);
+            return (made?.ToArray(), refused);
+        }
+        finally
+        {
+            s_withoutTheEndRule = false;
+        }
     }
+
+    // Set only by the test's own hook above, on its thread, for the one call: never in the exported text.
+    [System.ThreadStatic]
+    private static bool s_withoutTheEndRule;
 
     // ----- Following a drag (the app's own: exported code doesn't drag)
 
@@ -1295,17 +1310,7 @@ public static class SketchDerived
 
     /// <summary>The members between the markers, as the exported code's nested class <c>SketchDerived</c> (C9): this very file,
     /// embedded in Swarf, so the code that runs there is the code that runs here.</summary>
-    public static string ExportedCode()
-    {
-        using var stream = typeof(SketchDerived).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Sketching.SketchDerived.cs")
-                           ?? throw new InvalidOperationException("Swarf's own SketchDerived.cs isn't embedded in it.");
-        using var reader = new StreamReader(stream);
-        // Read whatever line endings the file was checked out with (Windows writes \r\n), and written with \n.
-        var lines = reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var from = Array.FindIndex(lines, l => l.Trim() == "// <exported>");
-        var to = Array.FindIndex(lines, l => l.Trim() == "// </exported>");
-        var body = lines[(from + 1)..to].Select(l => l.Length == 0 ? l : "    " + l);
-        return "\n    /// <summary>A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.</summary>\n" +
-               "    private static class SketchDerived\n    {\n" + string.Join('\n', body).TrimEnd() + "\n    }\n";
-    }
+    public static string ExportedCode() =>
+        Export.ExportedSource.Nested("Kerf.Swarf.Core.Sketching.SketchDerived.cs", "SketchDerived",
+            "A sketch's patterns and offsets (C9, C20): Swarf's own code, as Swarf runs it.");
 }
