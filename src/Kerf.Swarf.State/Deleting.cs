@@ -34,22 +34,71 @@ public static class Deleting
     /// <param name="moving">Whether the node is being taken out to be put in elsewhere (a splice), not deleted: a made-by
     /// step naming it keeps naming it (F14), since it is still in the model, and wherever it lands the step says what is
     /// so of it (a step after it, or a node below, each its own error), never that it was deleted.</param>
-    public static Deletion? Plan(Graph graph, Registry registry, NodeId id, bool moving = false)
+    public static Deletion? Plan(Graph graph, Registry registry, NodeId id, bool moving = false) => Plan(graph, registry, [id], moving);
+
+    /// <summary>
+    /// What deleting several nodes at once would do (D2, "Several selected"): one plan, one question, one undo step. A
+    /// node inside another of them goes with that one. Each use of one of them is handed on or taken away by the one
+    /// node's rule, applied to the whole set at once: where a node's base is itself being deleted, what it hands on is
+    /// what that one hands on, and so on up, every kind checked on the way (so a user of B, where B works on A and both
+    /// go, is handed A's base, never A). The graph afterwards is the one deleting them one at a time from the last up
+    /// (each node's users gone before it is, as a switch's case is removed) gives; what is said is of the whole: an
+    /// input handed to a node that went too is said as what it was left with, not as two changes. Null if any isn't in
+    /// the graph, or none is given.
+    /// </summary>
+    public static Deletion? Plan(Graph graph, Registry registry, IReadOnlyList<NodeId> ids, bool moving = false)
     {
-        if (graph.Find(id) is not { } place)
+        if (ids.Count == 0 || ids.Any(i => graph.Find(i) is null))
         {
             return null;
         }
 
+        // The nodes deleted: each given once, none inside another given (it goes with that one), in reading order.
+        var given = ids.ToHashSet();
+        var tops = given.Select(i => graph.Find(i)!).Where(p => !p.Owners.Any(o => given.Contains(o.Owner.Id))).ToList();
+        if (tops.Count > 1)
+        {
+            var order = Tree.AllNodes(graph).Select((n, k) => (n.Id, k)).Where(e => given.Contains(e.Id)).ToDictionary(e => e.Id, e => e.k);
+            tops.Sort((a, b) => Position(a).CompareTo(Position(b)));
+            int Position(NodePlace p) => order.TryGetValue(p.Node.Id, out var k) ? k : int.MaxValue;
+        }
+
+        var single = tops.Count == 1;
+        var place = tops[^1];
+        var id = place.Node.Id;
         var deleted = place.Node;
-        var gone = Inside(deleted);
-        var name = deleted.Name ?? $"the {Commands.OperationOf(graph, registry, deleted.Operation)?.DisplayName ?? "node"} it used";
-        var removed = graph.Remove(id);
-        var @base = Chains.BaseOf(graph, registry, deleted)?.Reference;
-        var baseGives = @base is null ? ValueKind.Any : Chains.Gives(graph, registry, id, @base);
+        var topSet = tops.Select(t => t.Node.Id).ToHashSet();
+        var rank = tops.Select((t, k) => (t.Node.Id, k)).ToDictionary(e => e.Id, e => e.k);
+
+        // Every node going, with the deleted node it goes with.
+        var topOf = new Dictionary<NodeId, NodeId>();
+        foreach (var top in tops)
+        {
+            foreach (var inner in Inside(top.Node))
+            {
+                topOf.TryAdd(inner, top.Node.Id);
+            }
+        }
+
+        var gone = topOf.Keys.ToHashSet();
+        // What an input left missing says was deleted: the node it used, by name or by its operation.
+        var names = tops.ToDictionary(t => t.Node.Id, t => t.Node.Name ?? $"the {Commands.OperationOf(graph, registry, t.Node.Operation)?.DisplayName ?? "node"} it used");
+        var name = names[id];
+        var removed = single ? graph.Remove(id) : graph.RemoveAll(topSet);
+        var bases = tops.ToDictionary(t => t.Node.Id, t =>
+        {
+            var b = Chains.BaseOf(graph, registry, t.Node)?.Reference;
+            return (Base: b, Gives: b is null ? ValueKind.Any : Chains.Gives(graph, registry, t.Node.Id, b));
+        });
+        var @base = bases[id].Base;
         var handed = new List<InputChange>();
         var missing = new List<InputChange>();
         var after = graph;
+
+        // Where the last use found lost was lost: the deleted node it is said to have used, and what the input was when
+        // it was lost there, where a base handed on before that was itself deleted (null: the input as it was).
+        var lostAt = id;
+        Argument? lostWas = null;
         foreach (var user in Tree.AllNodes(graph).Where(n => !gone.Contains(n.Id)))
         {
             var operation = Commands.OperationOf(graph, registry, user.Operation);
@@ -78,25 +127,30 @@ public static class Deleting
             }
         }
 
-        // What only the deleted node used, which nothing uses now (and isn't the last of its block, or a list's item).
+        // What only the deleted nodes used, which nothing uses now (and isn't the last of its block, or a list's item).
         var before = new Dependencies(graph);
         var told = new Told
         {
-            Deleted = deleted.Name ?? Tree.Label(graph, id), Changes = handed, Missing = missing, Base = @base,
-            Owner = Chains.Without(graph, registry, id),
+            Deleted = single ? deleted.Name ?? Tree.Label(graph, id) : Listed(graph, tops), DeletedCount = tops.Count, Changes = handed, Missing = missing,
+            Base = single ? @base : handed.Select(c => c.Now).Distinct().Count() == 1 ? handed[0].Now : null,
         };
 
         var withUsers = after;
-        after = after.Remove(id);
+        after = single ? after.Remove(id) : after.RemoveAll(topSet);
+        // What a block's owner gives without them: the one node's, where it decides it; for several, whatever changed.
+        told = told with { Owners = single ? Chains.Without(graph, registry, id) is { } owner ? [owner] : [] : Moves.Owners(graph, after, registry) };
+
         // Deleting a list's item moves the items after it up one: a reference to one of them by its place is written
         // again to reach the item it reached (holes[3] becomes holes[2]), as a move writes it.
-        if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
+        if (tops.Any(t => t.Owners.Count > 0 && t.Owners[^1].Owner.Operation == Flow.List))
         {
             after = References.Rewrite(withUsers, after).Graph;
         }
 
-        var unused = before.Uses(id).Where(u => !gone.Contains(u) && before.UsedBy(u).All(gone.Contains) && Unused(after, registry, u)).ToList();
-        return new Deletion(id, deleted.Name ?? Tree.Label(graph, id), after, told with { Unused = unused });
+        var uses = new Dependencies(after);
+        var unused = (single ? before.Uses(id) : topSet.SelectMany(before.Uses).Distinct())
+            .Where(u => !gone.Contains(u) && before.UsedBy(u).All(gone.Contains) && Unused(after, registry, uses, u)).ToList();
+        return new Deletion(id, single ? deleted.Name ?? Tree.Label(graph, id) : $"{tops.Count} nodes ({Listed(graph, tops)})", after, told with { Unused = unused });
 
         // An argument with every use of what is deleted handed on or taken away: what it is now (null: nothing left of
         // it), whether anything was handed on, and whether anything was lost.
@@ -104,9 +158,20 @@ public static class Deleting
         {
             switch (argument)
             {
-                case NodeReference or PathReference when Reaches(argument) is { } reached:
-                    return reached && HandOn(user, parameter) is { } given ? (given, true, false) : (null, false, true);
+                case NodeReference or PathReference when Reaches(argument) is var (whole, top):
+                    if (whole && HandOn(user, parameter, top) is { } handedOn)
+                    {
+                        return (handedOn, true, false);
+                    }
+
+                    if (!whole)
+                    {
+                        (lostAt, lostWas) = (top, null);
+                    }
+
+                    return (null, false, true);
                 case LoopVariable variable when gone.Contains(variable.Loop):
+                    (lostAt, lostWas) = (topOf[variable.Loop], null);
                     return (null, false, true);
                 case Selector selector:
                 {
@@ -127,7 +192,7 @@ public static class Deleting
                             : Core.Selection.SelectorStep.ParameterFor(selector.Steps?.Steps.SelectMany(step => step.Arguments).FirstOrDefault(a => ReferenceEquals(a.Value, inner)).Key ?? "take");
                         // The node a made-by step names (F14) is never handed on: the deleted node's base didn't make
                         // what it made, so the step is left naming nothing, which says what it was (D2's delete).
-                        if (ReferenceEquals(takes, Core.Selection.SelectorStep.MakerParameter) && Reaches(inner) is not null)
+                        if (ReferenceEquals(takes, Core.Selection.SelectorStep.MakerParameter) && Reaches(inner) is var (_, maker))
                         {
                             if (moving)
                             {
@@ -135,6 +200,7 @@ public static class Deleting
                             }
 
                             lostAny = true;
+                            (lostAt, lostWas) = (maker, null);
                             return Gone(user, takes, inner);
                         }
 
@@ -169,16 +235,18 @@ public static class Deleting
                 }
 
                 // An expression is one input, kept or taken whole: half a sum means nothing.
-                case Call call when Uses(call):
+                case Call call when Uses(call) is { } top:
+                    (lostAt, lostWas) = (top, null);
                     return (null, false, true);
                 default:
                     return (argument, false, false);
             }
         }
 
-        // Whether a reference reaches what is deleted: null if it doesn't; true if it reaches the deleted node itself,
-        // whole (plainly, or by a path through a group or list to it); false if it reaches into it, or to a node in it.
-        bool? Reaches(Argument reference)
+        // Whether a reference reaches what is deleted: null if it doesn't; else whether it reaches one of the deleted
+        // nodes itself, whole (plainly, or by a path through a group or list to it), or only into one, or to a node in
+        // one; with that deleted node.
+        (bool Whole, NodeId Top)? Reaches(Argument reference)
         {
             if (References.Resolve(graph, reference) is not { } reached)
             {
@@ -198,47 +266,98 @@ public static class Deleting
             if (!gone.Contains(reached.Target) && reached.Left is [NameStep step, ..] && graph.Find(reached.Target)?.Node is { Operation: Flow.Sketch } sketch &&
                 InSketch(sketch, step.Name) is { } named && gone.Contains(named))
             {
-                return named == id && reached.Left.Count == 1;
+                return (topSet.Contains(named) && reached.Left.Count == 1, topOf[named]);
             }
 
-            return gone.Contains(reached.Target) || gone.Contains(root) ? reached.Target == id && reached.Left.Count == 0 : null;
+            return gone.Contains(reached.Target) ? (topSet.Contains(reached.Target) && reached.Left.Count == 0, topOf[reached.Target])
+                : gone.Contains(root) ? (false, topOf[root])
+                : null;
         }
 
-        bool Uses(Argument argument) => argument switch
+        // The deleted node an argument uses, the last of them in reading order where it uses several (as deleting them one
+        // at a time from the last up, that is the one it is lost at); null where it uses none.
+        NodeId? Uses(Argument argument) => argument switch
         {
-            NodeReference or PathReference => Reaches(argument) is not null,
-            LoopVariable v => gone.Contains(v.Loop),
-            Call or Selector => Nested.In(argument).Any(Uses),
-            _ => false,
+            NodeReference or PathReference => Reaches(argument)?.Top,
+            LoopVariable v => gone.Contains(v.Loop) ? topOf[v.Loop] : null,
+            Call or Selector => Nested.In(argument).Select(Uses).OfType<NodeId>().Select(t => (NodeId?)t).MaxBy(t => rank[t!.Value]),
+            _ => null,
         };
 
-        // The deleted node's base as a user writes it, where the user's input takes what the base gives.
-        Argument? HandOn(Node user, Parameter? parameter)
+        // What a whole use of a deleted node is handed: its base as the user writes it, where the user's input takes what
+        // the base gives; where that base is being deleted too, what that one hands on, and so on up. Null where it is
+        // lost, with where (lostAt) and as what (lostWas).
+        Argument? HandOn(Node user, Parameter? parameter, NodeId top)
         {
+            Argument? was = null;
+            for (var at = top; ;)
+            {
+                if (HandOnFrom(user, parameter, at) is not var (next, onTo))
+                {
+                    (lostAt, lostWas) = (at, was);
+                    return null;
+                }
+
+                if (onTo is not { } further)
+                {
+                    return next;
+                }
+
+                // Its base is deleted too: on through it, as deleting that one after would hand it on.
+                (was, at) = (new NodeReference(further), further);
+            }
+        }
+
+        // What one deleted node hands a whole use of it (the one node's rule, HandingOn's): its base, to an input that
+        // takes what it gives, written from the user; or, where that base is a whole node also being deleted, that node
+        // to go on through (the base can't be written then, from a graph without it). Null where nothing is handed on.
+        (Argument? Given, NodeId? OnTo)? HandOnFrom(Node user, Parameter? parameter, NodeId at)
+        {
+            var (b, gives) = bases[at];
             // The one rule a delete and a suppress share (HandingOn): the base, to an input that takes what it gives.
-            if (@base is null || !HandingOn.Takes(parameter, baseGives))
+            if (b is null || !HandingOn.Takes(parameter, gives))
             {
                 return null;
             }
 
-            switch (@base)
+            switch (b)
             {
                 case Input:
-                    return graph.Find(user.Id)?.Function?.Id == place.Function?.Id ? @base : null;
+                    return graph.Find(user.Id)?.Function?.Id == graph.Find(at)?.Function?.Id ? (b, null) : null;
                 // What the deleted node's own block works on: the same thing, to a user in that block.
-                case NodeReference owner when References.Holds(graph, owner.Node, id):
-                    return References.Holds(graph, owner.Node, user.Id) ? @base : null;
+                case NodeReference owner when References.Holds(graph, owner.Node, at):
+                    return References.Holds(graph, owner.Node, user.Id) ? (b, null) : null;
                 default:
-                    return References.Resolve(graph, @base) is { } reached ? References.Express(removed, user.Id, reached.Target, reached.Left) : null;
+                    if (References.Resolve(graph, b) is not { } reached)
+                    {
+                        return null;
+                    }
+
+                    if (reached.Left.Count == 0 && reached.Target != at && topSet.Contains(reached.Target))
+                    {
+                        return (null, reached.Target);
+                    }
+
+                    return References.Express(removed, user.Id, reached.Target, reached.Left) is { } written ? (written, null) : null;
             }
         }
 
         // What the input was, as its row wrote it. A plain reference to a node with no name was never written (the row
         // was joined to it by the rail), and its place in the list means another node once it has gone: so it reads as
-        // what was deleted does.
-        Missing Gone(Node user, Parameter? parameter, Argument was) =>
-            new(was is NodeReference r && graph.Find(r.Node) is { Node.Name: null } ? name : NodeText.Argument(graph, registry, user.Id, was, parameter), name);
+        // what was deleted does. Said of the deleted node it was lost at (lostAt), as it was there.
+        Missing Gone(Node user, Parameter? parameter, Argument was)
+        {
+            var (at, then) = (lostAt, lostWas);
+            (lostAt, lostWas) = (id, null);
+            was = then ?? was;
+            var called = names.GetValueOrDefault(at, name);
+            return new(was is NodeReference r && graph.Find(r.Node) is { Node.Name: null } ? called : NodeText.Argument(graph, registry, user.Id, was, parameter), called);
+        }
     }
+
+    // The deleted nodes as a question names them: by name, or by place, the first five and how many more.
+    private static string Listed(Graph graph, IReadOnlyList<NodePlace> tops) =>
+        string.Join(", ", tops.Take(5).Select(t => t.Node.Name ?? Tree.Label(graph, t.Node.Id))) + (tops.Count > 5 ? $" and {tops.Count - 5} more" : "");
 
     // The node of a sketch a path's name reaches: a point, line, circle or arc by the name its drawing gives it, or a named
     // dimension or a number in it by its name.
@@ -343,7 +462,7 @@ public static class Deleting
     /// sketch (its nodes are its drawing) or a group's shape.</summary>
     public static bool Unused(Graph graph, Registry registry, NodeId id) => Unused(graph, registry, new Dependencies(graph), id);
 
-    private static bool Unused(Graph graph, Registry registry, Dependencies uses, NodeId id)
+    internal static bool Unused(Graph graph, Registry registry, Dependencies uses, NodeId id)
     {
         if (graph.Find(id) is not { } place || place.Index == place.Nodes.Count - 1 || uses.UsedBy(id).Count > 0)
         {

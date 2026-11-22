@@ -15,6 +15,60 @@ public sealed record History(ISchematiqList<Step> Undo, ISchematiqList<Step> Red
     public static History Empty { get; } = new(SchematiqList.Empty<Step>(), SchematiqList.Empty<Step>());
 }
 
+/// <summary>
+/// The nodes selected (C15; phase 3's "several nodes selected at once"): a set of siblings, all in one block (or all
+/// among the top nodes, or a function's), with one of them the <see cref="Primary"/>, which the view shows and the
+/// inspector edits, and an <see cref="Anchor"/> that Shift extends from. Empty, or one node, or several; never a primary
+/// outside the set. Made only by <see cref="Of(NodeId?)"/> and <see cref="Of(NodeId, NodeId?, IEnumerable{NodeId})"/>,
+/// which keep it so; compared by what it holds.
+/// </summary>
+public sealed class NodeSelection : IEquatable<NodeSelection>
+{
+    public static NodeSelection None { get; } = new(null, null, new HashSet<NodeId>());
+
+    private NodeSelection(NodeId? primary, NodeId? anchor, IReadOnlySet<NodeId> nodes) => (Primary, Anchor, Nodes) = (primary, anchor, nodes);
+
+    /// <summary>The node the view shows and the inspector edits: the one last clicked; null with nothing selected.</summary>
+    public NodeId? Primary { get; }
+
+    /// <summary>Where Shift extends from: the node last clicked alone or with Ctrl. May have been taken out of the set
+    /// with Ctrl; never null while anything is selected.</summary>
+    public NodeId? Anchor { get; }
+
+    /// <summary>Every node selected, the primary among them.</summary>
+    public IReadOnlySet<NodeId> Nodes { get; }
+
+    public int Count => Nodes.Count;
+
+    /// <summary>Whether more than one node is selected.</summary>
+    public bool Several => Nodes.Count > 1;
+
+    public bool Contains(NodeId id) => Nodes.Contains(id);
+
+    /// <summary>One node selected, or none.</summary>
+    public static NodeSelection Of(NodeId? id) => id is { } i ? new NodeSelection(i, i, new HashSet<NodeId> { i }) : None;
+
+    /// <summary>Several selected, the primary among them (added if it wasn't); the anchor the primary where none is given.</summary>
+    public static NodeSelection Of(NodeId primary, NodeId? anchor, IEnumerable<NodeId> nodes)
+    {
+        var set = new HashSet<NodeId>(nodes) { primary };
+        return set.Count == 1 && (anchor is null || anchor == primary) ? Of(primary) : new NodeSelection(primary, anchor ?? primary, set);
+    }
+
+    public bool Equals(NodeSelection? other) =>
+        other is not null && (ReferenceEquals(this, other) || Primary == other.Primary && Anchor == other.Anchor && Nodes.SetEquals(other.Nodes));
+
+    public override bool Equals(object? obj) => Equals(obj as NodeSelection);
+
+    public override int GetHashCode() => HashCode.Combine(Primary, Anchor, Nodes.Count);
+
+    public static bool operator ==(NodeSelection? a, NodeSelection? b) => a is null ? b is null : a.Equals(b);
+
+    public static bool operator !=(NodeSelection? a, NodeSelection? b) => !(a == b);
+
+    public override string ToString() => Primary is null ? "nothing selected" : $"{Count} selected, {Primary} primary";
+}
+
 /// <summary>An axis a section plane is square to.</summary>
 public enum SectionAxis
 {
@@ -87,8 +141,20 @@ public sealed record AppState
 
     public Graph Graph { get; init; } = Graph.Empty;
 
-    /// <summary>The selected node: the inspector shows it and the view shows the model as it stood there.</summary>
-    public NodeId? Selected { get; init; }
+    /// <summary>The nodes selected (C15; several at once, phase 3): one or more siblings, one of them the primary
+    /// (<see cref="Selected"/>). Changed only through <see cref="Selecting"/> and the commands, which keep it consistent:
+    /// every node in it is in the graph, at one level, and the primary is one of them.</summary>
+    public NodeSelection Selection { get; init; } = NodeSelection.None;
+
+    /// <summary>The primary selected node: the inspector shows it and the view shows the model as it stood there. With
+    /// several selected, the one last clicked; every command that means "the selected node" means this one, and says
+    /// so. Setting it selects that node alone (a click), so a command that sets it never leaves others selected beside
+    /// a node they aren't with.</summary>
+    public NodeId? Selected
+    {
+        get => Selection.Primary;
+        init => Selection = NodeSelection.Of(value);
+    }
 
     /// <summary>The nodes whose blocks the graph shows (C8, folding); every other node's are collapsed, so a graph opens
     /// collapsed. How the maker is looking, not the program: not saved, not undone. The selected node is always shown
@@ -181,8 +247,11 @@ public sealed record AppState
     public bool CanUndo => History.Undo.Count > 0;
     public bool CanRedo => History.Redo.Count > 0;
 
-    /// <summary>The selected node, if it is in the graph.</summary>
+    /// <summary>The selected node, if it is in the graph: the primary, with several selected.</summary>
     public Node? SelectedNode => Selected is { } id ? Graph.Find(id)?.Node : null;
+
+    /// <summary>Every node selected, in their block's order: what a command on all of them works through.</summary>
+    public IReadOnlyList<NodeId> SelectedInOrder => Selecting.InOrder(this);
 
     /// <summary>A node's result, or null while it is still being worked out.</summary>
     public Value? ResultOf(NodeId id) =>

@@ -14,7 +14,7 @@ namespace Kerf.Swarf.State;
 /// that changes nothing returns the same state, so the store can tell. Nodes can be anywhere in the tree: in blocks
 /// (C8), or in a function's body.
 /// </summary>
-public static class Commands
+public static partial class Commands
 {
     /// <summary>How many graphs undo keeps.</summary>
     public const int UndoDepth = 500;
@@ -41,7 +41,7 @@ public static class Commands
         ExportSettings.Problem("angle", export.Angle) is not null
             ? s
             // Set with nothing selected (the inspector shows them then), and left so: a setting isn't a node to select.
-            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selected = s.Selected };
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selection = s.Selection };
 
     /// <summary>
     /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary
@@ -153,7 +153,8 @@ public static class Commands
         {
             Graph = graph,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
-            Selected = Keep(graph, select ?? s.Selected, editing),
+            // The selection kept, what is gone dropped (Selecting.Kept); a command that selects another node selects it alone.
+            Selection = select is null || select == s.Selected ? Kept(graph, s.Selection, editing) : NodeSelection.Of(Keep(graph, select, editing)),
             Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
             Choosing = choosing,
             Editing = editing,
@@ -346,10 +347,11 @@ public static class Commands
     public static AppState AddNode(AppState s, Registry registry, string operation, bool settle = true, string? stem = null)
     {
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
-        if (s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place)
+        // With several selected, below the last of them (Below).
+        if (Below(s) is { } place)
         {
             var node = NewNode(s, registry, op, Spot.AfterNode(place));
-            return Added(s, registry, s.Graph.InsertAfter(selected.Id, node), node, settle, stem);
+            return Added(s, registry, s.Graph.InsertAfter(place.Node.Id, node), node, settle, stem);
         }
 
         var nodes = Tree.Nodes(s);
@@ -763,12 +765,12 @@ public static class Commands
         // The clip's nodes by id, once, each the first of its id in the tree's order (as a walk finds it): looked for one by
         // one, a group of n nodes pasted would be walked about n times over.
         var copied = new Dictionary<NodeId, Node>();
-        foreach (var n in Tree.Flatten([clip.Node]))
+        foreach (var n in Tree.Flatten(clip.Nodes))
         {
             copied.TryAdd(n.Id, n);
         }
 
-        foreach (var called in Tree.Flatten([clip.Node]).Select(n => n.Operation).Distinct())
+        foreach (var called in Tree.Flatten(clip.Nodes).Select(n => n.Operation).Distinct())
         {
             if (called.StartsWith(Function.Prefix, StringComparison.Ordinal) && Bring(called) is null)
             {
@@ -776,22 +778,24 @@ public static class Commands
             }
         }
 
-        // Where it goes: after the selected node, or at the end of the graph or the function being edited.
+        // Where it goes: after the selected node (with several selected, the last of them), or at the end of the graph or
+        // the function being edited. Several copied land together, in their order.
         var nodes = Tree.Nodes(s);
-        var after = s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place ? place : null;
+        var after = Below(s);
         var neighbour = after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var (copy, ids) = CopyOf(clip.Node, name => taken.Contains(name) ? NextFree(name, taken) : name, taken);
-        copy = Calling(copy, calls);
+        var (copies, ids) = CopiesOf(clip.Nodes, name => taken.Contains(name) ? NextFree(name, taken) : name, taken);
+        copies = [.. copies.Select(c => Calling(c, calls))];
+        var copy = copies[^1];
         var graph = s.Graph;
         foreach (var function in brought)
         {
             graph = graph.WithFunction(function);
         }
 
-        graph = after is not null ? graph.InsertAfter(after.Node.Id, copy)
-            : s.Editing is { } f ? graph.InsertIntoFunction(f, nodes.Count, copy) : graph.Append(copy);
+        graph = after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
+            : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
         if (Moves.SketchProblem(graph) is { } sketch)
         {
             return (s, $"It can't be pasted here: {sketch}.");
@@ -906,13 +910,13 @@ public static class Commands
         // The rows the pasted nodes name come with them, as they were where they were copied (D18); where this document
         // has the size with other figures, its own stands, and that is said.
         (graph, var differ) = Rows.Brought(graph, registry, [.. inside, .. brought.SelectMany(f => Tree.Flatten(f.Body)).Select(n => n.Id)], clip.From);
-        var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
+        var (settled, told) = copies.Count == 1 ? Settled(graph, registry, copy.Id, copy: true) : SettledCopies(graph, registry, copies);
         if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
         {
             told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
         }
 
-        return (ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy), null);
+        return (Selected(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copies), null);
 
         // What a call of a function in the clip's graph calls here: the same function, brought if this graph hasn't it,
         // or brought under a free name if this graph's of that name is another; null if the clip's graph hasn't it either.
@@ -1576,7 +1580,7 @@ public static class Commands
             Graph = graph,
             Saved = graph,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
-            Selected = Keep(graph, s.Selected, editing),
+            Selection = Kept(graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
             Editing = editing,
@@ -1612,7 +1616,7 @@ public static class Commands
         {
             Graph = previous.Graph,
             History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(new Step(s.Graph, s.Told))),
-            Selected = Keep(previous.Graph, s.Selected, editing),
+            Selection = Kept(previous.Graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
             Editing = editing,
@@ -1634,7 +1638,7 @@ public static class Commands
         {
             Graph = next.Graph,
             History = new History(s.History.Undo.Push(new Step(s.Graph, s.Told)), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
-            Selected = Keep(next.Graph, s.Selected, editing),
+            Selection = Kept(next.Graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
             Choosing = null,
             Editing = editing,
@@ -1647,8 +1651,9 @@ public static class Commands
 
     // Selecting a node outside the sketch leaves sketch mode; the sketch, or one of its nodes, keeps it (selected in the
     // view too).
+    // With several selected, selecting the primary selects it alone, as a plain click on it does.
     public static AppState Select(AppState s, NodeId? id) =>
-        s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
+        (s.Selected == id && !s.Selection.Several) || (id is { } i && s.Graph.Find(i) is null)
             ? s
             // Selecting another node leaves choosing in the view, keeping the rule shown (D7).
             : s with
@@ -2116,6 +2121,11 @@ public static class Commands
             })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
 
+    // The selection through a change of graph: Selecting.Kept, falling back where nothing of it is left as one node's
+    // always did (Keep).
+    private static NodeSelection Kept(Graph graph, NodeSelection selection, string? editing) =>
+        Selecting.Kept(graph, selection, editing, () => Keep(graph, null, editing));
+
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)
     {
         if (id is { } i && graph.Find(i) is { } place && place.Function?.Id == editing)
@@ -2135,6 +2145,23 @@ public static class Commands
 /// </summary>
 public sealed record Clip(Node Node, Graph From)
 {
+    /// <summary>Every node copied, in their order (several selected copied at once, side by side in one block): the one
+    /// node, where one was copied. A paste puts them in together, references among them kept among the copies.</summary>
+    public IReadOnlyList<Node> Nodes { get; init; } = [Node];
+
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
+
+    /// <summary>Several nodes of a graph, copied together, in the order given (their block's); one copied alone where one
+    /// is given; null if any isn't there.</summary>
+    public static Clip? Of(Graph graph, IReadOnlyList<NodeId> ids)
+    {
+        if (ids.Count == 0 || ids.Any(i => graph.Find(i) is null))
+        {
+            return null;
+        }
+
+        var nodes = ids.Select(i => graph[i]).ToList();
+        return new Clip(nodes[^1], graph) { Nodes = nodes };
+    }
 }

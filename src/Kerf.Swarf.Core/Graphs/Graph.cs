@@ -636,6 +636,12 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     public Graph InsertAfter(NodeId after, Node node) =>
         Edit(after, (nodes, i) => nodes.Insert(i + 1, node)) ?? throw new KeyNotFoundException($"No node {after}.");
 
+    /// <summary>Inserts nodes just after another, in the same block, in their order: in one edit of the block, so many
+    /// put in at once (a paste of several, a duplicate of several) cost what the block does.</summary>
+    public Graph InsertAllAfter(NodeId after, IReadOnlyList<Node> nodes) =>
+        nodes.Count == 1 ? InsertAfter(after, nodes[0])
+        : Edit(after, (list, i) => SchematiqList.Create([.. list.Take(i + 1), .. nodes, .. list.Skip(i + 1)])) ?? throw new KeyNotFoundException($"No node {after}.");
+
     /// <summary>Inserts a node into one of a node's blocks, at an index there.</summary>
     public Graph InsertInto(NodeId owner, string block, int index, Node node)
     {
@@ -651,6 +657,31 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// <summary>Removes a node, with its blocks, wherever it is.</summary>
     public Graph Remove(NodeId id) =>
         Edit(id, (nodes, i) => nodes.RemoveAt(i)) ?? throw new KeyNotFoundException($"No node {id}.");
+
+    /// <summary>Removes several nodes, with their blocks, wherever they are: those of one block in one edit of that
+    /// block, so taking a whole block's nodes out costs what the block does, not its square (several selected deleted
+    /// at once).</summary>
+    public Graph RemoveAll(IReadOnlyCollection<NodeId> ids)
+    {
+        var left = new HashSet<NodeId>(ids);
+        var graph = this;
+        while (left.Count > 0)
+        {
+            var first = left.First();
+            if (graph.Find(first) is not { } at)
+            {
+                // Inside one removed already, or never there: nothing more to remove.
+                left.Remove(first);
+                continue;
+            }
+
+            var here = at.Nodes.Where(n => left.Contains(n.Id)).Select(n => n.Id).ToHashSet();
+            graph = graph.Edit(first, (nodes, _) => SchematiqList.Create(nodes.Where(n => !here.Contains(n.Id)).ToArray()))!;
+            left.ExceptWith(here);
+        }
+
+        return graph;
+    }
 
     /// <summary>Moves a node up or down among the nodes of its own block.</summary>
     public Graph Move(NodeId id, int by) => Edit(id, (nodes, i) =>
