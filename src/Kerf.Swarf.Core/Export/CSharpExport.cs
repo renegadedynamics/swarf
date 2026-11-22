@@ -163,14 +163,20 @@ public static class CSharpExport
         }
 
         // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
-        if (Calls("Booleans."))
+        // The sketches' use some of the solids' checks, and the solids' take an untyped target by what it is, a sketch's
+        // too: so whether the sketches' are wanted is asked of the solids' as they would be written, and they are written
+        // first, the solids' then kept for both.
+        const string solids = "Kerf.Swarf.Core.Operations.Booleans.cs", sketches = "Kerf.Swarf.Core.Operations.SketchBooleans.cs";
+        var booleans = Calls("Booleans.");
+        var solidChecks = booleans ? ExportedSource.Members(solids, 4, Uses()) : "";
+        if (Calls("SketchBooleans.") || solidChecks.Contains("SketchBooleans.", StringComparison.Ordinal))
         {
-            Nested("Kerf.Swarf.Core.Operations.Booleans.cs", "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
+            Add(ExportedSource.Nested(sketches, "SketchBooleans", "Swarf's checks of a join, a cut or an intersection of sketches (C9, D13).", Uses() + solidChecks));
         }
 
-        if (Calls("SketchBooleans."))
+        if (booleans)
         {
-            Nested("Kerf.Swarf.Core.Operations.SketchBooleans.cs", "SketchBooleans", "Swarf's checks of a join, a cut or an intersection of sketches (C9, D13).");
+            Nested(solids, "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
         }
 
         // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft).
@@ -1354,7 +1360,7 @@ public static class CSharpExport
         /// one short call: <c>new Box(Checks.Number(length, "Length", moreThan: 0, unit: " mm"), …)</c>. A literal needs no
         /// call: the export has checked it, as the graph has. Numbers that only make numbers (an expression, a vector, a
         /// value node) and a function's inputs pass on as they are, and are checked where an operation takes them; a
-        /// pattern's count is checked as a count (Checks.Count).
+        /// pattern's count is checked as a count (Checks.PatternCount).
         /// </summary>
         // A bound as a maker writes it: 0, not 0.0.
         private static string Bound(double x) => Results.CSharp(x) is var c && c.EndsWith(".0", StringComparison.Ordinal) ? c[..^2] : c;

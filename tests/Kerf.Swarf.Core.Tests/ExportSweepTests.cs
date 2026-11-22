@@ -108,7 +108,11 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
             var lines = code.Split('\n');
             var heading = Array.FindIndex(lines, l => l.Trim() == CSharpExport.HelpersHeading);
             counts[file] = (heading < 0 ? lines.Length : heading, lines.Length);
-            output.WriteLine($"{file}: {lines.Length} lines, the model's {counts[file].Model}");
+            output.WriteLine($"{file}: {lines.Length} lines, the model's {counts[file].Model}, Swarf's checks {lines.Length - counts[file].Model}");
+            if (Environment.GetEnvironmentVariable("TIDY3_PRINT") is { } folder)
+            {
+                File.WriteAllText(Path.Combine(folder, file.Replace('/', '-') + ".cs"), code);
+            }
             // Nothing of Swarf's between the maker's steps: no helper class or member before the heading.
             Assert.DoesNotContain("private static class", heading < 0 ? code : string.Join('\n', lines[..heading]), StringComparison.Ordinal);
         }

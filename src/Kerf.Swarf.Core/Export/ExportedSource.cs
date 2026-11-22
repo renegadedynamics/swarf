@@ -148,7 +148,12 @@ public static class ExportedSource
         return System.Text.RegularExpressions.Regex.Match(plain[..end], @"(\w+)\s*$") is { Success: true } m ? m.Groups[1].Value : null;
     }
 
-    // The words of code, its comments left out.
-    private static HashSet<string> Words(string code) =>
-        [.. System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(code, "//[^\n]*", ""), @"[A-Za-z_]\w*").Select(m => m.Value)];
+    // The words of code: its comments and its plain strings left out (a message naming "Join" isn't a call of it); an
+    // interpolated string's words are kept, as what it holds is code.
+    private static HashSet<string> Words(string code)
+    {
+        var bare = System.Text.RegularExpressions.Regex.Replace(code, "//[^\n]*", "");
+        bare = System.Text.RegularExpressions.Regex.Replace(bare, @"(?<![\$\w@])""(?:[^""\\\n]|\\.)*""", "\"\"");
+        return [.. System.Text.RegularExpressions.Regex.Matches(bare, @"[A-Za-z_]\w*").Select(m => m.Value)];
+    }
 }

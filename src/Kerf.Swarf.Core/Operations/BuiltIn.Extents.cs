@@ -235,7 +235,9 @@ public static partial class BuiltIn
         }
 
         var symmetric = extent == "symmetric";
-        var distance = symmetric ? Halved(e["distance"]) : Into(e) ? Negated(e["distance"]) : e["distance"];
+        // A distance of 0 makes nothing: refused as the node refuses it, where it isn't a figure the export has seen.
+        var given = e.Literal("distance") is NumberValue { Number: not 0 } ? e["distance"] : $"Checks.NotZero({e["distance"]})";
+        var distance = symmetric ? Halved(given) : Into(e) ? Negated(given) : given;
         return straight
             ? Combined(e, "extrusion", $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value")
             : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");

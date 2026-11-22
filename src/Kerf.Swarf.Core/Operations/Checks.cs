@@ -32,6 +32,12 @@ public static class Checks
     public static double Number(double value, string name, double? atLeast = null, double? moreThan = null, double? atMost = null, string unit = "") =>
         Problem(value, name, unit, moreThan ?? atLeast, moreThan is not null, atMost) is { } said ? throw new Refused("swarf.wrong-argument", said) : value;
 
+    /// <summary>The Extrude's refusal of a distance of 0.</summary>
+    public const string NoDistance = "The distance can't be zero: nothing would be made.";
+
+    /// <summary>An Extrude's distance worked out as the program runs: 0 makes nothing, refused as the node refuses it.</summary>
+    public static double NotZero(double distance) => distance == 0 ? throw new Refused("swarf.zero-distance", NoDistance) : distance;
+
     /// <summary>Why a loop's count can't be one: it isn't a whole number, 0 or more; or null.</summary>
     public static string? BadPasses(double count) =>
         count < 0 || count != System.Math.Floor(count) ? $"A loop's count must be a whole number, 0 or more; it is {Figure(count)}." : null;
@@ -47,7 +53,7 @@ public static class Checks
     public const string WholeTry = "Give how many there are, the solid itself included: 3 is the solid and two copies.";
 
     /// <summary>A pattern's count, checked as the node checks it (1 to 1000, and whole), as a whole number.</summary>
-    public static int Count(double count) =>
+    public static int PatternCount(double count) =>
         NotWhole(Number(count, "Count", atLeast: 1, atMost: 1000)) is { } said ? throw new Refused("swarf.whole-number", said, WholeTry) : (int)count;
 
     /// <summary>The warning of a pattern that makes no copies, and what to try.</summary>

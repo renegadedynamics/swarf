@@ -347,7 +347,7 @@ public static partial class BuiltIn
         : expression.All(c => char.IsLetterOrDigit(c) || c is '.' or '_') ? "-" + expression : $"-({expression})";
 
     private static ErrorValue? NotZero(Inputs i, string name) =>
-        i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
+        i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", Checks.NoDistance) : null;
 
     // ----- Features
 

@@ -130,16 +130,45 @@ public static class Booleans
 
     // ----- As the exported code runs them: the Boolean, refusing where the node fails and keeping what it warns of.
 
-    /// <summary>The tool joined to the target, as the Join node joins them: a solid, or a list of them, each in turn; or
-    /// what a feature made (<paramref name="made"/>: the extrusion, the mirror) joined to its target, as its node does.</summary>
-    public static Part Join(Part target, object tool, string made = "tool") => Combined("op.join", target, Tools(tool, "Join"), tool is not Part, made);
+    /// <summary>The tool joined to the target, as the Join node joins one solid to another; or what a feature made
+    /// (<paramref name="made"/>: the extrusion, the mirror) joined to its target, as its node does.</summary>
+    public static Part Join(Part target, Part tool, string made = "tool") => One("op.join", target, tool, made);
 
-    /// <summary>The tool cut from the target, as the Cut node cuts it, or a feature its target.</summary>
-    public static Part Cut(Part target, object tool, string made = "tool") => Combined("op.cut", target, Tools(tool, "Cut"), tool is not Part, made);
+    /// <summary>The tool cut from the target, as the Cut node cuts it, or a feature from its target.</summary>
+    public static Part Cut(Part target, Part tool, string made = "tool") => One("op.cut", target, tool, made);
 
-    /// <summary>What the target and the tool share, as the Intersect node keeps it, or a feature its target: none is
-    /// refused.</summary>
-    public static Part Intersect(Part target, object tool, string made = "tool") => Combined("op.intersect", target, Tools(tool, "Intersect"), tool is not Part, made);
+    /// <summary>What the target and the tool share, as the Intersect node keeps it: none is refused.</summary>
+    public static Part Intersect(Part target, Part tool, string made = "tool") => One("op.intersect", target, tool, made);
+
+    // One solid combined with another, as the node combines them: an empty result refused, one that does nothing a maker
+    // would mean kept as a warning. A list of tools goes by JoinEach and its kin, which check each item too.
+    private static Part One(string id, Part target, Part tool, string made)
+    {
+        var hint = Hint(made);
+        var part = (id switch { "op.join" => target.Add(tool), "op.cut" => target.Subtract(tool), _ => target.Common(tool) }).Value;
+        if (IsEmpty(part))
+        {
+            var empty = Empty(id, made, "target", hint);
+            throw new Refused(empty.Code, empty.Said, empty.Try ?? "");
+        }
+
+        if (Warning(id, target, tool.Solids().Count, part, made, "target", hint) is { } warning)
+        {
+            Warnings.Add(warning.Code, warning.Said);
+        }
+
+        return part;
+    }
+
+    /// <summary>Each of a list of tools joined to the target in turn, as the Join node joins a list: each item checked,
+    /// and an empty list said.</summary>
+    public static Part JoinEach(Part target, System.Collections.Generic.IEnumerable<object> tools) => Combined("op.join", target, Tools(tools, "Join"), true, "tool");
+
+    /// <summary>Each of a list of tools cut from the target in turn.</summary>
+    public static Part CutEach(Part target, System.Collections.Generic.IEnumerable<object> tools) => Combined("op.cut", target, Tools(tools, "Cut"), true, "tool");
+
+    /// <summary>What the target shares with every one of a list of tools: an empty list, or nothing left, refused.</summary>
+    public static Part IntersectEach(Part target, System.Collections.Generic.IEnumerable<object> tools) => Combined("op.intersect", target, Tools(tools, "Intersect"), true, "tool");
 
     /// <summary>A Boolean whose target the code can't type before it runs (a solid or a sketch from a mixed list or a
     /// function): by what it is, as the node takes it, or refused as the node refuses it.</summary>

@@ -157,6 +157,9 @@ public sealed class ExportRefusalTests
     [InlineData("swarf.units", "a Number of lengths given an angle")]
     [InlineData("swarf.split-empty", "a split keeping the side with nothing")]
     [InlineData("swarf.axis-crosses", "a sketch turned about an axis it crosses")]
+    [InlineData("swarf.hole-size", "a counterbore whose head is narrower than its hole")]
+    [InlineData("swarf.sketch-points", "a sketch with a point cut from a sketch")]
+    [InlineData("swarf.sketch-open-curves", "a sketch with an open line cut from a sketch")]
     public async Task Known_fault_the_code_doesnt_make_the_apps_check(string refused, string which)
     {
         var graph = which switch
@@ -164,11 +167,29 @@ public sealed class ExportRefusalTests
             "a circle on XY turned about Z: no volume" => Linked(Disc(5), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)))),
             "a Number of lengths given an angle" => Linked(Node("value.number", ("value", Deg(30)), ("kind", Choice("length"))), Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)))),
             "a split keeping the side with nothing" => Linked(Box(10, 10, 10), Node("op.split", ("shape", Up), ("plane", PlaneOf("XY", -5)), ("keep", Choice("bottom")))),
-            _ => Linked(Rect(20, 10), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Y")), ("angle", Deg(360)))),
+            "a sketch turned about an axis it crosses" => Linked(Rect(20, 10), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Y")), ("angle", Deg(360)))),
+            "a counterbore whose head is narrower than its hole" => Narrowed(Kept("holes/counterbored-custom.swarf")),
+            "a sketch with a point cut from a sketch" => CutFromAPlate("\npoint p (1, 1)"),
+            _ => CutFromAPlate("\nline l (20, 20) (25, 25)"),
         };
         var expected = ExportSweep.Expected(graph, await new Evaluator().Evaluate(graph, Token));
         Assert.Equal(refused, Assert.IsType<ErrorValue>(expected).Code);
         Assert.False(ExportSweep.Same(expected, ExportSweep.Build([CSharpExport.Export(graph)])[0], out var why),
             $"{which}: the code now refuses as the app does; take it off the known faults (C9, the roadmap).");
+    }
+
+    // The kept counterbore with its head made narrower than its hole, which the app refuses.
+    private static Graph Narrowed(Graph kept)
+    {
+        var hole = kept.Nodes.Single(n => n.Operation == "op.hole");
+        return kept.Replace(hole.WithArgument("head", Mm(4)));
+    }
+
+    // A square sketch, with more drawn in it, cut from a larger one.
+    private static Graph CutFromAPlate(string more)
+    {
+        var plate = Rect(30, 20);
+        var tool = Sketch(Sketching.Starters.Rectangle(10, 10) + more);
+        return Linked(plate, tool, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(tool))));
     }
 }

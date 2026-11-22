@@ -365,7 +365,11 @@ public static partial class BuiltIn
         var verb = method switch { "Add" => "Join", "Subtract" => "Cut", _ => "Intersect" };
         return e.Kind("target") switch
         {
-            ValueKind.Part => $"Booleans.{verb}({e["target"]}, {e["tool"]})",
+            // One solid by another carries only that; a list of tools, the list's checks (Booleans.CutEach).
+            ValueKind.Part when e.Kind("tool") == ValueKind.Part => $"Booleans.{verb}({e["target"]}, {e["tool"]})",
+            ValueKind.Part when e.Kind("tool") == ValueKind.List => $"Booleans.{verb}Each({e["target"]}, {e["tool"]})",
+            // A solid's tool the code can't type: taken by what it is, the result a solid as the target is.
+            ValueKind.Part => $"(Part)Booleans.{verb}Any({e["target"]}, {e["tool"]})",
             ValueKind.Sketch => $"SketchBooleans.{verb}({e["target"]}, {e["tool"]})",
             _ => $"Booleans.{verb}Any({e["target"]}, {e["tool"]})",
         };

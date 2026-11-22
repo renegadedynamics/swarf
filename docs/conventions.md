@@ -860,7 +860,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   function's input, given to an operation, is `Checks.Number(length, "Length", moreThan: 0, unit: " mm")`, its least, its
   most and a finite number refused with `swarf.wrong-argument` in the app's words; each parameter of Build is checked at
   its top as its Number node checks what it holds (`size = Checks.Number(size, "Value");`); a literal needs no call, as
-  the export has checked it. A pattern's count is `Checks.Count(count)` (1 to 1000, whole: `swarf.whole-number`, never
+  the export has checked it. A pattern's count is `Checks.PatternCount(count)` (1 to 1000, whole: `swarf.whole-number`, never
   rounded), a Repeat's `Checks.Passes(count)` (`swarf.bad-count`); a pattern's own warnings (`swarf.pattern-one`,
   `swarf.pattern-same`) are kept by `Checks.Pattern`, as the node gives them.
 - **The sweep tells apart what measures the same** (*proposed*, the same review): a solid is also measured solid by

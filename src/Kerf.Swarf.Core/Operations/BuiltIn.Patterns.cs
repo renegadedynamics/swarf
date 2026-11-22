@@ -161,7 +161,7 @@ public static partial class BuiltIn
 
     // A pattern's count in C#: a literal as it is, checked by the export; anything else checked where the code runs, as the
     // node checks it (whole, 1 to 1000), never rounded in silence.
-    private static string Count(ExportInputs e) => e.Literal("count") is NumberValue ? $"(int){e["count"]}" : $"Checks.Count({e["count"]})";
+    private static string Count(ExportInputs e) => e.Literal("count") is NumberValue ? $"(int){e["count"]}" : $"Checks.PatternCount({e["count"]})";
 
     private static Parameter Count(double @default = 3) =>
         new("count", "Count", ValueKind.Number)
