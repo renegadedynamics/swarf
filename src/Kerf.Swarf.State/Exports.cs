@@ -38,6 +38,13 @@ public static class Exports
             return selected.Id;
         }
 
+        // A sketch selected that is off with nothing to hand on is the one an outline is of: refused, saying so, never
+        // another node's outline in its place.
+        if (ShapeExport.IsOutline(format) && s.SelectedNode is { Operation: Flow.Sketch } off && s.ResultOf(off.Id) is OffValue { Passed: null })
+        {
+            return off.Id;
+        }
+
         return Shown.Model(s)?.Id;
     }
 
@@ -187,7 +194,7 @@ public static class Exports
         var name = Telling.Name(s.Graph, id);
         // A sketch that is off (D2, "Suppress"): one handing a sketch on is exported as what the view shows, what it hands
         // on; one with nothing to hand on (a suppressed Sketch, or one off with something) is refused, saying why.
-        if (s.ResultOf(id) is OffValue { Passed: not SketchValue } nothing)
+        if (s.ResultOf(id) is OffValue { Passed: null } nothing)
         {
             throw new ShapeExportException($"{Suppressing.Words(s.Graph, id, nothing)}, and hands nothing on, so it has no outline to export. Switch it back on, or export another.",
                                            "swarf.export-nothing");

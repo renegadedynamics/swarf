@@ -85,7 +85,8 @@ public sealed class SketchToolTests : IDisposable
         await tools.Add("Sketch", Args(("plane", "faces(@plate: .GroupBy(Axis.Z).Last())")), name: "holes", cancellationToken: Token);
         var added = await tools.Add("geometry.model-edge", Args(("of", "edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())")),
             into: "2.nodes", name: "left", cancellationToken: Token);
-        Assert.Contains("an empty sketch", added); // model edges alone draw nothing of the maker's
+        Assert.Contains("Added 2.nodes.1 left", added);
+        Assert.Contains("an empty sketch", await tools.Show(Token)); // model edges alone draw nothing of the maker's (the graph's result is the plate now, its model's end)
         var drawn = await tools.SketchAdd("holes", "circle c (-18, 1) 3\ndistance c.center left = 10 mm\nhorizontal c.center origin\nradius c = 3 mm", Token);
         Assert.Contains("Sketch: Fully constrained.", drawn);
         var report = await tools.Sketch("holes", Token);
