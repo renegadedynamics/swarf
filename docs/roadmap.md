@@ -399,6 +399,7 @@ checks on every platform come before anything else is built on it.
 | Phase 3 | Import (C28, proposed; file draft 23): STEP as solids, STL as a mesh with its health and Mesh to solid, SVG and DXF as sketches at true size; the file kept in the document or by its path beside it, read by the head, never by the evaluator; the app, `swarf import` and the assistants' `import` tool alike | `import/step-stl-svg-dxf` |
 | Keeping the work sound | Exported C# refuses and warns where the app does, by the app's own codes, checked by one sweep of every kept file's exported code against its graph; typed throughout, no `dynamic`; a maker's program carries only what it uses, every helper in a nested class (C9, proposed) | `fix/the-exported-code-refuses-where-the-app-does` |
 | Phase 3 | Feature depth, patterns and mirrors about any plane or axis and along a path (file draft 24): a plane between two faces, a sketch's plane, an axis along a direction, a sketch's own axes and a flat face's normal for any operation; Pattern in a line by a direction and a spacing; Pattern along a path, by count or spacing, kept or turned (C22's notes, proposed) | `feature/patterns-and-mirrors-about-anything` |
+| Phase 3 | Reaching things from where you are (C15, C17, C26, proposed): a menu where a maker points (a node's row, several, a pick, a vertex, empty space, sketch mode, a problem, a body), every entry the palette's own command or a pick's own action, with its key and why not; Sketch here and Hole here, the hole snapped to a centre on the face and held there by rule, or fixed where clicked; every command's key changeable on the keys page, clashes asked about, five proposed (Shift+S, E, F, H, V); navigation presets, the wheel's choices and a pinch | `view/reaching-things-from-where-you-are` |
 | Keeping the work sound | Follow-ups after the phase 3 reviews: what an edit leaves unused found in one sweep of each block (linear on branchy graphs); a path pattern's doubt about its start reaching a hundredth of the path; a taper of straight sides Kerf can't offset checked by Swarf's own offset; import's words for crossing outlines, and the most shapes united brought to about 2.5 s; an export's outcome shown at once, never behind a message waiting; a sketch whose curves cross written as its curves as drawn; this section | `fix/follow-ups-after-the-phase-3-reviews` |
 
 **Format 4:** every step is built but the freeze ([format-4.md](format-4.md) has each), and the file is at draft 24
@@ -420,7 +421,8 @@ checks on every platform come before anything else is built on it.
 **Still to do beyond format 4:** phase 2's loose ends: a sketch's patterns' and offsets' sizes aren't yet shown as
 dimensions in the view, and copies don't take part in the solve (Kerf request 36); a spline through the points clicked
 waits for Kerf request 33, and nothing draws an elliptical arc yet. Phase 3: handles and placement; a hole and a thread
-as one step each (under way); print checks; reaching things from where you are (under way); and of feature depth,
+as one step each (under way); print checks; of reaching things, Hole here at several points and the menu drawn
+over the view in the browser; and of feature depth,
 wrapping several selected nodes in a group, editing a value they share at once, and showing every selected node's
 result. Import's 3MF, a mesh in a Boolean (Kerf requests 37 and 38), a drawing made editable as sketch geometry and the
 reference image. Phase 4 but for the packages, which wait to be tried on real machines.
@@ -535,7 +537,13 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 
 - Ctrl+Shift (Cmd+Shift) with an arrow, or held while dragging, moves one node as it is, without its run; on Windows
   Ctrl+Shift alone switches the keyboard layout where more than one is installed (the arrows and the palette don't meet it).
-- Ctrl+E (Cmd+E) suppresses the selected node, or switches it back on.
+- Ctrl+E (Cmd+E) suppresses the selected node, or switches it back on: one toggle, with several selected too.
+- A menu where the maker points, on a right-click, the Menu key or Shift+F10; on a Mac, Ctrl+click opens it, where it
+  used to add a node to the selection or take it out (Cmd+click still does).
+- Shift+S Sketch, Shift+E Extrude, Shift+F Fillet, Shift+H Hole and Shift+V Move; the operations' keys do nothing in
+  sketch mode, saying so once.
+- Every command's key changeable, kept on the machine, a clash asked about; five navigation presets (the wheel reversed,
+  zooming to the middle, a scroll that pans among them).
 - Selecting several: Ctrl+click (Cmd+click) adds a node or takes it out, Shift+click selects from the anchor, Shift+Up
   and Shift+Down extend by one, Ctrl+A (Cmd+A) selects the level.
 - In sketch mode, Shift+C for Ellipse and Shift+L for Spline (every letter of their names is taken); Enter finishes a
@@ -629,9 +637,10 @@ reference image. Phase 4 but for the packages, which wait to be tried on real ma
 point and the made-by step (above), the two that would change the file; then the draft counter goes and the kept files
 are fixed.
 
-*Not yet tried:* a real screen reader (VoiceOver, Narrator, Orca); Windows and Linux (nothing merged here since 20
-November has been built there); the browser heads in a real browser; a real slicer (Open in slicer only against a
-stand-in launcher); real touch devices; an Intel Mac and a Linux desktop for the new packages.
+*Not yet tried:* a real screen reader (VoiceOver, Narrator, Orca), the menus on one included; Windows and Linux
+(nothing merged here since 20 November has been built there); the browser heads in a real browser, their menus
+included; a real slicer (Open in slicer only against a stand-in launcher); real touchpads and touch screens (a pinch
+is tested only by raising its events headlessly); an Intel Mac and a Linux desktop for the new packages.
 
 *Besides:*
 
@@ -757,7 +766,19 @@ Beside it, in the lanes it leaves free:
   after 1.0); a choice of layers for construction in DXF (it is left out).
 - **Print checks:** fit on the bed, overhang against the bed face, and the thinnest wall.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
-  operations, shown and changeable; navigation presets; two-finger pan and pinch.
+  operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
+  conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
+  key or Shift+F10, wherever a maker points, each entry the palette's own command or the pick's own action (declared once,
+  `PickActions`), its key beside it and why it can't be done now; Sketch here (was Sketch on it) and Hole here, one edit
+  each, the hole snapped to the face's centre or a round edge's centre on the face and held there by rule, or fixed
+  where clicked, said before and after; every command's key changeable on the keys page (Keys and navigation…), kept on
+  the machine, a clash asked about, the keys that can't be bound refused; Shift+S, Shift+E, Shift+F, Shift+H and Shift+V
+  proposed for Sketch, Extrude, Fillet, Hole and Move; five navigation presets, the wheel reversed, zooming to the middle,
+  a scroll that pans; a pinch zooming about the fingers. *Not tried on real devices:* a Mac's touchpad magnify, a touch
+  screen's pinch, a Windows precision touchpad and the browsers' Ctrl+wheel pinch, which are tested only by raising
+  their events headlessly; whether a screen reader says the menu's opening and its disabled items' help as Avalonia's
+  bridges promise. *Not done:* Hole here at several picked points (a sketch's points stay the way); a second key for one
+  command; the menu drawn over the view in the browser (its entries are offered in the palette there).
 
 ### Phase 4. Ship
 
@@ -796,7 +817,7 @@ part. Each is closed where the table says.
 | Two Kerf faults are quiet (requests 11 and 12) | 11 is fixed in Kerf 0.9.0; 12 by a pull request to Kerf |
 | A fingerprint that misses a different edge of the same size | Phase 1: what a selection selected, element by element |
 | Descriptions that promise more than the operation does (holes, text, patterns, mirror) | Phase 1, as each operation is changed; phase 3's depth |
-| No catalogue but a palette that matches word beginnings; no shortcuts for operations | Phase 1: the palette. Phase 3: shortcuts |
+| No catalogue but a palette that matches word beginnings; no shortcuts for operations | Phase 1: the palette. Phase 3: shortcuts (every command's key changeable; five proposed for the operations added most) |
 | The sketch's colours have no legend | Phase 2 |
 | Export tolerance unseen and fixed; a clearance table fixed in code | Phase 1: tables are data |
 | No autosave, recovery or recent files on the desktop | Phase 1: the safety nets |

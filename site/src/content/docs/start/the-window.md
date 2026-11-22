@@ -34,6 +34,25 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 (**Cmd+Z** and **Cmd+Shift+Z** on a Mac). [Keyboard shortcuts](/swarf/reference/shortcuts/) lists every key, by
 where it works.
 
+## Menus where you point
+
+A right-click (**Ctrl**+click on a Mac) opens a menu of what can be done to what's under the pointer: a node's row in
+the graph (selected first, or kept with the others if it's one of several selected), a face or an edge in the view
+(picked first), empty space in the view, what's selected in a sketch, a problem in the problems list, or a body in the
+bodies list. Every entry is one of the palette's commands, with its key beside it; one that can't be done now is still
+there, greyed, and says why when you point at it. The **Menu** key, or **Shift+F10**, opens the same menu for what you're
+on. In the browser the entries are offered in the palette instead.
+
+## Your own keys, and moving as in another program
+
+**Keys and navigation…** in the palette changes any command's key: find it, press **Change**, then the new key. A key
+another command has is asked about first; a key with a settled meaning everywhere (**Esc**, **Tab**, **Enter**, the
+arrows, **Delete**, a text box's editing keys, the system's) can't be given. **Put back** returns one to Swarf's own, and
+**Put back every key** all of them. The same page chooses how the mouse moves the view: Swarf's own (left drag orbits),
+the middle button orbiting with **Shift** or **Ctrl** to pan, **Shift**+middle orbiting, or the right button orbiting; and
+whether the wheel zooms the other way, towards the pointer or the middle, and whether a touchpad's two fingers pan.
+These are kept on this computer, never in a document.
+
 ## Finding things in the palette
 
 Type the word you know, from another program or plain English; you don't need Swarf's.
@@ -57,7 +76,9 @@ and descriptions last.
 
 - **Orbit:** drag with the left button. Swarf turns about the point under the pointer.
 - **Pan:** drag with the right button, or the middle one.
-- **Zoom:** the wheel, towards the pointer.
+- **Zoom:** the wheel, towards the pointer; or pinch on a touchpad or a touch screen.
+- **Your own way:** **Keys and navigation…** in the palette chooses which button orbits and which pans, as in
+  another program you know (see above).
 - **Fit:** **F** fits the whole model in the view.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
@@ -72,7 +93,10 @@ and descriptions last.
 
 Click a face or an edge to pick it; **Shift**+click adds or removes one, and **Shift**+drag picks everything in a
 box. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
-shell faces, and more. A long press shows a list of everything under the pointer, to pick one that's hidden. The
+shell faces, and more. With one flat face picked, **Sketch here** draws a new sketch on it, and **Hole here** puts a
+hole where you clicked it: snapped to the face's centre, or a round edge's centre on the face, when you clicked within
+a few pixels of one (the entry says which before you choose it), and held there as the model changes; otherwise fixed
+where you clicked, and its size chooser opens. **Shift+S** and **Shift+H** do the same. A long press shows a list of everything under the pointer, to pick one that's hidden. The
 first list under the view chooses what picking finds: faces, edges and vertices, or one of them.
 
 **Focus on one shape among several.** A list shows all its shapes together, and a click on one selects it, shown on

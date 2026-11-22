@@ -35,7 +35,7 @@ public sealed class EveryFocusIsKnownUiTests
     // The controls showing that can take the focus and are of no kind the rule names, by type and name and where.
     private static readonly HashSet<string> Unknown = new(StringComparer.Ordinal);
 
-    private static void Walk(Window window, string where)
+    private static void Walk(TopLevel window, string where)
     {
         foreach (var c in window.GetVisualDescendants().OfType<InputElement>().Where(c => c.Focusable && c.IsEffectivelyVisible && c.IsEffectivelyEnabled))
         {
@@ -51,7 +51,15 @@ public sealed class EveryFocusIsKnownUiTests
     public async Task Every_control_that_can_take_the_focus_is_of_a_kind_the_rule_names()
     {
         Unknown.Clear();
-        await EveryView.Walk((window, _, where) => Walk(window, where));
+        await EveryView.Walk((window, view, where) =>
+        {
+            Walk(window, where);
+            // A menu open is a window of its own (a popup): its items are walked too.
+            if (view.OpenMenu is { } menu && TopLevel.GetTopLevel(menu) is { } root && !ReferenceEquals(root, window))
+            {
+                Walk(root, where);
+            }
+        });
         Assert.True(Unknown.Count == 0, "Controls that can take the focus, of no kind the keys' rule names (Ui.Kinds): add each kind there:\n  " + string.Join("\n  ", Unknown.Order(StringComparer.Ordinal)));
     }
 

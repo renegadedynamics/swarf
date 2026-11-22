@@ -20,6 +20,11 @@ public enum Modifiers
     Shift = 1,
     Control = 2,
     Alt = 4,
+
+    /// <summary>The platform's own way of asking for a menu with the main button: Ctrl held on a Mac (whose Cmd is
+    /// <see cref="Control"/> too). A left click with it opens the menu, as a right-click does; a drag with it orbits as
+    /// ever.</summary>
+    Menu = 8,
 }
 
 /// <summary>
@@ -33,6 +38,12 @@ public sealed class ViewerSession
 {
     /// <summary>How far the pointer may move, in device-independent pixels, and still be a click rather than a drag.</summary>
     public const double ClickSlop = 4;
+
+    /// <summary>Whether a press that has moved by (<paramref name="dx"/>, <paramref name="dy"/>) pixels (at
+    /// <paramref name="scale"/> device pixels to one device-independent pixel) is still a click, not a drag: within
+    /// <see cref="ClickSlop"/> either way. The one rule for every click: the view's, and every menu's right-click in the
+    /// app (C15).</summary>
+    public static bool StillAClick(double dx, double dy, double scale = 1) => Math.Max(Math.Abs(dx), Math.Abs(dy)) <= ClickSlop * scale;
 
     /// <summary>How near the cursor an edge or vertex must pass to be hovered or picked, in device-independent pixels.</summary>
     public const float PickRadius = 6;
@@ -51,6 +62,8 @@ public sealed class ViewerSession
 
     // Input state.
     private PointerButton? _button;
+    private Modifiers _pressKeys;
+    private DragAction _drag;
     private bool _dragging;
     private double _downX, _downY, _lastX, _lastY;
     private Vector3 _pivot;
@@ -127,6 +140,14 @@ public sealed class ViewerSession
 
     /// <summary>A click (not a drag) on the model or empty space, with the keys held. Never raised for the view cube.</summary>
     public event Action<PickResult, Modifiers>? Picked;
+
+    /// <summary>The menu asked for at a pixel (C15, proposed): a right-click, or Ctrl+click on a Mac, let go within the
+    /// click's slop of where it went down, with everything of every kind under it, nearest first. Never raised for a drag,
+    /// for the view cube, or while the list of what's under the pointer is open (a press closes it).</summary>
+    public event Action<PickResult, double, double>? MenuRequested;
+
+    /// <summary>How the mouse, the wheel and the touchpad move the view (the maker's preset, kept by the host).</summary>
+    public NavigationSettings Navigation { get; set; } = NavigationSettings.Default;
 
     public event Action? CameraChanged;
 
@@ -1416,6 +1437,7 @@ public sealed class ViewerSession
 
         _move = null; // the user takes over from any camera move
         _button = button;
+        _pressKeys = modifiers;
         _dragging = false;
         (_downX, _downY, _lastX, _lastY) = (x, y, x, y);
         _boxing = button == PointerButton.Left && modifiers.HasFlag(Modifiers.Shift);
@@ -1491,11 +1513,13 @@ public sealed class ViewerSession
 
         if (_button is { } button)
         {
-            if (!_dragging && Math.Max(Math.Abs(x - _downX), Math.Abs(y - _downY)) > ClickSlop * Scale)
+            if (!_dragging && !StillAClick(x - _downX, y - _downY, Scale))
             {
                 _dragging = _cubeDown is null; // a drag that starts on the cube does nothing
                 _pressStart = double.NaN;      // and a moving press isn't a long one
-                if (_dragging && !_boxing)
+                // What the drag does is the preset's, by the button and the keys held as it went down (Navigation).
+                _drag = _boxing ? DragAction.None : Navigation.Preset.Drag(button, _pressKeys);
+                if (_dragging && !_boxing && _drag != DragAction.None)
                 {
                     Remember(); // an orbit or a pan is one step back
                 }
@@ -1506,10 +1530,10 @@ public sealed class ViewerSession
                 (_boxX, _boxY) = (x, y);
                 Request();
             }
-            else if (_dragging)
+            else if (_dragging && _drag != DragAction.None)
             {
                 var (dx, dy) = (x - _lastX, y - _lastY);
-                if (button == PointerButton.Left)
+                if (_drag == DragAction.Orbit)
                 {
                     var perPixel = (float)(0.008 / Scale);
                     Camera.Orbit(_pivot, -(float)dx * perPixel, -(float)dy * perPixel);
@@ -1544,7 +1568,11 @@ public sealed class ViewerSession
             (_button, _grabbing, _grabMoved) = (null, false, false);
             var at = OnPlane(x, y);
             PlaneDropped?.Invoke(at, moved, modifiers);
-            if (!moved && at is { } point)
+            if (!moved && modifiers.HasFlag(Modifiers.Menu))
+            {
+                MenuRequested?.Invoke(PickAt(x, y, ElementKinds.All), x, y); // Ctrl+click on a Mac: the menu, not a click
+            }
+            else if (!moved && at is { } point)
             {
                 PlaneClick(point, x, y, modifiers);
             }
@@ -1613,6 +1641,18 @@ public sealed class ViewerSession
         _button = null;
         _dragging = false;
         _cubeDown = null;
+        // The menu (C15, proposed): a right-click, or a left one with the platform's menu key held (Ctrl on a Mac), let go
+        // where it went down, within the click's slop, however long it was held. Never on the press, so a drag with the
+        // same button never opens it; never on the view cube.
+        if (click && cube is null && (button == PointerButton.Right || button == PointerButton.Left && (modifiers | _pressKeys).HasFlag(Modifiers.Menu)))
+        {
+            _lastClick = null;
+            MenuRequested?.Invoke(PickAt(x, y, ElementKinds.All), x, y);
+            UpdateHover(x, y);
+            Request();
+            return;
+        }
+
         if (click && button == PointerButton.Left)
         {
             if (cube is { } region)
@@ -1713,13 +1753,30 @@ public sealed class ViewerSession
         }
     }
 
-    /// <summary>The wheel turned: positive zooms in, towards the point under the cursor.</summary>
-    public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None)
+    /// <summary>How far a scroll of one step pans, in device-independent pixels, where scrolling pans.</summary>
+    public const double ScrollStep = 50;
+
+    /// <summary>The wheel turned (or a touchpad scrolled): positive zooms in, towards the point under the cursor, as the
+    /// maker's <see cref="Navigation"/> has it. Where a scroll pans (<see cref="NavigationSettings.ScrollPans"/>), it slides
+    /// the view by <paramref name="deltaX"/> and <paramref name="delta"/> steps as a scrolled page moves, and only with Ctrl
+    /// held (as Windows and the browsers send a touchpad's pinch) zooms.</summary>
+    public void Wheel(double x, double y, double delta, Modifiers modifiers = Modifiers.None, double deltaX = 0)
     {
         PointerKeys = modifiers;
+        if (Navigation.ScrollPans && !modifiers.HasFlag(Modifiers.Alt) && !modifiers.HasFlag(Modifiers.Control))
+        {
+            Scrolled(x, y, deltaX, delta);
+            return;
+        }
+
         if (delta == 0)
         {
             return;
+        }
+
+        if (Navigation.ReverseZoom && !modifiers.HasFlag(Modifiers.Alt))
+        {
+            delta = -delta;
         }
 
         if (modifiers.HasFlag(Modifiers.Alt))
@@ -1746,15 +1803,68 @@ public sealed class ViewerSession
         }
 
         _lastWheel = Now;
-        // Towards the point under the cursor, or a point at the pivot's depth along the cursor's line of sight.
-        var ray = Camera.RayThrough(x, y, Width, Height, _scene.Bounds);
-        var hit = PickAt(x, y, ElementKinds.Faces).Top;
-        var depth = MathF.Max(Vector3.Dot((_pivotSet ? _pivot : _scene.Bounds.Centre) - Camera.Eye, Camera.Forward), 1e-3f);
-        var target = hit?.Point ?? ray.At(depth / MathF.Max(Vector3.Dot(ray.Direction, Camera.Forward), 1e-3f));
         var steps = Math.Clamp(delta, -5, 5);
         var fraction = (float)(1 - Math.Pow(0.85, steps)); // in steps out exactly undo steps in
+        ZoomAt(x, y, fraction);
+    }
+
+    /// <summary>A pinch (a Mac's touchpad magnifying, or two fingers on a touch screen): zooms about the point between the
+    /// fingers by <paramref name="magnification"/> (0.1 is a tenth larger; negative, smaller), as the wheel zooms, never
+    /// through the model. Each pinch's run is one step back, as the wheel's is.</summary>
+    public void Magnify(double x, double y, double magnification)
+    {
+        if (magnification == 0 || double.IsNaN(magnification))
+        {
+            return;
+        }
+
+        _move = null;
+        if (Now - _lastWheel > WheelRun.TotalMilliseconds)
+        {
+            Remember();
+        }
+
+        _lastWheel = Now;
+        var m = Math.Clamp(magnification, -0.5, 1);
+        ZoomAt(x, y, (float)(m / (1 + m)));
+    }
+
+    // Zooms a fraction of the way towards the point under the pointer (or the view's middle, where the maker zooms
+    // there), or a point at the pivot's depth along that line of sight.
+    private void ZoomAt(double x, double y, float fraction)
+    {
+        var (atX, atY) = Navigation.ZoomToPointer ? (x, y) : (Width / 2.0, Height / 2.0);
+        var ray = Camera.RayThrough(atX, atY, Width, Height, _scene.Bounds);
+        var hit = PickAt(atX, atY, ElementKinds.Faces).Top;
+        var depth = MathF.Max(Vector3.Dot((_pivotSet ? _pivot : _scene.Bounds.Centre) - Camera.Eye, Camera.Forward), 1e-3f);
+        var target = hit?.Point ?? ray.At(depth / MathF.Max(Vector3.Dot(ray.Direction, Camera.Forward), 1e-3f));
         // No nearer than a ten-thousandth of the scene's size: close enough to see anything, far enough to stay precise.
         Camera.Zoom(target, fraction, MathF.Max(_scene.Bounds.Diagonal * 1e-4f, 1e-5f));
+        CameraChanged?.Invoke();
+        UpdateHover(x, y);
+        Request();
+    }
+
+    // A scroll that pans: the view slides as a scrolled page does, a step being ScrollStep pixels, the point at the
+    // pivot's depth (or under the pointer) keeping pace.
+    private void Scrolled(double x, double y, double dx, double dy)
+    {
+        if (dx == 0 && dy == 0)
+        {
+            return;
+        }
+
+        _move = null;
+        if (Now - _lastWheel > WheelRun.TotalMilliseconds)
+        {
+            Remember();
+        }
+
+        _lastWheel = Now;
+        var hit = PickAt(x, y, ElementKinds.Faces).Top;
+        var at = hit?.Point ?? (_pivotSet ? _pivot : _scene.Bounds.Centre);
+        var depth = MathF.Max(Vector3.Dot(at - Camera.Eye, Camera.Forward), 1e-3f);
+        Camera.Pan(dx * ScrollStep * Scale, dy * ScrollStep * Scale, depth, Height);
         CameraChanged?.Invoke();
         UpdateHover(x, y);
         Request();

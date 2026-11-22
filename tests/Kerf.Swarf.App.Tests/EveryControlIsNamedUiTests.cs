@@ -146,9 +146,22 @@ public sealed partial class EveryControlIsNamedUiTests(ITestOutputHelper output)
     {
         var faults = new SortedSet<string>(StringComparer.Ordinal);
         var (views, controls, items, notByTab) = (0, 0, 0, new SortedSet<string>(StringComparer.Ordinal));
-        await EveryView.Walk((window, _, where) =>
+        await EveryView.Walk((window, view, where) =>
         {
-            var reached = Reached(window);
+            // A menu open is a place of its own (a popup, named for what it is about): its items are named distinctly among
+            // themselves, as an entry may say what the panel's button that does the same says.
+            static bool InMenu(Control c) => c is MenuItem || c.GetVisualAncestors().Any(a => a is MenuItem or ContextMenu or Avalonia.Controls.Primitives.PopupRoot);
+            var all = Reached(window);
+            if (view.OpenMenu is { } menu && TopLevel.GetTopLevel(menu) is { } root && !ReferenceEquals(root, window))
+            {
+                all.AddRange(Reached(root));
+            }
+
+            var reached = all.Where(r => !InMenu(r.Control)).ToList();
+            var menuItems = all.Where(r => InMenu(r.Control)).ToList();
+            controls += menuItems.Count;
+            faults.UnionWith(Faults(menuItems, $"{where}, its menu"));
+
             views++;
             controls += reached.Count;
             items += reached.Count(r => r.Peer.GetAutomationControlType() == AutomationControlType.ListItem);

@@ -88,6 +88,10 @@ public sealed class BrowserViewer : NativeControlHost
             {
                 OnPointer((int)events[i + 1], events[i + 2], events[i + 3]);
             }
+            else if (events[i] == 2)
+            {
+                _sideways = events[i + 3]; // the steps sideways of the wheel event that follows
+            }
             else
             {
                 OnWheel(events[i + 1], events[i + 2], events[i + 3]);
@@ -126,8 +130,12 @@ public sealed class BrowserViewer : NativeControlHost
     private void OnWheel(double x, double y, double packed)
     {
         var modifiers = (int)Math.Floor((packed + 500) / 1000);
-        _session.Wheel(x, y, packed - 1000 * modifiers, (Modifiers)modifiers);
+        var sideways = _sideways;
+        _sideways = 0;
+        _session.Wheel(x, y, packed - 1000 * modifiers, (Modifiers)modifiers, sideways);
     }
+
+    private double _sideways;
 
     private void OnPointer(int code, double x, double y)
     {
