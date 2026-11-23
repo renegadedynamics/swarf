@@ -397,7 +397,7 @@ public static partial class BuiltIn
 
     // A row whose figures give away a slip (D18), said on the node that reads it.
     private static Value WithRowDoubts(Value result, Inputs i, string parameter) =>
-        result is PartValue && i[parameter] is ChoiceValue { Row: { } row } && TableKindOf(parameter).Doubts(row) is { Count: > 0 } doubts
+        result is PartValue && i[parameter] is ChoiceValue { Row: { } row } choice && (choice.RowDoubts.Count > 0 ? choice.RowDoubts : TableKindOf(parameter).Doubts(row)) is { Count: > 0 } doubts
             ? result with
             {
                 Warnings = [.. result.Warnings, new Notice(RowFigures, string.Join(" ", doubts))
@@ -560,20 +560,35 @@ public static partial class BuiltIn
         var side = entry == NutTraps.FromSide;
         var bridging = i.Choice("bridging");
         var said = new List<NutTraps.Finding>();
+        var where = new List<(Location Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>();
+        var layer = bridging == NutTraps.NoBridging ? 0 : i.Number("layer");
+        var name = NutName(row.Key, thin);
         Part cut;
         try
         {
-            cut = NutTraps.Trapped(target, locations, NutName(row.Key, thin), row.Number("flats"), row.Number(thin ? "thin" : "thickness"), row.Number("clearance"),
+            cut = NutTraps.Trapped(target, locations, name, row.Number("flats"), row.Number(thin ? "thin" : "thickness"), row.Number("clearance"),
                 i.Number("allowance"), entry, through, through ? 0 : i.Number("depth"), i.Choice("pocket") == ToDepth ? i.Number("pocket-depth") : null,
                 side ? 0 : i.Number("turn"), side ? i.Number("slot-direction") : 0, side ? i.Number("slot-length") : 0, side ? i.Number("nut-depth") : 0,
-                bridging, bridging == NutTraps.NoBridging ? 0 : i.Number("layer"), said);
+                bridging, layer, said, where);
         }
         catch (Refused refused)
         {
             return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
         }
 
-        Value result = new PartValue(cut);
+        // Where each pocket is, for the print checks' advice about it (found again on the part they check).
+        static (double, double, double) Of(Kerf.Geometry.Vector3D v) => (v.X, v.Y, v.Z);
+        var across = row.Number("flats") + i.Number("allowance");
+        Value result = new PartValue(cut)
+        {
+            NutTraps = [.. where.Select(w =>
+            {
+                var frame = new Plane(w.Frame);
+                var (x, y) = (frame.XDir.ToVector(), frame.YDir.ToVector());
+                return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDir.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
+                                    across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name);
+            })],
+        };
         var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
         if (cut.Solids().Count > target.Solids().Count)
         {
@@ -585,7 +600,7 @@ public static partial class BuiltIn
         }
 
         // What the tools cut behind the start face: the pocket (from the face) or the bolt's hole reach a little past it.
-        var corner = (row.Number("flats") + i.Number("allowance")) / Math.Sqrt(3);
+        var corner = across / Math.Sqrt(3);
         var above = locations.Max(l => NutTraps.Above(target, l, corner));
         var reach = new Part(new Cylinder(entry == NutTraps.FromFace ? corner : row.Number("clearance") / 2, above,
                                           align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);

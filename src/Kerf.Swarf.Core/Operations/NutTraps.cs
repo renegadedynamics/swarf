@@ -258,16 +258,35 @@ public static class NutTraps
     }
 
     /// <summary>
-    /// Nut traps cut into a part at each place, as the Hole node cuts them: the figures' problems refused, each pocket placed
-    /// and checked against the part, the pockets, slots, bridging and holes cut in one, and the result measured; what is
-    /// warned of added to <paramref name="said"/>. <paramref name="nut"/> names the nut in words ("M3 nut"); the figures
-    /// are its width across flats, its thickness and the bolt's clearance hole, in millimetres; the turn and the slot's
-    /// direction in degrees.
+    /// Nut traps cut into a part at each place, as the Hole node cuts them: the words and figures refused where they can't
+    /// be one, each pocket placed and checked against the part and the others, the pockets, slots, bridging and holes cut
+    /// in one, and the result measured; what is warned of added to <paramref name="said"/>. <paramref name="nut"/> names the
+    /// nut in words ("M3 nut"); the figures are its width across flats, its thickness and the bolt's clearance hole, in
+    /// millimetres; the turn and the slot's direction in degrees. <paramref name="where"/>, where given, has each pocket's
+    /// place added: its frame, the angle its corners lie at, its two ends and its bridging layers' (heights along the axis).
     /// </summary>
     public static Part Trapped(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string nut, double flats, double thickness, double clearance,
                                double allowance, string entry, bool through, double depth, double? pocketDepth, double turn, double slotDirection,
-                               double slotLength, double nutDepth, string bridging, double layer, System.Collections.Generic.List<Finding> said)
+                               double slotLength, double nutDepth, string bridging, double layer, System.Collections.Generic.List<Finding> said,
+                               System.Collections.Generic.List<(Location Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>? where = null)
     {
+        // The words and the layer as the node's own parameters take them, in its words, so the exported code refuses what the
+        // inspector would never have let through.
+        if (entry != FromFace && entry != FromFar && entry != FromSide)
+        {
+            throw new Refused("swarf.wrong-argument", $"Nut goes in must be From the face, From the far side or From the side; it is \"{entry}\".");
+        }
+
+        if (bridging != NoBridging && bridging != Sacrificial && bridging != Stepped)
+        {
+            throw new Refused("swarf.wrong-argument", $"Bridging must be None, Sacrificial layer or Stepped layers; it is \"{bridging}\".");
+        }
+
+        if (bridging != NoBridging && !(layer > 0))
+        {
+            throw new Refused("swarf.wrong-argument", $"Layer height must be more than 0; it is {F(layer)} mm.");
+        }
+
         var across = flats + allowance;
         var corner = across / System.Math.Sqrt(3);
         var radius = clearance / 2;
@@ -287,8 +306,15 @@ public static class NutTraps
                 $"Check the {nut}'s figures in the document's nut table: its width across flats is more than its clearance hole.");
         }
 
+        if (entry == FromFar && !through)
+        {
+            throw new Refused("swarf.nut-depth", "A nut that goes in from the far side needs the hole to come out there.",
+                "Choose Through for Extent, or From the face for Nut goes in.");
+        }
+
         var most = target.Shape.Bounds().Diagonal + 1;
         var thick = at.Select(l => Thickness(target, l)).ToList();
+        var hollow = HollowFaces(target);
         var bridgingDepth = layers * layer;
         for (var n = 0; n < at.Count; n++)
         {
@@ -297,6 +323,15 @@ public static class NutTraps
             {
                 throw new Refused("swarf.nut-deep", $"The part isn't there under {(at.Count == 1 ? "the hole" : $"hole {n + 1}")}'s start, so there is nothing to hold a nut.",
                     "Put the hole on a face of the part, going into it.");
+            }
+
+            // From the far side, the hole must come out where a nut can be put in: not into a closed hollow inside the part.
+            if (entry == FromFar && IntoHollow(hollow, At(new Plane(at[n]), 0, 0, -thick[n])))
+            {
+                throw new Refused("swarf.nut-no-way-in",
+                    $"From the far side, {(at.Count == 1 ? "the hole" : $"hole {n + 1}")} comes out {F(thick[n])} mm down into a closed hollow inside the part: " +
+                    $"the {nut} can't be put in there.",
+                    "Choose From the face or From the side for Nut goes in, or open the hollow to the outside.");
             }
 
             // Where the pocket is along the axis, from the start face (0) down: its top and its bottom.
@@ -321,28 +356,27 @@ public static class NutTraps
                     $"Make the Depth to nut at least {Least(bridgingDepth + LeastWall)} mm; or choose From the face for Nut goes in.");
             }
 
-            // The bolt's hole must go on past the pocket (and, from the face, its bridging): a hole to a depth ending in it is
-            // no trap.
+            // The bolt's hole must go on past the pocket (and, from the face, its bridging): a hole to a depth ending before
+            // it or in it is no trap.
             var past = entry == FromFace ? bottom + bridgingDepth : bottom;
-            if (!through && entry != FromFar && depth <= past + 1e-9)
+            if (!through && depth <= past + 1e-9)
             {
                 throw new Refused("swarf.nut-depth",
-                    $"The hole is {F(depth)} mm deep, and ends in the {nut}'s pocket{(layers > 0 && entry == FromFace ? " or its bridging" : "")}, {F(past)} mm deep: the bolt has no hole beyond the nut.",
+                    depth <= top + 1e-9
+                        ? $"The hole is {F(depth)} mm deep, and ends before the {nut}'s pocket, which begins {F(top)} mm deep: the bolt never reaches the nut."
+                        : $"The hole is {F(depth)} mm deep, and ends in the {nut}'s pocket{(layers > 0 && entry == FromFace ? " or its bridging" : "")}, {F(past)} mm deep: " +
+                          "the bolt has no hole beyond the nut.",
                     $"Make the Depth more than {F(past)} mm, or choose Through for Extent.");
             }
         }
 
-        if (entry == FromFar && !through)
-        {
-            throw new Refused("swarf.nut-depth", "A nut that goes in from the far side needs the hole to come out there.",
-                "Choose Through for Extent, or From the face for Nut goes in.");
-        }
-
-        // Each place's tools, in its own frame, and the angle its flats lie at.
+        // Each place's tools, in its own frame, and the angle its corners lie at; and the pocket and slot alone, placed, to
+        // judge one trap against another.
         var tools = new System.Collections.Generic.List<Shape>();
         var angles = new System.Collections.Generic.List<double>();
         var ends = new System.Collections.Generic.List<(double Top, double Bottom)>();
         var reaches = new System.Collections.Generic.List<double>();
+        var pockets = new System.Collections.Generic.List<(Shape Pocket, Shape? Slot)>();
         for (var n = 0; n < at.Count; n++)
         {
             var reference = Reference(at[n]);
@@ -355,19 +389,25 @@ public static class NutTraps
             var outward = entry == FromFace ? above : 0;
             var inward = entry == FromFar ? (Flat(target, at[n], thick[n]) ? Past : corner + 1) : 0;
             var hex = Hexagon(across, angle);
-            var placed = new System.Collections.Generic.List<Shape> { Prism(hex, bottom - inward, top + outward) };
+            var pocket = Prism(hex, bottom - inward, top + outward);
+            var placed = new System.Collections.Generic.List<Shape> { pocket };
+            Shape? slot = null;
             if (entry == FromSide)
             {
-                placed.Add(Prism(Strip(angle, 0, slotLength, across / 2), bottom, top));
+                var strip = Prism(Strip(angle, 0, slotLength, across / 2), bottom, top);
+                placed.Add(strip);
+                slot = (Shape)(at[n] * new Part(strip)).Shape;
             }
+
+            pockets.Add(((Shape)(at[n] * new Part(Prism(hex, bottom, top))).Shape, slot));
 
             // The bridging, at the pocket's end towards the start face, or its far end where it opens on the start face.
             var (layerTop, step) = entry == FromFace ? (bottom, -layer) : (top, layer);
             var wide = radius + Hair;
             if (layers == 2)
             {
-                var slot = Clipped(Strip(angle + System.Math.PI / 2, -across, across, wide), hex);
-                placed.Add(Prism(slot, System.Math.Min(layerTop, layerTop + step), System.Math.Max(layerTop, layerTop + step)));
+                var steps = Clipped(Strip(angle + System.Math.PI / 2, -across, across, wide), hex);
+                placed.Add(Prism(steps, System.Math.Min(layerTop, layerTop + step), System.Math.Max(layerTop, layerTop + step)));
                 var square = Strip(angle, -wide, wide, wide);
                 placed.Add(Prism(square, System.Math.Min(layerTop + step, layerTop + 2 * step), System.Math.Max(layerTop + step, layerTop + 2 * step)));
             }
@@ -392,14 +432,17 @@ public static class NutTraps
 
             tools.AddRange(placed.Select(t => (Shape)(at[n] * new Part(t)).Shape));
             reaches.Add(end);
+            where?.Add((at[n], angle, top, bottom, layers == 0 ? 0 : layerTop, layerTop + step * layers));
         }
 
-        WarnAbout(target, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
+        Overlapping(at, nut, corner, entry, pockets);
+        WarnAbout(target, hollow, at, nut, across, corner, entry, slotLength, thick, ends, angles, said);
         var made = target.Subtract(tools);
+        var other = entry == FromSide ? "Slot direction" : "Turn";
         if (!made.TryGetValue(out var cut))
         {
             throw new Refused("swarf.nut-wrong", $"Kerf couldn't cut the {nut}'s pocket into the target.",
-                "Try another Allowance or Turn; if it persists, make the pocket with a Sketch, an Extrude and a Cut.")
+                $"Try another Allowance or {other}; if it persists, make the pocket with a Sketch, an Extrude and a Cut.")
             {
                 Detail = string.Join(" ", made.Diagnostics.Where(d => d.IsError).Select(d => d.Message)),
             };
@@ -408,11 +451,78 @@ public static class NutTraps
         cut = cut.Clean();
         for (var n = 0; n < at.Count; n++)
         {
-            Measure(target, cut, at[n], nut, across, angles[n], ends[n], radius, layers, entry == FromFace ? ends[n].Bottom : ends[n].Top,
-                    entry == FromFace ? -layer : layer, reaches[n], entry == FromSide, n + 1);
+            Measure(target, cut, at[n], nut, across, angles[n], ends[n], radius, layers, layer, entry, reaches[n], other, n + 1);
         }
 
         return cut;
+    }
+
+    /// <summary>The faces of the part's closed hollows: of each solid's shells, all but the one reaching furthest, its
+    /// outside.</summary>
+    public static System.Collections.Generic.List<Face> HollowFaces(Part target)
+    {
+        var faces = new System.Collections.Generic.List<Face>();
+        foreach (var solid in target.Solids())
+        {
+            var shells = ((Shape)solid).Shells();
+            if (shells.Count < 2)
+            {
+                continue;
+            }
+
+            var outside = shells.OrderByDescending(s => ((Shape)s).Bounds().Diagonal).First();
+            foreach (var shell in shells.Where(s => !((Shape)s).IsSame(outside)))
+            {
+                faces.AddRange(((Shape)shell).Faces());
+            }
+        }
+
+        return faces;
+    }
+
+    // Whether a point where a line leaves the part is on a closed hollow's face: it leaves into the part's inside.
+    private static bool IntoHollow(System.Collections.Generic.IReadOnlyList<Face> hollow, Point3D point) =>
+        hollow.Any(f => ((Shape)f).DistanceTo(point) < 1e-4);
+
+    /// <summary>
+    /// Whether any trap's pocket or slot runs into another's, measured, never guessed from where they start: two nuts can't
+    /// share a place, and a slot through another's pocket leaves neither nut held. Refused, naming which runs into which.
+    /// </summary>
+    private static void Overlapping(System.Collections.Generic.IReadOnlyList<Location> at, string nut, double corner, string entry,
+                                    System.Collections.Generic.IReadOnlyList<(Shape Pocket, Shape? Slot)> pockets)
+    {
+        static bool Meet(Shape a, Shape b)
+        {
+            var (p, q) = (a.Bounds(), b.Bounds());
+            if (p.Min.X > q.Max.X || q.Min.X > p.Max.X || p.Min.Y > q.Max.Y || q.Min.Y > p.Max.Y || p.Min.Z > q.Max.Z || q.Min.Z > p.Max.Z)
+            {
+                return false;
+            }
+
+            return new Part(a).Common(b).TryGetValue(out var both) && both.Volume > 1e-6;
+        }
+
+        for (var i = 0; i < at.Count; i++)
+        {
+            for (var j = i + 1; j < at.Count; j++)
+            {
+                var (pi, si) = pockets[i];
+                var (pj, sj) = pockets[j];
+                var what =
+                    Meet(pi, pj) ? $"The pockets of holes {i + 1} and {j + 1} run into one another"
+                    : si is { } a && Meet(a, pj) ? $"The slot of hole {i + 1} runs into the pocket of hole {j + 1}"
+                    : sj is { } b && Meet(b, pi) ? $"The slot of hole {j + 1} runs into the pocket of hole {i + 1}"
+                    : si is { } c && sj is { } d && Meet(c, d) ? $"The slots of holes {i + 1} and {j + 1} run into one another"
+                    : null;
+                if (what is not null)
+                {
+                    throw new Refused("swarf.nut-overlap", $"{what}: two {nut}s can't both go in and be held.",
+                        entry == FromSide
+                            ? "Move the holes apart, or turn the slots by Slot direction so none runs through another's pocket or slot; or choose a smaller Nut."
+                            : $"Move them at least {Least(2 * corner + LeastWall)} mm apart, so there is {F(LeastWall)} mm of part between, or choose a smaller Nut.");
+                }
+            }
+        }
     }
 
     // Whether the part's face where the axis crosses at a depth (0, the start) is flat and square to the hole: where it
@@ -447,11 +557,13 @@ public static class NutTraps
     /// <summary>
     /// What a nut trap warns of, judged on the part before the cut: a face the nut goes in by that isn't flat and square to
     /// the hole; less than <see cref="LeastWall"/> of part round a pocket (probed at its corners and the middles of its
-    /// flats, at its top, middle and bottom), or none at all (it breaks out of the side), or two pockets too near together;
-    /// less than that over or under it along the axis; and a slot that runs on into the part again past a gap.
+    /// flats, from its closed end to its open end, where a face that isn't flat curving away above the mouth is the mouth,
+    /// not a side), or none at all (it breaks out of the side), or two pockets that near; less than that over or under it
+    /// along the axis; a slot that ends in the part, or in a closed hollow inside it (refused); and a slot that runs on into
+    /// the part again past a gap.
     /// </summary>
-    private static void WarnAbout(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string nut, double across, double corner, string entry,
-                                  double slotLength, System.Collections.Generic.IReadOnlyList<double> thick,
+    private static void WarnAbout(Part target, System.Collections.Generic.IReadOnlyList<Face> hollow, System.Collections.Generic.IReadOnlyList<Location> at, string nut,
+                                  double across, double corner, string entry, double slotLength, System.Collections.Generic.IReadOnlyList<double> thick,
                                   System.Collections.Generic.IReadOnlyList<(double Top, double Bottom)> ends, System.Collections.Generic.IReadOnlyList<double> angles,
                                   System.Collections.Generic.List<Finding> said)
     {
@@ -460,12 +572,14 @@ public static class NutTraps
         var notFlat = new System.Collections.Generic.List<int>();
         var shallow = new System.Collections.Generic.List<int>();
         var beyond = new System.Collections.Generic.List<int>();
-        var ending = new System.Collections.Generic.List<(int Hole, double Needed)>();
+        var ending = new System.Collections.Generic.List<(int Hole, double Needed, double? Hollow)>();
         for (var n = 0; n < at.Count; n++)
         {
             var frame = new Plane(at[n]);
             var (top, bottom) = ends[n];
-            if ((entry == FromFace && !Flat(target, at[n], 0)) || (entry == FromFar && !Flat(target, at[n], thick[n])))
+            var flatStart = Flat(target, at[n], 0);
+            var flatFar = Flat(target, at[n], thick[n]);
+            if ((entry == FromFace && !flatStart) || (entry == FromFar && !flatFar))
             {
                 notFlat.Add(n + 1);
             }
@@ -477,42 +591,76 @@ public static class NutTraps
                 shallow.Add(n + 1);
             }
 
-            // Round the pocket: at each corner and the middle of each flat, at the pocket's ends (a hair in) and middle.
+            // Round the pocket: at each corner and the middle of each flat, from its closed end towards its open end. Where the
+            // face the pocket opens on isn't flat, the part found deeper and not nearer the mouth is that face curving away
+            // above the mouth, not a side: what lies past it isn't judged.
             var (isThin, isBroken) = (false, false);
-            var (c, s) = (System.Math.Cos(angles[n]), System.Math.Sin(angles[n]));
-            foreach (var z in new[] { top - 0.05, (top + bottom) / 2, bottom + 0.05 })
+            var heights = entry == FromFace ? new[] { bottom + 0.05, (top + bottom) / 2, top - 0.05 }
+                : entry == FromFar ? new[] { top - 0.05, (top + bottom) / 2, bottom + 0.05 }
+                : new[] { top - 0.05, (top + bottom) / 2, bottom + 0.05 };
+            var curved = (entry == FromFace && !flatStart) || (entry == FromFar && !flatFar);
+            for (var k = 0; k < 12; k++)
             {
-                for (var k = 0; k < 12; k++)
+                var a = angles[n] + k * System.Math.PI / 6;
+                var edge = k % 2 == 0 ? corner : across / 2;
+                // From the side, the slot's half is open on purpose: its sides are judged below.
+                if (entry == FromSide && System.Math.Cos(a - angles[n]) > 1e-9)
                 {
-                    var a = angles[n] + k * System.Math.PI / 6;
-                    var edge = k % 2 == 0 ? corner : across / 2;
-                    // From the side, the slot's half is open on purpose: its sides are judged below.
-                    if (entry == FromSide && System.Math.Cos(a - angles[n]) > 1e-9)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    isBroken |= !target.IsInside(At(frame, edge + 0.02, a, z));
-                    isThin |= !target.IsInside(At(frame, edge + LeastWall, a, z));
+                foreach (var reach in new[] { 0.02, LeastWall })
+                {
+                    var seen = false;
+                    foreach (var z in heights)
+                    {
+                        var inside = target.IsInside(At(frame, edge + reach, a, z));
+                        if (!inside && curved && seen)
+                        {
+                            break; // the face curving away above the mouth
+                        }
+
+                        seen |= inside;
+                        if (!inside)
+                        {
+                            isBroken |= reach < LeastWall;
+                            isThin |= reach >= LeastWall;
+                        }
+                    }
                 }
             }
 
             if (entry == FromSide)
             {
+                var (c, s) = (System.Math.Cos(angles[n]), System.Math.Sin(angles[n]));
                 var middle = (top + bottom) / 2;
                 var direction = frame.XDir.ToVector() * c + frame.YDir.ToVector() * s;
                 var square = frame.XDir.ToVector() * -s + frame.YDir.ToVector() * c;
                 var exits = new System.Collections.Generic.List<double>();
+                double? hollowAt = null;
                 foreach (var off in new[] { -(across / 2 - 0.02), 0, across / 2 - 0.02 })
                 {
                     foreach (var z in new[] { top - 0.02, middle, bottom + 0.02 })
                     {
                         var from = At(frame, 0, 0, z) + square * off;
                         var stretches = Stretches(target, from, direction, System.Math.Max(slotLength, target.Shape.Bounds().Diagonal) + 1);
-                        var first = stretches.Count > 0 && stretches[0].From <= 1e-4 ? stretches[0].To : 0;
-                        exits.Add(first);
+                        if (stretches.Count == 0 || stretches[0].From > 1e-4)
+                        {
+                            exits.Add(0);
+                            continue;
+                        }
+
+                        // Where the slot comes out of the part: past any closed hollow it goes into, which is still inside.
+                        var k = 0;
+                        while (k + 1 < stretches.Count && IntoHollow(hollow, from + direction * stretches[k].To))
+                        {
+                            hollowAt = System.Math.Min(hollowAt ?? double.MaxValue, stretches[k].To);
+                            k++;
+                        }
+
+                        exits.Add(stretches[k].To);
                         // Part again before the slot ends: it runs past a gap into the part.
-                        if (stretches.Skip(1).Any(p => p.From < slotLength - 1e-6) && !beyond.Contains(n + 1))
+                        if (stretches.Skip(k + 1).Any(p => p.From < slotLength - 1e-6) && !beyond.Contains(n + 1))
                         {
                             beyond.Add(n + 1);
                         }
@@ -522,7 +670,7 @@ public static class NutTraps
                 var needed = exits.Max();
                 if (needed > slotLength - 1e-6)
                 {
-                    ending.Add((n + 1, needed));
+                    ending.Add((n + 1, needed, hollowAt is { } h && h < slotLength ? h : null));
                 }
 
                 // The slot's sides, from the pocket out to where the part ends.
@@ -547,22 +695,12 @@ public static class NutTraps
             }
         }
 
-        // Pockets too near together: nearer than their corners reach, they may run into one another, which is no place for
-        // two nuts; within a wall of that, they share a wall thinner than the least.
+        // Pockets within a wall of each other share a wall thinner than the least (those that meet are refused).
         for (var i = 0; i < at.Count; i++)
         {
             for (var j = i + 1; j < at.Count; j++)
             {
-                var apart = (at[i].Position - at[j].Position).Magnitude;
-                if (apart < 2 * corner)
-                {
-                    throw new Refused("swarf.nut-overlap",
-                        $"Holes {i + 1} and {j + 1} are {F(apart)} mm apart, nearer than their {nut}s' corners reach ({F(2 * corner)} mm): the two pockets would run " +
-                        "into one another.",
-                        $"Move them at least {Least(2 * corner + LeastWall)} mm apart, so there is {F(LeastWall)} mm of part between, or choose a smaller Nut.");
-                }
-
-                if (apart < 2 * corner + LeastWall)
+                if ((at[i].Position - at[j].Position).Magnitude < 2 * corner + LeastWall)
                 {
                     foreach (var k in new[] { i + 1, j + 1 })
                     {
@@ -579,9 +717,14 @@ public static class NutTraps
         if (ending.Count > 0)
         {
             var needed = ending.Max(x => x.Needed);
-            throw new Refused("swarf.nut-slot",
-                $"The slot of {Holes(ending.Select(x => x.Hole).ToList())} ends inside the part, {F(slotLength)} mm from the hole: the {nut} can't be slid in.",
-                $"Make the Slot length at least {Least(needed + 0.5)} mm, so it comes out of the part's side, or turn it by Slot direction towards a nearer side.");
+            var into = ending.Where(x => x.Hollow is not null).ToList();
+            var holes = Holes(ending.Select(x => x.Hole).ToList());
+            var longer = $"Make the Slot length at least {Least(needed + 0.5)} mm, so it comes out of the part's side, or turn it by Slot direction towards a nearer side.";
+            throw into.Count > 0
+                ? new Refused("swarf.nut-no-way-in",
+                    $"The slot of {holes} runs into a closed hollow inside the part, {F(into.Min(x => x.Hollow!.Value))} mm from the hole, and ends {F(slotLength)} mm " +
+                    $"from it, still inside the part: the {nut} can't get in.", longer)
+                : new Refused("swarf.nut-slot", $"The slot of {holes} ends inside the part, {F(slotLength)} mm from the hole: the {nut} can't be slid in.", longer);
         }
 
         if (notFlat.Count > 0)
@@ -626,17 +769,27 @@ public static class NutTraps
         }
     }
 
-    // On the result, at each hole: the middle of each flat and each corner of the pocket, half way down it, on the result's
-    // surface (so its width across flats, its turn and its depth are as asked); a sacrificial layer's middle in the part;
-    // and the bolt's hole beyond the pocket open. Points the part didn't have before the cut aren't judged.
+    // On the result, at each hole: half way down the pocket, the middle of each flat and each corner on the result's surface
+    // (so its width across flats and its turn); at each closed end, a point between the hole and the flats on the surface (so
+    // its depth); a sacrificial layer's middle in the part; and the bolt's hole open a little past the pocket and its
+    // bridging, on the axis, wherever the hole goes there. Points the part didn't have before the cut aren't judged.
     private static void Measure(Part before, Part after, Location at, string nut, double across, double angle, (double Top, double Bottom) ends, double radius,
-                                int layers, double layerTop, double step, double reach, bool side, int hole)
+                                int layers, double layer, string entry, double reach, string other, int hole)
     {
         var frame = new Plane(at);
         var surface = (Shape)after.Shape;
         var corner = across / System.Math.Sqrt(3);
         var middle = (ends.Top + ends.Bottom) / 2;
+        var side = entry == FromSide;
         var wrong = new System.Collections.Generic.List<string>();
+        void Wrong(string what)
+        {
+            if (!wrong.Contains(what))
+            {
+                wrong.Add(what);
+            }
+        }
+
         for (var k = 0; k < 12; k++)
         {
             var a = angle + k * System.Math.PI / 6;
@@ -647,21 +800,47 @@ public static class NutTraps
                 continue;
             }
 
-            if (surface.DistanceTo(At(frame, r, a, middle)) > SurfaceTolerance && !wrong.Contains("its flats"))
+            if (surface.DistanceTo(At(frame, r, a, middle)) > SurfaceTolerance)
             {
-                wrong.Add("its flats");
+                Wrong("its flats");
             }
         }
 
-        if (layers == 1 && before.IsInside(At(frame, 0, 0, layerTop + step / 2)) && !after.IsInside(At(frame, 0, 0, layerTop + step / 2)))
+        // Its closed ends: away from the slot and clear of the stepped layers' slot, between the hole and the flats.
+        var between = (radius + across / 2) / 2;
+        var away = side ? angle + System.Math.PI : angle;
+        foreach (var (end, outwards) in entry == FromFace ? new[] { (ends.Bottom, -1.0) } : entry == FromFar ? new[] { (ends.Top, 1.0) }
+                     : new[] { (ends.Bottom, -1.0), (ends.Top, 1.0) })
         {
-            wrong.Add("its sacrificial layer");
+            if (before.IsInside(At(frame, between, away, end + outwards * 0.05)) && surface.DistanceTo(At(frame, between, away, end)) > SurfaceTolerance)
+            {
+                Wrong("its depth");
+            }
         }
 
-        var past = layerTop + step * (layers + 0.5);
-        if (past > reach + 1e-6 && after.IsInside(At(frame, radius / 2, angle, past)))
+        // A sacrificial layer is there, across the hole, at the pocket's bridged end.
+        var bridging = layers * layer;
+        var (layerFrom, step) = entry == FromFace ? (ends.Bottom, -1.0) : (ends.Top, 1.0);
+        if (layers == 1 && before.IsInside(At(frame, 0, 0, layerFrom + step * layer / 2)) && !after.IsInside(At(frame, 0, 0, layerFrom + step * layer / 2)))
         {
-            wrong.Add("the hole past it");
+            Wrong("its sacrificial layer");
+        }
+
+        // The hole goes on half a millimetre past the pocket and its bridging, either way it goes from the pocket.
+        var below = ends.Bottom - (entry == FromFace ? bridging : 0) - 0.5;
+        var above = ends.Top + (entry == FromFace ? 0 : bridging) + 0.5;
+        foreach (var past in new[] { below, above })
+        {
+            // Only where the hole goes, inside the part before.
+            if (past > 0 || past < reach + 1e-6 || !before.IsInside(At(frame, 0, 0, past)))
+            {
+                continue;
+            }
+
+            if (after.IsInside(At(frame, 0, 0, past)))
+            {
+                Wrong("the hole past it");
+            }
         }
 
         if (wrong.Count > 0)
@@ -669,7 +848,7 @@ public static class NutTraps
             throw new Refused("swarf.nut-wrong",
                 $"The {nut}'s pocket at hole {hole} came out the wrong shape: measured on the result, {string.Join(" and ", wrong)} aren't where the pocket puts them, " +
                 $"to within {SurfaceTolerance.ToString(System.Globalization.CultureInfo.InvariantCulture)} mm.",
-                "Try another Allowance or Turn; if it persists, the pocket can't be made here.");
+                $"Try another Allowance or {other}; if it persists, the pocket can't be made here.");
         }
     }
     // </exported>

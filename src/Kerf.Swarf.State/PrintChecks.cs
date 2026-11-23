@@ -194,11 +194,96 @@ public static class PrintChecks
         }
 
         var found = PrintGeometry.Check(checkedItems, orientation.Down, printer.Limits, walls: true, progress, cancellationToken);
-        return Report(report with { Unchecked = missed }, found, names, printer);
+        var traps = items.Select(i => Traps(s, (Part)i.Shape)).ToList();
+        return Report(report with { Unchecked = missed }, found, names, printer, traps);
     }
 
+    /// <summary>A nut trap still where its Hole made it on the part checked, and the Hole's name.</summary>
+    private sealed record Trap(NutPlace Place, string Name)
+    {
+        public Vector3 Origin => new((float)Place.Origin.X, (float)Place.Origin.Y, (float)Place.Origin.Z);
+
+        public Vector3 Axis => new((float)Place.Axis.X, (float)Place.Axis.Y, (float)Place.Axis.Z);
+
+        public double Corner => Place.Across / Math.Sqrt(3);
+
+        // Where a point is from the trap: its height along the axis (0 at the hole's start), and how far it is from the axis.
+        public (double Height, double Off) Of(Vector3 point)
+        {
+            var v = point - Origin;
+            var h = Vector3.Dot(v, Axis);
+            return (h, (v - Axis * h).Length());
+        }
+
+        // The heights its bridging layers span, low to high; none for none.
+        public (double Low, double High)? Layers => Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.NoBridging ? null
+            : (Math.Min(Place.LayersFrom, Place.LayersTo), Math.Max(Place.LayersFrom, Place.LayersTo));
+    }
+
+    /// <summary>
+    /// The nut traps on a part checked, by the places their Holes recorded (<see cref="PartValue.NutTraps"/>), kept only where
+    /// the pocket is still there as made: its middle and the way to each corner, nine tenths out, are out of the part. A trap
+    /// moved or changed by a later step isn't found, and the checks then say what they would of any ceiling.
+    /// </summary>
+    private static List<Trap> Traps(AppState s, Part part)
+    {
+        var found = new List<Trap>();
+        foreach (var node in s.Graph.EveryNode())
+        {
+            if (s.ResultOf(node.Id) is not PartValue { NutTraps.Count: > 0 } made)
+            {
+                continue;
+            }
+
+            foreach (var place in made.NutTraps)
+            {
+                var trap = new Trap(place, node.Name ?? Tree.Label(s.Graph, node.Id));
+                var (o, z) = (place.Origin, place.Axis);
+                var c = place.Corner;
+                var w = (z.Y * c.Z - z.Z * c.Y, z.Z * c.X - z.X * c.Z, z.X * c.Y - z.Y * c.X);
+                var h = (place.Top + place.Bottom) / 2;
+                Kerf.Geometry.Point3D At(double r, double a) => new(o.X + z.X * h + r * (c.X * Math.Cos(a) + w.Item1 * Math.Sin(a)),
+                                                                    o.Y + z.Y * h + r * (c.Y * Math.Cos(a) + w.Item2 * Math.Sin(a)),
+                                                                    o.Z + z.Z * h + r * (c.Z * Math.Cos(a) + w.Item3 * Math.Sin(a)));
+                if (!part.IsInside(At(0, 0)) && Enumerable.Range(0, 6).All(k => !part.IsInside(At(0.9 * trap.Corner, k * Math.PI / 3))))
+                {
+                    found.Add(trap);
+                }
+            }
+        }
+
+        return found;
+    }
+
+    // The trap a region of the part is a ceiling or skin of: within its pocket's corners of its axis, between its pocket's
+    // ends and its bridging, a hair either way.
+    private static Trap? TrapOf(IReadOnlyList<List<Trap>> traps, PrintRegion r)
+    {
+        if (r.Item >= traps.Count)
+        {
+            return null;
+        }
+
+        foreach (var trap in traps[r.Item])
+        {
+            var (h, off) = trap.Of(r.Centre);
+            var low = Math.Min(trap.Place.Bottom, trap.Layers?.Low ?? trap.Place.Bottom) - 0.05;
+            var high = Math.Max(trap.Place.Top, trap.Layers?.High ?? trap.Place.Top) + 0.05;
+            if (off <= trap.Corner + 0.1 && h >= low && h <= high)
+            {
+                return trap;
+            }
+        }
+
+        return null;
+    }
+
+    // Whether a region is at a trap's bridged end: its bridging layers, the first of them on the pocket's end itself.
+    private static bool InLayers(Trap trap, PrintRegion r) =>
+        trap.Layers is var (low, high) && trap.Of(r.Centre).Height is var h && h >= low - 0.05 && h <= high + 0.05;
+
     // The findings in words: the bed's fit, then overhangs and bridges, then thin walls, each in the mesh's order.
-    private static PrintReport Report(PrintReport report, PrintFound found, List<IReadOnlyList<string>> names, Printer printer)
+    private static PrintReport Report(PrintReport report, PrintFound found, List<IReadOnlyList<string>> names, Printer printer, IReadOnlyList<List<Trap>> traps)
     {
         var limits = printer.Limits;
         var findings = new List<PrintFinding>();
@@ -230,19 +315,31 @@ public static class PrintChecks
         string? ItemOf(PrintRegion r) => r.Item < report.Items.Count ? report.Items[r.Item].Id : null;
         foreach (var r in found.Regions.Where(r => r.Kind is not (PrintRegionKind.ThinWall or PrintRegionKind.SharpEdge)))
         {
+            var trap = TrapOf(traps, r);
             var (code, message, note) = r.Kind switch
             {
-                // A hole through a ceiling: the lines laid beside it end at its edge, held at one end only, which a bridge's
-                // rule alone would call sound (nut traps, 23 November 2026).
-                PrintRegionKind.Bridge or PrintRegionKind.LongBridge when r.Pierced is { } hole => ("swarf.print-bridge-hole",
-                    $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides, with a hole {Mm(hole)} mm across through it: " +
-                    (r.Kind == PrintRegionKind.Bridge ? $"short enough to bridge (up to {Mm(limits.Bridge)} mm), " : $"longer than a {Mm(limits.Bridge)} mm bridge, so likely to sag, and ") +
-                    "the lines laid beside the hole end at its edge, held at one end only, so they may droop into it; stepped bridging layers (a slot, then a " +
-                    $"square, then the hole) avoid that, over {Area(r.Area)}.", false),
+                // A hole through a ceiling: the lines laid across it are cut into pieces held at one end only, which a bridge's
+                // rule alone would call sound (nut traps, 23 November 2026). What to do is true of what it is: a nut trap's own
+                // setting where it has none; where its bridging is at the pocket's other end, that; else what anyone can do.
+                PrintRegionKind.Bridge or PrintRegionKind.LongBridge when r.Pierced is { } piece => ("swarf.print-bridge-hole",
+                    $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides, with a hole through it: " +
+                    (r.Kind == PrintRegionKind.Bridge ? $"short enough to bridge (up to {Mm(limits.Bridge)} mm), but " : $"longer than a {Mm(limits.Bridge)} mm bridge, so likely to sag, and ") +
+                    $"the hole cuts the lines laid across it into pieces up to {NumberValue.Format(Math.Round(piece, 1))} mm long, held at one end only, which may droop into it; " +
+                    (trap is null || InLayers(trap, r) ? "print it the other way up, or support it"
+                        : trap.Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.NoBridging
+                            ? $"it is the pocket of {trap.Name}: choose Stepped layers for the Bridging of {trap.Name}, so each line is held at both ends, or print it the other way up"
+                            : $"it is the pocket of {trap.Name}, and the bridging layers are at the other end of the pocket: print it the other way up" +
+                              (trap.Place.Entry == Kerf.Swarf.Core.Operations.NutTraps.FromSide ? "" : ", or put the nut in from the other side")) +
+                    $", over {Area(r.Area)}.", false),
                 PrintRegionKind.Bridge => ("swarf.print-bridge",
                     $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides: a bridge short enough to print across (up to {Mm(limits.Bridge)} mm), over {Area(r.Area)}.", true),
                 PrintRegionKind.LongBridge => ("swarf.print-long-bridge",
-                    $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides: longer than a {Mm(limits.Bridge)} mm bridge, so it is likely to sag; supports may be needed, over {Area(r.Area)}.", false),
+                    $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides: longer than a {Mm(limits.Bridge)} mm bridge, so it is likely to sag; supports may be needed, over {Area(r.Area)}." +
+                    // A large nut's stepped layers: said as theirs, as the guide says they can't keep every bridge in the limit.
+                    (trap is not null && trap.Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.Stepped && InLayers(trap, r)
+                        ? $" These are the stepped bridging layers of {trap.Name}, for an {trap.Place.Nut}: for a nut this large they can't keep every bridge to " +
+                          $"{Mm(limits.Bridge)} mm, so print them where your printer bridges that far, or support the pocket, or print it open side up."
+                        : ""), false),
                 _ => ("swarf.print-overhang",
                     $"An overhang of {Area(r.Area)}, up to {Degrees(r.Figure)} from vertical: steeper than {Degrees(limits.Overhang)}, so likely to need supports.", false),
             };
@@ -252,14 +349,26 @@ public static class PrintChecks
         foreach (var r in found.Regions.Where(r => r.Kind == PrintRegionKind.ThinWall))
         {
             // A flat skin is printed as layers, so a nozzle's lines don't decide it (nut traps' sacrificial layer, 23 November
-            // 2026): it prints where it is at least a layer thick, the first layer's height standing for a layer's.
+            // 2026): it prints where it is at least a layer thick. A nut trap's sacrificial layer is judged by the trap's own
+            // Layer height, any other by the printer's; within the mesh's tolerance under it, it is said as one layer measured.
             if (r.Flat)
             {
-                var layer = r.Figure >= limits.FirstLayer - PrintLimits.WallTolerance;
-                findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-flat-skin",
-                                              $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): laid flat, it prints as layers, not as a wall " +
-                                              (layer ? $"of nozzle lines, and it is at least one layer ({Mm(limits.FirstLayer)} mm, the first layer's height), so it prints."
-                                                     : $"of nozzle lines, and it is thinner than one layer ({Mm(limits.FirstLayer)} mm, the first layer's height), so a slicer may leave it out."))
+                var skinTrap = TrapOf(traps, r) is { Place.Bridging: Kerf.Swarf.Core.Operations.NutTraps.Sacrificial } t && InLayers(t, r) ? t : null;
+                var height = skinTrap?.Place.Layer ?? limits.Layer;
+                var whose = skinTrap is null ? $"{Mm(height)} mm, the printer's layer height" : $"{Mm(height)} mm, the Layer height of {skinTrap.Name}";
+                var (layer, exactly) = (r.Figure >= height - PrintLimits.WallTolerance, r.Figure >= height);
+                var words = skinTrap is not null
+                    ? $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): the sacrificial layer of {skinTrap.Name}, " +
+                      (layer ? $"one layer at its Layer height, {Mm(height)} mm: it prints as a bridge across the pocket, to drill or push through after printing."
+                             : $"thinner than its Layer height, {Mm(height)} mm, so a slicer may leave it out.") +
+                      (Math.Abs(skinTrap.Place.Layer - limits.Layer) > 1e-9
+                          ? $" The printer's layer height here is {Mm(limits.Layer)} mm: if you print at that, make the trap's Layer height the same."
+                          : "")
+                    : $"A flat skin {Mm(r.Figure)} mm thick, over about {Area(r.Area)} (one side): laid flat, it prints as layers, not as a wall of nozzle lines, and it is " +
+                      (exactly ? $"at least one layer ({whose}), so it prints."
+                       : layer ? $"one layer as near as the checks measure ({whose}), so it prints."
+                       : $"thinner than one layer ({whose}), so a slicer may leave it out.");
+                findings.Add(new PrintFinding(PrintCheck.Walls, "swarf.print-flat-skin", words)
                 {
                     Note = layer, Item = ItemOf(r), Body = BodyOf(r), Region = r,
                 });

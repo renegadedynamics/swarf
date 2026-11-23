@@ -105,6 +105,27 @@ public sealed record TableKind(string Key, string Name, string RowName, IReadOnl
     /// screws: a clearance hole no wider than the tapping hole, or a counterbore or a countersink no wider than the
     /// clearance hole.
     /// </summary>
+    /// <summary>
+    /// What looks wrong with a row as the document holds it, beside its other tables: <see cref="Doubts(TableRow)"/>, and for
+    /// a nut's row, a clearance hole other than the screw table's row of the same size (the nut traps' first review, 23
+    /// November 2026: the nut's row holds its own, so a maker who opened the screw table's M3 for their printer would have
+    /// M3 traps with the narrower hole, said nowhere).
+    /// </summary>
+    public IReadOnlyList<string> Doubts(TableRow row, IEnumerable<Table> tables)
+    {
+        var doubts = new List<string>(Doubts(row));
+        if (this == Nuts && tables.FirstOrDefault(t => t.Kind == Screws)?.Row(row.Key) is { } screw &&
+            screw.Values.TryGetValue("clearance", out var theirs) && row.Values.TryGetValue("clearance", out var ours) &&
+            theirs.Value is NumberValue a && ours.Value is NumberValue b && Math.Abs(a.Number - b.Number) > 1e-9)
+        {
+            doubts.Add($"{row.Key}'s clearance hole is {Shown(ours)} in the nut table and {Shown(theirs)} in the screw table, so a {row.Key} nut trap's bolt hole and a " +
+                       $"plain {row.Key} hole differ. To make them agree, set {row.Key}'s Clearance hole under a nut trap's Nut to {Shown(theirs)}, or the screw " +
+                       $"table's to {Shown(ours)}.");
+        }
+
+        return doubts;
+    }
+
     public IReadOnlyList<string> Doubts(TableRow row)
     {
         var doubts = new List<string>();

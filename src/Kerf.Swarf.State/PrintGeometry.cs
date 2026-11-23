@@ -21,7 +21,10 @@ namespace Kerf.Swarf.State;
 /// neither a ceiling nor an overhang (round 5 of the threads review, 23 November 2026: a through thread's mouth, P/16 above
 /// the bed, read as a 10 mm bridge likely to sag); one between half and the whole is printed by the second layer over air,
 /// and is judged as any face (round 6: the whole layer hid a ceiling on a 0.15 mm foot).</param>
-public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2)
+/// <param name="Layer">How high each layer is printed, in millimetres: 0.2 mm, the common one. A flat skin is printed as
+/// layers, so one at least this thick prints and one thinner may be left out (the nut traps' first review, 23 November 2026:
+/// skins were judged by the first layer's height, so a 0.3 mm first layer made a 0.2 mm skin too thin).</param>
+public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, double Overhang = 45, double Bridge = 10, double FirstLayer = 0.2, double Layer = 0.2)
 {
     public static PrintLimits Default { get; } = new();
 
@@ -51,6 +54,7 @@ public sealed record PrintLimits(double Nozzle = 0.4, double? Wall = null, doubl
         ("overhang", var v) => v is >= 10 and <= 80 ? null : $"the overhang limit must be from 10° to 80° from vertical; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)}°",
         ("bridge", var v) => v is >= 0 and <= 100 ? null : $"the longest bridge must be from 0 mm to 100 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         ("first layer", var v) => v is >= 0.05 and <= 1 ? null : $"the first layer must be from 0.05 mm to 1 mm high; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
+        ("layer height", var v) => v is >= 0.05 and <= 1 ? null : $"the layer height must be from 0.05 mm to 1 mm; it is {Kerf.Swarf.Core.Values.NumberValue.Format(v)} mm",
         _ => $"there is no print figure \"{what}\"",
     };
 }
@@ -70,8 +74,8 @@ public sealed record PrintRegion(PrintRegionKind Kind, int Body, IReadOnlyList<i
     /// <summary>Which of the items checked it is on (<see cref="PrintItem"/>).</summary>
     public int Item { get; init; }
 
-    /// <summary>For a bridge, the width of a hole through it, where it has one (a round hole going on up through it), or
-    /// null: the lines laid beside the hole are held at one end only.</summary>
+    /// <summary>For a bridge with a hole through it, the longest piece the hole cuts its lines into, held at one end only,
+    /// where that is at least a wall's width; else null.</summary>
     public double? Pierced { get; init; }
 
     /// <summary>For a thin place, whether it is a flat skin: measured up and down, within 15° of the way up, so it prints as
@@ -292,10 +296,10 @@ public static class PrintGeometry
                                                         [face], area, span, centre, box)
                             {
                                 Item = item, WholeFaces = true,
-                                // A hole through it is said only where the ceiling reaches at least a wall's width (two nozzle
-                                // lines) beyond it on each side across its span: narrower, the rim round it is the hole's own
-                                // perimeter lines, laid round it, not bridge lines across it (a stepped bridging layer's top).
-                                Pierced = pierced is { } hole && span - hole >= 2 * limits.WallLimit - PrintLimits.WallTolerance ? hole : null,
+                                // A hole through it is said only where it cuts the lines laid across into pieces held at one end
+                                // at least a wall's width (two nozzle lines) long: shorter, they are the hole's own perimeter
+                                // lines, laid round it, not bridge lines across it (a stepped bridging layer's top).
+                                Pierced = pierced is { } piece && piece >= limits.WallLimit - PrintLimits.WallTolerance ? piece : null,
                             });
                             continue;
                         }
@@ -981,9 +985,12 @@ internal sealed class CheckMesh
     /// bridging layer's piece, held on the hexagon's two sides, read as an overhang.) Where neither, it is a ledge or a
     /// roof over nothing, and its span is its hull's least width.
     /// <para>
-    /// <b>Pierced</b>: the width of a hole through it, where a loop of its outline has no held edge at all and isn't its
-    /// outside (a round hole going on up through a ceiling, as over a counterbore or a nut trap's pocket printed upside
-    /// down); null where none. The lines laid across such a ceiling beside the hole end at its edge, held at one end only.
+    /// <b>Pierced</b>, where a loop of its outline has no held edge at all and isn't its outside (a hole going on up through
+    /// the ceiling, as over a counterbore or a nut trap's pocket printed upside down): the longest of the pieces left either
+    /// side of the hole on the line laid across the ceiling through the hole's middle, in the way its span is measured, each
+    /// held at one end only (the nut traps' first review, 23 November 2026: the hole's own widest width read a 40 × 6 slot as
+    /// a hole 40 mm across, and passed an oblong along a narrow ceiling, which cuts every line into short pieces). Null where
+    /// it has no such hole, or is no bridge.
     /// </para>
     /// </summary>
     public (bool Held, double Span, double? Pierced) Held((int First, int Count) range, Vector3 d)
@@ -1039,20 +1046,21 @@ internal sealed class CheckMesh
             }
         }
 
-        var pierced = Pierced(outline, isHeld, Flat);
+        var holes = Holes(outline, isHeld, Flat);
+        var segments = outline.Select(e => (A: Flat(Point(e.Item1)), B: Flat(Point(e.Item2)), Held: isHeld[e])).ToList();
         foreach (var (width, across) in widths)
         {
             var along = points.Select(p => Vector2.Dot(p, across)).ToList();
             var (low, high) = (along.Min(), along.Max());
             if (held.Any(h => Vector2.Dot(h, across) - low <= width / 4) && held.Any(h => high - Vector2.Dot(h, across) <= width / 4))
             {
-                return (true, width, pierced);
+                return (true, width, holes.Count > 0 ? Pieces(segments, holes, across) : null);
             }
         }
 
         // Lines laid across it in some direction, each ending on a held edge at both ends.
-        var segments = outline.Select(e => (A: Flat(Point(e.Item1)), B: Flat(Point(e.Item2)), Held: isHeld[e])).ToList();
         double? best = null;
+        var bestDir = Vector2.UnitX;
         for (var degrees = 0; degrees < 180; degrees += 5)
         {
             var angle = degrees * Math.PI / 180;
@@ -1098,15 +1106,49 @@ internal sealed class CheckMesh
             if (all && (best is null || longest < best))
             {
                 best = longest;
+                bestDir = dir;
             }
         }
 
-        return best is { } span ? (true, span, pierced) : (false, widths[0].Width, pierced);
+        return best is { } span ? (true, span, holes.Count > 0 ? Pieces(segments, holes, bestDir) : null) : (false, widths[0].Width, null);
     }
 
-    // The width of a hole through a ceiling: a loop of its outline with no held edge, other than the loop that reaches
-    // furthest (its outside); null where none.
-    private double? Pierced(List<(int, int)> outline, Dictionary<(int, int), bool> isHeld, Func<Vector3, Vector2> flat)
+    // The longest piece left either side of each hole, held at one end only (or neither), on the line laid along a direction
+    // through the hole's middle; null where none.
+    private static double? Pieces(List<(Vector2 A, Vector2 B, bool Held)> segments, List<List<Vector2>> holes, Vector2 dir)
+    {
+        var normal = new Vector2(-dir.Y, dir.X);
+        double? longest = null;
+        foreach (var hole in holes)
+        {
+            var o = (hole.Min(p => Vector2.Dot(p, normal)) + hole.Max(p => Vector2.Dot(p, normal))) / 2;
+            var crossings = new List<(float At, bool Held)>();
+            foreach (var (a, b, h) in segments)
+            {
+                var (sa, sb) = (Vector2.Dot(a, normal) - o, Vector2.Dot(b, normal) - o);
+                if (sa < 0 != sb < 0)
+                {
+                    var t = sa / (sa - sb);
+                    crossings.Add((Vector2.Dot(a + (b - a) * t, dir), h));
+                }
+            }
+
+            crossings.Sort((p, q) => p.At.CompareTo(q.At));
+            for (var c = 0; c + 1 < crossings.Count; c += 2)
+            {
+                if (!(crossings[c].Held && crossings[c + 1].Held))
+                {
+                    longest = Math.Max(longest ?? 0, crossings[c + 1].At - crossings[c].At);
+                }
+            }
+        }
+
+        return longest;
+    }
+
+    // The holes through a ceiling, each its outline's points: a loop of its outline with no held edge, other than the loop
+    // that reaches furthest (its outside).
+    private List<List<Vector2>> Holes(List<(int, int)> outline, Dictionary<(int, int), bool> isHeld, Func<Vector3, Vector2> flat)
     {
         var from = new Dictionary<int, (int, int)>();
         foreach (var e in outline)
@@ -1140,17 +1182,11 @@ internal sealed class CheckMesh
 
         if (loops.Count < 2)
         {
-            return null;
+            return [];
         }
 
         var outside = loops.MaxBy(l => l.Reach);
-        var holes = loops.Where(l => l != outside && l.Edges.Count >= 3 && l.Edges.All(x => !isHeld[x])).ToList();
-        if (holes.Count == 0)
-        {
-            return null;
-        }
-
-        return holes.Max(l => Widths([.. l.Edges.Select(x => flat(Point(x.Item1)))]) is { Count: > 0 } w ? w[^1].Width : 0);
+        return [.. loops.Where(l => l != outside && l.Edges.Count >= 3 && l.Edges.All(x => !isHeld[x])).Select(l => l.Edges.Select(x => flat(Point(x.Item1))).ToList())];
     }
 
     /// <summary>The mesh's edges between faces, and its sharp edges and tips, for the walls' rule.</summary>

@@ -1180,7 +1180,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             lines.Add($"  {r.Key}: {string.Join(", ", kind.Columns.Select(c => $"{c.Key} {Expressions.Number(r.Values[c.Key])}"))}. From {r.Source}.");
             // A slip the figures give away (34 typed for 3.4), said with the row: every hole of the size drills to it.
-            lines.AddRange(kind.Doubts(r).Select(d => $"  Warning: {d}"));
+            lines.AddRange(kind.Doubts(r, Graph.Tables).Select(d => $"  Warning: {d}"));
         }
 
         var app = workspace.State.Library;

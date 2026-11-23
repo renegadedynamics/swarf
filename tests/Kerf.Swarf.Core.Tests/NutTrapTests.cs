@@ -311,4 +311,108 @@ public sealed class NutTrapTests
             Assert.Equal(expected.Volume, part.Volume, 6);
         }
     }
+
+    // ----- The first review (23 November 2026): each fault it found, kept.
+
+    // Where a hole goes on a solid at a point: its face's place there, Z out of the part.
+    private static Location On(Part part, Point3D point) => Holes.Locations(part, [point]).Locations![0];
+
+    private static Part Plate30(double thick = 10) => new Box(30, 30, thick);
+
+    [Fact]
+    public void A_nut_from_the_far_side_into_a_closed_hollow_is_refused()
+    {
+        // A 30 × 30 × 20 block with a closed 20 × 20 × 6 hollow in its middle: from the top, the hole first comes out into it.
+        var hollow = ((Part)new Box(30, 30, 20)).Subtract(new Box(20, 20, 6)).Value;
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(hollow, [On(hollow, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0,
+                                                                    null, 0, 0, 0, 0, NutTraps.NoBridging, 0, []));
+        Assert.Equal("swarf.nut-no-way-in", refused.Code);
+        Assert.Contains("closed hollow", refused.Said);
+        Assert.Contains("can't be put in", refused.Said);
+        // A U channel's gap is open to the outside: from the far side there is the gap, and the nut goes in.
+        var channel = ((Part)new Box(30, 30, 20)).Subtract(new Box(40, 20, 14)).Value;
+        NutTraps.Trapped(channel, [On(channel, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0, null, 0, 0, 0, 0, NutTraps.NoBridging, 0, []);
+    }
+
+    [Fact]
+    public void A_slot_into_a_closed_hollow_is_refused()
+    {
+        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(voided, [On(voided, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0,
+                                                                    null, 0, 0, 10, 2, NutTraps.NoBridging, 0, []));
+        Assert.Equal("swarf.nut-no-way-in", refused.Code);
+        Assert.Contains("closed hollow", refused.Said);
+        Assert.Contains("15.5", refused.Try);
+    }
+
+    [Fact]
+    public async Task One_side_traps_slot_through_anothers_pocket_is_an_overlap_said_so()
+    {
+        var plate = Box(60, 30, 10);
+        var two = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector", ("x", Mm(-10)), ("z", Mm(5))), Node("value.vector", ("x", Mm(10)), ("z", Mm(5)))));
+        var error = Assert.IsType<ErrorValue>(await Last(Tabled(Linked(plate, two, Node("op.hole", ("at", Ref(two)), ("target", Ref(plate)), ("kind", Choice("nut")),
+                                                                                         ("entry", Choice("side")), ("slot-length", Mm(45)))))));
+        Assert.Equal("swarf.nut-overlap", error.Code);
+        Assert.Contains("slot of hole 1 runs into the pocket of hole 2", error.Message);
+        Assert.DoesNotContain("Turn", error.Try);
+        // Side by side with their slots along Y, they are apart.
+        Assert.IsType<PartValue>(await Last(Tabled(Linked(plate, two, Node("op.hole", ("at", Ref(two)), ("target", Ref(plate)), ("kind", Choice("nut")),
+                                                                         ("entry", Choice("side")), ("slot-length", Mm(20)), ("slot-direction", Deg(90)))))));
+    }
+
+    [Fact]
+    public async Task A_nut_rows_clearance_unlike_the_screw_tables_is_said_on_the_row_and_the_trap()
+    {
+        // The maker opened the screw table's M3 to 3.6 for their printer; the nut table's M3 is still 3.4.
+        var plate = Box(60, 30, 10);
+        var plain = Node("op.hole", ("at", Vector(-15, 0, 5)), ("target", Ref(plate)), ("size", Choice("M3")));
+        var trap = Node("op.hole", ("at", Vector(15, 0, 5)), ("target", Ref(plain)), ("kind", Choice("nut")));
+        var graph = Tabled(Linked(plate, plain, trap));
+        graph = graph.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "M3")!.With("clearance", Mm(3.6)));
+        var doubt = Assert.Single(TableKind.Nuts.Doubts(graph.Row(TableKind.Nuts, "M3")!, graph.Tables));
+        Assert.Contains("3.4 mm", doubt);
+        Assert.Contains("3.6 mm", doubt);
+        var warned = Assert.Single((await Last(graph)).Warnings, w => w.Code == BuiltIn.RowFigures);
+        Assert.Contains("screw table", warned.Message);
+        Assert.Contains("3.6 mm", warned.Message);
+        // Agreeing, nothing is said.
+        Assert.Empty(TableKind.Nuts.Doubts(TableLibrary.Swarf.Row(TableKind.Nuts, "M3")!, Tabled(Linked(plate)).Tables));
+    }
+
+    [Fact]
+    public void A_hole_that_ends_before_its_pocket_says_so()
+    {
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(Plate30(), [On(Plate30(), new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, false,
+                                                                    1.5, null, 0, 0, 20, 2, NutTraps.NoBridging, 0, []));
+        Assert.Equal("swarf.nut-depth", refused.Code);
+        Assert.Contains("ends before", refused.Said);
+    }
+
+    [Fact]
+    public void A_pocket_on_a_round_face_doesnt_break_out_where_the_face_curves_away()
+    {
+        // A D-shaped bar, a Ø30 cylinder along Y cut flat at z = 5: from its round underside, and from the flat to the far
+        // (round) side. The face curving away above the pocket's mouth isn't a side the nut breaks out of.
+        var bar = ((Part)new Cylinder(15, 40)).Rotate(Axis.X, 90);
+        var d = bar.Subtract(new Location(new Point3D(0, 0, 15)) * new Box(40, 50, 20)).Value;
+        foreach (var (at, entry) in new[] { (new Point3D(0, 0, -15), NutTraps.FromFace), (new Point3D(0, 0, 5), NutTraps.FromFar) })
+        {
+            var said = new List<NutTraps.Finding>();
+            NutTraps.Trapped(d, [On(d, at)], "M3 nut", 5.5, 2.4, 3.4, 0.2, entry, true, 0, null, 0, 0, 0, 0, NutTraps.NoBridging, 0, said);
+            Assert.DoesNotContain(said, f => f.Code == "swarf.nut-wall");
+            Assert.Contains(said, f => f.Code == "swarf.nut-face");
+        }
+    }
+
+    [Theory]
+    [InlineData("Face", "none", 0.2, "Nut goes in must be")]
+    [InlineData("face", "Stepped", 0.2, "Bridging must be")]
+    [InlineData("face", "stepped", 0, "Layer height must be more than 0")]
+    public void The_exported_code_refuses_a_word_or_a_layer_it_doesnt_take_in_the_apps_words(string entry, string bridging, double layer, string said)
+    {
+        var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(Plate30(), [On(Plate30(), new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, entry, true, 0, null,
+                                                                    0, 0, 0, 0, bridging, layer, []));
+        Assert.Equal("swarf.wrong-argument", refused.Code);
+        Assert.Contains(said, refused.Said);
+    }
 }
