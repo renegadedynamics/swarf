@@ -222,6 +222,19 @@ public sealed class NutTrapTests
     }
 
     [Fact]
+    public async Task From_the_side_the_part_over_the_pocket_must_hold_its_bridging()
+    {
+        // Stepped layers over a pocket 0.3 mm under the face would come out of it.
+        var error = Assert.IsType<ErrorValue>(await Last(Trapped(10, null, ("entry", Choice("side")), ("slot-length", Mm(20)), ("nut-depth", Mm(0.3)),
+                                                                   ("bridging", Choice("stepped")))));
+        Assert.Equal("swarf.nut-deep", error.Code);
+        Assert.Contains("at least 1.4 mm", error.Try);
+        // Under 1 mm over it, warned.
+        var thin = await Last(Trapped(10, null, ("entry", Choice("side")), ("slot-length", Mm(20)), ("nut-depth", Mm(0.6))));
+        Assert.Equal("swarf.nut-floor", Assert.Single(thin.Warnings).Code);
+    }
+
+    [Fact]
     public async Task A_thin_floor_under_the_nut_is_warned()
     {
         var trap = await Last(Trapped(3));

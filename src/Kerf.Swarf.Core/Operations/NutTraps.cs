@@ -301,31 +301,34 @@ public static class NutTraps
 
             // Where the pocket is along the axis, from the start face (0) down: its top and its bottom.
             var (top, bottom) = entry == FromFace ? (0.0, deep) : entry == FromFar ? (thick[n] - deep, thick[n]) : (nutDepth, nutDepth + deep);
-            // The pocket and its bridging inside the part, with something left of it on the side that holds the nut.
-            var room = entry == FromSide ? thick[n] : thick[n] - bridgingDepth;
-            if (entry == FromSide ? bottom + bridgingDepth >= thick[n] - 1e-9 : deep >= room - 1e-9)
+            // The pocket and its bridging inside the part, with something left of it on the side that holds the nut. From the
+            // face, the bridging is beyond the pocket; from the far side or a side, between it and the start face.
+            if (entry == FromSide ? bottom >= thick[n] - 1e-9 : deep >= thick[n] - bridgingDepth - 1e-9)
             {
                 var what = entry == FromSide
-                    ? $"{F(nutDepth)} mm below the face and {F(deep)} mm deep{(layers > 0 ? $", with {F(bridgingDepth)} mm of bridging" : "")}, reaches the far side of the part"
+                    ? $"{F(nutDepth)} mm below the face and {F(deep)} mm deep, reaches the far side of the part"
                     : $"{F(deep)} mm deep{(layers > 0 ? $" with {F(bridgingDepth)} mm of bridging" : "")}, goes right through the part";
                 throw new Refused("swarf.nut-deep",
                     $"The {nut}'s pocket, {what}, which is {F(thick[n])} mm thick along the hole{hole}: nothing would hold the nut.",
-                    $"Make the part at least {Least((entry == FromSide ? bottom : deep) + bridgingDepth + LeastWall)} mm thick there, or choose Thin for Nut kind, or a " +
+                    $"Make the part at least {Least((entry == FromSide ? bottom : deep + bridgingDepth) + LeastWall)} mm thick there, or choose Thin for Nut kind, or a " +
                     "smaller Nut" + (entry == FromSide ? ", or a smaller Depth to nut." : "."));
             }
 
-            if (entry == FromSide && nutDepth <= 0)
+            if (entry == FromSide && nutDepth <= bridgingDepth + 1e-9)
             {
-                throw new Refused("swarf.nut-deep", $"The Depth to nut is {F(nutDepth)} mm: a nut slid in from the side needs part over it.",
-                    "Make the Depth to nut more than 0, at least 1 mm; or choose From the face for Nut goes in.");
+                throw new Refused("swarf.nut-deep",
+                    $"The Depth to nut is {F(nutDepth)} mm: a nut slid in from the side needs part over it{(layers > 0 ? $", over its {F(bridgingDepth)} mm of bridging" : "")}.",
+                    $"Make the Depth to nut at least {Least(bridgingDepth + LeastWall)} mm; or choose From the face for Nut goes in.");
             }
 
-            // The bolt's hole must go on past the pocket: a hole to a depth ending in it is no trap.
-            if (!through && entry != FromFar && depth <= bottom + bridgingDepth + 1e-9)
+            // The bolt's hole must go on past the pocket (and, from the face, its bridging): a hole to a depth ending in it is
+            // no trap.
+            var past = entry == FromFace ? bottom + bridgingDepth : bottom;
+            if (!through && entry != FromFar && depth <= past + 1e-9)
             {
                 throw new Refused("swarf.nut-depth",
-                    $"The hole is {F(depth)} mm deep, and ends in the {nut}'s pocket{(layers > 0 ? " or its bridging" : "")}, {F(bottom + bridgingDepth)} mm deep: the bolt has no hole beyond the nut.",
-                    $"Make the Depth more than {F(bottom + bridgingDepth)} mm, or choose Through for Extent.");
+                    $"The hole is {F(depth)} mm deep, and ends in the {nut}'s pocket{(layers > 0 && entry == FromFace ? " or its bridging" : "")}, {F(past)} mm deep: the bolt has no hole beyond the nut.",
+                    $"Make the Depth more than {F(past)} mm, or choose Through for Extent.");
             }
         }
 
@@ -348,7 +351,8 @@ public static class NutTraps
             // The pocket's top and bottom as heights in the hole's frame (Z out of the part): from the face down.
             var (top, bottom) = entry == FromFace ? (0.0, -deep) : entry == FromFar ? (-(thick[n] - deep), -thick[n]) : (-nutDepth, -nutDepth - deep);
             ends.Add((top, bottom));
-            var outward = entry == FromFace ? (Flat(target, at[n], 0) ? Past : corner + 1) : 0;
+            var above = Above(target, at[n], corner);
+            var outward = entry == FromFace ? above : 0;
             var inward = entry == FromFar ? (Flat(target, at[n], thick[n]) ? Past : corner + 1) : 0;
             var hex = Hexagon(across, angle);
             var placed = new System.Collections.Generic.List<Shape> { Prism(hex, bottom - inward, top + outward) };
@@ -371,7 +375,7 @@ public static class NutTraps
             // The bolt's hole, from above the start face to its end: through the whole part, or to the depth; with a
             // sacrificial layer, on either side of the layer, which closes it.
             var end = through ? -most : -depth;
-            var start = Past + corner + 1;
+            var start = above;
             if (layers == 1)
             {
                 var (low, high) = (System.Math.Min(layerTop, layerTop + step), System.Math.Max(layerTop, layerTop + step));
@@ -413,6 +417,11 @@ public static class NutTraps
 
     // Whether the part's face where the axis crosses at a depth (0, the start) is flat and square to the hole: where it
     // isn't, the pocket's tool reaches past it by the pocket's corner, and the nut won't sit square.
+    /// <summary>How far a nut trap's tools reach above the face its hole starts on: <see cref="Past"/> where that face is flat
+    /// and square to the hole; else past the pocket's corner, so a face curving up inside it is cut clean (and its face
+    /// is warned of, where the nut goes in by it).</summary>
+    public static double Above(Part target, Location start, double corner) => Flat(target, start, 0) ? Past : corner + 1;
+
     private static bool Flat(Part target, Location start, double depth)
     {
         var frame = new Plane(start);

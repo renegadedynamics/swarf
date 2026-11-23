@@ -584,9 +584,10 @@ public static partial class BuiltIn
             });
         }
 
-        // What the pocket's tool cut behind the start face: it reaches a little past the face it opens on.
-        var across = row.Number("flats") + i.Number("allowance");
-        var reach = new Part(new Cylinder(entry == NutTraps.FromFace ? across / Math.Sqrt(3) : row.Number("clearance") / 2, NutTraps.Past,
+        // What the tools cut behind the start face: the pocket (from the face) or the bolt's hole reach a little past it.
+        var corner = (row.Number("flats") + i.Number("allowance")) / Math.Sqrt(3);
+        var above = locations.Max(l => NutTraps.Above(target, l, corner));
+        var reach = new Part(new Cylinder(entry == NutTraps.FromFace ? corner : row.Number("clearance") / 2, above,
                                           align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);
         if (CutsBehind(target, reach, locations, points, NutReachesAbove) is { } behind)
         {
