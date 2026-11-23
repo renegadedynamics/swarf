@@ -992,26 +992,116 @@ public static partial class SketchNodes
     public static Node WithPositions(Node sketch, SketchSolution solution, IReadOnlyDictionary<string, NodeId> ids)
     {
         var byNode = ids.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var entities = solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        SketchEntity? Of(NodeId node) => byNode.TryGetValue(node, out var id) ? entities.GetValueOrDefault(id) : null;
+        var geometry = NodesOf(sketch).Where(n => IsGeometry(n) && !ModelEdges.Is(n)).ToList();
+        // Points the solve put at one place (ends joined) are written as one: where any of them moved, all are written to the
+        // same thousandth, so what was joined stays exactly joined and the drawing solves as the drag's preview showed (the
+        // review: a corner's two ends, rounded each on its own, came apart and the faces changed when let go).
+        var joined = Joined([.. geometry.SelectMany(n => Of(n.Id) is { } e ? PointsOf(n, e) : [])]);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
+            !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
             // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
-            : ModelEdges.Is(n) ? Stored(n, solution.Entities.FirstOrDefault(e => e.Id == id))
-            : Positioned(n, solution.Entities.FirstOrDefault(e => e.Id == id)))]));
+            : ModelEdges.Is(n) ? Stored(n, Of(n.Id))
+            : Positioned(n, Of(n.Id), joined))]));
     }
 
-    // An entity's node with where a solve put it: each value the solve moved written to the thousandth of a millimetre, and
-    // each it left where it is drawn (within a billionth) kept exactly as written, so a drag rounds only what it changed: an
-    // imported drawing's curves, a hole's radius, a spline's other control points stay as the file had them (Make editable,
-    // 23 November 2026, and its review).
-    private static Node Positioned(Node n, SketchEntity? solved)
+    // Each point of an entity, where the solve put it, and as its node holds it.
+    private static IEnumerable<(Point2D At, VectorValue? Stored)> PointsOf(Node n, SketchEntity e)
     {
-        Literal P(string name, Point2D p) => n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } kept && Near(v, p) ? kept : Rounded(p);
+        VectorValue? At(string name) => n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } ? v : null;
+        switch (e)
+        {
+            case SketchPoint p:
+                yield return (p.Position, At("at"));
+                break;
+            case SketchLine l:
+                yield return (l.Start, At("start"));
+                yield return (l.End, At("end"));
+                break;
+            case SketchCircle c:
+                yield return (c.Center, At("center"));
+                break;
+            case SketchArc a:
+                yield return (a.Center, At("center"));
+                yield return (a.Start, At("start"));
+                yield return (a.End, At("end"));
+                break;
+            case SketchEllipse o:
+                yield return (o.Center, At("center"));
+                yield return (o.Major, At("major"));
+                break;
+            case SketchSpline sp:
+                var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } ? list.Items : null;
+                for (var i = 0; i < sp.ControlPoints.Length; i++)
+                {
+                    yield return (sp.ControlPoints[i], was is not null && i < was.Count ? was[i] as VectorValue : null);
+                }
+
+                break;
+        }
+    }
+
+    // Where each solved point is written when it moved: the points within a billionth of a millimetre of one another one
+    // place, written to the thousandth from the first, where any of them moved; null where none did.
+    private static Func<Point2D, Literal?> Joined(IReadOnlyList<(Point2D At, VectorValue? Stored)> points)
+    {
+        const double cell = 1e-6;
+        static (long, long) Key(Point2D p) => ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
+        var groups = new List<(Point2D First, bool Moved)>();
+        var grid = new Dictionary<(long, long), List<int>>();
+        int GroupOf(Point2D p, bool add)
+        {
+            var (kx, ky) = Key(p);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    foreach (var g in grid.GetValueOrDefault((kx + dx, ky + dy)) ?? [])
+                    {
+                        if (Math.Abs(groups[g].First.X - p.X) <= 1e-9 && Math.Abs(groups[g].First.Y - p.Y) <= 1e-9)
+                        {
+                            return g;
+                        }
+                    }
+                }
+            }
+
+            if (!add)
+            {
+                return -1;
+            }
+
+            groups.Add((p, false));
+            (grid.TryGetValue((kx, ky), out var list) ? list : grid[(kx, ky)] = []).Add(groups.Count - 1);
+            return groups.Count - 1;
+        }
+
+        foreach (var (at, stored) in points)
+        {
+            var g = GroupOf(at, add: true);
+            if (stored is not { } v || !Near(v, at))
+            {
+                groups[g] = groups[g] with { Moved = true };
+            }
+        }
+
+        return p => GroupOf(p, add: false) is var g and >= 0 && groups[g].Moved ? Rounded(groups[g].First) : null;
+    }
+
+    // An entity's node with where a solve put it: each value the solve moved written to the thousandth of a millimetre (a
+    // point joined to others as they are, Joined), and each it left where it is drawn (within a billionth) kept exactly as
+    // written, so a drag rounds only what it changed: an imported drawing's curves, a hole's radius, a spline's other control
+    // points stay as the file had them (Make editable, 23 November 2026, and its review).
+    private static Node Positioned(Node n, SketchEntity? solved, Func<Point2D, Literal?> joined)
+    {
+        Literal P(string name, Point2D p) => joined(p) ?? (n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } kept && Near(v, p) ? kept : Rounded(p));
         Literal L(string name, double x) => n.Arguments.GetValueOrDefault(name) is Literal { Value: NumberValue v } kept && Math.Abs(v.Number - x) <= 1e-9
             ? kept : new Literal(new NumberValue(Math.Round(x, 3), Dimension.Length));
         Literal Points(SketchSpline e)
         {
             var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == e.ControlPoints.Length ? list.Items : null;
-            return SketchNodes.Points(e.ControlPoints.Select((p, i) => was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value));
+            return SketchNodes.Points(e.ControlPoints.Select((p, i) => joined(p)?.Value ?? (was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value)));
         }
 
         return solved switch

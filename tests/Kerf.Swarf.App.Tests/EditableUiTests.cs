@@ -267,6 +267,29 @@ public sealed class EditableUiTests
     }
 
     [AvaloniaFact]
+    public async Task Letting_go_of_a_corner_writes_its_two_ends_as_one_point_so_the_result_is_the_preview()
+    {
+        // The second review: a corner dragged and let go was written as its two lines' ends, each rounded on its own, and
+        // the faces after differed from the preview's. Joined ends are written as one point, to the thousandth.
+        var (window, view, sketch, extrude) = await MadeEditable("corner.dxf", DxfOf(Lw((0, 0), (40, 0), (40, 20), (0, 20)) + Circle(10, 10, 3)));
+        Assert.True(Core.Sketching.SketchNodes.EveryClosedPath(view.Store.State.Graph.Find(sketch)!.Node));
+        await Drag(view, sketch, extrude, new Kerf.Geometry.Point2D(40, 20), new Kerf.Geometry.Point2D(43.2104951, 22.3455049));
+        var lines = Core.Sketching.SketchNodes.NodesOf(view.Store.State.Graph.Find(sketch)!.Node).Where(n => n.Operation == "geometry.line")
+                        .Select(n => (Start: (VectorValue)((Literal)n.Arguments["start"]).Value, End: (VectorValue)((Literal)n.Arguments["end"]).Value)).ToList();
+        var ends = lines.SelectMany(l => new[] { l.Start, l.End }).Where(v => v.X > 41).ToList();
+        Assert.Equal(2, ends.Count);
+        Assert.Equal(ends[0], ends[1]);
+        var (x, y) = (ends[0].X, ends[0].Y);
+        Assert.True(x == Math.Round(x, 3) && y == Math.Round(y, 3), $"({x}, {y})");
+        var face = Assert.Single(((SketchValue)view.Store.State.ResultOf(sketch)!).Sketch.Faces());
+        // The quadrilateral (0, 0), (40, 0), (x, y), (0, 20), less the hole.
+        var area = (0.5 * ((40 * y) - (20 * 0) + (x * 20))) - (9 * Math.PI);
+        Assert.Equal(area, face.Area, 6);
+        Assert.Equal(area * 5, Assert.IsType<PartValue>(view.Store.State.ResultOf(extrude)).Part.Volume, 4);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Import_a_DXF_plate_make_it_editable_drag_a_hole_and_the_plate_has_its_hole_there_and_nothing_else_moved()
     {
         // The simple case (the owner's): import a DXF, Make editable, drag a hole.
