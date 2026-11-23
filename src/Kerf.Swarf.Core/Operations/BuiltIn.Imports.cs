@@ -99,18 +99,26 @@ public static partial class BuiltIn
     /// <summary>A reference image's picture, laid on its plane at its size; or why it can't be.</summary>
     private static Value Picture(Inputs i, FileValue file, ReadOnlyMemory<byte> bytes)
     {
-        int width, height;
+        int width, height, orientation;
+        bool animated;
         try
         {
             (_, width, height) = PictureHeader.Read(bytes.Span, file.Name);
+            (orientation, animated) = PictureHeader.Details(bytes.Span);
         }
         catch (ImportException e)
         {
             return new ErrorValue(e.Code, e.Words) { Try = e.Try };
         }
 
+        // Its size, and its points, as it is shown upright (its EXIF orientation applied): what a paint program shows.
+        (width, height) = PictureHeader.Upright(width, height, orientation);
         var plane = (PlaneValue)i["plane"];
         var warnings = new List<Notice>(plane.Warnings);
+        if (animated)
+        {
+            warnings.Add(new Notice("swarf.image-animated", $"{file.Name} is an animated picture: only its first frame is drawn."));
+        }
         double perPixel;
         var scale = i.Choice("scale");
         switch (scale)
@@ -176,6 +184,7 @@ public static partial class BuiltIn
             MillimetresPerPixel = perPixel,
             Opacity = i.Number("opacity"),
             Scaled = scaled,
+            Orientation = PictureHeader.Details(bytes.Span).Orientation,
             Warnings = warnings,
         };
 

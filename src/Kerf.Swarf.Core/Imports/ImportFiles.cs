@@ -147,7 +147,15 @@ public static class ImportFiles
     {
         var p = path.Trim();
         return p.StartsWith(@"\\", StringComparison.Ordinal) || p.StartsWith("//", StringComparison.Ordinal) ||
-               p.StartsWith(@"\/", StringComparison.Ordinal) || p.StartsWith(@"/\", StringComparison.Ordinal);
+               p.StartsWith(@"\/", StringComparison.Ordinal) || p.StartsWith(@"/\", StringComparison.Ordinal) || IsAddress(p);
+    }
+
+    // A URL's form (smb://host/…, file://host/…, http:…): a scheme of two letters or more and a colon, so a drive letter
+    // (C:) is still a path of this machine's.
+    private static bool IsAddress(string p)
+    {
+        var colon = p.IndexOf(':', StringComparison.Ordinal);
+        return colon >= 2 && p[..colon].All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.') && char.IsAsciiLetter(p[0]);
     }
 
     /// <summary>

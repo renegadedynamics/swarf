@@ -197,6 +197,76 @@ public sealed class ReferenceImageUiTests
         window.Close();
     }
 
+    // A 4 × 2 picture whose every pixel is its own colour, so where each lands after a turn says which turn it was.
+    private static (byte, byte, byte, byte) Numbered(int x, int y) => ((byte)(10 + x), (byte)(100 + y), 7, 255);
+
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void A_pictures_EXIF_orientation_is_applied_so_it_is_drawn_upright(int orientation)
+    {
+        var png = TestPictures.Png(4, 2, Numbered, orientation: orientation);
+        Assert.Equal((orientation, false), Core.Imports.PictureHeader.Details(png));
+        var (rgba, width, height) = AvaloniaPictures.Decode(png, 4, 2, orientation)!.Value;
+        Assert.Equal(orientation >= 5 ? (2, 4) : (4, 2), (width, height));
+        // The upright picture's top-left pixel is the stored one EXIF says goes there.
+        var (sx, sy) = orientation switch
+        {
+            2 => (3, 0), 3 => (3, 1), 4 => (0, 1), 5 => (0, 0), 6 => (0, 1), 7 => (3, 1), 8 => (3, 0), _ => (0, 0),
+        };
+        Assert.Equal((10 + sx, 100 + sy), (rgba[0], rgba[1]));
+    }
+
+    [AvaloniaFact]
+    public async Task A_phones_portrait_JPEG_comes_in_upright_with_its_points_in_its_upright_pixels()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("portrait.jpg", null, TestPictures.WithOrientation(TestPictures.HalvesJpeg, 6));
+        await view.ImportPictureAsync();
+        await Until(view, () => view.Model.Session.Pictures.Count == 1, "the picture");
+        var picture = (PictureValue)view.Store.State.ResultOf(view.Store.State.Graph.Nodes[0].Id)!;
+        Assert.Equal((20, 40), (picture.PixelWidth, picture.PixelHeight));
+        var frame = Assert.Single(view.Model.Session.Pictures);
+        Assert.Equal((20, 40), (frame.Width, frame.Height));
+        // Its left half red, turned a quarter clockwise: red on top, blue below.
+        Assert.True(frame.Rgba[0] > 200 && frame.Rgba[2] < 60, "the top is red");
+        var bottom = ((39 * 20) + 10) * 4;
+        Assert.True(frame.Rgba[bottom + 2] > 200 && frame.Rgba[bottom] < 60, "the bottom is blue");
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void An_interlaced_PNG_is_decoded_and_an_animated_one_is_its_first_frame_and_says_so()
+    {
+        var interlaced = TestPictures.Png(13, 9, Numbered, interlaced: true);
+        var (rgba, width, height) = AvaloniaPictures.Decode(interlaced, 13, 9)!.Value;
+        Assert.Equal((13, 9), (width, height));
+        Assert.Equal((10 + 12, 100 + 8), (rgba[((8 * 13) + 12) * 4], rgba[(((8 * 13) + 12) * 4) + 1]));
+
+        var animated = TestPictures.Png(4, 2, Numbered, animated: true);
+        Assert.Equal((1, true), Core.Imports.PictureHeader.Details(animated));
+        var first = AvaloniaPictures.Decode(animated, 4, 2)!.Value;
+        Assert.Equal((4, 2), (first.Width, first.Height));
+        Assert.Equal((10, 100), (first.Rgba[0], first.Rgba[1]));
+    }
+
+    [AvaloniaFact]
+    public async Task An_animated_picture_brought_in_says_only_its_first_frame_is_drawn()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("spin.png", null, TestPictures.Png(4, 2, Numbered, animated: true));
+        await view.ImportPictureAsync();
+        await Until(view, () => view.Model.Session.Pictures.Count == 1, "the picture");
+        Assert.Contains(view.Store.State.ResultOf(view.Store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "swarf.image-animated");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task A_picture_that_cant_be_decoded_is_said_never_quietly_missing()
     {

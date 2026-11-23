@@ -49,6 +49,126 @@ public static class PictureHeader
         return (kind, width, height);
     }
 
+    /// <summary>How much of a picture's start is looked through for its orientation and whether it moves: its header's
+    /// chunks or segments, never its pixels.</summary>
+    public const int MaxScan = 1024 * 1024;
+
+    /// <summary>
+    /// A picture's EXIF orientation (1 to 8, 1 upright: a phone's portrait photograph is usually 6, stored on its side) and
+    /// whether it is an animated PNG (of which only its first frame is drawn), from a bounded scan of its header: a JPEG's
+    /// segments to its image's data, a PNG's chunks to its first pixels' (eXIf, acTL), each length checked before it is
+    /// used, never past <see cref="MaxScan"/>. An orientation it doesn't hold, or can't read, is 1.
+    /// </summary>
+    public static (int Orientation, bool Animated) Details(ReadOnlySpan<byte> bytes)
+    {
+        var scan = bytes[..Math.Min(bytes.Length, MaxScan)];
+        if (scan.StartsWith(PngSignature))
+        {
+            var (orientation, animated) = (1, false);
+            for (var at = 8; at + 12 <= scan.Length;)
+            {
+                var length = BinaryPrimitives.ReadUInt32BigEndian(scan[at..]);
+                var type = scan.Slice(at + 4, 4);
+                if (type.SequenceEqual("IDAT"u8) || type.SequenceEqual("IEND"u8) || length > (uint)(scan.Length - at - 12))
+                {
+                    break;
+                }
+
+                if (type.SequenceEqual("acTL"u8))
+                {
+                    animated = true;
+                }
+                else if (type.SequenceEqual("eXIf"u8))
+                {
+                    orientation = Exif(scan.Slice(at + 8, (int)length));
+                }
+
+                at += 12 + (int)length;
+            }
+
+            return (orientation, animated);
+        }
+
+        for (var at = 2; at + 4 <= scan.Length;)
+        {
+            if (scan[at] != 0xFF)
+            {
+                break;
+            }
+
+            var marker = scan[at + 1];
+            if (marker is 0xFF or 0xD8 or 0x01 or >= 0xD0 and <= 0xD7)
+            {
+                at += marker == 0xFF ? 1 : 2;
+                continue;
+            }
+
+            if (marker is 0xD9 or 0xDA)
+            {
+                break;
+            }
+
+            var length = BinaryPrimitives.ReadUInt16BigEndian(scan[(at + 2)..]);
+            if (length < 2 || at + 2 + length > scan.Length)
+            {
+                break;
+            }
+
+            if (marker == 0xE1 && length >= 8 && scan.Slice(at + 4, 6).SequenceEqual("Exif\0\0"u8))
+            {
+                return (Exif(scan.Slice(at + 10, length - 8)), false);
+            }
+
+            at += 2 + length;
+        }
+
+        return (1, false);
+    }
+
+    // The orientation (tag 0x0112) in EXIF's first directory, TIFF's layout in either byte order; 1 where it isn't there.
+    private static int Exif(ReadOnlySpan<byte> tiff)
+    {
+        if (tiff.Length < 8)
+        {
+            return 1;
+        }
+
+        var little = tiff[0] == 'I' && tiff[1] == 'I';
+        if (!little && !(tiff[0] == 'M' && tiff[1] == 'M'))
+        {
+            return 1;
+        }
+
+        static uint U32(ReadOnlySpan<byte> t, int at, bool little) => little ? BinaryPrimitives.ReadUInt32LittleEndian(t[at..]) : BinaryPrimitives.ReadUInt32BigEndian(t[at..]);
+        static ushort U16(ReadOnlySpan<byte> t, int at, bool little) => little ? BinaryPrimitives.ReadUInt16LittleEndian(t[at..]) : BinaryPrimitives.ReadUInt16BigEndian(t[at..]);
+        var ifd = U32(tiff, 4, little);
+        if (ifd > (uint)(tiff.Length - 2))
+        {
+            return 1;
+        }
+
+        var count = U16(tiff, (int)ifd, little);
+        for (var i = 0; i < count; i++)
+        {
+            var entry = (int)ifd + 2 + (12 * i);
+            if (entry + 12 > tiff.Length)
+            {
+                break;
+            }
+
+            if (U16(tiff, entry, little) == 0x0112 && U16(tiff, entry + 2, little) == 3)
+            {
+                var value = U16(tiff, entry + 8, little);
+                return value is >= 1 and <= 8 ? value : 1;
+            }
+        }
+
+        return 1;
+    }
+
+    /// <summary>A picture's size as it is shown upright: its stored size, turned a quarter for orientations 5 to 8.</summary>
+    public static (int Width, int Height) Upright(int width, int height, int orientation) => orientation >= 5 ? (height, width) : (width, height);
+
     // A PNG's size is in its first chunk, which must be its header.
     private static (string, int, int) Png(ReadOnlySpan<byte> bytes, string name)
     {

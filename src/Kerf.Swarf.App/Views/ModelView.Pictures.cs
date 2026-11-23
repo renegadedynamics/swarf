@@ -137,8 +137,9 @@ public sealed partial class ModelView
 
             if (_decoding.Add(picture.Hash))
             {
-                var (hash, content, width, height) = (picture.Hash, picture.Content, picture.PixelWidth, picture.PixelHeight);
-                Ui.Observe(DecodeAsync(hash, content, width, height));
+                // Decoded at its stored size (its upright one turned back), then turned upright by its orientation.
+                var (width, height) = picture.Orientation >= 5 ? (picture.PixelHeight, picture.PixelWidth) : (picture.PixelWidth, picture.PixelHeight);
+                Ui.Observe(DecodeAsync(picture.Hash, picture.Content, width, height, picture.Orientation));
             }
         }
 
@@ -154,9 +155,9 @@ public sealed partial class ModelView
         }
     }
 
-    private async Task DecodeAsync(string hash, ReadOnlyMemory<byte> content, int width, int height)
+    private async Task DecodeAsync(string hash, ReadOnlyMemory<byte> content, int width, int height, int orientation)
     {
-        var pixels = await Task.Run(() => AvaloniaPictures.Decode(content, width, height));
+        var pixels = await Task.Run(() => AvaloniaPictures.Decode(content, width, height, orientation));
         _decoding.Remove(hash);
         _decoded[hash] = pixels;
         Update();

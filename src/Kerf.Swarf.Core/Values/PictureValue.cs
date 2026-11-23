@@ -44,6 +44,10 @@ public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, str
     /// size Swarf gives a picture not yet scaled.</summary>
     public bool Scaled { get; init; }
 
+    /// <summary>Its EXIF orientation, 1 to 8 (1: stored upright): the head that decodes it turns its pixels so, as
+    /// <see cref="PixelWidth"/> and <see cref="PixelHeight"/> are already its upright size.</summary>
+    public int Orientation { get; init; } = 1;
+
     /// <summary>Its width on its plane, in millimetres.</summary>
     public double Width => PixelWidth * MillimetresPerPixel;
 
