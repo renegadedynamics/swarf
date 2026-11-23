@@ -3150,10 +3150,22 @@ the choices are there for those who want them.
   composed with the solid's, and faces with placements of their own (a Join of parts moved first) under a turn round a
   shared point apart by 1e-15 mm, which single precision keeps apart at zero, leaving the mesh open; nothing is kept
   for it (the solid as drawn is the same solid, its placement dropped), and an unplaced solid's file is byte for byte
-  what it was. Not mended, and said by `swarf.mesh-open`: a solid whose faces were turned before a Boolean joined them
-  to others (a Join of a part turned and moved), as its own placement is none; Swarf doesn't weld points that are
-  merely near, which would hide a true gap. A guard sweep turns and moves every kept solid. The view draws Kerf's own
-  mesh of the placed solid, face by face: a 1e-15 mm difference draws nothing, and nothing in it joins points by value.
+  what it was. *Changed* the same day (the coordinator's review): **two nodes are one point where they agree within a
+  bound set by double precision**, not only where their single-precision values are equal. A part turned and moved and
+  then joined to a base carries the split inside the Join's result, whose own placement is none, so meshing as drawn
+  can't reach it; but nodes 1e-15 mm apart are one point arithmetic has split, not a gap. The bound is 1e-12 of the
+  model's largest coordinate as drawn, never under 1e-12 mm, along each axis, on the nodes' double-precision places
+  (Kerf's single-precision ones are those rounded): measured over every kept solid, turned, moved and joined, the
+  farthest apart one point comes is about 2e-17 of the size, so the bound spares fifty thousand times that, and it is
+  1e-9 mm on a part a metre long, ten million times under 0.01 mm, so it closes no gap a slicer or a maker could see
+  (a test holds a 1e-6 mm gap open, and said). The weld is the same whatever order the nodes come in (connected sets,
+  found on a grid of cells with the cells beside looked in), each point at its first node's single-precision place, so
+  a mesh nothing split is exactly what it was. A Join or a Cut of a part turned and moved is now closed, with the
+  triangles and volume of the same parts joined as drawn and then turned and moved; a solid placed in the file itself
+  (a Move at its end) is the same triangles as before, its points rounded from the as-drawn ones, at most one step of
+  single precision from Kerf's own. Anything still open is said by `swarf.mesh-open`. A guard sweep turns, moves and
+  joins every kept solid. The view draws Kerf's own mesh of the placed solid, face by face: a 1e-15 mm difference draws
+  nothing, and nothing in it joins points by value.
 - **A body's name** in a 3MF is the name the view's list of bodies gives it (`ShapeExport.BodyName`): its node's name,
   and "body 2 of 3" where the node's result has several. That is the honest name: it is what the maker named, and what
   they see beside the body's eye. A list's items and a group's shapes each carry their own node's name. A body whose

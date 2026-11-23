@@ -624,9 +624,12 @@ here is older than it: check them before sending. Each is short; the branch or c
   an STL's and a 3MF's bodies, the print checks') meshes the solid without its own placement
   (`Located(new Location())`), welds the points as drawn and moves each point once in double precision by the
   placement. A solid moved, turned or placed by any steps is its as-drawn mesh moved, the same triangles, and closed
-  whenever that is: the example closed, every kept file turned and moved (the guard sweep) closed wherever unmoved. It
-  can't mend the third case (placed faces inside a Boolean), which stays said by `swarf.mesh-open`; Swarf won't weld
-  nearby points, as that would hide a true gap the same way.
+  whenever that is: the example closed, every kept file turned and moved (the guard sweep) closed wherever unmoved. The
+  third case (placed faces inside a Boolean) it mends by its weld: nodes within 1e-12 of the model's size of each other,
+  in double precision, are one point (the farthest apart Kerf gives one point, over every kept solid turned, moved and
+  joined, is about 2e-17 of the size); a Join or Cut of a part turned and moved is then closed, as the same parts joined
+  as drawn and moved are. So Swarf meets none of the three now, but only by working round it: Kerf still owes the
+  cause, and any other reader of Kerf's mesh (Kerf's own STL writer, a viewer joining points by value) still meets it.
 - **Asked:** that the faces either side of an edge give its points as the same numbers in `ShapeMesh.Positions`:
   each edge's nodes worked out once (as its polyline in `Edges` is) and the same values given to both faces; or each
   face's nodes found as the solid's placement applied last, to the points as placed within the solid, which mends the
@@ -638,8 +641,9 @@ here is older than it: check them before sending. Each is short; the branch or c
   AngularDeflection = 15 * Math.PI / 180, Relative = false })`: 28 triangles on 48 nodes, which are 18 distinct points
   where there are 16: the corners (−20, −10, 0) and (20, −10, 0) each come as z = 1.1102230e-15 from one face and
   1.7763568e-15 from another; 6 edges have a triangle on one side only. As drawn, turned alone or moved alone: 16
-  points, all closed. Swarf's test `MovedMeshTests.Request_47s_part_turned_then_moved_is_closed_where_Kerfs_own_mesh_of_it_is_open`
-  fails when a Kerf mends it.
+  points, all closed. Swarf's tests `MovedMeshTests.Request_47s_part_turned_then_moved_is_closed_where_Kerfs_own_mesh_of_it_is_open`
+  and `A_join_or_a_cut_with_a_part_turned_and_moved_is_closed_as_the_same_parts_joined_and_then_moved` fail when a Kerf
+  mends it.
 
 ### 46. A solid's wall thickness, and the part of a face past a slope
 
